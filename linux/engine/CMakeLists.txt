@@ -78,15 +78,21 @@ target_link_libraries(osmium_linux_pipeline_smoke PRIVATE
 # MobileTransport 的 ODR 隐患。
 add_executable(osmium-linux-daemon EXCLUDE_FROM_ALL
     LinuxDaemon.cpp SignalingClient.cpp WebSocketClient.cpp
-    LinuxHost.cpp LinuxAudio.cpp LinuxInput.cpp LinuxCapture.cpp LinuxEncoder.cpp
+    LinuxHost.cpp LinuxAudio.cpp LinuxClipboard.cpp LinuxInput.cpp LinuxCapture.cpp LinuxEncoder.cpp
     "${MOBILE}/MobileCrypto.cpp" "${MOBILE}/MobileTransport.cpp")
 target_include_directories(osmium-linux-daemon PRIVATE . compat "${MOBILE}" "${REPO}/native/osmium-engine/include"
     "${MBEDTLS}/include"
     ${PIPEWIRE_INCLUDE_DIRS} ${DBUS_INCLUDE_DIRS} ${LIBPULSE_INCLUDE_DIRS} ${LIBAVCODEC_INCLUDE_DIRS} ${LIBAVUTIL_INCLUDE_DIRS}
     ${LIBSWRESAMPLE_INCLUDE_DIRS} ${LIBSWSCALE_INCLUDE_DIRS})
-target_link_libraries(osmium-linux-daemon PRIVATE opus mbedcrypto mbedtls mbedx509
+target_link_libraries(osmium-linux-daemon PRIVATE opus mbedcrypto mbedtls mbedx509 z
     ${PIPEWIRE_LIBRARIES} ${DBUS_LIBRARIES} ${LIBPULSE_LIBRARIES} ${LIBAVCODEC_LIBRARIES} ${LIBAVUTIL_LIBRARIES}
     ${LIBSWRESAMPLE_LIBRARIES} ${LIBSWSCALE_LIBRARIES} pthread)
+
+# 剪贴板冒烟：AuxTransferChannel 分块/ACK/回声抑制往返
+add_executable(osmium_clipboard_smoke EXCLUDE_FROM_ALL tests/ClipboardSmoke.cpp LinuxClipboard.cpp)
+set_target_properties(osmium_clipboard_smoke PROPERTIES CXX_VISIBILITY_PRESET hidden)
+target_include_directories(osmium_clipboard_smoke PRIVATE .)
+target_link_libraries(osmium_clipboard_smoke PRIVATE z pthread)
 
 # 音频冒烟：monitor 回环 -> Opus（tone/quiet 载荷比验证）
 add_executable(osmium_linux_audio_smoke EXCLUDE_FROM_ALL tests/AudioSmoke.cpp LinuxAudio.cpp)

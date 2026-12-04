@@ -23,6 +23,7 @@
 // cleanly: active host is stopped (uinput keys released, capture stopped) and
 // session_end is signaled.
 
+#include "LinuxClipboard.h"
 #include "LinuxHost.h"
 #include "MobileCrypto.h"
 #include "MobileTransport.h"
@@ -629,18 +630,39 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     }
     Log(LogLevel::Info, "host engine started for session %s (viewOnly=%d)", sid.c_str(), flags & 1);
 
+    // Clipboard sync wiring (LinuxClipboard over the engine's AuxData line):
+    // the host role sends even transfer ids, and retransmit timers follow the
+    // aux_channel.dart "reliable transport" profile when the media path is
+    // relay/KCP backed (host_session_controller.dart parity).
+    LinuxClipboard::Options clipOpts;
+    clipOpts.is_host = true;
+    clipOpts.reliable_transport = usedRelay || bridge.kcpEnabled;
+    LinuxClipboard clipboard(clipOpts, [host](const uint8_t* data, size_t len) {
+        return OsmiumLinux_SendHostAux(host, data, static_cast<int32_t>(len)) != 0;
+    });
+    clipboard.SetLocalFeatures(true, true);  // hostAllowClipboard equivalent
+    clipboard.Start();                       // xclip watcher + ACK pump thread
+
     // Session loop: keep signaling alive, watch host status and peer teardown.
     bool failed = false;
     std::string endReason = "Host stopped session";
     while (!g_stop.load()) {
         SignalEvent ev;
-        if (!sig.Poll(ev, 200)) {
+        if (!sig.Poll(ev, 25)) {
             // Signaling dropped; the transport may still carry media
             // (PEER_SIGNALING_OFFLINE semantics), but the daemon MVP keeps the
             // session strictly paired and tears it down.
             endReason = "Signaling connection lost";
             failed = true;
             break;
+        }
+        // Drain the engine aux queue into the clipboard channel (LinuxHost
+        // queues raw AuxData payloads via OsmiumLinux_PollHostAux).
+        uint8_t auxBuf[4096];
+        for (int drained = 0; drained < 32; ++drained) {
+            const int32_t n = OsmiumLinux_PollHostAux(host, auxBuf, sizeof(auxBuf));
+            if (n <= 0) break;
+            clipboard.HandleAux(auxBuf, static_cast<size_t>(n));
         }
         if (ev.type == SignalEvent::Type::SessionEnd && ev.end.sessionId == sid) {
             endReason = ev.end.reason.empty() ? "Peer ended session" : ev.end.reason;
@@ -658,6 +680,7 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
 
     // Teardown: cancel the transport first so the engine's receive loop
     // unblocks, then stop the host (releases held uinput keys, stops capture).
+    clipboard.Stop();
     OsmiumLinux_CancelHostTransport(transport);
     OsmiumLinux_StopHost(host);
     relay.Stop();
