@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import '../core/models/device_identity.dart';
 import '../services/engine/linux_engine_bindings.dart';
+import '../services/engine/osmium_engine.dart';
+import '../services/host/daemon_guard.dart';
+import '../services/session/host_session_controller.dart';
+import '../services/session/session_signaling.dart';
 import '../services/signaling/signaling_client.dart';
 import '../services/storage/host_log.dart';
 import '../services/storage/linux_host_store.dart';
@@ -17,13 +21,27 @@ import '../services/storage/linux_host_store.dart';
 /// real signaling server, then persist the (possibly reassigned) identity
 /// right after `registered` — so UI and daemon always converge on one code.
 class HostController extends ChangeNotifier {
-  HostController({LinuxHostStore? store, this.autoStart = true})
-    : store = store ?? LinuxHostStore();
+  HostController({
+    LinuxHostStore? store,
+    DaemonGuard? daemonGuard,
+    this.autoStart = true,
+  }) : store = store ?? LinuxHostStore(),
+       daemonGuard = daemonGuard ?? DaemonGuard();
 
   /// When false (tests) the controller never opens a socket.
   final bool autoStart;
   final LinuxHostStore store;
   final SignalingClient signaling = SignalingClient();
+  final DaemonGuard daemonGuard;
+
+  /// Session bridge (Stage 2), owned here so the UI has a single listenable.
+  late final HostSessionController session = HostSessionController(
+    SignalingClientSessionBridge(signaling),
+    OsmiumEngine(),
+    accessCode: () => _accessCode,
+    fixedAccessCode: () => null,
+    daemonActive: () => _daemonActive,
+  );
 
   DeviceIdentity _identity = DeviceIdentity(
     deviceId: DeviceIdentity.generateDeviceId(),
@@ -38,6 +56,9 @@ class HostController extends ChangeNotifier {
   String _engineStatus = 'not probed';
   int? _registerError;
   DateTime? _registeredAt;
+  bool _daemonActive = false;
+  String? _daemonStatus;
+  Timer? _daemonPoll;
   final List<StreamSubscription<dynamic>> _subs = [];
 
   bool get initialized => _initialized;
@@ -49,6 +70,11 @@ class HostController extends ChangeNotifier {
   String get engineStatus => _engineStatus;
   int? get registerError => _registerError;
   DateTime? get registeredAt => _registeredAt;
+
+  /// True when `osmium-linux-daemon` currently holds the shared device code;
+  /// sessions are rejected while it is online (UI/daemon mutual exclusion).
+  bool get daemonActive => _daemonActive;
+  String? get daemonStatus => _daemonStatus;
 
   /// Human-readable register failure (4024 = another live instance already
   /// holds this device code, e.g. osmium-linux-daemon sharing identity.txt).
@@ -117,7 +143,48 @@ class HostController extends ChangeNotifier {
     _initialized = true;
     notifyListeners();
 
+    // UI/daemon mutual exclusion: poll until the daemon stops (Stage 2 spec —
+    // the UI must not start sessions while osmium-linux-daemon is online).
+    // Gated by autoStart so tests stay hermetic (no subprocess timers).
+    if (autoStart) {
+      unawaited(refreshDaemonStatus());
+      _daemonPoll = Timer.periodic(const Duration(seconds: 10), (_) {
+        unawaited(refreshDaemonStatus());
+      });
+    }
+
     if (autoStart) await startSignaling();
+  }
+
+  /// Re-checks whether the daemon holds the shared device code.
+  Future<void> refreshDaemonStatus() async {
+    final active = await daemonGuard.isDaemonActive();
+    if (active != _daemonActive) {
+      HostLog.info(
+        active
+            ? 'osmium-linux-daemon is online — sessions disabled in the UI '
+                  '(stop the daemon to accept connections)'
+            : 'osmium-linux-daemon is offline — the UI accepts sessions',
+      );
+    }
+    _daemonActive = active;
+    notifyListeners();
+  }
+
+  /// One-click stop/start for the daemon (systemd unit when present,
+  /// process fallback otherwise).
+  Future<void> stopDaemon() async {
+    _daemonStatus = await daemonGuard.stopDaemon();
+    HostLog.info('daemon stop: $_daemonStatus');
+    await refreshDaemonStatus();
+    notifyListeners();
+  }
+
+  Future<void> startDaemon() async {
+    _daemonStatus = await daemonGuard.startDaemon();
+    HostLog.info('daemon start: $_daemonStatus');
+    await refreshDaemonStatus();
+    notifyListeners();
   }
 
   void _bindSignaling() {
@@ -232,9 +299,11 @@ class HostController extends ChangeNotifier {
   @override
   void dispose() {
     HostLog.removeListener(_onLogLine);
+    _daemonPoll?.cancel();
     for (final sub in _subs) {
       unawaited(sub.cancel());
     }
+    session.dispose();
     signaling.dispose();
     super.dispose();
   }

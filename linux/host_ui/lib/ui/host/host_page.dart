@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/session/host_session_controller.dart';
 import '../../services/signaling/signaling_client.dart';
 import '../../state/host_controller.dart';
 import '../theme/osmium_linux_theme.dart';
@@ -44,7 +45,7 @@ class _HostPageState extends State<HostPage> {
   Widget build(BuildContext context) {
     final secondary = OsmiumLinuxTheme.secondaryText(context);
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([controller, controller.session]),
       builder: (context, _) {
         return SingleChildScrollView(
           padding: OsmiumLinuxTheme.pagePadding,
@@ -56,7 +57,13 @@ class _HostPageState extends State<HostPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (controller.daemonActive) ...[
+                    _DaemonBanner(controller: controller),
+                    const SizedBox(height: 16),
+                  ],
                   _StatusCard(controller: controller),
+                  const SizedBox(height: 16),
+                  _SessionCard(controller: controller),
                   const SizedBox(height: 16),
                   _AccessCard(
                     controller: controller,
@@ -215,6 +222,141 @@ class _StatusLight extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// UI/daemon mutual exclusion banner: the daemon holds the shared device
+/// code, so the UI cannot accept sessions. One-click stop/start below.
+class _DaemonBanner extends StatelessWidget {
+  const _DaemonBanner({required this.controller});
+
+  final HostController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final secondary = OsmiumLinuxTheme.secondaryText(context);
+    return OsmiumCard(
+      child: Row(
+        children: [
+          const _StatusLight(color: OsmiumLinuxTheme.warning),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'osmium-linux-daemon 正在运行',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '它正占用本设备码（同一 identity.txt）。请先停止 osmium-linux-host '
+                  '服务，UI 才能接收会话。'
+                  '${controller.daemonStatus == null ? '' : '\n${controller.daemonStatus}'}',
+                  style: TextStyle(fontSize: 11, color: secondary, height: 1.5),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          FilledButton.tonal(
+            onPressed: controller.stopDaemon,
+            child: const Text('停止服务'),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: controller.startDaemon,
+            child: const Text('启动服务'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Session bridge state: phase light, current controller name, elapsed time
+/// and the disconnect button (CancelHostTransport + StopHost + session_end).
+class _SessionCard extends StatelessWidget {
+  const _SessionCard({required this.controller});
+
+  final HostController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final secondary = OsmiumLinuxTheme.secondaryText(context);
+    final session = controller.session;
+    final phase = session.phase;
+    final (color, label) = switch (phase) {
+      HostSessionPhase.streaming => (
+        OsmiumLinuxTheme.success,
+        '远控会话进行中',
+      ),
+      HostSessionPhase.connecting => (
+        OsmiumLinuxTheme.warning,
+        '正在建立会话…',
+      ),
+      HostSessionPhase.idle => (const Color(0xFF8A8A8E), '无远控会话'),
+    };
+    final since = session.streamingSince;
+    return OsmiumCard(
+      child: Row(
+        children: [
+          _StatusLight(color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  session.controllerName == null
+                      ? label
+                      : '$label · ${session.controllerName}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  phase == HostSessionPhase.idle
+                      ? (session.lastError ??
+                            '对端连接后此处显示会话状态；本机作为被控端运行。')
+                      : '会话 ${_formatSessionId(session.sessionId)}'
+                            '${since == null ? '' : ' · 已连接 ${_elapsed(since)}'}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: phase == HostSessionPhase.idle &&
+                            session.lastError != null
+                        ? OsmiumLinuxTheme.danger
+                        : secondary,
+                    fontFeatures: OsmiumLinuxTheme.tabular,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          OutlinedButton(
+            onPressed:
+                phase == HostSessionPhase.idle ? null : session.disconnect,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: OsmiumLinuxTheme.danger,
+            ),
+            child: const Text('断开'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _formatSessionId(String? sid) =>
+      sid == null || sid.length < 8 ? '—' : sid.substring(0, 8).toLowerCase();
+
+  static String _elapsed(DateTime since) {
+    final d = DateTime.now().difference(since);
+    final mm = d.inMinutes.toString().padLeft(2, '0');
+    final ss = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$mm:$ss';
   }
 }
 

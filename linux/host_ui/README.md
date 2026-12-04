@@ -78,21 +78,70 @@ flutter build linux --release
 # → build/linux/x64/release/bundle/osmium_linux_host
 ```
 
-## Stage 2 TODO (session bridge)
+## Stage 2: session bridge (被控端会话)
 
-1. **Session orchestration**: port `host_session_controller.dart` logic — handle
-   `incoming_connect`, `connect_auth`, `bridge_ready` events; drive the engine
-   via `OsmiumLinux_StartHostConfigured` / `OsmiumLinux_StopHost`.
-2. **Access-code verification**: derive session material via
-   `OsmiumLinux_DeriveHostMaterial` (ECDH P-256 + sessionToken16 + nonce + code).
-3. **Aux channel**: wire `OsmiumLinux_SendHostAux` / `OsmiumLinux_PollHostAux`
-   for clipboard sync.
-4. **Virtual gamepad**: consume `OsmiumLinux_PollHostGamepad` (14-byte HID
-   reports) and feed uinput joystick.
-5. **Audio transport**: `OsmiumLinux_AttachHostAudio` for the secondary
-   MobileTransport.
-6. **Tray icon**: implement `startMinimizedToTray` (currently a stub).
-7. **Extended display**: `OsmiumLinux_StartHostExtended` (stub, returns -2
-   until Mutter virtual outputs land).
-8. **WebRTC / relay**: follow `mac/lib/services/session/` for relay fallback
-   and KCP paths.
+The UI is now a complete host: it accepts sessions itself, no daemon needed.
+
+Flow (ported from `mac/lib/services/session/host_session_controller.dart::_connect`,
+same orchestration as `linux/engine/LinuxDaemon.cpp::RunSession`):
+
+1. `incoming_connect` → guards (busy / WebRTC / extended-display / daemon mutex)
+2. ECDH P-256 keypair + challenge nonce → `OsmiumLinux_DeriveHostMaterial`
+   (temporary code and optional fixed code, dual-tag constant-time compare)
+3. `connect_challenge` → `connect_auth` verify → `connect_auth_verified`
+   (candidates piggybacked, mac 2-RTT handshake)
+4. `bridge_ready` → relay-first transport (`HostRelayPump`, daemon `RelayPump`
+   policy) with direct-punch fallback → `OsmiumLinux_StartHostConfigured`
+   (the proven auth tag, view-only flag, 5.5s/12s timeouts)
+5. Status loop (`OsmiumLinux_HostStatus`, `session_confirm` keepsakes), aux
+   clipboard pump (`aux_channel.dart` reused verbatim + `LinuxClipboardBridge`),
+   audio transport attach (`OsmiumLinux_AttachHostAudio`, best effort),
+   gamepad reports drained (uinput sink = Stage 3)
+6. Teardown: `OsmiumLinux_CancelHostTransport` + `OsmiumLinux_StopHost` +
+   `session_end`
+
+UI state: session card (phase light, controller name, elapsed, 断开 button) +
+daemon mutual-exclusion banner (one-click 停止/启动服务). New modules:
+
+```
+lib/services/session/host_session_controller.dart   # orchestration (DI'd engine ops)
+lib/services/session/session_signaling.dart         # SessionSignaling iface + adapter
+lib/services/session/relay_pump.dart                # daemon-parity host relay pump
+lib/services/session/linux_clipboard_bridge.dart    # wl-paste/xclip clipboard bridge
+lib/services/session/aux_channel.dart               # [reused from mac] aux framing
+lib/services/session/clipboard_image.dart           # [reused from mac]
+lib/services/session/relay_packets.dart             # [reused from mac] verbatim
+lib/services/engine/osmium_engine.dart               # OsmiumEngine wrapper (mac API 1:1)
+lib/services/host/daemon_guard.dart                  # pgrep/systemctl mutex guard
+tool/fake_client.dart                                # scripted client (handshake probe)
+```
+
+### Verification status
+
+* `flutter test`: 8 tests — full handshake flow (challenge/verified/bridge/
+  engine args/streaming/disconnect), fixed-code path, wrong-code reject,
+  HOST_BUSY, daemon mutex, plus widget + render evidence.
+* Live server: registration + 4024 conflict + daemon banner verified against
+  `wss://api.osmiumremote.org`. A LIVE `connect_request` needs a logged-in
+  `ltoken` while the server keeps `guestControllerEnabled=false`
+  ("仅已登录且状态正常的账户可发起远程控制，被控无需登录"); account-less
+  requests are silently dropped for UI and daemon alike. `tool/fake_client.dart
+  --ltoken <token>` completes the live handshake when a token is available.
+* `osmium_host_protocol_test` (engine-side host pipeline): exit 0.
+
+## Stage 3 清单 (TODO)
+
+1. **Gamepad → uinput**: `OsmiumLinux_PollHostGamepad` reports are drained and
+   dropped; needs a uinput joystick sink (no `OsmiumLinux_*` export exists —
+   either a new C++ export wrapping `LinuxInput` or a dart:ffi uinput writer).
+2. **File transfer UI**: `aux_channel.dart` framing is in place (fileBatch
+   supported), needs the send/receive surface + temp-dir policy.
+3. **Community relay v2** (`_HostRelay.follow` route offers, replacement
+   routes) and relay fallback requests (`sendRelayFallback`/`waitForRelayAllocation`).
+4. **Approval dialog** ("验证码 + 本机确认") and fixed-code setting UI
+   (dual-tag verify code is wired; `fixedAccessCode` getter is plumbed).
+5. **Audio polish**: audio transport is punch/relay best-effort; add the
+   audio-channel fallback fan-out + bitrate policy.
+6. **Tray icon** for `startMinimizedToTray` (preference persisted, stub).
+7. **Extended display** (engine virtual-display stubs, `StartHostExtended`).
+8. **Settings unification** with `osmium_settings.dart` (capture limits UI).

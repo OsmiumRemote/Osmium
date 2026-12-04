@@ -1110,8 +1110,11 @@ class SignalingClient {
       case 'incoming_connect':
         try {
           _incomingCtrl.add(IncomingConnectEvent(root));
-        } on TypeError {
-          // Ignore malformed messages.
+        } on TypeError catch (e) {
+          // Port delta vs mac: log malformed fan-out instead of dropping
+          // silently (Stage 2 debugging aid, cheap in production too).
+          // ignore: avoid_print
+          print('[signaling] malformed incoming_connect: $e payload=$root');
         }
         break;
 

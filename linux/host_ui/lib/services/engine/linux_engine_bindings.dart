@@ -239,6 +239,261 @@ class LinuxEngineBindings {
         'OsmiumLinux_IsHardwareDecodeSupported',
       );
 
+  // ---------------------------------------------------------------------
+  // Portable transport/crypto surface (`OsmiumMobile_*`, compiled into the
+  // same .so from mobile/android/app/src/main/cpp). Signatures mirror the
+  // mac `NativeBindings` declarations one to one.
+  // ---------------------------------------------------------------------
+
+  /// `int32_t OsmiumMobile_GenerateKeyPair(uint8_t* pub, int32_t* pubLen,
+  ///   void** outKey)`
+  late final generateKeyPair = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Uint8>, Pointer<Int32>, Pointer<Pointer<Void>>),
+        int Function(Pointer<Uint8>, Pointer<Int32>, Pointer<Pointer<Void>>)
+      >('OsmiumMobile_GenerateKeyPair');
+
+  /// `int32_t OsmiumMobile_DeriveSessionMaterial(...)` — same shape as
+  /// OsmiumLinux_DeriveHostMaterial (client role).
+  late final deriveSessionMaterial = _lib
+      .lookupFunction<
+        Int32 Function(
+          Pointer<Void>,
+          Pointer<Uint8>,
+          Int32,
+          Pointer<Uint8>,
+          Pointer<Uint8>,
+          Int32,
+          Pointer<Utf8>,
+          Pointer<Uint8>,
+          Pointer<Uint8>,
+        ),
+        int Function(
+          Pointer<Void>,
+          Pointer<Uint8>,
+          int,
+          Pointer<Uint8>,
+          Pointer<Uint8>,
+          int,
+          Pointer<Utf8>,
+          Pointer<Uint8>,
+          Pointer<Uint8>,
+        )
+      >('OsmiumMobile_DeriveSessionMaterial');
+
+  /// `void OsmiumMobile_DestroyKeyPair(void* key)`
+  late final destroyKeyPair = _lib
+      .lookupFunction<
+        Void Function(Pointer<Void>),
+        void Function(Pointer<Void>)
+      >('OsmiumMobile_DestroyKeyPair');
+
+  /// `int32_t OsmiumMobile_DeriveAudioKey(const uint8_t* aes, uint8_t* out)`
+  late final deriveAudioKey = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Uint8>, Pointer<Uint8>),
+        int Function(Pointer<Uint8>, Pointer<Uint8>)
+      >('OsmiumMobile_DeriveAudioKey');
+
+  /// `int32_t OsmiumMobile_DeriveChatKey(const uint8_t* aes, uint8_t* out)`
+  late final deriveChatKey = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Uint8>, Pointer<Uint8>),
+        int Function(Pointer<Uint8>, Pointer<Uint8>)
+      >('OsmiumMobile_DeriveChatKey');
+
+  /// `int32_t OsmiumMobile_CreateTransport(const char* stunHost, int32_t
+  ///   stunPort, void** outTransport, char* jsonBuf, int32_t jsonCap)`
+  late final createTransport = _lib
+      .lookupFunction<
+        Int32 Function(
+          Pointer<Utf8>,
+          Int32,
+          Pointer<Pointer<Void>>,
+          Pointer<Utf8>,
+          Int32,
+        ),
+        int Function(
+          Pointer<Utf8>,
+          int,
+          Pointer<Pointer<Void>>,
+          Pointer<Utf8>,
+          int,
+        )
+      >('OsmiumMobile_CreateTransport');
+
+  /// `int32_t OsmiumMobile_ConnectPeerP2P(void* transport, const uint8_t*
+  ///   token16, const char* candidatesJson, int32_t timeoutMs, int32_t*
+  ///   outRoute, char* outEndpoint, int32_t epCap)`
+  late final connectPeerP2P = _lib
+      .lookupFunction<
+        Int32 Function(
+          Pointer<Void>,
+          Pointer<Uint8>,
+          Pointer<Utf8>,
+          Int32,
+          Pointer<Int32>,
+          Pointer<Utf8>,
+          Int32,
+        ),
+        int Function(
+          Pointer<Void>,
+          Pointer<Uint8>,
+          Pointer<Utf8>,
+          int,
+          Pointer<Int32>,
+          Pointer<Utf8>,
+          int,
+        )
+      >('OsmiumMobile_ConnectPeerP2P');
+
+  /// `void OsmiumMobile_SetTransportPunchHint(void*, int32_t, int32_t)`
+  late final setTransportPunchHint = _lib
+      .lookupFunction<
+        Void Function(Pointer<Void>, Int32, Int32),
+        void Function(Pointer<Void>, int, int)
+      >('OsmiumMobile_SetTransportPunchHint');
+
+  /// `int32_t OsmiumMobile_EnableRelay(void*, const uint8_t* token16,
+  ///   const char* label)`
+  late final enableRelay = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Pointer<Uint8>, Pointer<Utf8>),
+        int Function(Pointer<Void>, Pointer<Uint8>, Pointer<Utf8>)
+      >('OsmiumMobile_EnableRelay');
+
+  /// `int32_t OsmiumMobile_PushRelayBatch(void*, const uint8_t*, int32_t)`
+  late final pushRelayBatch = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Pointer<Uint8>, Int32),
+        int Function(Pointer<Void>, Pointer<Uint8>, int)
+      >('OsmiumMobile_PushRelayBatch');
+
+  /// `int32_t OsmiumMobile_PollRelayOutgoing(void*, uint8_t*, int32_t,
+  ///   int32_t* droppable)`
+  late final pollRelayOutgoing = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Pointer<Uint8>, Int32, Pointer<Int32>),
+        int Function(Pointer<Void>, Pointer<Uint8>, int, Pointer<Int32>)
+      >('OsmiumMobile_PollRelayOutgoing');
+
+  /// `int32_t OsmiumMobile_SetTransportKey(void*, const uint8_t* aes32)`
+  late final setTransportKey = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Pointer<Uint8>),
+        int Function(Pointer<Void>, Pointer<Uint8>)
+      >('OsmiumMobile_SetTransportKey');
+
+  /// `int32_t OsmiumMobile_SetTransportEncryption(void*, int32_t)`
+  late final setTransportEncryption = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Int32),
+        int Function(Pointer<Void>, int)
+      >('OsmiumMobile_SetTransportEncryption');
+
+  /// `int32_t OsmiumMobile_SetTransportKcpEnabled(void*, int32_t)`
+  late final setTransportKcpEnabled = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Int32),
+        int Function(Pointer<Void>, int)
+      >('OsmiumMobile_SetTransportKcpEnabled');
+
+  /// `void OsmiumMobile_SetTransportHostRole(void*)`
+  late final setTransportHostRole = _lib
+      .lookupFunction<
+        Void Function(Pointer<Void>),
+        void Function(Pointer<Void>)
+      >('OsmiumMobile_SetTransportHostRole');
+
+  /// `void OsmiumMobile_CloseTransport(void*)`
+  late final closeTransport = _lib
+      .lookupFunction<
+        Void Function(Pointer<Void>),
+        void Function(Pointer<Void>)
+      >('OsmiumMobile_CloseTransport');
+
+  /// `int32_t OsmiumMobile_TransportGetKcpWaitSnd(void*)`
+  late final transportGetKcpWaitSnd = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Void>),
+        int Function(Pointer<Void>)
+      >('OsmiumMobile_TransportGetKcpWaitSnd');
+
+  /// `int32_t OsmiumMobile_TransportSendPacket(void*, uint8_t type,
+  ///   const uint8_t* payload, int32_t len)`
+  late final transportSendPacket = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Int32, Pointer<Uint8>, Int32),
+        int Function(Pointer<Void>, int, Pointer<Uint8>, int)
+      >('OsmiumMobile_TransportSendPacket');
+
+  /// `int32_t OsmiumMobile_TransportReceivePacket(void*, uint8_t* outType,
+  ///   uint8_t* outBuf, int32_t cap, int32_t timeoutMs, int32_t* outLen)`
+  late final transportReceivePacket = _lib
+      .lookupFunction<
+        Int32 Function(
+          Pointer<Void>,
+          Pointer<Uint8>,
+          Pointer<Uint8>,
+          Int32,
+          Int32,
+          Pointer<Int32>,
+        ),
+        int Function(
+          Pointer<Void>,
+          Pointer<Uint8>,
+          Pointer<Uint8>,
+          int,
+          int,
+          Pointer<Int32>,
+        )
+      >('OsmiumMobile_TransportReceivePacket');
+
+  /// `int32_t OsmiumMobile_CreateLocalTransport(void** outTransport,
+  ///   char* jsonBuf, int32_t jsonCap)`
+  late final createLocalTransport = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Pointer<Void>>, Pointer<Utf8>, Int32),
+        int Function(Pointer<Pointer<Void>>, Pointer<Utf8>, int)
+      >('OsmiumMobile_CreateLocalTransport');
+
+  /// `void OsmiumMobile_SetNatPunchConservative(int32_t)`
+  late final setNatPunchConservative = _lib
+      .lookupFunction<
+        Void Function(Int32),
+        void Function(int)
+      >('OsmiumMobile_SetNatPunchConservative');
+
+  /// `void OsmiumMobile_ConfigureTransportP2pUpgrade(void*, int32_t,
+  ///   const char* stunHost, int32_t stunPort, int32_t initialDelayMs,
+  ///   int32_t intervalMs)`
+  late final configureTransportP2pUpgrade = _lib
+      .lookupFunction<
+        Void Function(
+          Pointer<Void>,
+          Int32,
+          Pointer<Utf8>,
+          Int32,
+          Int32,
+          Int32,
+        ),
+        void Function(Pointer<Void>, int, Pointer<Utf8>, int, int, int)
+      >('OsmiumMobile_ConfigureTransportP2pUpgrade');
+
+  /// `int32_t OsmiumMobile_GetTransportRoute(void*)`
+  late final getTransportRoute = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Void>),
+        int Function(Pointer<Void>)
+      >('OsmiumMobile_GetTransportRoute');
+
+  /// `void OsmiumMobile_DestroyTransport(void*)`
+  late final destroyTransport = _lib
+      .lookupFunction<
+        Void Function(Pointer<Void>),
+        void Function(Pointer<Void>)
+      >('OsmiumMobile_DestroyTransport');
+
   static LinuxEngineBindings? _instance;
 
   /// Resolution order, mirroring the mac bundle-relative lookup:

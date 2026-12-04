@@ -75,7 +75,7 @@ class _LinuxShellState extends State<LinuxShell> {
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(
-                    'Linux Host · Stage 1',
+                    'Linux Host · Stage 2',
                     style: TextStyle(fontSize: 10, color: secondary),
                   ),
                 ),

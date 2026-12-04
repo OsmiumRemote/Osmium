@@ -16,6 +16,8 @@ dependencies:
     sdk: flutter
   # FFI glue for libosmium_linux_engine.so (services/engine/).
   ffi: ^2.1.4
+  # Temp dirs for the reused aux_channel.dart (file transfer, Stage 3).
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:

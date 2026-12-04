@@ -6,8 +6,16 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:osmium_linux_host/app.dart';
+import 'package:osmium_linux_host/services/host/daemon_guard.dart';
 import 'package:osmium_linux_host/services/storage/linux_host_store.dart';
 import 'package:osmium_linux_host/state/host_controller.dart';
+
+/// Daemon guard that always reports the daemon online — renders the
+/// UI/daemon mutual-exclusion banner state.
+class _FakeDaemonGuard extends DaemonGuard {
+  @override
+  Future<bool> isDaemonActive() async => true;
+}
 
 /// The test harness font renders every glyph as a filled box; load the system
 /// CJK font under 'Roboto' (Material's default family) so the evidence PNGs
@@ -72,5 +80,24 @@ void main() {
     expect(find.text('重置访问码'), findsOneWidget);
     expect(find.text('启动时最小化到托盘'), findsOneWidget);
     await _capture(tester, 'stage1_settings_page');
+
+    // Daemon online: mutual-exclusion banner with stop/start buttons.
+    final guarded = HostController(
+      store: LinuxHostStore(configDir: tmp.path),
+      daemonGuard: _FakeDaemonGuard(),
+      autoStart: false,
+    );
+    await guarded.initialize();
+    await guarded.refreshDaemonStatus();
+    await tester.pumpWidget(
+      RepaintBoundary(child: OsmiumLinuxApp(controller: guarded)),
+    );
+    // Same-type pumpWidget updates in place: the shell kept the 设置
+    // selection from the previous app — navigate back to 本机.
+    await tester.tap(find.text('本机'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('osmium-linux-daemon 正在运行'), findsOneWidget);
+    expect(find.text('停止服务'), findsOneWidget);
+    await _capture(tester, 'stage2_daemon_banner');
   });
 }
