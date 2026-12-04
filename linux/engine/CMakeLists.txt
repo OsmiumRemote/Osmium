@@ -59,3 +59,14 @@ add_executable(osmium_host_protocol_test EXCLUDE_FROM_ALL
     "${MOBILE}/MobileTransport.cpp")
 target_include_directories(osmium_host_protocol_test PRIVATE compat "${MOBILE}" "${REPO}/native/osmium-engine/include")
 target_link_libraries(osmium_host_protocol_test PRIVATE mbedcrypto pthread)
+
+# 采集→编码管线冒烟（独立工具，不进库）
+add_executable(osmium_linux_pipeline_smoke EXCLUDE_FROM_ALL
+    tests/PipelineSmoke.cpp LinuxCapture.cpp LinuxEncoder.cpp)
+set_target_properties(osmium_linux_pipeline_smoke PROPERTIES CXX_VISIBILITY_PRESET hidden)
+target_include_directories(osmium_linux_pipeline_smoke PRIVATE . compat "${MOBILE}" "${REPO}/native/osmium-engine/include"
+    ${PIPEWIRE_INCLUDE_DIRS} ${DBUS_INCLUDE_DIRS} ${LIBAVCODEC_INCLUDE_DIRS} ${LIBAVUTIL_INCLUDE_DIRS}
+    ${LIBSWSCALE_INCLUDE_DIRS})
+target_link_libraries(osmium_linux_pipeline_smoke PRIVATE
+    ${PIPEWIRE_LIBRARIES} ${DBUS_LIBRARIES} ${LIBAVCODEC_LIBRARIES} ${LIBAVUTIL_LIBRARIES}
+    ${LIBSWSCALE_LIBRARIES} pthread)

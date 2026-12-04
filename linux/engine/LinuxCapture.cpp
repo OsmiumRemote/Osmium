@@ -12,7 +12,16 @@
 //   -> Stream.Start()        (only the session creator may call this; this Mutter
 //                             auto-starts the stream inside Session.Start(), so
 //                             the "already started" error is SUCCESS, not failure)
-//   -> pw_stream consumer on the announced PipeWire node -> CPU BGRA frames
+//   -> registry lookup -> object.serial, pw_stream consumer on that node
+//     -> CPU BGRA frames
+//
+// The Mutter ScreenCast node is announced with object.register=false, so a raw
+// node-id pw_stream_connect can race the registry and fail with
+// "no target node available". Following the CrossDesk-validated pattern
+// (crossdesk-src/.../screen_capturer_wayland_pipewire.cpp, PipeWireTargetLookupState),
+// the node is resolved through the PipeWire registry to its stable
+// object.serial and the stream targets that; a pw_core_sync done barrier proves
+// the registry has settled before the decision (raw node id is the fallback).
 //
 // Semantics verified on the target machine:
 //   * Session exposes Stop() only (no Close): Stop() is the cleanup call.
@@ -21,6 +30,12 @@
 //   * Mutter produces the monitor's real output mode; the Start(w,h,fps) request
 //     is only a negotiation hint, so width()/height() are updated from the
 //     negotiated format once frames arrive.
+//   * Production is damage-driven: real frames are pushed when screen CONTENT
+//     changes (attach, repaints, clock tick, window moves). Cursor motion under
+//     cursor-mode=2 only delivers placeholder buffers (chunk->size=0, no pixel
+//     content, SPA_CHUNK_FLAG_CORRUPTED set) which are skipped — chunk->size is
+//     the content gate. On a fully idle desktop expect (almost) no frames; the
+//     caller gets them whenever the screen actually updates.
 //
 // Threading model — single-threaded call convention:
 //   All LinuxCapture methods (Init/Start/CaptureNextFrame/Stop/Shutdown) must be
@@ -70,9 +85,14 @@ constexpr const char* kLogPrefix = "[LinuxCapture] ";
 __attribute__((format(printf, 1, 2)))
 #endif
 void Log(const char* fmt, ...) {
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    struct tm tm_buf;
+    localtime_r(&ts.tv_sec, &tm_buf);
+    fprintf(stderr, "%02d:%02d:%02d.%03d %s", tm_buf.tm_hour, tm_buf.tm_min, tm_buf.tm_sec,
+            static_cast<int>(ts.tv_nsec / 1000000), kLogPrefix);
     va_list ap;
     va_start(ap, fmt);
-    fputs(kLogPrefix, stderr);
     vfprintf(stderr, fmt, ap);
     fputc('\n', stderr);
     va_end(ap);
@@ -128,6 +148,7 @@ constexpr dbus_uint32_t kCursorModeMetadata = 2;
 constexpr int kDbusCallTimeoutMs = 5000;
 constexpr int kDbusStopTimeoutMs = 3000;
 constexpr int kNodeWaitTimeoutMs = 10000;
+constexpr int kSerialLookupTimeoutMs = 3000;
 
 // ---- libdbus helpers ------------------------------------------------------
 
@@ -420,6 +441,112 @@ void ReleaseMutterNode(DBusConnection* bus, const std::string& session_path) {
     if (reply != nullptr) dbus_message_unref(reply);
 }
 
+// ---- PipeWire target lookup (registry -> object.serial) -------------------
+
+struct TargetLookupState {
+    uint32_t target_node_id = 0;
+    int sync_seq = -1;
+    bool done = false;
+    bool found = false;
+    bool removed = false;
+    std::string object_serial;
+};
+
+// Resolve the announced node to its stable object.serial via the PipeWire
+// registry (CrossDesk LookupPipeWireTargetObjectSerial pattern, adapted to the
+// single-threaded pw_loop pump). The Mutter ScreenCast node is registered with
+// object.register=false: connecting by raw node id races the registry and can
+// fail with "no target node available", while object.serial addresses the node
+// regardless of id recycling. The pw_core_sync() done barrier guarantees the
+// registry dump is complete before we decide. Returns "" when not resolvable.
+std::string LookupTargetObjectSerial(pw_core* core, pw_loop* loop, uint32_t node_id,
+                                     int timeout_ms) {
+    if (core == nullptr || loop == nullptr || node_id == 0) return "";
+
+    TargetLookupState state;
+    state.target_node_id = node_id;
+
+    pw_registry* registry = pw_core_get_registry(core, PW_VERSION_REGISTRY, 0);
+    if (registry == nullptr) return "";
+
+    spa_hook registry_listener{};
+    spa_hook core_listener{};
+
+    pw_registry_events registry_events{};
+    registry_events.version = PW_VERSION_REGISTRY_EVENTS;
+    registry_events.global = [](void* userdata, uint32_t id, uint32_t permissions,
+                                const char* type, uint32_t version,
+                                const struct spa_dict* props) {
+        (void)permissions;
+        (void)version;
+        auto* s = static_cast<TargetLookupState*>(userdata);
+        if (s == nullptr || props == nullptr || id != s->target_node_id || type == nullptr) {
+            return;
+        }
+        if (strcmp(type, PW_TYPE_INTERFACE_Node) != 0) return;
+        // PW_KEY_OBJECT_SERIAL first, then the lowercase literal spelling
+        // (both key spellings occur; CrossDesk checks both).
+        const char* serial = spa_dict_lookup(props, PW_KEY_OBJECT_SERIAL);
+        if (serial == nullptr || serial[0] == '\0') {
+            serial = spa_dict_lookup(props, "object.serial");
+        }
+        if (serial == nullptr || serial[0] == '\0') return;
+        s->object_serial = serial;
+        s->found = true;
+    };
+    registry_events.global_remove = [](void* userdata, uint32_t id) {
+        auto* s = static_cast<TargetLookupState*>(userdata);
+        if (s != nullptr && id == s->target_node_id) s->removed = true;
+    };
+
+    pw_core_events core_events{};
+    core_events.version = PW_VERSION_CORE_EVENTS;
+    core_events.done = [](void* userdata, uint32_t id, int seq) {
+        auto* s = static_cast<TargetLookupState*>(userdata);
+        if (s == nullptr || id != PW_ID_CORE || seq != s->sync_seq) return;
+        s->done = true;
+    };
+    core_events.error = [](void* userdata, uint32_t id, int seq, int res,
+                           const char* message) {
+        (void)id;
+        (void)seq;
+        (void)res;
+        auto* s = static_cast<TargetLookupState*>(userdata);
+        if (s == nullptr) return;
+        Log("registry lookup core error: %s", message != nullptr ? message : "unknown");
+        s->done = true;
+    };
+
+    pw_registry_add_listener(registry, &registry_listener, &registry_events, &state);
+    pw_core_add_listener(core, &core_listener, &core_events, &state);
+    state.sync_seq = pw_core_sync(core, PW_ID_CORE, 0);
+
+    // Pump until the sync barrier (core done for our sync round) proves the
+    // registry dump completed, or until the deadline.
+    const int64_t deadline = MonotonicUs() + static_cast<int64_t>(timeout_ms) * 1000;
+    while (!state.done) {
+        const int64_t remain_us = deadline - MonotonicUs();
+        if (remain_us <= 0) {
+            Log("registry lookup timed out after %d ms", timeout_ms);
+            break;
+        }
+        const int wait_ms = static_cast<int>(std::min<int64_t>((remain_us + 999) / 1000, 100));
+        const int n = pw_loop_iterate(loop, wait_ms);
+        if (n < 0) {
+            Log("pw_loop_iterate failed during registry lookup: %d", n);
+            break;
+        }
+    }
+
+    spa_hook_remove(&registry_listener);
+    spa_hook_remove(&core_listener);
+    pw_proxy_destroy(reinterpret_cast<pw_proxy*>(registry));
+    if (!state.found && state.removed) {
+        Log("target node %u left the registry during lookup", node_id);
+    }
+    return state.found ? state.object_serial : "";
+}
+
 }  // namespace
 
 // Implementation detail (pimpl) plus the pw_stream callbacks. The callbacks are
@@ -451,6 +578,10 @@ struct LinuxCapture::Impl {
     int64_t frame_pts_us = 0;
     bool frame_ready = false;
 
+    // Diagnostics: buffer accounting for capture-timeout triage.
+    uint64_t buffers_seen = 0;
+    uint64_t frames_seen = 0;
+    uint64_t drop_logs = 0;  // throttles per-frame drop logging
     static const struct pw_stream_events* Events() {
         static const struct pw_stream_events kEvents = {
             .version = PW_VERSION_STREAM_EVENTS,
@@ -495,17 +626,34 @@ struct LinuxCapture::Impl {
             pw_stream_state_as_string(state));
     }
 
-    // A capture buffer arrived (idle -> suspended -> running produce frames only
-    // once a consumer is attached): copy it out and recycle it immediately.
+    // A capture buffer arrived. Mutter's compositor is damage-driven: real
+    // frames are pushed when screen CONTENT changes (attach, repaints), while
+    // cursor motion in metadata mode delivers placeholder buffers (no pixels).
+    // Copy real frames out and recycle buffers immediately.
     static void OnProcess(void* data) {
         auto* self = static_cast<Impl*>(data);
         struct pw_buffer* b = pw_stream_dequeue_buffer(self->stream);
         if (b == nullptr) return;
         struct spa_buffer* buf = b->buffer;
-        if (buf != nullptr && buf->n_datas > 0 && self->neg_w > 0 && self->neg_h > 0) {
+        ++self->buffers_seen;
+        if (buf == nullptr || buf->n_datas == 0) {
+            DropLog(self, "buffer carries no data plane");
+        } else if (self->neg_w <= 0 || self->neg_h <= 0) {
+            DropLog(self, "buffer before format negotiation");
+        } else {
             CopyFrame(self, &buf->datas[0]);
         }
         pw_stream_queue_buffer(self->stream, b);
+    }
+
+    // First few drops are always logged, then one per 120 to stay useful at
+    // frame rates without flooding stderr.
+    static void DropLog(Impl* self, const char* why) {
+        const uint64_t n = ++self->drop_logs;
+        if (n <= 8 || (n % 120) == 0) {
+            Log("frame dropped (%s) drop_count=%llu", why,
+                static_cast<unsigned long long>(n));
+        }
     }
 
     // CPU copy of one dequeued spa buffer into the linear BGRA storage. Row
@@ -515,9 +663,21 @@ struct LinuxCapture::Impl {
     // TODO(stage-2): dmabuf -> CUDA zero-copy (hand the fd to the encoder and
     // skip this copy entirely).
     static void CopyFrame(Impl* self, const struct spa_data* d) {
-        if (d == nullptr || d->chunk == nullptr) return;
+        if (d == nullptr || d->chunk == nullptr) {
+            DropLog(self, "spa_data/chunk missing");
+            return;
+        }
         const struct spa_chunk* chunk = d->chunk;
-        if ((chunk->flags & SPA_CHUNK_FLAG_CORRUPTED) != 0) return;
+        // Mutter's cursor-mode=2 stream interleaves real frames with
+        // cursor-metadata placeholder buffers: those carry chunk->size=0 and
+        // SPA_CHUNK_FLAG_CORRUPTED and no frame content (pixels read back as
+        // zeros). Real frames always have chunk->size == full frame, so size is
+        // the content gate (CrossDesk uses exactly this check); the flags are
+        // redundant and deliberately not consulted.
+        if (chunk->size == 0) {
+            DropLog(self, "placeholder buffer (no frame content)");
+            return;
+        }
 
         const int w = self->neg_w;
         const int h = self->neg_h;
@@ -537,14 +697,15 @@ struct LinuxCapture::Impl {
             map_size = d->maxsize;
             void* p = mmap(nullptr, map_size, PROT_READ, MAP_SHARED, d->fd, d->mapoffset);
             if (p == MAP_FAILED) {
-                Log("mmap of %s buffer failed", d->type == SPA_DATA_DmaBuf ? "dmabuf" : "memfd");
+                DropLog(self, d->type == SPA_DATA_DmaBuf ? "dmabuf mmap failed"
+                                                        : "memfd mmap failed");
                 return;
             }
             own_map = static_cast<uint8_t*>(p);
             src = own_map;
         }
         if (src == nullptr) {
-            Log("unmapped buffer type %u, frame dropped", static_cast<unsigned>(d->type));
+            DropLog(self, "buffer memory not mapped");
             return;
         }
 
@@ -554,7 +715,7 @@ struct LinuxCapture::Impl {
                                           : static_cast<size_t>(chunk->offset);
         const size_t need = src_stride * static_cast<size_t>(h - 1) + row_bytes;
         if (avail > 0 && (offset + need) > avail) {
-            Log("frame exceeds buffer (%zu + %zu > %zu), dropped", offset, need, avail);
+            DropLog(self, "frame exceeds buffer size");
             if (own_map != nullptr) munmap(own_map, map_size);
             return;
         }
@@ -577,6 +738,7 @@ struct LinuxCapture::Impl {
 
         self->frame_pts_us = MonotonicUs();
         self->frame_ready = true;  // consumed by CaptureNextFrame()
+        ++self->frames_seen;
     }
 };
 
@@ -658,21 +820,31 @@ bool LinuxCapture::Start(int width, int height, int fps) {
         return false;
     }
 
-    // Consumer side: target the Mutter node announced over D-Bus. The node-id
-    // form of PW_KEY_TARGET_OBJECT is deprecated-but-working on pipewire 1.x;
-    // the Mutter API only hands out ids (no object serial / node name).
-    char node_str[16];
-    snprintf(node_str, sizeof(node_str), "%u", impl->node_id);
+    // Consumer side. The Mutter ScreenCast node carries object.register=false,
+    // so a raw node-id connect races the registry and fails with "no target node
+    // available": resolve the node to its stable object.serial first and target
+    // that (CrossDesk kTargetObject mode). Fallback = direct node id.
+    const std::string target_serial = LookupTargetObjectSerial(
+        impl->core, impl->loop, impl->node_id, kSerialLookupTimeoutMs);
+
     struct pw_properties* props = pw_properties_new(
         PW_KEY_MEDIA_TYPE, "Video",
         PW_KEY_MEDIA_CATEGORY, "Capture",
         PW_KEY_MEDIA_ROLE, "Screen",
-        PW_KEY_TARGET_OBJECT, node_str,
         nullptr);
     if (props == nullptr) {
         Log("pw_properties_new failed");
         Stop();
         return false;
+    }
+    uint32_t target_id = PW_ID_ANY;
+    if (!target_serial.empty()) {
+        pw_properties_set(props, PW_KEY_TARGET_OBJECT, target_serial.c_str());
+        Log("node %u resolved to object.serial %s", impl->node_id, target_serial.c_str());
+    } else {
+        Log("object.serial lookup failed for node %u, "
+            "falling back to direct node-id connect", impl->node_id);
+        target_id = impl->node_id;
     }
     impl->stream = pw_stream_new(impl->core, "osmium-capture", props);  // owns props
     if (impl->stream == nullptr) {
@@ -682,18 +854,22 @@ bool LinuxCapture::Start(int width, int height, int fps) {
     }
     pw_stream_add_listener(impl->stream, &impl->stream_hook, Impl::Events(), impl);
 
-    // Format negotiation: BGRA preferred / BGRx accepted; size and framerate are
-    // hints around the caller's request (Mutter produces the monitor's real mode
-    // and width()/height() are corrected once the format lands).
+    // Format negotiation: BGRA preferred / BGRx accepted (both are 32bpp BGRA
+    // byte layout for downstream). Size and rate must be
+    // CHOICE_RANGE (continuous, CrossDesk add_format_param pattern) — a
+    // CHOICE_ENUM offers exactly three discrete values and the monitor's real
+    // mode would fall outside the intersection ("no more input formats").
+    // Mutter produces the monitor's real mode; width()/height() are corrected
+    // once the format lands.
     const uint32_t want_w = static_cast<uint32_t>(width > 0 ? width : 1920);
     const uint32_t want_h = static_cast<uint32_t>(height > 0 ? height : 1080);
     const uint32_t want_fps = static_cast<uint32_t>(fps > 0 ? fps : 30);
     const struct spa_rectangle size_def = {want_w, want_h};
-    const struct spa_rectangle size_min = {16, 16};
-    const struct spa_rectangle size_max = {8192, 8192};
+    const struct spa_rectangle size_min = {1, 1};
+    const struct spa_rectangle size_max = {16384, 16384};
     const struct spa_fraction rate_def = {want_fps, 1};
-    const struct spa_fraction rate_min = {1, 1};
-    const struct spa_fraction rate_max = {240, 1};
+    const struct spa_fraction rate_min = {0, 1};
+    const struct spa_fraction rate_max = {0x7fffffff, 1};
 
     uint8_t pod_buf[1024];
     struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(pod_buf, sizeof(pod_buf));
@@ -706,12 +882,12 @@ bool LinuxCapture::Start(int width, int height, int fps) {
         SPA_FORMAT_VIDEO_format,
         SPA_POD_CHOICE_ENUM_Id(3, SPA_VIDEO_FORMAT_BGRA,
                                SPA_VIDEO_FORMAT_BGRA, SPA_VIDEO_FORMAT_BGRx),
-        SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_ENUM_Rectangle(3, &size_def, &size_min, &size_max),
-        SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_ENUM_Fraction(3, &rate_def, &rate_min, &rate_max)));
+        SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(&size_def, &size_min, &size_max),
+        SPA_FORMAT_VIDEO_maxFramerate, SPA_POD_CHOICE_RANGE_Fraction(&rate_def, &rate_min, &rate_max)));
 
     const enum pw_stream_flags flags = static_cast<enum pw_stream_flags>(
         PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS);
-    if (pw_stream_connect(impl->stream, PW_DIRECTION_INPUT, PW_ID_ANY, flags, params, 1) < 0) {
+    if (pw_stream_connect(impl->stream, PW_DIRECTION_INPUT, target_id, flags, params, 1) < 0) {
         Log("pw_stream_connect failed");
         Stop();
         return false;
@@ -719,8 +895,9 @@ bool LinuxCapture::Start(int width, int height, int fps) {
 
     width_ = static_cast<int>(want_w);
     height_ = static_cast<int>(want_h);
-    Log("pw_stream connecting to node %u (requested %dx%d @%d fps)",
-        impl->node_id, width, height, fps);
+    Log("pw_stream connecting: node=%u target_id=%u serial=%s (requested %dx%d @%d fps)",
+        impl->node_id, target_id,
+        target_serial.empty() ? "none" : target_serial.c_str(), width, height, fps);
     return true;
 }
 
@@ -732,7 +909,16 @@ bool LinuxCapture::CaptureNextFrame(CapturedFrame* out, int timeout_ms) {
     while (!impl->frame_ready) {
         if (impl->stream_error) return false;
         const int64_t remain_us = deadline - MonotonicUs();
-        if (remain_us <= 0) return false;  // timeout is normal, not an error
+        if (remain_us <= 0) {
+            // Timeout is normal (not fatal) but the counters make starvation
+            // visible: buffers_seen flat = producer idle; frames_seen flat with
+            // drop_count up = consumer-side drops.
+            Log("CaptureNextFrame timeout (buffers_seen=%llu frames_seen=%llu drop_count=%llu)",
+                static_cast<unsigned long long>(impl->buffers_seen),
+                static_cast<unsigned long long>(impl->frames_seen),
+                static_cast<unsigned long long>(impl->drop_logs));
+            return false;
+        }
         const int wait_ms = static_cast<int>(std::min<int64_t>((remain_us + 999) / 1000, 100));
         // Pump PipeWire events (state changes, format negotiation, frame copies)
         // on this thread; blocks at most wait_ms per round.
