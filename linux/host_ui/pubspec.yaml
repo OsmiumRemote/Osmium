@@ -1,0 +1,26 @@
+name: osmium_linux_host
+description: "Osmium for Linux - host (被控端) Flutter shell, Stage 1."
+publish_to: 'none'
+version: 1.3.0+1
+
+environment:
+  sdk: ^3.13.7
+
+# Dependency set converged from mac/pubspec.yaml: only what the Stage 1 host
+# shell uses. macos_ui / macos_glass are macOS-only; account/webview/QR/file
+# picking belong to the client flows, not the host window.
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # FFI glue for libosmium_linux_engine.so (services/engine/).
+  ffi: ^2.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
