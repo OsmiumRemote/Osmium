@@ -70,3 +70,18 @@ target_include_directories(osmium_linux_pipeline_smoke PRIVATE . compat "${MOBIL
 target_link_libraries(osmium_linux_pipeline_smoke PRIVATE
     ${PIPEWIRE_LIBRARIES} ${DBUS_LIBRARIES} ${LIBAVCODEC_LIBRARIES} ${LIBAVUTIL_LIBRARIES}
     ${LIBSWSCALE_LIBRARIES} pthread)
+
+# 被控端 daemon：信令（WebSocket JSON）+ 会话编排（OsmiumLinux_*）。
+# Mobile* 直编进目标（照 osmium_host_protocol_test 先例），避免与 .so 双份
+# MobileTransport 的 ODR 隐患。
+add_executable(osmium-linux-daemon EXCLUDE_FROM_ALL
+    LinuxDaemon.cpp SignalingClient.cpp WebSocketClient.cpp
+    LinuxHost.cpp LinuxInput.cpp LinuxCapture.cpp LinuxEncoder.cpp
+    "${MOBILE}/MobileCrypto.cpp" "${MOBILE}/MobileTransport.cpp")
+target_include_directories(osmium-linux-daemon PRIVATE . compat "${MOBILE}" "${REPO}/native/osmium-engine/include"
+    "${MBEDTLS}/include"
+    ${PIPEWIRE_INCLUDE_DIRS} ${DBUS_INCLUDE_DIRS} ${LIBAVCODEC_INCLUDE_DIRS} ${LIBAVUTIL_INCLUDE_DIRS}
+    ${LIBSWSCALE_INCLUDE_DIRS})
+target_link_libraries(osmium-linux-daemon PRIVATE opus mbedcrypto mbedtls mbedx509
+    ${PIPEWIRE_LIBRARIES} ${DBUS_LIBRARIES} ${LIBAVCODEC_LIBRARIES} ${LIBAVUTIL_LIBRARIES}
+    ${LIBSWSCALE_LIBRARIES} pthread)

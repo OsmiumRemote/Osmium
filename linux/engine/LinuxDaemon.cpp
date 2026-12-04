@@ -1,0 +1,729 @@
+// LinuxDaemon.cpp — Linux host port of AppleHost.mm: the daemon shell that
+// registers this machine on the Osmium signaling server, answers client
+// connect requests (ECDH P-256 + authTag challenge), establishes the media
+// transport and hands it to the OsmiumLinux_* host engine
+// (linux/engine/LinuxHost.cpp = the AppleHost.mm session loop: capture,
+// encode, VideoChunk send, input injection).
+//
+// Session orchestration mirrors mac/lib/services/session/
+// host_session_controller.dart::_connect; signaling message shapes mirror
+// mac/lib/services/signaling/signaling_client.dart (see SignalingClient.h).
+// Session material derivation is mobile/.../MobileCrypto.h::
+// DeriveSessionMaterial (vector baseline: mac/macos/engine/tests/
+// HostProtocolTest.cpp).
+//
+// CLI:
+//   osmium-linux-daemon --signaling <url> --name <display name>
+//        [--device-id <id>] [--code <access code>] [--fixed-code <code>]
+//        [--stun <host:port>] [--view-only] [--relay-only]
+//        [--log-level debug|info|warn|error]
+//
+// Without --code a temporary 6-character access code is generated and printed;
+// the remote user types it into the client. Ctrl-C / SIGTERM shuts down
+// cleanly: active host is stopped (uinput keys released, capture stopped) and
+// session_end is signaled.
+
+#include "LinuxHost.h"
+#include "MobileCrypto.h"
+#include "MobileTransport.h"
+#include "OsmiumProtocol.h"
+#include "SignalingClient.h"
+#include "WebSocketClient.h"
+
+#include <csignal>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace proto = osmium::proto;
+using namespace osmium::mobile;
+using namespace osmium::linux_host;
+
+namespace {
+
+std::atomic<bool> g_stop{false};
+
+void OnSignal(int) { g_stop.store(true); }
+
+enum class LogLevel { Debug = 0, Info = 1, Warn = 2, Error = 3 };
+std::atomic<int> g_logLevel{static_cast<int>(LogLevel::Info)};
+
+void Log(LogLevel level, const char* fmt, ...) {
+    if (static_cast<int>(level) < g_logLevel.load()) return;
+    static const char* kTag[] = {"debug", "info ", "warn ", "error"};
+    std::fprintf(stderr, "[osmium-linux-daemon][%s] ", kTag[static_cast<int>(level)]);
+    va_list args;
+    va_start(args, fmt);
+    std::vfprintf(stderr, fmt, args);
+    va_end(args);
+    std::fputc('\n', stderr);
+}
+
+uint64_t NowMs() { return MobileTransport::NowMillis(); }
+
+void SleepMs(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
+
+void SecureZero(void* p, size_t n) {
+    volatile uint8_t* v = static_cast<volatile uint8_t*>(p);
+    while (n--) *v++ = 0;
+}
+
+std::string RandomCode() {
+    // 6 chars, uppercase alnum (same shape as the desktop hosts' codes).
+    static const char kAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::string out;
+    for (int i = 0; i < 6; ++i) {
+        const uint8_t byte = static_cast<uint8_t>(std::rand());
+        out += kAlphabet[byte % (sizeof(kAlphabet) - 1)];
+    }
+    return out;
+}
+
+// sessionId is a 32-hex string; the sessionToken16 is its raw bytes
+// (host_session_controller.dart::_connect).
+bool SessionTokenFromId(const std::string& sessionId, uint8_t out16[16]) {
+    if (sessionId.size() != 32) return false;
+    for (size_t i = 0; i < 16; ++i) {
+        unsigned value = 0;
+        for (int k = 0; k < 2; ++k) {
+            const char c = sessionId[i * 2 + k];
+            unsigned digit = 0;
+            if (c >= '0' && c <= '9') digit = static_cast<unsigned>(c - '0');
+            else if (c >= 'a' && c <= 'f') digit = static_cast<unsigned>(c - 'a' + 10);
+            else if (c >= 'A' && c <= 'F') digit = static_cast<unsigned>(c - 'A' + 10);
+            else return false;
+            value = (value << 4) | digit;
+        }
+        out16[i] = static_cast<uint8_t>(value);
+    }
+    return true;
+}
+
+std::string UrlEncode(const std::string& s) {
+    static const char kHex[] = "0123456789ABCDEF";
+    std::string out;
+    for (unsigned char c : s) {
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~') {
+            out += static_cast<char>(c);
+        } else {
+            out += '%';
+            out += kHex[c >> 4];
+            out += kHex[c & 0x0F];
+        }
+    }
+    return out;
+}
+
+// buildRelayUri() from services/session/relay_packets.dart:
+// <scheme://host[:port]><relayPath>?sessionId=..&role=host&token=..&flow=1
+std::string BuildRelayUri(const std::string& serverUrl, const std::string& relayPath,
+                          const std::string& sessionId, const std::string& relayToken) {
+    std::string base = serverUrl;
+    std::string scheme;
+    for (const char* prefix : {"wss://", "ws://", "https://", "http://"}) {
+        if (base.rfind(prefix, 0) == 0) {
+            scheme = std::string(prefix).substr(0, base.find("://"));
+            if (scheme == "http") scheme = "ws";
+            if (scheme == "https") scheme = "wss";
+            base = base.substr(std::strlen(prefix));
+            break;
+        }
+    }
+    if (scheme.empty()) {
+        scheme = "wss";
+    }
+    const size_t slash = base.find('/');
+    std::string authority = slash == std::string::npos ? base : base.substr(0, slash);
+    std::string path = relayPath.empty() ? "/relay" : relayPath;
+    if (path[0] != '/') path = "/" + path;
+    if (path.find("://") != std::string::npos) {
+        // relayPath is a full URL; keep its scheme/authority and only fix the
+        // query (per buildRelayUri).
+        const size_t q = path.find('?');
+        if (q != std::string::npos) path = path.substr(0, q);
+        for (const char* prefix : {"wss://", "ws://", "https://", "http://"}) {
+            if (path.rfind(prefix, 0) == 0) {
+                const std::string p = prefix;
+                scheme = (p == "ws://" || p == "http://") ? "ws" : "wss";
+                std::string rest = path.substr(p.size());
+                const size_t s2 = rest.find('/');
+                authority = s2 == std::string::npos ? rest : rest.substr(0, s2);
+                path = s2 == std::string::npos ? "/relay" : rest.substr(s2);
+                break;
+            }
+        }
+    }
+    return scheme + "://" + authority + path + "?sessionId=" + UrlEncode(sessionId) +
+        "&role=host&token=" + UrlEncode(relayToken) + "&flow=1";
+}
+
+// ---------------------------------------------------------------------------
+// Relay pump: the relay media channel is a WebSocket carrying 2-byte-LE
+// length-prefixed transport batches both ways (_HostRelay in
+// host_session_controller.dart + relay_packets.dart::pollRelayBatch).
+// ---------------------------------------------------------------------------
+
+class RelayPump {
+   public:
+    ~RelayPump() { Stop(); }
+
+    bool Start(const std::string& serverUrl, const std::string& relayPath,
+               const std::string& sessionId, const std::string& relayToken,
+               MobileTransport* transport, const uint8_t sessionToken16[16]) {
+        Stop();
+        transport_ = transport;
+        std::memcpy(token16_, sessionToken16, sizeof(token16_));
+        uri_ = BuildRelayUri(serverUrl, relayPath, sessionId, relayToken);
+        running_.store(true);
+        thread_ = std::thread([this] { Run(); });
+        // Wait for relay_peer_ready (12s budget per _HostRelay.open).
+        const uint64_t deadline = NowMs() + 12000;
+        while (NowMs() < deadline && running_.load() && !ready_.load()) {
+            SleepMs(20);
+        }
+        return ready_.load() && running_.load();
+    }
+
+    void Stop() {
+        running_.store(false);
+        if (thread_.joinable()) thread_.join();
+        ws_.Close();
+        ready_.store(false);
+    }
+
+    bool connected() const { return running_.load() && ready_.load(); }
+
+   private:
+    void Run() {
+        if (!ws_.Connect(uri_, 8000)) {
+            Log(LogLevel::Warn, "relay connect failed: %s", ws_.lastError().c_str());
+            running_.store(false);
+            return;
+        }
+        Log(LogLevel::Info, "relay socket open: %s", uri_.c_str());
+        bool bound = false;
+        bool flow = false;
+        uint64_t sent = 0, acked = 0, received = 0;
+        std::vector<uint8_t> payload;
+        while (running_.load() && ws_.IsOpen() && !g_stop.load()) {
+            const auto msg = ws_.Poll(5, payload);
+            if (msg == WebSocketClient::MsgType::Closed) break;
+            if (msg == WebSocketClient::MsgType::Text) {
+                const std::string text(payload.begin(), payload.end());
+                if (text.find("\"relay_peer_ready\"") != std::string::npos) {
+                    if (text.find("\"flowControl\":true") != std::string::npos ||
+                        text.find("\"flowControl\": true") != std::string::npos) {
+                        flow = true;
+                    }
+                    if (!bound) {
+                        bound = transport_->EnableRelay(token16_, "osmium-linux-daemon");
+                        if (!bound) Log(LogLevel::Warn, "EnableRelay failed");
+                    }
+                    ready_.store(true);
+                } else if (text.find("\"relay_ack\"") != std::string::npos) {
+                    const size_t pos = text.find("\"bytes\":");
+                    if (pos != std::string::npos) {
+                        const uint64_t value = std::strtoull(text.c_str() + pos + 8, nullptr, 10);
+                        if (value > acked && value <= sent) acked = value;
+                    }
+                }
+            } else if (msg == WebSocketClient::MsgType::Binary && !payload.empty()) {
+                if (!bound) {
+                    bound = transport_->EnableRelay(token16_, "osmium-linux-daemon");
+                    ready_.store(true);
+                }
+                transport_->PushRelayBatch(payload.data(), payload.size());
+                received += payload.size();
+                if (flow) {
+                    ws_.SendText("{\"type\":\"relay_ack\",\"bytes\":" + std::to_string(received) +
+                                 "}");
+                }
+            }
+            if (bound && (!flow || sent - acked < 768 * 1024)) {
+                // pollRelayBatch(): up to 48 packets / 32 KB per websocket
+                // binary frame, each prefixed with a 2-byte LE length.
+                std::vector<uint8_t> batch;
+                int count = 0;
+                while (count < 48 && batch.size() < 32 * 1024) {
+                    uint8_t buf[65536];
+                    int32_t droppable = 0;
+                    const int32_t len = transport_->PollRelayOutgoing(
+                        buf, static_cast<int32_t>(sizeof(buf)), &droppable);
+                    if (len <= 0) break;
+                    batch.push_back(static_cast<uint8_t>(len & 0xFF));
+                    batch.push_back(static_cast<uint8_t>((len >> 8) & 0xFF));
+                    batch.insert(batch.end(), buf, buf + len);
+                    ++count;
+                }
+                if (!batch.empty()) {
+                    if (ws_.SendBinary(batch.data(), batch.size())) sent += batch.size();
+                }
+            }
+        }
+        Log(LogLevel::Info, "relay socket closed (sent=%llu received=%llu)",
+            static_cast<unsigned long long>(sent), static_cast<unsigned long long>(received));
+        ready_.store(false);
+        running_.store(false);
+    }
+
+    MobileTransport* transport_ = nullptr;
+    uint8_t token16_[16]{};
+    std::string uri_;
+    WebSocketClient ws_;
+    std::thread thread_;
+    std::atomic<bool> running_{false};
+    std::atomic<bool> ready_{false};
+};
+
+// ---------------------------------------------------------------------------
+// Options
+// ---------------------------------------------------------------------------
+
+struct Options {
+    SignalingClient::Config signaling;
+    std::string accessCode;
+    std::string fixedCode;
+    std::string stunHost;
+    int stunPort = 0;
+    bool viewOnly = false;
+    bool relayOnly = false;
+};
+
+void PrintUsage() {
+    std::fprintf(stderr,
+        "osmium-linux-daemon — Osmium Linux host (被控端)\n"
+        "usage: osmium-linux-daemon [options]\n"
+        "  --signaling <url>   signaling server (default wss://api.osmiumremote.org)\n"
+        "  --name <name>       device display name (default \"Osmium Linux Host\")\n"
+        "  --device-id <id>    6-12 char device id (default: generated)\n"
+        "  --code <code>       temporary access code (default: generated, printed)\n"
+        "  --fixed-code <code> optional fixed access code, accepted alongside --code\n"
+        "  --stun <host:port>  STUN override (default: server-advertised)\n"
+        "  --view-only         reject input injection for this host\n"
+        "  --relay-only        skip direct P2P, always bridge through the relay\n"
+        "  --log-level <lvl>   debug|info|warn|error (default info)\n");
+}
+
+bool ParseArgs(int argc, char** argv, Options& opts) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        auto next = [&](const char* name) -> const char* {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "missing value for %s\n", name);
+                return nullptr;
+            }
+            return argv[++i];
+        };
+        if (arg == "--signaling") {
+            const char* v = next("--signaling");
+            if (!v) return false;
+            opts.signaling.url = v;
+        } else if (arg == "--name") {
+            const char* v = next("--name");
+            if (!v) return false;
+            opts.signaling.deviceName = v;
+        } else if (arg == "--device-id") {
+            const char* v = next("--device-id");
+            if (!v) return false;
+            opts.signaling.deviceId = v;
+        } else if (arg == "--code") {
+            const char* v = next("--code");
+            if (!v) return false;
+            opts.accessCode = v;
+        } else if (arg == "--fixed-code") {
+            const char* v = next("--fixed-code");
+            if (!v) return false;
+            opts.fixedCode = v;
+        } else if (arg == "--stun") {
+            const char* v = next("--stun");
+            if (!v) return false;
+            std::string stun = v;
+            const size_t colon = stun.rfind(':');
+            if (colon != std::string::npos) {
+                opts.stunHost = stun.substr(0, colon);
+                opts.stunPort = std::atoi(stun.c_str() + colon + 1);
+            } else {
+                opts.stunHost = stun;
+                opts.stunPort = 3478;
+            }
+        } else if (arg == "--view-only") {
+            opts.viewOnly = true;
+        } else if (arg == "--relay-only") {
+            opts.relayOnly = true;
+        } else if (arg == "--log-level") {
+            const char* v = next("--log-level");
+            if (!v) return false;
+            const std::string level = v;
+            if (level == "debug") g_logLevel.store(static_cast<int>(LogLevel::Debug));
+            else if (level == "info") g_logLevel.store(static_cast<int>(LogLevel::Info));
+            else if (level == "warn") g_logLevel.store(static_cast<int>(LogLevel::Warn));
+            else if (level == "error") g_logLevel.store(static_cast<int>(LogLevel::Error));
+            else return false;
+        } else if (arg == "--help" || arg == "-h") {
+            PrintUsage();
+            std::exit(0);
+        } else {
+            std::fprintf(stderr, "unknown option: %s\n", arg.c_str());
+            PrintUsage();
+            return false;
+        }
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Session orchestration (host_session_controller.dart::_connect)
+// ---------------------------------------------------------------------------
+
+// Sends connect_reject and returns false so callers can `return Reject(...)`.
+bool Reject(SignalingClient& sig, const IncomingConnectEvent& req, const char* code,
+            const char* reason) {
+    Log(LogLevel::Warn, "rejecting session %s: %s (%s)", req.sessionId.c_str(), code, reason);
+    sig.SendConnectReject(req.sessionId, req.clientId, code, reason);
+    return false;
+}
+
+bool WaitForConnectAuth(SignalingClient& sig, const std::string& sessionId,
+                        const std::string& clientId, ConnectAuthEvent& out, int timeoutMs) {
+    const uint64_t deadline = NowMs() + static_cast<uint64_t>(timeoutMs);
+    while (!g_stop.load() && NowMs() < deadline) {
+        SignalEvent ev;
+        if (!sig.Poll(ev, 250)) return false;
+        if (ev.type == SignalEvent::Type::ConnectAuth && ev.auth.sessionId == sessionId &&
+            ev.auth.clientId == clientId) {
+            out = ev.auth;
+            return true;
+        }
+        if (ev.type == SignalEvent::Type::SessionEnd && ev.end.sessionId == sessionId) return false;
+    }
+    return false;
+}
+
+bool WaitForBridgeReady(SignalingClient& sig, const std::string& sessionId,
+                        const std::string& clientId, BridgeReadyEvent& out,
+                        const std::string& candidatesJson, int timeoutMs) {
+    const uint64_t deadline = NowMs() + static_cast<uint64_t>(timeoutMs);
+    uint64_t nextPublish = NowMs();
+    while (!g_stop.load() && NowMs() < deadline) {
+        SignalEvent ev;
+        if (!sig.Poll(ev, 250)) return false;
+        if (ev.type == SignalEvent::Type::BridgeReady &&
+            ev.bridge.sessionId == sessionId &&
+            (ev.bridge.peerDeviceId.empty() || ev.bridge.peerDeviceId == clientId)) {
+            out = ev.bridge;
+            return true;
+        }
+        if (ev.type == SignalEvent::Type::SessionEnd && ev.end.sessionId == sessionId) return false;
+        if (NowMs() >= nextPublish) {
+            // host_session_controller.dart: keep publishing candidates every 4s
+            // until the server pairs the bridge.
+            nextPublish = NowMs() + 4000;
+            sig.SendBridgeCandidates(sessionId, candidatesJson, "[]", false);
+        }
+    }
+    return false;
+}
+
+void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Options& opts) {
+    const std::string sid = req.sessionId;
+    Log(LogLevel::Info, "incoming connect: session=%s client=%s (%s) encrypted=%d viewOnly=%d",
+        sid.c_str(), req.clientId.c_str(), req.clientName.c_str(), req.encrypted ? 1 : 0,
+        req.viewOnly ? 1 : 0);
+
+    if (sid.size() != 32 || req.clientId.empty()) return;  // malformed, ignore
+    if (req.extendedDisplay) {
+        Reject(sig, req, "FORBIDDEN", "Extended display is not supported on Linux yet");
+        return;
+    }
+    if (req.webrtc) {
+        Reject(sig, req, "TRANSPORT_ERROR", "Linux host does not support WebRTC");
+        return;
+    }
+    uint8_t sessionToken16[16]{};
+    if (!SessionTokenFromId(sid, sessionToken16)) return;
+
+    uint8_t nonce[16]{};
+    if (!RandomBytes(nonce, sizeof(nonce))) {
+        Reject(sig, req, "INTERNAL_ERROR", "RNG unavailable");
+        return;
+    }
+    EcdhKeyPair key;
+    if (!GenerateEcdhP256KeyPair(key)) {
+        Reject(sig, req, "INTERNAL_ERROR", "Key generation failed");
+        return;
+    }
+    std::vector<uint8_t> peerPub;
+    if (req.clientPublicKeyB64.empty() || req.clientPublicKeyB64.size() > 256 ||
+        !Base64Decode(req.clientPublicKeyB64, peerPub) || peerPub.empty()) {
+        Reject(sig, req, "INVALID_ACCESS_CODE", "Malformed client public key");
+        return;
+    }
+
+    // Session material: ECDH P-256 + sessionToken16 + challengeNonce +
+    // accessCode (uppercased/trimmed inside DeriveSessionMaterial). The
+    // same-account secret overrides the temporary code; a fixed code is
+    // accepted as a second auth tag (dual-tag constant-time compare, see
+    // OsmiumEngine.cpp:5412).
+    const std::string code =
+        !req.sameAccountAuthSecret.empty() ? req.sameAccountAuthSecret : opts.accessCode;
+    uint8_t aesKey[32]{}, authTag[32]{}, fixedTag[32]{};
+    bool hasFixedTag = false;
+    bool materialOk =
+        DeriveSessionMaterial(key, peerPub.data(), peerPub.size(), sessionToken16,
+                              nonce, sizeof(nonce), code.c_str(), aesKey, authTag, true);
+    if (materialOk && !opts.fixedCode.empty() && opts.fixedCode != code) {
+        uint8_t discardKey[32]{};
+        hasFixedTag = DeriveSessionMaterial(key, peerPub.data(), peerPub.size(), sessionToken16,
+                                            nonce, sizeof(nonce), opts.fixedCode.c_str(),
+                                            discardKey, fixedTag, true);
+        SecureZero(discardKey, sizeof(discardKey));
+    }
+    if (!materialOk) {
+        Reject(sig, req, "INTERNAL_ERROR", "Session material derivation failed");
+        return;
+    }
+
+    const std::string hostPubB64 = Base64Encode(key.pubSpkiDer);
+    const std::string nonceB64 =
+        Base64Encode(std::vector<uint8_t>(nonce, nonce + sizeof(nonce)));
+    if (!sig.SendConnectChallenge(sid, req.clientId, hostPubB64, nonceB64, req.encrypted)) {
+        Log(LogLevel::Warn, "connect_challenge send failed");
+        SecureZero(aesKey, sizeof(aesKey));
+        return;
+    }
+
+    ConnectAuthEvent auth;
+    if (!WaitForConnectAuth(sig, sid, req.clientId, auth, 15000)) {
+        Log(LogLevel::Warn, "no connect_auth for session %s", sid.c_str());
+        SecureZero(aesKey, sizeof(aesKey));
+        return;
+    }
+    const bool tagOk = ValidAuthTag(auth.authTagB64, authTag);
+    const bool fixedOk = hasFixedTag && ValidAuthTag(auth.authTagB64, fixedTag);
+    if (!tagOk && !fixedOk) {
+        SecureZero(aesKey, sizeof(aesKey));
+        SecureZero(fixedTag, sizeof(fixedTag));
+        Reject(sig, req, "INVALID_ACCESS_CODE", "Invalid remote access code");
+        return;
+    }
+    Log(LogLevel::Info, "access code verified for session %s", sid.c_str());
+    // The engine matches the client's AuthRequest against one auth tag; hand
+    // it the tag the client actually proved (temp code vs fixed code).
+    uint8_t engineTagCopy[32]{};
+    std::memcpy(engineTagCopy, fixedOk && !tagOk ? fixedTag : authTag,
+                sizeof(engineTagCopy));
+    SecureZero(fixedTag, sizeof(fixedTag));
+
+    // ---- media transport ----
+    auto* transport = new MobileTransport();
+    transport->SetHostRole();
+    const std::string stunHost =
+        !req.stunHost.empty() ? req.stunHost
+                              : (!opts.stunHost.empty() ? opts.stunHost : sig.advertisedStunHost());
+    const int stunPort =
+        req.stunPort > 0 ? req.stunPort
+                         : (opts.stunPort > 0 ? opts.stunPort : sig.advertisedStunPort());
+    std::string candidatesJson = "[]";
+    if (!opts.relayOnly && !stunHost.empty() &&
+        !transport->InitializeAndProbeStun(stunHost.c_str(),
+                                           static_cast<uint16_t>(stunPort), candidatesJson,
+                                           true)) {
+        Log(LogLevel::Warn, "transport probe failed (stun %s:%d)", stunHost.c_str(), stunPort);
+        // Fall back to a socket-only transport (relay path may still work).
+        candidatesJson = "[]";
+        transport->InitializeAndProbeStun(nullptr, 0, candidatesJson, false);
+    }
+    transport->SetSessionKey(aesKey);
+    transport->SetEncryptionEnabled(req.encrypted);
+    SecureZero(aesKey, sizeof(aesKey));
+
+    if (!sig.SendConnectAuthVerified(sid, req.clientId, candidatesJson, "[]", false)) {
+        Log(LogLevel::Warn, "connect_auth_verified send failed");
+        transport->Close();
+        delete transport;
+        return;
+    }
+
+    BridgeReadyEvent bridge;
+    if (!WaitForBridgeReady(sig, sid, req.clientId, bridge, candidatesJson, 18000)) {
+        Log(LogLevel::Warn, "no bridge_ready for session %s", sid.c_str());
+        sig.SendSessionEnd(sid, req.clientId, "Linux host bridge timeout", true);
+        transport->Close();
+        delete transport;
+        return;
+    }
+    Log(LogLevel::Info,
+        "bridge_ready: candidates=%s relayToken=%s kcp=%d sameNet=%d punchDelay=%d",
+        bridge.candidatesJson.c_str(), bridge.relayToken.empty() ? "<none>" : "<set>",
+        bridge.kcpEnabled ? 1 : 0, bridge.samePublicNetwork ? 1 : 0, bridge.punchDelayMs);
+    transport->SetPunchHint(bridge.punchDelayMs, bridge.samePublicNetwork);
+
+    // Relay-first, direct-punch fallback — the policy both sides run in
+    // host/remote_session_controller.dart (relay starts instantly and the
+    // transport's P2P upgrade migrates off it in the background).
+    RelayPump relay;
+    bool usedRelay = false;
+    if (!bridge.relayToken.empty()) {
+        usedRelay = relay.Start(sig.serverUrl(), bridge.relayPath, sid, bridge.relayToken,
+                                transport, sessionToken16);
+        if (!usedRelay) {
+            Log(LogLevel::Warn, "relay attach failed; falling back to direct punch");
+        }
+    }
+    bool punched = false;
+    if (!usedRelay && !opts.relayOnly && bridge.candidatesJson != "[]") {
+        for (int attempt = 0; attempt < 2 && !g_stop.load(); ++attempt) {
+            int32_t route = 0;
+            std::string endpoint;
+            if (transport->ConnectPeerP2P(sessionToken16, bridge.candidatesJson.c_str(), 3500,
+                                          route, endpoint)) {
+                punched = true;
+                Log(LogLevel::Info, "direct path up (route=%d endpoint=%s)", route,
+                    endpoint.c_str());
+                break;
+            }
+            sig.SendBridgeCandidates(sid, candidatesJson, "[]", false);
+        }
+    }
+    if (!usedRelay && !punched) {
+        Log(LogLevel::Warn, "no usable transport for session %s", sid.c_str());
+        sig.SendSessionEnd(sid, req.clientId, "Linux host transport unavailable", true);
+        transport->Close();
+        delete transport;
+        return;
+    }
+    transport->SetKcpEnabled(punched && bridge.kcpEnabled);
+    if (usedRelay && !opts.relayOnly) {
+        transport->ConfigureP2pUpgrade(true, stunHost.empty() ? nullptr : stunHost.c_str(),
+                                       static_cast<uint16_t>(stunPort), 1000, 15000);
+    }
+
+    // ---- hand the transport to the OsmiumLinux_* host engine ----
+    // settings[8] = {displayIndex, maxWidth, maxHeight, maxFps, maxBitrate,
+    // codec, encoder, udpVideoMtu}; 0 = engine defaults (AppleHost.mm
+    // StartHostInternal layout).
+    const int32_t settings[8]{0, 0, 0, 0, 0, 0, 0, 0};
+    const int32_t flags = (opts.viewOnly || req.viewOnly) ? 1 : 0;
+    void* host = nullptr;
+    const int32_t rc = OsmiumLinux_StartHostConfigured(
+        transport, engineTagCopy, flags, 12000, &host, settings, nullptr);
+    if (rc != 1 || !host) {
+        Log(LogLevel::Warn, "StartHostConfigured failed (rc=%d)", rc);
+        sig.SendSessionEnd(sid, req.clientId, "Linux host engine start failed", true);
+        transport->Close();
+        delete transport;
+        return;
+    }
+    Log(LogLevel::Info, "host engine started for session %s (viewOnly=%d)", sid.c_str(), flags & 1);
+
+    // Session loop: keep signaling alive, watch host status and peer teardown.
+    bool failed = false;
+    std::string endReason = "Host stopped session";
+    while (!g_stop.load()) {
+        SignalEvent ev;
+        if (!sig.Poll(ev, 200)) {
+            // Signaling dropped; the transport may still carry media
+            // (PEER_SIGNALING_OFFLINE semantics), but the daemon MVP keeps the
+            // session strictly paired and tears it down.
+            endReason = "Signaling connection lost";
+            failed = true;
+            break;
+        }
+        if (ev.type == SignalEvent::Type::SessionEnd && ev.end.sessionId == sid) {
+            endReason = ev.end.reason.empty() ? "Peer ended session" : ev.end.reason;
+            failed = ev.end.failed;
+            break;
+        }
+        const int32_t status = OsmiumLinux_HostStatus(host);
+        if (status == -1 || status == -2) {
+            endReason = status == -2 ? "Linux host engine error" : "Session ended";
+            failed = status == -2;
+            break;
+        }
+    }
+    if (g_stop.load()) endReason = "Host daemon shutting down";
+
+    // Teardown: cancel the transport first so the engine's receive loop
+    // unblocks, then stop the host (releases held uinput keys, stops capture).
+    OsmiumLinux_CancelHostTransport(transport);
+    OsmiumLinux_StopHost(host);
+    relay.Stop();
+    transport->Close();
+    delete transport;
+    SecureZero(engineTagCopy, sizeof(engineTagCopy));
+    sig.SendSessionEnd(sid, req.clientId, endReason, failed);
+    Log(LogLevel::Info, "session %s finished (%s)", sid.c_str(), endReason.c_str());
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    Options opts;
+    if (!ParseArgs(argc, argv, opts)) return 2;
+
+    std::srand(static_cast<unsigned>(NowMs() & 0xFFFFFFFF));
+    if (opts.accessCode.empty()) opts.accessCode = RandomCode();
+    if (opts.signaling.osName.empty()) {
+        opts.signaling.osName = "Linux " + std::to_string(static_cast<long>(NowMs() % 100000));
+    }
+
+    std::signal(SIGINT, OnSignal);
+    std::signal(SIGTERM, OnSignal);
+    std::signal(SIGPIPE, SIG_IGN);
+
+    Log(LogLevel::Info, "osmium-linux-daemon starting");
+    Log(LogLevel::Info, "signaling: %s", opts.signaling.url.c_str());
+    Log(LogLevel::Info, "device: %s (%s)", opts.signaling.deviceName.c_str(),
+        opts.signaling.deviceId.c_str());
+    Log(LogLevel::Info, "temporary access code: %s", opts.accessCode.c_str());
+    if (!opts.fixedCode.empty()) {
+        Log(LogLevel::Info, "fixed access code accepted: %s", opts.fixedCode.c_str());
+    }
+
+    while (!g_stop.load()) {
+        SignalingClient sig(opts.signaling);
+        if (!sig.ConnectAndRegister(8000)) {
+            Log(LogLevel::Warn, "signaling register failed; retrying in 3s");
+            for (int i = 0; i < 30 && !g_stop.load(); ++i) SleepMs(100);
+            continue;
+        }
+        Log(LogLevel::Info, "registered (stun %s:%d)", sig.advertisedStunHost().c_str(),
+            sig.advertisedStunPort());
+        while (!g_stop.load() && sig.IsConnected()) {
+            SignalEvent ev;
+            if (!sig.Poll(ev, 500)) break;
+            switch (ev.type) {
+                case SignalEvent::Type::IncomingConnect:
+                    RunSession(sig, ev.incoming, opts);
+                    break;
+                case SignalEvent::Type::ConnectReject:
+                    Log(LogLevel::Warn, "server rejected: %s (%s) cooldown=%dms",
+                        ev.reject.code.c_str(), ev.reject.reason.c_str(),
+                        ev.reject.cooldownMs);
+                    break;
+                case SignalEvent::Type::ConnectCooldown:
+                    Log(LogLevel::Info, "connect cooldown %dms", ev.reject.cooldownMs);
+                    break;
+                default:
+                    break;
+            }
+        }
+        sig.Close();
+        if (!g_stop.load()) {
+            Log(LogLevel::Warn, "signaling disconnected; reconnecting in 3s");
+            for (int i = 0; i < 30 && !g_stop.load(); ++i) SleepMs(100);
+        }
+    }
+    Log(LogLevel::Info, "osmium-linux-daemon stopped");
+    return 0;
+}
