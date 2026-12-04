@@ -17,13 +17,17 @@
 // Deliberate MVP simplifications vs AppleHost.mm (all marked TODO in place):
 //   * NACK/keyframe repair answers with a fresh IDR instead of caching the
 //     last keyframe chunks for selective retransmit.
-//   * Audio capture/encode and mic playback are not wired yet; AudioPing /
-//     AudioControl / AudioPong are handled, ClientMicAudioFrame is dropped.
+//   * System-audio capture/encode is wired (LinuxAudio: PulseAudio monitor ->
+//     Opus, sent over the attached audio transport with the AppleHost.mm
+//     AttachHostAudio fallback semantics); mic playback is not wired yet,
+//     AudioPing / AudioControl / AudioPong are handled, ClientMicAudioFrame
+//     is dropped.
 //   * Text-focus tracking (AT-SPI2), cursor-shape reporting, screen-lock
 //     detection, privacy screen and multi-display enumeration are stubs.
 
 #include "LinuxHost.h"
 
+#include "LinuxAudio.h"
 #include "LinuxCapture.h"
 #include "LinuxEncoder.h"
 #include "LinuxInput.h"
@@ -57,6 +61,7 @@ namespace {
 using osmium::linux_host::CapturedFrame;
 using osmium::linux_host::DisplayRect;
 using osmium::linux_host::EncodedPacket;
+using osmium::linux_host::LinuxAudio;
 using osmium::linux_host::LinuxCapture;
 using osmium::linux_host::LinuxEncoder;
 using osmium::linux_host::LinuxInput;
@@ -142,6 +147,7 @@ struct Host {
     std::atomic<MobileTransport*> audioTransport{nullptr};
     std::atomic<int> audioBitrate{128};
     std::atomic<bool> audioMuted{false};
+    std::atomic<uint32_t> audioSeq{0};
     std::atomic<uint64_t> lastPeerFeedbackMs{0};
     std::atomic<uint8_t> lastPeerLossSteps{0};
 
@@ -157,6 +163,7 @@ struct Host {
     LinuxInput input;
     LinuxCapture capture;
     LinuxEncoder encoder;
+    LinuxAudio audio;
 
     std::mutex frameMutex;  // serializes video chunk sends
     std::mutex auxMutex;
@@ -210,10 +217,54 @@ struct Host {
 void Host::Run() {
     input.Init("host");
     recvThread = std::thread([this] { RecvLoop(); });
+    // System audio: PulseAudio monitor capture -> Opus 20 ms frames. Wire
+    // packing below is the OsmiumEngine.cpp HostAudioCapture callback body
+    // (AudioFrameHeader + primary payload [+ RED copy of the previous frame]),
+    // sent over the attached audio transport when connected and otherwise over
+    // the main transport — the AppleHost.mm::OnAudioSample fallback policy.
+    if (captureAudio) {
+        audio.SetTargetBitrateKbps(audioBitrate.load());
+        audio.SetPaused(audioMuted.load());
+        audio.Start([this](const uint8_t* opusData, int bytes, int sampleCount,
+                           uint64_t captureTimeUs, uint8_t audioFlags,
+                           const uint8_t* prevOpusData, int prevBytes) {
+            if (Stopping() || bytes <= 0 || bytes > 1350) return;
+            MobileTransport* audioTx = audioTransport.load();
+            MobileTransport* channel = (audioTx && audioTx->IsConnected()) ? audioTx : &transport;
+            if (!channel->IsConnected()) return;
+            const int safeRedBytes =
+                (prevOpusData && prevBytes > 0 && (bytes + prevBytes) <= 1350) ? prevBytes : 0;
+            uint8_t pkt[sizeof(proto::AudioFrameHeader) + 1400];
+            auto* hdr = reinterpret_cast<proto::AudioFrameHeader*>(pkt);
+            std::memset(hdr, 0, sizeof(*hdr));
+            hdr->hdr.flags = safeRedBytes > 0
+                ? audioFlags
+                : static_cast<uint8_t>(audioFlags & ~proto::kAudioFlagHasPrevRedundant);
+            hdr->sequence = audioSeq.fetch_add(1, std::memory_order_relaxed);
+            hdr->captureTimeUs = captureTimeUs;
+            hdr->sampleRate = 48000;
+            hdr->channels = 2;
+            hdr->codecFlags = proto::kAudioCodecFlagOpusAudioMode;
+            hdr->sampleCount = static_cast<uint16_t>(sampleCount);
+            hdr->payloadBytes = static_cast<uint16_t>(bytes);
+            hdr->redundantBytes = static_cast<uint16_t>(safeRedBytes);
+            std::memcpy(pkt + sizeof(proto::AudioFrameHeader), opusData,
+                        static_cast<size_t>(bytes));
+            if (safeRedBytes > 0) {
+                std::memcpy(pkt + sizeof(proto::AudioFrameHeader) + static_cast<size_t>(bytes),
+                            prevOpusData, static_cast<size_t>(safeRedBytes));
+            }
+            channel->SendEncrypted(Type::AudioFrame, pkt,
+                                   sizeof(proto::AudioFrameHeader) + static_cast<size_t>(bytes) +
+                                       static_cast<size_t>(safeRedBytes));
+        });
+    }
     do {
         reconfigure.store(false);
         RunCapture();
     } while (reconfigure.load() && !Stopping());
+    audio.RequestStop();
+    audio.Stop();
     stop.store(true);
     if (recvThread.joinable()) recvThread.join();
     // Never leave a key or button stuck down across a session boundary.
@@ -497,6 +548,10 @@ void Host::ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& pa
         if (control->targetBitrateKbps) {
             audioBitrate.store(std::clamp<int>(control->targetBitrateKbps, 32, 320));
         }
+        // Apply to the running capture (HostAudioCapture semantics): pause +
+        // stream-state reset on mute, dynamic Opus bitrate otherwise.
+        audio.SetPaused(audioMuted.load());
+        audio.SetTargetBitrateKbps(audioBitrate.load());
     } else if (!viewOnly && type == Type::ClientMicAudioFrame &&
                packet.size() >= sizeof(proto::AudioFrameHeader)) {
         // TODO(phase 2): route the decoded mic stream into a virtual

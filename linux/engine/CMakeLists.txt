@@ -27,6 +27,7 @@ add_subdirectory("${REPO}/native/deps/opus" opus EXCLUDE_FROM_ALL)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PIPEWIRE REQUIRED libpipewire-0.3)
 pkg_check_modules(DBUS REQUIRED dbus-1)
+pkg_check_modules(LIBPULSE REQUIRED libpulse libpulse-simple)
 pkg_check_modules(LIBAVCODEC REQUIRED libavcodec)
 pkg_check_modules(LIBAVUTIL REQUIRED libavutil)
 pkg_check_modules(LIBSWRESAMPLE REQUIRED libswresample)
@@ -34,6 +35,7 @@ pkg_check_modules(LIBSWSCALE REQUIRED libswscale)
 
 add_library(osmium_linux_engine SHARED
     LinuxHost.cpp
+    LinuxAudio.cpp
     LinuxCapture.cpp
     LinuxEncoder.cpp
     LinuxInput.cpp
@@ -45,11 +47,11 @@ add_library(osmium_linux_engine SHARED
 )
 set_target_properties(osmium_linux_engine PROPERTIES CXX_VISIBILITY_PRESET hidden)
 target_include_directories(osmium_linux_engine PRIVATE . compat "${MOBILE}" "${REPO}/native/osmium-engine/include"
-    ${PIPEWIRE_INCLUDE_DIRS} ${DBUS_INCLUDE_DIRS} ${LIBAVCODEC_INCLUDE_DIRS} ${LIBAVUTIL_INCLUDE_DIRS}
+    ${PIPEWIRE_INCLUDE_DIRS} ${DBUS_INCLUDE_DIRS} ${LIBPULSE_INCLUDE_DIRS} ${LIBAVCODEC_INCLUDE_DIRS} ${LIBAVUTIL_INCLUDE_DIRS}
     ${LIBSWRESAMPLE_INCLUDE_DIRS} ${LIBSWSCALE_INCLUDE_DIRS})
 target_compile_options(osmium_linux_engine PRIVATE -fvisibility=hidden -Wall)
 target_link_libraries(osmium_linux_engine PRIVATE opus mbedcrypto
-    ${PIPEWIRE_LIBRARIES} ${DBUS_LIBRARIES} ${LIBAVCODEC_LIBRARIES} ${LIBAVUTIL_LIBRARIES}
+    ${PIPEWIRE_LIBRARIES} ${DBUS_LIBRARIES} ${LIBPULSE_LIBRARIES} ${LIBAVCODEC_LIBRARIES} ${LIBAVUTIL_LIBRARIES}
     ${LIBSWRESAMPLE_LIBRARIES} ${LIBSWSCALE_LIBRARIES} pthread)
 
 # 协议回归基线：复用 mac 的 HostProtocolTest（纯协议/密码学，无平台调用）
@@ -76,12 +78,20 @@ target_link_libraries(osmium_linux_pipeline_smoke PRIVATE
 # MobileTransport 的 ODR 隐患。
 add_executable(osmium-linux-daemon EXCLUDE_FROM_ALL
     LinuxDaemon.cpp SignalingClient.cpp WebSocketClient.cpp
-    LinuxHost.cpp LinuxInput.cpp LinuxCapture.cpp LinuxEncoder.cpp
+    LinuxHost.cpp LinuxAudio.cpp LinuxInput.cpp LinuxCapture.cpp LinuxEncoder.cpp
     "${MOBILE}/MobileCrypto.cpp" "${MOBILE}/MobileTransport.cpp")
 target_include_directories(osmium-linux-daemon PRIVATE . compat "${MOBILE}" "${REPO}/native/osmium-engine/include"
     "${MBEDTLS}/include"
-    ${PIPEWIRE_INCLUDE_DIRS} ${DBUS_INCLUDE_DIRS} ${LIBAVCODEC_INCLUDE_DIRS} ${LIBAVUTIL_INCLUDE_DIRS}
-    ${LIBSWSCALE_INCLUDE_DIRS})
+    ${PIPEWIRE_INCLUDE_DIRS} ${DBUS_INCLUDE_DIRS} ${LIBPULSE_INCLUDE_DIRS} ${LIBAVCODEC_INCLUDE_DIRS} ${LIBAVUTIL_INCLUDE_DIRS}
+    ${LIBSWRESAMPLE_INCLUDE_DIRS} ${LIBSWSCALE_INCLUDE_DIRS})
 target_link_libraries(osmium-linux-daemon PRIVATE opus mbedcrypto mbedtls mbedx509
-    ${PIPEWIRE_LIBRARIES} ${DBUS_LIBRARIES} ${LIBAVCODEC_LIBRARIES} ${LIBAVUTIL_LIBRARIES}
-    ${LIBSWSCALE_LIBRARIES} pthread)
+    ${PIPEWIRE_LIBRARIES} ${DBUS_LIBRARIES} ${LIBPULSE_LIBRARIES} ${LIBAVCODEC_LIBRARIES} ${LIBAVUTIL_LIBRARIES}
+    ${LIBSWRESAMPLE_LIBRARIES} ${LIBSWSCALE_LIBRARIES} pthread)
+
+# 音频冒烟：monitor 回环 -> Opus（tone/quiet 载荷比验证）
+add_executable(osmium_linux_audio_smoke EXCLUDE_FROM_ALL tests/AudioSmoke.cpp LinuxAudio.cpp)
+set_target_properties(osmium_linux_audio_smoke PROPERTIES CXX_VISIBILITY_PRESET hidden)
+target_include_directories(osmium_linux_audio_smoke PRIVATE . compat "${MOBILE}" "${REPO}/native/osmium-engine/include"
+    ${LIBPULSE_INCLUDE_DIRS} ${LIBSWRESAMPLE_INCLUDE_DIRS} ${LIBAVUTIL_INCLUDE_DIRS})
+target_link_libraries(osmium_linux_audio_smoke PRIVATE opus
+    ${LIBPULSE_LIBRARIES} ${LIBSWRESAMPLE_LIBRARIES} ${LIBAVUTIL_LIBRARIES} pthread)
