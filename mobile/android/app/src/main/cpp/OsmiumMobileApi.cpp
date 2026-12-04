@@ -2,6 +2,10 @@
 #include "AndroidAudioEngine.h"
 #if defined(__ANDROID__)
 #include "AndroidVideoDecoder.h"
+#elif defined(__linux__)
+// Linux host port: the shared engine builds with an inert client-video
+// decoder (the Linux side is the host, never a renderer).
+#include "LinuxVideoDecoderStub.h"
 #else
 // macOS client (mac/macos/engine): VideoToolbox decoder + CoreAudio-backed AAudio shim.
 #include "AppleVideoDecoder.h"
@@ -17,6 +21,8 @@
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
 #include <jni.h>
+#elif defined(__linux__)
+#include <pthread.h>
 #else
 #include <pthread.h>
 #include <pthread/qos.h>
@@ -62,6 +68,15 @@ namespace
         ANativeWindow_acquire(it->second);
         return it->second;
     }
+#elif defined(__linux__)
+    using PlatformVideoDecoder = LinuxVideoDecoderStub;
+
+    // Linux's setpriority(PRIO_PROCESS, 0) applies to the calling thread
+    // only, matching the Android branch semantics above. The surface-handle
+    // family is a no-op on Linux (AcquireLinuxFrameSink in
+    // LinuxVideoDecoderStub.h): these APIs belong to the client rendering
+    // path, which the Linux host engine never exercises.
+    void RaiseThreadPriority(int nice) { setpriority(PRIO_PROCESS, 0, nice); }
 #else
     using PlatformVideoDecoder = AppleVideoDecoder;
 
@@ -1238,6 +1253,8 @@ extern "C"
             ctx->decoder.SetSurface(win);
             ANativeWindow_release(win);
         }
+#elif defined(__linux__)
+        ctx->decoder.SetSurface(AcquireLinuxFrameSink(surfaceHandleId));
 #else
         ctx->decoder.SetSurface(AcquireAppleFrameSink(surfaceHandleId));
 #endif
@@ -1328,6 +1345,12 @@ extern "C"
         if (win)
         {
             ANativeWindow_release(win);
+#elif defined(__linux__)
+        auto sink = AcquireLinuxFrameSink(surfaceHandleId);
+        const bool hasSink = sink != nullptr;
+        ctx->decoder.SetSurface(std::move(sink));
+        if (hasSink)
+        {
 #else
         auto sink = AcquireAppleFrameSink(surfaceHandleId);
         const bool hasSink = sink != nullptr;
