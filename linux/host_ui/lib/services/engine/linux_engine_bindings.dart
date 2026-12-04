@@ -160,6 +160,16 @@ class LinuxEngineBindings {
         int Function(Pointer<Void>, Pointer<Uint8>, int)
       >('OsmiumLinux_PollHostGamepad');
 
+  /// `int32_t OsmiumLinux_SendGamepadReport(void* handle, const uint8_t* state,
+  ///   int32_t len)` — injects a gamepad state (14-byte
+  /// OsmiumMobileGamepadState body or full InputGamepadPayload) into the
+  /// host's uinput Xbox-layout pad.
+  late final sendGamepadReport = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Pointer<Uint8>, Int32),
+        int Function(Pointer<Void>, Pointer<Uint8>, int)
+      >('OsmiumLinux_SendGamepadReport');
+
   /// `void OsmiumLinux_AttachHostAudio(void* handle, void* audio)`
   late final attachHostAudio = _lib
       .lookupFunction<

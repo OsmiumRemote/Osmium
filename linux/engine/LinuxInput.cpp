@@ -13,13 +13,19 @@
 // Device model: one virtual keyboard (all evdev keycodes 1..KEY_MAX) and one
 // virtual pointer carrying both ABS_X/ABS_Y (absolute, for the remote
 // "absolute mouse" mode) and REL_X/REL_Y + wheel axes (relative mode), which
-// is the same combined device uinput_injector.py uses successfully.
+// is the same combined device uinput_injector.py uses successfully. A virtual
+// Xbox-layout gamepad (uinput FF_RUMBLE feedback included) and an
+// INPUT_PROP_DIRECT multitouch screen are created on demand from the first
+// InjectGamepad / InjectTouch call.
 
 #include "LinuxInput.h"
+
+#include "OsmiumProtocol.h"
 
 #include <fcntl.h>
 #include <linux/input.h>
 #include <linux/uinput.h>
+#include <poll.h>
 #include <sys/ioctl.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -34,12 +40,16 @@
 #include <cstring>
 #include <initializer_list>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace osmium {
 namespace linux_host {
+
+namespace proto = osmium::proto;
 
 namespace {
 
@@ -62,6 +72,19 @@ constexpr int kAbsMax = 32767;
 constexpr int kWheelDelta = 120;
 
 constexpr int kRetryErrnos[] = {EAGAIN, EWOULDBLOCK, EINTR};
+
+// Wire buttonsMask -> evdev button (ClientInputCapture.cpp builds the wire
+// mask; 0x400 is the guide button, 0x10/0x20 start/back).
+struct PadButtonMap {
+    uint16_t mask;
+    uint16_t code;
+};
+constexpr PadButtonMap kPadButtons[] = {
+    {0x1000, BTN_SOUTH},  {0x2000, BTN_EAST},   {0x4000, BTN_WEST},
+    {0x8000, BTN_NORTH},  {0x0100, BTN_TL},     {0x0200, BTN_TR},
+    {0x0020, BTN_SELECT}, {0x0010, BTN_START},  {0x0400, BTN_MODE},
+    {0x0040, BTN_THUMBL}, {0x0080, BTN_THUMBR},
+};
 
 bool IsRetryErrno(int err) {
     for (int e : kRetryErrnos) {
@@ -345,6 +368,24 @@ struct LinuxInput::Impl {
 
     std::atomic<int> unmappedText{0};
 
+    // ---- gamepad (uinput Xbox-layout joystick, created on demand) ----
+    int padFd = -1;
+    std::array<bool, 16> padHeld{};  // BTN_SOUTH(0x130)..BTN_THUMBR(0x13e)
+    std::function<void(uint8_t, uint8_t, uint8_t)> rumbleSink;
+    std::thread ffThread;
+    std::atomic<bool> ffRunning{false};
+    std::map<int, std::pair<uint16_t, uint16_t>> ffEffects;  // id -> (weak, strong)
+
+    // ---- touch (uinput MT protocol B device, created on demand) ----
+    int touchFd = -1;
+    struct TouchSlot {
+        bool active = false;
+        int contactId = -1;
+        uint32_t trackingId = 0;
+    };
+    std::array<TouchSlot, 10> touchSlots{};
+    uint32_t nextTrackingId = 1;
+
     bool WriteRaw(int fd, const void* data, size_t len) {
         const auto* p = static_cast<const uint8_t*>(data);
         size_t written = 0;
@@ -571,6 +612,41 @@ struct LinuxInput::Impl {
         heldVk.fill(HeldVk{});
         relAccumX = relAccumY = 0.0f;
         wheelAccumX = wheelAccumY = 0.0f;
+
+        // Gamepad: every button up + neutral hat/sticks/triggers.
+        if (padFd >= 0) {
+            std::vector<Ev> padEvents;
+            for (size_t i = 0; i < padHeld.size(); ++i) {
+                if (!padHeld[i]) continue;
+                padHeld[i] = false;
+                padEvents.push_back({EV_KEY, static_cast<uint16_t>(BTN_SOUTH + i), 0});
+            }
+            padEvents.push_back({EV_ABS, ABS_HAT0X, 0});
+            padEvents.push_back({EV_ABS, ABS_HAT0Y, 0});
+            padEvents.push_back({EV_ABS, ABS_X, 0});
+            padEvents.push_back({EV_ABS, ABS_Y, 0});
+            padEvents.push_back({EV_ABS, ABS_RX, 0});
+            padEvents.push_back({EV_ABS, ABS_RY, 0});
+            padEvents.push_back({EV_ABS, ABS_Z, 0});
+            padEvents.push_back({EV_ABS, ABS_RZ, 0});
+            EmitBatch(padFd, padEvents.data(), padEvents.size());
+        }
+
+        // Touch: cancel every active contact (no stuck finger).
+        if (touchFd >= 0) {
+            std::vector<Ev> touchEvents;
+            for (size_t s = 0; s < touchSlots.size(); ++s) {
+                if (!touchSlots[s].active) continue;
+                touchSlots[s] = TouchSlot{};
+                touchEvents.push_back({EV_ABS, ABS_MT_SLOT, static_cast<int32_t>(s)});
+                touchEvents.push_back({EV_ABS, ABS_MT_TRACKING_ID, -1});
+            }
+            if (!touchEvents.empty()) {
+                touchEvents.push_back({EV_ABS, ABS_X, 0});
+                touchEvents.push_back({EV_ABS, ABS_Y, 0});
+                EmitBatch(touchFd, touchEvents.data(), touchEvents.size());
+            }
+        }
     }
 
     // ---- mouse ----
@@ -658,6 +734,275 @@ struct LinuxInput::Impl {
         if (count == 0) return;
         EmitBatch(mouseFd, events.data(), count);
     }
+
+    // ---- shared coordinate mapping ----
+
+    // Normalized (0..1, or pixels when > 1.5) coordinates over the target
+    // display rect -> ABS range spanning the whole desktop (multi-monitor
+    // aware, same math as MoveAbsoluteLocked).
+    void MapToAbsLocked(float x, float y, int& ax, int& ay) {
+        const double rw = std::max(1, targetRect.width);
+        const double rh = std::max(1, targetRect.height);
+        double px = 0.0, py = 0.0;
+        if (x > 1.5f || y > 1.5f) {
+            px = std::clamp<double>(x, 0.0, rw - 1);
+            py = std::clamp<double>(y, 0.0, rh - 1);
+        } else {
+            px = std::clamp<double>(x, 0.0, 1.0) * (rw - 1);
+            py = std::clamp<double>(y, 0.0, 1.0) * (rh - 1);
+        }
+        const double gx = targetRect.x + px;
+        const double gy = targetRect.y + py;
+        const double dw = std::max(1, desktopW > 0 ? desktopW : targetRect.width);
+        const double dh = std::max(1, desktopH > 0 ? desktopH : targetRect.height);
+        ax = static_cast<int>(std::lround(std::clamp(gx / dw, 0.0, 1.0) * kAbsMax));
+        ay = static_cast<int>(std::lround(std::clamp(gy / dh, 0.0, 1.0) * kAbsMax));
+    }
+
+    // ---- gamepad (uinput Xbox-layout joystick) ----
+
+    static void SetupAbs(int fd, uint16_t code, int32_t min, int32_t max, int32_t fuzz = 0,
+                         int32_t flat = 0) {
+        if (::ioctl(fd, UI_SET_ABSBIT, code) < 0) return;
+        uinput_abs_setup absSetup{};
+        absSetup.code = code;
+        absSetup.absinfo.minimum = min;
+        absSetup.absinfo.maximum = max;
+        absSetup.absinfo.fuzz = fuzz;
+        absSetup.absinfo.flat = flat;
+        ::ioctl(fd, UI_ABS_SETUP, &absSetup);
+    }
+
+    int CreateGamepadDevice() {
+        // O_RDWR: the FF feedback path must read UI_FF_UPLOAD/ERASE requests.
+        const int fd = ::open("/dev/uinput", O_RDWR | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) return -1;
+        if (::ioctl(fd, UI_SET_EVBIT, EV_KEY) < 0 || ::ioctl(fd, UI_SET_EVBIT, EV_ABS) < 0 ||
+            ::ioctl(fd, UI_SET_EVBIT, EV_FF) < 0 || ::ioctl(fd, UI_SET_EVBIT, EV_SYN) < 0) {
+            ::close(fd);
+            return -1;
+        }
+        for (int code = BTN_SOUTH; code <= BTN_THUMBR; ++code) {
+            if (::ioctl(fd, UI_SET_KEYBIT, code) < 0) {
+                ::close(fd);
+                return -1;
+            }
+        }
+        if (::ioctl(fd, UI_SET_FFBIT, FF_RUMBLE) < 0) {
+            ::close(fd);
+            return -1;
+        }
+        // Xbox layout: sticks ±32767 (positive Y = down, SDL/evdev
+        // convention), analog triggers 0..255, hat -1..1.
+        SetupAbs(fd, ABS_X, -32768, 32767, 16, 128);
+        SetupAbs(fd, ABS_Y, -32768, 32767, 16, 128);
+        SetupAbs(fd, ABS_RX, -32768, 32767, 16, 128);
+        SetupAbs(fd, ABS_RY, -32768, 32767, 16, 128);
+        SetupAbs(fd, ABS_Z, 0, 255);    // left trigger
+        SetupAbs(fd, ABS_RZ, 0, 255);   // right trigger
+        SetupAbs(fd, ABS_HAT0X, -1, 1);
+        SetupAbs(fd, ABS_HAT0Y, -1, 1);
+        uinput_setup setup{};
+        const std::string name = "Osmium Linux Gamepad" + (tag.empty() ? "" : " " + tag);
+        SetupCommon(setup, name.c_str(), 3);
+        setup.ff_effects_max = 16;
+        if (::ioctl(fd, UI_DEV_SETUP, &setup) < 0 || ::ioctl(fd, UI_DEV_CREATE) < 0) {
+            ::close(fd);
+            return -1;
+        }
+        padFd = fd;
+        ffRunning.store(true);
+        ffThread = std::thread([this] { FfLoop(); });
+        return fd;
+    }
+
+    // FF_RUMBLE feedback path: host-side games upload/queue effects on the
+    // virtual pad; the kernel hands us the requests here and we surface motor
+    // magnitudes through rumbleSink (forwarded as HostGamepadRumblePayload).
+    void FfLoop() {
+        while (ffRunning.load()) {
+            const int fd = padFd;
+            if (fd < 0) return;
+            pollfd pfd{fd, POLLIN, 0};
+            if (::poll(&pfd, 1, 100) <= 0) continue;
+            for (;;) {
+                input_event evs[16];
+                const ssize_t n = ::read(fd, evs, sizeof(evs));
+                if (n <= 0) break;
+                const size_t count = static_cast<size_t>(n) / sizeof(input_event);
+                for (size_t i = 0; i < count; ++i) {
+                    const input_event& ev = evs[i];
+                    std::lock_guard<std::mutex> lock(mutex);
+                    if (ev.type == EV_UINPUT && ev.code == UI_FF_UPLOAD) {
+                        uinput_ff_upload up{};
+                        up.request_id = static_cast<uint32_t>(ev.value);
+                        if (::ioctl(padFd, UI_BEGIN_FF_UPLOAD, &up) == 0) {
+                            if (up.effect.type == FF_RUMBLE) {
+                                ffEffects[up.effect.id] = {up.effect.u.rumble.weak_magnitude,
+                                                           up.effect.u.rumble.strong_magnitude};
+                            }
+                            up.retval = 0;
+                            ::ioctl(padFd, UI_END_FF_UPLOAD, &up);
+                        }
+                    } else if (ev.type == EV_UINPUT && ev.code == UI_FF_ERASE) {
+                        uinput_ff_erase er{};
+                        er.request_id = static_cast<uint32_t>(ev.value);
+                        if (::ioctl(padFd, UI_BEGIN_FF_ERASE, &er) == 0) {
+                            ffEffects.erase(er.effect_id);
+                            er.retval = 0;
+                            ::ioctl(padFd, UI_END_FF_ERASE, &er);
+                        }
+                    } else if (ev.type == EV_FF) {
+                        // Playback request: value = play count (0 = stop).
+                        uint8_t left = 0, right = 0;
+                        const auto it = ffEffects.find(ev.code);
+                        if (ev.value > 0 && it != ffEffects.end()) {
+                            left = static_cast<uint8_t>(it->second.second >> 8);  // strong = low freq
+                            right = static_cast<uint8_t>(it->second.first >> 8); // weak = high freq
+                        }
+                        if (rumbleSink) rumbleSink(0, left, right);
+                    }
+                }
+            }
+        }
+    }
+
+    bool InjectGamepadStateLocked(uint8_t /*index*/, bool connected, uint16_t buttons,
+                                  uint8_t leftTrigger, uint8_t rightTrigger, int16_t leftX,
+                                  int16_t leftY, int16_t rightX, int16_t rightY) {
+        if (padFd < 0 && CreateGamepadDevice() < 0) {
+            LogWarn("cannot create uinput gamepad device");
+            return false;
+        }
+        if (!connected) {
+            buttons = 0;
+            leftTrigger = rightTrigger = 0;
+            leftX = leftY = rightX = rightY = 0;
+        }
+        std::vector<Ev> events;
+        for (const PadButtonMap& mapping : kPadButtons) {
+            const bool down = (buttons & mapping.mask) != 0;
+            const size_t slot = mapping.code - BTN_SOUTH;
+            if (slot < padHeld.size() && padHeld[slot] != down) {
+                padHeld[slot] = down;
+                events.push_back({EV_KEY, mapping.code, down ? 1 : 0});
+            }
+        }
+        // D-pad bits 0x1 up / 0x2 down / 0x4 left / 0x8 right -> hat axes.
+        events.push_back({EV_ABS, ABS_HAT0X, !!(buttons & 0x08) - !!(buttons & 0x04)});
+        events.push_back({EV_ABS, ABS_HAT0Y, !!(buttons & 0x02) - !!(buttons & 0x01)});
+        // Wire thumbs follow the SDL/evdev convention (positive Y = down), so
+        // the i16 axes copy straight through (ClientInputCapture.cpp truth).
+        events.push_back({EV_ABS, ABS_X, leftX});
+        events.push_back({EV_ABS, ABS_Y, leftY});
+        events.push_back({EV_ABS, ABS_RX, rightX});
+        events.push_back({EV_ABS, ABS_RY, rightY});
+        events.push_back({EV_ABS, ABS_Z, leftTrigger});
+        events.push_back({EV_ABS, ABS_RZ, rightTrigger});
+        return EmitBatch(padFd, events.data(), events.size());
+    }
+
+    // ---- touch (uinput MT protocol B) ----
+
+    int FindTouchSlot(int contactId) const {
+        for (size_t s = 0; s < touchSlots.size(); ++s) {
+            if (touchSlots[s].active && touchSlots[s].contactId == contactId) {
+                return static_cast<int>(s);
+            }
+        }
+        return -1;
+    }
+
+    int AssignTouchSlot(int contactId) {
+        for (size_t s = 0; s < touchSlots.size(); ++s) {
+            if (!touchSlots[s].active) {
+                touchSlots[s].active = true;
+                touchSlots[s].contactId = contactId;
+                return static_cast<int>(s);
+            }
+        }
+        return -1;
+    }
+
+    int CreateTouchDevice() {
+        const int fd = ::open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) return -1;
+        if (::ioctl(fd, UI_SET_EVBIT, EV_KEY) < 0 || ::ioctl(fd, UI_SET_EVBIT, EV_ABS) < 0 ||
+            ::ioctl(fd, UI_SET_EVBIT, EV_SYN) < 0 ||
+            ::ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_DIRECT) < 0 ||
+            ::ioctl(fd, UI_SET_KEYBIT, BTN_TOUCH) < 0) {
+            ::close(fd);
+            return -1;
+        }
+        SetupAbs(fd, ABS_MT_SLOT, 0, static_cast<int32_t>(touchSlots.size()) - 1);
+        SetupAbs(fd, ABS_MT_TRACKING_ID, 0, 0x7FFFFFFF);
+        SetupAbs(fd, ABS_MT_POSITION_X, 0, kAbsMax);
+        SetupAbs(fd, ABS_MT_POSITION_Y, 0, kAbsMax);
+        // Legacy single-touch axes mirror the first active contact.
+        SetupAbs(fd, ABS_X, 0, kAbsMax);
+        SetupAbs(fd, ABS_Y, 0, kAbsMax);
+        uinput_setup setup{};
+        const std::string name = "Osmium Linux Touchscreen" + (tag.empty() ? "" : " " + tag);
+        SetupCommon(setup, name.c_str(), 4);
+        if (::ioctl(fd, UI_DEV_SETUP, &setup) < 0 || ::ioctl(fd, UI_DEV_CREATE) < 0) {
+            ::close(fd);
+            return -1;
+        }
+        touchFd = fd;
+        return fd;
+    }
+
+    bool InjectTouchLocked(const proto::InputTouchPayload& pkt, size_t len) {
+        if (touchFd < 0 && CreateTouchDevice() < 0) {
+            LogWarn("cannot create uinput touch device");
+            return false;
+        }
+        const size_t maxContacts =
+            (len - proto::kInputTouchHeaderSize) / sizeof(proto::InputTouchContact);
+        const size_t count = std::min<size_t>({pkt.count, maxContacts,
+                                               proto::kMaxTouchContacts});
+        std::vector<Ev> events;
+        bool anyActive = false;
+        for (size_t i = 0; i < count; ++i) {
+            const proto::InputTouchContact& contact = pkt.contacts[i];
+            if (!std::isfinite(contact.x) || !std::isfinite(contact.y)) continue;
+            const auto phase = static_cast<proto::TouchPhase>(contact.phase);
+            int slot = FindTouchSlot(contact.id);
+            if (phase == proto::TouchPhase::Down) {
+                if (slot < 0) slot = AssignTouchSlot(contact.id);
+                if (slot < 0) continue;
+                events.push_back({EV_ABS, ABS_MT_SLOT, slot});
+                touchSlots[static_cast<size_t>(slot)].trackingId = nextTrackingId++;
+                events.push_back({EV_ABS, ABS_MT_TRACKING_ID,
+                                  static_cast<int32_t>(touchSlots[static_cast<size_t>(slot)].trackingId)});
+            } else if (phase == proto::TouchPhase::Move) {
+                if (slot < 0) continue;
+                events.push_back({EV_ABS, ABS_MT_SLOT, slot});
+            } else {  // Up / Cancel
+                if (slot < 0) continue;
+                events.push_back({EV_ABS, ABS_MT_SLOT, slot});
+                events.push_back({EV_ABS, ABS_MT_TRACKING_ID, -1});
+                touchSlots[static_cast<size_t>(slot)] = TouchSlot{};
+                continue;
+            }
+            int ax = 0, ay = 0;
+            MapToAbsLocked(contact.x, contact.y, ax, ay);
+            events.push_back({EV_ABS, ABS_MT_POSITION_X, ax});
+            events.push_back({EV_ABS, ABS_MT_POSITION_Y, ay});
+            anyActive = true;
+            // Legacy single-touch mirror of the lowest active slot.
+            if (slot == 0) {
+                events.push_back({EV_ABS, ABS_X, ax});
+                events.push_back({EV_ABS, ABS_Y, ay});
+            }
+        }
+        if (events.empty()) return true;
+        if (!anyActive) {
+            events.push_back({EV_ABS, ABS_X, 0});
+            events.push_back({EV_ABS, ABS_Y, 0});
+        }
+        return EmitBatch(touchFd, events.data(), events.size());
+    }
 };
 
 // ---------------------------------------------------------------------------
@@ -693,10 +1038,21 @@ bool LinuxInput::Init(const char* tag) {
 
 void LinuxInput::Shutdown() {
     if (!impl_) return;
+    // Stop the FF feedback thread first (it reads padFd), outside the lock so
+    // it can finish a pending critical section.
+    std::thread ff;
+    {
+        std::lock_guard<std::mutex> lock(impl_->mutex);
+        impl_->ffRunning.store(false);
+        ff = std::move(impl_->ffThread);
+    }
+    if (ff.joinable()) ff.join();
     std::lock_guard<std::mutex> lock(impl_->mutex);
     impl_->ReleaseAllLocked();
     impl_->DestroyDevice(impl_->kbdFd);
     impl_->DestroyDevice(impl_->mouseFd);
+    impl_->DestroyDevice(impl_->padFd);
+    impl_->DestroyDevice(impl_->touchFd);
     impl_->ready = false;
 }
 
@@ -794,24 +1150,27 @@ void LinuxInput::Text(const uint8_t* payload, size_t len) {
     }
 }
 
-bool LinuxInput::Touch(const uint8_t* /*payload*/, size_t /*len*/) {
-    // TODO(phase 2): uinput multitouch (ABS_MT_POSITION_X/Y + ABS_MT_TRACKING_ID
-    // + INPUT_PROP_DIRECT) for the 10-contact InputTouchPayload MT protocol.
-    static std::atomic<bool> logged{false};
-    if (!logged.exchange(true)) {
-        LogWarn("InputTouch not implemented in MVP (uinput MT is phase 2)");
-    }
-    return false;
+bool LinuxInput::InjectGamepad(const uint8_t* payload, size_t len) {
+    if (!payload || len < sizeof(proto::InputGamepadPayload)) return false;
+    const auto* pkt = reinterpret_cast<const proto::InputGamepadPayload*>(payload);
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->InjectGamepadStateLocked(
+        pkt->controllerIndex, pkt->connected != 0, pkt->buttonsMask, pkt->leftTrigger,
+        pkt->rightTrigger, pkt->leftThumbX, pkt->leftThumbY, pkt->rightThumbX,
+        pkt->rightThumbY);
 }
 
-bool LinuxInput::Gamepad(const uint8_t* /*payload*/, size_t /*len*/) {
-    // TODO(phase 2): uinput joystick (BTN_SOUTH/ABS_Z.. per Xbox layout,
-    // FF_RUMBLE for HostGamepadRumblePayload).
-    static std::atomic<bool> logged{false};
-    if (!logged.exchange(true)) {
-        LogWarn("InputGamepad not implemented in MVP (uinput joystick is phase 2)");
-    }
-    return false;
+bool LinuxInput::InjectTouch(const uint8_t* payload, size_t len) {
+    if (!payload || len < proto::kInputTouchHeaderSize) return false;
+    const auto* pkt = reinterpret_cast<const proto::InputTouchPayload*>(payload);
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->InjectTouchLocked(*pkt, len);
+}
+
+void LinuxInput::SetRumbleSink(
+    std::function<void(uint8_t, uint8_t, uint8_t)> sink) {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    impl_->rumbleSink = std::move(sink);
 }
 
 void LinuxInput::ReleaseAll() {

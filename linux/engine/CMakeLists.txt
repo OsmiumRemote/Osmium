@@ -94,6 +94,12 @@ set_target_properties(osmium_clipboard_smoke PROPERTIES CXX_VISIBILITY_PRESET hi
 target_include_directories(osmium_clipboard_smoke PRIVATE .)
 target_link_libraries(osmium_clipboard_smoke PRIVATE z pthread)
 
+# 输入冒烟：手柄 XInput 映射 + 触摸 MT-B + FF 震动 + release_all
+add_executable(osmium_input_smoke EXCLUDE_FROM_ALL tests/InputSmoke.cpp LinuxInput.cpp)
+set_target_properties(osmium_input_smoke PROPERTIES CXX_VISIBILITY_PRESET hidden)
+target_include_directories(osmium_input_smoke PRIVATE . "${REPO}/native/osmium-engine/include")
+target_link_libraries(osmium_input_smoke PRIVATE pthread)
+
 # 音频冒烟：monitor 回环 -> Opus（tone/quiet 载荷比验证）
 add_executable(osmium_linux_audio_smoke EXCLUDE_FROM_ALL tests/AudioSmoke.cpp LinuxAudio.cpp)
 set_target_properties(osmium_linux_audio_smoke PROPERTIES CXX_VISIBILITY_PRESET hidden)

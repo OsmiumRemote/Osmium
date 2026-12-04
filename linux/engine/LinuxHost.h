@@ -90,6 +90,15 @@ OSMIUM_LINUX_API int32_t OsmiumLinux_PollHostAux(void* handle, uint8_t* data, in
 OSMIUM_LINUX_API int32_t OsmiumLinux_PollHostGamepad(void* handle, uint8_t* data,
                                                      int32_t capacity);
 
+// Injects a gamepad state into the host's uinput Xbox-layout pad. Accepts the
+// wire InputGamepadPayload (sizeof) or the 14-byte OsmiumMobileGamepadState
+// body layout (controllerIndex, connected, buttonsMask, triggers, thumbs —
+// the same layout OsmiumMac_PollHostGamepad hands out). Wire InputGamepad
+// packets are injected automatically; this entry exists for shell-driven and
+// test-driven injection. Returns 1 on success.
+OSMIUM_LINUX_API int32_t OsmiumLinux_SendGamepadReport(void* handle, const uint8_t* state,
+                                                       int32_t len);
+
 // Attaches the secondary MobileTransport used for audio packets.
 OSMIUM_LINUX_API void OsmiumLinux_AttachHostAudio(void* handle, void* audio);
 

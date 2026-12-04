@@ -150,6 +150,7 @@ struct Host {
     std::atomic<uint32_t> audioSeq{0};
     std::atomic<uint64_t> lastPeerFeedbackMs{0};
     std::atomic<uint8_t> lastPeerLossSteps{0};
+    std::atomic<uint32_t> rumbleSequence{0};
 
     bool trackTextFocus = false;  // receive thread only
     uint64_t lastFocusCheck = 0;
@@ -189,7 +190,18 @@ struct Host {
     Host(MobileTransport& t, bool view, bool cursor, bool audio,
          const proto::AuthRequestPayload& p, CaptureConfig limits)
         : transport(t), viewOnly(view), config(limits), allowCursor(cursor),
-          captureAudio(audio), profile(p), showCursor(cursor) {}
+          captureAudio(audio), profile(p), showCursor(cursor) {
+        // uinput FF_RUMBLE uploads from host-side games travel back to the
+        // client as HostGamepadRumblePayload (AppleHost.mm gamepad parity).
+        input.SetRumbleSink([this](uint8_t index, uint8_t left, uint8_t right) {
+            proto::HostGamepadRumblePayload rumble{};
+            rumble.sequence = rumbleSequence.fetch_add(1) + 1;
+            rumble.controllerIndex = index;
+            rumble.leftMotor = left;
+            rumble.rightMotor = right;
+            transport.SendEncrypted(Type::HostGamepadRumble, &rumble, sizeof(rumble));
+        });
+    }
 
     ~Host() {
         stop.store(true);
@@ -768,6 +780,9 @@ void Host::Process(const std::vector<uint8_t>& packet) {
         auto* key = reinterpret_cast<const proto::InputKeyPayload*>(data);
         input.Key(key->vkCode, key->scanCode, key->isExtended != 0, key->isDown != 0);
     } else if (type == Type::InputGamepad && len == sizeof(proto::InputGamepadPayload)) {
+        // Real uinput injection plus the AppleHost.mm report queue that feeds
+        // OsmiumLinux_PollHostGamepad for shell-side consumers.
+        input.InjectGamepad(data, len);
         Gamepad(*reinterpret_cast<const proto::InputGamepadPayload*>(data));
     } else if (type == Type::InputMouseMove && len == sizeof(proto::InputMouseMovePayload)) {
         auto* move = reinterpret_cast<const proto::InputMouseMovePayload*>(data);
@@ -786,7 +801,7 @@ void Host::Process(const std::vector<uint8_t>& packet) {
     } else if (type == Type::InputUnicodeText && len <= sizeof(*hdr) + 4096) {
         input.Text(data + sizeof(*hdr), len - sizeof(*hdr));
     } else if (type == Type::InputTouch && len >= proto::kInputTouchHeaderSize) {
-        input.Touch(data, len);  // MVP stub logs once and returns false
+        input.InjectTouch(data, len);  // uinput MT protocol B (10 contacts)
     }
 }
 
@@ -936,6 +951,26 @@ EXPORT int32_t OsmiumLinux_PollHostGamepad(void* handle, uint8_t* data, int32_t 
         std::memcpy(data, report.data(), size);
         report.clear();
         return size;
+    }
+    return 0;
+}
+
+EXPORT int32_t OsmiumLinux_SendGamepadReport(void* handle, const uint8_t* state, int32_t len) {
+    auto* host = static_cast<Host*>(handle);
+    if (!host || !state || host->viewOnly || host->Stopping()) return 0;
+    if (len == static_cast<int32_t>(sizeof(proto::InputGamepadPayload))) {
+        return host->input.InjectGamepad(state, static_cast<size_t>(len)) ? 1 : 0;
+    }
+    // OsmiumMobileGamepadState body layout (controllerIndex..rightThumbY,
+    // 14 bytes) — the same shape OsmiumLinux_PollHostGamepad hands out.
+    if (len >= 14) {
+        proto::InputGamepadPayload pkt{};
+        pkt.hdr.type = static_cast<uint8_t>(Type::InputGamepad);
+        std::memcpy(&pkt.controllerIndex, state, 14);
+        return host->input.InjectGamepad(reinterpret_cast<const uint8_t*>(&pkt),
+                                         sizeof(pkt))
+            ? 1
+            : 0;
     }
     return 0;
 }

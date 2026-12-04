@@ -19,6 +19,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 
 namespace osmium {
 namespace linux_host {
@@ -81,15 +82,35 @@ class LinuxInput {
     // zwp_virtual_keyboard_v1 which can carry arbitrary code points.
     void Text(const uint8_t* payload, size_t len);
 
-    // ---- touch (InputTouch, 10-contact MT) / gamepad (InputGamepad) ----
-    // Stubs in MVP: always return false ("not implemented"). TODO(phase 2):
-    // uinput multitouch (ABS_MT_POSITION_* + INPUT_PROP_DIRECT) and uinput
-    // joystick (BTN_SOUTH / ABS_Z.. per Xbox layout, FF_RUMBLE feedback).
-    bool Touch(const uint8_t* payload, size_t len);
-    bool Gamepad(const uint8_t* payload, size_t len);
+    // ---- gamepad (InputGamepad, 0x35) ----
+    // XInput-layout wire payload (ClientInputCapture.cpp is the source of
+    // truth for buttonsMask: 0x1000 A/0x2000 B/0x4000 X/0x8000 Y,
+    // 0x100/0x200 shoulders, 0x20 back / 0x10 start, 0x400 guide, 0x40/0x80
+    // stick clicks, 0x1..0x8 d-pad; thumbs follow the SDL/evdev convention
+    // "positive Y = down"). Injects into an on-demand uinput Xbox-layout
+    // joystick (BTN_SOUTH/EAST/WEST/NORTH, BTN_TL/TR, BTN_SELECT/START/
+    // BTN_MODE, BTN_THUMBL/R, ABS_X/Y/RX/RY, ABS_Z/RZ triggers,
+    // ABS_HAT0X/Y). payload = full InputGamepadPayload. connected=0 releases
+    // the pad state. Returns false when the device cannot be created.
+    bool InjectGamepad(const uint8_t* payload, size_t len);
 
-    // Releases every held key/button and resets wheel accumulators. Must run
-    // on disconnect / session end so no key is left stuck down.
+    // ---- touch (InputTouch, 0x37) ----
+    // 10-contact MT protocol (proto::TouchPhase Down/Move/Up/Cancel,
+    // normalized coordinates) -> uinput multitouch protocol B:
+    // ABS_MT_SLOT / ABS_MT_TRACKING_ID / ABS_MT_POSITION_X/Y + SYN_REPORT on
+    // an INPUT_PROP_DIRECT device created on demand. Returns false when the
+    // device cannot be created.
+    bool InjectTouch(const uint8_t* payload, size_t len);
+
+    // Rumble feedback (uinput FF_RUMBLE uploads from host-side games) is
+    // surfaced here so the host can forward HostGamepadRumblePayload to the
+    // client; controllerIndex is always 0 (single virtual pad, TODO multi-pad).
+    void SetRumbleSink(std::function<void(uint8_t controllerIndex, uint8_t leftMotor,
+                                          uint8_t rightMotor)> sink);
+
+    // Releases every held key/button/trigger/stick and cancels every active
+    // touch contact. Must run on disconnect / session end so no input is left
+    // stuck down.
     void ReleaseAll();
 
     // ---- multi-display mapping ----
