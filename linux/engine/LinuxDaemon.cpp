@@ -779,6 +779,20 @@ void LoadIdentity(std::string* deviceId, std::string* deviceSecret) {
 }
 
 void SaveIdentity(const std::string& deviceId, const std::string& deviceSecret) {
+    // Never let a test or contaminated id overwrite the real identity file:
+    // canonical Osmium device ids are 6-12 digits (production uses 9).
+    bool canonical = deviceId.size() >= 6 && deviceId.size() <= 12;
+    for (char c : deviceId) {
+        if (c < '0' || c > '9') {
+            canonical = false;
+            break;
+        }
+    }
+    if (!canonical) {
+        Log(LogLevel::Warn,
+            "refusing to persist non-canonical device id: %s", deviceId.c_str());
+        return;
+    }
     const std::string path = IdentityPath();
     const std::string dir = path.substr(0, path.find_last_of('/'));
     mkdir(dir.c_str(), 0700);
