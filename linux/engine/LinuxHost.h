@@ -122,4 +122,11 @@ OSMIUM_LINUX_API void OsmiumLinux_DestroyAllVirtualDisplays(void);
 // decode until the FFmpeg hwaccel probe lands.
 OSMIUM_LINUX_API int32_t OsmiumLinux_IsHardwareDecodeSupported(int32_t codec);
 
+// Upstream b3da7ce bound auth tag:
+// HMAC-SHA256(aesKey32, "OSM1-CONNECT-AUTH-V2" || tag32). Lets the host UI
+// verify bound connect_auth tags with the same single implementation the
+// engine/daemon use (P2PCoordinator.BindSignalingAuthTag parity).
+OSMIUM_LINUX_API int32_t OsmiumLinux_BindSignalingAuthTag(const uint8_t* aesKey32,
+                                                          const uint8_t* tag32, uint8_t* out32);
+
 }  // extern "C"

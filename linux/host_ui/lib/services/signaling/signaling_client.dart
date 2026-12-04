@@ -416,10 +416,13 @@ class SignalingClient {
   final _stateCtrl = StreamController<SignalingConnectionState>.broadcast();
   final _devicesCtrl = StreamController<List<AccountDeviceDto>>.broadcast();
   final _incomingCtrl = StreamController<IncomingConnectEvent>.broadcast();
-  final _hostAuthCtrl = StreamController<(String, String, String)>.broadcast();
+  // (sessionId, clientDeviceId, authTag, boundAuth) — boundAuth per upstream
+  // b3da7ce: the client proved BindSignalingAuthTag(aesKey, tag) instead of
+  // the raw tag.
+  final _hostAuthCtrl = StreamController<(String, String, String, bool)>.broadcast();
   Stream<IncomingConnectEvent> get incomingConnectStream =>
       _incomingCtrl.stream;
-  Stream<(String, String, String)> get hostAuthStream => _hostAuthCtrl.stream;
+  Stream<(String, String, String, bool)> get hostAuthStream => _hostAuthCtrl.stream;
   final _challengeCtrl = StreamController<ConnectChallengeEvent>.broadcast();
   final _authVerifiedCtrl = StreamController<String>.broadcast();
   final _bridgeReadyCtrl = StreamController<BridgeReadyEvent>.broadcast();
@@ -1126,6 +1129,7 @@ class SignalingClient {
             (root['sessionId'] as String).toUpperCase(),
             DeviceIdentity.normalizeDeviceId(root['clientDeviceId'] as String),
             root['authTag'] as String,
+            root['boundAuth'] == true,
           ));
         }
         break;

@@ -170,6 +170,15 @@ class LinuxEngineBindings {
         int Function(Pointer<Void>, Pointer<Uint8>, int)
       >('OsmiumLinux_SendGamepadReport');
 
+  /// `int32_t OsmiumLinux_BindSignalingAuthTag(const uint8_t* aesKey32,
+  ///   const uint8_t* tag32, uint8_t* out32)` — upstream b3da7ce bound auth
+  /// tag (HMAC-SHA256(aesKey, "OSM1-CONNECT-AUTH-V2" || tag)).
+  late final bindSignalingAuthTag = _lib
+      .lookupFunction<
+        Int32 Function(Pointer<Uint8>, Pointer<Uint8>, Pointer<Uint8>),
+        int Function(Pointer<Uint8>, Pointer<Uint8>, Pointer<Uint8>)
+      >('OsmiumLinux_BindSignalingAuthTag');
+
   /// `void OsmiumLinux_AttachHostAudio(void* handle, void* audio)`
   late final attachHostAudio = _lib
       .lookupFunction<

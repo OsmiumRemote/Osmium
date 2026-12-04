@@ -18,19 +18,23 @@ import 'package:osmium_linux_host/services/signaling/signaling_client.dart';
 
 class FakeSignaling implements SessionSignaling {
   final incoming = StreamController<IncomingConnectEvent>.broadcast();
-  final auth = StreamController<(String, String, String)>.broadcast();
+  final auth = StreamController<(String, String, String, bool)>.broadcast();
   final bridge = StreamController<BridgeReadyEvent>.broadcast();
   final ended = StreamController<(String, String)>.broadcast();
+  final relayFallback = StreamController<RelayFallbackEvent>.broadcast();
   final sent = <Map<String, dynamic>>[];
 
   @override
   Stream<IncomingConnectEvent> get incomingConnectStream => incoming.stream;
 
   @override
-  Stream<(String, String, String)> get hostAuthStream => auth.stream;
+  Stream<(String, String, String, bool)> get hostAuthStream => auth.stream;
 
   @override
   Stream<BridgeReadyEvent> get bridgeReadyStream => bridge.stream;
+
+  @override
+  Stream<RelayFallbackEvent> get relayFallbackStream => relayFallback.stream;
 
   @override
   Stream<(String, String)> get sessionEndedStream => ended.stream;
@@ -55,6 +59,19 @@ class FakeSignaling implements SessionSignaling {
     sent.add(payload);
     return true;
   }
+
+  @override
+  void sendRelayFallback({required String sessionId}) {
+    sent.add({'type': 'relay_fallback', 'sessionId': sessionId});
+  }
+
+  @override
+  Future<RelayFallbackEvent> waitForRelayAllocation(
+    Future<RelayFallbackEvent> offer, {
+    required String sessionId,
+    required String channel,
+    required bool Function() cancelled,
+  }) => offer;
 
   @override
   bool sendConnectAuthVerified({
@@ -302,6 +319,7 @@ void main() {
       sessionId,
       clientId,
       base64Encode(FakeEngine.tagFor('ABC123')),
+      false,
     ));
     await pumpUntil(
       () => sig.sent.any((m) => m['type'] == 'connect_auth_verified'),
@@ -353,6 +371,7 @@ void main() {
       sessionId,
       clientId,
       base64Encode(FakeEngine.tagFor('FIXED9')),
+      false,
     ));
     await pumpUntil(
       () => sig.sent.any((m) => m['type'] == 'connect_auth_verified'),
@@ -382,6 +401,7 @@ void main() {
       sessionId,
       clientId,
       base64Encode(FakeEngine.tagFor('WRONG1')),
+      false,
     ));
     await pumpUntil(() => sig.sent.any((m) => m['type'] == 'connect_reject'));
     final reject = sig.sent.firstWhere((m) => m['type'] == 'connect_reject');

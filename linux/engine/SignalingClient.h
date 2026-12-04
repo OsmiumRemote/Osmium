@@ -14,7 +14,10 @@
 // OsmiumLinux_* host engine directly.
 #pragma once
 
+#include <mbedtls/md.h>
+
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -47,6 +50,20 @@ struct ConnectAuthEvent {
     std::string sessionId;
     std::string clientId;
     std::string authTagB64;  // base64 of the 32-byte derived auth tag
+    // Upstream b3da7ce ("优化安全"): when true the client proved
+    // BindSignalingAuthTag(aesKey, tag) instead of the raw tag.
+    bool boundAuth = false;
+};
+
+// relay_fallback (server -> host): a cloud-relay allocation granted on
+// request (or proactively), used when the direct P2P path failed.
+struct RelayFallbackEvent {
+    std::string sessionId;
+    std::string relayToken;
+    std::string relayPath = "/relay";
+    std::string routeId;
+    std::string channel = "video";
+    bool unavailable = false;
 };
 
 // bridge_ready (server -> host): transport rendezvous information.
@@ -83,6 +100,7 @@ struct SignalEvent {
         IncomingConnect,
         ConnectAuth,
         BridgeReady,
+        RelayFallback,
         SessionEnd,
         ConnectReject,
         ConnectCooldown,
@@ -92,6 +110,7 @@ struct SignalEvent {
     IncomingConnectEvent incoming;
     ConnectAuthEvent auth;
     BridgeReadyEvent bridge;
+    RelayFallbackEvent fallback;
     SessionEndEvent end;
     ConnectRejectEvent reject;
 };
@@ -128,6 +147,9 @@ class SignalingClient {
     bool Poll(SignalEvent& out, int timeoutMs);
 
     // ---- host-side sends (field names per signaling_client.dart) ----
+    // connect_challenge always advertises boundAuth (upstream 730ee7a/b3da7ce
+    // host behavior); the client answers connect_auth with either the raw or
+    // the bound tag depending on the negotiated flag.
     bool SendConnectChallenge(const std::string& sessionId,
                               const std::string& targetClientDeviceId,
                               const std::string& hostPublicKeyB64,
@@ -177,6 +199,24 @@ bool Base64Decode(const std::string& text, std::vector<uint8_t>& out);
 // Normalized "AUTH_TAG" comparison, constant time (host_session_controller
 // Dart _validTag semantics: 44-char base64 of 32 bytes, XOR-accumulate).
 bool ValidAuthTag(const std::string& encodedTag, const uint8_t expected32[32]);
+
+// Upstream P2PCoordinator.BindSignalingAuthTag (b3da7ce):
+// HMAC-SHA256(key=aesKey32, msg="OSM1-CONNECT-AUTH-V2" || tag32). Inline so
+// both the engine (LinuxHost.cpp FFI) and the daemon can use it without
+// extra link dependencies.
+inline void BindSignalingAuthTag(const uint8_t aesKey32[32], const uint8_t tag32[32],
+                                 uint8_t out32[32]) {
+    static constexpr char kLabel[] = "OSM1-CONNECT-AUTH-V2";
+    uint8_t input[sizeof(kLabel) - 1 + 32];
+    std::memcpy(input, kLabel, sizeof(kLabel) - 1);
+    std::memcpy(input + sizeof(kLabel) - 1, tag32, 32);
+    const mbedtls_md_info_t* info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+    if (!info ||
+        mbedtls_md_hmac(info, aesKey32, 32, input, sizeof(input), out32) != 0) {
+        std::memset(out32, 0, 32);
+    }
+    std::memset(input, 0, sizeof(input));
+}
 
 }  // namespace linux_host
 }  // namespace osmium

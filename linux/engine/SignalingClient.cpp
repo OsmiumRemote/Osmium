@@ -441,13 +441,15 @@ bool SignalingClient::SendConnectChallenge(const std::string& sessionId,
                                            const std::string& hostPublicKeyB64,
                                            const std::string& hostChallengeNonceB64,
                                            bool enableEncryption) {
-    // host_session_controller.dart connect_challenge construction.
+    // host_session_controller.dart connect_challenge construction (b3da7ce
+    // advertises boundAuth: the client may prove a bound auth tag).
     return SendRaw(
         "{\"type\":\"connect_challenge\""
         ",\"sessionId\":\"" + JsonEscape(sessionId) + "\""
         ",\"targetClientDeviceId\":\"" + JsonEscape(targetClientDeviceId) + "\""
         ",\"hostPublicKey\":\"" + JsonEscape(hostPublicKeyB64) + "\""
         ",\"hostChallengeNonce\":\"" + JsonEscape(hostChallengeNonceB64) + "\""
+        ",\"boundAuth\":true"
         ",\"enableEncryption\":" + (enableEncryption ? "true" : "false") +
         ",\"webrtcSupported\":false}");
 }
@@ -558,6 +560,7 @@ bool SignalingClient::HandleMessage(const std::string& text, SignalEvent& out) {
         }
         out.auth.clientId = root.Str("clientDeviceId");
         out.auth.authTagB64 = root.Str("authTag");
+        out.auth.boundAuth = root.Bool("boundAuth", false);
         return true;
     }
     if (type == "bridge_ready") {
@@ -578,6 +581,19 @@ bool SignalingClient::HandleMessage(const std::string& text, SignalEvent& out) {
         out.bridge.kcpEnabled = root.Bool("kcpEnabled", false);
         out.bridge.samePublicNetwork = root.Bool("samePublicNetwork", false);
         out.bridge.punchDelayMs = static_cast<int>(root.Num("punchDelayMs"));
+        return true;
+    }
+    if (type == "relay_fallback") {
+        out.type = SignalEvent::Type::RelayFallback;
+        out.fallback.sessionId = root.Str("sessionId");
+        for (char& c : out.fallback.sessionId) {
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        }
+        out.fallback.relayToken = root.Str("relayToken");
+        out.fallback.relayPath = root.Str("relayPath", "/relay");
+        out.fallback.routeId = root.Str("routeId");
+        out.fallback.channel = root.Str("channel", "video");
+        out.fallback.unavailable = root.Bool("unavailable", false);
         return true;
     }
     if (type == "session_end") {

@@ -11,9 +11,13 @@ import '../signaling/signaling_client.dart';
 abstract class SessionSignaling {
   Stream<IncomingConnectEvent> get incomingConnectStream;
 
-  /// `connect_auth`: (sessionId, clientDeviceId, authTagBase64).
-  Stream<(String, String, String)> get hostAuthStream;
+  /// `connect_auth`: (sessionId, clientDeviceId, authTagBase64, boundAuth).
+  /// boundAuth (upstream b3da7ce): the client proved the bound auth tag.
+  Stream<(String, String, String, bool)> get hostAuthStream;
   Stream<BridgeReadyEvent> get bridgeReadyStream;
+
+  /// `relay_fallback`: cloud-relay allocations granted on request.
+  Stream<RelayFallbackEvent> get relayFallbackStream;
 
   /// `session_end` from the peer: (sessionId, reason).
   Stream<(String, String)> get sessionEndedStream;
@@ -46,6 +50,18 @@ abstract class SessionSignaling {
 
   void sendSessionConfirm({required String sessionId});
 
+  /// Requests a cloud-relay allocation (sent only when none has arrived yet —
+  /// upstream 730ee7a guard `!fallback.isCompleted`).
+  void sendRelayFallback({required String sessionId});
+
+  /// Waits for a relay allocation granted in answer to [offer].
+  Future<RelayFallbackEvent> waitForRelayAllocation(
+    Future<RelayFallbackEvent> offer, {
+    required String sessionId,
+    required String channel,
+    required bool Function() cancelled,
+  });
+
   void sendSessionEnd({
     required String sessionId,
     required String targetDeviceId,
@@ -69,11 +85,15 @@ class SignalingClientSessionBridge implements SessionSignaling {
       _client.incomingConnectStream;
 
   @override
-  Stream<(String, String, String)> get hostAuthStream => _client.hostAuthStream;
+  Stream<(String, String, String, bool)> get hostAuthStream => _client.hostAuthStream;
 
   @override
   Stream<BridgeReadyEvent> get bridgeReadyStream =>
       _client.bridgeReadyStream;
+
+  @override
+  Stream<RelayFallbackEvent> get relayFallbackStream =>
+      _client.relayFallbackStream;
 
   @override
   Stream<(String, String)> get sessionEndedStream =>
@@ -96,6 +116,23 @@ class SignalingClientSessionBridge implements SessionSignaling {
 
   @override
   bool sendJson(Map<String, dynamic> payload) => _client.sendJson(payload);
+
+  @override
+  void sendRelayFallback({required String sessionId}) =>
+      _client.sendRelayFallback(sessionId: sessionId);
+
+  @override
+  Future<RelayFallbackEvent> waitForRelayAllocation(
+    Future<RelayFallbackEvent> offer, {
+    required String sessionId,
+    required String channel,
+    required bool Function() cancelled,
+  }) => _client.waitForRelayAllocation(
+    offer,
+    sessionId: sessionId,
+    channel: channel,
+    cancelled: cancelled,
+  );
 
   @override
   bool sendConnectAuthVerified({

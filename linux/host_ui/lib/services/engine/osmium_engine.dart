@@ -88,10 +88,31 @@ class OsmiumEngine {
     }
   }
 
+  /// Upstream b3da7ce bound auth tag: HMAC-SHA256(aesKey32,
+  /// "OSM1-CONNECT-AUTH-V2" || tag32), computed by the engine so the daemon
+  /// and both host UIs share one implementation.
+  Uint8List? bindSignalingAuthTag(Uint8List aesKey32, Uint8List tag32) {
+    final b = _bindings;
+    if (b == null) return null;
+    final keyPtr = calloc<Uint8>(32);
+    final tagPtr = calloc<Uint8>(32);
+    final outPtr = calloc<Uint8>(32);
+    try {
+      keyPtr.asTypedList(32).setAll(0, aesKey32.take(32));
+      tagPtr.asTypedList(32).setAll(0, tag32.take(32));
+      if (b.bindSignalingAuthTag(keyPtr, tagPtr, outPtr) == 0) return null;
+      return Uint8List.fromList(outPtr.asTypedList(32));
+    } finally {
+      keyPtr.asTypedList(32).fillRange(0, 32, 0);
+      calloc.free(keyPtr);
+      calloc.free(tagPtr);
+      calloc.free(outPtr);
+    }
+  }
+
   /// `localIsHost: true` runs `OsmiumLinux_DeriveHostMaterial` (host role);
   /// otherwise the portable `OsmiumMobile_DeriveSessionMaterial`.
-  DerivedSessionMaterial? deriveSessionMaterial({
-    required Pointer<Void> keyHandle,
+  DerivedSessionMaterial? deriveSessionMaterial({    required Pointer<Void> keyHandle,
     required Uint8List peerPubSpkiDer,
     required Uint8List sessionToken16,
     required Uint8List challengeNonce,

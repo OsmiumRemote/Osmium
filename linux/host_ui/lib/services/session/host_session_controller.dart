@@ -234,6 +234,7 @@ class HostSessionController extends ChangeNotifier {
     AuxTransferChannel? aux;
     HostRelayPump? relay;
     HostRelayPump? audioRelay;
+    StreamSubscription<RelayFallbackEvent>? relaySub;
     LinuxClipboardBridge? clipboard;
     Future<bool>? audioSetup;
     var authenticated = false;
@@ -286,13 +287,15 @@ class HostSessionController extends ChangeNotifier {
         (e) => e.$1 == sid && e.$2 == request.clientId,
         const Duration(seconds: 15),
       );
-      // Same message shape as mac `_connect` / daemon SendConnectChallenge.
+      // Same message shape as mac `_connect` / daemon SendConnectChallenge
+      // (b3da7ce advertises boundAuth).
       if (!_signaling.sendJson({
         'type': 'connect_challenge',
         'sessionId': sid,
         'targetClientDeviceId': request.clientId,
         'hostPublicKey': key.publicKeyBase64,
         'hostChallengeNonce': base64Encode(nonce),
+        'boundAuth': true,
         'enableEncryption': request.encrypted,
         'webrtcSupported': false,
       })) {
@@ -300,8 +303,18 @@ class HostSessionController extends ChangeNotifier {
       }
       final proof = await auth;
       if (!attempt.active || proof == null) return;
-      final tempOk = _validTag(proof.$3, material.authTag32);
-      final fixedOk = fixedTag != null && _validTag(proof.$3, fixedTag);
+      // Upstream b3da7ce bound auth: when the client echoes boundAuth it
+      // proved HMAC-SHA256(aesKey, "OSM1-CONNECT-AUTH-V2" || tag) instead of
+      // the raw tag (daemon RunSession parity).
+      final expectedTemp = proof.$4
+          ? (_engine.bindSignalingAuthTag(material.aesKey32, material.authTag32) ??
+                material.authTag32)
+          : material.authTag32;
+      final expectedFixed = fixedTag != null && proof.$4
+          ? (_engine.bindSignalingAuthTag(material.aesKey32, fixedTag) ?? fixedTag)
+          : fixedTag;
+      final tempOk = _validTag(proof.$3, expectedTemp);
+      final fixedOk = expectedFixed != null && _validTag(proof.$3, expectedFixed);
       if (!tempOk && !fixedOk) {
         return _reject(
           request,
@@ -312,7 +325,7 @@ class HostSessionController extends ChangeNotifier {
       authenticated = true;
       // The tag the client actually proved (temp code vs fixed code), handed
       // to the engine like the daemon's `engineTagCopy`.
-      provenTag = fixedOk && !tempOk ? fixedTag : material.authTag32;
+      provenTag = fixedOk && !tempOk ? fixedTag! : material.authTag32;
       HostLog.info('[HostSession] access code verified for session $sid');
 
       final (stunHost, stunPort) = _signaling.stunEndpoint(
@@ -454,33 +467,77 @@ class HostSessionController extends ChangeNotifier {
         );
       }
 
-      var usedRelay = false;
-      if (route.relayToken.isNotEmpty && attempt.active) {
-        final pump = HostRelayPump();
-        relay = pump;
-        usedRelay = await pump.open(
-          signaling: _signaling,
-          engine: _engine,
-          transport: transport,
-          sessionToken16: token,
-          relayPath: route.relayPath,
-          sessionId: sid,
-          relayToken: route.relayToken,
-          cancelled: () => !attempt.active,
-        );
-        if (!usedRelay) {
-          HostLog.info('[HostSession] relay attach failed; trying direct punch');
-        }
-      }
+      // Direct P2P first, cloud relay as fallback — upstream 730ee7a ("Prefer
+      // direct P2P connection before cloud relay fallback"). Punch budget:
+      // 2 attempts (P2PCoordinator AdvP2pMaxAttempts default).
       var punched = false;
-      if (!usedRelay && !request.relayOnly && route.candidatesJson != '[]') {
+      if (!request.relayOnly && route.candidatesJson != '[]') {
         for (var i = 0; i < 2 && attempt.active; i++) {
           if (i != 0) publishCandidates();
           punched = await _punchFn(address, token, route.candidatesJson);
           if (punched) break;
         }
       }
-      if (!usedRelay && !punched) {
+      if (!attempt.active) return;
+
+      // relay_fallback allocation tracking (upstream guard `!fallback
+      // .isCompleted`: request an allocation only when none has arrived).
+      final fallback = Completer<RelayFallbackEvent>();
+      relaySub = _signaling.relayFallbackStream.listen((event) {
+        if (event.sessionId.toUpperCase() != sid) return;
+        if (event.channel == 'video' && !fallback.isCompleted) {
+          fallback.complete(event);
+        }
+      });
+
+      Future<bool> openRelay() async {
+        var relayToken = route.relayToken;
+        var relayPath = route.relayPath;
+        if (relayToken.isEmpty && attempt.active) {
+          if (!fallback.isCompleted) {
+            _signaling.sendRelayFallback(sessionId: sid);
+          }
+          final allocation = await _signaling
+              .waitForRelayAllocation(
+                fallback.future,
+                sessionId: sid,
+                channel: 'video',
+                cancelled: () => !attempt.active,
+              )
+              .then<RelayFallbackEvent?>((e) => e, onError: (Object _) => null);
+          if (allocation != null && allocation.relayToken.isNotEmpty) {
+            relayToken = allocation.relayToken;
+            relayPath = allocation.relayPath;
+          }
+        }
+        if (relayToken.isEmpty || !attempt.active) return false;
+        final pump = HostRelayPump();
+        relay = pump;
+        final ok = await pump.open(
+          signaling: _signaling,
+          engine: _engine,
+          transport: transport,
+          sessionToken16: token,
+          relayPath: relayPath,
+          sessionId: sid,
+          relayToken: relayToken,
+          cancelled: () => !attempt.active,
+        );
+        if (ok && attempt.active) {
+          _engine.configureTransportP2pUpgrade(
+            transport: transport,
+            enabled: true,
+            stunHost: effectiveStunHost,
+            stunPort: effectiveStunPort,
+            initialDelayMs: 1000,
+            intervalMs: 15000,
+          );
+        }
+        return ok;
+      }
+
+      final usedRelay = !punched && await openRelay();
+      if (!punched && !usedRelay) {
         if (attempt.active) throw StateError('Relay unavailable');
         return;
       }
@@ -489,21 +546,13 @@ class HostSessionController extends ChangeNotifier {
         transport: transport,
         enabled: punched && route.kcpEnabled,
       );
-      if (usedRelay) {
-        _engine.configureTransportP2pUpgrade(
-          transport: transport,
-          enabled: true,
-          stunHost: effectiveStunHost,
-          stunPort: effectiveStunPort,
-          initialDelayMs: 1000,
-          intervalMs: 15000,
-        );
-      }
 
-      // Hand the transport to the OsmiumLinux_* host engine.
+      // Hand the transport to the OsmiumLinux_* host engine. Auth-timeout
+      // budget mirrors upstream: 5.5s direct, 12s relay (mac `_startHost`
+      // `punched ? 5500 : 12000`).
       final tag = provenTag;
       final captureAudio = audioTransport != null;
-      final (result, hostAddress) = await _startHostFn(
+      var (result, hostAddress) = await _startHostFn(
         address,
         Uint8List.fromList(tag),
         request.viewOnly,
@@ -512,6 +561,22 @@ class HostSessionController extends ChangeNotifier {
       );
       if (hostAddress != 0) host = Pointer<Void>.fromAddress(hostAddress);
       if (!attempt.active) return;
+      if (result == 0 && punched && attempt.active && await openRelay() && attempt.active) {
+        // AuthRequest never arrived on the direct path: switch the same
+        // transport to relay and retry (route change, session kept — upstream
+        // 730ee7a retry block, KCP off on the relay path).
+        HostLog.info('[HostSession] direct auth timeout; retrying via relay');
+        _engine.setTransportKcpEnabled(transport: transport, enabled: false);
+        (result, hostAddress) = await _startHostFn(
+          address,
+          Uint8List.fromList(tag),
+          request.viewOnly,
+          captureAudio,
+          12000,
+        );
+        if (hostAddress != 0) host = Pointer<Void>.fromAddress(hostAddress);
+        if (!attempt.active) return;
+      }
       if (host == null || result != 1) {
         if (result == -1) {
           return _reject(
@@ -628,6 +693,7 @@ class HostSessionController extends ChangeNotifier {
       auxPoll?.cancel();
       clipboard?.dispose();
       aux?.dispose();
+      relaySub?.cancel();
       relay?.close();
       audioRelay?.close();
       if (host != null) await _stopHostFn(host.address);

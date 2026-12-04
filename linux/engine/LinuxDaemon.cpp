@@ -397,12 +397,30 @@ bool Reject(SignalingClient& sig, const IncomingConnectEvent& req, const char* c
     return false;
 }
 
+// Session-scoped signal state shared by the handshake wait helpers.
+struct SessionSignals {
+    RelayFallbackEvent allocation;
+    bool hasAllocation = false;
+};
+
+void CaptureFallback(SessionSignals& signals, const SignalEvent& ev,
+                     const std::string& sessionId) {
+    if (ev.type != SignalEvent::Type::RelayFallback ||
+        ev.fallback.sessionId != sessionId || ev.fallback.unavailable) {
+        return;
+    }
+    signals.allocation = ev.fallback;
+    signals.hasAllocation = true;
+}
+
 bool WaitForConnectAuth(SignalingClient& sig, const std::string& sessionId,
-                        const std::string& clientId, ConnectAuthEvent& out, int timeoutMs) {
+                        const std::string& clientId, ConnectAuthEvent& out, int timeoutMs,
+                        SessionSignals& signals) {
     const uint64_t deadline = NowMs() + static_cast<uint64_t>(timeoutMs);
     while (!g_stop.load() && NowMs() < deadline) {
         SignalEvent ev;
         if (!sig.Poll(ev, 250)) return false;
+        CaptureFallback(signals, ev, sessionId);
         if (ev.type == SignalEvent::Type::ConnectAuth && ev.auth.sessionId == sessionId &&
             ev.auth.clientId == clientId) {
             out = ev.auth;
@@ -415,12 +433,14 @@ bool WaitForConnectAuth(SignalingClient& sig, const std::string& sessionId,
 
 bool WaitForBridgeReady(SignalingClient& sig, const std::string& sessionId,
                         const std::string& clientId, BridgeReadyEvent& out,
-                        const std::string& candidatesJson, int timeoutMs) {
+                        const std::string& candidatesJson, int timeoutMs,
+                        SessionSignals& signals) {
     const uint64_t deadline = NowMs() + static_cast<uint64_t>(timeoutMs);
     uint64_t nextPublish = NowMs();
     while (!g_stop.load() && NowMs() < deadline) {
         SignalEvent ev;
         if (!sig.Poll(ev, 250)) return false;
+        CaptureFallback(signals, ev, sessionId);
         if (ev.type == SignalEvent::Type::BridgeReady &&
             ev.bridge.sessionId == sessionId &&
             (ev.bridge.peerDeviceId.empty() || ev.bridge.peerDeviceId == clientId)) {
@@ -507,13 +527,24 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     }
 
     ConnectAuthEvent auth;
-    if (!WaitForConnectAuth(sig, sid, req.clientId, auth, 15000)) {
+    SessionSignals signals;
+    if (!WaitForConnectAuth(sig, sid, req.clientId, auth, 15000, signals)) {
         Log(LogLevel::Warn, "no connect_auth for session %s", sid.c_str());
         SecureZero(aesKey, sizeof(aesKey));
         return;
     }
-    const bool tagOk = ValidAuthTag(auth.authTagB64, authTag);
-    const bool fixedOk = hasFixedTag && ValidAuthTag(auth.authTagB64, fixedTag);
+    // Upstream b3da7ce bound auth: when the client echoes boundAuth it proved
+    // HMAC-SHA256(aesKey, "OSM1-CONNECT-AUTH-V2" || tag) instead of the raw
+    // tag (BindSignalingAuthTag); legacy clients prove the raw tag.
+    uint8_t expectedTemp[32]{}, expectedFixed[32]{};
+    std::memcpy(expectedTemp, authTag, sizeof(expectedTemp));
+    if (hasFixedTag) std::memcpy(expectedFixed, fixedTag, sizeof(expectedFixed));
+    if (auth.boundAuth) {
+        BindSignalingAuthTag(aesKey, authTag, expectedTemp);
+        if (hasFixedTag) BindSignalingAuthTag(aesKey, fixedTag, expectedFixed);
+    }
+    const bool tagOk = ValidAuthTag(auth.authTagB64, expectedTemp);
+    const bool fixedOk = hasFixedTag && ValidAuthTag(auth.authTagB64, expectedFixed);
     if (!tagOk && !fixedOk) {
         SecureZero(aesKey, sizeof(aesKey));
         SecureZero(fixedTag, sizeof(fixedTag));
@@ -559,7 +590,7 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     }
 
     BridgeReadyEvent bridge;
-    if (!WaitForBridgeReady(sig, sid, req.clientId, bridge, candidatesJson, 18000)) {
+    if (!WaitForBridgeReady(sig, sid, req.clientId, bridge, candidatesJson, 18000, signals)) {
         Log(LogLevel::Warn, "no bridge_ready for session %s", sid.c_str());
         sig.SendSessionEnd(sid, req.clientId, "Linux host bridge timeout", true);
         transport->Close();
@@ -572,24 +603,16 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
         bridge.kcpEnabled ? 1 : 0, bridge.samePublicNetwork ? 1 : 0, bridge.punchDelayMs);
     transport->SetPunchHint(bridge.punchDelayMs, bridge.samePublicNetwork);
 
-    // Relay-first, direct-punch fallback — the policy both sides run in
-    // host/remote_session_controller.dart (relay starts instantly and the
-    // transport's P2P upgrade migrates off it in the background).
-    RelayPump relay;
-    bool usedRelay = false;
-    if (!bridge.relayToken.empty()) {
-        usedRelay = relay.Start(sig.serverUrl(), bridge.relayPath, sid, bridge.relayToken,
-                                transport, sessionToken16);
-        if (!usedRelay) {
-            Log(LogLevel::Warn, "relay attach failed; falling back to direct punch");
-        }
-    }
+    // Direct P2P first, cloud relay only as fallback — upstream 730ee7a
+    // ("Prefer direct P2P connection before cloud relay fallback"). Punch
+    // budget matches the upstream defaults (P2PCoordinator
+    // AdvP2pPunchTimeoutMs=1800, AdvP2pMaxAttempts=2).
     bool punched = false;
-    if (!usedRelay && !opts.relayOnly && bridge.candidatesJson != "[]") {
+    if (!opts.relayOnly && bridge.candidatesJson != "[]") {
         for (int attempt = 0; attempt < 2 && !g_stop.load(); ++attempt) {
             int32_t route = 0;
             std::string endpoint;
-            if (transport->ConnectPeerP2P(sessionToken16, bridge.candidatesJson.c_str(), 3500,
+            if (transport->ConnectPeerP2P(sessionToken16, bridge.candidatesJson.c_str(), 1800,
                                           route, endpoint)) {
                 punched = true;
                 Log(LogLevel::Info, "direct path up (route=%d endpoint=%s)", route,
@@ -599,7 +622,38 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
             sig.SendBridgeCandidates(sid, candidatesJson, "[]", false);
         }
     }
-    if (!usedRelay && !punched) {
+
+    // Relay fallback on the same transport (route change, not a new session):
+    // bridge_ready may already carry a relayToken; otherwise request an
+    // allocation exactly once (upstream guard: only when none has arrived).
+    RelayPump relay;
+    auto openRelay = [&]() -> bool {
+        std::string token = bridge.relayToken;
+        std::string path = bridge.relayPath;
+        if (token.empty()) {
+            if (signals.hasAllocation && !signals.allocation.relayToken.empty()) {
+                token = signals.allocation.relayToken;
+                path = signals.allocation.relayPath;
+            } else if (!signals.hasAllocation && !g_stop.load()) {
+                sig.SendRelayFallback(sid);
+                const uint64_t deadline = NowMs() + 6000;
+                while (!g_stop.load() && NowMs() < deadline && token.empty()) {
+                    SignalEvent ev;
+                    if (!sig.Poll(ev, 250)) break;
+                    CaptureFallback(signals, ev, sid);
+                    if (signals.hasAllocation && !signals.allocation.relayToken.empty()) {
+                        token = signals.allocation.relayToken;
+                        path = signals.allocation.relayPath;
+                    }
+                    if (ev.type == SignalEvent::Type::SessionEnd && ev.end.sessionId == sid) break;
+                }
+            }
+        }
+        if (token.empty()) return false;
+        return relay.Start(sig.serverUrl(), path, sid, token, transport, sessionToken16);
+    };
+    bool usedRelay = !punched && openRelay();
+    if (!punched && !usedRelay) {
         Log(LogLevel::Warn, "no usable transport for session %s", sid.c_str());
         sig.SendSessionEnd(sid, req.clientId, "Linux host transport unavailable", true);
         transport->Close();
@@ -619,8 +673,23 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     const int32_t settings[8]{0, 0, 0, 0, 0, 0, 0, 0};
     const int32_t flags = (opts.viewOnly || req.viewOnly) ? 1 : 0;
     void* host = nullptr;
-    const int32_t rc = OsmiumLinux_StartHostConfigured(
-        transport, engineTagCopy, flags, 12000, &host, settings, nullptr);
+    // Upstream auth-timeout budget: 5.5s on the direct path, 12s on relay
+    // (host_session_controller.dart `_startHost(... punched ? 5500 : 12000)`).
+    int32_t rc = OsmiumLinux_StartHostConfigured(transport, engineTagCopy, flags,
+                                                 punched ? 5500 : 12000, &host, settings,
+                                                 nullptr);
+    if (rc == 0 && punched && !g_stop.load()) {
+        // The client never delivered AuthRequest over the direct path; switch
+        // the same transport to relay and retry (route change, session kept).
+        if (openRelay()) {
+            Log(LogLevel::Warn, "direct auth timeout; retrying via relay");
+            usedRelay = true;
+            transport->SetKcpEnabled(false);
+            sig.SendBridgeCandidates(sid, candidatesJson, "[]", false);
+            rc = OsmiumLinux_StartHostConfigured(transport, engineTagCopy, flags, 12000,
+                                                 &host, settings, nullptr);
+        }
+    }
     if (rc != 1 || !host) {
         Log(LogLevel::Warn, "StartHostConfigured failed (rc=%d)", rc);
         sig.SendSessionEnd(sid, req.clientId, "Linux host engine start failed", true);

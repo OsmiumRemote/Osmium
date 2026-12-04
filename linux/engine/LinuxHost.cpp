@@ -34,6 +34,7 @@
 #include "MobileCrypto.h"
 #include "MobileTransport.h"
 #include "OsmiumProtocol.h"
+#include "SignalingClient.h"
 
 #include <algorithm>
 #include <array>
@@ -1011,4 +1012,11 @@ EXPORT int32_t OsmiumLinux_IsHardwareDecodeSupported(int32_t /*codec*/) {
     // TODO(phase 2): probe NVDEC/VAAPI via FFmpeg hwaccels; software decode is
     // always safe, so the MVP reports "unsupported".
     return 0;
+}
+
+EXPORT int32_t OsmiumLinux_BindSignalingAuthTag(const uint8_t* aesKey32, const uint8_t* tag32,
+                                                uint8_t* out32) {
+    if (!aesKey32 || !tag32 || !out32) return 0;
+    osmium::linux_host::BindSignalingAuthTag(aesKey32, tag32, out32);
+    return 1;
 }
