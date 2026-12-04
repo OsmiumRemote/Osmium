@@ -28,6 +28,9 @@
 #include "MobileTransport.h"
 #include "OsmiumProtocol.h"
 #include "SignalingClient.h"
+
+#include <fstream>
+#include <sys/stat.h>
 #include "WebSocketClient.h"
 
 #include <csignal>
@@ -665,6 +668,36 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     Log(LogLevel::Info, "session %s finished (%s)", sid.c_str(), endReason.c_str());
 }
 
+// ---- persistent device identity (deviceId + deviceSecret pair) ----
+// The server binds device ids to secrets and reassigns on mismatch, so the
+// pair must survive restarts (mirrors device_identity.dart persistence).
+std::string IdentityPath() {
+    const char* home = std::getenv("HOME");
+    return std::string(home ? home : ".") + "/.config/osmium-linux-host/identity.txt";
+}
+
+void LoadIdentity(std::string* deviceId, std::string* deviceSecret) {
+    std::ifstream in(IdentityPath());
+    if (!in) return;
+    std::string id, secret;
+    if (std::getline(in, id) && std::getline(in, secret)) {
+        if (deviceId->empty()) *deviceId = id;
+        if (deviceSecret->empty()) *deviceSecret = secret;
+    }
+}
+
+void SaveIdentity(const std::string& deviceId, const std::string& deviceSecret) {
+    const std::string path = IdentityPath();
+    const std::string dir = path.substr(0, path.find_last_of('/'));
+    mkdir(dir.c_str(), 0700);
+    std::ofstream out(path, std::ios::trunc);
+    if (!out) {
+        Log(LogLevel::Warn, "cannot persist identity to %s", path.c_str());
+        return;
+    }
+    out << deviceId << "\n" << deviceSecret << "\n";
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -683,6 +716,7 @@ int main(int argc, char** argv) {
 
     Log(LogLevel::Info, "osmium-linux-daemon starting");
     Log(LogLevel::Info, "signaling: %s", opts.signaling.url.c_str());
+    LoadIdentity(&opts.signaling.deviceId, &opts.signaling.deviceSecret);
     if (opts.signaling.deviceId.empty()) {
         opts.signaling.deviceId = SignalingClient::GenerateDeviceId();
     }
@@ -702,6 +736,7 @@ int main(int argc, char** argv) {
         }
         Log(LogLevel::Info, "registered (stun %s:%d)", sig.advertisedStunHost().c_str(),
             sig.advertisedStunPort());
+        SaveIdentity(sig.deviceId(), sig.deviceSecret());
         while (!g_stop.load() && sig.IsConnected()) {
             SignalEvent ev;
             if (!sig.Poll(ev, 500)) break;

@@ -154,6 +154,7 @@ class SignalingClient {
     std::string advertisedStunHost() const { return stunHost_; }
     int advertisedStunPort() const { return stunPort_; }
     const std::string& deviceId() const { return config_.deviceId; }
+    const std::string& deviceSecret() const { return config_.deviceSecret; }
     const std::string& serverUrl() const { return config_.url; }
 
    private:
