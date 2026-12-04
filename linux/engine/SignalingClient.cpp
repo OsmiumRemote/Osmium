@@ -359,7 +359,7 @@ bool ValidAuthTag(const std::string& encodedTag, const uint8_t expected32[32]) {
 // ---------------------------------------------------------------------------
 
 SignalingClient::SignalingClient(Config config) : config_(std::move(config)) {
-    if (config_.deviceId.empty()) config_.deviceId = RandomToken(8);
+    if (config_.deviceId.empty()) config_.deviceId = GenerateDeviceId();
     if (config_.deviceSecret.empty()) config_.deviceSecret = RandomToken(24);
     if (config_.url.empty()) config_.url = "wss://api.osmiumremote.org";
 }
@@ -375,6 +375,19 @@ void SignalingClient::Close() {
 
 bool SignalingClient::SendRaw(const std::string& json) {
     return ws_.IsOpen() && ws_.SendText(json);
+}
+
+std::string SignalingClient::GenerateDeviceId() {
+    // Osmium device ids are 9-digit numeric: normalizeDeviceId keeps
+    // digits only and clients format them "3 3 3". An alphanumeric id
+    // normalizes to garbage and the server silently drops the register.
+    static const char kDigits[] = "0123456789";
+    std::random_device rd;
+    std::string id;
+    id.reserve(9);
+    id += kDigits[1 + rd() % 9];  // avoid a leading zero
+    for (int i = 1; i < 9; ++i) id += kDigits[rd() % 10];
+    return id;
 }
 
 bool SignalingClient::SendRegister() {

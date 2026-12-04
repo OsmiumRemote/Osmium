@@ -100,7 +100,7 @@ class SignalingClient {
    public:
     struct Config {
         std::string url = "wss://api.osmiumremote.org";
-        std::string deviceId;  // 6..12 chars; generated when empty
+        std::string deviceId;  // 9-digit numeric; generated when empty
         std::string deviceName = "Osmium Linux Host";
         std::string deviceSecret;  // >= 16 chars; generated when empty
         std::string ltoken;        // optional account login token
@@ -113,6 +113,9 @@ class SignalingClient {
     ~SignalingClient();
     SignalingClient(const SignalingClient&) = delete;
     SignalingClient& operator=(const SignalingClient&) = delete;
+
+    // Osmium device ids are 9-digit numeric (see device_identity.dart).
+    static std::string GenerateDeviceId();
 
     // Connects the WebSocket, sends register and waits for registered.
     bool ConnectAndRegister(int timeoutMs = 8000);

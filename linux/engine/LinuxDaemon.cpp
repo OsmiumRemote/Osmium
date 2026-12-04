@@ -683,6 +683,9 @@ int main(int argc, char** argv) {
 
     Log(LogLevel::Info, "osmium-linux-daemon starting");
     Log(LogLevel::Info, "signaling: %s", opts.signaling.url.c_str());
+    if (opts.signaling.deviceId.empty()) {
+        opts.signaling.deviceId = SignalingClient::GenerateDeviceId();
+    }
     Log(LogLevel::Info, "device: %s (%s)", opts.signaling.deviceName.c_str(),
         opts.signaling.deviceId.c_str());
     Log(LogLevel::Info, "temporary access code: %s", opts.accessCode.c_str());
