@@ -414,8 +414,11 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                         OsmiumSettingsRow(
                           title: 'File transfer',
-                          subtitle: 'Not available on the Linux host yet',
-                          control: const Text('Unavailable'),
+                          subtitle: 'Allow the peer to send files; they land in ~/Downloads',
+                          control: Switch(
+                            value: s.fileTransfer,
+                            onChanged: controller.setFileTransfer,
+                          ),
                         ),
                       ],
                     ),
