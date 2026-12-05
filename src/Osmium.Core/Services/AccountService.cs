@@ -440,11 +440,19 @@ public sealed partial class AccountService : IDisposable
             : ParseEnvelope<object>(raw.StatusCode, raw.Body, raw.RetryAfter);
     }
 
-    public Task<AccountApiResult<OAuthProvidersData>> GetOAuthProvidersAsync()
-        => SendAnonymousJsonAsync<OAuthProvidersData>(
+    public async Task<AccountApiResult<OAuthProvidersData>> GetOAuthProvidersAsync()
+    {
+        var result = await SendAnonymousJsonAsync<OAuthProvidersData>(
             HttpMethod.Get,
             "/api/auth/oauth/providers?platform=windows",
             retryOnTransient: true);
+        if (!result.Ok || result.Data == null)
+        {
+            _log.Warn($"OAuth provider discovery failed (HTTP {result.HttpStatusCode}, " +
+                      $"code {result.Code}, client {AppVersionInfo.Current}).");
+        }
+        return result;
+    }
 
     public Task<AccountApiResult<OAuthStartData>> StartOAuthLoginAsync(string provider)
         => SendAnonymousJsonAsync<OAuthStartData>(HttpMethod.Post, "/api/auth/oauth/start", new

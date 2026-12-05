@@ -472,10 +472,11 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
             '${s.desiredFps == fps ? '✓ ' : ''}$fps FPS',
             () => _settings(s.copyWith(desiredFps: fps)),
           ),
-        _item(
-          '${s.enableHdr ? '✓ ' : ''}HDR${status.hdr ? ' (生效中)' : ''}',
-          () => _settings(s.copyWith(enableHdr: !s.enableHdr)),
-        ),
+        if (!Platform.isLinux)
+          _item(
+            '${s.enableHdr ? '✓ ' : ''}HDR${status.hdr ? ' (生效中)' : ''}',
+            () => _settings(s.copyWith(enableHdr: !s.enableHdr)),
+          ),
         _item('鼠标与操控', null),
         _item(
           _session.viewOnly ? '启用输入' : '仅查看',

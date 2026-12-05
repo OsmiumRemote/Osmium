@@ -206,21 +206,6 @@
 
                                 <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
 
-                                <controls:SettingsRowCard x:Name="RowFileTransferMaxSize" IsGrouped="True"
-                                                          ShowIcon="False">
-                                    <ComboBox x:Name="FileTransferMaxSizeCombo"
-                                              Style="{StaticResource OsmiumRowComboBoxStyle}"
-                                              SelectionChanged="ClientCombo_Changed">
-                                        <ComboBoxItem Content="64 MB" Tag="64" />
-                                        <ComboBoxItem Content="256 MB" Tag="256" />
-                                        <ComboBoxItem Content="512 MB" Tag="512" />
-                                        <ComboBoxItem Content="1 GB" Tag="1024" />
-                                        <ComboBoxItem Content="2 GB" Tag="2048" />
-                                    </ComboBox>
-                                </controls:SettingsRowCard>
-
-                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-
                                 <controls:SettingsRowCard x:Name="RowFileTransferClearCache" IsGrouped="True"
                                                           ShowIcon="False">
                                     <Button x:Name="ClearTransferCacheBtn"
@@ -696,6 +681,11 @@
                                       SelectionChanged="ClientCombo_Changed" />
                         </controls:SettingsRowCard>
 
+                        <controls:SettingsRowCard x:Name="RowDisplayMode" Glyph="&#xE740;">
+                            <ComboBox x:Name="DisplayModeCombo" Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                      SelectionChanged="ClientCombo_Changed" />
+                        </controls:SettingsRowCard>
+
                         <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
                             <StackPanel>
                                 <controls:SettingsRowCard x:Name="RowVsync" IsGrouped="True" Glyph="&#xF191;">
@@ -922,10 +912,10 @@
                                           Toggled="BypassProxySwitch_Toggled" />
                         </controls:SettingsRowCard>
 
-                        <controls:SettingsRowCard x:Name="RowRelayOnly" Glyph="&#xE968;">
-                            <ToggleSwitch x:Name="RelayOnlySwitch"
-                                          Style="{StaticResource OsmiumCompactToggleStyle}"
-                                          Toggled="RelayOnlySwitch_Toggled" />
+                        <controls:SettingsRowCard x:Name="RowConnectionMode" Glyph="&#xE968;">
+                            <ComboBox x:Name="ConnectionModeCombo"
+                                      Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                      SelectionChanged="ConnectionModeCombo_Changed" />
                         </controls:SettingsRowCard>
 
                         <controls:SettingsRowCard x:Name="RowConservativeNatPunch" Glyph="&#xE83D;">

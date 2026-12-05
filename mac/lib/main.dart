@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,8 +12,11 @@ import 'state/app_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await const MacosWindowUtilsConfig(toolbarStyle: NSWindowToolbarStyle.unified)
-      .apply();
+  if (Platform.isMacOS) {
+    await const MacosWindowUtilsConfig(
+      toolbarStyle: NSWindowToolbarStyle.unified,
+    ).apply();
+  }
   await CrashLog.initialize();
   // Read the saved sign-in before the first frame, so a returning user opens
   // signed in while the token and device list refresh behind it.
@@ -23,7 +27,7 @@ Future<void> main() async {
   runApp(
     ProviderScope(
       overrides: [savedAccountSessionProvider.overrideWithValue(session)],
-      child: const OsmiumMacApp(),
+      child: OsmiumMacApp(disableWallpaperTinting: Platform.isLinux),
     ),
   );
 }

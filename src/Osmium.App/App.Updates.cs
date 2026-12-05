@@ -32,10 +32,11 @@ public partial class App
         }
         catch (OperationCanceledException)
         {
+            if (!_updateLifetime.IsCancellationRequested) Engine.Logging.Info("Update check timed out.");
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
-            Engine.Logging.Info($"Update check failed: {ex.GetType().Name}");
+            Engine.Logging.Info($"Update check failed: {DescribeUpdateFailure(ex)}");
         }
         finally
         {
@@ -88,14 +89,22 @@ public partial class App
         }
         catch (OperationCanceledException)
         {
+            if (!_updateLifetime.IsCancellationRequested) Engine.Logging.Info("Manual update check timed out.");
             return ManualUpdateResult.Failed;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
-            Engine.Logging.Info($"Manual update check failed: {ex.GetType().Name}");
+            Engine.Logging.Info($"Manual update check failed: {DescribeUpdateFailure(ex)}");
             return ManualUpdateResult.Failed;
         }
     }
+
+    private static string DescribeUpdateFailure(Exception error) => error switch
+    {
+        HttpRequestException { StatusCode: { } status } => $"HTTP {(int)status}",
+        HttpRequestException http => http.HttpRequestError.ToString(),
+        _ => error.Message
+    };
 
     private Uri GetUpdateEndpoint()
     {

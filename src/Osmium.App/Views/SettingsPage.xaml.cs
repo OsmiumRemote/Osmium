@@ -477,7 +477,7 @@ public sealed partial class SettingsPage : Page
         StunPortBox.Value = s.StunPortOverride;
         PacketSizeBox.Value = Math.Clamp(s.PacketSize, 512, 1460);
         BypassProxySwitch.IsOn = s.BypassLocalProxy;
-        RelayOnlySwitch.IsOn = s.RelayOnly;
+        SelectByTag(ConnectionModeCombo, ((int)s.ConnectionMode).ToString());
         ConservativeNatPunchSwitch.IsOn = s.ConservativeNatPunch;
         EnableEncryptionSwitch.IsOn = s.EnableEncryption;
 
@@ -491,6 +491,7 @@ public sealed partial class SettingsPage : Page
         UpdateBitrateSliderBoundsAndValue();
 
         SelectByTag(WindowModeCombo, ((int)s.WindowMode).ToString());
+        SelectByTag(DisplayModeCombo, ((int)s.DisplayMode).ToString());
         SelectByTag(ClientCodecCombo, ((int)s.VideoCodec).ToString());
         SelectByTag(ClientDecoderCombo, ((int)s.VideoDecoderMode).ToString());
         App.Engine.RefreshGpus();
@@ -529,7 +530,6 @@ public sealed partial class SettingsPage : Page
         SelectByTag(SharedClipboardMaxSizeCombo, Math.Clamp(s.SharedClipboardMaxSizeMb, 2, 32).ToString());
         FileTransferDefaultSwitch.IsOn = s.EnableFileTransfer;
         SelectByTag(FileTransferDirectionCombo, ((int)s.FileTransferDirection).ToString());
-        SelectByTag(FileTransferMaxSizeCombo, Math.Clamp(s.FileTransferMaxSizeMb, 64, 2048).ToString());
         RemoteChatSwitch.IsOn = s.EnableRemoteChat;
         ShowSidebarDevicesSwitch.IsOn = s.ShowSameAccountDevicesInSidebar;
         ShowLocalDeviceSwitch.IsOn = s.ShowLocalDeviceInSidebar;
@@ -586,7 +586,6 @@ public sealed partial class SettingsPage : Page
         RowFileTransferDefault.Title = LocalizationService.GetString("Set_FileTransferDefault");
         RowFileTransferDefault.Description = LocalizationService.GetString("Set_FileTransferDefaultDesc");
         RowFileTransferDirection.Title = LocalizationService.GetString("Set_FileTransferDirection");
-        RowFileTransferMaxSize.Title = LocalizationService.GetString("Set_FileTransferMaxSize");
         RowFileTransferClearCache.Title = LocalizationService.GetString("Set_FileTransferClearCache");
         RowFileTransferClearCache.Description = LocalizationService.GetString("Set_FileTransferClearCacheDesc");
         ClearTransferCacheBtn.Content = LocalizationService.GetString("Set_ClearCacheBtn");
@@ -718,6 +717,8 @@ public sealed partial class SettingsPage : Page
         RowUnlockBitrate.Title = LocalizationService.GetString("Set_UnlockBitrate");
         RowUnlockBitrate.Description = LocalizationService.GetString("Set_UnlockBitrateDesc");
         RowWindowMode.Title = LocalizationService.GetString("Set_WindowMode");
+        RowDisplayMode.Title = LocalizationService.GetString("Set_DisplayMode");
+        RowDisplayMode.Description = LocalizationService.GetString("Set_DisplayModeDesc");
         RowVsync.Title = LocalizationService.GetString("Set_Vsync");
         RowFramePacing.Title = LocalizationService.GetString("Set_FramePacing");
         RowFramePacing.Description = LocalizationService.GetString("Set_FramePacingDesc");
@@ -736,6 +737,8 @@ public sealed partial class SettingsPage : Page
 
         LocalizationService.SetComboItems(WindowModeCombo,
             ("Set_WinFullscreen", "0"), ("Set_WinBorderless", "1"), ("Set_WinWindowed", "2"));
+        LocalizationService.SetComboItems(DisplayModeCombo,
+            ("Set_DisplayFit", "0"), ("Set_DisplayStretch", "1"), ("Set_DisplayOriginal", "2"));
         LocalizationService.SetComboItems(ClientDecoderCombo,
             ("Set_DecAuto", "0"), ("Set_DecHw", "1"), ("Set_DecSw", "2"));
 
@@ -768,7 +771,11 @@ public sealed partial class SettingsPage : Page
         RowSignalingServer.Description = LocalizationService.GetString("Set_SignalingServerDesc");
         SignalingServerBox.PlaceholderText = OsmiumSettings.FixedSignalingServerUrl;
         RowBypassProxy.Title = LocalizationService.GetString("Set_BypassProxy");
-        RowRelayOnly.Title = LocalizationService.GetString("Set_RelayOnly");
+        RowConnectionMode.Title = LocalizationService.GetString("Set_ConnectionMode");
+        RowConnectionMode.Description = LocalizationService.GetString("Set_ConnectionModeDesc");
+        LocalizationService.SetComboItems(ConnectionModeCombo,
+            ("Set_ConnModeAuto", "0"), ("Set_ConnModePunch", "1"), ("Set_ConnModeDirect", "2"),
+            ("Set_ConnModeRelay", "3"));
         RowConservativeNatPunch.Title = LocalizationService.GetString("Set_ConservativeNatPunch");
         RowConservativeNatPunch.Description = LocalizationService.GetString("Set_ConservativeNatPunchDesc");
         RowUdpPort.Title = LocalizationService.GetString("Set_UdpPort");

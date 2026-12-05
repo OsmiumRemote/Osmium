@@ -166,14 +166,20 @@ class NativeBindings {
         >('OsmiumMobile_CreateLocalTransport');
 
     setNatPunchConservative = _lib
-        .lookupFunction<
-          Void Function(Int32),
-          void Function(int)
-        >('OsmiumMobile_SetNatPunchConservative');
+        .lookupFunction<Void Function(Int32), void Function(int)>(
+          'OsmiumMobile_SetNatPunchConservative',
+        );
 
     configureTransportP2pUpgrade = _lib
         .lookupFunction<
-          Void Function(Pointer<Void>, Int32, Pointer<Utf8>, Uint16, Int32, Int32),
+          Void Function(
+            Pointer<Void>,
+            Int32,
+            Pointer<Utf8>,
+            Uint16,
+            Int32,
+            Int32,
+          ),
           void Function(Pointer<Void>, int, Pointer<Utf8>, int, int, int)
         >('OsmiumMobile_ConfigureTransportP2pUpgrade');
 
@@ -489,13 +495,23 @@ class NativeBindings {
           int Function(Pointer<Void>, Pointer<Uint8>, int)
         >('OsmiumMobile_SendAuxData');
 
-    isHardwareDecodeSupported = _lib
-        .lookupFunction<Int32 Function(Int32), int Function(int)>(
-          'OsmiumMac_IsHardwareDecodeSupported',
-        );
+    if (Platform.isLinux) {
+      final probe = _lib.lookupFunction<Int32 Function(), int Function()>(
+        'OsmiumLinux_IsAv1DecodeSupported',
+      );
+      av1DecodeSupported = (_) => probe();
+    } else {
+      av1DecodeSupported = _lib
+          .lookupFunction<Int32 Function(Int32), int Function(int)>(
+            'OsmiumMac_IsHardwareDecodeSupported',
+          );
+    }
   }
 
   final DynamicLibrary _lib;
+
+  static String _hostSymbol(String name) =>
+      '${Platform.isLinux ? 'OsmiumLinux' : 'OsmiumMac'}_$name';
 
   late final deriveHostMaterial = _lib
       .lookupFunction<
@@ -521,12 +537,12 @@ class NativeBindings {
           Pointer<Uint8>,
           Pointer<Uint8>,
         )
-      >('OsmiumMac_DeriveHostMaterial');
+      >(_hostSymbol('DeriveHostMaterial'));
   late final setHostRole = _lib
       .lookupFunction<
         Void Function(Pointer<Void>),
         void Function(Pointer<Void>)
-      >('OsmiumMac_SetHostRole');
+      >(_hostSymbol('SetHostRole'));
   late final startHost = _lib
       .lookupFunction<
         Int32 Function(
@@ -547,32 +563,32 @@ class NativeBindings {
           Pointer<Int32>,
           Pointer<Utf8>,
         )
-      >('OsmiumMac_StartHostConfigured');
+      >(_hostSymbol('StartHostConfigured'));
   late final hostStatus = _lib
       .lookupFunction<
         Int32 Function(Pointer<Void>),
         int Function(Pointer<Void>)
-      >('OsmiumMac_HostStatus');
+      >(_hostSymbol('HostStatus'));
   late final cancelHostTransport = _lib
       .lookupFunction<
         Void Function(Pointer<Void>),
         void Function(Pointer<Void>)
-      >('OsmiumMac_CancelHostTransport');
+      >(_hostSymbol('CancelHostTransport'));
   late final stopHost = _lib
       .lookupFunction<
         Void Function(Pointer<Void>),
         void Function(Pointer<Void>)
-      >('OsmiumMac_StopHost');
+      >(_hostSymbol('StopHost'));
   late final sendHostAux = _lib
       .lookupFunction<
         Int32 Function(Pointer<Void>, Pointer<Uint8>, Int32),
         int Function(Pointer<Void>, Pointer<Uint8>, int)
-      >('OsmiumMac_SendHostAux');
+      >(_hostSymbol('SendHostAux'));
   late final pollHostAux = _lib
       .lookupFunction<
         Int32 Function(Pointer<Void>, Pointer<Uint8>, Int32),
         int Function(Pointer<Void>, Pointer<Uint8>, int)
-      >('OsmiumMac_PollHostAux');
+      >(_hostSymbol('PollHostAux'));
   late final pollHostGamepad = _lib
       .lookupFunction<
         Int32 Function(Pointer<Void>, Pointer<Uint8>, Int32),
@@ -582,7 +598,7 @@ class NativeBindings {
       .lookupFunction<
         Void Function(Pointer<Void>, Pointer<Void>),
         void Function(Pointer<Void>, Pointer<Void>)
-      >('OsmiumMac_AttachHostAudio');
+      >(_hostSymbol('AttachHostAudio'));
   late final isVirtualDisplaySupported = _lib
       .lookupFunction<Int32 Function(), int Function()>(
         'OsmiumMac_IsVirtualDisplaySupported',
@@ -644,18 +660,20 @@ class NativeBindings {
         )
       >('OsmiumMac_StartHostExtended');
 
-  late final int Function(int) isHardwareDecodeSupported;
+  late final int Function(int) av1DecodeSupported;
 
   static NativeBindings? _instance;
 
-  /// Built by `macos/engine/build_engine.sh` and embedded in the app bundle.
-  static String get engineLibraryPath =>
-      '${File(Platform.resolvedExecutable).parent.parent.path}'
-      '/Frameworks/libosmium_mac_engine.dylib';
+  static String get engineLibraryPath {
+    final executableDir = File(Platform.resolvedExecutable).parent;
+    return Platform.isLinux
+        ? '${executableDir.path}/lib/libosmium_linux_engine.so'
+        : '${executableDir.parent.path}/Frameworks/libosmium_mac_engine.dylib';
+  }
 
   static NativeBindings? tryLoad() {
     if (_instance != null) return _instance;
-    if (!Platform.isMacOS) return null;
+    if (!Platform.isMacOS && !Platform.isLinux) return null;
     try {
       final lib = DynamicLibrary.open(engineLibraryPath);
       _instance = NativeBindings._(lib);

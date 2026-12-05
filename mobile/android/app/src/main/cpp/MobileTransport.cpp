@@ -28,6 +28,12 @@ namespace osmium::mobile
 {
     namespace
     {
+        uint64_t ReadWireSequence(const uint8_t* wire)
+        {
+            const auto* header = reinterpret_cast<const proto::EncryptedFrameHeader*>(wire);
+            return (static_cast<uint64_t>(header->flags) << 32) | header->sequence;
+        }
+
         bool IsSameAddr(const sockaddr_storage& a, const sockaddr_storage& b)
         {
             if (a.ss_family != b.ss_family) return false;
@@ -2308,7 +2314,7 @@ namespace osmium::mobile
         }
         if (hdr->nonce[4] != static_cast<uint8_t>(RemoteRole())) return false;
 
-        const uint64_t seq = (static_cast<uint64_t>(hdr->flags) << 32) | static_cast<uint64_t>(hdr->sequence);
+        const uint64_t seq = ReadWireSequence(wire);
         if (seq == 0) return false;
         for (int i = 0; i < 6; ++i)
         {
@@ -2348,7 +2354,7 @@ namespace osmium::mobile
         }
         if (hdr->nonce[4] != static_cast<uint8_t>(RemoteRole())) return false;
 
-        const uint64_t seq = (static_cast<uint64_t>(hdr->flags) << 32) | static_cast<uint64_t>(hdr->sequence);
+        const uint64_t seq = ReadWireSequence(wire);
         if (seq == 0) return false;
         for (int i = 0; i < 6; ++i)
         {
@@ -2802,8 +2808,9 @@ namespace osmium::mobile
         }
     }
 
-    int MobileTransport::ReceiveEncrypted(std::vector<uint8_t>& outPlain, int timeoutMs)
+    int MobileTransport::ReceiveEncrypted(std::vector<uint8_t>& outPlain, int timeoutMs, uint64_t* wireSequence)
     {
+        if (wireSequence) *wireSequence = 0;
         if (m_Closed.load(std::memory_order_acquire)) return -1;
 
         if (m_RelayMode.load(std::memory_order_acquire)) TickDirectPath();
@@ -2859,7 +2866,11 @@ namespace osmium::mobile
                 HandleUpgradeControl(outPlain.data(), outPlain.size());
                 continue;
             }
-            if (m_RelayMode.load(std::memory_order_acquire)) return 1;
+            if (m_RelayMode.load(std::memory_order_acquire))
+            {
+                if (wireSequence) *wireSequence = ReadWireSequence(wire.data());
+                return 1;
+            }
         }
         if (m_Closed.load(std::memory_order_acquire)) return -1;
 
@@ -2977,6 +2988,7 @@ namespace osmium::mobile
                 }
                 continue;
             }
+            if (wireSequence) *wireSequence = ReadWireSequence(wireBuf);
             return 1;
         }
         return -1;

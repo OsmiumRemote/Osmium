@@ -548,6 +548,8 @@ struct Host {
     std::atomic<uint8_t> lastPeerLossSteps{0};
     CMVideoCodecType codec = kCMVideoCodecType_H264;
     static constexpr size_t auxCapacity = 2048;
+    // Eight file streams can each have up to 1024 blocks in flight.
+    static constexpr size_t maxQueuedAuxPackets = 12 * 1024;
 
     Host(MobileTransport& t, bool view, bool cursor, bool audio, const proto::AuthRequestPayload& p,
          CaptureConfig limits, bool allowPrivacy, NSString* wallpaper,
@@ -1396,7 +1398,9 @@ void Host::Process(const std::vector<uint8_t>& packet) {
         lastSentCursorShape = 0xFFFF;
     } else if (type == Type::AuxData && !viewOnly && len > sizeof(*hdr) && len <= sizeof(*hdr) + auxCapacity) {
         std::lock_guard lock(auxMutex);
-        if (auxPackets.size() < 256) auxPackets.emplace_back(packet.begin() + sizeof(*hdr), packet.end());
+        if (auxPackets.size() < maxQueuedAuxPackets) {
+            auxPackets.emplace_back(packet.begin() + sizeof(*hdr), packet.end());
+        }
     } else if (type == Type::VideoIdrRequest || type == Type::VideoKeyChunkNack) {
         const uint64_t now = MobileTransport::NowMillis();
         if (now - lastKeyRequest < 300) return;

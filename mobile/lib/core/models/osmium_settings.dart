@@ -12,6 +12,18 @@ enum ControlMode {
 
 enum OsdLevel { off, compact, standard, detailed }
 
+/// Picture placement inside the session surface (#9).
+enum DisplayMode {
+  /// Keep the host aspect ratio and letterbox the extra space.
+  fit,
+
+  /// Fill the whole surface; the picture may be distorted.
+  stretch,
+
+  /// One host pixel per physical screen pixel, pannable.
+  original,
+}
+
 enum ThemePreference { system, light, dark, monetSystem }
 
 enum VideoCodecPref { auto, h264, hevc, av1 }
@@ -54,6 +66,8 @@ class OsmiumSettings {
   const OsmiumSettings({
     this.controlMode = ControlMode.directTouch,
     this.cursorSensitivity = 1.15,
+    this.gameLookSpeed = 2.2,
+    this.gameLookSensitivity = 1.0,
     this.capturedMouseSensitivity = 1.0,
     this.cursorScale = 1.0,
     this.precisionMagnifierEnabled = true,
@@ -81,10 +95,16 @@ class OsmiumSettings {
     this.fileTransferEnabled = true,
     this.enableRemoteChat = true,
     this.keyboardOpacity = 0.78,
+    this.displayMode = DisplayMode.fit,
   });
 
   final ControlMode controlMode;
   final double cursorSensitivity;
+
+  /// Right-finger look pad: overall slide speed and fine sensitivity.
+  final double gameLookSpeed;
+  final double gameLookSensitivity;
+
   final double capturedMouseSensitivity;
   final double cursorScale;
   final bool precisionMagnifierEnabled;
@@ -178,9 +198,14 @@ class OsmiumSettings {
   final bool enableRemoteChat;
   final double keyboardOpacity;
 
+  /// Picture placement used by the session surface (#9).
+  final DisplayMode displayMode;
+
   OsmiumSettings copyWith({
     ControlMode? controlMode,
     double? cursorSensitivity,
+    double? gameLookSpeed,
+    double? gameLookSensitivity,
     double? capturedMouseSensitivity,
     double? cursorScale,
     bool? precisionMagnifierEnabled,
@@ -208,10 +233,13 @@ class OsmiumSettings {
     bool? fileTransferEnabled,
     bool? enableRemoteChat,
     double? keyboardOpacity,
+    DisplayMode? displayMode,
   }) {
     return OsmiumSettings(
       controlMode: controlMode ?? this.controlMode,
       cursorSensitivity: cursorSensitivity ?? this.cursorSensitivity,
+      gameLookSpeed: gameLookSpeed ?? this.gameLookSpeed,
+      gameLookSensitivity: gameLookSensitivity ?? this.gameLookSensitivity,
       capturedMouseSensitivity:
           capturedMouseSensitivity ?? this.capturedMouseSensitivity,
       cursorScale: cursorScale ?? this.cursorScale,
@@ -243,12 +271,15 @@ class OsmiumSettings {
       fileTransferEnabled: fileTransferEnabled ?? this.fileTransferEnabled,
       enableRemoteChat: enableRemoteChat ?? this.enableRemoteChat,
       keyboardOpacity: keyboardOpacity ?? this.keyboardOpacity,
+      displayMode: displayMode ?? this.displayMode,
     );
   }
 
   Map<String, dynamic> toJson() => {
     'controlMode': controlMode.index,
     'cursorSensitivity': cursorSensitivity,
+    'gameLookSpeed': gameLookSpeed,
+    'gameLookSensitivity': gameLookSensitivity,
     'capturedMouseSensitivity': capturedMouseSensitivity,
     'cursorScale': cursorScale,
     'precisionMagnifierEnabled': precisionMagnifierEnabled,
@@ -276,6 +307,7 @@ class OsmiumSettings {
     'fileTransferEnabled': fileTransferEnabled,
     'enableRemoteChat': enableRemoteChat,
     'keyboardOpacity': keyboardOpacity,
+    'displayMode': displayMode.index,
   };
 
   factory OsmiumSettings.fromJson(Map<String, dynamic> json) {
@@ -293,6 +325,11 @@ class OsmiumSettings {
       ),
       cursorSensitivity:
           (json['cursorSensitivity'] as num?)?.toDouble() ?? 1.15,
+      gameLookSpeed:
+          ((json['gameLookSpeed'] as num?)?.toDouble() ?? 2.2).clamp(0.4, 3.0),
+      gameLookSensitivity:
+          ((json['gameLookSensitivity'] as num?)?.toDouble() ?? 1.0)
+              .clamp(0.4, 2.5),
       capturedMouseSensitivity:
           ((json['capturedMouseSensitivity'] as num?)?.toDouble() ?? 1.0)
               .clamp(0.4, 2.5),
@@ -336,6 +373,7 @@ class OsmiumSettings {
       fileTransferEnabled: json['fileTransferEnabled'] != false,
       enableRemoteChat: json['enableRemoteChat'] != false,
       keyboardOpacity: (json['keyboardOpacity'] as num?)?.toDouble() ?? 0.78,
+      displayMode: enumAt(DisplayMode.values, json['displayMode'], DisplayMode.fit),
     );
   }
 }

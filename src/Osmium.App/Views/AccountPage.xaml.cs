@@ -99,6 +99,8 @@ public sealed partial class AccountPage : Page
         App.Engine.AccountService.SameAccountDevicesChanged -= OnSameAccountDevicesChanged;
         App.Engine.Coordinator.HostSessionStarted -= OnHostSessionChanged;
         App.Engine.Coordinator.HostSessionEnded -= OnHostSessionEnded;
+        ++_oauthProbeGen;
+        _authApiChecking = false;
         _otpTimer.Stop();
         StopQrLoginSession(cancelRemote: true);
         StopOAuthLoginFlow();
@@ -323,7 +325,7 @@ public sealed partial class AccountPage : Page
             if (_wizardStep >= TotalWizardSteps) _wizardStep = -1;
             UpdateWizardUiState(snapPanels: true);
             ApplyAuthAvailabilityUi();
-            if (!_authApiChecking && !_authApiReachable && !_authApiFailed)
+            if (!_authApiChecking && _oauthDiscovery == null)
             {
                 _ = RefreshAuthAvailabilityAsync();
             }
@@ -337,6 +339,7 @@ public sealed partial class AccountPage : Page
             StopQrLoginSession(cancelRemote: false);
             QrLoginFlowPanel.Visibility = Visibility.Collapsed;
         }
+        ApplyAuthAvailabilityUi();
 
         bool hasEmail = acc.HasEmail;
         bool hasPassword = acc.HasPassword;

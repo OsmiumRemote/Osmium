@@ -1,0 +1,241 @@
+#include "osmium_plugin.h"
+
+#include "LinuxDesktop.h"
+#include "LinuxFrameSink.h"
+
+#include <cstring>
+#include <string>
+
+namespace {
+using osmium::mobile::CopyLinuxPixelFrame;
+using osmium::mobile::LinuxPixelFrame;
+using osmium::mobile::RegisterLinuxFrameSink;
+using osmium::mobile::UnregisterLinuxFrameSink;
+
+struct OsmiumTexture {
+  FlPixelBufferTexture parent_instance;
+  int64_t surface;
+  std::shared_ptr<const LinuxPixelFrame>* current;
+};
+
+struct OsmiumTextureClass { FlPixelBufferTextureClass parent_class; };
+
+G_DEFINE_TYPE(OsmiumTexture, osmium_texture, fl_pixel_buffer_texture_get_type())
+
+gboolean CopyPixels(FlPixelBufferTexture* texture, const uint8_t** buffer,
+                    uint32_t* width, uint32_t* height, GError**) {
+  auto* self = reinterpret_cast<OsmiumTexture*>(texture);
+  *self->current = CopyLinuxPixelFrame(self->surface);
+  const auto& frame = *self->current;
+  if (!frame) {
+    static const uint8_t black[4] = {0, 0, 0, 255};
+    *buffer = black;
+    *width = *height = 1;
+    return TRUE;
+  }
+  *buffer = frame->rgba.data();
+  *width = frame->width;
+  *height = frame->height;
+  return TRUE;
+}
+
+void osmium_texture_init(OsmiumTexture* self) {
+  self->current = new std::shared_ptr<const LinuxPixelFrame>();
+}
+
+void osmium_texture_class_init(OsmiumTextureClass* klass) {
+  FL_PIXEL_BUFFER_TEXTURE_CLASS(klass)->copy_pixels = CopyPixels;
+  G_OBJECT_CLASS(klass)->finalize = [](GObject* object) {
+    delete reinterpret_cast<OsmiumTexture*>(object)->current;
+    G_OBJECT_CLASS(osmium_texture_parent_class)->finalize(object);
+  };
+}
+
+struct DesktopBridge {
+  GtkWindow* window;
+  GtkApplication* application;
+  FlTextureRegistrar* registrar;
+  FlMethodChannel* methods = nullptr;
+  FlEventChannel* input = nullptr;
+  FlEventChannel* deepLinks = nullptr;
+  OsmiumTexture* texture = nullptr;
+  guint inhibition = 0;
+
+  void DestroySurface() {
+    if (!texture) return;
+    UnregisterLinuxFrameSink(texture->surface);
+    fl_texture_registrar_unregister_texture(registrar, FL_TEXTURE(texture));
+    g_clear_object(&texture);
+  }
+
+  void PreventSleep(bool enabled) {
+    if (enabled && !inhibition) {
+      inhibition = gtk_application_inhibit(application, window,
+          static_cast<GtkApplicationInhibitFlags>(GTK_APPLICATION_INHIBIT_IDLE |
+                                                   GTK_APPLICATION_INHIBIT_SUSPEND),
+          "Osmium remote session");
+    } else if (!enabled && inhibition) {
+      gtk_application_uninhibit(application, inhibition);
+      inhibition = 0;
+    }
+  }
+};
+
+void NotifyTexture(void* data) {
+  const auto& bridge = *static_cast<DesktopBridge*>(data);
+  fl_texture_registrar_mark_texture_frame_available(bridge.registrar, FL_TEXTURE(bridge.texture));
+}
+
+void Respond(FlMethodCall* call, FlValue* value = nullptr) {
+  fl_method_call_respond_success(call, value, nullptr);
+}
+
+void RespondBool(FlMethodCall* call, bool result) {
+  g_autoptr(FlValue) value = fl_value_new_bool(result);
+  Respond(call, value);
+}
+
+FlValue* Argument(FlMethodCall* call, const char* key) {
+  auto* args = fl_method_call_get_args(call);
+  return args && fl_value_get_type(args) == FL_VALUE_TYPE_MAP ? fl_value_lookup_string(args, key) : nullptr;
+}
+
+bool BoolArg(FlMethodCall* call, const char* key) {
+  auto* value = Argument(call, key);
+  return value && fl_value_get_type(value) == FL_VALUE_TYPE_BOOL && fl_value_get_bool(value);
+}
+
+const char* StringArg(FlMethodCall* call, const char* key) {
+  auto* value = Argument(call, key);
+  return value && fl_value_get_type(value) == FL_VALUE_TYPE_STRING ? fl_value_get_string(value) : nullptr;
+}
+
+void CreateSurface(DesktopBridge& bridge, FlMethodCall* call) {
+  bridge.DestroySurface();
+  bridge.texture = reinterpret_cast<OsmiumTexture*>(g_object_new(osmium_texture_get_type(), nullptr));
+  if (!fl_texture_registrar_register_texture(bridge.registrar, FL_TEXTURE(bridge.texture))) {
+    g_clear_object(&bridge.texture);
+    fl_method_call_respond_error(call, "texture", "Unable to register video texture", nullptr, nullptr);
+    return;
+  }
+  bridge.texture->surface = RegisterLinuxFrameSink(NotifyTexture, &bridge);
+  g_autoptr(FlValue) response = fl_value_new_map();
+  fl_value_set_string_take(response, "textureId",
+      fl_value_new_int(fl_texture_get_id(FL_TEXTURE(bridge.texture))));
+  fl_value_set_string_take(response, "surfaceHandleId", fl_value_new_int(bridge.texture->surface));
+  Respond(call, response);
+}
+
+void Methods(FlMethodChannel*, FlMethodCall* call, gpointer data) {
+  auto& bridge = *static_cast<DesktopBridge*>(data);
+  const std::string method = fl_method_call_get_name(call);
+  if (method == "createSurface") {
+    CreateSurface(bridge, call);
+  } else if (method == "destroySurface") {
+    bridge.DestroySurface();
+    Respond(call);
+  } else if (method == "rebindSurface") {
+    g_autoptr(FlValue) value = fl_value_new_int(bridge.texture ? bridge.texture->surface : 0);
+    Respond(call, value);
+  } else if (method == "hostPermissions") {
+    using namespace osmium::linux_desktop;
+    const bool wayland = IsWaylandSession();
+    const bool input = !Argument(call, "input") || BoolArg(call, "input");
+    if (wayland && BoolArg(call, "request")) {
+      g_object_ref(call);
+      RequestWaylandPermissions(input, [call](const char* result) {
+        g_autoptr(FlValue) value = fl_value_new_string(result);
+        Respond(call, value);
+        g_object_unref(call);
+      });
+      return;
+    }
+    const auto permissions = wayland ? WaylandPermissions() : X11Permissions();
+    const bool ready = (permissions & 1) && (!wayland || !input || (permissions & 2));
+    g_autoptr(FlValue) value = fl_value_new_string(ready ? "ready" : "unsupported");
+    Respond(call, value);
+  } else if (method == "releaseHostPermissions") {
+    osmium::linux_desktop::ReleaseWaylandPermissions();
+    Respond(call);
+  } else if (method == "hostPermissionStatus") {
+    using namespace osmium::linux_desktop;
+    const auto permissions = IsWaylandSession() ? WaylandPermissions() : X11Permissions();
+    g_autoptr(FlValue) value = fl_value_new_map();
+    fl_value_set_string_take(value, "screen", fl_value_new_bool(permissions & 1));
+    fl_value_set_string_take(value, "input", fl_value_new_bool(permissions & 2));
+    Respond(call, value);
+  } else if (method == "hostDisplays") {
+    using namespace osmium::linux_desktop;
+    g_autoptr(FlValue) value = fl_value_new_list();
+    const auto displays = IsWaylandSession() ? WaylandDisplays() : X11Displays();
+    for (const auto& display : displays) {
+      auto label = display.name;
+      if (display.width > 0 && display.height > 0)
+        label += " · " + std::to_string(display.width) + " × " + std::to_string(display.height);
+      fl_value_append_take(value, fl_value_new_string(label.c_str()));
+    }
+    Respond(call, value);
+  } else if (method == "getComputerName") {
+    g_autoptr(FlValue) value = fl_value_new_string(g_get_host_name());
+    Respond(call, value);
+  } else if (method == "openExternalUrl") {
+    const auto* url = StringArg(call, "url");
+    g_autofree gchar* scheme = url ? g_uri_parse_scheme(url) : nullptr;
+    const bool allowed = g_strcmp0(scheme, "https") == 0 || g_strcmp0(scheme, "http") == 0;
+    RespondBool(call, allowed && gtk_show_uri_on_window(bridge.window, url, GDK_CURRENT_TIME, nullptr));
+  } else if (method == "revealInFinder") {
+    const auto* path = StringArg(call, "path");
+    if (path && g_path_is_absolute(path)) {
+      g_autofree gchar* folder = g_file_test(path, G_FILE_TEST_IS_DIR) ? g_strdup(path) : g_path_get_dirname(path);
+      g_autofree gchar* uri = g_filename_to_uri(folder, nullptr, nullptr);
+      if (uri) gtk_show_uri_on_window(bridge.window, uri, GDK_CURRENT_TIME, nullptr);
+    }
+    Respond(call);
+  } else if (method == "setFullScreen") {
+    if (BoolArg(call, "enabled")) gtk_window_fullscreen(bridge.window);
+    else gtk_window_unfullscreen(bridge.window);
+    Respond(call);
+  } else if (method == "isFullScreen") {
+    auto* window = gtk_widget_get_window(GTK_WIDGET(bridge.window));
+    RespondBool(call, window && (gdk_window_get_state(window) & GDK_WINDOW_STATE_FULLSCREEN));
+  } else if (method == "setPreventSleep") {
+    bridge.PreventSleep(BoolArg(call, "enabled"));
+    Respond(call);
+  } else if (method == "showMainWindow") {
+    gtk_window_present(bridge.window);
+    Respond(call);
+  } else if (method == "hostSessionStarted" || method == "hostSessionEnded") {
+    gtk_window_set_urgency_hint(bridge.window, method == "hostSessionStarted" && BoolArg(call, "notify"));
+    Respond(call);
+  } else if (method == "supportsHostAudio" || method == "requestMicrophonePermission") {
+    RespondBool(call, true);
+  } else {
+    fl_method_call_respond_not_implemented(call, nullptr);
+  }
+}
+} // namespace
+
+void RegisterOsmiumPlugin(FlView* view, GtkWindow* window) {
+  auto* engine = fl_view_get_engine(view);
+  auto* messenger = fl_engine_get_binary_messenger(engine);
+  auto* bridge = new DesktopBridge{
+      window, gtk_window_get_application(window),
+      FL_TEXTURE_REGISTRAR(g_object_ref(fl_engine_get_texture_registrar(engine)))};
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  bridge->methods = fl_method_channel_new(messenger, "com.osmium.mac/native", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(bridge->methods, Methods, bridge, nullptr);
+  bridge->input = fl_event_channel_new(messenger, "com.osmium.mac/input_events", FL_METHOD_CODEC(codec));
+  bridge->deepLinks = fl_event_channel_new(messenger, "com.osmium.mac/deep_links", FL_METHOD_CODEC(codec));
+  g_signal_connect(view, "destroy", G_CALLBACK(+[](GtkWidget*, gpointer data) {
+    auto* bridge = static_cast<DesktopBridge*>(data);
+    osmium::linux_desktop::ReleaseWaylandPermissions();
+    bridge->PreventSleep(false);
+    bridge->DestroySurface();
+    fl_method_channel_set_method_call_handler(bridge->methods, nullptr, nullptr, nullptr);
+    g_object_unref(bridge->methods);
+    g_object_unref(bridge->input);
+    g_object_unref(bridge->deepLinks);
+    g_object_unref(bridge->registrar);
+    delete bridge;
+  }), bridge);
+}

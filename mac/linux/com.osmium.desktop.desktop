@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Osmium
+GenericName=Remote Desktop
+GenericName[zh_CN]=远程桌面
+Exec=osmium-remote
+Icon=com.osmium.desktop
+Terminal=false
+StartupNotify=true
+StartupWMClass=Com.osmium.desktop
+Categories=Network;RemoteAccess;

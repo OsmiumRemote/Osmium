@@ -1350,16 +1350,20 @@ class RemoteSessionController extends ChangeNotifier {
     Uri? relayUri;
     WebSocket? opened;
     try {
-      relayUri = _buildRelayUri(
+      final targetUri = _buildRelayUri(
         relayPath: relayPath,
         sessionId: sessionId,
         relayToken: relayToken,
         routeId: allocation?.routeId,
       );
+      relayUri = targetUri;
 
       final headers = relayAdmissionHeaders(allocation, relayToken);
       final ws = await openVerifiedRelaySocket(
-        relayUri, allocation?.node?.address, () => signaling.connectSocket(relayUri, headers: headers), headers,
+        targetUri,
+        allocation?.node?.address,
+        () => signaling.connectSocket(targetUri, headers: headers),
+        headers,
       );
       if (aborted() || _transportHandle == null) {
         await ws.close();
@@ -2457,7 +2461,7 @@ class RemoteSessionController extends ChangeNotifier {
               signaling.relayBitrateLimitKbps(_sessionId),
             )
           : settings.streamBitrateKbps,
-      hdr: settings.enableHdr,
+      hdr: !Platform.isLinux && settings.enableHdr,
       yuv444: settings.enableYuv444,
     );
   }

@@ -12,10 +12,22 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock x:Name="AccountTitleText"
-                   Grid.Row="0"
-                   Style="{StaticResource OsmiumPageTitleStyle}"
-                   Margin="0,0,0,8" />
+        <StackPanel Grid.Row="0">
+            <TextBlock x:Name="AccountTitleText"
+                       Style="{StaticResource OsmiumPageTitleStyle}"
+                       Margin="0,0,0,8" />
+            <InfoBar x:Name="AuthApiUnavailableBar"
+                     IsOpen="False"
+                     IsClosable="False"
+                     Visibility="Collapsed"
+                     Margin="0,0,4,8">
+                <InfoBar.ActionButton>
+                    <Button x:Name="BtnRetryAuthApi"
+                            CornerRadius="6"
+                            Click="BtnRetryAuthApi_Click" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+        </StackPanel>
 
         <ScrollViewer x:Name="UnauthScrollViewer"
                       Grid.Row="1"
@@ -29,19 +41,6 @@
                         <TranslateTransform x:Name="ModeSelectCardTransform" />
                     </Border.RenderTransform>
                     <StackPanel x:Name="StepPanelModeSelect">
-                        <InfoBar x:Name="AuthApiUnavailableBar"
-                                 Severity="Error"
-                                 IsOpen="False"
-                                 IsClosable="False"
-                                 Visibility="Collapsed"
-                                 Margin="16,14,16,4">
-                            <InfoBar.ActionButton>
-                                <Button x:Name="BtnRetryAuthApi"
-                                        CornerRadius="6"
-                                        Click="BtnRetryAuthApi_Click" />
-                            </InfoBar.ActionButton>
-                        </InfoBar>
-
                         <Button x:Name="BtnChooseLogin"
                                 Tag="0"
                                 HorizontalAlignment="Stretch"

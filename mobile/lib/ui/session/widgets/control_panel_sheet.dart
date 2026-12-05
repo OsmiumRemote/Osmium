@@ -7,6 +7,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter_miuix/miuix.dart';
 
 import '../../../core/constants/osmium_constants.dart';
+import '../../../core/constants/osmium_strings.dart';
 import '../../../core/models/host_status.dart';
 import '../../../core/models/osmium_settings.dart';
 import '../../../core/theme/osmium_motion.dart';
@@ -467,6 +468,24 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
             ),
           ),
         ),
+        _SliderRow(
+          label: OsmiumStrings.lookSpeed,
+          valueText: '${s.gameLookSpeed.toStringAsFixed(2)}x',
+          value: s.gameLookSpeed,
+          min: 0.4,
+          max: 3.0,
+          onChanged: (v) =>
+              widget.onSettingsChanged(s.copyWith(gameLookSpeed: v)),
+        ),
+        _SliderRow(
+          label: OsmiumStrings.lookSensitivity,
+          valueText: '${s.gameLookSensitivity.toStringAsFixed(2)}x',
+          value: s.gameLookSensitivity,
+          min: 0.4,
+          max: 2.5,
+          onChanged: (v) =>
+              widget.onSettingsChanged(s.copyWith(gameLookSensitivity: v)),
+        ),
         if (!isDirect) ...[
           _SliderRow(
             label: '指针速度',
@@ -590,6 +609,16 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
               onSelect: (i) => ctrl.switchDisplay(displays[i].index),
             ),
           ),
+        _LabeledRow(
+          label: OsmiumStrings.screenRatio,
+          child: _Segmented(
+            labels: OsmiumStrings.displayModes,
+            selected: DisplayMode.values.indexOf(s.displayMode),
+            onSelect: (i) => widget.onSettingsChanged(
+              s.copyWith(displayMode: DisplayMode.values[i]),
+            ),
+          ),
+        ),
         _LabeledRow(
           label: '串流分辨率',
           child: _Segmented(

@@ -149,6 +149,18 @@
                                    TextWrapping="NoWrap" />
                     </NavigationViewItem.Content>
                 </NavigationViewItem>
+                <NavigationViewItem x:Name="NavPortMappingItem" Tag="PortMapping">
+                    <NavigationViewItem.Icon>
+                        <PathIcon Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                  Data="M1,3 H7 V7 H1 Z M13,11 H19 V15 H13 Z M7,5 H12 Q16,5 16,9 V11 M13,13 H8 Q4,13 4,9 V7" />
+                    </NavigationViewItem.Icon>
+                    <NavigationViewItem.Content>
+                        <TextBlock x:Name="NavPortMappingText"
+                                   FontFamily="{StaticResource AppGlobalFont}"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap" />
+                    </NavigationViewItem.Content>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
 
             <NavigationView.FooterMenuItems>

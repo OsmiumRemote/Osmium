@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:ffi';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -93,7 +94,7 @@ class OsmiumEngine {
   bool get isAvailable => _bindings != null;
 
   late final bool supportsAv1 =
-      _bindings?.isHardwareDecodeSupported(VideoCodecPref.av1.index) == 1;
+      _bindings?.av1DecodeSupported(VideoCodecPref.av1.index) == 1;
 
   NativeKeyPair? generateKeyPair() {
     final b = _bindings;
@@ -519,7 +520,11 @@ class OsmiumEngine {
         outLen,
       );
       if (status != 1) {
-        return (status: status, packetType: outType.value, payload: Uint8List(0));
+        return (
+          status: status,
+          packetType: outType.value,
+          payload: Uint8List(0),
+        );
       }
       final len = outLen.value.clamp(0, maxPayloadLen);
       final bytes = len > 0
@@ -626,7 +631,7 @@ class OsmiumEngine {
       _bindings?.attachHostAudio(host, transport);
 
   bool get isVirtualDisplaySupported =>
-      _bindings?.isVirtualDisplaySupported() == 1;
+      Platform.isMacOS && _bindings?.isVirtualDisplaySupported() == 1;
 
   VirtualDisplayCreateResult? createVirtualDisplay({
     required int slotId,
@@ -637,7 +642,7 @@ class OsmiumEngine {
     int physicalHeightMm = 0,
   }) {
     final b = _bindings;
-    if (b == null) return null;
+    if (b == null || !Platform.isMacOS) return null;
     final outDisplayId = calloc<Uint32>();
     final outActualW = calloc<Int32>();
     final outActualH = calloc<Int32>();
@@ -666,10 +671,13 @@ class OsmiumEngine {
     }
   }
 
-  void destroyVirtualDisplay(int slotId) =>
-      _bindings?.destroyVirtualDisplay(slotId);
+  void destroyVirtualDisplay(int slotId) {
+    if (Platform.isMacOS) _bindings?.destroyVirtualDisplay(slotId);
+  }
 
-  void destroyAllVirtualDisplays() => _bindings?.destroyAllVirtualDisplays();
+  void destroyAllVirtualDisplays() {
+    if (Platform.isMacOS) _bindings?.destroyAllVirtualDisplays();
+  }
 
   (int, int) startHostExtended(
     Pointer<Void> transport,
@@ -681,7 +689,12 @@ class OsmiumEngine {
     HostCaptureConfig capture = const HostCaptureConfig(),
   }) {
     final b = _bindings;
-    if (b == null || tag.length != 32 || targetDisplayId <= 0) return (0, 0);
+    if (b == null ||
+        !Platform.isMacOS ||
+        tag.length != 32 ||
+        targetDisplayId <= 0) {
+      return (0, 0);
+    }
     final expected = calloc<Uint8>(32);
     final handle = calloc<Pointer<Void>>();
     final options = calloc<Int32>(8);
@@ -728,17 +741,18 @@ class OsmiumEngine {
     }
   }
 
-  void pollHostAux(Pointer<Void> host, void Function(Uint8List) onPacket) {
+  bool pollHostAux(Pointer<Void> host, void Function(Uint8List) onPacket) {
     final bindings = _bindings;
-    if (bindings == null) return;
+    if (bindings == null) return false;
     const capacity = 2048;
     final buffer = calloc<Uint8>(capacity);
     try {
-      for (var i = 0; i < 64; i++) {
+      for (var i = 0; i < 256; i++) {
         final size = bindings.pollHostAux(host, buffer, capacity);
-        if (size <= 0 || size > capacity) break;
+        if (size <= 0 || size > capacity) return false;
         onPacket(buffer.asTypedList(size));
       }
+      return true;
     } finally {
       calloc.free(buffer);
     }
@@ -746,7 +760,7 @@ class OsmiumEngine {
 
   List<Uint8List> pollHostGamepads(Pointer<Void> host) {
     final bindings = _bindings;
-    if (bindings == null) return const [];
+    if (bindings == null || !Platform.isMacOS) return const [];
     const capacity = 14;
     final buffer = calloc<Uint8>(capacity);
     try {

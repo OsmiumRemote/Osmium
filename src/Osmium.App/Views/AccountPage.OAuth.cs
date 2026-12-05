@@ -11,78 +11,50 @@ public sealed partial class AccountPage : Page
 {
     private CancellationTokenSource? _oauthCts;
     private bool _authApiChecking;
-    private bool _authApiReachable;
-    private bool _authApiFailed;
-    private bool _oauthGoogleEnabled;
-    private bool _oauthQqEnabled;
-    private bool _oauthWechatEnabled;
+    private AccountApiResult<OAuthProvidersData>? _oauthDiscovery;
     private int _oauthProbeGen;
     private OAuthBindingsData? _oauthBindings;
     private bool _oauthBindingsLoading;
     private bool _oauthBindingsFailed;
     private int _oauthBindingsGen;
 
-    private bool CanAttemptAuth => !_isBusy && _authApiReachable && !_authApiChecking;
+    private bool ClientUpdateRequired => _oauthDiscovery?.Code == OsmiumErrorCode.VersionUnsupported;
 
-    private bool IsOAuthProviderAvailable(string provider) => provider switch
-    {
-        "google" => _oauthGoogleEnabled,
-        "qq" => _oauthQqEnabled,
-        "wechat" => _oauthWechatEnabled,
-        _ => false
-    };
+    private bool CanAttemptAuth => !_isBusy && !ClientUpdateRequired;
+
+    private bool IsOAuthProviderAvailable(string provider)
+        => _oauthDiscovery is { Ok: true, Data: { } providers } && provider switch
+        {
+            "google" => providers.Google,
+            "qq" => providers.Qq,
+            "wechat" => providers.Wechat,
+            _ => false
+        };
 
     private void BtnRetryAuthApi_Click(object sender, RoutedEventArgs e)
     {
         if (_authApiChecking || _isBusy) return;
+        if (ClientUpdateRequired)
+        {
+            OpenUrlInSystemBrowser("https://github.com/OsmiumRemote/Osmium/releases/latest");
+            return;
+        }
         _ = RefreshAuthAvailabilityAsync();
     }
 
     private async Task RefreshAuthAvailabilityAsync()
     {
-        if (App.Engine.AccountService.IsLoggedIn) return;
+        if (_authApiChecking || App.Engine.AccountService.IsLoggedIn) return;
         int gen = ++_oauthProbeGen;
         _authApiChecking = true;
-        _authApiReachable = false;
-        _authApiFailed = false;
-        _oauthGoogleEnabled = false;
-        _oauthQqEnabled = false;
-        _oauthWechatEnabled = false;
+        _oauthDiscovery = null;
         ApplyAuthAvailabilityUi();
 
         var res = await App.Engine.AccountService.GetOAuthProvidersAsync();
         if (gen != _oauthProbeGen) return;
 
         _authApiChecking = false;
-        if (res.Ok && res.Data != null)
-        {
-            _authApiReachable = true;
-            _authApiFailed = false;
-            _oauthGoogleEnabled = res.Data.Google;
-            _oauthQqEnabled = res.Data.Qq;
-            _oauthWechatEnabled = res.Data.Wechat;
-        }
-        else
-        {
-            _authApiReachable = false;
-            _authApiFailed = true;
-            _oauthGoogleEnabled = false;
-            _oauthQqEnabled = false;
-            _oauthWechatEnabled = false;
-            if (_inQrLoginFlow)
-            {
-                _inQrLoginFlow = false;
-                StopQrLoginSession(cancelRemote: false);
-                QrLoginFlowPanel.Visibility = Visibility.Collapsed;
-            }
-
-            if (_wizardStep >= 0)
-            {
-                _wizardStep = -1;
-                UpdateWizardUiState(snapPanels: true);
-            }
-        }
-
+        _oauthDiscovery = res;
         ApplyAuthAvailabilityUi();
     }
 
@@ -90,16 +62,24 @@ public sealed partial class AccountPage : Page
     {
         if (BtnChooseLogin == null) return;
         bool loggedIn = App.Engine.AccountService.IsLoggedIn;
-        bool showUnavailable = !loggedIn && _authApiFailed;
+        bool showUnavailable = !loggedIn && _oauthDiscovery is { } result &&
+                               (ClientUpdateRequired || !result.Ok || result.Data == null);
         AuthApiUnavailableBar.Visibility = showUnavailable ? Visibility.Visible : Visibility.Collapsed;
         AuthApiUnavailableBar.IsOpen = showUnavailable;
         if (showUnavailable)
         {
-            AuthApiUnavailableBar.Title = LocalizationService.GetString("Acc_AuthServiceUnavailableTitle");
-            AuthApiUnavailableBar.Message = LocalizationService.GetString("Acc_AuthServiceUnavailableDesc");
+            AuthApiUnavailableBar.Severity = ClientUpdateRequired ? InfoBarSeverity.Error : InfoBarSeverity.Warning;
+            AuthApiUnavailableBar.Title = LocalizationService.GetString(ClientUpdateRequired
+                ? "Acc_ClientUpdateRequiredTitle"
+                : "Acc_AuthServiceUnavailableTitle");
+            AuthApiUnavailableBar.Message = LocalizationService.GetString(ClientUpdateRequired
+                ? "Acc_ErrVersionUnsupported"
+                : "Acc_AuthServiceUnavailableDesc");
         }
 
-        BtnRetryAuthApi.Content = LocalizationService.GetString("Acc_RetryBtn");
+        BtnRetryAuthApi.Content = LocalizationService.GetString(ClientUpdateRequired
+            ? "Acc_OpenReleasesBtn"
+            : "Acc_RetryBtn");
         BtnRetryAuthApi.IsEnabled = !_authApiChecking && !_isBusy;
 
         bool canAuth = CanAttemptAuth;
@@ -110,19 +90,16 @@ public sealed partial class AccountPage : Page
         BtnChooseReset.IsEnabled = canAuth;
 
         var visibleButtons = new List<Button>(3);
-        if (_authApiReachable && _oauthGoogleEnabled) visibleButtons.Add(BtnOAuthGoogle);
-        if (_authApiReachable && _oauthQqEnabled) visibleButtons.Add(BtnOAuthQq);
-        if (_authApiReachable && _oauthWechatEnabled) visibleButtons.Add(BtnOAuthWechat);
-
-        BtnOAuthGoogle.Visibility =
-            (_authApiReachable && _oauthGoogleEnabled) ? Visibility.Visible : Visibility.Collapsed;
-        BtnOAuthQq.Visibility = (_authApiReachable && _oauthQqEnabled) ? Visibility.Visible : Visibility.Collapsed;
-        BtnOAuthWechat.Visibility =
-            (_authApiReachable && _oauthWechatEnabled) ? Visibility.Visible : Visibility.Collapsed;
-
-        BtnOAuthGoogle.IsEnabled = canAuth && _oauthGoogleEnabled;
-        BtnOAuthQq.IsEnabled = canAuth && _oauthQqEnabled;
-        BtnOAuthWechat.IsEnabled = canAuth && _oauthWechatEnabled;
+        foreach (var (button, provider) in new[]
+                 {
+                     (BtnOAuthGoogle, "google"), (BtnOAuthQq, "qq"), (BtnOAuthWechat, "wechat")
+                 })
+        {
+            bool visible = IsOAuthProviderAvailable(provider);
+            button.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            button.IsEnabled = canAuth && visible;
+            if (visible) visibleButtons.Add(button);
+        }
 
         if (visibleButtons.Count == 0)
         {

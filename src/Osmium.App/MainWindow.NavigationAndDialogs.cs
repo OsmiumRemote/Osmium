@@ -92,6 +92,53 @@ public sealed partial class MainWindow : Window
         return tcs.Task;
     }
 
+    private Task<bool> ConfirmPortMappingOnUiAsync(string peer, string address, int port, CancellationToken cancellation)
+    {
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!DispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    if (cancellation.IsCancellationRequested)
+                    {
+                        answer.TrySetResult(false);
+                        return;
+                    }
+                    if (_isHiddenInTray) RestoreFromTray();
+                    string target = address.Contains(':') ? $"[{address}]:{port}" : $"{address}:{port}";
+                    bool chinese = LocalizationService.ActiveLanguage == "zh-CN";
+                    var dialog = new ContentDialog
+                    {
+                        XamlRoot = Content.XamlRoot,
+                        RequestedTheme = RootShellGrid.RequestedTheme,
+                        Title = chinese ? "允许端口映射？" : "Allow port mapping?",
+                        Content = chinese
+                            ? $"设备「{peer}」请求通过本机访问 {target}。"
+                            : $"{peer} is requesting access to {target} through this computer.",
+                        PrimaryButtonText = LocalizationService.GetString("Dialog_Allow"),
+                        CloseButtonText = LocalizationService.GetString("Dialog_Deny"),
+                        DefaultButton = ContentDialogButton.Close
+                    };
+                    using var registration = cancellation.Register(() =>
+                    {
+                        answer.TrySetResult(false);
+                        DispatcherQueue.TryEnqueue(() => dialog.Hide());
+                    });
+                    if (cancellation.IsCancellationRequested) return;
+                    var result = await dialog.ShowAsync();
+                    answer.TrySetResult(result == ContentDialogResult.Primary);
+                }
+                catch
+                {
+                    answer.TrySetResult(false);
+                }
+            }))
+        {
+            answer.TrySetResult(false);
+        }
+        return answer.Task;
+    }
+
     private Task<bool> ConfirmDriverActionOnUiAsync(bool isInstall, string peerName)
     {
         var tcs = new TaskCompletionSource<bool>();
@@ -152,8 +199,9 @@ public sealed partial class MainWindow : Window
         "RemoteConnect" => 2,
         "QuickLaunch" => 3,
         "GamepadMapper" => 4,
-        "Account" => 5,
-        "Settings" => 6,
+        "PortMapping" => 5,
+        "Account" => 6,
+        "Settings" => 7,
         _ => -1
     };
 
@@ -169,6 +217,7 @@ public sealed partial class MainWindow : Window
             "RemoteConnect" => typeof(RemoteConnectPage),
             "QuickLaunch" => typeof(QuickLaunchPage),
             "GamepadMapper" => typeof(GamepadMapperPage),
+            "PortMapping" => typeof(PortMappingPage),
             "Account" => typeof(AccountPage),
             "Settings" => typeof(SettingsPage),
             _ => null
@@ -282,6 +331,17 @@ public sealed partial class MainWindow : Window
         if (App.Engine.Coordinator.IsHostStreaming) return;
         NavigateToSettings("CaptureSecurity");
     }
+
+    internal void NavigateToFileTransfer(string deviceId)
+    {
+        _navTransitionStoryboard?.Stop();
+        ContentFrame.Opacity = 1;
+        ContentFrameTranslate.Y = 0;
+        ContentFrame.Navigate(typeof(FileTransferPage), deviceId, new SuppressNavigationTransitionInfo());
+    }
+
+    internal void NavigateToPeerFromFileTransfer(string deviceId) =>
+        ContentFrame.Navigate(typeof(PeerDevicePage), deviceId, new SuppressNavigationTransitionInfo());
 
     public void NavigateToRemoteConnect()
     {

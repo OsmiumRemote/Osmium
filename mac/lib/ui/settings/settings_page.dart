@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
@@ -1752,19 +1753,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ),
         ],
       ),
-      _Group(
-        children: [
-          _Row(
-            icon: CupertinoIcons.arrow_down_circle,
-            title: '软件更新',
-            trailing: OsmiumButton(
-              secondary: true,
-              onPressed: _checkingUpdate ? null : _checkForUpdate,
-              child: Text(_checkingUpdate ? '正在检查…' : '检查更新'),
+      if (!Platform.isLinux)
+        _Group(
+          children: [
+            _Row(
+              icon: CupertinoIcons.arrow_down_circle,
+              title: '软件更新',
+              trailing: OsmiumButton(
+                secondary: true,
+                onPressed: _checkingUpdate ? null : _checkForUpdate,
+                child: Text(_checkingUpdate ? '正在检查…' : '检查更新'),
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       _Group(
         children: [
           _Row(

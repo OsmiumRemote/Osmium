@@ -16,9 +16,16 @@ import 'package:osmium_mac/services/signaling/signaling_client.dart';
 import 'package:osmium_mac/services/storage/settings_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+String _boundProof(int tag) => base64Encode(
+  DerivedSessionMaterial(
+    aesKey32: Uint8List(32),
+    authTag32: Uint8List(32)..[0] = tag,
+  ).bindSignalingAuthTag(),
+);
+
 class _Signaling extends SignalingClient {
   final incoming = StreamController<IncomingConnectEvent>.broadcast();
-  final proofs = StreamController<(String, String, String)>.broadcast();
+  final proofs = StreamController<(String, String, String, bool)>.broadcast();
   final bridges = StreamController<BridgeReadyEvent>.broadcast();
   final relays = StreamController<RelayFallbackEvent>.broadcast();
   final extReplies =
@@ -33,7 +40,7 @@ class _Signaling extends SignalingClient {
   @override
   Stream<IncomingConnectEvent> get incomingConnectStream => incoming.stream;
   @override
-  Stream<(String, String, String)> get hostAuthStream => proofs.stream;
+  Stream<(String, String, String, bool)> get hostAuthStream => proofs.stream;
   @override
   Stream<BridgeReadyEvent> get bridgeReadyStream => bridges.stream;
   @override
@@ -136,7 +143,8 @@ class _Permissions extends PlatformBridge {
   final powerActions = <String>[];
 
   @override
-  Future<String?> hostPermissions({bool request = false}) async => result;
+  Future<String?> hostPermissions({bool request = false, bool input = true}) async =>
+      result;
 
   @override
   Future<void> performPowerAction(String action) async =>
@@ -280,8 +288,8 @@ void main() {
         expect((await challenge)['targetClientDeviceId'], peer);
         expect(engine.code, host.code);
         final response = signaling.sent.stream.first;
-        final tag = base64Encode(Uint8List(32)..[0] = valid ? 1 : 99);
-        signaling.proofs.add((sid, peer, tag));
+        final tag = _boundProof(valid ? 1 : 99);
+        signaling.proofs.add((sid, peer, tag, true));
         final message = await response;
         if (valid) {
           expect(message['type'], 'connect_auth_verified');
@@ -335,7 +343,7 @@ void main() {
     final message = await first;
     if (message['type'] != 'connect_challenge') return message;
     final response = signaling.sent.stream.first;
-    signaling.proofs.add((sid, peer, base64Encode(Uint8List(32)..[0] = tag)));
+    signaling.proofs.add((sid, peer, _boundProof(tag), true));
     return response;
   }
 
@@ -503,7 +511,7 @@ void main() {
     final verified = signaling.sent.stream.firstWhere(
       (m) => m['type'] == 'connect_auth_verified',
     );
-    signaling.proofs.add((sid, peer, base64Encode(Uint8List(32)..[0] = 1)));
+    signaling.proofs.add((sid, peer, _boundProof(1), true));
     final verifiedMsg = await verified;
     expect(verifiedMsg['audioCandidates'], isEmpty);
 

@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Text.Json;
+using Osmium.Core.Models;
 
 namespace Osmium.App.Services;
 
@@ -42,11 +44,19 @@ internal static class UpdateService
         response.EnsureSuccessStatusCode();
         var manifest = await response.Content.ReadFromJsonAsync<UpdateResponse>(cancellationToken: token)
             .ConfigureAwait(false);
-        var release = manifest is { Ok: true } ? manifest.Data : null;
-        var latest = Osmium.Core.Models.AppVersionInfo.ParseFourPart(release?.Version);
-        var current = Osmium.Core.Models.AppVersionInfo.ParseFourPart(currentVersion);
-        return release != null && latest != null && current != null && latest > current
-            ? release
-            : null;
+        if (manifest is not { Ok: true })
+        {
+            throw new JsonException("The update service did not return a successful result.");
+        }
+
+        if (manifest.Data is not { } release) return null;
+        var latest = AppVersionInfo.ParseFourPart(release.Version);
+        var current = AppVersionInfo.ParseFourPart(currentVersion);
+        if (latest == null || current == null)
+        {
+            throw new JsonException("The update version could not be read.");
+        }
+
+        return latest > current ? release : null;
     }
 }

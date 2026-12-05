@@ -284,6 +284,8 @@ public sealed partial class RemoteSessionWindow : Window
         InitializeComponent();
 
         var s = App.Engine.SettingsService.Settings;
+        _displayMode = InitialDisplayMode();
+        InitializeOutputVolume();
         _savedProfile = App.Engine.SettingsService.GetSessionProfile(launchArgs.TargetDeviceId);
         _hasSessionFpsOverride = _savedProfile is { Fps: not 0 };
         _fpsPreference = _savedProfile is { Fps: not 0 } ? _savedProfile.Fps : s.Fps;
@@ -568,6 +570,8 @@ public sealed partial class RemoteSessionWindow : Window
             ToolTipService.SetToolTip(SessionMenuButton, LocalizationService.GetString("Session_MenuTooltip"));
 
             MenuSubDisplay.Text = LocalizationService.GetString("Session_MenuDisplay");
+            ApplyDisplayModeLocalization();
+            ApplyOutputVolumeLocalization();
             MenuSubQuality.Text = LocalizationService.GetString("Session_MenuQuality");
             MenuSubResolution.Text = LocalizationService.GetString("Session_MenuResolution");
             MenuSubFps.Text = LocalizationService.GetString("Session_MenuFps");
@@ -716,6 +720,7 @@ public sealed partial class RemoteSessionWindow : Window
                 bool renderedNewFrame = copy.RenderedFrames != _latestStats.RenderedFrames;
                 int previousRoute = _latestStats.TransportRoute;
                 _latestStats = copy;
+                if (copy.TransportRoute > 0) Volatile.Write(ref _uploadRoute, copy.TransportRoute);
                 int route = copy.TransportRoute > 0 ? copy.TransportRoute : _launchArgs.TransportRoute;
                 UpdateLinkInterruptionNotice(copy.LinkSilentMs, route, renderedNewFrame);
                 if (_remoteSessionEnded) return;
@@ -798,6 +803,8 @@ public sealed partial class RemoteSessionWindow : Window
         }
 
         _clientHandle = handle;
+        PushDisplayModeToNative();
+        ApplyOutputVolume();
         _cursorShapeDel = shapeId =>
         {
             if (_isClosed || _remoteSessionEnded) return;
@@ -855,6 +862,7 @@ public sealed partial class RemoteSessionWindow : Window
             _hostStatus = dto;
             if (_fpsPreference is OsmiumSettings.FollowHostFps or OsmiumSettings.LocalDisplayFps)
                 UpdateEffectiveFps();
+            UpdateSoftwareCursorVisual();
             RefreshVideoParamsForRoute();
             if (dto.StreamWidth > 0 && dto.StreamHeight > 0 && _cachedStreamWidth <= 0)
             {

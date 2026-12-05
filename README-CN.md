@@ -15,6 +15,7 @@
 - [Web网页端](https://web.osmium.fufu.skin) - [OsmiumWeb开源仓库](https://github.com/OsmiumRemote/OsmiumWeb)
 
 - [English](./README.md)
+- [Linux x86_64 与 ARM64 构建和使用说明](./mac/linux/README.md)
 
 ---
 

@@ -58,6 +58,24 @@ namespace osmium
         void SetOverlayVisible(bool visible) { m_ShowOverlay.store(visible); }
         void ToggleOverlay() { m_ShowOverlay.store(!m_ShowOverlay.load()); }
 
+        /// Picture placement inside the client surface (#9).
+        /// 0 = fit (keep the host aspect, letterbox), 1 = stretch (fill, may distort),
+        /// 2 = original (one host pixel per output pixel, clipped to the surface).
+        void SetDisplayMode(int mode)
+        {
+            m_DisplayMode.store(mode < 0 ? 0 : (mode > 2 ? 2 : mode), std::memory_order_relaxed);
+            m_NeedsRepaint.store(true, std::memory_order_relaxed);
+        }
+
+        /// Pan for the original-resolution mode, in [-1, 1] of the hidden overflow
+        /// (0 keeps the picture centred, +/-1 pins it to either edge).
+        void SetViewPan(float panX, float panY)
+        {
+            m_ViewPanX.store(panX < -1.0f ? -1.0f : (panX > 1.0f ? 1.0f : panX), std::memory_order_relaxed);
+            m_ViewPanY.store(panY < -1.0f ? -1.0f : (panY > 1.0f ? 1.0f : panY), std::memory_order_relaxed);
+            m_NeedsRepaint.store(true, std::memory_order_relaxed);
+        }
+
         bool DecodeAndRenderFrame(
             proto::VideoCodecId codecId,
             bool isKeyFrame,
@@ -132,6 +150,7 @@ namespace osmium
         bool RenderQuadSrvLocked(ID3D11ShaderResourceView* srv, int fw, int fh, bool srcHdr, UINT syncInterval,
                                  const OsmiumClientStats* stats);
         bool RenderBgraQuadLocked(int fw, int fh, bool srcHdr, UINT syncInterval, const OsmiumClientStats* stats);
+        D3D11_VIEWPORT ComputeVideoViewport(int frameW, int frameH) const;
         void DrawOverlay(const OsmiumClientStats& stats);
         void ResizeSwapChainIfNeeded(bool srcHdr);
         void RefreshClientHdrState(bool force = false);
@@ -247,6 +266,10 @@ namespace osmium
         int m_VideoHeight = 0;
         int m_WindowWidth = 1280;
         int m_WindowHeight = 720;
+        std::atomic<int> m_DisplayMode{0};
+        std::atomic<float> m_ViewPanX{0.0f};
+        std::atomic<float> m_ViewPanY{0.0f};
+        std::atomic<bool> m_NeedsRepaint{false};
         bool m_NeedsResize = false;
         bool m_NeedsKeyframe = true;
         int m_ConsecutiveNoOutput = 0;

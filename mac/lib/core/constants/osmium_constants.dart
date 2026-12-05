@@ -7,15 +7,17 @@ class OsmiumConstants {
   static const String defaultApiBaseUrl = 'https://api.osmiumremote.org';
   static const String protocolVersion = '1.3.0.0';
   static const String minimumSupportedVersion = '1.3.0.0';
-  static const String userAgent = 'Osmium-Mac/1.3.0.0';
+  static String get userAgent =>
+      'Osmium-${Platform.isLinux ? 'Linux' : 'Mac'}/$protocolVersion';
 
-  /// e.g. "macOS Version 15.1 (Build 24B83)".
-  static String get osVersion => 'macOS ${Platform.operatingSystemVersion}';
+  static String get osVersion =>
+      '${Platform.isLinux ? 'Linux' : 'macOS'} ${Platform.operatingSystemVersion}';
 
   static bool isVersionSupported(String? raw) {
     if (raw == null) return false;
     final clean = raw.trim().replaceFirst(RegExp(r'^[vV]'), '');
-    final m = RegExp(r'^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?').firstMatch(clean);
+    final m = RegExp(r'^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?')
+        .firstMatch(clean);
     if (m == null) return false;
     final maj = int.parse(m.group(1)!);
     final min = int.parse(m.group(2)!);

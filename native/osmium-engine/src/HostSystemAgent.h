@@ -57,11 +57,14 @@ namespace osmium
     private:
         bool Connect();
         void Close();
+        void LogCaptureFailure();
         bool Transfer(void* buf, DWORD len, bool write, DWORD* outDone, bool* outMore);
 
         HANDLE m_Pipe = INVALID_HANDLE_VALUE;
         HANDLE m_Event = nullptr;
         uint64_t m_LastConnectMs = 0;
+        uint64_t m_LastFailureLogMs = 0;
+        uint64_t m_FailureCount = 0;
     };
 
     class HostSystemAgent

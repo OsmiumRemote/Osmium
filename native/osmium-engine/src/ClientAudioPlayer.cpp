@@ -140,6 +140,22 @@ namespace osmium
         }
     }
 
+    void ClientAudioPlayer::ApplyOutputGain(float* samples, int count)
+    {
+        const float gain = m_OutputGain.load(std::memory_order_relaxed);
+        if (gain >= 0.999f) return;
+        for (int i = 0; i < count; ++i)
+        {
+            samples[i] *= gain;
+        }
+    }
+
+    void ClientAudioPlayer::SetOutputVolume(float gain)
+    {
+        if (!std::isfinite(gain)) gain = 1.0f;
+        m_OutputGain.store(std::clamp(gain, 0.0f, 1.0f), std::memory_order_relaxed);
+    }
+
     void ClientAudioPlayer::SetMuted(bool muted)
     {
         m_Muted.store(muted, std::memory_order_release);
@@ -588,6 +604,7 @@ namespace osmium
             m_NeedFadeIn = false;
         }
         ApplySoftLimiter(m_PcmBuf.data(), decoded * m_Channels);
+        ApplyOutputGain(m_PcmBuf.data(), decoded * m_Channels);
 
         SDL_PutAudioStreamData(
             m_AudioStream,
@@ -635,6 +652,7 @@ namespace osmium
                 }
             }
             ApplySoftLimiter(m_PcmBuf.data(), decoded * m_Channels);
+            ApplyOutputGain(m_PcmBuf.data(), decoded * m_Channels);
             SDL_PutAudioStreamData(
                 m_AudioStream,
                 m_PcmBuf.data(),

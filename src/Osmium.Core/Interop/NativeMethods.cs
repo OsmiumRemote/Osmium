@@ -648,6 +648,12 @@ public static class NativeMethods
     public static extern void Osmium_ClientResize(IntPtr clientHandle, int width, int height, float dpiScale);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void Osmium_ClientSetDisplayMode(IntPtr clientHandle, int mode);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void Osmium_ClientSetViewPan(IntPtr clientHandle, float panX, float panY);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     public static extern void Osmium_ClientSwitchDisplay(IntPtr clientHandle, int displayIndex);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -705,6 +711,13 @@ public static class NativeMethods
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     public static extern void Osmium_ClientSetMute(IntPtr clientHandle, int muted);
+
+    /// <summary>
+    /// Local playback volume in [0, 1]. Applied on this machine only; the host
+    /// keeps capturing and sending audio unchanged.
+    /// </summary>
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void Osmium_ClientSetOutputVolume(IntPtr clientHandle, float volume);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int Osmium_ClientSendAuxData(IntPtr clientHandle, byte[] data, int length);

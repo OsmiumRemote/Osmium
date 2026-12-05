@@ -12,7 +12,10 @@ enum AuxTransferType {
   clipboardText(1),
   clipboardImage(2),
   fileBatch(3),
-  desktopWallpaper(4);
+  desktopWallpaper(4),
+  portMapping(6),
+  workspaceControl(7),
+  workspaceData(8);
 
   const AuxTransferType(this.wireValue);
   final int wireValue;
@@ -22,8 +25,18 @@ enum AuxTransferType {
     2 => AuxTransferType.clipboardImage,
     3 => AuxTransferType.fileBatch,
     4 => AuxTransferType.desktopWallpaper,
+    6 => AuxTransferType.portMapping,
+    7 => AuxTransferType.workspaceControl,
+    8 => AuxTransferType.workspaceData,
     _ => null,
   };
+}
+
+abstract interface class AuxWorkspaceFile {
+  bool get allowed;
+  Future<void> write(Uint8List bytes);
+  Future<void> commit();
+  Future<void> abort();
 }
 
 class AuxTransferProgressEvent {
@@ -59,6 +72,11 @@ class _OutgoingTransfer {
     required this.itemCount,
     required this.summaryName,
     required this.totalChunks,
+    this.completion,
+    this.source,
+    this.fileBytes = 0,
+    this.grant = 0,
+    this.keepSending,
   }) : createdMs = DateTime.now().millisecondsSinceEpoch,
        lastActivityMs = DateTime.now().millisecondsSinceEpoch;
 
@@ -68,6 +86,13 @@ class _OutgoingTransfer {
   final int itemCount;
   final String summaryName;
   final int totalChunks;
+  final Completer<bool>? completion;
+  final RandomAccessFile? source;
+  final int fileBytes;
+  final int grant;
+  final bool Function()? keepSending;
+  final workspaceChunks = <int, Uint8List>{};
+  int get totalBytes => source == null ? payload.length : fileBytes;
 
   bool startAccepted = false;
   int baseSeq = 0;
@@ -87,6 +112,7 @@ class _IncomingTransfer {
     required this.totalChunks,
     required this.itemCount,
     required this.summaryName,
+    this.workspace,
   }) : lastActivityMs = DateTime.now().millisecondsSinceEpoch;
 
   final int id;
@@ -95,6 +121,8 @@ class _IncomingTransfer {
   final int totalChunks;
   final int itemCount;
   final String summaryName;
+  final AuxWorkspaceFile? workspace;
+  bool writing = false;
 
   int baseSeq = 0;
   int receivedBytes = 0;
@@ -133,6 +161,8 @@ class AuxTransferChannel {
 
   static const int _chunkSize = 1160;
   static const int _windowSize = 48;
+  static const int _workspaceWindowSize = 1024;
+  static const int maxPortPacketBytes = 16 * 1024 + 5;
 
   static final List<int> _crc32Table = _buildCrc32Table();
 
@@ -177,10 +207,15 @@ class AuxTransferChannel {
   int _maxFileBytes = 512 * 1024 * 1024;
   int _maxClipBytes = 16 * 1024 * 1024;
   bool _disposed = false;
+  Future<bool> Function(Uint8List)? portPacketReceived;
+  void Function(Uint8List)? workspaceControlReceived;
+  AuxWorkspaceFile? Function(int id, int size)? openWorkspaceFile;
+  bool get canReceiveWorkspaceFile => _canReceiveFile;
 
   final Map<int, _OutgoingTransfer> _outgoing = {};
   final Map<int, _IncomingTransfer> _incoming = {};
   final Map<int, (int, int)> _finished = {};
+  final Map<int, (int, int)> _finishedPortPackets = {};
 
   final _clipboardImageCtrl = StreamController<Uint8List>.broadcast();
   Stream<Uint8List> get clipboardImageStream => _clipboardImageCtrl.stream;
@@ -228,6 +263,9 @@ class AuxTransferChannel {
       AuxTransferType.clipboardImage => canSendClipboard,
       AuxTransferType.fileBatch => filesAllowed,
       AuxTransferType.desktopWallpaper => true,
+      AuxTransferType.portMapping ||
+      AuxTransferType.workspaceControl ||
+      AuxTransferType.workspaceData => true,
     };
     _incoming.removeWhere(
       (_, transfer) => !allowed(transfer.type, _canReceiveFile),
@@ -352,12 +390,88 @@ class AuxTransferChannel {
         .lastWhere((part) => part.isNotEmpty, orElse: () => ''),
   );
 
+  Future<bool> sendPortPacket(Uint8List packet) async {
+    if (_disposed || packet.length < 5 || packet.length > maxPortPacketBytes) {
+      return false;
+    }
+    final completion = Completer<bool>();
+    _startOutgoing(AuxTransferType.portMapping, packet, 1, '', completion);
+    return completion.future;
+  }
+
+  Future<bool> sendWorkspaceControl(Uint8List packet) async {
+    if (_disposed || packet.length < 5 || packet.length > maxPortPacketBytes) {
+      return false;
+    }
+    final completion = Completer<bool>();
+    _startOutgoing(AuxTransferType.workspaceControl, packet, 1, '', completion);
+    return completion.future;
+  }
+
+  Future<bool> sendWorkspaceFile(
+    RandomAccessFile source,
+    int size,
+    int grant,
+    bool Function() keepSending,
+  ) async {
+    if (_disposed || !keepSending()) {
+      await source.close();
+      return false;
+    }
+    final id = _nextId;
+    _nextId += 2;
+    final completion = Completer<bool>();
+    final tr = _OutgoingTransfer(
+      id: id,
+      type: AuxTransferType.workspaceData,
+      payload: Uint8List(0),
+      itemCount: 1,
+      summaryName: '',
+      totalChunks: _chunkCount(size),
+      completion: completion,
+      source: source,
+      fileBytes: size,
+      grant: grant,
+      keepSending: keepSending,
+    );
+    _outgoing[id] = tr;
+    _sendTransferStart(tr);
+    tr.lastStartSendMs = DateTime.now().millisecondsSinceEpoch;
+    return completion.future;
+  }
+
+  void _closeOutgoing(_OutgoingTransfer tr, bool success) {
+    _outgoing.remove(tr.id);
+    try {
+      tr.source?.closeSync();
+    } on FileSystemException {
+      // The receive-side commit determines success.
+    }
+    tr.completion?.complete(success);
+  }
+
+  void _abortIncoming(int id, {bool notify = false}) {
+    final inc = _incoming.remove(id);
+    final workspace = inc?.workspace;
+    if (workspace != null) unawaited(workspace.abort());
+    if (notify) _sendCancel(id);
+  }
+
+  void _sendCancel(int id) {
+    final cancel = ByteData(6)
+      ..setUint8(0, _kindTransferCancel)
+      ..setUint32(1, id, Endian.little)
+      ..setUint8(5, 4);
+    _sendRaw(cancel.buffer.asUint8List());
+  }
+
   void _startOutgoing(
     AuxTransferType type,
     Uint8List payload,
     int itemCount,
-    String summary,
-  ) {
+    String summary, [
+    Completer<bool>? completion,
+  ]) {
     final id = _nextId;
     _nextId += 2; // Odd IDs for client/controller
     final totalChunks = payload.isEmpty
@@ -370,6 +484,7 @@ class AuxTransferChannel {
       itemCount: itemCount,
       summaryName: summary,
       totalChunks: totalChunks,
+      completion: completion,
     );
     _outgoing[id] = tr;
     _sendTransferStart(tr);
@@ -447,8 +562,9 @@ class AuxTransferChannel {
       case _kindTransferCancel:
         if (data.length >= 6) {
           final id = ByteData.sublistView(data).getUint32(1, Endian.little);
-          final outgoing = _outgoing.remove(id);
-          _incoming.remove(id);
+          final outgoing = _outgoing[id];
+          if (outgoing != null) _closeOutgoing(outgoing, false);
+          _abortIncoming(id);
           if (outgoing != null && outgoing.type == AuxTransferType.fileBatch) {
             _progressCtrl.add(
               AuxTransferProgressEvent(
@@ -474,40 +590,77 @@ class AuxTransferChannel {
     final id = bd.getUint32(1, Endian.little);
     final type = AuxTransferType.fromWire(data[5]);
     final totalBytes = bd.getInt64(6, Endian.little);
-    final totalChunks = bd.getUint32(14, Endian.little);
+    final wireChunkCount = bd.getUint32(14, Endian.little);
     final itemCount = bd.getInt32(18, Endian.little);
     final summaryLen = bd.getUint16(22, Endian.little);
     if (type == null || 24 + summaryLen > data.length) {
       _sendStartAck(id, false, 4);
       return;
     }
-    if (_finished.containsKey(id)) {
+    final previous = _finished[id] ?? _finishedPortPackets[id];
+    if (previous != null) {
       _sendStartAck(id, true, 0);
-      _sendTransferAck(id, _finished[id]!.$1, 0, complete: true);
+      _sendTransferAck(id, previous.$1, 0, complete: true);
+      return;
+    }
+    if (_incoming.containsKey(id)) {
+      _sendStartAck(id, true, 0);
       return;
     }
     final limit = switch (type) {
       AuxTransferType.desktopWallpaper when !_isHost => 4 * 1024 * 1024,
+      AuxTransferType.portMapping
+          when portPacketReceived != null &&
+              _finishedPortPackets.length < 32768 =>
+        maxPortPacketBytes,
       AuxTransferType.clipboardText ||
       AuxTransferType.clipboardImage => canSendClipboard ? _maxClipBytes : 0,
       AuxTransferType.fileBatch => _canReceiveFile ? _maxFileBytes : 0,
+      AuxTransferType.workspaceControl when workspaceControlReceived != null =>
+        maxPortPacketBytes,
+      AuxTransferType.workspaceData
+          when openWorkspaceFile != null && _canReceiveFile =>
+        null,
       _ => 0,
     };
     if (limit == 0) {
       _sendStartAck(id, false, 1);
       return;
     }
-    if (totalBytes <= 0 ||
-        totalBytes > limit ||
-        totalChunks != (totalBytes + _chunkSize - 1) ~/ _chunkSize ||
-        (!_incoming.containsKey(id) && _incoming.length >= 3)) {
+    final workspaceData = type == AuxTransferType.workspaceData;
+    final totalChunks = _chunkCount(totalBytes);
+    final countLimit = switch (type) {
+      AuxTransferType.portMapping || AuxTransferType.workspaceControl => 32,
+      AuxTransferType.workspaceData => 8,
+      _ => 3,
+    };
+    if (totalBytes < (workspaceData ? 0 : 1) ||
+        (limit != null && totalBytes > limit) ||
+        wireChunkCount != (totalChunks & 0xffffffff) ||
+        (!workspaceData && totalChunks > 0xffffffff) ||
+        _incoming.values.where((inc) => inc.type == type).length >=
+            countLimit) {
       _sendStartAck(id, false, 2);
       return;
     }
     final summary = summaryLen > 0
         ? utf8.decode(data.sublist(24, 24 + summaryLen), allowMalformed: true)
         : '';
-    _incoming.putIfAbsent(
+    AuxWorkspaceFile? workspace;
+    if (workspaceData) {
+      final offset = 24 + summaryLen;
+      if (offset + 4 == data.length) {
+        workspace = openWorkspaceFile?.call(
+          bd.getUint32(offset, Endian.little),
+          totalBytes,
+        );
+      }
+      if (workspace == null) {
+        _sendStartAck(id, false, 1);
+        return;
+      }
+    }
+    final inc = _incoming.putIfAbsent(
       id,
       () => _IncomingTransfer(
         id: id,
@@ -516,9 +669,11 @@ class AuxTransferChannel {
         totalChunks: totalChunks,
         itemCount: itemCount,
         summaryName: summary,
+        workspace: workspace,
       ),
     );
     _sendStartAck(id, true, 0);
+    if (totalChunks == 0) unawaited(_completeIncoming(inc));
   }
 
   void _handleTransferStartAck(Uint8List data) {
@@ -530,7 +685,7 @@ class AuxTransferChannel {
     if (tr == null) return;
     tr.lastActivityMs = DateTime.now().millisecondsSinceEpoch;
     if (!accepted) {
-      _outgoing.remove(id);
+      _closeOutgoing(tr, false);
       if (tr.type == AuxTransferType.fileBatch) {
         _progressCtrl.add(
           AuxTransferProgressEvent(
@@ -548,25 +703,29 @@ class AuxTransferChannel {
       return;
     }
     tr.startAccepted = true;
+    if (tr.source != null) _scheduleWorkspacePump();
   }
 
   void _handleTransferChunk(Uint8List data) {
     if (data.length < 14) return;
     final bd = ByteData.sublistView(data);
     final id = bd.getUint32(1, Endian.little);
-    final chunkIndex = bd.getUint32(5, Endian.little);
+    final wireIndex = bd.getUint32(5, Endian.little);
     final expectedCrc = bd.getUint32(9, Endian.little);
     final payload = Uint8List.sublistView(data, 13);
     if (_crc32(payload) != expectedCrc) return;
 
-    final finished = _finished[id];
+    final finished = _finished[id] ?? _finishedPortPackets[id];
     if (finished != null) {
       _sendTransferAck(id, finished.$1, 0, complete: true);
       return;
     }
     final inc = _incoming[id];
-    if (inc == null ||
-        inc.baseSeq == inc.totalChunks ||
+    if (inc == null || inc.baseSeq == inc.totalChunks) return;
+    final chunkIndex = inc.workspace != null
+        ? _expandChunkIndex(wireIndex, inc.baseSeq)
+        : wireIndex;
+    if (chunkIndex < 0 ||
         chunkIndex >= inc.totalChunks ||
         payload.length !=
             (inc.totalBytes - chunkIndex * _chunkSize).clamp(0, _chunkSize)) {
@@ -574,6 +733,23 @@ class AuxTransferChannel {
     }
     final now = DateTime.now().millisecondsSinceEpoch;
     inc.lastActivityMs = now;
+
+    if (inc.workspace != null) {
+      if (chunkIndex >= inc.baseSeq &&
+          chunkIndex < inc.baseSeq + _workspaceWindowSize) {
+        inc.outOfOrder.putIfAbsent(
+          chunkIndex,
+          () => Uint8List.fromList(payload),
+        );
+        if (!inc.writing) {
+          inc.writing = true;
+          scheduleMicrotask(() => unawaited(_writeWorkspace(inc)));
+        }
+      } else if (chunkIndex < inc.baseSeq) {
+        inc.ackDirty = true;
+      }
+      return;
+    }
 
     if (chunkIndex >= inc.baseSeq && chunkIndex < inc.baseSeq + _windowSize) {
       inc.outOfOrder.putIfAbsent(chunkIndex, () => Uint8List.fromList(payload));
@@ -599,11 +775,46 @@ class AuxTransferChannel {
     }
   }
 
+  Future<void> _writeWorkspace(_IncomingTransfer inc) async {
+    try {
+      while (_stillReceiving(inc) && inc.outOfOrder.containsKey(inc.baseSeq)) {
+        final bytes = BytesBuilder(copy: false);
+        var end = inc.baseSeq;
+        while (end - inc.baseSeq < 128 && inc.outOfOrder.containsKey(end)) {
+          bytes.add(inc.outOfOrder[end++]!);
+        }
+        final batch = bytes.takeBytes();
+        await inc.workspace!.write(batch);
+        if (!_stillReceiving(inc)) return;
+        while (inc.baseSeq < end) {
+          inc.outOfOrder.remove(inc.baseSeq++);
+        }
+        inc.receivedBytes += batch.length;
+        if (inc.baseSeq == inc.totalChunks) {
+          inc.ackDirty = false;
+          await _completeIncoming(inc);
+          return;
+        }
+        _sendTransferAck(
+          inc.id,
+          inc.baseSeq,
+          _buildSackMask(inc),
+          complete: false,
+        );
+        inc.ackDirty = false;
+      }
+    } on Exception {
+      _abortIncoming(inc.id, notify: true);
+    } finally {
+      inc.writing = false;
+    }
+  }
+
   void _handleTransferAck(Uint8List data) {
     if (data.length < 18) return;
     final bd = ByteData.sublistView(data);
     final id = bd.getUint32(1, Endian.little);
-    final baseSeq = bd.getUint32(5, Endian.little);
+    final wireBase = bd.getUint32(5, Endian.little);
     final sackLow = bd.getUint32(9, Endian.little);
     final sackHigh = bd.getUint32(13, Endian.little);
     final complete = (data[17] & 0x01) != 0;
@@ -613,22 +824,44 @@ class AuxTransferChannel {
     tr.lastActivityMs = DateTime.now().millisecondsSinceEpoch;
     tr.startAccepted = true;
 
-    if (baseSeq > tr.totalChunks) return;
+    final baseSeq = tr.source != null
+        ? _expandChunkIndex(wireBase, tr.baseSeq)
+        : wireBase;
+    if (baseSeq < 0 ||
+        baseSeq > tr.totalChunks ||
+        (tr.source != null &&
+            (baseSeq > tr.nextSendSeq ||
+                (complete && baseSeq != tr.totalChunks)))) {
+      return;
+    }
     if (baseSeq > tr.baseSeq) {
       for (var seq = tr.baseSeq; seq < baseSeq; seq++) {
         tr.inFlightLastSentMs.remove(seq);
         tr.acked.remove(seq);
+        tr.workspaceChunks.remove(seq);
       }
       tr.baseSeq = baseSeq;
     }
 
+    final sackStart =
+        baseSeq +
+        (tr.type == AuxTransferType.workspaceData ||
+                tr.type == AuxTransferType.workspaceControl
+            ? 1
+            : 0);
     for (var bit = 0; bit < 32; bit++) {
-      if ((sackLow & (1 << bit)) != 0) tr.acked.add(baseSeq + bit);
-      if ((sackHigh & (1 << bit)) != 0) tr.acked.add(baseSeq + 32 + bit);
+      if ((sackLow & (1 << bit)) != 0 && sackStart + bit < tr.nextSendSeq)
+        tr.acked.add(sackStart + bit);
+      if ((sackHigh & (1 << bit)) != 0 && sackStart + 32 + bit < tr.nextSendSeq)
+        tr.acked.add(sackStart + 32 + bit);
     }
 
-    if (complete || tr.baseSeq >= tr.totalChunks) {
-      _outgoing.remove(id);
+    if (complete ||
+        (tr.type != AuxTransferType.portMapping &&
+            tr.type != AuxTransferType.workspaceControl &&
+            tr.type != AuxTransferType.workspaceData &&
+            tr.baseSeq >= tr.totalChunks)) {
+      _closeOutgoing(tr, true);
       if (tr.type == AuxTransferType.fileBatch) {
         _progressCtrl.add(
           AuxTransferProgressEvent(
@@ -641,6 +874,8 @@ class AuxTransferChannel {
           ),
         );
       }
+    } else if (tr.source != null) {
+      _scheduleWorkspacePump();
     } else if (tr.type == AuxTransferType.fileBatch) {
       _progressCtrl.add(
         AuxTransferProgressEvent(
@@ -663,18 +898,18 @@ class AuxTransferChannel {
     if (!_stillReceiving(inc)) return;
     _incoming.remove(inc.id);
     if (!saved) {
-      final cancel = ByteData(6)
-        ..setUint8(0, _kindTransferCancel)
-        ..setUint32(1, inc.id, Endian.little)
-        ..setUint8(5, 4); // IoError
-      _sendRaw(cancel.buffer.asUint8List());
+      final workspace = inc.workspace;
+      if (workspace != null) await workspace.abort();
+      _sendCancel(inc.id);
       return;
     }
-    if (_finished.length >= 256) _finished.remove(_finished.keys.first);
-    _finished[inc.id] = (
-      inc.totalChunks,
-      DateTime.now().millisecondsSinceEpoch,
-    );
+    final finished = inc.type == AuxTransferType.portMapping
+        ? _finishedPortPackets
+        : _finished;
+    if (inc.type != AuxTransferType.portMapping && finished.length >= 256) {
+      finished.remove(finished.keys.first);
+    }
+    finished[inc.id] = (inc.totalChunks, DateTime.now().millisecondsSinceEpoch);
     _sendTransferAck(inc.id, inc.totalChunks, 0, complete: true);
   }
 
@@ -682,8 +917,25 @@ class AuxTransferChannel {
       !_disposed && identical(_incoming[inc.id], inc);
 
   Future<bool> _finalizeIncoming(_IncomingTransfer inc) async {
+    final workspace = inc.workspace;
+    if (workspace != null) {
+      try {
+        if (inc.receivedBytes != inc.totalBytes) return false;
+        await workspace.commit();
+        return true;
+      } on Exception {
+        return false;
+      }
+    }
     final bytes = inc.assembled.takeBytes();
-    if (inc.type == AuxTransferType.clipboardText) {
+    if (inc.type == AuxTransferType.portMapping) {
+      return await portPacketReceived?.call(bytes) ?? false;
+    } else if (inc.type == AuxTransferType.workspaceControl) {
+      final receive = workspaceControlReceived;
+      if (receive == null) return false;
+      receive(bytes);
+      return true;
+    } else if (inc.type == AuxTransferType.clipboardText) {
       final text = utf8.decode(bytes, allowMalformed: true);
       if (!_disposed && canSendClipboard && text.isNotEmpty) {
         _clipboardTextCtrl.add(text);
@@ -803,10 +1055,27 @@ class AuxTransferChannel {
       _sendFeatureConfig(now, _hostAllowsFiles == null ? 500 : 5000);
     }
     _finished.removeWhere((_, completion) => now - completion.$2 >= 20000);
-    _incoming.removeWhere((_, tr) => now - tr.lastActivityMs >= 20000);
+    _finishedPortPackets.removeWhere(
+      (_, completion) => now - completion.$2 >= 20000,
+    );
+    final expiredIn = _incoming.values
+        .where(
+          (tr) =>
+              now - tr.lastActivityMs >= 20000 ||
+              tr.workspace?.allowed == false,
+        )
+        .toList();
+    for (final tr in expiredIn) {
+      _abortIncoming(tr.id, notify: tr.workspace != null);
+    }
 
     final expiredOut = <int>[];
+    var portBudget = 16;
     for (final tr in _outgoing.values) {
+      if (tr.keepSending?.call() == false) {
+        expiredOut.add(tr.id);
+        continue;
+      }
       if (!tr.startAccepted) {
         if (now - tr.createdMs >= 8000) {
           expiredOut.add(tr.id);
@@ -822,12 +1091,16 @@ class AuxTransferChannel {
         continue;
       }
 
+      if (tr.source != null) continue;
+
       var burst = 0;
+      final portMapping = tr.type == AuxTransferType.portMapping;
+      final maxBurst = portMapping ? portBudget.clamp(0, 4) : _maxBurst;
       final winEnd = (tr.baseSeq + _windowSize).clamp(0, tr.totalChunks);
 
       for (
         var seq = tr.baseSeq;
-        seq < tr.nextSendSeq && burst < _maxBurst;
+        seq < tr.nextSendSeq && burst < maxBurst;
         seq++
       ) {
         if (tr.acked.contains(seq)) continue;
@@ -839,15 +1112,20 @@ class AuxTransferChannel {
         }
       }
 
-      while (tr.nextSendSeq < winEnd && burst < _maxBurst) {
+      while (tr.nextSendSeq < winEnd && burst < maxBurst) {
         final seq = tr.nextSendSeq++;
         tr.inFlightLastSentMs[seq] = now;
         _sendTransferChunk(tr, seq);
         burst++;
       }
+      if (portMapping) portBudget -= burst;
     }
     for (final id in expiredOut) {
-      final tr = _outgoing.remove(id);
+      final tr = _outgoing[id];
+      if (tr != null) {
+        _closeOutgoing(tr, false);
+        if (tr.source != null) _sendCancel(id);
+      }
       if (tr?.type != AuxTransferType.fileBatch) continue;
       _progressCtrl.add(
         AuxTransferProgressEvent(
@@ -862,6 +1140,8 @@ class AuxTransferChannel {
         ),
       );
     }
+
+    _scheduleWorkspacePump();
 
     for (final inc in _incoming.values) {
       if (inc.ackDirty && now - inc.lastAckSentMs >= 30) {
@@ -878,18 +1158,86 @@ class AuxTransferChannel {
     }
   }
 
+  bool _workspacePumpScheduled = false;
+
+  void _scheduleWorkspacePump() {
+    if (_disposed ||
+        _workspacePumpScheduled ||
+        !_outgoing.values.any((tr) => tr.source != null && tr.startAccepted)) {
+      return;
+    }
+    _workspacePumpScheduled = true;
+    Timer.run(() {
+      _workspacePumpScheduled = false;
+      if (_disposed) return;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      var continuePumping = false;
+      for (final tr in _outgoing.values.toList()) {
+        if (tr.source == null ||
+            !tr.startAccepted ||
+            tr.keepSending?.call() == false)
+          continue;
+        try {
+          continuePumping = _pumpWorkspaceFile(tr, now) || continuePumping;
+        } on FileSystemException {
+          _closeOutgoing(tr, false);
+          _sendCancel(tr.id);
+        }
+      }
+      if (continuePumping) _scheduleWorkspacePump();
+    });
+  }
+
+  bool _pumpWorkspaceFile(_OutgoingTransfer tr, int now) {
+    if (tr.totalChunks == 0) {
+      if (now - tr.lastStartSendMs >= _startRetransmitMs) {
+        tr.lastStartSendMs = now;
+        _sendTransferStart(tr);
+      }
+      return false;
+    }
+    var sent = 0;
+    final retryEnd = (tr.baseSeq + 65).clamp(0, tr.nextSendSeq);
+    for (var seq = tr.baseSeq; seq < retryEnd && sent < 32; seq++) {
+      if (tr.acked.contains(seq) ||
+          now - tr.inFlightLastSentMs[seq]! < _chunkRetransmitMs)
+        continue;
+      if (!_sendTransferChunk(tr, seq)) return false;
+      tr.inFlightLastSentMs[seq] = now;
+      sent++;
+    }
+    final end = (tr.baseSeq + _workspaceWindowSize).clamp(0, tr.totalChunks);
+    while (tr.nextSendSeq < end && sent < 32) {
+      final seq = tr.nextSendSeq;
+      tr.workspaceChunks.putIfAbsent(seq, () {
+        final length = (tr.totalBytes - seq * _chunkSize).clamp(0, _chunkSize);
+        final bytes = tr.source!.readSync(length);
+        if (bytes.length != length)
+          throw const FileSystemException('Source changed');
+        return bytes;
+      });
+      if (!_sendTransferChunk(tr, seq)) return false;
+      tr.inFlightLastSentMs[seq] = now;
+      tr.nextSendSeq++;
+      sent++;
+    }
+    return sent == 32 && tr.nextSendSeq < end;
+  }
+
   void _sendTransferStart(_OutgoingTransfer tr) {
     final nameBytes = utf8.encode(tr.summaryName);
-    final buf = Uint8List(24 + nameBytes.length);
+    final buf = Uint8List(24 + nameBytes.length + (tr.grant == 0 ? 0 : 4));
     final bd = ByteData.sublistView(buf);
     bd.setUint8(0, _kindTransferStart);
     bd.setUint32(1, tr.id, Endian.little);
     bd.setUint8(5, tr.type.wireValue);
-    bd.setInt64(6, tr.payload.length, Endian.little);
-    bd.setUint32(14, tr.totalChunks, Endian.little);
+    bd.setInt64(6, tr.totalBytes, Endian.little);
+    bd.setUint32(14, tr.totalChunks & 0xffffffff, Endian.little);
     bd.setInt32(18, tr.itemCount, Endian.little);
     bd.setUint16(22, nameBytes.length, Endian.little);
     buf.setAll(24, nameBytes);
+    if (tr.grant != 0)
+      bd.setUint32(24 + nameBytes.length, tr.grant, Endian.little);
     _sendRaw(buf);
   }
 
@@ -902,26 +1250,32 @@ class AuxTransferChannel {
     _sendRaw(bd.buffer.asUint8List());
   }
 
-  void _sendTransferChunk(_OutgoingTransfer tr, int seq) {
-    final start = seq * _chunkSize;
-    final end = (start + _chunkSize).clamp(0, tr.payload.length);
-    final slice = Uint8List.sublistView(tr.payload, start, end);
+  bool _sendTransferChunk(_OutgoingTransfer tr, int seq) {
+    var slice = tr.workspaceChunks[seq];
+    if (slice == null) {
+      final start = seq * _chunkSize;
+      final end = (start + _chunkSize).clamp(0, tr.payload.length);
+      slice = Uint8List.sublistView(tr.payload, start, end);
+    }
     final crc = _crc32(slice);
     final buf = Uint8List(13 + slice.length);
     final bd = ByteData.sublistView(buf);
     bd.setUint8(0, _kindTransferChunk);
     bd.setUint32(1, tr.id, Endian.little);
-    bd.setUint32(5, seq, Endian.little);
+    bd.setUint32(5, seq & 0xffffffff, Endian.little);
     bd.setUint32(9, crc, Endian.little);
     buf.setAll(13, slice);
-    _sendRaw(buf);
+    return _sendRaw(buf);
   }
 
   int _buildSackMask(_IncomingTransfer inc) {
     var mask = 0;
+    final workspace =
+        inc.type == AuxTransferType.workspaceData ||
+        inc.type == AuxTransferType.workspaceControl;
     for (final seq in inc.outOfOrder.keys) {
-      final bit = seq - inc.baseSeq;
-      if (bit >= 0 && bit < 53) {
+      final bit = seq - inc.baseSeq - (workspace ? 1 : 0);
+      if (bit >= 0 && bit < (workspace ? 64 : 53)) {
         mask |= (1 << bit);
       }
     }
@@ -937,12 +1291,21 @@ class AuxTransferChannel {
     final bd = ByteData(18)
       ..setUint8(0, _kindTransferAck)
       ..setUint32(1, id, Endian.little)
-      ..setUint32(5, baseSeq, Endian.little)
+      ..setUint32(5, baseSeq & 0xffffffff, Endian.little)
       ..setUint32(9, sackMask & 0xFFFFFFFF, Endian.little)
       ..setUint32(13, (sackMask >> 32) & 0xFFFFFFFF, Endian.little)
       ..setUint8(17, complete ? 1 : 0);
     _sendRaw(bd.buffer.asUint8List());
   }
+
+  static int _chunkCount(int bytes) => bytes <= 0
+      ? 0
+      : (bytes - 1) ~/ _chunkSize + 1;
+
+  // Only the low 32 bits travel on the wire. The receive window is smaller
+  // than half the sequence space, so its current base disambiguates rollover.
+  static int _expandChunkIndex(int wireIndex, int windowBase) =>
+      windowBase + (wireIndex - windowBase).toSigned(32);
 
   static List<int> _buildCrc32Table() {
     final table = List<int>.filled(256, 0);
@@ -967,8 +1330,13 @@ class AuxTransferChannel {
   void dispose() {
     _disposed = true;
     _pumpTimer?.cancel();
-    _outgoing.clear();
-    _incoming.clear();
+    for (final transfer in _outgoing.values.toList()) {
+      _closeOutgoing(transfer, false);
+    }
+    for (final id in _incoming.keys.toList()) {
+      _abortIncoming(id);
+    }
+    _finishedPortPackets.clear();
     _clipboardTextCtrl.close();
     _clipboardImageCtrl.close();
     _filesReceivedCtrl.close();

@@ -2,9 +2,11 @@
 #include "AndroidAudioEngine.h"
 #if defined(__ANDROID__)
 #include "AndroidVideoDecoder.h"
-#else
+#elif defined(__APPLE__)
 // Apple clients use VideoToolbox and the Core Audio-backed AAudio shim.
 #include "AppleVideoDecoder.h"
+#elif defined(__linux__)
+#include "LinuxVideoDecoder.h"
 #endif
 #include "MobileCrypto.h"
 #include "MobileTransport.h"
@@ -17,7 +19,7 @@
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
 #include <jni.h>
-#else
+#elif defined(__APPLE__)
 #include <pthread.h>
 #include <pthread/qos.h>
 #endif
@@ -62,8 +64,9 @@ namespace
         ANativeWindow_acquire(it->second);
         return it->second;
     }
-#else
+#elif defined(__APPLE__)
     using PlatformVideoDecoder = AppleVideoDecoder;
+    auto AcquireDesktopFrameSink(int64_t id) { return AcquireAppleFrameSink(id); }
 
     // Darwin's setpriority(PRIO_PROCESS, 0) would target the whole process and
     // needs root for negative values; QoS classes are the per-thread equivalent.
@@ -72,6 +75,11 @@ namespace
         pthread_set_qos_class_self_np(
             nice <= -6 ? QOS_CLASS_USER_INTERACTIVE : QOS_CLASS_USER_INITIATED, 0);
     }
+#elif defined(__linux__)
+    using PlatformVideoDecoder = LinuxVideoDecoder;
+    auto AcquireDesktopFrameSink(int64_t id) { return AcquireLinuxFrameSink(id); }
+
+    void RaiseThreadPriority(int nice) { setpriority(PRIO_PROCESS, 0, nice); }
 #endif
 
     struct QueuedEvent
@@ -1239,7 +1247,7 @@ extern "C"
             ANativeWindow_release(win);
         }
 #else
-        ctx->decoder.SetSurface(AcquireAppleFrameSink(surfaceHandleId));
+        ctx->decoder.SetSurface(AcquireDesktopFrameSink(surfaceHandleId));
 #endif
 
         ctx->audioMuted.store(cfg->enableAudio == 0, std::memory_order_release);
@@ -1329,7 +1337,7 @@ extern "C"
         {
             ANativeWindow_release(win);
 #else
-        auto sink = AcquireAppleFrameSink(surfaceHandleId);
+        auto sink = AcquireDesktopFrameSink(surfaceHandleId);
         const bool hasSink = sink != nullptr;
         ctx->decoder.SetSurface(std::move(sink));
         if (hasSink)

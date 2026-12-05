@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 
@@ -95,7 +96,7 @@ class GamepadInfo {
   final String profile;
 }
 
-/// Native side lives in `macos/Runner/OsmiumNativePlugin.swift`.
+/// Shared desktop channels implemented by the macOS and Linux runners.
 class PlatformBridge {
   static const _methodChannel = MethodChannel('com.osmium.mac/native');
   static const _eventChannel = EventChannel('com.osmium.mac/input_events');
@@ -103,6 +104,9 @@ class PlatformBridge {
 
   Stream<NativeInputEvent>? _events;
   Stream<String>? _deepLinks;
+  String? _lastClipboardText;
+  String? _remoteClipboardText;
+  int _clipboardRevision = 0;
 
   Stream<String> get deepLinks {
     _deepLinks ??= _deepLinkChannel
@@ -228,8 +232,11 @@ class PlatformBridge {
   Future<bool> chatIsWavPlaying() async =>
       await _invoke<bool>('chatIsWavPlaying') ?? false;
 
-  Future<String?> hostPermissions({bool request = false}) =>
-      _invoke<String>('hostPermissions', {'request': request});
+  Future<String?> hostPermissions({bool request = false, bool input = true}) =>
+      _invoke<String>('hostPermissions', {'request': request, 'input': input});
+
+  Future<void> releaseHostPermissions() =>
+      _invoke<void>('releaseHostPermissions');
 
   Future<String?> systemProxyForUrl(String url) =>
       _invoke<String>('systemProxyForUrl', {'url': url});
@@ -245,15 +252,41 @@ class PlatformBridge {
     bool manual = false,
     bool includeTextAndImage = true,
     bool includeFiles = false,
-  }) => _invoke<Map<Object?, Object?>>('readSessionClipboard', {
-    'previousRevision': previousRevision,
-    'manual': manual,
-    'includeTextAndImage': includeTextAndImage,
-    'includeFiles': includeFiles,
-  });
+  }) async {
+    if (Platform.isLinux) {
+      if (!includeTextAndImage) return null;
+      final clip = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      if (clip != _lastClipboardText) {
+        _lastClipboardText = clip;
+        ++_clipboardRevision;
+      }
+      if (clip == null ||
+          (!manual &&
+              (clip == _remoteClipboardText ||
+                  previousRevision == _clipboardRevision))) {
+        return null;
+      }
+      _remoteClipboardText = null;
+      return {'revision': _clipboardRevision, 'text': clip};
+    }
+    return _invoke<Map<Object?, Object?>>('readSessionClipboard', {
+      'previousRevision': previousRevision,
+      'manual': manual,
+      'includeTextAndImage': includeTextAndImage,
+      'includeFiles': includeFiles,
+    });
+  }
 
-  Future<bool> writeSessionClipboard(Object value) async =>
-      await _invoke<bool>('writeSessionClipboard', {'value': value}) ?? false;
+  Future<bool> writeSessionClipboard(Object value) async {
+    if (Platform.isLinux) {
+      if (value is! String) return false;
+      _remoteClipboardText = value;
+      await Clipboard.setData(ClipboardData(text: value));
+      return true;
+    }
+    return await _invoke<bool>('writeSessionClipboard', {'value': value}) ??
+        false;
+  }
 
   Future<int?> launchApplication(String path) =>
       _invoke<int>('launchApplication', {'path': path});

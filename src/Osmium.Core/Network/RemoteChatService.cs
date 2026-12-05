@@ -292,8 +292,15 @@ public sealed class RemoteChatService : IDisposable
         ConnectionStateChanged?.Invoke(_connectionState, 0, string.Empty);
     }
 
-    public Task<(bool Ok, string ReasonCode)> OpenChatAsync(bool forceReconnect = false)
+    public Task<(bool Ok, string ReasonCode)> OpenChatAsync(bool forceReconnect = false, string? sessionId = null)
     {
+        // Bind the chat to the session the user opened it from; without this, a second session
+        // would silently talk to whichever peer happened to register its context last (#28).
+        if (!string.IsNullOrEmpty(sessionId))
+        {
+            _coordinator.BindChatContext(sessionId);
+        }
+
         RemoteChatSessionContext? ctx;
         ActiveTransportLink? existing;
         lock (_sync)

@@ -268,6 +268,9 @@ public sealed partial class SettingsPage : Page
 
         if (WindowModeCombo.SelectedItem is ComboBoxItem wmItem && int.TryParse(wmItem.Tag?.ToString(), out int wm))
             s.WindowMode = (StreamWindowMode)wm;
+        if (DisplayModeCombo.SelectedItem is ComboBoxItem dmItem && int.TryParse(dmItem.Tag?.ToString(), out int dm) &&
+            Enum.IsDefined((RemoteDisplayMode)dm))
+            s.DisplayMode = (RemoteDisplayMode)dm;
         if (ClientCodecCombo.SelectedItem is ComboBoxItem codecItem &&
             int.TryParse(codecItem.Tag?.ToString(), out int c))
             s.VideoCodec = (VideoCodecPreference)c;
@@ -285,10 +288,6 @@ public sealed partial class SettingsPage : Page
         if (FileTransferDirectionCombo.SelectedItem is ComboBoxItem dirItem &&
             int.TryParse(dirItem.Tag?.ToString(), out int dirVal))
             s.FileTransferDirection = (FileTransferDirection)Math.Clamp(dirVal, 0, 2);
-        if (FileTransferMaxSizeCombo.SelectedItem is ComboBoxItem fileSizeItem &&
-            int.TryParse(fileSizeItem.Tag?.ToString(), out int fileMb))
-            s.FileTransferMaxSizeMb = Math.Clamp(fileMb, 16, 4096);
-
         App.Engine.SettingsService.SaveSettings();
     }
 
@@ -455,12 +454,19 @@ public sealed partial class SettingsPage : Page
         settings.SaveSettings();
     }
 
-    private void RelayOnlySwitch_Toggled(object sender, RoutedEventArgs e)
+    private void ConnectionModeCombo_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
+        if (ConnectionModeCombo.SelectedItem is not ComboBoxItem item) return;
+        if (!int.TryParse(item.Tag?.ToString(), out int modeValue)) return;
+        if (!Enum.IsDefined(typeof(RemoteConnectionMode), modeValue)) return;
+
         var settings = App.Engine.SettingsService;
-        settings.Settings.RelayOnly = RelayOnlySwitch.IsOn;
+        var mode = (RemoteConnectionMode)modeValue;
+        if (settings.Settings.ConnectionMode == mode) return;
+        settings.Settings.ConnectionMode = mode;
         settings.SaveSettings();
+        App.Engine.Logging.Info($"Connection method set to {mode}");
     }
 
     private void ConservativeNatPunchSwitch_Toggled(object sender, RoutedEventArgs e)

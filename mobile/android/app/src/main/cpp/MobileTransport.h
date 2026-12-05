@@ -97,7 +97,8 @@ namespace osmium::mobile
             int32_t intervalMs = 45000);
 
         bool SendEncrypted(proto::AppPacketType type, const void* appPayload, size_t len);
-        int ReceiveEncrypted(std::vector<uint8_t>& outPlain, int timeoutMs);
+        // KCP messages have no individual wire sequence and report zero.
+        int ReceiveEncrypted(std::vector<uint8_t>& outPlain, int timeoutMs, uint64_t* wireSequence = nullptr);
 
         int32_t AuthenticateClient(
             const uint8_t authTag[32],

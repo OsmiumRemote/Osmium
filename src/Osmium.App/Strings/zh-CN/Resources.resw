@@ -54,6 +54,7 @@
   <data name="Nav_ConnectWorkspace" xml:space="preserve"><value>开始协助</value></data>
   <data name="Nav_HostControl" xml:space="preserve"><value>采集与安全</value></data>
   <data name="Nav_GamepadMapper" xml:space="preserve"><value>手柄映射</value></data>
+  <data name="Nav_PortMapping" xml:space="preserve"><value>端口映射</value></data>
   <data name="Nav_Settings" xml:space="preserve"><value>设置</value></data>
   <data name="Title_HostStreaming" xml:space="preserve"><value>正在被远程控制</value></data>
   <data name="Status_Online" xml:space="preserve"><value>在线</value></data>
@@ -190,6 +191,11 @@
   <data name="Set_UnlockBitrate" xml:space="preserve"><value>解锁超高码率上限</value></data>
   <data name="Set_UnlockBitrateDesc" xml:space="preserve"><value>高码率建议在千兆或万兆局域网环境下使用</value></data>
   <data name="Set_WindowMode" xml:space="preserve"><value>串流窗口模式</value></data>
+  <data name="Set_DisplayMode" xml:space="preserve"><value>屏幕比例</value></data>
+  <data name="Set_DisplayModeDesc" xml:space="preserve"><value>保持被控端比例、拉伸填充窗口，或按 1:1 像素显示</value></data>
+  <data name="Set_DisplayFit" xml:space="preserve"><value>自适应（保持被控端比例）</value></data>
+  <data name="Set_DisplayStretch" xml:space="preserve"><value>拉伸填充</value></data>
+  <data name="Set_DisplayOriginal" xml:space="preserve"><value>原始分辨率（1:1）</value></data>
   <data name="Set_WinFullscreen" xml:space="preserve"><value>独占全屏</value></data>
   <data name="Set_WinBorderless" xml:space="preserve"><value>无边框全屏窗口</value></data>
   <data name="Set_WinWindowed" xml:space="preserve"><value>标准窗口</value></data>
@@ -218,6 +224,12 @@
   <data name="Set_SignalingServer" xml:space="preserve"><value>服务器地址</value></data>
   <data name="Set_SignalingServerDesc" xml:space="preserve"><value>留空使用官方服务器，填写后立即生效</value></data>
   <data name="Set_RelayOnly" xml:space="preserve"><value>仅使用云端中继</value></data>
+  <data name="Set_ConnectionMode" xml:space="preserve"><value>连接方式</value></data>
+  <data name="Set_ConnectionModeDesc" xml:space="preserve"><value>本机主动远控其他设备时的连线策略；被控端仍按自己的设置建立它的主动连接。</value></data>
+  <data name="Set_ConnModeAuto" xml:space="preserve"><value>自动（直连优先，失败回退中继）</value></data>
+  <data name="Set_ConnModePunch" xml:space="preserve"><value>仅打洞（点对点，不使用中继）</value></data>
+  <data name="Set_ConnModeDirect" xml:space="preserve"><value>仅直连（不打洞，不使用中继）</value></data>
+  <data name="Set_ConnModeRelay" xml:space="preserve"><value>仅中转（始终使用云端中继）</value></data>
   <data name="Set_ConservativeNatPunch" xml:space="preserve"><value>保守打洞模式</value></data>
   <data name="Set_ConservativeNatPunchDesc" xml:space="preserve"><value>路由器易断流或卡顿时开启，降低本端 P2P 探测并发</value></data>
   <data name="Set_ConnWarn" xml:space="preserve"><value>显示网络波动警告</value></data>
@@ -406,6 +418,9 @@
   <data name="Session_AudioTitle" xml:space="preserve"><value>虚拟音频外设共享</value></data>
   <data name="Session_VirtualSpeaker" xml:space="preserve"><value>虚拟扬声器</value></data>
   <data name="Session_VirtualMic" xml:space="preserve"><value>虚拟麦克风</value></data>
+  <data name="Session_OutputVolume" xml:space="preserve"><value>输出音量</value></data>
+  <data name="Session_OutputVolumePercentFmt" xml:space="preserve"><value>{0}%</value></data>
+  <data name="Session_MuteOutput" xml:space="preserve"><value>静音远端声音（仅本机）</value></data>
   <data name="Session_LocalMicHeader" xml:space="preserve"><value>本地采集麦克风</value></data>
   <data name="Session_MicDefaultFmt" xml:space="preserve"><value>{0} - 系统默认</value></data>
   <data name="Session_NoLocalMic" xml:space="preserve"><value>未检测到可用本地麦克风</value></data>
@@ -439,6 +454,7 @@
   <data name="Session_EndedByHost" xml:space="preserve"><value>被控端已主动断开连接</value></data>
   <data name="Session_EndedFmt" xml:space="preserve"><value>连接已断开: {0}</value></data>
   <data name="Session_EndedHostCaptureFailed" xml:space="preserve"><value>被控端屏幕采集初始化失败</value></data>
+  <data name="Session_EndedHostRelayBlocked" xml:space="preserve"><value>被控端当前连接方式不允许使用云端中继</value></data>
   <data name="Session_EndedHostHwEncoderUnavailable" xml:space="preserve"><value>被控端硬件编码不可用，请改用自动编码或检查显卡驱动</value></data>
   <data name="Session_EndedHostHwEncoderUnavailableFmt" xml:space="preserve"><value>被控端不支持或无法启动 {0} 硬件编码，请切换编码格式或改用自动编码</value></data>
   <data name="Session_EndedHostEncoderUnsupported" xml:space="preserve"><value>被控端不支持当前编码配置</value></data>
@@ -480,6 +496,7 @@
   <data name="Session_OsdCodecFmt" xml:space="preserve"><value>编解码: {0} / {1} - {2} {3}</value></data>
   <data name="Session_OsdMouseVirtual" xml:space="preserve"><value>被控端虚拟鼠标</value></data>
   <data name="Session_OsdMouseSmartVirtual" xml:space="preserve"><value>智能虚拟</value></data>
+  <data name="Session_OsdMouseSmartSoftware" xml:space="preserve"><value>智能（自绘光标）</value></data>
   <data name="Session_OsdMouseSmartController" xml:space="preserve"><value>智能主控</value></data>
   <data name="Session_OsdMouseController" xml:space="preserve"><value>主控端鼠标</value></data>
   <data name="Session_OsdMouseFmt" xml:space="preserve"><value>鼠标模式: {0}</value></data>
@@ -677,7 +694,6 @@
   <data name="Set_FileDirBidirectional" xml:space="preserve"><value>双向复制粘贴</value></data>
   <data name="Set_FileDirCtrlToHost" xml:space="preserve"><value>仅主控端 → 被控端</value></data>
   <data name="Set_FileDirHostToCtrl" xml:space="preserve"><value>仅被控端 → 主控端</value></data>
-  <data name="Set_FileTransferMaxSize" xml:space="preserve"><value>单次文件传输大小上限</value></data>
   <data name="Set_FileTransferClearCache" xml:space="preserve"><value>清理文件传输临时缓存</value></data>
   <data name="Set_FileTransferClearCacheDesc" xml:space="preserve"><value>清理复制粘贴文件时在临时目录中缓存的历史中转文件</value></data>
   <data name="Set_ClearCacheBtn" xml:space="preserve"><value>立即清理</value></data>
@@ -699,16 +715,27 @@
   <data name="Host_RowFlashTaskbarOnConnect" xml:space="preserve"><value>被远控连接时任务栏标签标红提醒</value></data>
   <data name="Host_RowFlashTaskbarOnConnectDesc" xml:space="preserve"><value>被控连接后任务栏上的Osmium窗口标签常亮红色，手动对焦窗口一次或断开后自动恢复常规</value></data>
   <data name="Conn_BlockedWhileHost" xml:space="preserve"><value>当前本机正在被远程控制，无法同时远控其他设备</value></data>
+  <data name="Conn_AlreadyControlling" xml:space="preserve"><value>该设备已在另一个远程会话窗口中打开</value></data>
   <data name="Session_RouteRelay" xml:space="preserve"><value>云端中继</value></data>
   <data name="Conn_ConnectingRelay" xml:space="preserve"><value>正在连接云端中继…</value></data>
   <data name="Conn_RelayQueue" xml:space="preserve"><value>中继满载，排队第 {0} 位，共 {1} 人</value></data>
   <data name="Acc_RegistrationDisabled" xml:space="preserve"><value>此服务器暂未开放注册。</value></data>
   <data name="Conn_RelayFailed" xml:space="preserve"><value>云端中继连接失败</value></data>
   <data name="Conn_SwitchingRelay" xml:space="preserve"><value>直连通道不可达，正在自动切换云端中继...</value></data>
+  <data name="Conn_DirectOnlyNoRelay" xml:space="preserve"><value>当前连接方式下没有可用的直连通道...</value></data>
+  <data name="Conn_DirectOnlyFailed" xml:space="preserve"><value>无法建立直连，且当前连接方式不允许回退云端中继</value></data>
+  <data name="Conn_PunchOnlyFailed" xml:space="preserve"><value>无法建立点对点打洞连接，且当前连接方式不允许回退云端中继</value></data>
+  <data name="Conn_ModeRelayRequired" xml:space="preserve"><value>目标设备要求使用云端中继，与当前连接方式冲突</value></data>
+  <data name="Conn_HostRelayBlocked" xml:space="preserve"><value>目标设备的连接方式不允许使用云端中继</value></data>
   <data name="Conn_PunchRetryingFmt" xml:space="preserve"><value>直连通道重试中（第{0}/{1}次）...</value></data>
   <data name="Conn_VerifyingRelay" xml:space="preserve"><value>云端中继通道已建立，正在校验访问凭证...</value></data>
   <data name="Session_ControlCenter" xml:space="preserve"><value>控制中心</value></data>
   <data name="Session_MenuDisplay" xml:space="preserve"><value>显示器</value></data>
+  <data name="Session_MenuAspect" xml:space="preserve"><value>屏幕比例</value></data>
+  <data name="Session_AspectFit" xml:space="preserve"><value>自适应（保持被控端比例）</value></data>
+  <data name="Session_AspectStretch" xml:space="preserve"><value>拉伸填充窗口</value></data>
+  <data name="Session_AspectOriginal" xml:space="preserve"><value>原始分辨率（1:1，Ctrl+拖动可平移）</value></data>
+  <data name="Session_AspectChanged" xml:space="preserve"><value>屏幕比例已更新</value></data>
   <data name="Session_MenuQuality" xml:space="preserve"><value>画质</value></data>
   <data name="Session_MenuResolution" xml:space="preserve"><value>分辨率与缩放</value></data>
   <data name="Session_MenuFps" xml:space="preserve"><value>帧率</value></data>
@@ -824,8 +851,10 @@
   <data name="Acc_ErrOAuthFailed" xml:space="preserve"><value>登录授权未完成，请重试</value></data>
   <data name="Acc_ErrOAuthNotConfigured" xml:space="preserve"><value>暂不支持该登录方式，请稍后再试或使用邮箱登录</value></data>
   <data name="Power_ProfileIncompleteHint" xml:space="preserve"><value>需先绑定邮箱并设置登录密码</value></data>
-  <data name="Acc_AuthServiceUnavailableTitle" xml:space="preserve"><value>无法连接账号服务</value></data>
-  <data name="Acc_AuthServiceUnavailableDesc" xml:space="preserve"><value>当前无法连接到服务器，暂不支持登录，请检查网络后重试。</value></data>
+  <data name="Acc_AuthServiceUnavailableTitle" xml:space="preserve"><value>暂时无法获取第三方登录方式</value></data>
+  <data name="Acc_AuthServiceUnavailableDesc" xml:space="preserve"><value>你可以重试，也可以继续使用邮箱、扫码或登录密钥登录。</value></data>
+  <data name="Acc_ClientUpdateRequiredTitle" xml:space="preserve"><value>登录前需要更新 Osmium</value></data>
+  <data name="Acc_OpenReleasesBtn" xml:space="preserve"><value>打开下载页</value></data>
   <data name="Acc_RetryBtn" xml:space="preserve"><value>重试</value></data>
   <data name="Acc_OAuthBindingsHeader" xml:space="preserve"><value>第三方平台绑定</value></data>
   <data name="Acc_OAuthBindingsLoading" xml:space="preserve"><value>正在获取第三方平台绑定状态…</value></data>
@@ -1152,4 +1181,5 @@
   <data name="Host_RowPopupWindowOnConnectDesc" xml:space="preserve"><value>开启后，每次被远程连接时自动从托盘或后台弹出并显示Osmium主窗口</value></data>
   <data name="Host_RowPopupWindowOnlyNonSameAccount" xml:space="preserve"><value>同账户远程不弹出</value></data>
   <data name="Host_RowPopupWindowOnlyNonSameAccountDesc" xml:space="preserve"><value>开启后，登录同一账号的设备远程连接时不弹出窗口，仅其他非同账户用户连接时自动弹出软件窗口</value></data>
+  <data name="Peer_UploadFilesAction" xml:space="preserve"><value>上传文件</value></data>
 </root>

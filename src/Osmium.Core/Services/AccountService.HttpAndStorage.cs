@@ -379,6 +379,17 @@ public sealed partial class AccountService : IDisposable
 
     private static AccountApiResult<T> ParseEnvelope<T>(int statusCode, string rawBody, TimeSpan? retryAfter = null)
     {
+        if (statusCode == (int)HttpStatusCode.UpgradeRequired)
+        {
+            return new AccountApiResult<T>
+            {
+                Ok = false,
+                HttpStatusCode = statusCode,
+                RetryAfter = retryAfter,
+                Code = OsmiumErrorCode.VersionUnsupported
+            };
+        }
+
         if (string.IsNullOrWhiteSpace(rawBody) || !rawBody.TrimStart().StartsWith('{'))
         {
             return new AccountApiResult<T>

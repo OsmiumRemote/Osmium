@@ -67,6 +67,8 @@ class TouchControlLayer extends StatefulWidget {
     this.showPrecisionDock = true,
     this.precisionDockBoundsKey,
     this.pinchZoomEnabled = true,
+    this.displayMode = DisplayMode.fit,
+    this.devicePixelRatio = 1.0,
     required this.enableHaptics,
     required this.onUserInteraction,
     this.keyboardBar,
@@ -84,6 +86,12 @@ class TouchControlLayer extends StatefulWidget {
   final bool showPrecisionDock;
   final GlobalKey? precisionDockBoundsKey;
   final bool pinchZoomEnabled;
+
+  /// Picture placement chosen in the control panel (#9).
+  final DisplayMode displayMode;
+
+  /// Physical pixels per logical pixel, used by [DisplayMode.original].
+  final double devicePixelRatio;
   final bool enableHaptics;
   final VoidCallback onUserInteraction;
 
@@ -406,9 +414,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
       ? (video.width / video.height)
       : (16.0 / 9.0);
 
-  /// Computes the rendered video rectangle inside the full widget viewport,
-  /// taking video aspect ratio, zoom, and pan into account.
-  Rect _computeVideoRect(Size viewport) {
+  Size _videoPixels() {
     final stats = widget.controller.stats;
     final host = widget.controller.hostStatus;
     final videoW = (stats.videoWidth > 0 ? stats.videoWidth : host.streamWidth)
@@ -416,23 +422,40 @@ class TouchControlLayerState extends State<TouchControlLayer>
     final videoH =
         (stats.videoHeight > 0 ? stats.videoHeight : host.streamHeight)
             .toDouble();
-    return _rectFor(viewport, _aspectFrom(Size(videoW, videoH)));
+    return Size(videoW, videoH);
   }
 
-  Rect _rectFor(Size viewport, double aspect) {
-    final viewAspect = viewport.width / math.max(1.0, viewport.height);
-    double baseW;
-    double baseH;
-    if (viewAspect > aspect) {
-      baseH = viewport.height;
-      baseW = baseH * aspect;
-    } else {
-      baseW = viewport.width;
-      baseH = baseW / aspect;
-    }
+  /// Computes the rendered video rectangle inside the full widget viewport,
+  /// taking the display mode, zoom and pan into account.
+  Rect _computeVideoRect(Size viewport) =>
+      _rectForPixels(viewport, _videoPixels());
 
-    final scaledW = baseW * _zoom;
-    final scaledH = baseH * _zoom;
+  /// Base picture box for the current display mode, before zoom and pan.
+  Size _baseSize(Size viewport, Size video) {
+    switch (widget.displayMode) {
+      case DisplayMode.stretch:
+        return viewport;
+      case DisplayMode.original:
+        // One host pixel per physical screen pixel.
+        final dpr = widget.devicePixelRatio > 0 ? widget.devicePixelRatio : 1.0;
+        final w = (video.width > 0 ? video.width : viewport.width * dpr) / dpr;
+        final h =
+            (video.height > 0 ? video.height : viewport.height * dpr) / dpr;
+        return Size(w, h);
+      case DisplayMode.fit:
+        final aspect = _aspectFrom(video);
+        final viewAspect = viewport.width / math.max(1.0, viewport.height);
+        if (viewAspect > aspect) {
+          return Size(viewport.height * aspect, viewport.height);
+        }
+        return Size(viewport.width, viewport.width / aspect);
+    }
+  }
+
+  Rect _rectForPixels(Size viewport, Size video) {
+    final base = _baseSize(viewport, video);
+    final scaledW = base.width * _zoom;
+    final scaledH = base.height * _zoom;
     final cx = viewport.width / 2 + _pan.dx;
     final cy = viewport.height / 2 + _pan.dy - _lift;
     return Rect.fromCenter(
@@ -445,10 +468,10 @@ class TouchControlLayerState extends State<TouchControlLayer>
   /// Keeps the picture's edges from pulling inside the viewport; an axis that
   /// still fits stays centred.
   Offset _clampPan(Offset rawPan, double zoom, Size viewport) {
-    if (zoom <= 1.01) return Offset.zero;
-    final base = _computeVideoRect(viewport).size / _zoom;
+    final base = _baseSize(viewport, _videoPixels());
     final maxDx = math.max(0.0, (base.width * zoom - viewport.width) / 2);
     final maxDy = math.max(0.0, (base.height * zoom - viewport.height) / 2);
+    if (maxDx <= 0.01 && maxDy <= 0.01) return Offset.zero;
     return Offset(
       rawPan.dx.clamp(-maxDx, maxDx),
       rawPan.dy.clamp(-maxDy, maxDy),
@@ -456,6 +479,14 @@ class TouchControlLayerState extends State<TouchControlLayer>
   }
 
   bool get _zoomed => _zoom > 1.01;
+
+  /// True when the picture overflows the viewport, so two fingers can pan it
+  /// even without zoom (original-resolution mode).
+  bool _canPan(Size viewport) {
+    final base = _baseSize(viewport, _videoPixels());
+    return base.width * _zoom > viewport.width + 0.5 ||
+        base.height * _zoom > viewport.height + 0.5;
+  }
 
   /// Fades the precision loupe in and out; it never pops.
   void _setLoupe(bool want) {
@@ -597,7 +628,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
 
   /// When zoomed, the picture follows the precision cursor near the edges.
   void _keepCursorInView(Size viewport) {
-    if (!_zoomed) return;
+    if (!_zoomed && !_canPan(viewport)) return;
     const margin = 56.0;
     final p = _cursorPosition(viewport);
     double dx = 0;
@@ -1372,7 +1403,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
               builder: (context, info, _) {
                 final id = info.textureId;
                 if (id == null || id < 0) return const SizedBox.shrink();
-                final rect = _rectFor(viewport, _aspectFrom(info.size));
+                final rect = _rectForPixels(viewport, info.size);
                 return Positioned.fromRect(
                   rect: rect,
                   child: RepaintBoundary(

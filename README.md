@@ -15,6 +15,7 @@
 - [Web Client](https://web.osmiumremote.org) - [OsmiumWeb Repository](https://github.com/OsmiumRemote/OsmiumWeb) - [OsmiumServer](https://github.com/OsmiumRemote/OsmiumServer)
 
 - [简体中文](./README-CN.md)
+- [Linux x86_64 and ARM64 builds](./mac/linux/README.md)
 
 ---
 

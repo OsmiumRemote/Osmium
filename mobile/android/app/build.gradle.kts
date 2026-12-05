@@ -34,8 +34,11 @@ android {
             flutter.versionName
         }
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+        // Flutter assigns ABI filters to each split when --split-per-abi is set.
+        if (providers.gradleProperty("split-per-abi").orNull != "true") {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "x86_64")
+            }
         }
 
         externalNativeBuild {

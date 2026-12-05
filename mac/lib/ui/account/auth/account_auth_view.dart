@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:macos_ui/macos_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../core/constants/osmium_constants.dart';
 import '../../../core/models/account_models.dart';
 import '../../../services/account/account_service.dart';
 import '../../../state/app_controller.dart';
@@ -113,7 +114,9 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
       _select(null);
     } else {
       setState(() {
-        _step = _mode == _Mode.register && !_registrationVerifyEmail ? 0 : _step - 1;
+        _step = _mode == _Mode.register && !_registrationVerifyEmail
+            ? 0
+            : _step - 1;
         _message = null;
       });
     }
@@ -512,6 +515,9 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
       future: _providers,
       builder: (context, snapshot) {
         final result = snapshot.data;
+        final upgradeRequired =
+            result?.code == OsmiumErrorCode.versionUnsupported;
+        final canSignIn = ready && !_busy && !upgradeRequired;
         final p = result?.data;
         final oauth = [
           if (p?.google == true) ('google', 'Google'),
@@ -527,12 +533,20 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                   size: 18,
                   color: OsmiumMacTheme.danger,
                 ),
-                title: '无法连接账号服务',
+                title: upgradeRequired ? '需要更新客户端' : '暂时无法获取第三方登录方式',
+                caption: upgradeRequired
+                    ? result?.message
+                    : '可以继续使用邮箱、扫码或登录密钥。',
                 trailing: _button(
                   '重试',
-                  () => setState(
-                    () => _providers = _service.fetchOAuthProviders(),
-                  ),
+                  snapshot.connectionState == ConnectionState.done
+                      ? () {
+                          final probe = _service.fetchOAuthProviders();
+                          setState(() {
+                            _providers = probe;
+                          });
+                        }
+                      : null,
                 ),
               ),
             for (final m in _Mode.values)
@@ -549,7 +563,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                     : null,
                 title: _modeTitles[m.index],
                 trailing: chevron,
-                onTap: ready && !_busy ? () => _select(m) : null,
+                onTap: canSignIn ? () => _select(m) : null,
               ),
             if (oauth.isNotEmpty)
               Padding(
@@ -570,7 +584,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                           Expanded(
                             child: _button(
                               label,
-                              ready ? () => _oauthLogin(id) : null,
+                              canSignIn ? () => _oauthLogin(id) : null,
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 spacing: 8,

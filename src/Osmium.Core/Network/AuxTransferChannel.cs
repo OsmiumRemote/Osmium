@@ -14,7 +14,10 @@ public enum AuxTransferType : byte
     ClipboardImage = 2,
     FileBatch = 3,
     DesktopWallpaper = 4,
-    FileClipboard = 5
+    FileClipboard = 5,
+    PortMapping = 6,
+    FileWorkspaceControl = 7,
+    FileWorkspaceData = 8
 }
 
 public enum AuxTransferRejectReason : byte
@@ -69,6 +72,7 @@ public sealed class AuxTransferChannel : IDisposable
     private const int ChunkPayloadSize = 1160;
     // ~300 KB in flight so WAN throughput is not capped by RTT (64 chunks ≈ 9 Mbps at 40 ms).
     private const int WindowSize = 256;
+    private const int WorkspaceWindowSize = 1024;
     // The ACK's SACK mask covers BaseSeq+1..BaseSeq+64; chunks past it are resent only once in range.
     private const int SackRange = 64;
     private const int MaxManifestBytes = 4 * 1024 * 1024;
@@ -77,6 +81,18 @@ public sealed class AuxTransferChannel : IDisposable
     private const int StartTimeoutMs = 8000;
     private const int ChunkRetransmitMs = 130;
     private const int IdleTimeoutMs = 18000;
+    internal const int MaxPortPacketBytes = 16 * 1024 + 5;
+    public static string ReceivedFilesDirectory
+    {
+        get
+        {
+            var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            var parent = string.IsNullOrEmpty(documents)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+                : documents;
+            return Path.Combine(parent, "OsmiumReceived");
+        }
+    }
 
     private static readonly uint[] Crc32Table = BuildCrc32Table();
 
@@ -102,7 +118,7 @@ public sealed class AuxTransferChannel : IDisposable
     private readonly ConcurrentDictionary<uint, OutgoingTransfer> _outgoing = new();
     private readonly ConcurrentDictionary<uint, IncomingTransfer> _incoming = new();
 
-    private readonly ConcurrentDictionary<uint, (uint TotalChunks, long CompletedAtMs)> _recentlyCompletedIncoming =
+    private readonly ConcurrentDictionary<uint, (long TotalChunks, long CompletedAtMs)> _recentlyCompletedIncoming =
         new();
 
     private readonly object _laneLock = new();
@@ -110,6 +126,7 @@ public sealed class AuxTransferChannel : IDisposable
     private uint _activeFileOutId;
     private uint _activeWallpaperOutId;
     private WindowsFileClipboard? _fileClipboard;
+    private PortMappingHost? _portMappingHost;
 
     private readonly Thread _pumpThread;
     private readonly AutoResetEvent _pumpWake = new(false);
@@ -133,6 +150,16 @@ public sealed class AuxTransferChannel : IDisposable
     public event Action<byte[]>? DesktopWallpaperReceived;
     public event Action<IReadOnlyList<string>, int, long>? FilesReceived;
     public event Action<AuxTransferProgress>? TransferProgressChanged;
+    internal Func<byte[], Task<bool>>? PortPacketReceived { get; set; }
+    internal Action<byte[]>? WorkspaceControlReceived { get; set; }
+    internal Func<uint, long, WorkspaceFileSink?>? OpenWorkspaceFile { get; set; }
+    private FileWorkspace? _fileWorkspaceHost;
+
+    internal void EnableFileWorkspaceHost(Func<bool> direct, Func<bool> canReceive, Func<bool> canSend) =>
+        _fileWorkspaceHost = FileWorkspace.ForHost(this, ReceivedFilesDirectory, direct, canReceive, canSend);
+
+    internal void EnablePortMappingHost(Func<string, int, CancellationToken, Task<bool>> approve) =>
+        _portMappingHost = new PortMappingHost(this, approve);
 
     public AuxTransferChannel(
         bool isController,
@@ -244,14 +271,61 @@ public sealed class AuxTransferChannel : IDisposable
     internal bool SendFileClipboardMessage(byte[] message) =>
         !_disposed && StartOutgoingMemoryTransfer(AuxTransferType.FileClipboard, message, 1, string.Empty);
 
+    internal Task<bool> SendPortPacketAsync(byte[] packet, CancellationToken cancellationToken) =>
+        SendSmallPacketAsync(AuxTransferType.PortMapping, packet, cancellationToken);
+
+    internal Task<bool> SendWorkspaceControlAsync(byte[] packet, CancellationToken cancellationToken) =>
+        SendSmallPacketAsync(AuxTransferType.FileWorkspaceControl, packet, cancellationToken);
+
+    private Task<bool> SendSmallPacketAsync(AuxTransferType type, byte[] packet, CancellationToken cancellationToken)
+    {
+        if (_disposed || cancellationToken.IsCancellationRequested || packet.Length is < 5 or > MaxPortPacketBytes)
+            return Task.FromResult(false);
+
+        return SendTrackedStreamAsync(type, new MemoryStream(packet, writable: false), packet.Length,
+            cancellationToken);
+    }
+
+    internal Task<bool> SendWorkspaceFileAsync(Stream source, long bytes, uint grant, Action<long> progress,
+        Func<bool> keepSending, CancellationToken cancellationToken) => SendTrackedStreamAsync(
+        AuxTransferType.FileWorkspaceData, source, bytes, cancellationToken, grant, progress, keepSending);
+
+    private async Task<bool> SendTrackedStreamAsync(AuxTransferType type, Stream source, long bytes,
+        CancellationToken cancellationToken, uint grant = 0, Action<long>? progress = null,
+        Func<bool>? keepSending = null)
+    {
+        if (_disposed || cancellationToken.IsCancellationRequested)
+        {
+            source.Dispose();
+            return false;
+        }
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        uint id = StartOutgoingStreamTransfer(type, source, bytes, 1, string.Empty,
+            completion: completion, keepSending: keepSending, workspaceGrant: grant, workspaceProgress: progress);
+        try
+        {
+            return await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            CancelOutgoing(id, AuxTransferRejectReason.Cancelled, notifyPeer: true);
+            return false;
+        }
+    }
+
     internal bool HasIncomingFileRequest(uint requestId) =>
         _incoming.Any(entry => entry.Value.ClipboardRequestId == requestId);
 
     public Task<bool> StartSendFilesAsync(IReadOnlyList<string> sourcePaths, long maxTotalBytes) =>
         StartSendFilesAsync(sourcePaths, maxTotalBytes, 0);
 
+    public Task<bool> StartSendFilesAsync(IReadOnlyList<string> sourcePaths, long maxTotalBytes,
+        Func<bool> keepSending) =>
+        StartSendFilesAsync(sourcePaths, maxTotalBytes, 0, keepSending, keepSending, directUpload: true);
+
     internal Task<bool> StartSendFilesAsync(IReadOnlyList<string> sourcePaths, long maxTotalBytes,
-        uint clipboardRequestId, Func<bool>? canStart = null)
+        uint clipboardRequestId, Func<bool>? canStart = null, Func<bool>? keepSending = null,
+        bool directUpload = false)
     {
         if (_disposed || sourcePaths == null || sourcePaths.Count == 0)
             return Task.FromResult(false);
@@ -288,7 +362,9 @@ public sealed class AuxTransferChannel : IDisposable
                     buildResult.Stream.Length,
                     buildResult.ItemCount,
                     buildResult.SummaryName,
-                    clipboardRequestId);
+                    clipboardRequestId,
+                    keepSending: keepSending,
+                    directUpload: directUpload);
                 return true;
             }
             catch (Exception ex)
@@ -371,16 +447,21 @@ public sealed class AuxTransferChannel : IDisposable
         return true;
     }
 
-    private void StartOutgoingStreamTransfer(
+    private uint StartOutgoingStreamTransfer(
         AuxTransferType type,
         Stream stream,
         long totalBytes,
         int itemCount,
         string summaryName,
-        uint clipboardRequestId = 0)
+        uint clipboardRequestId = 0,
+        TaskCompletionSource<bool>? completion = null,
+        Func<bool>? keepSending = null,
+        bool directUpload = false,
+        uint workspaceGrant = 0,
+        Action<long>? workspaceProgress = null)
     {
         uint id = AllocateTransferId();
-        uint totalChunks = totalBytes <= 0 ? 0u : (uint)((totalBytes + ChunkPayloadSize - 1) / ChunkPayloadSize);
+        long totalChunks = GetChunkCount(totalBytes);
         string safeSummary = TruncateUtf8(summaryName ?? string.Empty, 200);
 
         uint prevIdToCancel = 0;
@@ -396,7 +477,7 @@ public sealed class AuxTransferChannel : IDisposable
                 prevIdToCancel = _activeWallpaperOutId;
                 _activeWallpaperOutId = id;
             }
-            else if (type != AuxTransferType.FileClipboard)
+            else if (type is AuxTransferType.ClipboardText or AuxTransferType.ClipboardImage)
             {
                 prevIdToCancel = _activeClipboardOutId;
                 _activeClipboardOutId = id;
@@ -410,9 +491,19 @@ public sealed class AuxTransferChannel : IDisposable
 
         var transfer = new OutgoingTransfer(id, type, stream, totalBytes, totalChunks, itemCount, safeSummary)
         {
-            ClipboardRequestId = clipboardRequestId
+            ClipboardRequestId = clipboardRequestId,
+            Completion = completion,
+            KeepSending = keepSending,
+            DirectUpload = directUpload,
+            WorkspaceGrant = workspaceGrant,
+            WorkspaceProgress = workspaceProgress
         };
         _outgoing[id] = transfer;
+        if (_disposed)
+        {
+            CancelOutgoing(id, AuxTransferRejectReason.Cancelled, notifyPeer: false);
+            return id;
+        }
 
         if (type == AuxTransferType.FileBatch)
         {
@@ -428,14 +519,23 @@ public sealed class AuxTransferChannel : IDisposable
 
         TransmitTransferStartPacket(transfer);
         _pumpWake.Set();
+        return id;
     }
 
     private void PumpLoop()
     {
+        long portBudgetTime = 0;
+        int portBudget = 0;
         while (!_disposed && !_disposeCts.IsCancellationRequested)
         {
             bool didWork = false;
+            bool workspaceWork = false;
             long now = Environment.TickCount64;
+            if (now - portBudgetTime >= 20)
+            {
+                portBudget = 16;
+                portBudgetTime = now;
+            }
 
 
             AuxFeatureConfig? cfgToSend = null;
@@ -465,6 +565,11 @@ public sealed class AuxTransferChannel : IDisposable
                 lock (tr.Sync)
                 {
                     if (tr.IsDone) continue;
+                    if (tr.KeepSending?.Invoke() == false)
+                    {
+                        FailOutgoingLocked(tr, AuxTransferRejectReason.Cancelled, "P2P connection changed");
+                        continue;
+                    }
 
                     if (!tr.StartAccepted)
                     {
@@ -490,21 +595,28 @@ public sealed class AuxTransferChannel : IDisposable
                         continue;
                     }
 
+                    if (tr.TransferType == AuxTransferType.FileWorkspaceData)
+                    {
+                        workspaceWork |= PumpWorkspaceFile(tr, now);
+                        continue;
+                    }
 
                     int sentInTick = 0;
-                    int maxBurst = _maxBurst;
+                    bool portMapping = tr.TransferType == AuxTransferType.PortMapping;
+                    int maxBurst = portMapping ? Math.Min(4, portBudget) : _maxBurst;
 
-                    uint windowEnd = (uint)Math.Min((long)tr.TotalChunks, (long)tr.BaseSeq + WindowSize);
+                    long windowEnd = Math.Min(tr.TotalChunks, tr.BaseSeq + WindowSize);
 
 
-                    uint retransmitEnd = (uint)Math.Min((long)tr.NextReadSeq, (long)tr.BaseSeq + SackRange + 1);
-                    for (uint seq = tr.BaseSeq; seq < retransmitEnd && sentInTick < maxBurst; seq++)
+                    long retransmitEnd = Math.Min(tr.NextReadSeq, tr.BaseSeq + SackRange + 1);
+                    for (long seq = tr.BaseSeq; seq < retransmitEnd && sentInTick < maxBurst; seq++)
                     {
                         if (tr.InFlight.TryGetValue(seq, out var entry) && !entry.Acked &&
                             now - entry.LastSentMs >= _chunkRetransmitMs)
                         {
                             entry.LastSentMs = now;
-                            TransmitTransferChunkPacket(tr.TransferId, seq, entry.Crc32, entry.Payload);
+                            if (tr.KeepSending?.Invoke() != false)
+                                TransmitTransferChunkPacket(tr.TransferId, seq, entry.Crc32, entry.Payload);
                             sentInTick++;
                             didWork = true;
                         }
@@ -513,7 +625,7 @@ public sealed class AuxTransferChannel : IDisposable
 
                     while (tr.NextReadSeq < windowEnd && sentInTick < maxBurst)
                     {
-                        uint seq = tr.NextReadSeq;
+                        long seq = tr.NextReadSeq;
                         byte[]? chunk = ReadNextChunkFromStream(tr.SourceStream, ChunkPayloadSize);
                         if (chunk == null || chunk.Length == 0)
                         {
@@ -524,10 +636,12 @@ public sealed class AuxTransferChannel : IDisposable
                         uint crc = ComputeCrc32(chunk);
                         tr.InFlight[seq] = new SentChunkEntry(chunk, crc, now);
                         tr.NextReadSeq++;
-                        TransmitTransferChunkPacket(tr.TransferId, seq, crc, chunk);
+                        if (tr.KeepSending?.Invoke() != false)
+                            TransmitTransferChunkPacket(tr.TransferId, seq, crc, chunk);
                         sentInTick++;
                         didWork = true;
                     }
+                    if (portMapping) portBudget -= sentInTick;
                 }
             }
 
@@ -536,14 +650,14 @@ public sealed class AuxTransferChannel : IDisposable
             {
                 var inc = kv.Value;
                 bool sendAck = false;
-                uint ackBase = 0;
+                long ackBase = 0;
                 ulong ackMask = 0;
                 bool expired = false;
 
                 lock (inc.Sync)
                 {
                     if (inc.IsDone) continue;
-                    if (now - inc.LastActivityMs >= IdleTimeoutMs)
+                    if (now - inc.LastActivityMs >= IdleTimeoutMs || inc.WorkspaceSink?.CanWrite == false)
                     {
                         expired = true;
                     }
@@ -578,7 +692,11 @@ public sealed class AuxTransferChannel : IDisposable
                 }
             }
 
-            if (didWork)
+            if (workspaceWork)
+            {
+                Thread.Yield();
+            }
+            else if (didWork)
             {
                 Thread.Sleep(2);
             }
@@ -587,6 +705,56 @@ public sealed class AuxTransferChannel : IDisposable
                 _pumpWake.WaitOne(20);
             }
         }
+    }
+
+    private bool PumpWorkspaceFile(OutgoingTransfer tr, long now)
+    {
+        if (tr.TotalChunks == 0)
+        {
+            if (now - tr.LastStartSendMs >= _startRetransmitMs)
+            {
+                tr.LastStartSendMs = now;
+                TransmitTransferStartPacket(tr);
+            }
+            return false;
+        }
+
+        // Work in rounds so concurrent files and control packets share the pump.
+        int sent = 0;
+        long retryEnd = Math.Min(tr.NextReadSeq, tr.BaseSeq + SackRange + 1);
+        for (long seq = tr.BaseSeq; seq < retryEnd && sent < 32; seq++)
+        {
+            var entry = tr.InFlight[seq];
+            if (entry.Acked || now - entry.LastSentMs < _chunkRetransmitMs) continue;
+            if (!TransmitTransferChunkPacket(tr.TransferId, seq, entry.Crc32, entry.Payload)) return false;
+            entry.LastSentMs = now;
+            sent++;
+        }
+
+        long end = Math.Min(tr.TotalChunks, tr.BaseSeq + WorkspaceWindowSize);
+        try
+        {
+            while (tr.NextReadSeq < end && sent < 32)
+            {
+                long seq = tr.NextReadSeq;
+                if (!tr.InFlight.TryGetValue(seq, out var entry))
+                {
+                    int length = (int)Math.Min(ChunkPayloadSize, tr.TotalBytes - (long)seq * ChunkPayloadSize);
+                    var chunk = ReadNextChunkFromStream(tr.SourceStream, length);
+                    if (chunk?.Length != length) throw new EndOfStreamException();
+                    tr.InFlight[seq] = entry = new SentChunkEntry(chunk, ComputeCrc32(chunk), now);
+                }
+                if (!TransmitTransferChunkPacket(tr.TransferId, seq, entry.Crc32, entry.Payload)) return false;
+                entry.LastSentMs = now;
+                tr.NextReadSeq++;
+                sent++;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            FailOutgoingLocked(tr, AuxTransferRejectReason.IoError, ex.Message);
+        }
+        return sent == 32 && tr.NextReadSeq < end;
     }
 
     private void HandleFeatureConfigPacket(ReadOnlySpan<byte> data)
@@ -644,7 +812,7 @@ public sealed class AuxTransferChannel : IDisposable
         uint transferId = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(1, 4));
         var type = (AuxTransferType)data[5];
         long totalBytes = BinaryPrimitives.ReadInt64LittleEndian(data.Slice(6, 8));
-        uint totalChunks = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(14, 4));
+        uint wireChunkCount = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(14, 4));
         int itemCount = BinaryPrimitives.ReadInt32LittleEndian(data.Slice(18, 4));
         ushort summaryLen = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(22, 2));
         if (24 + summaryLen > data.Length) return;
@@ -653,6 +821,10 @@ public sealed class AuxTransferChannel : IDisposable
         uint clipboardRequestId = type == AuxTransferType.FileBatch && data.Length >= requestOffset + 4
             ? BinaryPrimitives.ReadUInt32LittleEndian(data[requestOffset..])
             : 0;
+        bool directUpload = type == AuxTransferType.FileBatch && clipboardRequestId == 0 &&
+                            data.Length >= requestOffset + 5 && (data[requestOffset + 4] & 1) != 0;
+        uint workspaceGrant = type == AuxTransferType.FileWorkspaceData && data.Length == requestOffset + 4
+            ? BinaryPrimitives.ReadUInt32LittleEndian(data[requestOffset..]) : 0;
 
         if (_recentlyCompletedIncoming.TryGetValue(transferId, out var completed))
         {
@@ -673,18 +845,32 @@ public sealed class AuxTransferChannel : IDisposable
             return;
         }
 
-        uint expectedChunks = totalBytes == 0 ? 0u : (uint)((totalBytes + ChunkPayloadSize - 1) / ChunkPayloadSize);
-        if (totalChunks != expectedChunks)
+        long totalChunks = GetChunkCount(totalBytes);
+        if (wireChunkCount != unchecked((uint)totalChunks) ||
+            (type != AuxTransferType.FileWorkspaceData && totalChunks > uint.MaxValue))
         {
             TransmitTransferStartAckPacket(transferId, accepted: false, AuxTransferRejectReason.IoError);
             return;
         }
 
-        var reject = type == AuxTransferType.FileClipboard
-            ? _fileClipboard != null && totalBytes == WindowsFileClipboard.MessageSize
+        var reject = type switch
+        {
+            AuxTransferType.FileClipboard => _fileClipboard != null && totalBytes == WindowsFileClipboard.MessageSize
                 ? AuxTransferRejectReason.None
-                : AuxTransferRejectReason.Disabled
-            : ValidateIncomingTransfer?.Invoke(type, totalBytes) ?? AuxTransferRejectReason.None;
+                : AuxTransferRejectReason.Disabled,
+            AuxTransferType.PortMapping => PortPacketReceived != null && totalBytes is >= 5 and <= MaxPortPacketBytes &&
+                _incoming.Values.Count(t => t.TransferType == AuxTransferType.PortMapping) < 32
+                ? AuxTransferRejectReason.None
+                : AuxTransferRejectReason.Disabled,
+            AuxTransferType.FileWorkspaceControl => WorkspaceControlReceived != null &&
+                totalBytes is >= 5 and <= MaxPortPacketBytes &&
+                _incoming.Values.Count(t => t.TransferType == type) < 32
+                ? AuxTransferRejectReason.None : AuxTransferRejectReason.Disabled,
+            AuxTransferType.FileWorkspaceData => OpenWorkspaceFile != null && workspaceGrant != 0 &&
+                _incoming.Values.Count(t => t.TransferType == type) < FileWorkspace.MaxParallelFiles
+                ? AuxTransferRejectReason.None : AuxTransferRejectReason.Disabled,
+            _ => ValidateIncomingTransfer?.Invoke(type, totalBytes) ?? AuxTransferRejectReason.None
+        };
         if (reject == AuxTransferRejectReason.None && clipboardRequestId != 0 &&
             _fileClipboard?.IsExpectedRequest(clipboardRequestId) != true)
         {
@@ -710,16 +896,22 @@ public sealed class AuxTransferChannel : IDisposable
         }
 
         IncomingTransfer incoming;
+        WorkspaceFileSink? workspaceSink = null;
         try
         {
+            if (type == AuxTransferType.FileWorkspaceData)
+                workspaceSink = OpenWorkspaceFile?.Invoke(workspaceGrant, totalBytes) ??
+                    throw new IOException("File transfer grant expired");
             incoming = new IncomingTransfer(
-                transferId, type, totalBytes, totalChunks, itemCount, summaryName, _stagingSubDir)
+                transferId, type, totalBytes, totalChunks, itemCount, summaryName, _stagingSubDir, directUpload)
             {
-                ClipboardRequestId = clipboardRequestId
+                ClipboardRequestId = clipboardRequestId,
+                WorkspaceSink = workspaceSink
             };
         }
         catch (Exception ex)
         {
+            workspaceSink?.Dispose();
             _log?.Warn($"Create IncomingTransfer failed: {ex.Message}");
             TransmitTransferStartAckPacket(transferId, accepted: false, AuxTransferRejectReason.IoError);
             return;
@@ -799,7 +991,7 @@ public sealed class AuxTransferChannel : IDisposable
     {
         if (data.Length < 14) return;
         uint transferId = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(1, 4));
-        uint chunkIndex = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(5, 4));
+        uint wireIndex = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(5, 4));
         uint expectedCrc = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(9, 4));
         ReadOnlySpan<byte> payload = data.Slice(13);
 
@@ -817,7 +1009,7 @@ public sealed class AuxTransferChannel : IDisposable
         bool failedIo = false;
         string? ioError = null;
         bool sendAckNow = false;
-        uint ackBase = 0;
+        long ackBase = 0;
         ulong ackMask = 0;
         long reportBytes = -1;
 
@@ -827,14 +1019,20 @@ public sealed class AuxTransferChannel : IDisposable
             long now = Environment.TickCount64;
             inc.LastActivityMs = now;
 
-            if (chunkIndex >= inc.TotalChunks) return;
+            long chunkIndex = inc.TransferType == AuxTransferType.FileWorkspaceData
+                ? ExpandChunkIndex(wireIndex, inc.BaseSeq) : wireIndex;
+            if (chunkIndex < 0 || chunkIndex >= inc.TotalChunks) return;
+            if (inc.TransferType is AuxTransferType.PortMapping or AuxTransferType.FileWorkspaceControl or
+                    AuxTransferType.FileWorkspaceData &&
+                payload.Length != Math.Min(ChunkPayloadSize, inc.TotalBytes - chunkIndex * ChunkPayloadSize))
+                return;
 
             if (chunkIndex < inc.BaseSeq)
             {
                 inc.AckDirty = true;
                 inc.ChunksSinceLastAck++;
             }
-            else if (chunkIndex < inc.BaseSeq + WindowSize)
+            else if (chunkIndex < inc.BaseSeq + (inc.WorkspaceSink != null ? WorkspaceWindowSize : WindowSize))
             {
                 bool isOutOfOrder = chunkIndex > inc.BaseSeq;
                 if (!inc.OutOfOrder.ContainsKey(chunkIndex))
@@ -865,7 +1063,9 @@ public sealed class AuxTransferChannel : IDisposable
                     {
                         completedNow = true;
                     }
-                    else if (isOutOfOrder || inc.ChunksSinceLastAck >= 8 || now - inc.LastAckSentMs >= 25)
+                    else if ((isOutOfOrder && inc.WorkspaceSink == null) ||
+                             inc.ChunksSinceLastAck >= (inc.WorkspaceSink == null ? 8 : 16) ||
+                             now - inc.LastAckSentMs >= 25)
                     {
                         sendAckNow = true;
                         ackBase = inc.BaseSeq;
@@ -920,7 +1120,7 @@ public sealed class AuxTransferChannel : IDisposable
     {
         if (data.Length < 18) return;
         uint transferId = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(1, 4));
-        uint baseSeq = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(5, 4));
+        uint wireBase = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(5, 4));
         ulong sackMask = BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(9, 8));
         bool complete = (data[17] & 0x01) != 0;
 
@@ -928,17 +1128,22 @@ public sealed class AuxTransferChannel : IDisposable
 
         bool finishedNow = false;
         long reportBytes = -1;
+        long workspaceBytes = -1;
 
         lock (tr.Sync)
         {
-            if (tr.IsDone) return;
+            long baseSeq = tr.TransferType == AuxTransferType.FileWorkspaceData
+                ? ExpandChunkIndex(wireBase, tr.BaseSeq) : wireBase;
+            if (tr.IsDone || baseSeq < 0 || baseSeq > tr.TotalChunks) return;
+            if (tr.TransferType == AuxTransferType.FileWorkspaceData &&
+                (baseSeq > tr.NextReadSeq || (complete && baseSeq != tr.TotalChunks))) return;
             long now = Environment.TickCount64;
             tr.LastActivityMs = now;
             tr.StartAccepted = true;
 
             if (baseSeq > tr.BaseSeq)
             {
-                for (uint s = tr.BaseSeq; s < baseSeq; s++)
+                for (long s = tr.BaseSeq; s < baseSeq; s++)
                 {
                     if (tr.InFlight.Remove(s, out var doneEntry))
                     {
@@ -947,6 +1152,8 @@ public sealed class AuxTransferChannel : IDisposable
                 }
 
                 tr.BaseSeq = baseSeq;
+                if (tr.WorkspaceProgress != null)
+                    workspaceBytes = baseSeq == tr.TotalChunks ? tr.TotalBytes : baseSeq * ChunkPayloadSize;
             }
 
             if (sackMask != 0)
@@ -954,7 +1161,7 @@ public sealed class AuxTransferChannel : IDisposable
                 for (int bit = 0; bit < 64; bit++)
                 {
                     if ((sackMask & (1UL << bit)) == 0) continue;
-                    uint s = baseSeq + 1u + (uint)bit;
+                    long s = baseSeq + 1 + bit;
                     if (tr.InFlight.TryGetValue(s, out var entry) && !entry.Acked)
                     {
                         entry.Acked = true;
@@ -963,12 +1170,14 @@ public sealed class AuxTransferChannel : IDisposable
                 }
             }
 
-            if (complete || tr.BaseSeq >= tr.TotalChunks)
+            if (complete || (tr.TransferType is not (AuxTransferType.PortMapping or
+                AuxTransferType.FileWorkspaceData or AuxTransferType.FileWorkspaceControl) && tr.BaseSeq >= tr.TotalChunks))
             {
                 tr.IsDone = true;
                 finishedNow = true;
                 _outgoing.TryRemove(transferId, out _);
                 ClearLaneIdIfMatch(transferId);
+                tr.Completion?.TrySetResult(true);
                 tr.Dispose();
             }
             else if (tr.TransferType == AuxTransferType.FileBatch &&
@@ -979,6 +1188,7 @@ public sealed class AuxTransferChannel : IDisposable
             }
         }
 
+        if (!finishedNow && workspaceBytes >= 0) tr.WorkspaceProgress?.Invoke(workspaceBytes);
         if (finishedNow)
         {
             if (tr.TransferType == AuxTransferType.FileBatch)
@@ -1038,7 +1248,8 @@ public sealed class AuxTransferChannel : IDisposable
         {
             if (inc.IsDone) return;
             inc.IsDone = true;
-            _incoming.TryRemove(inc.TransferId, out _);
+            if (inc.TransferType is not (AuxTransferType.PortMapping or AuxTransferType.FileWorkspaceData))
+                _incoming.TryRemove(inc.TransferId, out _);
             try
             {
                 if (inc.ReceivedBytes != inc.TotalBytes)
@@ -1050,6 +1261,12 @@ public sealed class AuxTransferChannel : IDisposable
                 {
                     stagedRoots = inc.CompleteFileBatch();
                     ok = stagedRoots != null && stagedRoots.Count > 0;
+                }
+                else if (inc.WorkspaceSink != null)
+                {
+                    inc.WorkspaceSink.Commit();
+                    inc.WorkspaceSink.Dispose();
+                    ok = true;
                 }
                 else
                 {
@@ -1067,6 +1284,8 @@ public sealed class AuxTransferChannel : IDisposable
 
         if (!ok)
         {
+            if (inc.TransferType is AuxTransferType.PortMapping or AuxTransferType.FileWorkspaceData)
+                _incoming.TryRemove(inc.TransferId, out _);
             TransmitTransferCancelPacket(inc.TransferId, AuxTransferRejectReason.IoError);
             if (inc.TransferType == AuxTransferType.FileBatch)
             {
@@ -1084,15 +1303,19 @@ public sealed class AuxTransferChannel : IDisposable
             return;
         }
 
-        _recentlyCompletedIncoming[inc.TransferId] = (inc.TotalChunks, Environment.TickCount64);
-
-
-        for (int i = 0; i < 3; i++)
+        if (inc.TransferType == AuxTransferType.PortMapping)
         {
-            TransmitTransferAckPacket(inc.TransferId, inc.TotalChunks, 0, complete: true);
+            _ = DeliverPortPacketAsync(inc, memBytes!);
+            return;
         }
 
+        AcknowledgeIncoming(inc);
 
+        if (inc.TransferType == AuxTransferType.FileWorkspaceData)
+        {
+            _incoming.TryRemove(inc.TransferId, out _);
+            return;
+        }
         _ = Task.Run(() =>
         {
             if (_disposed) return;
@@ -1119,6 +1342,10 @@ public sealed class AuxTransferChannel : IDisposable
                 {
                     _fileClipboard?.HandleMessage(memBytes);
                 }
+                else if (inc.TransferType == AuxTransferType.FileWorkspaceControl && memBytes != null)
+                {
+                    WorkspaceControlReceived?.Invoke(memBytes);
+                }
                 else if (inc.TransferType == AuxTransferType.FileBatch && stagedRoots != null)
                 {
                     bool pasteReplayed = _fileClipboard?.ReceiveFiles(stagedRoots, inc.ClipboardRequestId) == true;
@@ -1139,6 +1366,33 @@ public sealed class AuxTransferChannel : IDisposable
                 _log?.Warn($"Aux transfer delivery callback error: {ex.Message}");
             }
         });
+    }
+
+    private async Task DeliverPortPacketAsync(IncomingTransfer inc, byte[] packet)
+    {
+        bool delivered = false;
+        try
+        {
+            var receive = PortPacketReceived;
+            if (!_disposed && receive != null)
+                delivered = await receive(packet).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _log?.Warn($"Port mapping delivery failed: {ex.Message}");
+        }
+
+        if (!_disposed && delivered) AcknowledgeIncoming(inc);
+        _incoming.TryRemove(inc.TransferId, out _);
+        if (!_disposed && !delivered)
+            TransmitTransferCancelPacket(inc.TransferId, AuxTransferRejectReason.IoError);
+    }
+
+    private void AcknowledgeIncoming(IncomingTransfer inc)
+    {
+        _recentlyCompletedIncoming[inc.TransferId] = (inc.TotalChunks, Environment.TickCount64);
+        for (int i = 0; i < 3; i++)
+            TransmitTransferAckPacket(inc.TransferId, inc.TotalChunks, 0, complete: true);
     }
 
     private void FailOutgoingLocked(OutgoingTransfer tr, AuxTransferRejectReason reason, string message)
@@ -1256,7 +1510,7 @@ public sealed class AuxTransferChannel : IDisposable
         ulong mask = 0;
         for (int bit = 0; bit < 64; bit++)
         {
-            if (inc.OutOfOrder.ContainsKey(inc.BaseSeq + 1u + (uint)bit))
+            if (inc.OutOfOrder.ContainsKey(inc.BaseSeq + 1 + bit))
             {
                 mask |= 1UL << bit;
             }
@@ -1289,14 +1543,16 @@ public sealed class AuxTransferChannel : IDisposable
 
     private void TransmitTransferStartPacket(OutgoingTransfer tr)
     {
+        if (tr.KeepSending?.Invoke() == false) return;
         byte[] summaryBytes = Encoding.UTF8.GetBytes(tr.SummaryName);
         int requestOffset = 24 + summaryBytes.Length;
-        byte[] buf = new byte[requestOffset + (tr.ClipboardRequestId == 0 ? 0 : 4)];
+        int extra = tr.DirectUpload ? 5 : tr.ClipboardRequestId != 0 || tr.WorkspaceGrant != 0 ? 4 : 0;
+        byte[] buf = new byte[requestOffset + extra];
         buf[0] = KindTransferStart;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(1, 4), tr.TransferId);
         buf[5] = (byte)tr.TransferType;
         BinaryPrimitives.WriteInt64LittleEndian(buf.AsSpan(6, 8), tr.TotalBytes);
-        BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(14, 4), tr.TotalChunks);
+        BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(14, 4), unchecked((uint)tr.TotalChunks));
         BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(18, 4), tr.ItemCount);
         BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(22, 2), (ushort)summaryBytes.Length);
         if (summaryBytes.Length > 0)
@@ -1307,6 +1563,9 @@ public sealed class AuxTransferChannel : IDisposable
         {
             BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(requestOffset), tr.ClipboardRequestId);
         }
+        if (tr.DirectUpload) buf[requestOffset + 4] = 1;
+        if (tr.WorkspaceGrant != 0)
+            BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(requestOffset), tr.WorkspaceGrant);
 
         SafeSendRaw(buf, buf.Length);
     }
@@ -1321,23 +1580,23 @@ public sealed class AuxTransferChannel : IDisposable
         SafeSendRaw(buf, buf.Length);
     }
 
-    private void TransmitTransferChunkPacket(uint transferId, uint chunkIndex, uint crc32, byte[] payload)
+    private bool TransmitTransferChunkPacket(uint transferId, long chunkIndex, uint crc32, byte[] payload)
     {
         byte[] buf = new byte[13 + payload.Length];
         buf[0] = KindTransferChunk;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(1, 4), transferId);
-        BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(5, 4), chunkIndex);
+        BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(5, 4), unchecked((uint)chunkIndex));
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(9, 4), crc32);
         Buffer.BlockCopy(payload, 0, buf, 13, payload.Length);
-        SafeSendRaw(buf, buf.Length);
+        return SafeSendRaw(buf, buf.Length);
     }
 
-    private void TransmitTransferAckPacket(uint transferId, uint baseSeq, ulong sackMask, bool complete)
+    private void TransmitTransferAckPacket(uint transferId, long baseSeq, ulong sackMask, bool complete)
     {
         byte[] buf = new byte[18];
         buf[0] = KindTransferAck;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(1, 4), transferId);
-        BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(5, 4), baseSeq);
+        BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(5, 4), unchecked((uint)baseSeq));
         BinaryPrimitives.WriteUInt64LittleEndian(buf.AsSpan(9, 8), sackMask);
         buf[17] = (byte)(complete ? 1 : 0);
         SafeSendRaw(buf, buf.Length);
@@ -1352,15 +1611,23 @@ public sealed class AuxTransferChannel : IDisposable
         SafeSendRaw(buf, buf.Length);
     }
 
-    private void SafeSendRaw(byte[] data, int length)
+    private static long GetChunkCount(long bytes) => bytes == 0 ? 0 : (bytes - 1) / ChunkPayloadSize + 1;
+
+    // Workspace packets carry the low 32 bits. The in-flight window is small enough
+    // to identify the full index on either side of a sequence rollover.
+    private static long ExpandChunkIndex(uint wireIndex, long windowBase) =>
+        windowBase + unchecked((int)(wireIndex - (uint)windowBase));
+
+    private bool SafeSendRaw(byte[] data, int length)
     {
-        if (_disposed) return;
+        if (_disposed) return false;
         try
         {
-            _sendRaw(data, length);
+            return _sendRaw(data, length);
         }
         catch
         {
+            return false;
         }
     }
 
@@ -1430,6 +1697,8 @@ public sealed class AuxTransferChannel : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _fileWorkspaceHost?.Dispose();
+        _portMappingHost?.Dispose();
         _fileClipboard?.Dispose();
         try
         {
@@ -1679,6 +1948,11 @@ public sealed class AuxTransferChannel : IDisposable
     private sealed class OutgoingTransfer : IDisposable
     {
         public uint ClipboardRequestId { get; init; }
+        public TaskCompletionSource<bool>? Completion { get; init; }
+        public Func<bool>? KeepSending { get; init; }
+        public bool DirectUpload { get; init; }
+        public uint WorkspaceGrant { get; init; }
+        public Action<long>? WorkspaceProgress { get; init; }
 
         public object Sync
         {
@@ -1705,7 +1979,7 @@ public sealed class AuxTransferChannel : IDisposable
             get;
         }
 
-        public uint TotalChunks
+        public long TotalChunks
         {
             get;
         }
@@ -1755,13 +2029,13 @@ public sealed class AuxTransferChannel : IDisposable
             set;
         }
 
-        public uint BaseSeq
+        public long BaseSeq
         {
             get;
             set;
         }
 
-        public uint NextReadSeq
+        public long NextReadSeq
         {
             get;
             set;
@@ -1773,7 +2047,7 @@ public sealed class AuxTransferChannel : IDisposable
             set;
         }
 
-        public Dictionary<uint, SentChunkEntry> InFlight
+        public Dictionary<long, SentChunkEntry> InFlight
         {
             get;
         } = new();
@@ -1783,7 +2057,7 @@ public sealed class AuxTransferChannel : IDisposable
             AuxTransferType transferType,
             Stream sourceStream,
             long totalBytes,
-            uint totalChunks,
+            long totalChunks,
             int itemCount,
             string summaryName)
         {
@@ -1803,6 +2077,7 @@ public sealed class AuxTransferChannel : IDisposable
 
         public void Dispose()
         {
+            Completion?.TrySetResult(false);
             InFlight.Clear();
             try
             {
@@ -1817,6 +2092,7 @@ public sealed class AuxTransferChannel : IDisposable
     private sealed class IncomingTransfer
     {
         public uint ClipboardRequestId { get; init; }
+        public WorkspaceFileSink? WorkspaceSink { get; init; }
 
         public object Sync
         {
@@ -1838,7 +2114,7 @@ public sealed class AuxTransferChannel : IDisposable
             get;
         }
 
-        public uint TotalChunks
+        public long TotalChunks
         {
             get;
         }
@@ -1889,7 +2165,7 @@ public sealed class AuxTransferChannel : IDisposable
             set;
         }
 
-        public uint BaseSeq
+        public long BaseSeq
         {
             get;
             set;
@@ -1901,7 +2177,7 @@ public sealed class AuxTransferChannel : IDisposable
             set;
         }
 
-        public Dictionary<uint, byte[]> OutOfOrder
+        public Dictionary<long, byte[]> OutOfOrder
         {
             get;
         } = new();
@@ -1913,10 +2189,11 @@ public sealed class AuxTransferChannel : IDisposable
             uint transferId,
             AuxTransferType transferType,
             long totalBytes,
-            uint totalChunks,
+            long totalChunks,
             int itemCount,
             string summaryName,
-            string stagingSubDir)
+            string stagingSubDir,
+            bool directUpload)
         {
             TransferId = transferId;
             TransferType = transferType;
@@ -1931,13 +2208,13 @@ public sealed class AuxTransferChannel : IDisposable
 
             if (transferType == AuxTransferType.FileBatch)
             {
-                string batchDir = Path.Combine(
-                    WindowsClipboardHelper.StagingRootDir,
-                    stagingSubDir,
+                string directory = directUpload ? ReceivedFilesDirectory
+                    : Path.Combine(WindowsClipboardHelper.StagingRootDir, stagingSubDir);
+                string batchDir = Path.Combine(directory,
                     $"{DateTime.UtcNow:yyyyMMdd_HHmmss}_{transferId}_{Guid.NewGuid().ToString("N")[..6]}");
                 _fileSink = new FileBatchWriteSink(batchDir, totalBytes);
             }
-            else
+            else if (transferType != AuxTransferType.FileWorkspaceData)
             {
                 _memoryDest = new MemoryStream((int)Math.Min(totalBytes, 1024 * 1024));
             }
@@ -1945,7 +2222,11 @@ public sealed class AuxTransferChannel : IDisposable
 
         public void WriteSequential(byte[] data)
         {
-            if (_fileSink != null)
+            if (WorkspaceSink != null)
+            {
+                WorkspaceSink.Write(data);
+            }
+            else if (_fileSink != null)
             {
                 _fileSink.Write(data);
             }
@@ -1978,6 +2259,7 @@ public sealed class AuxTransferChannel : IDisposable
         public void DisposeAndCleanup(bool deleteStaging)
         {
             OutOfOrder.Clear();
+            WorkspaceSink?.Dispose();
             try
             {
                 _memoryDest?.Dispose();

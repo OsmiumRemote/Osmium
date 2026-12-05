@@ -80,6 +80,7 @@ public sealed partial class MainWindow : Window
 
         App.Engine.Coordinator.ConfirmIncomingConnectionAsync = ConfirmIncomingConnectionOnUiAsync;
         App.Engine.Coordinator.ConfirmDriverActionAsync = ConfirmDriverActionOnUiAsync;
+        App.Engine.Coordinator.ConfirmPortMappingAsync = ConfirmPortMappingOnUiAsync;
         App.Engine.Coordinator.HostSessionStarted += info =>
             DispatcherQueue.TryEnqueue(() => OnHostSessionStarted(info));
         App.Engine.Coordinator.HostSessionEnded += _ => DispatcherQueue.TryEnqueue(OnHostSessionEnded);
@@ -159,6 +160,7 @@ public sealed partial class MainWindow : Window
         NavRemoteConnectText.Text = LocalizationService.GetString("Nav_ConnectWorkspace");
         NavQuickLaunchText.Text = LocalizationService.GetString("Nav_QuickLaunch");
         NavGamepadText.Text = LocalizationService.GetString("Nav_GamepadMapper");
+        NavPortMappingText.Text = LocalizationService.GetString("Nav_PortMapping");
 
         string accountLabel = App.Engine.AccountService.IsLoggedIn &&
                               !string.IsNullOrWhiteSpace(App.Engine.AccountService.CurrentUsername)

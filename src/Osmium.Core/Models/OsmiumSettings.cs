@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Osmium.Core.Network;
 
 namespace Osmium.Core.Models;
 
@@ -38,11 +39,44 @@ public enum AudioChannelConfig
     Surround71 = 2
 }
 
+/// <summary>
+/// How an outgoing remote session is allowed to reach the host.
+/// </summary>
+public enum RemoteConnectionMode
+{
+    /// <summary>Punch a direct path, fall back to the cloud relay when that fails.</summary>
+    Auto = 0,
+
+    /// <summary>Only peer-to-peer (LAN, public address or NAT hole punching); never use the relay.</summary>
+    PunchOnly = 1,
+
+    /// <summary>Only addresses that are directly reachable; no NAT hole punching and no relay.</summary>
+    DirectOnly = 2,
+
+    /// <summary>Always go through the cloud relay, never connect peer-to-peer.</summary>
+    RelayOnly = 3
+}
+
 public enum UiWindowDisplayMode
 {
     Windowed = 0,
     Maximized = 1,
     Fullscreen = 2
+}
+
+/// <summary>
+/// How the remote picture is placed inside the session window (#9).
+/// </summary>
+public enum RemoteDisplayMode
+{
+    /// <summary>Keep the host aspect ratio and letterbox the extra space.</summary>
+    Fit = 0,
+
+    /// <summary>Fill the whole surface; the picture may be distorted.</summary>
+    Stretch = 1,
+
+    /// <summary>One host pixel per output pixel, clipped to the surface.</summary>
+    Original = 2
 }
 
 public enum AppThemePreference
@@ -212,6 +246,9 @@ public sealed record RemoteSessionWindowSize(int Width, int Height)
 
 public sealed class OsmiumSettings
 {
+    public List<PortMappingRule> PortMappingRules { get; set; } = [];
+    public int ParallelFileTransfers { get; set; } = 3;
+
     public const string FixedSignalingServerUrl = "wss://api.osmiumremote.org";
     public const int MinStreamFps = 10;
     public const int MaxStreamFps = 240;
@@ -260,10 +297,30 @@ public sealed class OsmiumSettings
 
     [JsonIgnore] public bool AutoConnectSignaling => true;
 
-    public bool RelayOnly
+    public RemoteConnectionMode ConnectionMode
     {
         get;
         set;
+    } = RemoteConnectionMode.Auto;
+
+    /// <summary>
+    /// Legacy "relay only" flag, kept so settings written by older builds still load correctly.
+    /// It is now a view onto <see cref="RemoteConnectionMode"/>.
+    /// </summary>
+    public bool RelayOnly
+    {
+        get => ConnectionMode == RemoteConnectionMode.RelayOnly;
+        set
+        {
+            if (value)
+            {
+                ConnectionMode = RemoteConnectionMode.RelayOnly;
+            }
+            else if (ConnectionMode == RemoteConnectionMode.RelayOnly)
+            {
+                ConnectionMode = RemoteConnectionMode.Auto;
+            }
+        }
     }
 
     public bool ConservativeNatPunch
@@ -295,6 +352,26 @@ public sealed class OsmiumSettings
         get;
         set;
     } = false;
+
+    /// <summary>
+    /// Picture placement used by the controlling window. Remembered across
+    /// sessions and switchable from the in-session menu (#9).
+    /// </summary>
+    public RemoteDisplayMode DisplayMode
+    {
+        get;
+        set;
+    } = RemoteDisplayMode.Fit;
+
+    /// <summary>
+    /// Local playback volume of the remote audio, in percent. It only scales
+    /// what this machine plays; the host keeps capturing audio unchanged.
+    /// </summary>
+    public int ClientOutputVolume
+    {
+        get;
+        set;
+    } = 100;
 
     public int HostDisplayIndex
     {
@@ -722,6 +799,7 @@ public sealed class OsmiumSettings
         set;
     } = FileTransferDirection.Bidirectional;
 
+    // Saved for compatibility with clipboard file transfers.
     public int FileTransferMaxSizeMb
     {
         get;

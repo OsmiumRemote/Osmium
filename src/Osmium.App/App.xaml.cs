@@ -43,11 +43,47 @@ public partial class App : Application
     private static int _restartProcessLaunched;
     private static int _pendingLanguageRestart;
 
-    private RemoteSessionWindow? _activeRemoteWindow;
+    // Several remote windows can be open at once (issue #28): one per controlled device.
+    private readonly Dictionary<string, RemoteSessionWindow> _remoteWindows = new(StringComparer.Ordinal);
+    private readonly object _remoteWindowsLock = new();
     private int _executingRestart;
 
     public bool IsRemoteControlInProgress =>
-        (Engine?.Coordinator.IsAnyRemoteSessionActive ?? false) || _activeRemoteWindow != null;
+        (Engine?.Coordinator.IsAnyRemoteSessionActive ?? false) || HasRemoteWindows;
+
+    private bool HasRemoteWindows
+    {
+        get
+        {
+            lock (_remoteWindowsLock) return _remoteWindows.Count > 0;
+        }
+    }
+
+    internal RemoteSessionWindow[] GetRemoteWindows()
+    {
+        lock (_remoteWindowsLock) return _remoteWindows.Values.ToArray();
+    }
+
+    private void CloseAllRemoteWindows()
+    {
+        RemoteSessionWindow[] windows;
+        lock (_remoteWindowsLock)
+        {
+            windows = _remoteWindows.Values.ToArray();
+            _remoteWindows.Clear();
+        }
+
+        foreach (var window in windows)
+        {
+            try
+            {
+                window.Close();
+            }
+            catch
+            {
+            }
+        }
+    }
 
     public App()
     {
@@ -110,13 +146,7 @@ public partial class App : Application
             ShutdownRemoteChat();
             StopUpdateAnnouncements();
             StopServerAnnouncements();
-            try
-            {
-                _activeRemoteWindow?.Close();
-            }
-            catch
-            {
-            }
+            CloseAllRemoteWindows();
 
             Engine.Dispose();
         };
@@ -238,7 +268,7 @@ public partial class App : Application
         try
         {
             CloseAndDestroyRemoteChatWindowOnUi();
-            _activeRemoteWindow?.Close();
+            CloseAllRemoteWindows();
         }
         catch
         {
@@ -379,26 +409,43 @@ public partial class App : Application
         {
             try
             {
-                if (_activeRemoteWindow != null)
+                // Additive: a second session must not tear down the first one. Only a window that
+                // already shows the same remote session is replaced.
+                RemoteSessionWindow? replaced = null;
+                lock (_remoteWindowsLock)
+                {
+                    if (_remoteWindows.Remove(launchArgs.SessionId, out var existing))
+                    {
+                        replaced = existing;
+                    }
+                }
+
+                if (replaced != null)
                 {
                     try
                     {
-                        _activeRemoteWindow.Close();
+                        replaced.Close();
                     }
                     catch
                     {
                     }
-
-                    _activeRemoteWindow = null;
                 }
 
                 var win = new RemoteSessionWindow(launchArgs);
-                _activeRemoteWindow = win;
+                lock (_remoteWindowsLock)
+                {
+                    _remoteWindows[launchArgs.SessionId] = win;
+                }
+
                 win.Closed += (_, _) =>
                 {
-                    if (ReferenceEquals(_activeRemoteWindow, win))
+                    lock (_remoteWindowsLock)
                     {
-                        _activeRemoteWindow = null;
+                        if (_remoteWindows.TryGetValue(launchArgs.SessionId, out var current) &&
+                            ReferenceEquals(current, win))
+                        {
+                            _remoteWindows.Remove(launchArgs.SessionId);
+                        }
                     }
 
                     tcs.TrySetResult(null);

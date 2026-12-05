@@ -49,7 +49,7 @@ namespace osmium
         ID3D11Device* GetDevice() const { return m_Device.Get(); }
         bool CaptureNextFrame(CapturedFrame& outFrame, int initialWaitMs, bool preferPqHdr = false,
                               const std::atomic<bool>* privacyScreenActive = nullptr);
-        bool OnSecureDesktop() const { return m_OnSecureDesktop; }
+        bool OnSecureDesktop() const { return m_OnSecureDesktop.load(std::memory_order_relaxed); }
         bool HasDesktopDuplication() const { return m_Duplication != nullptr; }
         void RefreshOutputHdrState();
         bool RefreshOutputRefreshRate();
@@ -59,7 +59,7 @@ namespace osmium
         int GetHeight() const { return m_Height; }
         int GetRefreshRate() const { return m_RefreshRateHz; }
         RECT GetDesktopRect() const { return m_DesktopRect; }
-        bool IsOutputHdr() const { return m_OutputIsHdr && !m_OnSecureDesktop; }
+        bool IsOutputHdr() const { return m_OutputIsHdr && !m_OnSecureDesktop.load(std::memory_order_relaxed); }
         float GetSdrWhiteScale() const { return m_SdrWhiteScale; }
 
     private:
@@ -124,9 +124,16 @@ namespace osmium
         HDESK m_CaptureDesk = nullptr;
         bool m_SecureCaptureFailureLogged = false;
         std::vector<uint8_t> m_SecureFrame;
-        bool m_OnSecureDesktop = false;
+        std::atomic<bool> m_OnSecureDesktop{false};
         uint64_t m_LastSecureCheckMs = 0;
         uint64_t m_LastSecureFrameMs = 0;
+        // The desktop the input is currently on flips between "Winlogon" and "Default" while the
+        // user signs in/out; require the "normal desktop" signal to persist before leaving secure
+        // capture, otherwise one noisy sample drops the host onto an empty Default desktop (black
+        // picture) while the logon UI is still on screen.
+        uint64_t m_NormalDesktopSinceMs = 0;
+        uint64_t m_SecureEnteredMs = 0;
+        uint32_t m_SecureCaptureAttempts = 0;
 
         Microsoft::WRL::ComPtr<ID3D11Device> m_Device;
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> m_Context;

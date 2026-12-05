@@ -7,6 +7,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../core/models/account_models.dart';
 import '../widgets/osmium_card.dart';
 import '../../services/account/account_service.dart';
+import '../../services/engine/platform_bridge.dart';
 
 /// Displays the server-issued Captcha page and polls until verification completes.
 class CaptchaWebViewPage extends StatefulWidget {
@@ -29,7 +30,7 @@ class _CaptchaWebViewPageState extends State<CaptchaWebViewPage> {
   static const _pollBurstDelay = Duration(milliseconds: 250);
   static const _pollBurstAttempts = 6;
 
-  late final WebViewController _webController;
+  WebViewController? _webController;
   late final Uri _captchaUri;
   DateTime? _deadline;
   Timer? _pollTimer;
@@ -48,27 +49,38 @@ class _CaptchaWebViewPageState extends State<CaptchaWebViewPage> {
       );
     }
 
-    _webController = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: _onNavigationRequest,
-          onPageStarted: (_) {
-            if (mounted) setState(() => _loading = true);
-          },
-          onPageFinished: (_) {
-            if (mounted) setState(() => _loading = false);
-          },
-          onWebResourceError: (error) {
-            if (error.isForMainFrame == true && mounted) {
-              setState(() => _loading = false);
-            }
-          },
-        ),
-      )
-      ..loadRequest(_captchaUri);
+    if (WebViewPlatform.instance != null) {
+      _webController = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onNavigationRequest: _onNavigationRequest,
+            onPageStarted: (_) {
+              if (mounted) setState(() => _loading = true);
+            },
+            onPageFinished: (_) {
+              if (mounted) setState(() => _loading = false);
+            },
+            onWebResourceError: (error) {
+              if (error.isForMainFrame == true && mounted) {
+                setState(() => _loading = false);
+              }
+            },
+          ),
+        )
+        ..loadRequest(_captchaUri);
+    }
 
     _pollTimer = Timer.periodic(_pollInterval, (_) => _pollOnce());
+  }
+
+  Future<void> _openCaptchaInBrowser() async {
+    final opened = await PlatformBridge().openExternalUrl(
+      _captchaUri.toString(),
+    );
+    if (!opened && mounted && !_completed) {
+      setState(() => _error = '无法打开浏览器');
+    }
   }
 
   /// The captcha provider redirects to `/api/auth/result` once solved. That URL
@@ -179,8 +191,24 @@ class _CaptchaWebViewPageState extends State<CaptchaWebViewPage> {
         builder: (_, _) => Stack(
           fit: StackFit.expand,
           children: [
-            WebViewWidget(controller: _webController),
-            if (_loading)
+            if (_webController case final controller?)
+              WebViewWidget(controller: controller)
+            else
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('在浏览器中完成验证后，Osmium 会继续登录。'),
+                    const SizedBox(height: 12),
+                    OsmiumButton(
+                      controlSize: ControlSize.regular,
+                      onPressed: _openCaptchaInBrowser,
+                      child: const Text('打开验证页面'),
+                    ),
+                  ],
+                ),
+              ),
+            if (_webController != null && _loading)
               const Positioned(top: 12, right: 16, child: ProgressCircle()),
             if (_error != null)
               Align(

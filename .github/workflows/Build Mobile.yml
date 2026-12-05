@@ -8,6 +8,11 @@ on:
         type: boolean
         required: false
         default: false
+      test_signing:
+        description: "Build separate test APKs with the Android debug key"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -167,10 +172,16 @@ jobs:
         run: flutter pub get
 
       - name: Configure release signing
+        if: ${{ inputs.test_signing != true }}
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          # The alias inside the keystore is not always the same name; keep it
+          # configurable and fall back to the historic one. The key password
+          # defaults to the store password, which is how the keystore was made.
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'shirkneko' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
 
@@ -185,51 +196,79 @@ jobs:
           {
             echo "storeFile=${keystore}"
             echo "storePassword=${KEYSTORE_PASSWORD}"
-            echo "keyAlias=osmium"
-            echo "keyPassword=${KEYSTORE_PASSWORD}"
+            echo "keyAlias=${KEY_ALIAS}"
+            echo "keyPassword=${KEY_PASSWORD}"
           } > mobile/android/key.properties
 
-      - name: Build Android APK (Release, arm64-v8a + x86_64)
+          # Fail early with the real aliases, instead of a Gradle stack trace.
+          if command -v keytool >/dev/null 2>&1; then
+            if ! keytool -list -keystore "${keystore}" -storepass "${KEYSTORE_PASSWORD}" -alias "${KEY_ALIAS}" >/dev/null 2>&1; then
+              echo "::error::the keystore has no key with alias '${KEY_ALIAS}'. The aliases it holds are:"
+              keytool -list -v -keystore "${keystore}" -storepass "${KEYSTORE_PASSWORD}" 2>&1 | sed -n 's/^Alias name: /::error::  /p' || true
+              echo "::error::store the right one in the ANDROID_KEY_ALIAS secret."
+              exit 1
+            fi
+          fi
+
+      - name: Build Android APK (arm64-v8a and x86_64)
         working-directory: mobile
-        run: flutter build apk --release --target-platform=android-arm64,android-x64
+        env:
+          TEST_SIGNING: ${{ inputs.test_signing }}
+        run: |
+          if [ "$TEST_SIGNING" = true ]; then
+            flutter build apk --release --split-per-abi --target-platform=android-arm64,android-x64
+          else
+            flutter build apk --release --target-platform=android-arm64,android-x64
+          fi
 
       - name: Build Android App Bundle (Release)
-        if: ${{ inputs.build_aab == true }}
+        if: ${{ inputs.build_aab == true && inputs.test_signing != true }}
         working-directory: mobile
         run: flutter build appbundle --release --target-platform=android-arm64,android-x64
 
       - name: Verify and stage Android artifacts
         id: stage
         shell: bash
+        env:
+          TEST_SIGNING: ${{ inputs.test_signing }}
         run: |
           set -euo pipefail
 
           version="${{ needs.prepare.outputs.version }}"
           short_sha="${{ needs.prepare.outputs.short_sha }}"
-          apk_src="mobile/build/app/outputs/flutter-apk/app-release.apk"
+          apk_dir="mobile/build/app/outputs/flutter-apk"
           aab_src="mobile/build/app/outputs/bundle/release/app-release.aab"
           stage_dir="mobile-artifacts"
           mkdir -p "${stage_dir}"
 
-          if [ ! -f "${apk_src}" ]; then
-            echo "::error::Expected APK not found: ${apk_src}"
-            exit 1
+          artifact_name="Osmium-Mobile-Android-v${version}-${short_sha}"
+          apksigner="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools/${ANDROID_BUILD_TOOLS}/apksigner"
+          verify_apk() {
+            "$apksigner" verify --print-certs "$1" >/dev/null
+            unzip -Z1 "$1" | awk -v expected="lib/$2/libosmium_mobile_engine.so" '
+              $0 == expected { found = 1 }
+              END { exit !found }
+            '
+          }
+          if [ "$TEST_SIGNING" = true ]; then
+            artifact_name="${artifact_name}-test"
+            apk_name="arm64-v8a and x86_64 test APKs"
+            for abi in arm64-v8a x86_64; do
+              apk_src="$apk_dir/app-$abi-release.apk"
+              verify_apk "$apk_src" "$abi"
+              actual=$(unzip -Z1 "$apk_src" | awk -F/ '/^lib\/[^/]+\/libapp\.so$/ {print $2}')
+              test "$actual" = "$abi"
+              cp "$apk_src" "$stage_dir/Osmium-Mobile-v${version}-${short_sha}-$abi-test.apk"
+            done
+          else
+            apk_src="$apk_dir/app-release.apk"
+            for abi in arm64-v8a x86_64; do verify_apk "$apk_src" "$abi"; done
+            apk_name="Osmium-Mobile-v${version}-${short_sha}.apk"
+            cp "$apk_src" "$stage_dir/$apk_name"
           fi
 
-          for abi in arm64-v8a x86_64; do
-            if ! unzip -l "${apk_src}" | grep -q "lib/${abi}/libosmium_mobile_engine.so"; then
-              echo "::error::lib/${abi}/libosmium_mobile_engine.so missing from ${apk_src}"
-              exit 1
-            fi
-          done
-
-          apk_name="Osmium-Mobile-v${version}-${short_sha}.apk"
-          artifact_name="Osmium-Mobile-Android-v${version}-${short_sha}"
-
-          cp "${apk_src}" "${stage_dir}/${apk_name}"
-
           aab_name=""
-          if [ "${{ inputs.build_aab }}" = "true" ]; then
+          if [ "${{ inputs.build_aab }}" = "true" ] && [ "$TEST_SIGNING" != true ]; then
             if [ ! -f "${aab_src}" ]; then
               echo "::error::Expected AAB not found: ${aab_src}"
               exit 1

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
@@ -39,7 +40,7 @@ class AccountService {
     }
   }
 
-  static const _oauthPlatform = 'macos';
+  static final _oauthPlatform = Platform.isLinux ? 'linux' : 'macos';
 
   final SecureStorageService _secureStorage;
   late final Dio _dio;
@@ -98,8 +99,11 @@ class AccountService {
     final body = resp.data;
     final map = body is Map<String, dynamic> ? body : const <String, dynamic>{};
 
-    final okFlag = map['ok'] == true;
-    final code = (map['code'] as num?)?.toInt() ?? (okFlag ? 0 : status);
+    final upgradeRequired = status == HttpStatus.upgradeRequired;
+    final okFlag = !upgradeRequired && map['ok'] == true;
+    final code = upgradeRequired
+        ? OsmiumErrorCode.versionUnsupported
+        : (map['code'] as num?)?.toInt() ?? (okFlag ? 0 : status);
     final message = (map['message'] ?? map['error'] ?? '').toString();
 
     AccountChallengeInfo? challenge;
@@ -373,7 +377,10 @@ class AccountService {
       final result = _parseEnvelope<Map<String, dynamic>>(response, (m) => m);
       final data = result.data;
       if (result.ok && data != null) {
-        return (enabled: data['enabled'] == true, verifyEmail: data['verify_email'] != false);
+        return (
+          enabled: data['enabled'] == true,
+          verifyEmail: data['verify_email'] != false,
+        );
       }
     } catch (_) {}
     return (enabled: true, verifyEmail: true);
@@ -464,7 +471,7 @@ class AccountService {
     try {
       final resp = await _dio.get<dynamic>(
         '/api/auth/oauth/providers',
-        queryParameters: const {'platform': _oauthPlatform},
+        queryParameters: {'platform': _oauthPlatform},
       );
       final parsed = _parseEnvelope<OAuthProvidersData>(
         resp,
@@ -475,7 +482,11 @@ class AccountService {
           ok: false,
           httpStatusCode: parsed.httpStatusCode,
           code: parsed.code,
-          message: '无法连接到账号服务，请检查网络后重试',
+          message: _formatAccountError(
+            parsed.code,
+            parsed.httpStatusCode,
+            '暂时无法获取第三方登录方式',
+          ),
         );
       }
       return parsed;
@@ -483,7 +494,7 @@ class AccountService {
       return AccountApiResult(
         ok: false,
         httpStatusCode: 0,
-        message: '无法连接到账号服务，请检查网络后重试',
+        message: '暂时无法获取第三方登录方式',
       );
     }
   }

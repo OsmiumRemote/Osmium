@@ -1,0 +1,729 @@
+#include "AndroidAudioEngine.h"
+#include "MobileTransport.h"
+#include "PulseStream.h"
+#include "LinuxDesktop.h"
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavutil/opt.h>
+#include <libswscale/swscale.h>
+#include <mbedtls/constant_time.h>
+#include <mbedtls/platform_util.h>
+}
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <deque>
+#include <mutex>
+#include <optional>
+#include <sstream>
+#include <system_error>
+#include <thread>
+
+namespace proto = osmium::proto;
+using namespace osmium::mobile;
+using namespace osmium::linux_desktop;
+
+namespace {
+using Type = proto::AppPacketType;
+using Clock = std::chrono::steady_clock;
+constexpr size_t kAuxLimit = 2048;
+// Eight file streams can each have 1024 chunks in flight. Leave room for control packets.
+constexpr size_t kMaxQueuedAuxPackets = 12 * 1024;
+constexpr int kAudioSamples = 960;
+constexpr auto kMouseMoveInterval = std::chrono::microseconds(16667); // 60 Hz, rounded up.
+
+bool OnRelay(const MobileTransport& transport) {
+    return transport.GetRoute() == static_cast<int>(TransportRoute::CloudRelay);
+}
+
+void ReplyAuth(MobileTransport& transport, int error, const char* message) {
+    proto::AuthResponsePayload response{};
+    if (!error)
+        response.hdr.flags = proto::kPeerCapInputStateSync | proto::kPeerCapP2pUpgrade |
+                             proto::kPeerCapAdaptiveRoute;
+    response.accepted = error == 0;
+    response.errorCode = error;
+    std::strncpy(response.message, message, sizeof(response.message) - 1);
+    transport.SendEncrypted(Type::AuthResponse, &response, sizeof(response));
+    if (response.accepted && !OnRelay(transport))
+        transport.SendEncrypted(Type::AuthResponse, &response, sizeof(response));
+}
+
+struct CaptureLimits {
+    int displayIndex, width, height, fps, bitrate, codec, encoder, mtu;
+};
+
+struct VideoProfile {
+    int width, height, fps, bitrate;
+    bool hevc;
+    bool operator==(const VideoProfile&) const = default;
+};
+
+VideoProfile ChooseProfile(const DisplayInfo& display, const CaptureLimits& limits,
+                           const proto::AuthRequestPayload& request, bool relay) {
+    const auto cap = [](int a, int b, int limit) {
+        return std::min({a > 0 ? a : limit, b > 0 ? b : limit, limit});
+    };
+    const int maxWidth = cap(limits.width, request.desiredWidth, relay ? 1920 : 3840);
+    const int maxHeight = cap(limits.height, request.desiredHeight, relay ? 1080 : 2160);
+    const double scale = std::min({1.0, static_cast<double>(maxWidth) / display.width,
+                                static_cast<double>(maxHeight) / display.height});
+    int codec = limits.codec > 0 ? limits.codec : request.codecPreference;
+    return {
+        std::max(2, static_cast<int>(display.width * scale) & ~1),
+        std::max(2, static_cast<int>(display.height * scale) & ~1),
+        std::max(10, cap(limits.fps, request.desiredFps > 0 ? request.desiredFps : 30, 60)),
+        std::max(250, cap(limits.bitrate, request.desiredBitrateKbps > 0 ? request.desiredBitrateKbps : 8000,
+                          relay ? 8000 : 40000)),
+        codec == static_cast<int>(proto::VideoCodecId::HEVC)
+    };
+}
+
+class VideoEncoder {
+public:
+    ~VideoEncoder() { Reset(); }
+
+    bool Open(const VideoProfile& profile) {
+        Reset();
+        if (profile.hevc && OpenCodec(profile, "libx265")) return true;
+        Reset();
+        return OpenCodec(profile, "libx264");
+    }
+
+    void Reset() {
+        avcodec_free_context(&codec_);
+        av_frame_free(&frame_);
+        av_packet_free(&packet_);
+        sws_freeContext(converter_);
+        converter_ = nullptr;
+        nextPts_ = 0;
+    }
+
+    uint8_t CodecId() const {
+        return static_cast<uint8_t>(codec_->codec_id == AV_CODEC_ID_HEVC
+            ? proto::VideoCodecId::HEVC : proto::VideoCodecId::H264);
+    }
+
+    bool Send(const DesktopFrame& source, const DisplayInfo& display, bool forceKey) {
+        converter_ = sws_getCachedContext(converter_, display.width, display.height, source.format,
+            codec_->width, codec_->height, codec_->pix_fmt, SWS_FAST_BILINEAR, nullptr, nullptr, nullptr);
+        if (!converter_ || av_frame_make_writable(frame_) < 0) return false;
+        const auto* color = sws_getCoefficients(SWS_CS_ITU709);
+        sws_setColorspaceDetails(converter_, color, 1, color, 0, 0, 1 << 16, 1 << 16);
+        const uint8_t* pixels[4] = {source.pixels.data()};
+        const int stride[4] = {source.stride};
+        if (sws_scale(converter_, pixels, stride, 0, display.height, frame_->data, frame_->linesize)
+            != codec_->height) return false;
+        frame_->pts = nextPts_++;
+        frame_->pict_type = forceKey ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;
+        return avcodec_send_frame(codec_, frame_) == 0;
+    }
+
+    const AVPacket* Receive() {
+        av_packet_unref(packet_);
+        return avcodec_receive_packet(codec_, packet_) == 0 ? packet_ : nullptr;
+    }
+
+private:
+    bool OpenCodec(const VideoProfile& profile, const char* name) {
+        const auto* encoder = avcodec_find_encoder_by_name(name);
+        if (!encoder) return false;
+        codec_ = avcodec_alloc_context3(encoder);
+        frame_ = av_frame_alloc();
+        packet_ = av_packet_alloc();
+        if (!codec_ || !frame_ || !packet_) return false;
+        codec_->width = profile.width;
+        codec_->height = profile.height;
+        codec_->time_base = AVRational{1, profile.fps};
+        codec_->framerate = AVRational{profile.fps, 1};
+        codec_->pix_fmt = AV_PIX_FMT_YUV420P;
+        codec_->colorspace = AVCOL_SPC_BT709;
+        codec_->color_primaries = AVCOL_PRI_BT709;
+        codec_->color_trc = AVCOL_TRC_BT709;
+        codec_->color_range = AVCOL_RANGE_MPEG;
+        codec_->bit_rate = static_cast<int64_t>(profile.bitrate) * 1000;
+        codec_->rc_max_rate = codec_->bit_rate;
+        codec_->rc_buffer_size = static_cast<int>(codec_->bit_rate / 4);
+        codec_->max_b_frames = 0;
+        codec_->gop_size = profile.fps * 2;
+        codec_->thread_count = 4;
+        AVDictionary* opts = nullptr;
+        av_dict_set(&opts, "preset", "ultrafast", 0);
+        av_dict_set(&opts, "tune", "zerolatency", 0);
+        av_dict_set(&opts, "forced-idr", "1", 0);
+        if (encoder->id == AV_CODEC_ID_HEVC)
+            av_dict_set(&opts, "x265-params", "annexb=1:repeat-headers=1:pools=2:frame-threads=1:log-level=error", 0);
+        else
+            av_dict_set(&opts, "x264-params", "annexb=1:repeat-headers=1", 0);
+        const int result = avcodec_open2(codec_, encoder, &opts);
+        av_dict_free(&opts);
+        if (result < 0) return false;
+        frame_->format = codec_->pix_fmt;
+        frame_->width = codec_->width;
+        frame_->height = codec_->height;
+        frame_->color_range = codec_->color_range;
+        frame_->colorspace = codec_->colorspace;
+        return av_frame_get_buffer(frame_, 32) == 0;
+    }
+
+    AVCodecContext* codec_ = nullptr;
+    AVFrame* frame_ = nullptr;
+    AVPacket* packet_ = nullptr;
+    SwsContext* converter_ = nullptr;
+    int64_t nextPts_ = 0;
+};
+
+class Host {
+public:
+    Host(MobileTransport& transport, int flags, proto::AuthRequestPayload request, CaptureLimits limits)
+        : transport(transport), request_(request), limits_(limits), viewOnly((flags & 1) != 0),
+          allowCursor_((flags & 2) == 0), withCursor_(allowCursor_), shareAudio_((flags & 4) == 0) {}
+
+    ~Host() {
+        stop_.store(true);
+        if (worker.joinable()) worker.join();
+        mbedtls_platform_zeroize(request_.authTag, sizeof(request_.authTag));
+    }
+
+    bool Prepare() {
+        desktop_ = IsWaylandSession() ? OpenWaylandHostDesktop(!viewOnly) : OpenX11HostDesktop(!viewOnly);
+        if (!desktop_) return false;
+        displays_ = desktop_->Displays();
+        if (displays_.empty()) return false;
+        displayIndex_ = std::clamp(limits_.displayIndex, 0, static_cast<int>(displays_.size()) - 1);
+        return ConfigureVideo(ChooseProfile(displays_[displayIndex_], limits_, request_, OnRelay(transport)));
+    }
+
+    bool Stopping() const { return stop_.load() || transport.IsHostCancelled(); }
+    void Run();
+    int SendAux(const uint8_t* data, size_t bytes);
+    int PollAux(uint8_t* data, size_t capacity);
+
+    MobileTransport& transport;
+    std::thread worker;
+    std::atomic<int32_t> status{0};
+    std::atomic<MobileTransport*> audioTransport{nullptr};
+
+private:
+    bool ConfigureVideo(const VideoProfile& profile) {
+        if (profile_ == profile) return true;
+        if (!encoder_.Open(profile)) return false;
+        profile_ = profile;
+        return true;
+    }
+
+    void RunVideo();
+    bool RefreshDisplays();
+    void Process(const std::vector<uint8_t>& packet, uint64_t wireSequence);
+    void ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& packet);
+    void Audio(const float* samples, uint32_t frames);
+    void SendFrame(const AVPacket& source, uint64_t capturedAt);
+    void SendStatus(int displayIndex, int route);
+    void Input(Type, const std::vector<uint8_t>& packet);
+    void QueueMouseMove(const proto::InputMouseMovePayload& move, uint64_t wireSequence);
+    void ApplyMouseMove();
+
+    struct MouseMove {
+        bool absolute;
+        double x;
+        double y;
+    };
+
+    proto::AuthRequestPayload request_;
+    const CaptureLimits limits_;
+    const bool viewOnly;
+    const bool allowCursor_;
+    bool withCursor_;
+    const bool shareAudio_;
+    std::atomic<bool> stop_{false};
+    std::unique_ptr<HostDesktop> desktop_;
+    // Protects display selection and layout, requested video parameters, and cursor visibility.
+    std::mutex videoSettingsMutex_;
+    std::vector<DisplayInfo> displays_;
+    int displayIndex_ = 0;
+    VideoEncoder encoder_;
+    VideoProfile profile_{};
+    std::atomic<bool> forceKey_{true};
+    uint64_t lastKeyRequest_ = 0;
+    uint32_t frameId_ = 0;
+    uint16_t lastAction_ = 0;
+    bool hasAction_ = false;
+    std::optional<MouseMove> pendingMouseMove_;
+    Clock::time_point nextMouseMove_{};
+    uint64_t newestMouseSequence_ = 0;
+    uint64_t newestAbsoluteMouseSequence_ = 0;
+    std::mutex auxMutex_;
+    std::deque<std::vector<uint8_t>> auxPackets_;
+    PulseStream monitor_;
+    AndroidAudioEngine mic_;
+    OpusEncoder* opus_ = nullptr;
+    std::atomic<bool> audioMuted_{false};
+    std::atomic<int> audioBitrate_{128};
+    std::array<float, kAudioSamples * 2> pcm_{};
+    int audioUsed_ = 0;
+    uint32_t audioSequence_ = 0;
+};
+
+void Host::Run() {
+    std::thread video;
+    try {
+        video = std::thread([this] { RunVideo(); });
+    } catch (const std::system_error&) {
+        stop_.store(true);
+        status.store(-2);
+        return;
+    }
+    if (shareAudio_) {
+        int error = OPUS_OK;
+        opus_ = opus_encoder_create(48000, 2, OPUS_APPLICATION_AUDIO, &error);
+        const pa_sample_spec spec{PA_SAMPLE_FLOAT32NE, 48000, 2};
+        if (opus_ && monitor_.Open(PulseStream::Direction::Monitor, spec,
+            [this](void* pcm, uint32_t frames) { Audio(static_cast<float*>(pcm), frames); })) monitor_.Start();
+    }
+    auto lastRx = MobileTransport::NowMillis();
+    std::vector<uint8_t> packet;
+    while (!Stopping()) {
+        if (!desktop_->Available()) { status.store(-2); break; }
+        const auto untilMouseMove = std::chrono::ceil<std::chrono::milliseconds>(nextMouseMove_ - Clock::now());
+        const int wait = pendingMouseMove_ ? std::clamp<int64_t>(untilMouseMove.count(), 0, 20) : 20;
+        uint64_t wireSequence = 0;
+        const int received = transport.ReceiveEncrypted(packet, wait, &wireSequence);
+        const auto now = MobileTransport::NowMillis();
+        if (received < 0) break;
+        if (received > 0) {
+            lastRx = now;
+            Process(packet, wireSequence);
+        } else if (now - lastRx >= (OnRelay(transport) ? 35000 : 15000)) {
+            break;
+        }
+        if (Stopping()) break;
+        if (pendingMouseMove_ && Clock::now() >= nextMouseMove_) ApplyMouseMove();
+        if (auto* audio = audioTransport.load()) {
+            for (int i = 0; i < 8 && audio->ReceiveEncrypted(packet, 0) == 1; ++i) ProcessAudio(*audio, packet);
+        }
+    }
+    stop_.store(true);
+    monitor_.Close();
+    if (opus_) opus_encoder_destroy(opus_);
+    mic_.StopAll();
+    desktop_->ReleaseInput();
+    video.join();
+    if (status.load() != -2) status.store(status.load() == 1 ? -1 : -2);
+}
+
+bool Host::RefreshDisplays() {
+    auto current = desktop_->Displays();
+    if (current.empty()) return false;
+    std::lock_guard lock(videoSettingsMutex_);
+    const auto& previous = displays_[displayIndex_];
+    const auto selected = std::find_if(current.begin(), current.end(), [&](const auto& display) {
+        return display.name == previous.name;
+    });
+    displayIndex_ = selected == current.end() ? 0 : static_cast<int>(selected - current.begin());
+    const auto& active = current[displayIndex_];
+    if (active.name != previous.name || active.x != previous.x || active.y != previous.y ||
+        active.width != previous.width || active.height != previous.height) forceKey_.store(true);
+    displays_ = std::move(current);
+    return true;
+}
+
+void Host::RunVideo() {
+    auto nextStatus = Clock::time_point{};
+    auto nextFrame = Clock::now();
+    int lastDisplay = -1;
+    int lastRoute = -1;
+    int captureFailures = 0;
+    DesktopFrame pixels;
+    while (!Stopping()) {
+        std::this_thread::sleep_until(nextFrame);
+        if (Stopping()) break;
+        const bool refresh = Clock::now() >= nextStatus;
+        if (refresh && !RefreshDisplays()) break;
+
+        const int route = transport.GetRoute();
+        const bool relay = route == static_cast<int>(TransportRoute::CloudRelay);
+        int displayIndex;
+        bool withCursor;
+        VideoProfile requested;
+        {
+            std::lock_guard lock(videoSettingsMutex_);
+            displayIndex = displayIndex_;
+            withCursor = withCursor_;
+            requested = ChooseProfile(displays_[displayIndex], limits_, request_, relay);
+        }
+        const bool changed = displayIndex != lastDisplay || route != lastRoute || requested != profile_;
+        if (!ConfigureVideo(requested)) break;
+        if (refresh || changed) {
+            SendStatus(displayIndex, route);
+            nextStatus = Clock::now() + std::chrono::seconds(2);
+            lastDisplay = displayIndex;
+            lastRoute = route;
+        }
+
+        nextFrame = Clock::now() + std::chrono::microseconds(1000000 / profile_.fps);
+        const auto capturedAt = MobileTransport::NowMicros();
+        const auto& display = displays_[displayIndex];
+        const bool keyFrame = forceKey_.exchange(false) || changed;
+        if (!desktop_->Capture(display, withCursor, pixels) || !encoder_.Send(pixels, display, keyFrame)) {
+            if (keyFrame) forceKey_.store(true);
+            nextStatus = Clock::time_point{};
+            if (++captureFailures >= 30) break;
+            continue;
+        }
+        captureFailures = 0;
+        while (const auto* output = encoder_.Receive()) SendFrame(*output, capturedAt);
+    }
+    if (!Stopping()) status.store(-2);
+    stop_.store(true);
+}
+
+void Host::SendFrame(const AVPacket& source, uint64_t capturedAt) {
+    if (source.size <= 0 || source.size > 4 * 1024 * 1024) return;
+    const int route = transport.GetRoute();
+    const bool relay = route == static_cast<int>(TransportRoute::CloudRelay);
+    size_t chunk = relay ? proto::kMaxRelayVideoChunkPayload : proto::kMaxWanVideoChunkPayload;
+    if (!relay && limits_.mtu) {
+        constexpr size_t overhead = sizeof(proto::EncryptedFrameHeader) + sizeof(proto::VideoChunkHeader) + 48;
+        chunk = std::min(chunk, std::clamp<size_t>(std::max(0, limits_.mtu), 1000, 1280) - overhead);
+    }
+    const auto count = (source.size + chunk - 1) / chunk;
+    if (count > (relay ? 96 : 8192)) { forceKey_.store(true); return; }
+    std::vector<uint8_t> packet(sizeof(proto::VideoChunkHeader) + chunk);
+    auto* header = reinterpret_cast<proto::VideoChunkHeader*>(packet.data());
+    header->frameId = ++frameId_;
+    header->totalChunks = static_cast<uint16_t>(count);
+    header->width = profile_.width;
+    header->height = profile_.height;
+    header->codecId = encoder_.CodecId();
+    header->isKeyFrame = (source.flags & AV_PKT_FLAG_KEY) != 0;
+    header->captureTimeUs = capturedAt;
+    for (size_t i = 0; i < count; ++i) {
+        if (Stopping()) return;
+        if (transport.GetRoute() != route) { forceKey_.store(true); return; }
+        header->chunkIndex = static_cast<uint16_t>(i);
+        const auto bytes = std::min(chunk, source.size - i * chunk);
+        std::memcpy(packet.data() + sizeof(*header), source.data + i * chunk, bytes);
+        if (!transport.SendEncrypted(Type::VideoChunk, packet.data(), sizeof(*header) + bytes)) {
+            if (header->isKeyFrame) forceKey_.store(true);
+            return;
+        }
+        if (!relay && i % 8 == 7 && i + 1 < count) std::this_thread::sleep_for(std::chrono::microseconds(350));
+    }
+    int32_t starting = 0;
+    status.compare_exchange_strong(starting, 1);
+}
+
+void Host::SendStatus(int displayIndex, int route) {
+    const auto& screen = displays_[displayIndex];
+    std::ostringstream json;
+    json << std::boolalpha << R"({"platform":"linux","inputAllowed":)" << !viewOnly
+         << R"(,"activeDisplayIndex":)" << displayIndex << R"(,"nativeWidth":)" << screen.width
+         << R"(,"nativeHeight":)" << screen.height << R"(,"streamWidth":)" << profile_.width
+         << R"(,"streamHeight":)" << profile_.height << R"(,"fps":)" << profile_.fps
+         << R"(,"transportRoute":)" << route << R"(,"bitrateKbps":)" << profile_.bitrate
+         << R"(,"micPlayback":)" << !viewOnly << R"(,"displays":[)";
+    for (size_t i = 0; i < displays_.size(); ++i) {
+        if (i) json << ',';
+        const auto& display = displays_[i];
+        json << R"({"index":)" << i << R"(,"width":)" << display.width << R"(,"height":)"
+             << display.height << R"(,"refreshRate":60,"isPrimary":)" << display.primary << '}';
+    }
+    json << "]}";
+    const auto text = json.str();
+    std::vector<uint8_t> packet(sizeof(proto::AppPacketHeader) + text.size());
+    std::memcpy(packet.data() + sizeof(proto::AppPacketHeader), text.data(), text.size());
+    transport.SendEncrypted(Type::HostStatusJson, packet.data(), packet.size());
+}
+
+template<typename T>
+const T* Packet(const std::vector<uint8_t>& packet) {
+    return packet.size() == sizeof(T) ? reinterpret_cast<const T*>(packet.data()) : nullptr;
+}
+
+void Host::Process(const std::vector<uint8_t>& packet, uint64_t wireSequence) {
+    if (packet.size() < sizeof(proto::AppPacketHeader)) return;
+    const auto type = static_cast<Type>(packet[0]);
+    switch (type) {
+    case Type::AuthRequest:
+        if (const auto* retry = Packet<proto::AuthRequestPayload>(packet);
+            retry && mbedtls_ct_memcmp(retry->authTag, request_.authTag, sizeof(request_.authTag)) == 0)
+            ReplyAuth(transport, 0, "Authenticated");
+        return;
+    case Type::Disconnect: stop_.store(true); return;
+    case Type::Ping:
+        if (const auto* ping = Packet<proto::PingPongPayload>(packet)) {
+            auto pong = *ping;
+            pong.hostTimeUs = MobileTransport::NowMicros();
+            transport.SendEncrypted(Type::Pong, &pong, sizeof(pong));
+        }
+        return;
+    case Type::ControlSwitchDisplay:
+        if (const auto* change = Packet<proto::ControlSwitchDisplayPayload>(packet);
+            change && change->displayIndex >= 0) {
+            {
+                std::lock_guard lock(videoSettingsMutex_);
+                if (static_cast<size_t>(change->displayIndex) >= displays_.size()) return;
+                displayIndex_ = change->displayIndex;
+            }
+            pendingMouseMove_.reset();
+            desktop_->ReleaseInput();
+            forceKey_.store(true);
+        }
+        return;
+    case Type::ControlVideoParams:
+        if (const auto* change = Packet<proto::ControlVideoParamsPayload>(packet)) {
+            std::lock_guard lock(videoSettingsMutex_);
+            if (change->targetWidth >= 0) request_.desiredWidth = change->targetWidth;
+            if (change->targetHeight >= 0) request_.desiredHeight = change->targetHeight;
+            if (change->fps > 0) request_.desiredFps = change->fps;
+            if (change->bitrateKbps > 0) request_.desiredBitrateKbps = change->bitrateKbps;
+        }
+        return;
+    case Type::VideoIdrRequest:
+    case Type::VideoKeyChunkNack:
+        if (const auto now = MobileTransport::NowMillis(); now - lastKeyRequest_ >= 250) {
+            lastKeyRequest_ = now;
+            forceKey_.store(true);
+        }
+        return;
+    case Type::AudioPing:
+    case Type::AudioControl:
+    case Type::ClientMicAudioFrame:
+        ProcessAudio(transport, packet);
+        return;
+    default: break;
+    }
+    if (viewOnly) return;
+    if (type == Type::AuxData) {
+        constexpr auto header = sizeof(proto::AppPacketHeader);
+        if (packet.size() > header && packet.size() <= header + kAuxLimit) {
+            std::lock_guard lock(auxMutex_);
+            if (auxPackets_.size() < kMaxQueuedAuxPackets) auxPackets_.emplace_back(packet.begin() + header, packet.end());
+        }
+        return;
+    }
+    if (type == Type::ControlMouseMode) {
+        if (const auto* mode = Packet<proto::ControlMouseModePayload>(packet)) {
+            std::lock_guard lock(videoSettingsMutex_);
+            withCursor_ = allowCursor_ && !mode->hideHostCursor;
+        }
+        return;
+    }
+    if (type == Type::InputMouseMove) {
+        if (const auto* move = Packet<proto::InputMouseMovePayload>(packet)) QueueMouseMove(*move, wireSequence);
+        return;
+    }
+    Input(type, packet);
+}
+
+void Host::QueueMouseMove(const proto::InputMouseMovePayload& move, uint64_t wireSequence) {
+    if (!std::isfinite(move.xOrDeltaX) || !std::isfinite(move.yOrDeltaY)) return;
+    if (move.isAbsolute) {
+        if (wireSequence && wireSequence <= newestMouseSequence_) return;
+        pendingMouseMove_ = MouseMove{true, move.xOrDeltaX, move.yOrDeltaY};
+        newestAbsoluteMouseSequence_ = wireSequence;
+    } else {
+        // Relative deltas can still be used out of order if they follow the last absolute position.
+        if (wireSequence && wireSequence <= newestAbsoluteMouseSequence_) return;
+        if (pendingMouseMove_ && pendingMouseMove_->absolute) ApplyMouseMove();
+        if (!pendingMouseMove_) pendingMouseMove_ = MouseMove{false, 0, 0};
+        pendingMouseMove_->x += move.xOrDeltaX;
+        pendingMouseMove_->y += move.yOrDeltaY;
+    }
+    newestMouseSequence_ = std::max(newestMouseSequence_, wireSequence);
+}
+
+void Host::ApplyMouseMove() {
+    if (!pendingMouseMove_) return;
+    const auto move = *pendingMouseMove_;
+    pendingMouseMove_.reset();
+    DisplayInfo display;
+    {
+        std::lock_guard lock(videoSettingsMutex_);
+        display = displays_[displayIndex_];
+    }
+    desktop_->Move(display, move.absolute, move.x, move.y);
+    nextMouseMove_ = Clock::now() + kMouseMoveInterval;
+}
+
+void Host::Input(Type type, const std::vector<uint8_t>& packet) {
+    const auto& header = *reinterpret_cast<const proto::AppPacketHeader*>(packet.data());
+    if (type == Type::InputStateSync) {
+        if (const auto* sync = Packet<proto::InputStateSyncPayload>(packet);
+            sync && (!hasAction_ || static_cast<int16_t>(sync->lastActionSeq - lastAction_) >= 0)) {
+            ApplyMouseMove();
+            desktop_->SyncInput(sync->heldKeys, sync->mouseButtons);
+        }
+        return;
+    }
+    if ((type == Type::InputKey || type == Type::InputMouseButton || type == Type::InputMouseWheel) &&
+        (header.flags & proto::kAppFlagHasActionSeq)) {
+        if (hasAction_ && static_cast<int16_t>(header.reserved - lastAction_) <= 0) return;
+        hasAction_ = true;
+        lastAction_ = header.reserved;
+    }
+    if (const auto* key = type == Type::InputKey ? Packet<proto::InputKeyPayload>(packet) : nullptr) {
+        ApplyMouseMove();
+        desktop_->Key(key->vkCode, key->scanCode, key->isDown != 0, key->isExtended != 0);
+    }
+    if (const auto* button = type == Type::InputMouseButton ? Packet<proto::InputMouseButtonPayload>(packet) : nullptr) {
+        ApplyMouseMove();
+        desktop_->Button(static_cast<unsigned>(button->button) - 1, button->isDown != 0);
+    }
+    if (const auto* wheel = type == Type::InputMouseWheel ? Packet<proto::InputMouseWheelPayload>(packet) : nullptr) {
+        ApplyMouseMove();
+        desktop_->Scroll(wheel->deltaX, wheel->deltaY);
+    }
+}
+
+void Host::ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& packet) {
+    if (packet.size() < sizeof(proto::AppPacketHeader)) return;
+    switch (static_cast<Type>(packet[0])) {
+    case Type::AudioPing:
+        if (const auto* ping = Packet<proto::AudioPingPongPayload>(packet)) {
+            auto pong = *ping;
+            pong.hostTimeUs = MobileTransport::NowMicros();
+            channel.SendEncrypted(Type::AudioPong, &pong, sizeof(pong));
+        }
+        break;
+    case Type::AudioControl:
+        if (const auto* control = Packet<proto::AudioControlPayload>(packet)) {
+            audioMuted_.store(control->muted != 0);
+            if (control->targetBitrateKbps) audioBitrate_.store(std::clamp<int>(control->targetBitrateKbps, 32, 320));
+        }
+        break;
+    case Type::ClientMicAudioFrame:
+        if (!viewOnly && packet.size() >= sizeof(proto::AudioFrameHeader)) {
+            const auto* audio = reinterpret_cast<const proto::AudioFrameHeader*>(packet.data());
+            if (audio->sampleRate == 48000 && audio->channels >= 1 && audio->channels <= 2 &&
+                audio->payloadBytes > 0 && audio->payloadBytes <= packet.size() - sizeof(*audio) &&
+                audio->sampleCount > 0 && audio->sampleCount <= 5760)
+                mic_.PushOpusFrame(packet.data() + sizeof(*audio), audio->payloadBytes, audio->sampleRate,
+                    audio->channels, audio->sampleCount, audio->sequence, 0, audio->hdr.flags);
+        }
+        break;
+    default: break;
+    }
+}
+
+void Host::Audio(const float* samples, uint32_t frames) {
+    if (Stopping() || audioMuted_.load()) { audioUsed_ = 0; return; }
+    auto* channel = audioTransport.load();
+    if (!channel || !channel->IsConnected()) channel = &transport;
+    while (frames > 0) {
+        const auto copy = std::min<uint32_t>(frames, kAudioSamples - audioUsed_);
+        std::copy_n(samples, copy * 2, pcm_.data() + audioUsed_ * 2);
+        audioUsed_ += copy;
+        samples += copy * 2;
+        frames -= copy;
+        if (audioUsed_ < kAudioSamples) continue;
+        audioUsed_ = 0;
+        std::array<uint8_t, sizeof(proto::AudioFrameHeader) + 1100> packet{};
+        auto* audio = reinterpret_cast<proto::AudioFrameHeader*>(packet.data());
+        opus_encoder_ctl(opus_, OPUS_SET_BITRATE(audioBitrate_.load() * 1000));
+        const int bytes = opus_encode_float(opus_, pcm_.data(), kAudioSamples,
+                                             packet.data() + sizeof(*audio), packet.size() - sizeof(*audio));
+        if (bytes <= 0) continue;
+        audio->hdr.flags = audioSequence_ == 0 ? proto::kAudioFlagStreamStart : 0;
+        audio->sequence = ++audioSequence_;
+        audio->captureTimeUs = MobileTransport::NowMicros();
+        audio->sampleRate = 48000;
+        audio->channels = 2;
+        audio->codecFlags = proto::kAudioCodecFlagOpusAudioMode;
+        audio->sampleCount = kAudioSamples;
+        audio->payloadBytes = bytes;
+        channel->SendEncrypted(Type::AudioFrame, packet.data(), sizeof(*audio) + bytes);
+    }
+}
+
+int Host::SendAux(const uint8_t* data, size_t bytes) {
+    if (viewOnly || Stopping() || !data || !bytes || bytes > kAuxLimit) return 0;
+    std::array<uint8_t, sizeof(proto::AppPacketHeader) + kAuxLimit> packet{};
+    std::memcpy(packet.data() + sizeof(proto::AppPacketHeader), data, bytes);
+    return transport.SendEncrypted(Type::AuxData, packet.data(), sizeof(proto::AppPacketHeader) + bytes);
+}
+
+int Host::PollAux(uint8_t* data, size_t capacity) {
+    std::lock_guard lock(auxMutex_);
+    if (!data || auxPackets_.empty() || auxPackets_.front().size() > capacity) return 0;
+    const auto& packet = auxPackets_.front();
+    const auto bytes = packet.size();
+    std::memcpy(data, packet.data(), bytes);
+    auxPackets_.pop_front();
+    return bytes;
+}
+} // namespace
+
+#define EXPORT extern "C" __attribute__((visibility("default")))
+
+EXPORT int32_t OsmiumLinux_DeriveHostMaterial(void* key, const uint8_t* peer, int32_t peerLen,
+    const uint8_t* token, const uint8_t* nonce, int32_t nonceLen, const char* code,
+    uint8_t* aes, uint8_t* tag) {
+    return key && peerLen > 0 && nonceLen == 16 && DeriveSessionMaterial(
+        *static_cast<EcdhKeyPair*>(key), peer, peerLen, token, nonce, nonceLen, code, aes, tag, true);
+}
+
+EXPORT void OsmiumLinux_SetHostRole(void* transport) { static_cast<MobileTransport*>(transport)->SetHostRole(); }
+
+EXPORT int32_t OsmiumLinux_StartHostConfigured(void* handle, const uint8_t* tag, int32_t flags,
+    int32_t timeout, void** out, const int32_t* settings, const char*) {
+    if (!handle || !tag || !settings || !out) return -2;
+    *out = nullptr;
+    auto& transport = *static_cast<MobileTransport*>(handle);
+    const auto deadline = MobileTransport::NowMillis() + std::clamp(timeout, 500, 12000);
+    std::vector<uint8_t> packet;
+    while (!transport.IsHostCancelled() && MobileTransport::NowMillis() < deadline) {
+        const int received = transport.ReceiveEncrypted(packet, 25);
+        if (received < 0) return 0;
+        if (received == 0 || packet.size() != sizeof(proto::AuthRequestPayload) ||
+            packet[0] != static_cast<uint8_t>(Type::AuthRequest)) continue;
+        auto* request = reinterpret_cast<proto::AuthRequestPayload*>(packet.data());
+        if (mbedtls_ct_memcmp(tag, request->authTag, sizeof(request->authTag)) != 0) {
+            mbedtls_platform_zeroize(request->authTag, sizeof(request->authTag));
+            ReplyAuth(transport, 403, "Invalid remote access code");
+            return -1;
+        }
+        try {
+            const CaptureLimits limits{settings[0], settings[1], settings[2], settings[3],
+                settings[4], settings[5], settings[6], settings[7]};
+            auto host = std::make_unique<Host>(transport, flags, *request, limits);
+            mbedtls_platform_zeroize(request->authTag, sizeof(request->authTag));
+            if (!host->Prepare()) {
+                ReplyAuth(transport, 503, "Linux screen capture is unavailable");
+                return -2;
+            }
+            if (transport.IsHostCancelled()) return 0;
+            transport.SetPeerCaps(request->hdr.flags);
+            ReplyAuth(transport, 0, "Authenticated");
+            host->worker = std::thread([ptr = host.get()] { ptr->Run(); });
+            *out = host.release();
+            return 1;
+        } catch (...) {
+            mbedtls_platform_zeroize(request->authTag, sizeof(request->authTag));
+            return -2;
+        }
+    }
+    return 0;
+}
+
+EXPORT int32_t OsmiumLinux_HostStatus(void* host) { return static_cast<Host*>(host)->status.load(); }
+
+EXPORT int32_t OsmiumLinux_SendHostAux(void* host, const uint8_t* data, int32_t bytes) {
+    return host && bytes > 0 ? static_cast<Host*>(host)->SendAux(data, bytes) : 0;
+}
+
+EXPORT int32_t OsmiumLinux_PollHostAux(void* host, uint8_t* data, int32_t capacity) {
+    return host && capacity > 0 ? static_cast<Host*>(host)->PollAux(data, capacity) : 0;
+}
+
+EXPORT void OsmiumLinux_AttachHostAudio(void* host, void* audio) {
+    static_cast<Host*>(host)->audioTransport.store(static_cast<MobileTransport*>(audio));
+}
+
+EXPORT void OsmiumLinux_CancelHostTransport(void* transport) { static_cast<MobileTransport*>(transport)->CancelHost(); }
+EXPORT void OsmiumLinux_StopHost(void* host) { delete static_cast<Host*>(host); }

@@ -1255,8 +1255,9 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
     void ClientVideoDecoder::RepaintIfResized()
     {
         std::lock_guard<std::mutex> lock(m_RenderMutex);
-        if (!m_NeedsResize || !m_SwapChain) return;
-        ResizeSwapChainIfNeeded(m_LastSrcHdr);
+        const bool viewChanged = m_NeedsRepaint.exchange(false);
+        if ((!m_NeedsResize && !viewChanged) || !m_SwapChain) return;
+        if (m_NeedsResize) ResizeSwapChainIfNeeded(m_LastSrcHdr);
         if (!m_BackbufferRtv || !m_SwapChain) return;
 
         if (m_HasLastFrame)
@@ -1907,25 +1908,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         ID3D11ShaderResourceView* uvSrvPtr = views->second.uvSrv.Get();
         if (!ySrvPtr || !uvSrvPtr) return false;
 
-        double srcAspect = static_cast<double>(frameW) / std::max(1, frameH);
-        double dstAspect = static_cast<double>(m_WindowWidth) / std::max(1, m_WindowHeight);
-        D3D11_VIEWPORT vp{};
-        vp.MinDepth = 0.0f;
-        vp.MaxDepth = 1.0f;
-        if (srcAspect > dstAspect)
-        {
-            vp.Width = static_cast<float>(m_WindowWidth);
-            vp.Height = static_cast<float>(m_WindowWidth / srcAspect);
-            vp.TopLeftX = 0.0f;
-            vp.TopLeftY = (m_WindowHeight - vp.Height) * 0.5f;
-        }
-        else
-        {
-            vp.Height = static_cast<float>(m_WindowHeight);
-            vp.Width = static_cast<float>(m_WindowHeight * srcAspect);
-            vp.TopLeftY = 0.0f;
-            vp.TopLeftX = (m_WindowWidth - vp.Width) * 0.5f;
-        }
+        const D3D11_VIEWPORT vp = ComputeVideoViewport(frameW, frameH);
 
         // Skip full-backbuffer ClearRenderTargetView when the quad already covers every pixel.
         const bool hasLetterbox =
@@ -2326,6 +2309,63 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         return RenderQuadSrvLocked(m_BgraSrv.Get(), fw, fh, srcHdr, syncInterval, stats);
     }
 
+    D3D11_VIEWPORT ClientVideoDecoder::ComputeVideoViewport(int frameW, int frameH) const
+    {
+        const float winW = static_cast<float>(std::max(1, m_WindowWidth));
+        const float winH = static_cast<float>(std::max(1, m_WindowHeight));
+        const float srcW = static_cast<float>(std::max(1, frameW));
+        const float srcH = static_cast<float>(std::max(1, frameH));
+        const double srcAspect = static_cast<double>(srcW) / static_cast<double>(srcH);
+
+        D3D11_VIEWPORT vp{};
+        vp.MinDepth = 0.0f;
+        vp.MaxDepth = 1.0f;
+
+        const int mode = m_DisplayMode.load(std::memory_order_relaxed);
+        if (mode == 1)
+        {
+            // Stretch: fill the surface, the host aspect is intentionally ignored.
+            vp.Width = winW;
+            vp.Height = winH;
+            vp.TopLeftX = 0.0f;
+            vp.TopLeftY = 0.0f;
+            return vp;
+        }
+
+        if (mode == 2)
+        {
+            // Original: one host pixel per output pixel, centred on the surface and
+            // clipped when the host is larger. Pan slides the hidden overflow.
+            const float panX = m_ViewPanX.load(std::memory_order_relaxed);
+            const float panY = m_ViewPanY.load(std::memory_order_relaxed);
+            const float overflowX = std::max(0.0f, srcW - winW);
+            const float overflowY = std::max(0.0f, srcH - winH);
+            vp.Width = srcW;
+            vp.Height = srcH;
+            vp.TopLeftX = (winW - srcW) * 0.5f - panX * overflowX * 0.5f;
+            vp.TopLeftY = (winH - srcH) * 0.5f - panY * overflowY * 0.5f;
+            return vp;
+        }
+
+        // Fit: keep the host aspect and letterbox the rest.
+        const double dstAspect = static_cast<double>(winW) / static_cast<double>(winH);
+        if (srcAspect > dstAspect)
+        {
+            vp.Width = winW;
+            vp.Height = static_cast<float>(winW / srcAspect);
+            vp.TopLeftX = 0.0f;
+            vp.TopLeftY = (winH - vp.Height) * 0.5f;
+        }
+        else
+        {
+            vp.Height = winH;
+            vp.Width = static_cast<float>(winH * srcAspect);
+            vp.TopLeftY = 0.0f;
+            vp.TopLeftX = (winW - vp.Width) * 0.5f;
+        }
+        return vp;
+    }
+
     bool ClientVideoDecoder::RenderQuadSrvLocked(ID3D11ShaderResourceView* srv, int fw, int fh, bool srcHdr,
                                                  UINT syncInterval, const OsmiumClientStats* stats)
     {
@@ -2355,25 +2395,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             }
         }
 
-        double srcAspect = static_cast<double>(fw) / std::max(1, fh);
-        double dstAspect = static_cast<double>(m_WindowWidth) / std::max(1, m_WindowHeight);
-        D3D11_VIEWPORT vp{};
-        vp.MinDepth = 0.0f;
-        vp.MaxDepth = 1.0f;
-        if (srcAspect > dstAspect)
-        {
-            vp.Width = static_cast<float>(m_WindowWidth);
-            vp.Height = static_cast<float>(m_WindowWidth / srcAspect);
-            vp.TopLeftX = 0.0f;
-            vp.TopLeftY = (m_WindowHeight - vp.Height) * 0.5f;
-        }
-        else
-        {
-            vp.Height = static_cast<float>(m_WindowHeight);
-            vp.Width = static_cast<float>(m_WindowHeight * srcAspect);
-            vp.TopLeftY = 0.0f;
-            vp.TopLeftX = (m_WindowWidth - vp.Width) * 0.5f;
-        }
+        const D3D11_VIEWPORT vp = ComputeVideoViewport(fw, fh);
         m_Context->RSSetViewports(1, &vp);
 
         m_Context->IASetInputLayout(nullptr);

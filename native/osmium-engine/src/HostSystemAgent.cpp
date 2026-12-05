@@ -412,16 +412,134 @@ namespace osmium
         }
 
 
+        bool QueryDesktopNameOfHandle(HDESK hDesk, wchar_t* outName, size_t nameChars)
+        {
+            if (!hDesk || !outName || nameChars < 2) return false;
+            outName[0] = L'\0';
+            DWORD needed = 0;
+            return GetUserObjectInformationW(hDesk, UOI_NAME, outName,
+                                             static_cast<DWORD>(nameChars * sizeof(wchar_t)), &needed) != FALSE;
+        }
+
+        // The desktop that is currently receiving user input, i.e. what the user actually sees.
+        bool QueryInputDesktopName(wchar_t* outName, size_t nameChars, DWORD* outError = nullptr)
+        {
+            if (outError) *outError = 0;
+            HDESK hDesk = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
+            if (!hDesk)
+            {
+                if (outError) *outError = GetLastError();
+                return false;
+            }
+            const bool ok = QueryDesktopNameOfHandle(hDesk, outName, nameChars);
+            const DWORD error = ok ? 0 : GetLastError();
+            CloseDesktop(hDesk);
+            if (outError) *outError = error;
+            return ok;
+        }
+
+        bool QueryThreadDesktopName(wchar_t* outName, size_t nameChars, DWORD* outError = nullptr)
+        {
+            if (outError) *outError = 0;
+            HDESK hDesk = GetThreadDesktop(GetCurrentThreadId());
+            if (!hDesk)
+            {
+                if (outError) *outError = GetLastError();
+                return false;
+            }
+            const bool ok = QueryDesktopNameOfHandle(hDesk, outName, nameChars);
+            if (outError) *outError = ok ? 0 : GetLastError();
+            return ok;
+        }
+
+        // Captures one frame of whichever desktop currently owns the user's input.
+        //
+        // This runs inside the SYSTEM input agent because the host process (running as the
+        // interactive user) cannot open the Winlogon desktop at all, and DWM does not composite
+        // the secure desktop, so DXGI Desktop Duplication is not an option there either.
+        //
+        // Two things used to break this path:
+        //  * It required the input desktop to be named exactly "Winlogon". Windows hands input
+        //    to differently named desktops while the session transitions between the lock
+        //    screen, the logon UI and the desktop, so the capture was rejected mid-transition
+        //    and stayed rejected until the host gave up (see issue #39).
+        //  * Nothing was reported when a step failed, so the only symptom in the log was
+        //    "secure desktop has no frame".
+        // Both are fixed here: the video is read from the real input desktop and every failing
+        // step reports the stage plus the Win32 error.
         bool CaptureSecureDesktopGdi(const RECT& src, bool drawCursor, uint8_t* dst, HDESK* desk)
         {
-            if (!HostSystemAgent::SyncThreadDesktopToInput(desk) ||
-                !HostSystemAgent::IsInputDesktopSecure()) return false;
+            static std::atomic<uint64_t> s_LastFailureLogMs{0};
+            static std::atomic<uint32_t> s_LastFailureStage{0};
+
+            auto fail = [](uint32_t stage, const char* stageName, DWORD error, const RECT& rect) -> bool
+            {
+                const uint64_t now = NowMillis();
+                const uint64_t last = s_LastFailureLogMs.load(std::memory_order_relaxed);
+                if (last == 0 || now - last >= 2000 ||
+                    s_LastFailureStage.load(std::memory_order_relaxed) != stage)
+                {
+                    s_LastFailureLogMs.store(now, std::memory_order_relaxed);
+                    s_LastFailureStage.store(stage, std::memory_order_relaxed);
+                    OSM_LOG_WARN("Secure desktop capture failed at %s (err=%lu, rect=%ld,%ld,%ld,%ld)",
+                                 stageName, error, rect.left, rect.top, rect.right, rect.bottom);
+                }
+                return false;
+            };
 
             const int w = src.right - src.left;
             const int h = src.bottom - src.top;
+            if (w <= 0 || h <= 0)
+            {
+                return fail(1, "request-rect", ERROR_INVALID_PARAMETER, src);
+            }
+
+            // 1. Resolve the visible desktop before touching the thread's desktop.
+            wchar_t inputName[128]{};
+            DWORD nameError = 0;
+            if (!QueryInputDesktopName(inputName, ARRAYSIZE(inputName), &nameError) || inputName[0] == L'\0')
+            {
+                return fail(2, "open-input-desktop", nameError, src);
+            }
+
+            // 2. Attach this thread to that desktop. BitBlt/GetDC only ever see the desktop the
+            //    calling thread is attached to.
+            if (!HostSystemAgent::SyncThreadDesktopToInput(desk))
+            {
+                return fail(3, "switch-to-input-desktop", GetLastError(), src);
+            }
+
+            wchar_t threadName[128]{};
+            DWORD threadNameError = 0;
+            if (!QueryThreadDesktopName(threadName, ARRAYSIZE(threadName), &threadNameError))
+            {
+                return fail(4, "query-thread-desktop", threadNameError, src);
+            }
+            if (_wcsicmp(threadName, inputName) != 0)
+            {
+                // The desktop changed between the two queries; try again on the next frame
+                // instead of capturing a desktop the user cannot see.
+                return fail(5, "desktop-changed", 0, src);
+            }
+
+            const bool secure = _wcsicmp(threadName, L"Winlogon") == 0;
+
+            // 3. Capture. The secure desktop does not necessarily use the same resolution as the
+            //    user's desktop, so fall back to a stretched copy when the requested rectangle
+            //    does not fit the desktop we attached to.
             HDC screen = GetDC(nullptr);
-            if (!screen) return false;
+            if (!screen)
+            {
+                return fail(6, "get-screen-dc", GetLastError(), src);
+            }
             HDC mem = CreateCompatibleDC(screen);
+            if (!mem)
+            {
+                const DWORD error = GetLastError();
+                ReleaseDC(nullptr, screen);
+                return fail(7, "create-mem-dc", error, src);
+            }
+
             BITMAPINFO bmi{};
             bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
             bmi.bmiHeader.biWidth = w;
@@ -430,15 +548,57 @@ namespace osmium
             bmi.bmiHeader.biBitCount = 32;
             bmi.bmiHeader.biCompression = BI_RGB;
             void* bits = nullptr;
-            HBITMAP bmp = mem ? CreateDIBSection(screen, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0) : nullptr;
-            bool ok = false;
-            if (bmp && bits)
+            HBITMAP bmp = CreateDIBSection(screen, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+            if (!bmp || !bits)
             {
-                HGDIOBJ old = SelectObject(mem, bmp);
-                ok = BitBlt(mem, 0, 0, w, h, screen, src.left, src.top, SRCCOPY | CAPTUREBLT) != FALSE;
+                const DWORD error = GetLastError();
+                if (bmp) DeleteObject(bmp);
+                DeleteDC(mem);
+                ReleaseDC(nullptr, screen);
+                return fail(8, "create-dib", error, src);
+            }
+
+            const int virtX = GetSystemMetrics(SM_XVIRTUALSCREEN);
+            const int virtY = GetSystemMetrics(SM_YVIRTUALSCREEN);
+            const int virtW = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+            const int virtH = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+            const bool rectFits = virtW > 0 && virtH > 0 &&
+                src.left >= virtX && src.top >= virtY &&
+                src.right <= virtX + virtW && src.bottom <= virtY + virtH;
+
+            HGDIOBJ old = SelectObject(mem, bmp);
+            bool copied = false;
+            DWORD copyError = 0;
+            if (rectFits)
+            {
+                copied = BitBlt(mem, 0, 0, w, h, screen, src.left, src.top, SRCCOPY | CAPTUREBLT) != FALSE;
+                if (!copied) copyError = GetLastError();
+            }
+            else
+            {
+                // Different resolution (or a layout change on the secure desktop): scale the whole
+                // input desktop into the requested frame so the controller still sees the screen.
+                SetStretchBltMode(mem, HALFTONE);
+                SetBrushOrgEx(mem, 0, 0, nullptr);
+                copied = StretchBlt(mem, 0, 0, w, h, screen, 0, 0, std::max(virtW, 1), std::max(virtH, 1),
+                                    SRCCOPY) != FALSE;
+                if (!copied) copyError = GetLastError();
+                static std::atomic<uint64_t> s_LastStretchLogMs{0};
+                const uint64_t nowMs = NowMillis();
+                const uint64_t lastMs = s_LastStretchLogMs.load(std::memory_order_relaxed);
+                if (lastMs == 0 || nowMs - lastMs >= 5000)
+                {
+                    s_LastStretchLogMs.store(nowMs, std::memory_order_relaxed);
+                    OSM_LOG_INFO("Secure desktop size %dx%d differs from requested rect %ld,%ld,%ld,%ld; scaling",
+                                 virtW, virtH, src.left, src.top, src.right, src.bottom);
+                }
+            }
+
+            if (copied && drawCursor && rectFits)
+            {
                 CURSORINFO ci{};
                 ci.cbSize = sizeof(ci);
-                if (ok && drawCursor && GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) && ci.hCursor)
+                if (GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) && ci.hCursor)
                 {
                     ICONINFO ii{};
                     if (GetIconInfo(ci.hCursor, &ii))
@@ -450,18 +610,55 @@ namespace osmium
                         if (ii.hbmColor) DeleteObject(ii.hbmColor);
                     }
                 }
-                ok = ok && HostSystemAgent::IsInputDesktopSecure();
-                if (ok)
-                {
-                    GdiFlush();
-                    memcpy(dst, bits, static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
-                }
-                SelectObject(mem, old);
             }
-            if (bmp) DeleteObject(bmp);
-            if (mem) DeleteDC(mem);
+
+            if (copied)
+            {
+                GdiFlush();
+                memcpy(dst, bits, static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
+                static std::atomic<uint32_t> s_LoggedDesktop{0xFFFFFFFFu};
+                const uint32_t desktopTag = secure ? 1u : 0u;
+                if (s_LoggedDesktop.load(std::memory_order_relaxed) != desktopTag)
+                {
+                    s_LoggedDesktop.store(desktopTag, std::memory_order_relaxed);
+                    OSM_LOG_INFO("Secure desktop capture attached to desktop '%ls' (secure=%d)",
+                                 threadName, secure ? 1 : 0);
+                }
+            }
+
+            SelectObject(mem, old);
+            DeleteObject(bmp);
+            DeleteDC(mem);
             ReleaseDC(nullptr, screen);
-            return ok;
+
+            if (!copied)
+            {
+                return fail(9, "blit", copyError, src);
+            }
+            return true;
+        }
+
+        // SetThreadDesktop fails permanently once the calling thread owns windows, so a thread that
+        // somehow lost the ability to attach to the input desktop can never capture the logon UI.
+        // Give such a request one more chance from a freshly created thread (which has no windows).
+        bool CaptureSecureDesktopOnHelperThread(const RECT& src, bool drawCursor, uint8_t* dst, HDESK* desk)
+        {
+            struct HelperContext
+            {
+                const RECT* src;
+                bool drawCursor;
+                uint8_t* dst;
+                HDESK* desk;
+                bool ok;
+            };
+
+            HelperContext ctx{&src, drawCursor, dst, desk, false};
+            std::thread helper([&ctx]()
+            {
+                ctx.ok = CaptureSecureDesktopGdi(*ctx.src, ctx.drawCursor, ctx.dst, ctx.desk);
+            });
+            helper.join();
+            return ctx.ok;
         }
     }
 
@@ -491,20 +688,32 @@ namespace osmium
         }
 
         constexpr ACCESS_MASK objectAccess = DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS;
-        HDESK hDesk = OpenInputDesktop(0, FALSE, objectAccess | additionalAccess);
-        if (!hDesk && additionalAccess != 0)
-        {
-            OSM_LOG_WARN("Could not open the input desktop with access 0x%lX (err=%lu)",
-                         objectAccess | additionalAccess, GetLastError());
-            hDesk = OpenInputDesktop(0, FALSE, objectAccess);
-        }
+        // SetThreadDesktop needs a desktop handle the thread can actually work with. The SYSTEM
+        // input agent holds SeTcbPrivilege, so MAXIMUM_ALLOWED gives it everything the Winlogon
+        // desktop DACL grants instead of the narrow read/write pair that used to be requested.
+        HDESK hDesk = OpenInputDesktop(0, FALSE, MAXIMUM_ALLOWED);
         if (!hDesk)
         {
-            hDesk = OpenInputDesktop(0, FALSE,
-                                     DESKTOP_CREATEMENU | DESKTOP_CREATEWINDOW | DESKTOP_ENUMERATE |
-                                     DESKTOP_HOOKCONTROL | objectAccess);
+            DWORD lastError = GetLastError();
+            const ACCESS_MASK ladder[] = {
+                objectAccess | additionalAccess,
+                objectAccess,
+                DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS | DESKTOP_SWITCHDESKTOP | DESKTOP_CREATEMENU |
+                DESKTOP_CREATEWINDOW | DESKTOP_ENUMERATE | DESKTOP_HOOKCONTROL
+            };
+            for (ACCESS_MASK mask : ladder)
+            {
+                if (mask == 0) continue;
+                hDesk = OpenInputDesktop(0, FALSE, mask);
+                if (hDesk) break;
+                lastError = GetLastError();
+            }
+            if (!hDesk)
+            {
+                SetLastError(lastError);
+                return false;
+            }
         }
-        if (!hDesk) return false;
         if (!SetThreadDesktop(hDesk))
         {
             const DWORD error = GetLastError();
@@ -1234,6 +1443,17 @@ namespace osmium
             std::vector<uint8_t> frameBuf;
             HDESK captureDesk = nullptr;
             bool clientAlive = true;
+            uint64_t lastHelperRetryMs = 0;
+
+            // Throttle the helper-thread retry so a broken capture path cannot spawn threads at
+            // frame rate.
+            auto helperRetryAllowed = [&lastHelperRetryMs]() -> bool
+            {
+                const uint64_t now = NowMillis();
+                if (lastHelperRetryMs != 0 && now - lastHelperRetryMs < 1000) return false;
+                lastHelperRetryMs = now;
+                return true;
+            };
 
             while (clientAlive && WaitForSingleObject(stopEvent, 0) == WAIT_TIMEOUT)
             {
@@ -1291,8 +1511,16 @@ namespace osmium
                         {
                             const size_t bytes = static_cast<size_t>(w) * static_cast<size_t>(h) * 4;
                             frameBuf.resize(sizeof(reply) + bytes);
-                            if (CaptureSecureDesktopGdi(req.src, req.drawCursor != 0, frameBuf.data() + sizeof(reply),
-                                                        &captureDesk))
+                            bool captured = CaptureSecureDesktopGdi(req.src, req.drawCursor != 0,
+                                                                   frameBuf.data() + sizeof(reply), &captureDesk);
+                            if (!captured && helperRetryAllowed())
+                            {
+                                // Retry once from a pristine thread; a thread that already owns
+                                // windows can never be attached to another desktop.
+                                captured = CaptureSecureDesktopOnHelperThread(
+                                    req.src, req.drawCursor != 0, frameBuf.data() + sizeof(reply), &captureDesk);
+                            }
+                            if (captured)
                             {
                                 reply.width = w;
                                 reply.height = h;
@@ -1357,6 +1585,16 @@ namespace osmium
         return ok && rd >= 2 && strncmp(reply, "OK", 2) == 0;
     }
 
+    void AgentSecureDesktopCapture::LogCaptureFailure()
+    {
+        ++m_FailureCount;
+        const uint64_t nowMs = NowMillis();
+        if (m_LastFailureLogMs != 0 && nowMs - m_LastFailureLogMs < 2000) return;
+        m_LastFailureLogMs = nowMs;
+        OSM_LOG_WARN("SYSTEM input agent returned no secure desktop frame (%llu failures so far)",
+                     static_cast<unsigned long long>(m_FailureCount));
+    }
+
     AgentSecureDesktopCapture::~AgentSecureDesktopCapture()
     {
         Close();
@@ -1376,7 +1614,9 @@ namespace osmium
     {
         if (m_Pipe != INVALID_HANDLE_VALUE) return true;
         const uint64_t nowMs = NowMillis();
-        if (m_LastConnectMs != 0 && nowMs - m_LastConnectMs < 3000) return false;
+        // Reconnect quickly: the secure desktop is only up for a few seconds when the session is
+        // locked, and the old 3s backoff could burn the whole window.
+        if (m_LastConnectMs != 0 && nowMs - m_LastConnectMs < 400) return false;
         m_LastConnectMs = nowMs;
 
         DWORD sid = 0;
@@ -1464,16 +1704,26 @@ namespace osmium
             !Transfer(&reply, sizeof(reply), false, &done, &more) || done != sizeof(reply) ||
             reply.magic != kAgentInputMagic)
         {
+            // Broken pipe / stale agent: drop the connection and allow an immediate retry.
             Close();
+            m_LastConnectMs = 0;
             return false;
         }
-        if (!more) return false;
+        if (!more)
+        {
+            // The agent answered with an empty frame (it could not capture this time). The pipe is
+            // still in sync, so keep it: reconnecting costs a service round trip and, before the
+            // retry delay was shortened, froze the picture for several seconds.
+            LogCaptureFailure();
+            return false;
+        }
 
         const uint64_t expected = static_cast<uint64_t>(src.right - src.left) *
             static_cast<uint64_t>(src.bottom - src.top) * 4;
         if (reply.width != src.right - src.left || reply.height != src.bottom - src.top || reply.bytes != expected)
         {
             Close();
+            m_LastConnectMs = 0;
             return false;
         }
         outPixels.resize(reply.bytes);

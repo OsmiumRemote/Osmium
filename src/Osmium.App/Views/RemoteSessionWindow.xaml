@@ -32,6 +32,12 @@
                                      PointerWheelChanged="VideoInputSurface_PointerWheelChanged"
                                      PointerExited="VideoInputSurface_PointerExited" />
 
+            <Canvas x:Name="SoftwareCursorCanvas"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed" />
+
             <Border x:Name="WaitingVideoOverlay"
                     Background="#CC0B0D12"
                     IsHitTestVisible="False">
@@ -332,6 +338,24 @@
                                 </MenuFlyoutSubItem.Icon>
                             </MenuFlyoutSubItem>
 
+                            <MenuFlyoutSubItem x:Name="MenuSubAspect">
+                                <MenuFlyoutSubItem.Icon>
+                                    <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xE740;" />
+                                </MenuFlyoutSubItem.Icon>
+                                <RadioMenuFlyoutItem x:Name="AspectFitMenuItem"
+                                                     GroupName="AspectGroup"
+                                                     Tag="0"
+                                                     Click="DisplayModeMenuItem_Click" />
+                                <RadioMenuFlyoutItem x:Name="AspectStretchMenuItem"
+                                                     GroupName="AspectGroup"
+                                                     Tag="1"
+                                                     Click="DisplayModeMenuItem_Click" />
+                                <RadioMenuFlyoutItem x:Name="AspectOriginalMenuItem"
+                                                     GroupName="AspectGroup"
+                                                     Tag="2"
+                                                     Click="DisplayModeMenuItem_Click" />
+                            </MenuFlyoutSubItem>
+
                             <MenuFlyoutSeparator />
 
                             <MenuFlyoutSubItem x:Name="MenuSubQuality">
@@ -378,6 +402,27 @@
                                 <ToggleMenuFlyoutItem x:Name="VirtualSpeakerMenuItem"
                                                       Click="VirtualAudioMenuItem_Click" />
                                 <ToggleMenuFlyoutItem x:Name="VirtualMicMenuItem" Click="VirtualAudioMenuItem_Click" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutSubItem x:Name="MenuSubOutputVolume">
+                                    <RadioMenuFlyoutItem x:Name="OutputVolume25Item"
+                                                         GroupName="OutputVolumeGroup"
+                                                         Tag="25"
+                                                         Click="OutputVolumeMenuItem_Click" />
+                                    <RadioMenuFlyoutItem x:Name="OutputVolume50Item"
+                                                         GroupName="OutputVolumeGroup"
+                                                         Tag="50"
+                                                         Click="OutputVolumeMenuItem_Click" />
+                                    <RadioMenuFlyoutItem x:Name="OutputVolume75Item"
+                                                         GroupName="OutputVolumeGroup"
+                                                         Tag="75"
+                                                         Click="OutputVolumeMenuItem_Click" />
+                                    <RadioMenuFlyoutItem x:Name="OutputVolume100Item"
+                                                         GroupName="OutputVolumeGroup"
+                                                         Tag="100"
+                                                         Click="OutputVolumeMenuItem_Click" />
+                                </MenuFlyoutSubItem>
+                                <ToggleMenuFlyoutItem x:Name="MuteOutputMenuItem"
+                                                      Click="MuteOutputMenuItem_Click" />
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutSubItem x:Name="MenuSubLocalMic" />
                             </MenuFlyoutSubItem>

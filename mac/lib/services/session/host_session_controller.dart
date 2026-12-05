@@ -13,8 +13,10 @@ import '../engine/osmium_engine.dart';
 import '../engine/platform_bridge.dart';
 import '../signaling/signaling_client.dart';
 import 'aux_channel.dart';
+import 'host_file_workspace.dart';
 import 'community_relay_connection.dart';
 import 'host_capture_config.dart';
+import 'host_port_mapping.dart';
 import 'relay_packets.dart';
 import 'remote_chat_service.dart';
 import 'session_clipboard.dart';
@@ -204,6 +206,8 @@ class HostSessionController extends ChangeNotifier {
   /// Shown on this Mac before a code-verified peer connects when
   /// [OsmiumSettings.requireApprovalDialog] is on; resolves true to allow.
   Future<bool> Function(IncomingConnectEvent request)? confirmIncoming;
+  Future<bool> Function(IncomingConnectEvent request, String address, int port)?
+  confirmPortMapping;
   String? get sessionId => _attempt?.request.sessionId;
   bool get streaming => _attempt?.streaming == true;
   bool get windowLocked => _attempt?.lockWindow == true;
@@ -309,9 +313,10 @@ class HostSessionController extends ChangeNotifier {
     }
 
     final rng = Random.secure();
-    final inviteId = List<int>.generate(16, (_) => rng.nextInt(256))
-        .map((b) => b.toRadixString(16).padLeft(2, '0'))
-        .join();
+    final inviteId = List<int>.generate(
+      16,
+      (_) => rng.nextInt(256),
+    ).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     final replyComp = Completer<ExtendedDisplayInviteReplyEvent>();
     final sub = _signaling.extendedDisplayInviteReplyStream.listen((reply) {
       if (!replyComp.isCompleted &&
@@ -357,10 +362,7 @@ class HostSessionController extends ChangeNotifier {
     }
   }
 
-  void disconnectExtendedDisplay(
-    String sessionId, {
-    bool notifyPeer = true,
-  }) {
+  void disconnectExtendedDisplay(String sessionId, {bool notifyPeer = true}) {
     final sid = sessionId.toUpperCase();
     final rt = _extendedDisplays[sid];
     if (rt == null || !rt.active) return;
@@ -435,24 +437,37 @@ class HostSessionController extends ChangeNotifier {
       _end();
       _signaling.setAllowRemote(false);
       _changed();
+      if (Platform.isLinux) await _platform.releaseHostPermissions();
       return;
     }
     _changing = true;
     _changed();
-    final permission = await _platform.hostPermissions(request: true);
+    final permission = await _platform.hostPermissions(
+      request: true,
+      input: _settings().hostAllowInputControl,
+    );
     if (_disposed) return;
     _changing = false;
     _error = switch (permission) {
       'ready' when _engine.isAvailable => null,
       'screen' => '请在系统设置中允许 Osmium 屏幕录制，再开启远程控制。',
       'input' => '请在系统设置中允许 Osmium 使用辅助功能，再开启远程控制。',
-      'unsupported' => '受控需要 macOS 12.3 或更新版本。',
+      'wayland_cancelled' => '已取消共享授权。点击「允许远程控制」可以重新申请。',
+      'wayland_screen' => '请在系统弹窗中选择要共享的屏幕。',
+      'wayland_input' => '请在系统弹窗中同时允许键盘和鼠标控制。',
+      'wayland_error' => '无法开启 Wayland 屏幕共享。请检查当前桌面的远程控制门户，再重试。',
+      'unsupported' =>
+        Platform.isLinux
+            ? '当前桌面缺少远程控制支持。请使用 X11 或支持远程控制门户的 Wayland 桌面。'
+            : '受控需要 macOS 12.3 或更新版本。',
       _ => '受控引擎不可用。',
     };
     if (_error == null) {
       _enabled = true;
       if (_code.isEmpty) _rotateCode();
       _signaling.setAllowRemote(!_controllerOpen);
+    } else if (Platform.isLinux) {
+      unawaited(_platform.releaseHostPermissions());
     }
     _changed();
   }
@@ -482,6 +497,8 @@ class HostSessionController extends ChangeNotifier {
     final attempt = _attempt;
     if (attempt == null || attempt.cancelled.isCompleted) return;
     attempt.cancelled.complete();
+    attempt.portMapping?.dispose();
+    attempt.fileWorkspace?.dispose();
     final transport = attempt.transport;
     if (transport != null) _engine.cancelHostTransport(transport);
     if (notifyPeer) _signalEnd(attempt.request);
@@ -584,11 +601,14 @@ class HostSessionController extends ChangeNotifier {
           );
         }
       }
-      if (await _platform.hostPermissions() != 'ready') {
+      if (await _platform.hostPermissions(input: !viewOnly) != 'ready') {
         if (!attempt.active) return;
         _enabled = false;
         _signaling.setAllowRemote(false);
-        _error = '受控权限已失效，请检查系统设置。';
+        _error = Platform.isLinux
+            ? '受控权限已失效，请重新开启「允许远程控制」。'
+            : '受控权限已失效，请检查系统设置。';
+        if (Platform.isLinux) unawaited(_platform.releaseHostPermissions());
         return _reject(
           request,
           'REMOTE_DISABLED',
@@ -653,7 +673,9 @@ class HostSessionController extends ChangeNotifier {
       }
       final proof = await auth;
       if (!attempt.active || proof == null) return;
-      final expected = proof.$4 ? material.bindSignalingAuthTag() : material.authTag32;
+      final expected = proof.$4
+          ? material.bindSignalingAuthTag()
+          : material.authTag32;
       final expectedFixed = fixedTag != null && proof.$4
           ? material.bindSignalingAuthTag(fixedTag)
           : fixedTag;
@@ -673,13 +695,17 @@ class HostSessionController extends ChangeNotifier {
         portOverride: settings.stunPortOverride,
       );
       final effectiveStunHost =
-          (!settings.relayOnly && settings.stunPortOverride <= 0 && request.stunHost.isNotEmpty)
-              ? request.stunHost
-              : stunHost;
+          (!settings.relayOnly &&
+              settings.stunPortOverride <= 0 &&
+              request.stunHost.isNotEmpty)
+          ? request.stunHost
+          : stunHost;
       final effectiveStunPort =
-          (!settings.relayOnly && settings.stunPortOverride <= 0 && request.stunPort > 0)
-              ? request.stunPort
-              : stunPort;
+          (!settings.relayOnly &&
+              settings.stunPortOverride <= 0 &&
+              request.stunPort > 0)
+          ? request.stunPort
+          : stunPort;
       Future<(int, String)?> claimHostTransport() async {
         final probe = _createTransportFn(effectiveStunHost, effectiveStunPort);
         try {
@@ -723,7 +749,10 @@ class HostSessionController extends ChangeNotifier {
         final audioKey = _engine.deriveAudioKey(material.aesKey32);
         if (audioKey != null) {
           try {
-            final audio = await _createTransportFn(effectiveStunHost, effectiveStunPort);
+            final audio = await _createTransportFn(
+              effectiveStunHost,
+              effectiveStunPort,
+            );
             if (audio != null) {
               final pointer = Pointer<Void>.fromAddress(audio.$1);
               attempt.audioTransport = pointer;
@@ -834,22 +863,23 @@ class HostSessionController extends ChangeNotifier {
           _signaling.sendRelayFallback(sessionId: sid);
         }
         if (relayToken.isEmpty) {
-          final result = await _signaling.waitForRelayAllocation(
-            fallback.future,
-            sessionId: sid,
-            channel: 'video',
-            cancelled: () => !attempt.active,
-          ).then<RelayFallbackEvent?>((event) => event, onError: (Object _) => null);
+          final result = await _signaling
+              .waitForRelayAllocation(
+                fallback.future,
+                sessionId: sid,
+                channel: 'video',
+                cancelled: () => !attempt.active,
+              )
+              .then<RelayFallbackEvent?>(
+                (event) => event,
+                onError: (Object _) => null,
+              );
           allocation = result;
           relayToken = result?.relayToken ?? '';
           path = result?.relayPath ?? path;
         }
         if (!attempt.active || relayToken.isEmpty) return false;
-        attempt.relay = _HostRelay(
-          _engine,
-          transport,
-          _signaling,
-        );
+        attempt.relay = _HostRelay(_engine, transport, _signaling);
         final initial = allocation;
         final connected = initial != null && initial.routeId.isNotEmpty
             ? await attempt.relay!.follow(_signaling, initial, token, attempt)
@@ -988,6 +1018,24 @@ class HostSessionController extends ChangeNotifier {
           reliableUnderlyingTransport:
               attempt.relay != null || route.kcpEnabled,
         );
+        if (request.encrypted && (Platform.isLinux || Platform.isMacOS)) {
+          attempt.fileWorkspace = HostFileWorkspace(
+            aux,
+            direct: () {
+              if (!attempt.active) return false;
+              final route = _engine.getTransportRoute(transport);
+              return route >= 1 && route <= 3;
+            },
+            fileAllowed: () => _settings().hostAllowFileTransfer,
+          );
+        }
+        if (request.encrypted) {
+          attempt.portMapping = HostPortMapping(aux, (address, port) async {
+            final confirm = confirmPortMapping;
+            if (confirm == null || !attempt.active) return false;
+            return await confirm(request, address, port) && attempt.active;
+          });
+        }
         aux.sendFeatureConfig(
           sharedClipboard: settings.hostAllowClipboard,
           fileTransfer: settings.hostAllowFileTransfer,
@@ -1023,6 +1071,13 @@ class HostSessionController extends ChangeNotifier {
           attempt.transfer = progress;
           _changed();
         });
+        var drainingAux = false;
+        void drainAux() {
+          if (!attempt.active) return;
+          drainingAux = _engine.pollHostAux(handle, aux.handleIncomingPacket);
+          if (drainingAux) Timer.run(drainAux);
+        }
+
         attempt.auxPoll = Timer.periodic(const Duration(milliseconds: 20), (_) {
           if (!attempt.active) return;
           final current = _settings();
@@ -1031,7 +1086,7 @@ class HostSessionController extends ChangeNotifier {
             sharedClipboard: current.hostAllowClipboard,
             fileTransfer: current.hostAllowFileTransfer,
           );
-          _engine.pollHostAux(handle, aux.handleIncomingPacket);
+          if (!drainingAux) drainAux();
           final reports = _engine.pollHostGamepads(handle);
           if (reports.isNotEmpty) {
             unawaited(_platform.setHostGamepadReports(reports));
@@ -1044,7 +1099,11 @@ class HostSessionController extends ChangeNotifier {
       while (attempt.active) {
         final status = _engine.hostStatus(host);
         if (status < 0) {
-          if (status == -2) _error = '无法共享屏幕，请检查录制与辅助功能权限。';
+          if (status == -2) {
+            _error = Platform.isLinux
+                ? '屏幕共享已中止，请检查授权或重新开启「允许远程控制」。'
+                : '无法共享屏幕，请检查录制与辅助功能权限。';
+          }
           break;
         }
         if (!attempt.streaming && status == 1) {
@@ -1099,6 +1158,8 @@ class HostSessionController extends ChangeNotifier {
       attempt.auxPoll?.cancel();
       attempt.clipboard?.dispose();
       if (attempt.aux != null) await _platform.setHostGamepadReports(const []);
+      attempt.portMapping?.dispose();
+      attempt.fileWorkspace?.dispose();
       attempt.aux?.dispose();
       await relaySub?.cancel();
       attempt.relay?.close();
@@ -1154,12 +1215,17 @@ class HostSessionController extends ChangeNotifier {
         _signaling.sendRelayFallback(sessionId: sid, channel: 'audio');
       }
       if (relayToken.isEmpty) {
-        final event = await _signaling.waitForRelayAllocation(
-            fallback.future,
-            sessionId: sid,
-            channel: 'audio',
-            cancelled: () => !attempt.active,
-          ).then<RelayFallbackEvent?>((event) => event, onError: (Object _) => null);
+        final event = await _signaling
+            .waitForRelayAllocation(
+              fallback.future,
+              sessionId: sid,
+              channel: 'audio',
+              cancelled: () => !attempt.active,
+            )
+            .then<RelayFallbackEvent?>(
+              (event) => event,
+              onError: (Object _) => null,
+            );
         allocation = event;
         relayToken = event?.audioRelayToken ?? '';
         path = event?.audioRelayPath ?? path;
@@ -1357,7 +1423,9 @@ class HostSessionController extends ChangeNotifier {
       }
       final proof = await auth;
       if (!rt.active || proof == null) return;
-      final expected = proof.$4 ? material.bindSignalingAuthTag() : material.authTag32;
+      final expected = proof.$4
+          ? material.bindSignalingAuthTag()
+          : material.authTag32;
       if (!_validTag(proof.$3, expected)) {
         return _reject(
           request,
@@ -1594,7 +1662,8 @@ class HostSessionController extends ChangeNotifier {
         maxWidth: rt.info.width,
         maxHeight: rt.info.height,
         maxFps: reqHz,
-        maxBitrateKbps: !punched && (maxBitrateKbps <= 0 || maxBitrateKbps > 16000)
+        maxBitrateKbps:
+            !punched && (maxBitrateKbps <= 0 || maxBitrateKbps > 16000)
             ? 16000
             : maxBitrateKbps,
         codec: HostCaptureConfig.codecId(settings.hostCodec),
@@ -1728,6 +1797,7 @@ class HostSessionController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _enabled = false;
+    if (Platform.isLinux) unawaited(_platform.releaseHostPermissions());
     final activeSid = _attempt?.request.sessionId;
     if (activeSid != null) {
       _chatService?.clearContextForSession(activeSid);
@@ -1801,6 +1871,8 @@ class _HostAttempt implements _ActiveSignal {
   Pointer<Void>? audioTransport;
   _HostRelay? audioRelay;
   AuxTransferChannel? aux;
+  HostPortMapping? portMapping;
+  HostFileWorkspace? fileWorkspace;
   Timer? auxPoll;
   SessionClipboard? clipboard;
   AuxTransferProgressEvent? transfer;
@@ -1961,7 +2033,10 @@ class _HostRelay {
     try {
       final headers = relayAdmissionHeaders(allocation, ticket);
       final ws = await openVerifiedRelaySocket(
-        uri, allocation?.node?.address, () => _signaling.connectSocket(uri, headers: headers), headers,
+        uri,
+        allocation?.node?.address,
+        () => _signaling.connectSocket(uri, headers: headers),
+        headers,
       );
       if (closed()) {
         await ws.close();
@@ -1982,6 +2057,7 @@ class _HostRelay {
         _bound = true;
         return true;
       }
+
       final ready = Completer<bool>();
       var mediaAllowed = allocation == null;
       var flow = false, sent = 0, acked = 0, received = 0;
@@ -2003,7 +2079,8 @@ class _HostRelay {
             try {
               final message = jsonDecode(raw) as Map<String, dynamic>;
               if (message['type'] == 'relay_peer_ready' &&
-                  (allocation == null || message['routeId'] == allocation.routeId)) {
+                  (allocation == null ||
+                      message['routeId'] == allocation.routeId)) {
                 mediaAllowed = true;
                 flow = message['flowControl'] == true;
                 if (!ready.isCompleted) ready.complete(bindNative());
@@ -2015,7 +2092,8 @@ class _HostRelay {
               }
             } catch (_) {}
           } else if (mediaAllowed && raw is List<int>) {
-            if (!ready.isCompleted && raw.length >= 10) ready.complete(bindNative());
+            if (!ready.isCompleted && raw.length >= 10)
+              ready.complete(bindNative());
             if (!_bound) return;
             engine.pushRelayBatch(
               transport,
@@ -2033,7 +2111,8 @@ class _HostRelay {
       );
       _pump = Timer.periodic(const Duration(milliseconds: 2), (_) {
         // Keep at most one extra batch beyond the acknowledgement window.
-        if (!mediaAllowed || closed() ||
+        if (!mediaAllowed ||
+            closed() ||
             !identical(_ws, ws) ||
             ws.readyState != WebSocket.open ||
             (flow && sent - acked >= 768 * 1024)) {
@@ -2058,24 +2137,22 @@ class _HostRelay {
         if (identical(_ws, ws)) _closeSocket();
       } else if (allocation != null && !closed() && identical(_ws, ws)) {
         _silenceTimer?.cancel();
-        _silenceTimer = Timer.periodic(
-          const Duration(milliseconds: 500),
-          (timer) {
-            if (closed() || !identical(_ws, ws)) {
-              timer.cancel();
-              return;
-            }
-            if (mediaAllowed &&
-                rxClock.elapsedMilliseconds - lastRxMs >= 4000) {
-              timer.cancel();
-              debugPrint(
-                '[OsmiumRelay] host silent for >= 4s; requesting replacement route',
-              );
-              unawaited(ws.close());
-              ended();
-            }
-          },
-        );
+        _silenceTimer = Timer.periodic(const Duration(milliseconds: 500), (
+          timer,
+        ) {
+          if (closed() || !identical(_ws, ws)) {
+            timer.cancel();
+            return;
+          }
+          if (mediaAllowed && rxClock.elapsedMilliseconds - lastRxMs >= 4000) {
+            timer.cancel();
+            debugPrint(
+              '[OsmiumRelay] host silent for >= 4s; requesting replacement route',
+            );
+            unawaited(ws.close());
+            ended();
+          }
+        });
       }
       return paired && !closed();
     } catch (e) {

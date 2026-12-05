@@ -922,8 +922,14 @@ public sealed partial class RemoteSessionWindow : Window
         }
     }
 
-    private bool IsVirtualMouseEngagedNow
-        => _mouseMode == 1 || (_mouseMode == 2 && _hostStatus.SmartFullscreenEngaged);
+    private bool IsVirtualMouseEngagedNow => _mouseMode == 1;
+
+    /// <summary>
+    /// Smart mode keeps the controller mouse even when a fullscreen app grabs
+    /// the cursor (#40). The host hides its own cursor in that case, so the
+    /// client draws the cursor itself.
+    /// </summary>
+    private bool UseSoftwareCursor => _mouseMode == 2 && _hostStatus.SmartFullscreenEngaged;
 
     private bool ShouldHideLocalVideoCursor
         => _isWindowFocused &&
@@ -933,10 +939,11 @@ public sealed partial class RemoteSessionWindow : Window
            !_hostStatus.RequiresSecureDesktopInput &&
            !_linkInterrupted &&
            _openFlyoutCount == 0 &&
-           IsVirtualMouseEngagedNow;
+           (IsVirtualMouseEngagedNow || UseSoftwareCursor);
 
     private bool ShouldCaptureCursorNow
         => ShouldHideLocalVideoCursor &&
+           IsVirtualMouseEngagedNow &&
            IsSessionWindowForeground(out IntPtr fg) &&
            fg == _hwnd;
 
@@ -1010,9 +1017,11 @@ public sealed partial class RemoteSessionWindow : Window
         }
     }
 
-    private void OnCoordinatorClientSessionEnded(string reason)
+    private void OnCoordinatorClientSessionEnded(string sessionId, string reason)
     {
         if (_isClosed) return;
+        // Other windows may be controlling other devices; only react to our own session.
+        if (!string.Equals(sessionId, _launchArgs.SessionId, StringComparison.Ordinal)) return;
         DispatcherQueue.TryEnqueue(() => HandleRemoteSessionEnded(reason));
     }
 
@@ -1027,6 +1036,11 @@ public sealed partial class RemoteSessionWindow : Window
         if (trimmed == "HOST_CAPTURE_INIT_FAILED")
         {
             return LocalizationService.GetString("Session_EndedHostCaptureFailed");
+        }
+
+        if (trimmed == "HOST_RELAY_BLOCKED")
+        {
+            return LocalizationService.GetString("Session_EndedHostRelayBlocked");
         }
 
         if (trimmed.StartsWith("HOST_HW_ENCODER_UNAVAILABLE", StringComparison.Ordinal))

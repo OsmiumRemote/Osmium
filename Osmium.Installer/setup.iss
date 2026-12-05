@@ -52,6 +52,9 @@ ArchitecturesInstallIn64BitMode={#Install64Arch}
 PrivilegesRequired=admin
 MinVersion=10.0.19041
 
+; Always leave a log in %TEMP% ("Setup Log *.txt") so a failed install can be diagnosed.
+SetupLogging=yes
+
 OutputDir={#OutDir}
 OutputBaseFilename={#AppName}_Setup_v{#AppVersion}{#OutputArchSuffix}
 Compression=lzma2/ultra64
@@ -281,6 +284,12 @@ begin
     if ResultCode = 0 then
       Sleep(800);
   end;
+
+  // The host runs as three processes (UI, --service and the SYSTEM --input-agent); the Restart
+  // Manager used by CloseApplications cannot terminate the SYSTEM ones, and any of them keeps
+  // Osmium.exe locked so the file copy fails. Terminate them explicitly before installing.
+  if Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe} /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Sleep(600);
 end;
 
 procedure ApplyCustomFontToControl(C: TControl);

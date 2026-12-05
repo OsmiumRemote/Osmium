@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Osmium.App.Services;
 using Osmium.Core.Models;
+using Osmium.Core.Network;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
@@ -12,7 +13,7 @@ public sealed partial class RemoteConnectPage : Page
 {
     private void RecentSessionsGrid_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (!CanInitiateRemote || App.Engine.Coordinator.IsHostStreaming) return;
+        if (!CanInitiateRemote) return;
         if (e.ClickedItem is RecentSessionRecord rec)
         {
             TargetDeviceIdBox.Text = rec.FormattedId;
@@ -133,7 +134,12 @@ public sealed partial class RemoteConnectPage : Page
             var connectTask = App.Engine.Coordinator.ConnectToRemoteAsync(
                 TargetDeviceIdBox.Text,
                 TargetAccessCodeBox.Password,
-                cts.Token);
+                cts.Token,
+                uiSink: new ClientConnectUiSink
+                {
+                    Stage = stage => DispatcherQueue.TryEnqueue(() => _activeStageSink?.Invoke(stage)),
+                    StreamStarted = () => DispatcherQueue.TryEnqueue(() => _activeStreamStartedSink?.Invoke())
+                });
 
             if (connectTask.IsCompleted)
             {
