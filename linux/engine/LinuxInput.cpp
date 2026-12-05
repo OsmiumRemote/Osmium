@@ -5,7 +5,7 @@
 //   * mac/macos/engine/AppleHost.mm      — MacKey() + CGEvent injection semantics
 //   * native/osmium-engine/src/HostInputInjector.cpp — wire packet parsing and
 //     held-key/button state machine (Windows SendInput version)
-//   * /home/luis/scripts/uinput_injector.py — proven ioctl-level uinput details:
+//   * the uinput_injector reference script — proven ioctl-level uinput details:
 //     UI_DEV_SETUP struct layout, ABS 0..32767 range, REL_WHEEL +
 //     REL_WHEEL_HI_RES double emit (120 = one notch), pressed-state tracking,
 //     ReleaseAll() against stuck keys, dead-fd recreation.
@@ -564,6 +564,20 @@ struct LinuxInput::Impl {
             heldEvdev[static_cast<size_t>(evdev)] = false;
             Emit(kbdFd, EV_KEY, static_cast<uint16_t>(evdev), 0);
         }
+    }
+
+    void PasteTextViaClipboardLocked(const std::string& text) {
+        // CJK 等无 evdev 键码的文本：写入剪贴板（xclip）后合成 Ctrl+V 粘贴。
+        FILE* pipe = ::popen("xclip -selection clipboard 2>/dev/null", "w");
+        if (pipe) {
+            ::fwrite(text.data(), 1, text.size(), pipe);
+            ::pclose(pipe);
+        }
+        // 合成 Ctrl+V。
+        PressEvdevLocked(KEY_LEFTCTRL, true);
+        PressEvdevLocked(KEY_V, true);
+        PressEvdevLocked(KEY_V, false);
+        PressEvdevLocked(KEY_LEFTCTRL, false);
     }
 
     void KeyLocked(uint16_t vk, uint16_t scan, bool extended, bool down) {
@@ -1128,19 +1142,23 @@ void LinuxInput::Text(const uint8_t* payload, size_t len) {
     }
     std::lock_guard<std::mutex> lock(impl_->mutex);
     if (!impl_->ready || !impl_->EnsureAliveLocked()) return;
+    // 若任一码点无 evdev 键码（CJK 等），逐键打字打不出来——走剪贴板+Ctrl+V 兜底
+    // (ASCII is typed per-key; CJK is pasted as a block via clipboard.)
+    bool allMapped = true;
+    for (uint32_t cp : codePoints) {
+        uint16_t c = 0; bool s = false;
+        if (!LookupTextKey(cp, c, s)) { allMapped = false; break; }
+    }
+    if (!allMapped) {
+        std::string text(reinterpret_cast<const char*>(payload), len);
+        impl_->PasteTextViaClipboardLocked(text);
+        return;
+    }
     for (uint32_t cp : codePoints) {
         uint16_t code = 0;
         bool shift = false;
         if (!LookupTextKey(cp, code, shift)) {
-            // MVP limitation: only keysym-mapped code points can be typed with
-            // a plain evdev device. TODO(phase 2): zwp_virtual_keyboard_v1 with
-            // a custom xkb keymap injects arbitrary code points natively.
-            const int seen = impl_->unmappedText.fetch_add(1) + 1;
-            if (seen <= 8 || seen % 100 == 0) {
-                LogWarn("no evdev mapping for U+%04X (%d unmapped so far); "
-                        "phase 2 zwp_virtual_keyboard_v1 handles these",
-                        cp, seen);
-            }
+            // 不应到达（allMapped 已保证）；保守跳过。
             continue;
         }
         if (shift) impl_->PressEvdevLocked(KEY_LEFTSHIFT, true);

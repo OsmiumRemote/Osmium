@@ -10,7 +10,7 @@
 //
 // ioctl-level pitfalls (UI_DEV_SETUP 92-byte struct, 0..32767 ABS mapping,
 // REL_WHEEL + hi-res double emit, pressed-state tracking + ReleaseAll) follow
-// the proven constants/structures of /home/luis/scripts/uinput_injector.py.
+// the proven constants/structures of the uinput_injector reference script.
 //
 // TODO(phase 2): InputUnicodeText injection of non-keymapped code points via
 // zwp_virtual_keyboard_v1 (custom xkb keymap); uinput MT protocol for
