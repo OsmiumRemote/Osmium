@@ -319,6 +319,12 @@ class HostController extends ChangeNotifier {
       _setVideo(_settings.copyWith(signalingOverride: value.trim()));
   Future<void> setRelayOnly(bool value) => _setVideo(_settings.copyWith(relayOnly: value));
   Future<void> setTheme(String value) => _setVideo(_settings.copyWith(theme: value));
+  Future<void> setGamepadSwapFaces(bool value) =>
+      _setVideo(_settings.copyWith(gamepadSwapFaces: value));
+  Future<void> setGamepadSwapTriggers(bool value) =>
+      _setVideo(_settings.copyWith(gamepadSwapTriggers: value));
+  Future<void> setGamepadDeadzone(int value) =>
+      _setVideo(_settings.copyWith(gamepadDeadzone: value));
   Future<void> setShowOsd(bool value) => _setVideo(_settings.copyWith(showOsd: value));
   Future<void> setWindowMode(String value) =>
       _setVideo(_settings.copyWith(windowMode: value));

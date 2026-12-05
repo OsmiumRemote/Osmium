@@ -305,6 +305,50 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
 
+                  // ---- Gamepad -----------------------------------------------
+                  const OsmiumSectionHeader(title: 'Gamepad'),
+                  OsmiumCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        OsmiumSettingsRow(
+                          title: 'Swap A/B and X/Y',
+                          subtitle: 'Match the face-button layout the peer expects',
+                          control: Switch(
+                            value: s.gamepadSwapFaces,
+                            onChanged: controller.setGamepadSwapFaces,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Swap left/right triggers',
+                          subtitle: 'Exchange the analog trigger axes on the virtual pad',
+                          control: Switch(
+                            value: s.gamepadSwapTriggers,
+                            onChanged: controller.setGamepadSwapTriggers,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Stick deadzone',
+                          subtitle: s.gamepadDeadzone == 0
+                              ? 'Off — raw stick values'
+                              : 'Ignores the inner ${s.gamepadDeadzone}% of stick travel',
+                          control: _dropdown<int>(
+                            value: s.gamepadDeadzone,
+                            options: const {
+                              0: 'Off',
+                              5: '5%',
+                              10: '10%',
+                              20: '20%',
+                              30: '30%',
+                            },
+                            onChanged: controller.setGamepadDeadzone,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
                   // ---- Clipboard & Files -------------------------------------
                   const OsmiumSectionHeader(title: 'Clipboard & Files'),
                   OsmiumCard(

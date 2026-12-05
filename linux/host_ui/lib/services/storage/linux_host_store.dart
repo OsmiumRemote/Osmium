@@ -116,6 +116,9 @@ class UiHostSettings {
     this.theme = 'system',
     this.showOsd = true,
     this.windowMode = 'windowed',
+    this.gamepadSwapFaces = false,
+    this.gamepadSwapTriggers = false,
+    this.gamepadDeadzone = 0,
   });
 
   /// Same default as the daemon's `--name`.
@@ -143,6 +146,10 @@ class UiHostSettings {
   final String theme; // system | light | dark
   final bool showOsd; // performance/status OSD overlay
   final String windowMode; // windowed | maximized | fullscreen | borderless
+  // ---- gamepad quick settings (Windows gamepad mapping) ----
+  final bool gamepadSwapFaces; // --gamepad-swap-faces
+  final bool gamepadSwapTriggers; // --gamepad-swap-triggers
+  final int gamepadDeadzone; // --gamepad-deadzone 0..40
 
   factory UiHostSettings.fromJson(Map<String, dynamic> json) {
     final name = (json['deviceName'] ?? '').toString().trim();
@@ -172,6 +179,9 @@ class UiHostSettings {
       showOsd: json['showOsd'] != false,
       windowMode: asChoice(json['windowMode'],
           const ['windowed', 'maximized', 'fullscreen', 'borderless'], 'windowed'),
+      gamepadSwapFaces: json['gamepadSwapFaces'] == true,
+      gamepadSwapTriggers: json['gamepadSwapTriggers'] == true,
+      gamepadDeadzone: asInt(json['gamepadDeadzone'], 0),
     );
   }
 
@@ -194,6 +204,9 @@ class UiHostSettings {
     'theme': theme,
     'showOsd': showOsd,
     'windowMode': windowMode,
+    'gamepadSwapFaces': gamepadSwapFaces,
+    'gamepadSwapTriggers': gamepadSwapTriggers,
+    'gamepadDeadzone': gamepadDeadzone,
   };
 
   UiHostSettings copyWith({
@@ -215,6 +228,9 @@ class UiHostSettings {
     String? theme,
     bool? showOsd,
     String? windowMode,
+    bool? gamepadSwapFaces,
+    bool? gamepadSwapTriggers,
+    int? gamepadDeadzone,
   }) {
     return UiHostSettings(
       deviceName: deviceName ?? this.deviceName,
@@ -236,6 +252,9 @@ class UiHostSettings {
       theme: theme ?? this.theme,
       showOsd: showOsd ?? this.showOsd,
       windowMode: windowMode ?? this.windowMode,
+      gamepadSwapFaces: gamepadSwapFaces ?? this.gamepadSwapFaces,
+      gamepadSwapTriggers: gamepadSwapTriggers ?? this.gamepadSwapTriggers,
+      gamepadDeadzone: gamepadDeadzone ?? this.gamepadDeadzone,
     );
   }
 
@@ -257,6 +276,9 @@ class UiHostSettings {
       args.addAll(['--signaling', signalingOverride]);
     }
     if (relayOnly) args.add('--relay-only');
+    if (gamepadSwapFaces) args.add('--gamepad-swap-faces');
+    if (gamepadSwapTriggers) args.add('--gamepad-swap-triggers');
+    if (gamepadDeadzone > 0) args.addAll(['--gamepad-deadzone', '$gamepadDeadzone']);
     return args;
   }
 }
