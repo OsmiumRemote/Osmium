@@ -37,6 +37,7 @@ add_library(osmium_linux_engine SHARED
     LinuxHost.cpp
     LinuxAudio.cpp
     LinuxFileTransfer.cpp
+    LinuxClientDecoder.cpp
     LinuxCapture.cpp
     LinuxEncoder.cpp
     LinuxInput.cpp
@@ -79,7 +80,7 @@ target_link_libraries(osmium_linux_pipeline_smoke PRIVATE
 # precedent) to avoid the ODR hazard of a second copy of MobileTransport in the .so.
 add_executable(osmium-linux-daemon EXCLUDE_FROM_ALL
     LinuxDaemon.cpp SignalingClient.cpp WebSocketClient.cpp
-    LinuxHost.cpp LinuxAudio.cpp LinuxClipboard.cpp LinuxInput.cpp LinuxCapture.cpp LinuxEncoder.cpp LinuxFileTransfer.cpp
+    LinuxHost.cpp LinuxAudio.cpp LinuxClipboard.cpp LinuxInput.cpp LinuxCapture.cpp LinuxEncoder.cpp LinuxFileTransfer.cpp LinuxClientDecoder.cpp
     "${MOBILE}/MobileCrypto.cpp" "${MOBILE}/MobileTransport.cpp")
 target_include_directories(osmium-linux-daemon PRIVATE . compat "${MOBILE}" "${REPO}/native/osmium-engine/include"
     "${MBEDTLS}/include"
@@ -92,6 +93,15 @@ target_link_libraries(osmium-linux-daemon PRIVATE opus mbedcrypto mbedtls mbedx5
 # Clipboard smoke: AuxTransferChannel chunking/ACK/echo-suppression round trip
 add_executable(osmium_clipboard_smoke EXCLUDE_FROM_ALL tests/ClipboardSmoke.cpp LinuxClipboard.cpp)
 add_executable(osmium_file_transfer_smoke EXCLUDE_FROM_ALL tests/FileTransferSmoke.cpp LinuxFileTransfer.cpp)
+# Controller-side decode smoke: encode with LinuxEncoder, decode with LinuxClientDecoder
+add_executable(osmium_client_decode_smoke EXCLUDE_FROM_ALL
+    tests/ClientDecodeSmoke.cpp LinuxEncoder.cpp LinuxClientDecoder.cpp)
+target_include_directories(osmium_client_decode_smoke PRIVATE . compat "${MOBILE}" "${REPO}/native/osmium-engine/include"
+    ${LIBAVCODEC_INCLUDE_DIRS} ${LIBAVUTIL_INCLUDE_DIRS} ${LIBSWSCALE_INCLUDE_DIRS})
+target_link_libraries(osmium_client_decode_smoke PRIVATE
+    ${LIBAVCODEC_LIBRARIES} ${LIBAVUTIL_LIBRARIES} ${LIBSWSCALE_LIBRARIES} pthread)
+# The client decoder belongs to the client library surface too
+
 target_include_directories(osmium_file_transfer_smoke PRIVATE .)
 set_target_properties(osmium_clipboard_smoke PROPERTIES CXX_VISIBILITY_PRESET hidden)
 target_include_directories(osmium_clipboard_smoke PRIVATE .)
