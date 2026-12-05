@@ -318,6 +318,7 @@ struct Options {
     // ---- toggles (parity with Windows OsmiumSettings) ----
     bool audioMuted = false;   // --no-audio  (mute audio capture)
     bool hideCursor = false;   // --no-cursor (hide the remote cursor)
+    bool clipboardDisabled = false;  // --no-clipboard (SharedClipboard parity)
 };
 
 void PrintUsage() {
@@ -342,6 +343,7 @@ void PrintUsage() {
         "  --udp-mtu <bytes>   UDP video MTU (default: engine)\n"
         "  --no-audio          mute audio capture (default: audio on)\n"
         "  --no-cursor         hide the remote cursor (default: shown)\n"
+        "  --no-clipboard      disable clipboard sync (default: enabled)\n"
         "  --log-level <lvl>   debug|info|warn|error (default info)\n");
 }
 
@@ -436,6 +438,8 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
             opts.audioMuted = true;
         } else if (arg == "--no-cursor") {
             opts.hideCursor = true;
+        } else if (arg == "--no-clipboard") {
+            opts.clipboardDisabled = true;
         } else if (arg == "--view-only") {
             opts.viewOnly = true;
         } else if (arg == "--relay-only") {
@@ -803,7 +807,9 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     LinuxClipboard clipboard(clipOpts, [host](const uint8_t* data, size_t len) {
         return OsmiumLinux_SendHostAux(host, data, static_cast<int32_t>(len)) != 0;
     });
-    clipboard.SetLocalFeatures(true, true);  // hostAllowClipboard equivalent
+    // --no-clipboard disables clipboard sync (Windows SharedClipboard parity);
+    // images ride the same channel and are gated with it.
+    clipboard.SetLocalFeatures(!opts.clipboardDisabled, !opts.clipboardDisabled);
     clipboard.Start();                       // xclip watcher + ACK pump thread
 
     // Session loop: keep signaling alive, watch host status and peer teardown.
