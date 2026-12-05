@@ -63,6 +63,7 @@ using osmium::linux_host::CapturedFrame;
 using osmium::linux_host::DisplayRect;
 using osmium::linux_host::EncodedPacket;
 using osmium::linux_host::LinuxAudio;
+using osmium::linux_host::LinuxAudioPlayback;
 using osmium::linux_host::LinuxCapture;
 using osmium::linux_host::LinuxEncoder;
 using osmium::linux_host::LinuxInput;
@@ -131,6 +132,7 @@ struct Host {
     const CaptureConfig config;
     const bool allowCursor;
     const bool captureAudio;
+    const bool micPlayback;
 
     std::mutex stateMutex;  // guards profile against the capture thread
     proto::AuthRequestPayload profile;
@@ -163,6 +165,7 @@ struct Host {
     uint64_t lastKeyRequest = 0;
 
     LinuxInput input;
+    LinuxAudioPlayback micPlayer;  // client-mic playback (VirtualMic parity)
     LinuxCapture capture;
     LinuxEncoder encoder;
     LinuxAudio audio;
@@ -188,10 +191,10 @@ struct Host {
 
     static constexpr size_t auxCapacity = 2048;
 
-    Host(MobileTransport& t, bool view, bool cursor, bool audio,
+    Host(MobileTransport& t, bool view, bool cursor, bool audio, bool mic,
          const proto::AuthRequestPayload& p, CaptureConfig limits)
         : transport(t), viewOnly(view), config(limits), allowCursor(cursor),
-          captureAudio(audio), profile(p), showCursor(cursor) {
+          captureAudio(audio), micPlayback(mic), profile(p), showCursor(cursor) {
         // uinput FF_RUMBLE uploads from host-side games travel back to the
         // client as HostGamepadRumblePayload (AppleHost.mm gamepad parity).
         input.SetRumbleSink([this](uint8_t index, uint8_t left, uint8_t right) {
@@ -235,6 +238,11 @@ void Host::Run() {
     // (AudioFrameHeader + primary payload [+ RED copy of the previous frame]),
     // sent over the attached audio transport when connected and otherwise over
     // the main transport — the AppleHost.mm::OnAudioSample fallback policy.
+    if (micPlayback && !viewOnly) {
+        if (!micPlayer.Start()) {
+            LogWarn("client-mic playback unavailable (PulseAudio sink?)");
+        }
+    }
     if (captureAudio) {
         audio.SetTargetBitrateKbps(audioBitrate.load());
         audio.SetPaused(audioMuted.load());
@@ -278,6 +286,7 @@ void Host::Run() {
     } while (reconfigure.load() && !Stopping());
     audio.RequestStop();
     audio.Stop();
+    micPlayer.Stop();
     stop.store(true);
     if (recvThread.joinable()) recvThread.join();
     // Never leave a key or button stuck down across a session boundary.
@@ -568,9 +577,14 @@ void Host::ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& pa
         audio.SetTargetBitrateKbps(audioBitrate.load());
     } else if (!viewOnly && type == Type::ClientMicAudioFrame &&
                packet.size() >= sizeof(proto::AudioFrameHeader)) {
-        // TODO(phase 2): route the decoded mic stream into a virtual
-        // PulseAudio/PipeWire source (the AndroidAudioEngine equivalent on
-        // macOS). MVP drops the frame.
+        // Windows VirtualMic parity: decode the peer's mic Opus and render it
+        // to the local sink so people around the host hear the remote user.
+        if (!micPlayback) return;
+        const auto* hdr = reinterpret_cast<const proto::AudioFrameHeader*>(packet.data());
+        const size_t payload = std::min<size_t>(hdr->payloadBytes,
+                                                packet.size() - sizeof(*hdr));
+        if (payload > 0) micPlayer.Play(packet.data() + sizeof(*hdr),
+                                        static_cast<int>(payload));
     }
 }
 
@@ -579,7 +593,7 @@ void Host::ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& pa
 void Host::SendStatus() {
     const int nativeW = capture.width() > 1 ? capture.width() : width;
     const int nativeH = capture.height() > 1 ? capture.height() : height;
-    const bool micPlayback = !viewOnly && captureAudio && transport.IsConnected();
+    const bool micPlaybackActive = !viewOnly && captureAudio && transport.IsConnected();
     char buf[1536];
     const int n = std::snprintf(
         buf, sizeof(buf),
@@ -593,7 +607,7 @@ void Host::SendStatus() {
         "\"allowPrivacyScreen\":false,\"privacyScreenActive\":false,\"screenLocked\":false}",
         viewOnly ? "false" : "true", activeDisplay, nativeW, nativeH, width, height, fps,
         transport.GetRoute(), bitrate, activeDisplay, nativeW, nativeH,
-        micPlayback ? "true" : "false");
+        micPlaybackActive ? "true" : "false");
     if (n <= 0) return;
     std::vector<uint8_t> packet(sizeof(proto::AppPacketHeader) + static_cast<size_t>(n));
     std::memcpy(packet.data() + sizeof(proto::AppPacketHeader), buf, static_cast<size_t>(n));
@@ -826,6 +840,7 @@ int32_t StartHostInternal(void* handle, const uint8_t* tag, int32_t flags, int32
     const bool viewOnly = (flags & 1) != 0;
     const bool showCursor = (flags & 2) == 0;
     const bool captureAudio = (flags & 4) == 0;
+    const bool micWanted = (flags & 16) != 0;  // bit4 = client-mic playback
     auto& transport = *static_cast<MobileTransport*>(handle);
     const auto deadline = MobileTransport::NowMillis() + std::clamp(timeout, 500, 12000);
     std::vector<uint8_t> packet;
@@ -854,7 +869,7 @@ int32_t StartHostInternal(void* handle, const uint8_t* tag, int32_t flags, int32
         }
         try {
             auto host = std::make_unique<Host>(transport, viewOnly, showCursor, captureAudio,
-                                               *req, capture);
+                                               micWanted, *req, capture);
             transport.SetPeerCaps(req->hdr.flags);
             SecureZero(req->authTag, sizeof(req->authTag));
             ReplyAuth(transport, true);

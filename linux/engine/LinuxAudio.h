@@ -45,5 +45,22 @@ class LinuxAudio {
     Impl* impl_ = nullptr;
 };
 
+// Client-mic playback (Windows VirtualMic parity): decodes the peer's Opus
+// frames and renders them to the local default sink so the people around the
+// host hear the remote user.
+class LinuxAudioPlayback {
+   public:
+    LinuxAudioPlayback() = default;
+    ~LinuxAudioPlayback();
+
+    bool Start();   // spawns the playback thread and opens the sink
+    void Play(const uint8_t* opusData, int bytes);  // decode + enqueue
+    void Stop();
+
+   private:
+    struct Impl;
+    Impl* impl_ = nullptr;
+};
+
 }  // namespace linux_host
 }  // namespace osmium

@@ -61,7 +61,8 @@ OSMIUM_LINUX_API void OsmiumLinux_SetHostRole(void* transport);
 //   [0] displayIndex  [1] maxWidth    [2] maxHeight   [3] maxFps
 //   [4] maxBitrate    [5] codec       [6] encoder     [7] udpVideoMtu
 // `flags`: bit0 = view-only, bit1 = hide cursor, bit2 = mute audio capture,
-//          bit3 = allow privacy screen (macOS-only, ignored on Linux).
+//          bit3 = allow privacy screen (macOS-only, ignored on Linux),
+//          bit4 = render the peer's mic locally (VirtualMic parity).
 OSMIUM_LINUX_API int32_t OsmiumLinux_StartHostConfigured(void* handle, const uint8_t* tag,
                                                          int32_t flags, int32_t timeout,
                                                          void** outHost, const int32_t* settings,

@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -583,6 +584,94 @@ void LinuxAudio::SetRedundancyEnabled(bool enabled) {
 
 void LinuxAudio::SetExpectedLossPerc(int perc) {
     if (impl_) impl_->expectedLossPerc.store(std::clamp(perc, 0, 30), std::memory_order_release);
+}
+
+// ---- client-mic playback (Windows VirtualMic parity) ----
+
+struct LinuxAudioPlayback::Impl {
+    std::thread thread;
+    std::mutex mutex;
+    std::condition_variable readyCv;
+    bool ready = false;
+    bool stopping = false;
+    pa_simple* stream = nullptr;
+    OpusDecoder* decoder = nullptr;
+    std::vector<float> pcm;
+};
+
+LinuxAudioPlayback::~LinuxAudioPlayback() { Stop(); }
+
+bool LinuxAudioPlayback::Start() {
+    if (impl_) return true;
+    auto* im = new Impl();
+    int err = OPUS_OK;
+    im->decoder = opus_decoder_create(48000, 2, &err);
+    if (!im->decoder || err != OPUS_OK) {
+        LOG_ERROR("opus_decoder_create failed: %d", err);
+        delete im;
+        return false;
+    }
+    im->pcm.resize(960 * 2);
+    im->thread = std::thread([im] {
+        int err = 0;
+        pa_sample_spec spec{};
+        spec.format = PA_SAMPLE_FLOAT32LE;
+        spec.rate = 48000;
+        spec.channels = 2;
+        pa_buffer_attr attr{};
+        attr.maxlength = static_cast<uint32_t>(-1);
+        attr.tlength = static_cast<uint32_t>(pa_bytes_per_second(&spec) / 50);  // 20 ms
+        attr.prebuf = static_cast<uint32_t>(-1);
+        attr.minreq = static_cast<uint32_t>(-1);
+        pa_simple* s = pa_simple_new(nullptr, "Osmium", PA_STREAM_PLAYBACK, nullptr,
+                                     "client-mic", &spec, nullptr, &attr, &err);
+        {
+            std::lock_guard<std::mutex> lock(im->mutex);
+            im->stream = s;
+            im->ready = true;
+        }
+        im->readyCv.notify_all();
+        if (!s) {
+            LOG_ERROR("pa_simple_new(playback) failed: %s", pa_strerror(err));
+            return;
+        }
+        // The playback thread only owns the sink lifetime; Play() writes from
+        // the receive thread under the same mutex.
+        std::unique_lock<std::mutex> lock(im->mutex);
+        im->readyCv.wait(lock, [im] { return im->stopping; });
+        pa_simple_free(s);
+        im->stream = nullptr;
+    });
+    impl_ = im;
+    {
+        std::unique_lock<std::mutex> lock(im->mutex);
+        im->readyCv.wait(lock, [im] { return im->ready; });
+    }
+    return impl_->stream != nullptr;
+}
+
+void LinuxAudioPlayback::Play(const uint8_t* opusData, int bytes) {
+    if (!impl_ || !opusData || bytes <= 0) return;
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    if (!impl_->stream || impl_->stopping) return;
+    const int samples =
+        opus_decode_float(impl_->decoder, opusData, bytes, impl_->pcm.data(), 960, 0);
+    if (samples <= 0) return;
+    pa_simple_write(impl_->stream, impl_->pcm.data(),
+                    static_cast<size_t>(samples) * 2 * sizeof(float), nullptr);
+}
+
+void LinuxAudioPlayback::Stop() {
+    if (!impl_) return;
+    {
+        std::lock_guard<std::mutex> lock(impl_->mutex);
+        impl_->stopping = true;
+    }
+    impl_->readyCv.notify_all();
+    if (impl_->thread.joinable()) impl_->thread.join();
+    if (impl_->decoder) opus_decoder_destroy(impl_->decoder);
+    delete impl_;
+    impl_ = nullptr;
 }
 
 }  // namespace linux_host
