@@ -307,7 +307,7 @@ struct Options {
 
 void PrintUsage() {
     std::fprintf(stderr,
-        "osmium-linux-daemon — Osmium Linux host (被控端)\n"
+        "osmium-linux-daemon — Osmium Linux host (the controlled side)\n"
         "usage: osmium-linux-daemon [options]\n"
         "  --signaling <url>   signaling server (default wss://api.osmiumremote.org)\n"
         "  --name <name>       device display name (default \"Osmium Linux Host\")\n"

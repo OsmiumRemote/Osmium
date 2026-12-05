@@ -281,7 +281,7 @@ class AuxTransferChannel {
     Future<void> add(String path, String relative, int depth) async {
       if (_disposed || !canSendFile) return;
       if (entries.length >= 10000 || depth > 32) {
-        throw const FileSystemException('文件夹包含的项目过多');
+        throw const FileSystemException('Folder contains too many items');
       }
       final type = await FileSystemEntity.type(path, followLinks: false);
       if (type != FileSystemEntityType.directory &&
@@ -289,12 +289,12 @@ class AuxTransferChannel {
         return;
       }
       if (!names.add(relative.toLowerCase())) {
-        throw const FileSystemException('文件名重复');
+        throw const FileSystemException('Duplicate file names');
       }
       final isDir = type == FileSystemEntityType.directory;
       final size = isDir ? 0 : await File(path).length();
       total += size;
-      if (total > limit()) throw const FileSystemException('文件过大');
+      if (total > limit()) throw const FileSystemException('File too large');
       entries.add({'rel': relative, 'size': size, 'dir': isDir});
       if (isDir) {
         await for (final file in Directory(path).list(followLinks: false)) {
@@ -318,7 +318,7 @@ class AuxTransferChannel {
     );
     final header = ByteData(4)..setUint32(0, manifest.length, Endian.little);
     if (4 + manifest.length + total > limit()) {
-      throw const FileSystemException('文件过大');
+      throw const FileSystemException('File too large');
     }
     final builder = BytesBuilder(copy: false)
       ..add(header.buffer.asUint8List())
@@ -328,12 +328,12 @@ class AuxTransferChannel {
       if (await FileSystemEntity.type(file.path, followLinks: false) !=
               FileSystemEntityType.file ||
           await file.length() != length) {
-        throw const FileSystemException('文件在传输前发生变化');
+        throw const FileSystemException('File changed before transfer');
       }
       final bytes = await file
           .openRead(0, length)
           .fold(BytesBuilder(copy: false), (b, chunk) => b..add(chunk));
-      if (bytes.length != length) throw const FileSystemException('文件在传输前发生变化');
+      if (bytes.length != length) throw const FileSystemException('File changed before transfer');
       builder.add(bytes.takeBytes());
     }
     if (_disposed || !canSendFile || builder.length > limit()) return;
@@ -341,7 +341,7 @@ class AuxTransferChannel {
       AuxTransferType.fileBatch,
       builder.takeBytes(),
       roots.length,
-      roots.length == 1 ? roots.single : '${roots.length} 个项目',
+      roots.length == 1 ? roots.single : '${roots.length} items',
     );
   }
 
@@ -459,7 +459,7 @@ class AuxTransferChannel {
                 totalBytes: outgoing.payload.length,
                 completed: false,
                 failed: true,
-                message: '接收端未能保存文件',
+                message: 'The receiver could not save the file',
               ),
             );
           }
@@ -541,7 +541,7 @@ class AuxTransferChannel {
             totalBytes: tr.payload.length,
             completed: false,
             failed: true,
-            message: '主机拒绝接收',
+            message: 'Host refused to receive',
           ),
         );
       }
@@ -858,7 +858,7 @@ class AuxTransferChannel {
           totalBytes: tr.payload.length,
           completed: false,
           failed: true,
-          message: '传输超时',
+          message: 'Transfer timed out',
         ),
       );
     }

@@ -7,7 +7,7 @@ import '../../state/host_controller.dart';
 import '../theme/osmium_linux_theme.dart';
 import '../widgets/osmium_card.dart';
 
-/// Host window home: signaling status light on top, then the "本设备" card
+/// Host window home: signaling status light on top, then the "This Device" card
 /// (device code + temporary access code) — the same content order as the mac
 /// `LocalAccessCard` so both hosts read identically to the user.
 class HostPage extends StatefulWidget {
@@ -30,8 +30,8 @@ class _HostPageState extends State<HostPage> {
     await Clipboard.setData(
       ClipboardData(
         text:
-            'Osmium设备ID: ${controller.formattedDeviceId} | '
-            '远控代码: ${controller.accessCode}',
+            'Osmium Device ID: ${controller.formattedDeviceId} | '
+            'Access code: ${controller.accessCode}',
       ),
     );
     final version = ++_copyVersion;
@@ -79,7 +79,7 @@ class _HostPageState extends State<HostPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          '运行日志',
+                          'Activity log',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -112,15 +112,15 @@ class _StatusCard extends StatelessWidget {
   ({Color color, String label}) _stateVisual(BuildContext context) {
     if (controller.registerError != null &&
         controller.signalingState != SignalingConnectionState.connected) {
-      return (color: OsmiumLinuxTheme.danger, label: '信令注册受阻');
+      return (color: OsmiumLinuxTheme.danger, label: 'Signaling registration blocked');
     }
     switch (controller.signalingState) {
       case SignalingConnectionState.connected:
-        return (color: OsmiumLinuxTheme.success, label: '信令已连接');
+        return (color: OsmiumLinuxTheme.success, label: 'Signaling connected');
       case SignalingConnectionState.connecting:
-        return (color: OsmiumLinuxTheme.warning, label: '信令连接中…');
+        return (color: OsmiumLinuxTheme.warning, label: 'Signaling connecting…');
       case SignalingConnectionState.disconnected:
-        return (color: OsmiumLinuxTheme.danger, label: '信令未连接（自动重连中）');
+        return (color: OsmiumLinuxTheme.danger, label: 'Signaling disconnected (auto-reconnecting)');
     }
   }
 
@@ -148,8 +148,8 @@ class _StatusCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   controller.registerErrorText ??
-                      '信令服务器 ${controller.signaling.serverUrl}'
-                          '${registeredAt == null ? '' : ' · 注册于 ${_hhmm(registeredAt)}'}',
+                      'Signaling server ${controller.signaling.serverUrl}'
+                          '${registeredAt == null ? '' : ' · registered at ${_hhmm(registeredAt)}'}',
                   style: TextStyle(
                     fontSize: 11,
                     color: controller.registerErrorText != null
@@ -245,13 +245,13 @@ class _DaemonBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'osmium-linux-daemon 正在运行',
+                  'osmium-linux-daemon is running',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '它正占用本设备码（同一 identity.txt）。请先停止 osmium-linux-host '
-                  '服务，UI 才能接收会话。'
+                  'It is occupying this device code (the same identity.txt). Stop the '
+                  'osmium-linux-host service first so the UI can accept sessions.'
                   '${controller.daemonStatus == null ? '' : '\n${controller.daemonStatus}'}',
                   style: TextStyle(fontSize: 11, color: secondary, height: 1.5),
                 ),
@@ -261,12 +261,12 @@ class _DaemonBanner extends StatelessWidget {
           const SizedBox(width: 12),
           FilledButton.tonal(
             onPressed: controller.stopDaemon,
-            child: const Text('停止服务'),
+            child: const Text('Stop service'),
           ),
           const SizedBox(width: 8),
           OutlinedButton(
             onPressed: controller.startDaemon,
-            child: const Text('启动服务'),
+            child: const Text('Start service'),
           ),
         ],
       ),
@@ -289,13 +289,13 @@ class _SessionCard extends StatelessWidget {
     final (color, label) = switch (phase) {
       HostSessionPhase.streaming => (
         OsmiumLinuxTheme.success,
-        '远控会话进行中',
+        'Remote-control session in progress',
       ),
       HostSessionPhase.connecting => (
         OsmiumLinuxTheme.warning,
-        '正在建立会话…',
+        'Establishing session…',
       ),
-      HostSessionPhase.idle => (const Color(0xFF8A8A8E), '无远控会话'),
+      HostSessionPhase.idle => (const Color(0xFF8A8A8E), 'No remote-control session'),
     };
     final since = session.streamingSince;
     return OsmiumCard(
@@ -320,9 +320,10 @@ class _SessionCard extends StatelessWidget {
                 Text(
                   phase == HostSessionPhase.idle
                       ? (session.lastError ??
-                            '对端连接后此处显示会话状态；本机作为被控端运行。')
-                      : '会话 ${_formatSessionId(session.sessionId)}'
-                            '${since == null ? '' : ' · 已连接 ${_elapsed(since)}'}',
+                            'Session status will appear here once a peer connects; '
+                            'this machine runs as the host (the controlled side).')
+                      : 'Session ${_formatSessionId(session.sessionId)}'
+                            '${since == null ? '' : ' · connected ${_elapsed(since)}'}',
                   style: TextStyle(
                     fontSize: 11,
                     color: phase == HostSessionPhase.idle &&
@@ -342,7 +343,7 @@ class _SessionCard extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               foregroundColor: OsmiumLinuxTheme.danger,
             ),
-            child: const Text('断开'),
+            child: const Text('Disconnect'),
           ),
         ],
       ),
@@ -360,7 +361,7 @@ class _SessionCard extends StatelessWidget {
   }
 }
 
-/// "本设备" card: device code on the left, access-code pill plus share button
+/// "This Device" card: device code on the left, access-code pill plus share button
 /// on the right — direct port of the mac LocalAccessCard composition.
 class _AccessCard extends StatelessWidget {
   const _AccessCard({
@@ -384,7 +385,7 @@ class _AccessCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('本设备ID', style: TextStyle(fontSize: 12, color: secondary)),
+        Text('Device ID', style: TextStyle(fontSize: 12, color: secondary)),
         const SizedBox(height: 6),
         Text(
           controller.initialized ? controller.formattedDeviceId : '—',
@@ -399,7 +400,7 @@ class _AccessCard extends StatelessWidget {
     );
     final codePill = _Pill(
       children: [
-        Text('验证码：', style: TextStyle(fontSize: 13, color: secondary)),
+        Text('Access code:', style: TextStyle(fontSize: 13, color: secondary)),
         Expanded(
           child: Text(
             codeVisible ? controller.accessCode : '••••••',
@@ -412,12 +413,12 @@ class _AccessCard extends StatelessWidget {
         ),
         _PillIcon(
           icon: codeVisible ? Icons.visibility_off : Icons.visibility,
-          tooltip: codeVisible ? '隐藏验证码' : '显示验证码',
+          tooltip: codeVisible ? 'Hide code' : 'Show code',
           onPressed: onToggleCode,
         ),
         _PillIcon(
           icon: Icons.refresh,
-          tooltip: '刷新验证码',
+          tooltip: 'Refresh code',
           onPressed: controller.resetAccessCode,
         ),
       ],
@@ -425,7 +426,7 @@ class _AccessCard extends StatelessWidget {
     final share = FilledButton.tonal(
       onPressed: onCopy,
       style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-      child: Text(copied ? '已复制 ✓' : '复制并分享'),
+      child: Text(copied ? 'Copied ✓' : 'Copy & share'),
     );
 
     return OsmiumCard(
@@ -433,7 +434,7 @@ class _AccessCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            '本设备',
+            'This Device',
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 18),

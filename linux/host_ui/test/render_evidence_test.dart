@@ -74,11 +74,11 @@ void main() {
     await _capture(tester, 'stage1_host_page');
 
     // Tap navigation to settings (same gesture a real user makes) ...
-    await tester.tap(find.text('设置'));
+    await tester.tap(find.text('Settings'));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('设备名'), findsOneWidget);
-    expect(find.text('重置访问码'), findsOneWidget);
-    expect(find.text('启动时最小化到托盘'), findsOneWidget);
+    expect(find.text('Device name'), findsOneWidget);
+    expect(find.text('Reset access code'), findsOneWidget);
+    expect(find.text('Minimize to tray on startup'), findsOneWidget);
     await _capture(tester, 'stage1_settings_page');
 
     // Daemon online: mutual-exclusion banner with stop/start buttons.
@@ -92,12 +92,12 @@ void main() {
     await tester.pumpWidget(
       RepaintBoundary(child: OsmiumLinuxApp(controller: guarded)),
     );
-    // Same-type pumpWidget updates in place: the shell kept the 设置
-    // selection from the previous app — navigate back to 本机.
-    await tester.tap(find.text('本机'));
+    // Same-type pumpWidget updates in place: the shell kept the Settings
+    // selection from the previous app — navigate back to This Device.
+    await tester.tap(find.text('This Device'));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('osmium-linux-daemon 正在运行'), findsOneWidget);
-    expect(find.text('停止服务'), findsOneWidget);
+    expect(find.text('osmium-linux-daemon is running'), findsOneWidget);
+    expect(find.text('Stop service'), findsOneWidget);
     await _capture(tester, 'stage2_daemon_banner');
   });
 }

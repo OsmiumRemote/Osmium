@@ -1,6 +1,6 @@
 # Osmium Linux Host UI (Stage 1)
 
-Flutter Linux desktop shell for the Osmium Linux host (被控端), mirroring the
+Flutter Linux desktop shell for the Osmium Linux host (the controlled side), mirroring the
 macOS client architecture: a Flutter shell handles signaling in Dart, then
 hands sessions to the engine FFI (`libosmium_linux_engine.so`).
 
@@ -29,7 +29,7 @@ linux/host_ui/
 │   ├── state/
 │   │   └── host_controller.dart              # ChangeNotifier: identity, code, signaling
 │   └── ui/
-│       ├── shell/linux_shell.dart            # left rail (本机 / 设置)
+│       ├── shell/linux_shell.dart            # left rail (This Device / Settings)
 │       ├── host/host_page.dart               # device code + access code + status
 │       ├── settings/settings_page.dart       # name, code reset, tray stub
 │       ├── theme/osmium_linux_theme.dart     # Osmium brand tokens
@@ -68,7 +68,7 @@ reassignment is persisted by whoever received it.
 
 The app registers with the real signaling server (`wss://api.osmiumremote.org`)
 via the reused Dart `signaling_client.dart`. The status light turns green
-(`信令已连接`) on success. The device code shown is the 9-digit code from the
+(`Signaling connected`) on success. The device code shown is the 9-digit code from the
 shared identity file.
 
 ## Build
@@ -78,7 +78,7 @@ flutter build linux --release
 # → build/linux/x64/release/bundle/osmium_linux_host
 ```
 
-## Stage 2: session bridge (被控端会话)
+## Stage 2: session bridge (host sessions)
 
 The UI is now a complete host: it accepts sessions itself, no daemon needed.
 
@@ -100,8 +100,8 @@ same orchestration as `linux/engine/LinuxDaemon.cpp::RunSession`):
 6. Teardown: `OsmiumLinux_CancelHostTransport` + `OsmiumLinux_StopHost` +
    `session_end`
 
-UI state: session card (phase light, controller name, elapsed, 断开 button) +
-daemon mutual-exclusion banner (one-click 停止/启动服务). New modules:
+UI state: session card (phase light, controller name, elapsed, Disconnect button) +
+daemon mutual-exclusion banner (one-click Stop/Start service). New modules:
 
 ```
 lib/services/session/host_session_controller.dart   # orchestration (DI'd engine ops)
@@ -124,12 +124,12 @@ tool/fake_client.dart                                # scripted client (handshak
 * Live server: registration + 4024 conflict + daemon banner verified against
   `wss://api.osmiumremote.org`. A LIVE `connect_request` needs a logged-in
   `ltoken` while the server keeps `guestControllerEnabled=false`
-  ("仅已登录且状态正常的账户可发起远程控制，被控无需登录"); account-less
+  ("only logged-in accounts in good standing can initiate remote control; the controlled side need not log in"); account-less
   requests are silently dropped for UI and daemon alike. `tool/fake_client.dart
   --ltoken <token>` completes the live handshake when a token is available.
 * `osmium_host_protocol_test` (engine-side host pipeline): exit 0.
 
-## Stage 3 清单 (TODO)
+## Stage 3 checklist (TODO)
 
 1. **Gamepad → uinput**: `OsmiumLinux_PollHostGamepad` reports are drained and
    dropped; needs a uinput joystick sink (no `OsmiumLinux_*` export exists —
@@ -138,7 +138,7 @@ tool/fake_client.dart                                # scripted client (handshak
    supported), needs the send/receive surface + temp-dir policy.
 3. **Community relay v2** (`_HostRelay.follow` route offers, replacement
    routes) and relay fallback requests (`sendRelayFallback`/`waitForRelayAllocation`).
-4. **Approval dialog** ("验证码 + 本机确认") and fixed-code setting UI
+4. **Approval dialog** ("access code + on-device confirmation") and fixed-code setting UI
    (dual-tag verify code is wired; `fixedAccessCode` getter is plumbed).
 5. **Audio polish**: audio transport is punch/relay best-effort; add the
    audio-channel fallback fan-out + bitrate policy.

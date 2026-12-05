@@ -567,13 +567,13 @@ struct LinuxInput::Impl {
     }
 
     void PasteTextViaClipboardLocked(const std::string& text) {
-        // CJK 等无 evdev 键码的文本：写入剪贴板（xclip）后合成 Ctrl+V 粘贴。
+        // Text with no evdev keycodes (CJK etc.): write it to the clipboard (xclip), then synthesize Ctrl+V to paste.
         FILE* pipe = ::popen("xclip -selection clipboard 2>/dev/null", "w");
         if (pipe) {
             ::fwrite(text.data(), 1, text.size(), pipe);
             ::pclose(pipe);
         }
-        // 合成 Ctrl+V。
+        // Synthesize Ctrl+V.
         PressEvdevLocked(KEY_LEFTCTRL, true);
         PressEvdevLocked(KEY_V, true);
         PressEvdevLocked(KEY_V, false);
@@ -1142,7 +1142,7 @@ void LinuxInput::Text(const uint8_t* payload, size_t len) {
     }
     std::lock_guard<std::mutex> lock(impl_->mutex);
     if (!impl_->ready || !impl_->EnsureAliveLocked()) return;
-    // 若任一码点无 evdev 键码（CJK 等），逐键打字打不出来——走剪贴板+Ctrl+V 兜底
+    // If any code point has no evdev keycode (CJK etc.), per-key typing cannot produce it — fall back to clipboard + Ctrl+V.
     // (ASCII is typed per-key; CJK is pasted as a block via clipboard.)
     bool allMapped = true;
     for (uint32_t cp : codePoints) {
@@ -1158,7 +1158,7 @@ void LinuxInput::Text(const uint8_t* payload, size_t len) {
         uint16_t code = 0;
         bool shift = false;
         if (!LookupTextKey(cp, code, shift)) {
-            // 不应到达（allMapped 已保证）；保守跳过。
+            // Unreachable (allMapped already guarantees this); skip defensively.
             continue;
         }
         if (shift) impl_->PressEvdevLocked(KEY_LEFTSHIFT, true);

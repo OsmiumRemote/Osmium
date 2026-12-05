@@ -38,7 +38,7 @@ Future<void> main(List<String> args) async {
         code = args[++i];
       case '--ltoken':
         // REQUIRED for a live handshake while the server keeps
-        // guestControllerEnabled=false ("仅已登录...账户可发起远程控制"):
+        // guestControllerEnabled=false ("only logged-in accounts ... can initiate remote control"):
         // without a real account token the server drops connect_request.
         ltoken = args[++i];
       case '--slow':
@@ -146,7 +146,7 @@ Future<void> main(List<String> args) async {
   log('connect_challenge OK: hostPublicKey=${hostPub.length}B nonce=${nonce.length}B');
 
   if (slow) {
-    log('--- slow: waiting 8s (host UI should show 会话 connecting) ---');
+    log('--- slow: waiting 8s (host UI should show the session connecting) ---');
     await Future<void>.delayed(const Duration(seconds: 8));
   }
 

@@ -32,12 +32,12 @@ void main() {
     // Temporary access code is masked until revealed.
     expect(find.text('••••••'), findsOneWidget);
     // Status light reflects the (offline, hermetic) state.
-    expect(find.text('信令未连接（自动重连中）'), findsOneWidget);
+    expect(find.text('Signaling disconnected (auto-reconnecting)'), findsOneWidget);
     // Settings page renders the minimal set.
-    await tester.tap(find.text('设置'));
+    await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('设备名'), findsOneWidget);
-    expect(find.text('重置访问码'), findsOneWidget);
-    expect(find.text('启动时最小化到托盘'), findsOneWidget);
+    expect(find.text('Device name'), findsOneWidget);
+    expect(find.text('Reset access code'), findsOneWidget);
+    expect(find.text('Minimize to tray on startup'), findsOneWidget);
   });
 }

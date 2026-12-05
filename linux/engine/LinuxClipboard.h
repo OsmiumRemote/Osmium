@@ -1,5 +1,5 @@
 // LinuxClipboard.h — Linux host port of AppleHost.mm toolchain: clipboard
-// synchronization over the AuxData channel (被控端侧).
+// synchronization over the AuxData channel (host side).
 //
 // Wire protocol truth: mobile/lib/services/session/aux_channel.dart
 // (AuxTransferChannel): aux payload = one submessage:

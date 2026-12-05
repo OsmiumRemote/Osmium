@@ -36,7 +36,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     setState(() {
       _nameDirty = false;
-      _nameSavedFlash = '已保存';
+      _nameSavedFlash = 'Saved';
     });
     await Future<void>.delayed(const Duration(milliseconds: 1500));
     if (mounted) setState(() => _nameSavedFlash = null);
@@ -63,10 +63,10 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const OsmiumSectionHeader(title: '设备'),
+                        const OsmiumSectionHeader(title: 'Device'),
                         OsmiumSettingsRow(
-                          title: '设备名',
-                          subtitle: '对端连接时显示的名称',
+                          title: 'Device name',
+                          subtitle: 'Name shown to peers when they connect',
                           control: SizedBox(
                             width: 260,
                             child: Row(
@@ -86,7 +86,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 const SizedBox(width: 8),
                                 TextButton(
                                   onPressed: _nameDirty ? _saveName : null,
-                                  child: Text(_nameSavedFlash ?? '保存'),
+                                  child: Text(_nameSavedFlash ?? 'Save'),
                                 ),
                               ],
                             ),
@@ -94,8 +94,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                         Divider(height: 1, color: OsmiumLinuxTheme.divider(context)),
                         OsmiumSettingsRow(
-                          title: '本设备ID',
-                          subtitle: '与 osmium-linux-daemon 共享 '
+                          title: 'Device ID',
+                          subtitle: 'Shared with osmium-linux-daemon via '
                               '~/.config/osmium-linux-host/identity.txt',
                           control: Text(
                             controller.formattedDeviceId,
@@ -110,8 +110,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   const OsmiumSectionHeader(
-                    title: '访问',
-                    caption: '临时访问码在本窗口每次启动时生成，不会写入磁盘。',
+                    title: 'Access',
+                    caption: 'A temporary access code is generated every time this window '
+                        'starts; it is never written to disk.',
                   ),
                   OsmiumCard(
                     padding: EdgeInsets.zero,
@@ -119,33 +120,33 @@ class _SettingsPageState extends State<SettingsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
-                          title: '临时访问码',
-                          subtitle: '重置后旧访问码立即失效',
+                          title: 'Temporary access code',
+                          subtitle: 'Resetting immediately invalidates the old access code',
                           control: FilledButton.tonal(
                             onPressed: () {
                               controller.resetAccessCode();
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text('访问码已重置'),
+                                  content: Text('Access code reset'),
                                   duration: Duration(seconds: 1),
                                 ),
                               );
                             },
-                            child: const Text('重置访问码'),
+                            child: const Text('Reset access code'),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const OsmiumSectionHeader(title: '启动'),
+                  const OsmiumSectionHeader(title: 'Startup'),
                   OsmiumCard(
                     padding: EdgeInsets.zero,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
-                          title: '启动时最小化到托盘',
-                          subtitle: '托盘图标为 Stage 2 TODO（当前仅记住偏好）',
+                          title: 'Minimize to tray on startup',
+                          subtitle: 'The tray icon is a Stage 2 TODO (currently only the preference is remembered)',
                           control: Switch(
                             value: controller.settings.startMinimizedToTray,
                             onChanged: controller.setStartMinimizedToTray,

@@ -5,7 +5,7 @@ import '../host/host_page.dart';
 import '../settings/settings_page.dart';
 import '../theme/osmium_linux_theme.dart';
 
-/// Main window shell: compact left rail (本机 / 设置) with the Osmium title in
+/// Main window shell: compact left rail (This Device / Settings) with the Osmium title in
 /// the header — the Linux twin of `mac/lib/ui/shell/mac_shell.dart`, reduced
 /// to the host-window destinations of Stage 1.
 class LinuxShell extends StatefulWidget {
@@ -61,13 +61,13 @@ class _LinuxShellState extends State<LinuxShell> {
                 ),
                 _RailItem(
                   icon: Icons.computer_rounded,
-                  label: '本机',
+                  label: 'This Device',
                   selected: _index == 0,
                   onTap: () => setState(() => _index = 0),
                 ),
                 _RailItem(
                   icon: Icons.settings_rounded,
-                  label: '设置',
+                  label: 'Settings',
                   selected: _index == 1,
                   onTap: () => setState(() => _index = 1),
                 ),
@@ -126,12 +126,17 @@ class _RailItem extends StatelessWidget {
           children: [
             Icon(icon, size: 17, color: selected ? brand : null),
             const SizedBox(width: 10),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected ? brand : null,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected ? brand : null,
+                  ),
+                ),
               ),
             ),
           ],

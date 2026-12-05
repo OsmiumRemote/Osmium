@@ -82,9 +82,9 @@ class HostController extends ChangeNotifier {
     final code = _registerError;
     if (code == null) return null;
     return switch (code) {
-      4024 => '设备ID 注册冲突：该设备码正被其他实例使用（如 osmium-linux-daemon）',
-      4023 => '客户端版本不受支持，请更新',
-      _ => '信令注册失败（错误码 $code），自动重试中',
+      4024 => 'Device ID registration conflict: this device code is in use by another instance (e.g. osmium-linux-daemon)',
+      4023 => 'Client version not supported, please update',
+      _ => 'Signaling registration failed (error $code), retrying automatically',
     };
   }
 
@@ -108,7 +108,7 @@ class HostController extends ChangeNotifier {
         _engineStatus = 'engine: loaded but symbol probe failed: $e';
       }
     } else {
-      _engineStatus = 'engine: libosmium_linux_engine.so not found (Stage 1 可选)';
+      _engineStatus = 'engine: libosmium_linux_engine.so not found (optional in Stage 1)';
     }
     HostLog.info('engine probe: $_engineStatus');
   }

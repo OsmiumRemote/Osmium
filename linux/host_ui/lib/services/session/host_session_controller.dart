@@ -105,7 +105,7 @@ class HostSessionController extends ChangeNotifier {
         : HostSessionPhase.connecting;
   }
 
-  /// Name of the connected controller ("当前客户端名"), null when idle.
+  /// Name of the connected controller ("current client name"), null when idle.
   String? get controllerName {
     final attempt = _attempt;
     if (attempt == null) return null;
@@ -377,7 +377,7 @@ class HostSessionController extends ChangeNotifier {
         enabled: request.encrypted,
       );
 
-      // Secondary audio transport (best effort; stage-2 "能接就接").
+      // Secondary audio transport (best effort; stage-2 "connect if possible").
       String audioCandidates = '[]';
       final audioKey = _engine.deriveAudioKey(material.aesKey32);
       if (audioKey != null) {
@@ -651,7 +651,7 @@ class HostSessionController extends ChangeNotifier {
       while (attempt.active) {
         final status = _engine.hostStatus(handle);
         if (status < 0) {
-          if (status == -2) _lastError = '屏幕采集失败，请检查显示权限。';
+          if (status == -2) _lastError = 'Screen capture failed; check display permissions.';
           break;
         }
         if (!attempt.streaming && status == 1) {
@@ -667,7 +667,7 @@ class HostSessionController extends ChangeNotifier {
           lastConfirm = clock.elapsedMilliseconds;
         }
         if (!attempt.streaming && clock.elapsedMilliseconds >= 15000) {
-          _lastError = '屏幕采集超时。';
+          _lastError = 'Screen capture timed out.';
           break;
         }
         await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -679,7 +679,7 @@ class HostSessionController extends ChangeNotifier {
     } catch (e) {
       HostLog.info('[HostSession] session $sid failed: $e');
       if (attempt.active) {
-        _lastError = '无法建立远程控制连接。';
+        _lastError = 'Could not establish the remote-control connection.';
         if (!tunnelReady) {
           _reject(request, 'TRANSPORT_ERROR', 'Cannot start Linux host session');
         }

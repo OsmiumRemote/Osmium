@@ -1,6 +1,6 @@
 // LinuxHost.h — Linux host port of AppleHost.mm.
 //
-// Session orchestration for the Osmium Linux *host* (被控端) side, plus the
+// Session orchestration for the Osmium Linux *host* (the controlled side), plus the
 // extern "C" FFI surface the Flutter/Linux shell binds. The semantic set
 // mirrors OsmiumMac_* in mac/lib/services/engine/native_bindings.dart one to
 // one so the shared shell code can bind either backend:

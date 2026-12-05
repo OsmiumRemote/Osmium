@@ -1,5 +1,5 @@
 // SignalingClient.h — Linux host port of AppleHost.mm toolchain: the Osmium
-// signaling role of the Linux host (被控端).
+// signaling role of the Linux host (the controlled side).
 //
 // Wire protocol truth: mac/lib/services/signaling/signaling_client.dart
 // (message JSON field names, register/registered, incoming_connect,
@@ -50,7 +50,7 @@ struct ConnectAuthEvent {
     std::string sessionId;
     std::string clientId;
     std::string authTagB64;  // base64 of the 32-byte derived auth tag
-    // Upstream b3da7ce ("优化安全"): when true the client proved
+    // Upstream b3da7ce ("security hardening"): when true the client proved
     // BindSignalingAuthTag(aesKey, tag) instead of the raw tag.
     bool boundAuth = false;
 };

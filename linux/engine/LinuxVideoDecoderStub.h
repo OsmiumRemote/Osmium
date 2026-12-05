@@ -3,7 +3,7 @@
 // Inert client-video decoder for the shared mobile/.../OsmiumMobileApi.cpp on
 // Linux. Its public surface mirrors AppleVideoDecoder.h (which mirrors
 // AndroidVideoDecoder) so the shared session loop compiles unchanged; the
-// Linux engine runs as the host (被控端) and never renders client video, so
+// Linux engine runs as the host (the controlled side) and never renders client video, so
 // every method is a safe no-op that keeps the pipeline's bookkeeping sane
 // (frames "consumed", no surface-stale/zero-fps watchdog churn).
 //

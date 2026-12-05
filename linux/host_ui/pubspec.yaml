@@ -1,5 +1,5 @@
 name: osmium_linux_host
-description: "Osmium for Linux - host (被控端) Flutter shell, Stage 1."
+description: "Osmium for Linux - host (the controlled side) Flutter shell, Stage 1."
 publish_to: 'none'
 version: 1.3.0+1
 

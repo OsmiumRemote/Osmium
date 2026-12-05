@@ -1,9 +1,9 @@
-// LinuxEncoder.h — Osmium Linux 被控端视频编码（MVP 接口，2026-12-05)
+// LinuxEncoder.h — Osmium Linux host video encoding (MVP interface, 2026-12-05)
 //
-// 职责：BGRA 帧 → FFmpeg NVENC（H.264/HEVC/AV1）→ AnnexB 裸流。
-// 对照 Windows HostVideoEncoder.cpp（候选表 h264/hevc/av1_nvenc 与其
-// 码控/VBV/AnnexB 逻辑），macOS AppleHost.mm 的 VideoToolbox 编码段。
-// 无 NVENC 时回落 libx264（CPU）保证出画面。
+// Responsibility: BGRA frames → FFmpeg NVENC (H.264/HEVC/AV1) → AnnexB elementary stream.
+// Mirrors Windows HostVideoEncoder.cpp (the h264/hevc/av1_nvenc candidate list and its
+// rate-control/VBV/AnnexB logic) and the VideoToolbox encoding section of macOS AppleHost.mm.
+// Falls back to libx264 (CPU) when NVENC is unavailable so frames always come out.
 #pragma once
 
 #include <cstdint>
@@ -15,7 +15,7 @@ namespace osmium {
 namespace linux_host {
 
 struct EncodedPacket {
-    std::vector<uint8_t> annexb;  // 含起始码的裸流单元
+    std::vector<uint8_t> annexb;  // raw stream unit including start codes
     bool keyframe = false;
     int64_t pts_us = 0;
 };
@@ -27,15 +27,15 @@ class LinuxEncoder {
         int height = 1080;
         int fps = 60;
         int bitrate_kbps = 8000;
-        int codec = 1;          // 1=H264 2=HEVC 3=AV1（与 OsmiumProtocol codecId 一致）
-        bool hdr = false;       // HEVC Main10（二期）
-        bool yuv444 = false;    // hevc_nvenc 444（二期）
+        int codec = 1;          // 1=H264 2=HEVC 3=AV1 (matches OsmiumProtocol codecId)
+        bool hdr = false;       // HEVC Main10 (phase 2)
+        bool yuv444 = false;    // hevc_nvenc 444 (phase 2)
     };
 
     bool Init(const Config& config);
-    // 一次调用可能产出 0..N 个包（编码器内部缓冲）；返回 false = 致命错误
+    // A single call may emit 0..N packets (encoder-internal buffering); returns false = fatal error
     bool Encode(const CapturedFrame& frame, std::vector<EncodedPacket>* out);
-    void RequestIdr();          // 下一帧强制关键帧（VideoIdrRequest / NACK 用）
+    void RequestIdr();          // force a keyframe on the next frame (for VideoIdrRequest / NACK)
     void Shutdown();
 
    private:

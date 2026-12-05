@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart';
 /// accepting sessions the UI checks whether `osmium-linux-daemon` is online and
 /// offers one-click stop/start.
 ///
-/// Commands follow the task spec ("systemctl 命令即可"): the systemd unit
+/// Commands follow the task spec ("a systemctl command is enough"): the systemd unit
 /// `osmium-linux-host` is preferred when it exists, with a direct process
 /// fallback for manually-launched daemons (like this repo's dev setup).
 class DaemonGuard {
@@ -40,24 +40,24 @@ class DaemonGuard {
   Future<String> stopDaemon() async {
     if (await _hasUnit()) {
       final ok = await _run('systemctl', ['stop', unitName]);
-      if (ok == true) return '已停止 $unitName 服务';
+      if (ok == true) return 'Stopped the $unitName service';
     }
     final killed = await _run('pkill', ['-f', _processPattern]);
-    if (killed == true) return '已停止 $daemonProcessName 进程';
-    if (!await isDaemonActive()) return 'daemon 本就未运行';
-    return '停止失败：请手动停止 $daemonProcessName';
+    if (killed == true) return 'Stopped the $daemonProcessName process';
+    if (!await isDaemonActive()) return 'daemon was not running';
+    return 'Stop failed: stop $daemonProcessName manually';
   }
 
   /// Starts the daemon again when a systemd unit exists; manual launches stay
   /// manual (the UI will not guess CLI flags like --name).
   Future<String> startDaemon() async {
     if (!await _hasUnit()) {
-      return '未找到 $unitName systemd 单元；请手动启动 $daemonProcessName';
+      return 'No $unitName systemd unit found; start $daemonProcessName manually';
     }
     final ok = await _run('systemctl', ['start', unitName]);
     return ok == true
-        ? '已启动 $unitName 服务'
-        : '启动失败：请检查 systemctl status $unitName';
+        ? 'Started the $unitName service'
+        : 'Start failed: check systemctl status $unitName';
   }
 
   Future<bool> _hasUnit() async {

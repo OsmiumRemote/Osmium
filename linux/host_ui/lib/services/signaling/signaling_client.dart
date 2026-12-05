@@ -312,7 +312,7 @@ class IncomingConnectEvent {
       clientId = DeviceIdentity.normalizeDeviceId(
         json['clientDeviceId'] as String? ?? '',
       ),
-      clientName = json['clientName'] as String? ?? '远程设备',
+      clientName = json['clientName'] as String? ?? 'Remote device',
       controllerUserId = json['controllerUserId'] as String?,
       controllerUserName = json['controllerUserName'] as String?,
       controllerDeviceName = json['controllerDeviceName'] as String?,
@@ -1393,7 +1393,7 @@ class SignalingClient {
           (root['sessionId'] ?? '').toString(),
           root['peerOffline'] == true
               ? peerOfflineReason
-              : (root['reason'] ?? '会话已结束').toString(),
+              : (root['reason'] ?? 'Session ended').toString(),
         ));
         break;
 
