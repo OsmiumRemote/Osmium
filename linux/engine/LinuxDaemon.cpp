@@ -319,6 +319,11 @@ struct Options {
     bool audioMuted = false;   // --no-audio  (mute audio capture)
     bool hideCursor = false;   // --no-cursor (hide the remote cursor)
     bool clipboardDisabled = false;  // --no-clipboard (SharedClipboard parity)
+
+    // ---- gamepad mapping (Windows gamepad quick settings) ----
+    bool gamepadSwapFaces = false;      // --gamepad-swap-faces
+    bool gamepadSwapTriggers = false;   // --gamepad-swap-triggers
+    int gamepadDeadzonePercent = 0;     // --gamepad-deadzone 0..40
 };
 
 void PrintUsage() {
@@ -344,6 +349,9 @@ void PrintUsage() {
         "  --no-audio          mute audio capture (default: audio on)\n"
         "  --no-cursor         hide the remote cursor (default: shown)\n"
         "  --no-clipboard      disable clipboard sync (default: enabled)\n"
+        "  --gamepad-swap-faces    swap A/B and X/Y on the virtual pad\n"
+        "  --gamepad-swap-triggers swap the left/right analog triggers\n"
+        "  --gamepad-deadzone <pct> stick deadzone 0..40 (default 0)\n"
         "  --log-level <lvl>   debug|info|warn|error (default info)\n");
 }
 
@@ -440,6 +448,14 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
             opts.hideCursor = true;
         } else if (arg == "--no-clipboard") {
             opts.clipboardDisabled = true;
+        } else if (arg == "--gamepad-swap-faces") {
+            opts.gamepadSwapFaces = true;
+        } else if (arg == "--gamepad-swap-triggers") {
+            opts.gamepadSwapTriggers = true;
+        } else if (arg == "--gamepad-deadzone") {
+            const char* v = next("--gamepad-deadzone");
+            if (!v) return false;
+            opts.gamepadDeadzonePercent = std::atoi(v);
         } else if (arg == "--view-only") {
             opts.viewOnly = true;
         } else if (arg == "--relay-only") {
@@ -470,6 +486,10 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
     if (opts.maxBitrateKbps < 0 || opts.maxBitrateKbps > 200000) { std::fprintf(stderr, "--max-bitrate must be 0..200000 kbps\n"); return false; }
     if (opts.codec < 0 || opts.codec > 3) { std::fprintf(stderr, "--codec must be h264|hevc|av1\n"); return false; }
     if (opts.encoder < 0 || opts.encoder > 2) { std::fprintf(stderr, "--encoder must be auto|hardware|software\n"); return false; }
+    if (opts.gamepadDeadzonePercent < 0 || opts.gamepadDeadzonePercent > 40) {
+        std::fprintf(stderr, "--gamepad-deadzone must be 0..40 (percent)\n");
+        return false;
+    }
     if (opts.udpVideoMtu < 0 || (opts.udpVideoMtu > 0 && (opts.udpVideoMtu < 576 || opts.udpVideoMtu > 65535))) {
         std::fprintf(stderr, "--udp-mtu must be 0 or 576..65535\n");
         return false;
@@ -776,6 +796,11 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     int32_t rc = OsmiumLinux_StartHostConfigured(transport, engineTagCopy, flags,
                                                  punched ? 5500 : 12000, &host, settings,
                                                  nullptr);
+    if (rc == 0 && host != nullptr) {
+        OsmiumLinux_SetHostGamepadMapping(host, opts.gamepadSwapFaces ? 1 : 0,
+                                          opts.gamepadSwapTriggers ? 1 : 0,
+                                          opts.gamepadDeadzonePercent);
+    }
     if (rc == 0 && punched && !g_stop.load()) {
         // The client never delivered AuthRequest over the direct path; switch
         // the same transport to relay and retry (route change, session kept).
