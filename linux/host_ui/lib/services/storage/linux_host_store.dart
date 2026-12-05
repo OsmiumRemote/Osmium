@@ -128,6 +128,7 @@ class UiHostSettings {
     this.yuv444 = false,
     this.conservativeNat = false,
     this.bypassLocalProxy = false,
+    this.audioChannels = 2,
   });
 
   /// Same default as the daemon's `--name`.
@@ -169,6 +170,7 @@ class UiHostSettings {
   final bool yuv444; // --yuv444 (Windows Set_Yuv444)
   final bool conservativeNat; // --conservative-nat (Windows ConservativeNatPunch)
   final bool bypassLocalProxy; // --bypass-local-proxy (Windows BypassLocalProxy)
+  final int audioChannels; // 1 = mono, 2 = stereo (Windows AudioChannelConfig)
 
   factory UiHostSettings.fromJson(Map<String, dynamic> json) {
     final name = (json['deviceName'] ?? '').toString().trim();
@@ -210,6 +212,7 @@ class UiHostSettings {
       yuv444: json['yuv444'] == true,
       conservativeNat: json['conservativeNat'] == true,
       bypassLocalProxy: json['bypassLocalProxy'] == true,
+      audioChannels: asInt(json['audioChannels'], 2),
     );
   }
 
@@ -244,6 +247,7 @@ class UiHostSettings {
     'yuv444': yuv444,
     'conservativeNat': conservativeNat,
     'bypassLocalProxy': bypassLocalProxy,
+    'audioChannels': audioChannels,
   };
 
   UiHostSettings copyWith({
@@ -277,6 +281,7 @@ class UiHostSettings {
     bool? yuv444,
     bool? conservativeNat,
     bool? bypassLocalProxy,
+    int? audioChannels,
   }) {
     return UiHostSettings(
       deviceName: deviceName ?? this.deviceName,
@@ -310,6 +315,7 @@ class UiHostSettings {
       yuv444: yuv444 ?? this.yuv444,
       conservativeNat: conservativeNat ?? this.conservativeNat,
       bypassLocalProxy: bypassLocalProxy ?? this.bypassLocalProxy,
+      audioChannels: audioChannels ?? this.audioChannels,
     );
   }
 
@@ -341,6 +347,7 @@ class UiHostSettings {
     if (yuv444) args.add('--yuv444');
     if (conservativeNat) args.add('--conservative-nat');
     if (bypassLocalProxy) args.add('--bypass-local-proxy');
+    if (audioChannels != 2) args.addAll(['--audio-channels', '$audioChannels']);
     if (requireApproval) {
       args.add('--require-approval');
       args.addAll(['--approval-timeout', '$approvalTimeoutSec']);

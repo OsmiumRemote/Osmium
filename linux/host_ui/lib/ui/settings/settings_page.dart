@@ -334,6 +334,15 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                         OsmiumSettingsRow(
+                          title: 'Audio channels',
+                          subtitle: 'Stereo or mono; 5.1/7.1 needs a multistream-capable client',
+                          control: _dropdown<int>(
+                            value: s.audioChannels,
+                            options: const {2: 'Stereo 2.0', 1: 'Mono 1.0'},
+                            onChanged: controller.setAudioChannels,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
                           title: 'Allow privacy screen',
                           subtitle: 'Peer may switch a cover over this device',
                           control: Switch(
