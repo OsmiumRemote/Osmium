@@ -328,6 +328,9 @@ struct Options {
     // ---- access approval (Windows RequireApprovalDialog parity) ----
     bool requireApproval = false;   // --require-approval
     int approvalTimeoutSec = 60;    // --approval-timeout
+
+    // ---- client-mic playback (Windows VirtualMic) ----
+    bool micPlayback = false;       // --mic-playback
 };
 
 void PrintUsage() {
@@ -356,6 +359,7 @@ void PrintUsage() {
         "  --gamepad-swap-faces    swap A/B and X/Y on the virtual pad\n"
         "  --gamepad-swap-triggers swap the left/right analog triggers\n"
         "  --gamepad-deadzone <pct> stick deadzone 0..40 (default 0)\n"
+        "  --mic-playback      render the peer's microphone on the local sink\n"
         "  --require-approval  ask the host UI to approve each incoming session\n"
         "  --approval-timeout <s> approval window 5..600 (default 60)\n"
         "  --log-level <lvl>   debug|info|warn|error (default info)\n");
@@ -454,6 +458,8 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
             opts.hideCursor = true;
         } else if (arg == "--no-clipboard") {
             opts.clipboardDisabled = true;
+        } else if (arg == "--mic-playback") {
+            opts.micPlayback = true;
         } else if (arg == "--require-approval") {
             opts.requireApproval = true;
         } else if (arg == "--approval-timeout") {
@@ -867,9 +873,11 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
         opts.displayIndex, opts.maxWidth, opts.maxHeight, opts.maxFps,
         opts.maxBitrateKbps, opts.codec, opts.encoder, opts.udpVideoMtu};
     // bit0 = view-only, bit1 = hide cursor, bit2 = mute audio capture.
+    // bit0 view-only, bit1 hide cursor, bit2 mute audio, bit4 client-mic playback.
     const int32_t flags = ((opts.viewOnly || req.viewOnly) ? 1 : 0) |
                           (opts.hideCursor ? 2 : 0) |
-                          (opts.audioMuted ? 4 : 0);
+                          (opts.audioMuted ? 4 : 0) |
+                          (opts.micPlayback ? 16 : 0);
     void* host = nullptr;
     // Upstream auth-timeout budget: 5.5s on the direct path, 12s on relay
     // (host_session_controller.dart `_startHost(... punched ? 5500 : 12000)`).
