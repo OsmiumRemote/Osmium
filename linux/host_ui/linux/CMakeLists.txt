@@ -7,7 +7,7 @@ project(runner LANGUAGES CXX)
 set(BINARY_NAME "osmium_linux_host")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
-set(APPLICATION_ID "com.example.osmium_linux_host")
+set(APPLICATION_ID "org.osmiumremote.OsmiumHost")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -126,3 +126,11 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+# Desktop entry + icon for the Linux host (system install).
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/osmium-host.desktop"
+   DESTINATION "share/applications")
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../../assets/osmium_logo.svg"
+   DESTINATION "share/icons/hicolor/scalable/apps"
+   RENAME "osmium.svg"
+   OPTIONAL)
