@@ -314,6 +314,10 @@ struct Options {
     int codec = 0;          // VideoCodecPreference (0=default, 1=H264, 2=HEVC, 3=AV1)
     int encoder = 0;        // HardwarePreference (0=auto, 1=hardware, 2=software)
     int udpVideoMtu = 0;    // udpVideoMtu (0=default)
+
+    // ---- toggles (parity with Windows OsmiumSettings) ----
+    bool audioMuted = false;   // --no-audio  (mute audio capture)
+    bool hideCursor = false;   // --no-cursor (hide the remote cursor)
 };
 
 void PrintUsage() {
@@ -336,6 +340,8 @@ void PrintUsage() {
         "  --codec <h264|hevc|av1> preferred video codec (default: engine)\n"
         "  --encoder <auto|hardware|software> encoder preference (default: auto)\n"
         "  --udp-mtu <bytes>   UDP video MTU (default: engine)\n"
+        "  --no-audio          mute audio capture (default: audio on)\n"
+        "  --no-cursor         hide the remote cursor (default: shown)\n"
         "  --log-level <lvl>   debug|info|warn|error (default info)\n");
 }
 
@@ -426,6 +432,10 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
             const char* v = next("--udp-mtu");
             if (!v) return false;
             opts.udpVideoMtu = std::atoi(v);
+        } else if (arg == "--no-audio") {
+            opts.audioMuted = true;
+        } else if (arg == "--no-cursor") {
+            opts.hideCursor = true;
         } else if (arg == "--view-only") {
             opts.viewOnly = true;
         } else if (arg == "--relay-only") {
@@ -752,7 +762,10 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     const int32_t settings[8]{
         opts.displayIndex, opts.maxWidth, opts.maxHeight, opts.maxFps,
         opts.maxBitrateKbps, opts.codec, opts.encoder, opts.udpVideoMtu};
-    const int32_t flags = (opts.viewOnly || req.viewOnly) ? 1 : 0;
+    // bit0 = view-only, bit1 = hide cursor, bit2 = mute audio capture.
+    const int32_t flags = ((opts.viewOnly || req.viewOnly) ? 1 : 0) |
+                          (opts.hideCursor ? 2 : 0) |
+                          (opts.audioMuted ? 4 : 0);
     void* host = nullptr;
     // Upstream auth-timeout budget: 5.5s on the direct path, 12s on relay
     // (host_session_controller.dart `_startHost(... punched ? 5500 : 12000)`).
