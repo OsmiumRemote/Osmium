@@ -324,6 +324,10 @@ struct Options {
     bool gamepadSwapFaces = false;      // --gamepad-swap-faces
     bool gamepadSwapTriggers = false;   // --gamepad-swap-triggers
     int gamepadDeadzonePercent = 0;     // --gamepad-deadzone 0..40
+
+    // ---- access approval (Windows RequireApprovalDialog parity) ----
+    bool requireApproval = false;   // --require-approval
+    int approvalTimeoutSec = 60;    // --approval-timeout
 };
 
 void PrintUsage() {
@@ -352,6 +356,8 @@ void PrintUsage() {
         "  --gamepad-swap-faces    swap A/B and X/Y on the virtual pad\n"
         "  --gamepad-swap-triggers swap the left/right analog triggers\n"
         "  --gamepad-deadzone <pct> stick deadzone 0..40 (default 0)\n"
+        "  --require-approval  ask the host UI to approve each incoming session\n"
+        "  --approval-timeout <s> approval window 5..600 (default 60)\n"
         "  --log-level <lvl>   debug|info|warn|error (default info)\n");
 }
 
@@ -448,6 +454,12 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
             opts.hideCursor = true;
         } else if (arg == "--no-clipboard") {
             opts.clipboardDisabled = true;
+        } else if (arg == "--require-approval") {
+            opts.requireApproval = true;
+        } else if (arg == "--approval-timeout") {
+            const char* v = next("--approval-timeout");
+            if (!v) return false;
+            opts.approvalTimeoutSec = std::atoi(v);
         } else if (arg == "--gamepad-swap-faces") {
             opts.gamepadSwapFaces = true;
         } else if (arg == "--gamepad-swap-triggers") {
@@ -486,6 +498,10 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
     if (opts.maxBitrateKbps < 0 || opts.maxBitrateKbps > 200000) { std::fprintf(stderr, "--max-bitrate must be 0..200000 kbps\n"); return false; }
     if (opts.codec < 0 || opts.codec > 3) { std::fprintf(stderr, "--codec must be h264|hevc|av1\n"); return false; }
     if (opts.encoder < 0 || opts.encoder > 2) { std::fprintf(stderr, "--encoder must be auto|hardware|software\n"); return false; }
+    if (opts.approvalTimeoutSec < 5 || opts.approvalTimeoutSec > 600) {
+        std::fprintf(stderr, "--approval-timeout must be 5..600 (seconds)\n");
+        return false;
+    }
     if (opts.gamepadDeadzonePercent < 0 || opts.gamepadDeadzonePercent > 40) {
         std::fprintf(stderr, "--gamepad-deadzone must be 0..40 (percent)\n");
         return false;
@@ -570,6 +586,61 @@ bool WaitForBridgeReady(SignalingClient& sig, const std::string& sessionId,
     return false;
 }
 
+// ---- session approval --------------------------------------------------
+// The daemon is headless, so approval is a two-file handshake in the config
+// dir: the daemon publishes `approval-pending.json` and the host UI answers
+// with `approval-decision.json` ({sessionId, decision: allow|deny}). This is
+// the file-IPC twin of the Windows RequireApprovalDialog.
+std::string ConfigDir() {
+    const char* home = std::getenv("HOME");
+    return std::string(home ? home : ".") + "/.config/osmium-linux-host";
+}
+
+bool WaitForApproval(const std::string& sid, const std::string& clientName,
+                     const std::string& clientId, int timeoutSec, bool* denied) {
+    *denied = false;
+    const std::string dir = ConfigDir();
+    const std::string pending = dir + "/approval-pending.json";
+    const std::string decision = dir + "/approval-decision.json";
+    std::remove(decision.c_str());
+    {
+        std::ofstream out(pending);
+        if (!out) {
+            Log(LogLevel::Warn, "approval: cannot write %s; allowing", pending.c_str());
+            return true;
+        }
+        out << "{\"sessionId\":\"" << sid << "\",\"clientName\":\"" << clientName
+            << "\",\"clientId\":\"" << clientId << "\",\"requestedAt\":"
+            << std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::system_clock::now().time_since_epoch())
+                   .count()
+            << "}\n";
+    }
+    Log(LogLevel::Info, "approval: waiting up to %ds for the UI (%s)", timeoutSec,
+        clientName.c_str());
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeoutSec);
+    while (std::chrono::steady_clock::now() < deadline && !g_stop.load()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        std::ifstream in(decision);
+        if (!in) continue;
+        std::string body((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (body.find(sid) == std::string::npos) continue;  // stale answer
+        std::remove(decision.c_str());
+        std::remove(pending.c_str());
+        if (body.find("\"allow\"") != std::string::npos) {
+            Log(LogLevel::Info, "approval: allowed %s", clientName.c_str());
+            return true;
+        }
+        *denied = true;
+        Log(LogLevel::Info, "approval: denied %s", clientName.c_str());
+        return false;
+    }
+    std::remove(pending.c_str());
+    *denied = true;
+    Log(LogLevel::Warn, "approval: timed out for %s", clientName.c_str());
+    return false;
+}
+
 void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Options& opts) {
     const std::string sid = req.sessionId;
     Log(LogLevel::Info, "incoming connect: session=%s client=%s (%s) encrypted=%d viewOnly=%d",
@@ -584,6 +655,15 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     if (req.webrtc) {
         Reject(sig, req, "TRANSPORT_ERROR", "Linux host does not support WebRTC");
         return;
+    }
+    if (opts.requireApproval) {
+        bool denied = false;
+        if (!WaitForApproval(sid, req.clientName, req.clientId, opts.approvalTimeoutSec,
+                             &denied)) {
+            Reject(sig, req, "FORBIDDEN",
+                   denied ? "Session was not approved on the host" : "Approval cancelled");
+            return;
+        }
     }
     uint8_t sessionToken16[16]{};
     if (!SessionTokenFromId(sid, sessionToken16)) return;
