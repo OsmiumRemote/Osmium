@@ -36,6 +36,7 @@ pkg_check_modules(LIBSWSCALE REQUIRED libswscale)
 add_library(osmium_linux_engine SHARED
     LinuxHost.cpp
     LinuxAudio.cpp
+    LinuxFileTransfer.cpp
     LinuxCapture.cpp
     LinuxEncoder.cpp
     LinuxInput.cpp
@@ -78,7 +79,7 @@ target_link_libraries(osmium_linux_pipeline_smoke PRIVATE
 # precedent) to avoid the ODR hazard of a second copy of MobileTransport in the .so.
 add_executable(osmium-linux-daemon EXCLUDE_FROM_ALL
     LinuxDaemon.cpp SignalingClient.cpp WebSocketClient.cpp
-    LinuxHost.cpp LinuxAudio.cpp LinuxClipboard.cpp LinuxInput.cpp LinuxCapture.cpp LinuxEncoder.cpp
+    LinuxHost.cpp LinuxAudio.cpp LinuxClipboard.cpp LinuxInput.cpp LinuxCapture.cpp LinuxEncoder.cpp LinuxFileTransfer.cpp
     "${MOBILE}/MobileCrypto.cpp" "${MOBILE}/MobileTransport.cpp")
 target_include_directories(osmium-linux-daemon PRIVATE . compat "${MOBILE}" "${REPO}/native/osmium-engine/include"
     "${MBEDTLS}/include"
@@ -90,6 +91,8 @@ target_link_libraries(osmium-linux-daemon PRIVATE opus mbedcrypto mbedtls mbedx5
 
 # Clipboard smoke: AuxTransferChannel chunking/ACK/echo-suppression round trip
 add_executable(osmium_clipboard_smoke EXCLUDE_FROM_ALL tests/ClipboardSmoke.cpp LinuxClipboard.cpp)
+add_executable(osmium_file_transfer_smoke EXCLUDE_FROM_ALL tests/FileTransferSmoke.cpp LinuxFileTransfer.cpp)
+target_include_directories(osmium_file_transfer_smoke PRIVATE .)
 set_target_properties(osmium_clipboard_smoke PROPERTIES CXX_VISIBILITY_PRESET hidden)
 target_include_directories(osmium_clipboard_smoke PRIVATE .)
 target_link_libraries(osmium_clipboard_smoke PRIVATE z pthread)
