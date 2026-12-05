@@ -1,0 +1,16 @@
+[Desktop Entry]
+Name=Osmium Host
+Name[zh_CN]=Osmium 被控端
+GenericName=Remote Desktop Host
+GenericName[zh_CN]=远程桌面被控端
+Comment=Osmium remote desktop host (the controlled side)
+Comment[zh_CN]=Osmium 远程桌面被控端（被控侧）
+Keywords=remote;desktop;host;control;stream;
+Keywords[zh_CN]=远程;桌面;被控;控制;串流;
+Exec=osmium_linux_host
+Icon=osmium
+Terminal=false
+Type=Application
+Categories=Network;RemoteAccess;
+StartupWMClass=osmium_linux_host
+StartupNotify=true
