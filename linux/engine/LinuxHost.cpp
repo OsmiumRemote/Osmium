@@ -133,6 +133,7 @@ struct Host {
     const bool allowCursor;
     const bool captureAudio;
     const bool micPlayback;
+    const bool privacyScreenAllowed;
 
     std::mutex stateMutex;  // guards profile against the capture thread
     proto::AuthRequestPayload profile;
@@ -192,9 +193,10 @@ struct Host {
     static constexpr size_t auxCapacity = 2048;
 
     Host(MobileTransport& t, bool view, bool cursor, bool audio, bool mic,
-         const proto::AuthRequestPayload& p, CaptureConfig limits)
+         bool privacy, const proto::AuthRequestPayload& p, CaptureConfig limits)
         : transport(t), viewOnly(view), config(limits), allowCursor(cursor),
-          captureAudio(audio), micPlayback(mic), profile(p), showCursor(cursor) {
+          captureAudio(audio), micPlayback(mic), privacyScreenAllowed(privacy),
+          profile(p), showCursor(cursor) {
         // uinput FF_RUMBLE uploads from host-side games travel back to the
         // client as HostGamepadRumblePayload (AppleHost.mm gamepad parity).
         input.SetRumbleSink([this](uint8_t index, uint8_t left, uint8_t right) {
@@ -604,10 +606,12 @@ void Host::SendStatus() {
         "\"isPrimary\":true}],"
         "\"extendedDisplay\":false,\"hostHdrEnabled\":false,\"hdr\":false,"
         "\"micPlayback\":%s,\"speakerMuteSupported\":false,\"virtualSpeakerActive\":false,"
-        "\"allowPrivacyScreen\":false,\"privacyScreenActive\":false,\"screenLocked\":false}",
+        "\"allowPrivacyScreen\":%s,\"privacyScreenActive\":%s,\"screenLocked\":false}",
         viewOnly ? "false" : "true", activeDisplay, nativeW, nativeH, width, height, fps,
         transport.GetRoute(), bitrate, activeDisplay, nativeW, nativeH,
-        micPlaybackActive ? "true" : "false");
+        micPlaybackActive ? "true" : "false",
+        privacyScreenAllowed ? "true" : "false",
+        privacyScreenAllowed ? "true" : "false");
     if (n <= 0) return;
     std::vector<uint8_t> packet(sizeof(proto::AppPacketHeader) + static_cast<size_t>(n));
     std::memcpy(packet.data() + sizeof(proto::AppPacketHeader), buf, static_cast<size_t>(n));
@@ -841,6 +845,7 @@ int32_t StartHostInternal(void* handle, const uint8_t* tag, int32_t flags, int32
     const bool showCursor = (flags & 2) == 0;
     const bool captureAudio = (flags & 4) == 0;
     const bool micWanted = (flags & 16) != 0;  // bit4 = client-mic playback
+    const bool privacyWanted = (flags & 8) != 0;  // bit3 = allow privacy screen
     auto& transport = *static_cast<MobileTransport*>(handle);
     const auto deadline = MobileTransport::NowMillis() + std::clamp(timeout, 500, 12000);
     std::vector<uint8_t> packet;
@@ -869,7 +874,7 @@ int32_t StartHostInternal(void* handle, const uint8_t* tag, int32_t flags, int32
         }
         try {
             auto host = std::make_unique<Host>(transport, viewOnly, showCursor, captureAudio,
-                                               micWanted, *req, capture);
+                                               micWanted, privacyWanted, *req, capture);
             transport.SetPeerCaps(req->hdr.flags);
             SecureZero(req->authTag, sizeof(req->authTag));
             ReplyAuth(transport, true);

@@ -331,6 +331,7 @@ struct Options {
 
     // ---- client-mic playback (Windows VirtualMic) ----
     bool micPlayback = false;       // --mic-playback
+    bool privacyScreen = false;     // --privacy-screen (allow remote cover)
 };
 
 void PrintUsage() {
@@ -360,6 +361,7 @@ void PrintUsage() {
         "  --gamepad-swap-triggers swap the left/right analog triggers\n"
         "  --gamepad-deadzone <pct> stick deadzone 0..40 (default 0)\n"
         "  --mic-playback      render the peer's microphone on the local sink\n"
+        "  --privacy-screen    allow the peer to show a privacy cover\n"
         "  --require-approval  ask the host UI to approve each incoming session\n"
         "  --approval-timeout <s> approval window 5..600 (default 60)\n"
         "  --log-level <lvl>   debug|info|warn|error (default info)\n");
@@ -460,6 +462,8 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
             opts.clipboardDisabled = true;
         } else if (arg == "--mic-playback") {
             opts.micPlayback = true;
+        } else if (arg == "--privacy-screen") {
+            opts.privacyScreen = true;
         } else if (arg == "--require-approval") {
             opts.requireApproval = true;
         } else if (arg == "--approval-timeout") {
@@ -877,7 +881,8 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     const int32_t flags = ((opts.viewOnly || req.viewOnly) ? 1 : 0) |
                           (opts.hideCursor ? 2 : 0) |
                           (opts.audioMuted ? 4 : 0) |
-                          (opts.micPlayback ? 16 : 0);
+                          (opts.micPlayback ? 16 : 0) |
+                          (opts.privacyScreen ? 8 : 0);
     void* host = nullptr;
     // Upstream auth-timeout budget: 5.5s on the direct path, 12s on relay
     // (host_session_controller.dart `_startHost(... punched ? 5500 : 12000)`).
