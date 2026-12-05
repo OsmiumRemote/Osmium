@@ -39,6 +39,8 @@ class LinuxAudio {
     void SetTargetBitrateKbps(int kbps);  // AudioControl.targetBitrateKbps
     void SetRedundancyEnabled(bool enabled);
     void SetExpectedLossPerc(int perc);   // Opus in-band FEC loss estimate
+    // Output channel count (1 = mono, 2 = stereo). Takes effect on next Start.
+    void SetOutputChannels(int channels);
 
    private:
     struct Impl;

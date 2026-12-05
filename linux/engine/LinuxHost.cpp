@@ -134,6 +134,7 @@ struct Host {
     const bool captureAudio;
     const bool micPlayback;
     const bool privacyScreenAllowed;
+    const int audioChannels;  // 1 = mono, 2 = stereo (bit7..8 free later)
     const bool hdr;      // bit5 = HDR 10-bit
     const bool yuv444;   // bit6 = YUV 4:4:4
 
@@ -195,11 +196,12 @@ struct Host {
     static constexpr size_t auxCapacity = 2048;
 
     Host(MobileTransport& t, bool view, bool cursor, bool audio, bool mic,
-         bool privacy, bool hdr, bool yuv444, const proto::AuthRequestPayload& p,
-         CaptureConfig limits)
+         bool privacy, bool hdr, bool yuv444, int audioCh,
+         const proto::AuthRequestPayload& p, CaptureConfig limits)
         : transport(t), viewOnly(view), config(limits), allowCursor(cursor),
           captureAudio(audio), micPlayback(mic), privacyScreenAllowed(privacy),
-          hdr(hdr), yuv444(yuv444), profile(p), showCursor(cursor) {
+          audioChannels(audioCh), hdr(hdr), yuv444(yuv444), profile(p),
+          showCursor(cursor) {
         // uinput FF_RUMBLE uploads from host-side games travel back to the
         // client as HostGamepadRumblePayload (AppleHost.mm gamepad parity).
         input.SetRumbleSink([this](uint8_t index, uint8_t left, uint8_t right) {
@@ -249,6 +251,7 @@ void Host::Run() {
         }
     }
     if (captureAudio) {
+        audio.SetOutputChannels(audioChannels);
         audio.SetTargetBitrateKbps(audioBitrate.load());
         audio.SetPaused(audioMuted.load());
         audio.Start([this](const uint8_t* opusData, int bytes, int sampleCount,
@@ -269,7 +272,7 @@ void Host::Run() {
             hdr->sequence = audioSeq.fetch_add(1, std::memory_order_relaxed);
             hdr->captureTimeUs = captureTimeUs;
             hdr->sampleRate = 48000;
-            hdr->channels = 2;
+            hdr->channels = static_cast<uint8_t>(audioChannels);
             hdr->codecFlags = proto::kAudioCodecFlagOpusAudioMode;
             hdr->sampleCount = static_cast<uint16_t>(sampleCount);
             hdr->payloadBytes = static_cast<uint16_t>(bytes);
@@ -869,6 +872,8 @@ int32_t StartHostInternal(void* handle, const uint8_t* tag, int32_t flags, int32
     const bool privacyWanted = (flags & 8) != 0;  // bit3 = allow privacy screen
     const bool hdrWanted = (flags & 32) != 0;     // bit5 = HDR 10-bit
     const bool yuv444Wanted = (flags & 64) != 0;  // bit6 = YUV 4:4:4
+    // Audio channels come from the daemon's --audio-channels (bit7 = mono).
+    const int audioChannelsWanted = (flags & 128) != 0 ? 1 : 2;
     auto& transport = *static_cast<MobileTransport*>(handle);
     const auto deadline = MobileTransport::NowMillis() + std::clamp(timeout, 500, 12000);
     std::vector<uint8_t> packet;
@@ -898,7 +903,8 @@ int32_t StartHostInternal(void* handle, const uint8_t* tag, int32_t flags, int32
         try {
             auto host = std::make_unique<Host>(transport, viewOnly, showCursor, captureAudio,
                                                micWanted, privacyWanted, hdrWanted,
-                                               yuv444Wanted, *req, capture);
+                                               yuv444Wanted, audioChannelsWanted, *req,
+                                               capture);
             transport.SetPeerCaps(req->hdr.flags);
             SecureZero(req->authTag, sizeof(req->authTag));
             ReplyAuth(transport, true);

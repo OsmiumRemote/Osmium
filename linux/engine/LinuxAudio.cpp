@@ -206,6 +206,7 @@ struct LinuxAudio::Impl {
     AVSampleFormat swrInFmt = AV_SAMPLE_FMT_NONE;
     int swrInRate = 0;
     int swrInChannels = 0;
+    int outChannels = 2;  // 1 = mono, 2 = stereo
 
     void CaptureThreadProc();
     bool OpenMonitorStream();
@@ -263,7 +264,7 @@ bool LinuxAudio::Impl::EnsureSwsContext() {
     }
     AVChannelLayout outLayout{};
     AVChannelLayout inLayout{};
-    av_channel_layout_default(&outLayout, 2);
+    av_channel_layout_default(&outLayout, outChannels);
     av_channel_layout_default(&inLayout, paSpec.channels);
     if (swr_alloc_set_opts2(&swr, &outLayout, AV_SAMPLE_FMT_FLT, 48000, &inLayout, inFmt,
                             static_cast<int>(paSpec.rate), 0, nullptr) < 0) {
@@ -289,7 +290,7 @@ void LinuxAudio::Impl::CaptureThreadProc() {
     // Opus encoder — parameter set copied from HostAudioCapture
     // (48 kHz stereo AUDIO application, fullband VBR+cVBR with in-band FEC).
     int opusErr = OPUS_OK;
-    opus = opus_encoder_create(48000, 2, OPUS_APPLICATION_AUDIO, &opusErr);
+    opus = opus_encoder_create(48000, outChannels, OPUS_APPLICATION_AUDIO, &opusErr);
     if (!opus || opusErr != OPUS_OK) {
         LOG_ERROR("opus_encoder_create failed: %d", opusErr);
         return;
@@ -307,13 +308,13 @@ void LinuxAudio::Impl::CaptureThreadProc() {
 
     // 20 ms frames at 48 kHz: 960 samples x 2 interleaved float channels.
     constexpr int kFrameSamples = 960;
-    constexpr size_t kFrameFloats = static_cast<size_t>(kFrameSamples) * 2;
+    const size_t kFrameFloats = static_cast<size_t>(kFrameSamples) * outChannels;
     constexpr uint32_t kSilenceTailFrames = 75;  // 1.5 s tail before SilenceEnd
     std::vector<float> encodeFloatFrame(kFrameFloats);
     std::vector<float> pcmFifo;
     pcmFifo.reserve(kFrameFloats * 8);
     size_t fifoReadPos = 0;
-    std::vector<float> resampled(4096 * 2);
+    std::vector<float> resampled(4096 * outChannels);
     std::vector<uint8_t> readBuf;
     uint8_t opusBuf[1500]{};
     uint8_t prevOpusBuf[1500]{};
@@ -580,6 +581,10 @@ void LinuxAudio::SetTargetBitrateKbps(int kbps) {
 
 void LinuxAudio::SetRedundancyEnabled(bool enabled) {
     if (impl_) impl_->redundancyEnabled.store(enabled, std::memory_order_release);
+}
+
+void LinuxAudio::SetOutputChannels(int channels) {
+    if (impl_) impl_->outChannels = std::clamp(channels, 1, 2);
 }
 
 void LinuxAudio::SetExpectedLossPerc(int perc) {

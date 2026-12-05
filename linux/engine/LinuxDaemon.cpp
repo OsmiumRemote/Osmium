@@ -345,6 +345,9 @@ struct Options {
     // ---- NAT punching (Windows ConservativeNatPunch) ----
     bool conservativeNat = false;   // --conservative-nat
     bool bypassLocalProxy = false;  // --bypass-local-proxy
+
+    // ---- audio channel config (Windows AudioChannelConfig) ----
+    int audioChannels = 2;          // --audio-channels 1|2
 };
 
 void PrintUsage() {
@@ -382,6 +385,7 @@ void PrintUsage() {
         "  --yuv444            capture in YUV 4:4:4 chroma\n"
         "  --conservative-nat  lower P2P probe concurrency (flaky routers)\n"
         "  --bypass-local-proxy  ignore http(s)_proxy/ALL_PROXY for this process\n"
+        "  --audio-channels <n>  1 (mono) or 2 (stereo); 5.1/7.1 unsupported\n"
         "  --require-approval  ask the host UI to approve each incoming session\n"
         "  --approval-timeout <s> approval window 5..600 (default 60)\n"
         "  --log-level <lvl>   debug|info|warn|error (default info)\n");
@@ -492,6 +496,22 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
             opts.conservativeNat = true;
         } else if (arg == "--bypass-local-proxy") {
             opts.bypassLocalProxy = true;
+        } else if (arg == "--audio-channels") {
+            const char* v = next("--audio-channels");
+            if (!v) return false;
+            const int n = std::atoi(v);
+            if (n == 6 || n == 8) {
+                std::fprintf(stderr,
+                             "--audio-channels %d is not supported: Osmium clients decode audio "
+                             "with a stereo Opus decoder, so 5.1/7.1 multistream frames would be "
+                             "rejected. Use 1 (mono) or 2 (stereo).\n", n);
+                return false;
+            }
+            if (n < 1 || n > 2) {
+                std::fprintf(stderr, "--audio-channels must be 1 or 2\n");
+                return false;
+            }
+            opts.audioChannels = n;
         } else if (arg == "--yuv444") {
             opts.yuv444 = true;
         } else if (arg == "--send-file") {
@@ -935,7 +955,8 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
                           (opts.micPlayback ? 16 : 0) |
                           (opts.privacyScreen ? 8 : 0) |
                           (opts.hdr ? 32 : 0) |
-                          (opts.yuv444 ? 64 : 0);
+                          (opts.yuv444 ? 64 : 0) |
+                          (opts.audioChannels == 1 ? 128 : 0);
     void* host = nullptr;
     // Upstream auth-timeout budget: 5.5s on the direct path, 12s on relay
     // (host_session_controller.dart `_startHost(... punched ? 5500 : 12000)`).
