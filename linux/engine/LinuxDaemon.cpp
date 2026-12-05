@@ -332,6 +332,11 @@ struct Options {
     // ---- client-mic playback (Windows VirtualMic) ----
     bool micPlayback = false;       // --mic-playback
     bool privacyScreen = false;     // --privacy-screen (allow remote cover)
+
+    // ---- file transfer (Windows HostAllowFileTransfer) ----
+    bool fileTransfer = false;      // --file-transfer
+    std::string sendFile;           // --send-file <path> (sent once per session)
+    size_t maxFileMb = 512;         // --max-file-mb
 };
 
 void PrintUsage() {
@@ -362,6 +367,9 @@ void PrintUsage() {
         "  --gamepad-deadzone <pct> stick deadzone 0..40 (default 0)\n"
         "  --mic-playback      render the peer's microphone on the local sink\n"
         "  --privacy-screen    allow the peer to show a privacy cover\n"
+        "  --file-transfer     allow receiving files from the peer   (default: off)\n"
+        "  --send-file <path>  send this file once per session       (implies --file-transfer)\n"
+        "  --max-file-mb <n>   file transfer size cap 1..4096        (default 512)\n"
         "  --require-approval  ask the host UI to approve each incoming session\n"
         "  --approval-timeout <s> approval window 5..600 (default 60)\n"
         "  --log-level <lvl>   debug|info|warn|error (default info)\n");
@@ -464,6 +472,22 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
             opts.micPlayback = true;
         } else if (arg == "--privacy-screen") {
             opts.privacyScreen = true;
+        } else if (arg == "--file-transfer") {
+            opts.fileTransfer = true;
+        } else if (arg == "--send-file") {
+            const char* v = next("--send-file");
+            if (!v) return false;
+            opts.sendFile = v;
+            opts.fileTransfer = true;  // sending implies the feature is on
+        } else if (arg == "--max-file-mb") {
+            const char* v = next("--max-file-mb");
+            if (!v) return false;
+            const int mb = std::atoi(v);
+            if (mb < 1 || mb > 4096) {
+                std::fprintf(stderr, "--max-file-mb must be 1..4096\n");
+                return false;
+            }
+            opts.maxFileMb = static_cast<size_t>(mb);
         } else if (arg == "--require-approval") {
             opts.requireApproval = true;
         } else if (arg == "--approval-timeout") {
@@ -922,6 +946,8 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     LinuxClipboard::Options clipOpts;
     clipOpts.is_host = true;
     clipOpts.reliable_transport = usedRelay || bridge.kcpEnabled;
+    clipOpts.file_transfer = opts.fileTransfer;
+    clipOpts.max_file_bytes = opts.maxFileMb * 1024u * 1024u;
     LinuxClipboard clipboard(clipOpts, [host](const uint8_t* data, size_t len) {
         return OsmiumLinux_SendHostAux(host, data, static_cast<int32_t>(len)) != 0;
     });
@@ -929,6 +955,15 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     // images ride the same channel and are gated with it.
     clipboard.SetLocalFeatures(!opts.clipboardDisabled, !opts.clipboardDisabled);
     clipboard.Start();                       // xclip watcher + ACK pump thread
+
+    if (!opts.sendFile.empty()) {
+        std::string sendErr;
+        if (clipboard.SendFile(opts.sendFile, &sendErr)) {
+            Log(LogLevel::Info, "file transfer: sending %s", opts.sendFile.c_str());
+        } else {
+            Log(LogLevel::Warn, "file transfer: %s", sendErr.c_str());
+        }
+    }
 
     // Session loop: keep signaling alive, watch host status and peer teardown.
     bool failed = false;

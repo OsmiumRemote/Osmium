@@ -21,8 +21,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <functional>
 #include <string>
+#include <sys/stat.h>
 #include <thread>
 #include <vector>
 
@@ -208,6 +210,40 @@ int main() {
         host.HandleAux(start.data(), start.size());
         ab.Flush();
         Check(ab.CountKind(14) == cancelsBefore + 1, "fileBatch (kind=3) answered with Cancel");
+    }
+
+    // ---- file transfer: send a 3000-byte file and verify it lands on disk ----
+    {
+        char tmpl[] = "/tmp/osmium_ft_XXXXXX";
+        char* dir = mkdtemp(tmpl);
+        Check(dir != nullptr, "created temp HOME for file transfer");
+        if (dir) {
+            setenv("HOME", dir, 1);
+            mkdir((std::string(dir) + "/Downloads").c_str(), 0700);
+            const std::string content(3000, 'F');
+            const std::string path = std::string(dir) + "/payload.bin";
+            {
+                std::ofstream out(path, std::ios::binary);
+                out.write(content.data(), static_cast<std::streamsize>(content.size()));
+            }
+            host.SetFileTransferEnabled(true);
+            ctrl.SetFileTransferEnabled(true);
+            std::string sendErr;
+            Check(host.SendFile(path, &sendErr), "host SendFile accepted");
+            const std::string expected =
+                std::string(dir) + "/Downloads/osmium-received-payload.bin";
+            const bool arrived = Drive(host, ctrl, ab, ba, [&] {
+                std::ifstream in(expected, std::ios::binary);
+                return static_cast<bool>(in);
+            }, 15000);
+            Check(arrived, "file transferred to disk");
+            if (arrived) {
+                std::ifstream in(expected, std::ios::binary);
+                const std::string got((std::istreambuf_iterator<char>(in)),
+                                      std::istreambuf_iterator<char>());
+                Check(got == content, "file bytes byte-identical");
+            }
+        }
     }
 
     // Replay of a finished transfer's chunk: answered with a complete ACK.

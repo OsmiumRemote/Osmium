@@ -42,6 +42,8 @@ class LinuxClipboard {
         bool reliable_transport = false;  // KCP/relay-backed aux: longer retransmit timers
         int poll_interval_ms = 500;
         size_t max_clip_bytes = 16u * 1024 * 1024;
+        size_t max_file_bytes = 512u * 1024 * 1024;  // --file-transfer limit
+        bool file_transfer = false;  // --file-transfer (Windows HostAllowFileTransfer)
     };
 
     LinuxClipboard(Options options, SendAuxFn sendAux);
@@ -63,6 +65,13 @@ class LinuxClipboard {
     // Local feature flags (aux_channel.dart::sendFeatureConfig semantics: the
     // host only records them; the controller also announces them on the wire).
     void SetLocalFeatures(bool clipboard, bool image);
+
+    // File transfer enabled/disabled (Windows HostAllowFileTransfer parity).
+    void SetFileTransferEnabled(bool enabled);
+
+    // Sends one file to the peer as a FileBatch transfer (size-capped by
+    // max_file_bytes). Returns false with `error` set on read/limit failure.
+    bool SendFile(const std::string& path, std::string* error);
     bool SendFeatureConfig();  // controller role; no-op on the host
 
     // Outgoing transfers (also driven by the xclip watcher).

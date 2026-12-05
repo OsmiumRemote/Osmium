@@ -6,6 +6,8 @@
 
 #include "LinuxClipboard.h"
 
+#include <fstream>
+
 #include <zlib.h>
 
 #include <algorithm>
@@ -471,6 +473,30 @@ struct LinuxClipboard::Impl {
         return true;
     }
 
+    // Writes a completed file batch to ~/Downloads with a sanitized name;
+    // returns false on I/O failure so the caller can cancel the transfer.
+    bool SaveFileToDisk(const Incoming& inc) {
+        std::string name = inc.summary;
+        const size_t slash = name.find_last_of("/\\");
+        if (slash != std::string::npos) name = name.substr(slash + 1);
+        if (name.empty()) name = "osmium-file";
+        std::string dir;
+        if (const char* home = std::getenv("HOME")) dir = std::string(home) + "/Downloads";
+        else dir = ".";
+        const std::string path = dir + "/osmium-received-" + name;
+        std::ofstream out(path, std::ios::binary);
+        if (!out) {
+            std::fprintf(stderr, "[clipboard] file transfer: cannot write %s\n", path.c_str());
+            return false;
+        }
+        out.write(reinterpret_cast<const char*>(inc.assembled.data()),
+                  static_cast<std::streamsize>(inc.assembled.size()));
+        if (!out) return false;
+        std::fprintf(stderr, "[clipboard] file transfer: saved %s (%zu bytes)\n", path.c_str(),
+                     inc.assembled.size());
+        return true;
+    }
+
     int64_t MaxClipBytes() const {
         int64_t limit = static_cast<int64_t>(opt.max_clip_bytes);
         if (opt.is_host && peerMaxClipBytes > 0) {
@@ -520,15 +546,21 @@ struct LinuxClipboard::Impl {
             SendAck(id, done->second.first, 0, true);
             return;
         }
-        if (type == kTypeFileBatch || type == kTypeDesktopWallpaper) {
-            // Linux MVP supports text + image only; file batch / wallpaper are
-            // answered with Cancel("unsupported") per the daemon scope.
+        if (type == kTypeDesktopWallpaper) {
             SendCancel(id, kReasonDisabled);
             return;
         }
         int64_t limit = 0;
         if (type == kTypeClipboardText || type == kTypeClipboardImage) {
             limit = CanSendClipboard() ? MaxClipBytes() : 0;
+        } else if (type == kTypeFileBatch) {
+            // Disabled: answer with Cancel("unsupported") like the Windows
+            // host does when file transfer is off.
+            if (!opt.file_transfer) {
+                SendCancel(id, kReasonDisabled);
+                return;
+            }
+            limit = static_cast<int64_t>(opt.max_file_bytes);
         }
         if (limit == 0) {
             SendStartAck(id, false, kReasonDisabled);
@@ -681,6 +713,8 @@ struct LinuxClipboard::Impl {
                     saved = true;
                 }
             }
+        } else if (inc.type == kTypeFileBatch) {
+            if (SaveFileToDisk(inc)) saved = true;
         } else if (inc.type == kTypeClipboardImage) {
             std::vector<uint8_t> bmp;
             if (DecodeClipboardBmp(inc.assembled, bmp)) {
@@ -871,11 +905,11 @@ void LinuxClipboard::HandleAux(const uint8_t* data, size_t len) {
                 im.peerClipboard = data[5] != 0;
                 im.peerMaxClipBytes = static_cast<int64_t>(GetU16(data + 10)) * 1024 * 1024;
             }
-            // FeatureConfigAck: byte5 = files allowed (always 0 on Linux MVP).
+            // FeatureConfigAck: byte5 = files allowed (Windows parity).
             std::vector<uint8_t> ack(6, 0);
             ack[0] = kKindFeatureConfigAck;
             PutU32(ack, 1, seq);
-            ack[5] = 0;
+            ack[5] = im.opt.file_transfer ? 1 : 0;
             im.Send(ack);
             return;
         }
@@ -906,6 +940,39 @@ void LinuxClipboard::HandleAux(const uint8_t* data, size_t len) {
 }
 
 void LinuxClipboard::Pump() { impl_->Pump(); }
+
+bool LinuxClipboard::SendFile(const std::string& path, std::string* error) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        if (error) *error = "cannot open " + path;
+        return false;
+    }
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+    std::lock_guard<std::recursive_mutex> lock(impl_->mutex);
+    if (!impl_->opt.file_transfer) {
+        if (error) *error = "file transfer is disabled (--file-transfer)";
+        return false;
+    }
+    if (static_cast<size_t>(bytes.size()) > impl_->opt.max_file_bytes) {
+        if (error) *error = "file exceeds max_file_bytes";
+        return false;
+    }
+    if (bytes.empty()) {
+        if (error) *error = "empty file";
+        return false;
+    }
+    std::string name = path;
+    const size_t slash = name.find_last_of("/\\");
+    if (slash != std::string::npos) name = name.substr(slash + 1);
+    impl_->StartOutgoing(kTypeFileBatch, std::move(bytes), 1, name);
+    return true;
+}
+
+void LinuxClipboard::SetFileTransferEnabled(bool enabled) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->mutex);
+    impl_->opt.file_transfer = enabled;
+}
 
 void LinuxClipboard::SetLocalFeatures(bool clipboard, bool image) {
     std::lock_guard<std::recursive_mutex> lock(impl_->mutex);
