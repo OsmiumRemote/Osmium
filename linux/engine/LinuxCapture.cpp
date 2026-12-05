@@ -3,7 +3,7 @@
 // D-Bus flow on the real session bus ("self-authorized" unattended capture that
 // bypasses the xdg-desktop-portal consent dialog). It mirrors the reference
 // implementation that already runs on this machine:
-//   /home/luis/scripts/fake-portal-uubackend.py  acquire_mutter_node()/release_mutter_node()
+//   the fake-portal backend (Mutter direct-capture helper) acquire_mutter_node()/release_mutter_node()
 //
 //   org.gnome.Mutter.ScreenCast.CreateSession({})
 //   -> Session.RecordMonitor(connector, {"cursor-mode": u=2 /* metadata */})

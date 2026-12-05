@@ -86,7 +86,7 @@ int main() {
         }
         ++captured;
         if (i == 0) {
-            WriteBmp("/home/luis/build/smoke_frame0.bmp", frame);
+            WriteBmp("smoke_frame0.bmp", frame);
             printf("frame0 dumped: %dx%d stride=%d\n", frame.width, frame.height, frame.stride);
         }
         std::vector<EncodedPacket> out;

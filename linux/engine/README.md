@@ -3,7 +3,7 @@
 > 目标：让现有 Osmium 客户端（Android / Web / Windows / macOS）直连 Linux 被控端。
 > 结构照 `mac/macos/engine/` 先例：独立引擎树 + 复用 `native/osmium-engine/include/`
 > （协议/传输件）与 `mobile/android/app/src/main/cpp/`（MobileTransport/MobileCrypto）。
-> 移植地图：`/home/luis/build/osmium-linux-porting-map.md`。
+> 移植地图：the porting-map doc。
 
 ## 模块
 
