@@ -4,6 +4,7 @@ import '../../state/host_controller.dart';
 import '../host/host_page.dart';
 import '../settings/settings_page.dart';
 import '../theme/osmium_linux_theme.dart';
+import '../../services/ui/window_mode.dart';
 
 /// Main window shell: compact left rail (This Device / Settings) with the Osmium title in
 /// the header — the Linux twin of `mac/lib/ui/shell/mac_shell.dart`, reduced
@@ -18,6 +19,15 @@ class LinuxShell extends StatefulWidget {
 }
 
 class _LinuxShellState extends State<LinuxShell> {
+  @override
+  void initState() {
+    super.initState();
+    // Apply the persisted window mode once the GTK window exists.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WindowModeService.apply(widget.controller.settings.windowMode);
+    });
+  }
+
   int _index = 0;
 
   @override
@@ -28,7 +38,9 @@ class _LinuxShellState extends State<LinuxShell> {
       SettingsPage(controller: widget.controller),
     ];
     return Scaffold(
-      body: Row(
+      body: Stack(
+        children: [
+          Row(
         children: [
           Container(
             width: 176,
@@ -89,6 +101,76 @@ class _LinuxShellState extends State<LinuxShell> {
           ),
           Expanded(child: pages[_index]),
         ],
+          ),
+          if (widget.controller.settings.showOsd)
+            Positioned(
+              right: 16,
+              bottom: 16,
+              child: _PerformanceOsd(controller: widget.controller),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Performance/status OSD (Windows `Set_PerfOverlay`): a compact always-on-top
+/// readout of the host state. Drawn inside the app; it never intercepts input.
+class _PerformanceOsd extends StatelessWidget {
+  const _PerformanceOsd({required this.controller});
+
+  final HostController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = OsmiumLinuxTheme.isDark(context);
+    final secondary = OsmiumLinuxTheme.secondaryText(context);
+    final rows = <String>[
+      'device ${controller.formattedDeviceId}',
+      'daemon ${controller.daemonActive ? 'online' : 'offline'}',
+      'engine ${controller.engineLoaded ? 'loaded' : 'unavailable'}',
+      'caps ${controller.settings.daemonVideoArgs.isEmpty ? 'default' : controller.settings.daemonVideoArgs.join(' ')}',
+    ];
+    return IgnorePointer(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: dark ? const Color(0xCC1A1A1A) : const Color(0xCCFFFFFF),
+          borderRadius: BorderRadius.circular(OsmiumLinuxTheme.cardRadius),
+          border: Border.all(color: OsmiumLinuxTheme.cardStroke(context)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.speed_rounded,
+                  size: 14,
+                  color: OsmiumLinuxTheme.brand(context),
+                ),
+                const SizedBox(width: 6),
+                const Text(
+                  'Status',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            for (final row in rows)
+              Text(
+                row,
+                style: TextStyle(
+                  fontSize: 10,
+                  height: 1.45,
+                  color: secondary,
+                  fontFeatures: OsmiumLinuxTheme.tabular,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

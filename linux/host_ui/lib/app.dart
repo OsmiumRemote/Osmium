@@ -12,14 +12,27 @@ class OsmiumLinuxApp extends StatelessWidget {
 
   final HostController controller;
 
+  ThemeMode get _themeMode {
+    switch (controller.settings.theme) {
+      case 'light':
+        return ThemeMode.light;
+      case 'dark':
+        return ThemeMode.dark;
+      default:
+        return ThemeMode.system;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => MaterialApp(
       title: 'Osmium',
       debugShowCheckedModeBanner: false,
       theme: OsmiumLinuxTheme.light(),
       darkTheme: OsmiumLinuxTheme.dark(),
-      themeMode: ThemeMode.system,
+      themeMode: _themeMode,
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
       localizationsDelegates: const [
@@ -28,6 +41,7 @@ class OsmiumLinuxApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
       ],
       home: LinuxShell(controller: controller),
+      ),
     );
   }
 }

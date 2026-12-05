@@ -318,6 +318,10 @@ class HostController extends ChangeNotifier {
   Future<void> setSignalingOverride(String value) =>
       _setVideo(_settings.copyWith(signalingOverride: value.trim()));
   Future<void> setRelayOnly(bool value) => _setVideo(_settings.copyWith(relayOnly: value));
+  Future<void> setTheme(String value) => _setVideo(_settings.copyWith(theme: value));
+  Future<void> setShowOsd(bool value) => _setVideo(_settings.copyWith(showOsd: value));
+  Future<void> setWindowMode(String value) =>
+      _setVideo(_settings.copyWith(windowMode: value));
 
   Future<void> _setVideo(UiHostSettings next) async {
     _settings = next;

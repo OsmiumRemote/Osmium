@@ -113,6 +113,9 @@ class UiHostSettings {
     this.fixedAccessCode = '',
     this.signalingOverride = '',
     this.relayOnly = false,
+    this.theme = 'system',
+    this.showOsd = true,
+    this.windowMode = 'windowed',
   });
 
   /// Same default as the daemon's `--name`.
@@ -136,6 +139,10 @@ class UiHostSettings {
   final String fixedAccessCode; // --fixed-code (Host_RowFixedSwitch/Box)
   final String signalingOverride; // --signaling (Set_SignalingServer)
   final bool relayOnly; // --relay-only (Set_RelayOnly)
+  // ---- UI (Set_Theme / Set_PerfOverlay) ----
+  final String theme; // system | light | dark
+  final bool showOsd; // performance/status OSD overlay
+  final String windowMode; // windowed | maximized | fullscreen | borderless
 
   factory UiHostSettings.fromJson(Map<String, dynamic> json) {
     final name = (json['deviceName'] ?? '').toString().trim();
@@ -161,6 +168,10 @@ class UiHostSettings {
       fixedAccessCode: (json['fixedAccessCode'] ?? '').toString().trim(),
       signalingOverride: (json['signalingOverride'] ?? '').toString().trim(),
       relayOnly: json['relayOnly'] == true,
+      theme: asChoice(json['theme'], const ['system', 'light', 'dark'], 'system'),
+      showOsd: json['showOsd'] != false,
+      windowMode: asChoice(json['windowMode'],
+          const ['windowed', 'maximized', 'fullscreen', 'borderless'], 'windowed'),
     );
   }
 
@@ -180,6 +191,9 @@ class UiHostSettings {
     'fixedAccessCode': fixedAccessCode,
     'signalingOverride': signalingOverride,
     'relayOnly': relayOnly,
+    'theme': theme,
+    'showOsd': showOsd,
+    'windowMode': windowMode,
   };
 
   UiHostSettings copyWith({
@@ -198,6 +212,9 @@ class UiHostSettings {
     String? fixedAccessCode,
     String? signalingOverride,
     bool? relayOnly,
+    String? theme,
+    bool? showOsd,
+    String? windowMode,
   }) {
     return UiHostSettings(
       deviceName: deviceName ?? this.deviceName,
@@ -216,6 +233,9 @@ class UiHostSettings {
       fixedAccessCode: fixedAccessCode ?? this.fixedAccessCode,
       signalingOverride: signalingOverride ?? this.signalingOverride,
       relayOnly: relayOnly ?? this.relayOnly,
+      theme: theme ?? this.theme,
+      showOsd: showOsd ?? this.showOsd,
+      windowMode: windowMode ?? this.windowMode,
     );
   }
 

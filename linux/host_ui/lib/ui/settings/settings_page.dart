@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../services/ui/window_mode.dart';
 import '../../state/host_controller.dart';
 import '../theme/osmium_linux_theme.dart';
 import '../widgets/osmium_card.dart';
@@ -380,6 +381,44 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        OsmiumSettingsRow(
+                          title: 'Appearance theme',
+                          subtitle: 'Follow the desktop, or force light / dark',
+                          control: _dropdown<String>(
+                            value: s.theme,
+                            options: const {
+                              'system': 'System',
+                              'light': 'Light',
+                              'dark': 'Dark',
+                            },
+                            onChanged: controller.setTheme,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Window mode',
+                          subtitle: 'Windowed / maximized / fullscreen',
+                          control: _dropdown<String>(
+                            value: s.windowMode,
+                            options: const {
+                              'windowed': 'Windowed',
+                              'maximized': 'Maximized',
+                              'fullscreen': 'Fullscreen',
+                              'borderless': 'Borderless',
+                            },
+                            onChanged: (v) {
+                              controller.setWindowMode(v);
+                              WindowModeService.apply(v);
+                            },
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Performance OSD',
+                          subtitle: 'Show the status readout overlay in the corner',
+                          control: Switch(
+                            value: s.showOsd,
+                            onChanged: controller.setShowOsd,
+                          ),
+                        ),
                         OsmiumSettingsRow(
                           title: 'Minimize to tray on startup',
                           subtitle: 'The tray icon is a Stage 2 TODO (only the preference is remembered)',
