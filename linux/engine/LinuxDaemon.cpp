@@ -341,6 +341,10 @@ struct Options {
     // ---- HDR / YUV 4:4:4 (Windows Set_Hdr / Set_Yuv444) ----
     bool hdr = false;               // --hdr
     bool yuv444 = false;            // --yuv444
+
+    // ---- NAT punching (Windows ConservativeNatPunch) ----
+    bool conservativeNat = false;   // --conservative-nat
+    bool bypassLocalProxy = false;  // --bypass-local-proxy
 };
 
 void PrintUsage() {
@@ -376,6 +380,8 @@ void PrintUsage() {
         "  --max-file-mb <n>   file transfer size cap 1..4096        (default 512)\n"
         "  --hdr               capture in HDR 10-bit (HEVC Main10)\n"
         "  --yuv444            capture in YUV 4:4:4 chroma\n"
+        "  --conservative-nat  lower P2P probe concurrency (flaky routers)\n"
+        "  --bypass-local-proxy  ignore http(s)_proxy/ALL_PROXY for this process\n"
         "  --require-approval  ask the host UI to approve each incoming session\n"
         "  --approval-timeout <s> approval window 5..600 (default 60)\n"
         "  --log-level <lvl>   debug|info|warn|error (default info)\n");
@@ -482,6 +488,10 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
             opts.fileTransfer = true;
         } else if (arg == "--hdr") {
             opts.hdr = true;
+        } else if (arg == "--conservative-nat") {
+            opts.conservativeNat = true;
+        } else if (arg == "--bypass-local-proxy") {
+            opts.bypassLocalProxy = true;
         } else if (arg == "--yuv444") {
             opts.yuv444 = true;
         } else if (arg == "--send-file") {
@@ -837,19 +847,26 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
         "bridge_ready: candidates=%s relayToken=%s kcp=%d sameNet=%d punchDelay=%d",
         bridge.candidatesJson.c_str(), bridge.relayToken.empty() ? "<none>" : "<set>",
         bridge.kcpEnabled ? 1 : 0, bridge.samePublicNetwork ? 1 : 0, bridge.punchDelayMs);
-    transport->SetPunchHint(bridge.punchDelayMs, bridge.samePublicNetwork);
+    // Conservative NAT mode (Windows ConservativeNatPunch): one probe round
+    // instead of two, a longer per-attempt budget and a floor on the punch
+    // delay, so flaky routers see far fewer simultaneous probes.
+    const int punchAttempts = opts.conservativeNat ? 1 : 2;
+    const int punchBudgetMs = opts.conservativeNat ? 2600 : 1800;
+    const int32_t punchHintMs =
+        opts.conservativeNat ? std::max<int32_t>(bridge.punchDelayMs, 150) : bridge.punchDelayMs;
+    transport->SetPunchHint(punchHintMs, bridge.samePublicNetwork);
 
     // Direct P2P first, cloud relay only as fallback — upstream 730ee7a
     // ("Prefer direct P2P connection before cloud relay fallback"). Punch
     // budget matches the upstream defaults (P2PCoordinator
-    // AdvP2pPunchTimeoutMs=1800, AdvP2pMaxAttempts=2).
+    // AdvP2pPunchTimeoutMs=1800, AdvP2pMaxAttempts=2) unless conservative.
     bool punched = false;
     if (!opts.relayOnly && bridge.candidatesJson != "[]") {
-        for (int attempt = 0; attempt < 2 && !g_stop.load(); ++attempt) {
+        for (int attempt = 0; attempt < punchAttempts && !g_stop.load(); ++attempt) {
             int32_t route = 0;
             std::string endpoint;
-            if (transport->ConnectPeerP2P(sessionToken16, bridge.candidatesJson.c_str(), 1800,
-                                          route, endpoint)) {
+            if (transport->ConnectPeerP2P(sessionToken16, bridge.candidatesJson.c_str(),
+                                          punchBudgetMs, route, endpoint)) {
                 punched = true;
                 Log(LogLevel::Info, "direct path up (route=%d endpoint=%s)", route,
                     endpoint.c_str());
@@ -1079,6 +1096,16 @@ int main(int argc, char** argv) {
     if (opts.accessCode.empty()) opts.accessCode = RandomCode();
     if (opts.signaling.osName.empty()) {
         opts.signaling.osName = "Linux " + std::to_string(static_cast<long>(NowMs() % 100000));
+    }
+
+    // --bypass-local-proxy: drop the proxy environment so nothing in this
+    // process (HTTP helper, resolver) can be routed through a local proxy.
+    if (opts.bypassLocalProxy) {
+        for (const char* name : {"http_proxy", "https_proxy", "all_proxy", "ftp_proxy",
+                                 "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "FTP_PROXY"}) {
+            ::unsetenv(name);
+        }
+        Log(LogLevel::Info, "bypass-local-proxy: proxy environment cleared");
     }
 
     std::signal(SIGINT, OnSignal);
