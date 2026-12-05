@@ -303,6 +303,17 @@ struct Options {
     int stunPort = 0;
     bool viewOnly = false;
     bool relayOnly = false;
+
+    // ---- video/session settings (parity with Windows RemoteSessionProfile) ----
+    // 0 = engine default. See AppleHost / Windows OsmiumSettings for semantics.
+    int displayIndex = 0;   // HostDisplayIndex
+    int maxWidth = 0;       // HostMaxWidth
+    int maxHeight = 0;      // HostMaxHeight
+    int maxFps = 0;         // Fps
+    int maxBitrateKbps = 0; // BitrateKbps (kbps)
+    int codec = 0;          // VideoCodecPreference (0=default, 1=H264, 2=HEVC, 3=AV1)
+    int encoder = 0;        // HardwarePreference (0=auto, 1=hardware, 2=software)
+    int udpVideoMtu = 0;    // udpVideoMtu (0=default)
 };
 
 void PrintUsage() {
@@ -317,6 +328,14 @@ void PrintUsage() {
         "  --stun <host:port>  STUN override (default: server-advertised)\n"
         "  --view-only         reject input injection for this host\n"
         "  --relay-only        skip direct P2P, always bridge through the relay\n"
+        "  --display <n>       capture display index (default 0)\n"
+        "  --max-width <px>    cap the encoded width  (default: engine/native)\n"
+        "  --max-height <px>   cap the encoded height (default: engine/native)\n"
+        "  --max-fps <n>       cap the capture/encode frame rate (default: engine)\n"
+        "  --max-bitrate <kbps> cap the video bitrate in kbps (default: engine)\n"
+        "  --codec <h264|hevc|av1> preferred video codec (default: engine)\n"
+        "  --encoder <auto|hardware|software> encoder preference (default: auto)\n"
+        "  --udp-mtu <bytes>   UDP video MTU (default: engine)\n"
         "  --log-level <lvl>   debug|info|warn|error (default info)\n");
 }
 
@@ -362,6 +381,51 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
                 opts.stunHost = stun;
                 opts.stunPort = 3478;
             }
+        } else if (arg == "--display") {
+            const char* v = next("--display");
+            if (!v) return false;
+            opts.displayIndex = std::atoi(v);
+        } else if (arg == "--max-width") {
+            const char* v = next("--max-width");
+            if (!v) return false;
+            opts.maxWidth = std::atoi(v);
+        } else if (arg == "--max-height") {
+            const char* v = next("--max-height");
+            if (!v) return false;
+            opts.maxHeight = std::atoi(v);
+        } else if (arg == "--max-fps") {
+            const char* v = next("--max-fps");
+            if (!v) return false;
+            opts.maxFps = std::atoi(v);
+        } else if (arg == "--max-bitrate") {
+            const char* v = next("--max-bitrate");
+            if (!v) return false;
+            opts.maxBitrateKbps = std::atoi(v);
+        } else if (arg == "--codec") {
+            const char* v = next("--codec");
+            if (!v) return false;
+            // h264|hevc|av1 (or numeric 1|2|3). Unknown names are rejected, not
+            // silently treated as 0/default.
+            std::string c = v;
+            for (auto& ch : c) ch = static_cast<char>(std::tolower(ch));
+            if (c == "h264" || c == "1") opts.codec = 1;
+            else if (c == "hevc" || c == "h265" || c == "2") opts.codec = 2;
+            else if (c == "av1" || c == "3") opts.codec = 3;
+            else { std::fprintf(stderr, "--codec must be h264|hevc|av1\n"); return false; }
+        } else if (arg == "--encoder") {
+            const char* v = next("--encoder");
+            if (!v) return false;
+            // auto|hardware|software (or numeric 0|1|2).
+            std::string e = v;
+            for (auto& ch : e) ch = static_cast<char>(std::tolower(ch));
+            if (e == "auto" || e == "0") opts.encoder = 0;
+            else if (e == "hardware" || e == "hw" || e == "1") opts.encoder = 1;
+            else if (e == "software" || e == "sw" || e == "2") opts.encoder = 2;
+            else { std::fprintf(stderr, "--encoder must be auto|hardware|software\n"); return false; }
+        } else if (arg == "--udp-mtu") {
+            const char* v = next("--udp-mtu");
+            if (!v) return false;
+            opts.udpVideoMtu = std::atoi(v);
         } else if (arg == "--view-only") {
             opts.viewOnly = true;
         } else if (arg == "--relay-only") {
@@ -383,6 +447,18 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
             PrintUsage();
             return false;
         }
+    }
+    // Range checks mirror the Windows OsmiumSettings bounds so bad values fail
+    // fast instead of being silently clamped deep in the engine.
+    if (opts.displayIndex < 0) { std::fprintf(stderr, "--display must be >= 0\n"); return false; }
+    if (opts.maxWidth < 0 || opts.maxHeight < 0) { std::fprintf(stderr, "--max-width/--max-height must be >= 0\n"); return false; }
+    if (opts.maxFps < 0 || opts.maxFps > 240) { std::fprintf(stderr, "--max-fps must be 0..240\n"); return false; }
+    if (opts.maxBitrateKbps < 0 || opts.maxBitrateKbps > 200000) { std::fprintf(stderr, "--max-bitrate must be 0..200000 kbps\n"); return false; }
+    if (opts.codec < 0 || opts.codec > 3) { std::fprintf(stderr, "--codec must be h264|hevc|av1\n"); return false; }
+    if (opts.encoder < 0 || opts.encoder > 2) { std::fprintf(stderr, "--encoder must be auto|hardware|software\n"); return false; }
+    if (opts.udpVideoMtu < 0 || (opts.udpVideoMtu > 0 && (opts.udpVideoMtu < 576 || opts.udpVideoMtu > 65535))) {
+        std::fprintf(stderr, "--udp-mtu must be 0 or 576..65535\n");
+        return false;
     }
     return true;
 }
@@ -671,8 +747,11 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
     // ---- hand the transport to the OsmiumLinux_* host engine ----
     // settings[8] = {displayIndex, maxWidth, maxHeight, maxFps, maxBitrate,
     // codec, encoder, udpVideoMtu}; 0 = engine defaults (AppleHost.mm
-    // StartHostInternal layout).
-    const int32_t settings[8]{0, 0, 0, 0, 0, 0, 0, 0};
+    // StartHostInternal layout). Values come from the CLI flags above, which
+    // mirror the Windows RemoteSessionProfile / OsmiumSettings fields.
+    const int32_t settings[8]{
+        opts.displayIndex, opts.maxWidth, opts.maxHeight, opts.maxFps,
+        opts.maxBitrateKbps, opts.codec, opts.encoder, opts.udpVideoMtu};
     const int32_t flags = (opts.viewOnly || req.viewOnly) ? 1 : 0;
     void* host = nullptr;
     // Upstream auth-timeout budget: 5.5s on the direct path, 12s on relay
