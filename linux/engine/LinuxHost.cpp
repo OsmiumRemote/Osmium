@@ -574,8 +574,24 @@ void Host::ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& pa
     } else if (type == Type::AudioControl && packet.size() == sizeof(proto::AudioControlPayload)) {
         const auto* control = reinterpret_cast<const proto::AudioControlPayload*>(packet.data());
         audioMuted.store(control->muted != 0);
-        if (control->targetBitrateKbps) {
-            audioBitrate.store(std::clamp<int>(control->targetBitrateKbps, 32, 320));
+        // Quality preset wins when the client sends one (OsmiumEngine.cpp):
+        // 0 = auto, 1 = 128, 2 = 192, 3 = 256 kbps; otherwise honour the
+        // explicit target bitrate.
+        switch (control->qualityPreset) {
+            case 1:
+                audioBitrate.store(128);
+                break;
+            case 2:
+                audioBitrate.store(192);
+                break;
+            case 3:
+                audioBitrate.store(256);
+                break;
+            default:
+                if (control->targetBitrateKbps) {
+                    audioBitrate.store(std::clamp<int>(control->targetBitrateKbps, 32, 320));
+                }
+                break;
         }
         // Apply to the running capture (HostAudioCapture semantics): pause +
         // stream-state reset on mute, dynamic Opus bitrate otherwise.
