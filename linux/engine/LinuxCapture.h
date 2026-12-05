@@ -22,7 +22,8 @@ struct CapturedFrame {
 class LinuxCapture {
    public:
     // connector: nullptr / empty = primary display (Mutter connector name, e.g. "HDMI-4")
-    bool Init(const char* connector);
+    // displayIndex: 0 = primary monitor, N>0 = Nth logical monitor (Windows HostDisplayIndex parity).
+    bool Init(const char* connector, int displayIndex = 0);
     bool Start(int width, int height, int fps);
     // Blocks for the next frame; returns false on timeout (not treated as fatal)
     bool CaptureNextFrame(CapturedFrame* out, int timeout_ms);

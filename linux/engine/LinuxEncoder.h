@@ -30,6 +30,10 @@ class LinuxEncoder {
         int codec = 1;          // 1=H264 2=HEVC 3=AV1 (matches OsmiumProtocol codecId)
         bool hdr = false;       // HEVC Main10 (phase 2)
         bool yuv444 = false;    // hevc_nvenc 444 (phase 2)
+        // Encoder preference (Windows HardwarePreference parity):
+        // 0=auto (NVENC then software), 1=hardware only (fail if no NVENC),
+        // 2=software only (force libx264).
+        int encoder = 0;
     };
 
     bool Init(const Config& config);

@@ -228,7 +228,9 @@ bool WaitForNode(DBusConnection* bus, const std::string& stream_path,
 //    a((ssss)a(siiddada{sv})a{sv}) monitors,        id(connector,vendor,product,serial), modes, props
 //    a(iiduba(ssss)a{sv}) logical_monitors,         x, y, scale, transform, primary, monitors, props
 //    a{sv} properties)
-bool ResolvePrimaryConnector(DBusConnection* bus, std::string* out) {
+bool ResolvePrimaryConnector(DBusConnection* bus, int displayIndex, std::string* out) {
+    // displayIndex mirrors Windows HostDisplayIndex: 0 = primary monitor,
+    // N>0 = the Nth logical monitor as ordered by Mutter (falls back to primary).
     DBusMessage* msg = dbus_message_new_method_call(kDisplayCfgService, kDisplayCfgPath,
                                                     kDisplayCfgIface, "GetCurrentState");
     DBusMessage* reply = DbusCall(bus, msg, "DisplayConfig.GetCurrentState", kDbusCallTimeoutMs);
@@ -236,6 +238,7 @@ bool ResolvePrimaryConnector(DBusConnection* bus, std::string* out) {
 
     std::string primary_conn;
     std::string first_conn;  // fallback when no logical monitor has primary=true
+    std::vector<std::string> ordered;  // logical monitors in Mutter order
 
     // arg0 = serial, arg1 = monitors, arg2 = logical_monitors.
     DBusMessageIter root, lm_arr;
@@ -272,10 +275,11 @@ bool ResolvePrimaryConnector(DBusConnection* bus, std::string* out) {
                 }
             }
             if (!connector.empty()) {
+                ordered.push_back(connector);
                 if (first_conn.empty()) first_conn = connector;
                 if (primary != FALSE) {
                     primary_conn = connector;
-                    break;
+                    if (displayIndex <= 0) break;  // legacy: stop at primary
                 }
             }
             dbus_message_iter_next(&lm_arr);
@@ -306,6 +310,12 @@ bool ResolvePrimaryConnector(DBusConnection* bus, std::string* out) {
     }
 
     dbus_message_unref(reply);
+    // Explicit index wins when it names a known logical monitor; otherwise fall
+    // back to primary, then to the first monitor.
+    if (displayIndex > 0 && static_cast<size_t>(displayIndex) < ordered.size()) {
+        *out = ordered[displayIndex];
+        return true;
+    }
     if (!primary_conn.empty()) {
         *out = primary_conn;
         return true;
@@ -742,7 +752,7 @@ struct LinuxCapture::Impl {
     }
 };
 
-bool LinuxCapture::Init(const char* connector) {
+bool LinuxCapture::Init(const char* connector, int displayIndex) {
     if (impl_ != nullptr) {
         Log("Init() called twice; Shutdown() first");
         return false;
@@ -764,7 +774,7 @@ bool LinuxCapture::Init(const char* connector) {
     dbus_connection_set_exit_on_disconnect(bus, FALSE);
 
     std::string conn = connector != nullptr ? connector : "";
-    if (conn.empty() && !ResolvePrimaryConnector(bus, &conn)) {
+    if (conn.empty() && !ResolvePrimaryConnector(bus, displayIndex, &conn)) {
         Log("no connector given and DisplayConfig primary lookup failed");
         dbus_connection_close(bus);
         dbus_connection_unref(bus);

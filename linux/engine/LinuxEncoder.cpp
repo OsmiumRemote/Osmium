@@ -814,14 +814,26 @@ bool LinuxEncoder::Init(const Config& config) {
 
     const int outW = std::max(256, config.width & ~1);
     const int outH = std::max(144, config.height & ~1);
-    for (const auto& cand : ordered) {
-        if (impl_->TryOpenCandidate(cand, outW, outH)) return true;
+
+    // Encoder preference (Windows HardwarePreference parity).
+    // 2 = software only: skip the NVENC probe entirely.
+    const bool forceSoftware = config.encoder == 2;
+    if (!forceSoftware) {
+        for (const auto& cand : ordered) {
+            if (impl_->TryOpenCandidate(cand, outW, outH)) return true;
+        }
     }
 
-    // All NVENC candidates unavailable -> software fallback so video flows.
-    LOG_WARN("no NVENC candidate available for codec=%d; falling back to libx264 (CPU H.264, "
-             "stream codec becomes H.264)",
-             config.codec);
+    // 1 = hardware only: do not silently degrade to CPU encoding.
+    if (config.encoder == 1) {
+        LOG_ERROR("encoder=hardware requested but no NVENC candidate opened (codec=%d)", config.codec);
+        Shutdown();
+        return false;
+    }
+
+    // Auto / software: libx264 fallback so video still flows.
+    LOG_WARN("using software encoder for codec=%d (auto fallback or encoder=software); "
+             "stream codec becomes H.264", config.codec);
     if (impl_->TryOpenCandidate(kSoftwareFallback, outW, outH)) return true;
 
     LOG_ERROR("no encoder candidate could be opened (codec=%d, %dx%d)", config.codec, outW, outH);

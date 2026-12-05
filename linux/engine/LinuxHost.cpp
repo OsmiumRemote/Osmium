@@ -320,7 +320,7 @@ void Host::RecvLoop() {
 void Host::RunCapture() {
     // LinuxCapture::Init(nullptr) selects the primary output (Mutter
     // connector). TODO(phase 2): per-display connectors via enumeration.
-    if (!capture.Init(nullptr)) {
+    if (!capture.Init(nullptr, config.displayIndex)) {
         if (!Stopping()) status.store(-2);
         return;
     }
@@ -416,6 +416,7 @@ bool Host::SetupEncoder() {
     ec.bitrate_kbps = pathBitrate;
     ec.hdr = wantHdr;
     ec.yuv444 = false;  // TODO(phase 2)
+    ec.encoder = config.encoder;  // 0=auto 1=hardware 2=software (Windows HardwarePreference)
 
     int tried = -1;
     bool ok = false;
