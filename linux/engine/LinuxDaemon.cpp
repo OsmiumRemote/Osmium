@@ -149,10 +149,10 @@ std::string BuildRelayUri(const std::string& serverUrl, const std::string& relay
     const size_t slash = base.find('/');
     std::string authority = slash == std::string::npos ? base : base.substr(0, slash);
     std::string path = relayPath.empty() ? "/relay" : relayPath;
-    if (path[0] != '/') path = "/" + path;
     if (path.find("://") != std::string::npos) {
         // relayPath is a full URL; keep its scheme/authority and only fix the
-        // query (per buildRelayUri).
+        // query (per buildRelayUri).  Detect the full URL BEFORE any "/" prefixing,
+        // otherwise prepending "/" masks the scheme and the authority is lost.
         const size_t q = path.find('?');
         if (q != std::string::npos) path = path.substr(0, q);
         for (const char* prefix : {"wss://", "ws://", "https://", "http://"}) {
@@ -166,6 +166,8 @@ std::string BuildRelayUri(const std::string& serverUrl, const std::string& relay
                 break;
             }
         }
+    } else if (path[0] != '/') {
+        path = "/" + path;
     }
     return scheme + "://" + authority + path + "?sessionId=" + UrlEncode(sessionId) +
         "&role=host&token=" + UrlEncode(relayToken) + "&flow=1";
