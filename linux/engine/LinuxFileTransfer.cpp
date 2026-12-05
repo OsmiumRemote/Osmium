@@ -1,24 +1,19 @@
 // LinuxFileTransfer.cpp — Osmium Linux host file-transfer wire codec.
 //
 // Byte-identical to the Windows reference KindTransferStart / KindTransferChunk
-// frames so an Android or Windows peer can decode what this host sends.
+// frames (src/Osmium.Core/Network/AuxTransferChannel.cs) so an Android or
+// Windows peer can decode what this host sends.
 #include "LinuxFileTransfer.h"
 
 #include <algorithm>
 #include <cstring>
 #include <mutex>
+#include <string>
 
 namespace osmium {
 namespace linux_host {
 
 namespace {
-
-inline void PutU32(std::vector<uint8_t>* out, uint32_t v) {
-    out->push_back(static_cast<uint8_t>(v));
-    out->push_back(static_cast<uint8_t>(v >> 8));
-    out->push_back(static_cast<uint8_t>(v >> 16));
-    out->push_back(static_cast<uint8_t>(v >> 24));
-}
 
 inline uint32_t GetU32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
@@ -28,8 +23,8 @@ inline uint32_t GetU32(const uint8_t* p) {
 }  // namespace
 
 uint32_t LinuxFileTransfer::Crc32(const uint8_t* data, size_t len) {
-    // Table-free CRC32 (IEEE 802.3, reflected), matching the Windows
-    // BinaryPrimitives-based crc32 the aux channel uses.
+    // CRC32 (IEEE 802.3, reflected, 0xEDB88320), the same polynomial the aux
+    // channel's chunk checksum uses.
     static std::mutex mutex;
     static uint32_t table[256];
     static bool ready = false;
@@ -49,18 +44,23 @@ uint32_t LinuxFileTransfer::Crc32(const uint8_t* data, size_t len) {
     return crc ^ 0xFFFFFFFFu;
 }
 
-bool LinuxFileTransfer::EncodeStart(uint32_t transferId, uint32_t totalChunks,
-                                    const std::vector<uint8_t>& manifest,
+bool LinuxFileTransfer::EncodeStart(uint32_t transferId, uint8_t transferType,
+                                    int64_t totalBytes, uint32_t totalChunks,
+                                    int32_t itemCount, const std::string& summaryName,
                                     std::vector<uint8_t>* out) {
     if (!out) return false;
-    const size_t manifestBytes = std::min(manifest.size(), static_cast<size_t>(kChunkPayloadSize));
+    const size_t summaryBytes =
+        std::min(summaryName.size(), static_cast<size_t>(kChunkPayloadSize));
     out->assign(kStartHeaderBytes, 0);
     (*out)[0] = kKindTransferStart;
     std::memcpy(out->data() + 1, &transferId, 4);
+    (*out)[5] = transferType;
+    std::memcpy(out->data() + 6, &totalBytes, 8);
     std::memcpy(out->data() + 14, &totalChunks, 4);
-    const uint16_t summary = static_cast<uint16_t>(manifestBytes);
+    std::memcpy(out->data() + 18, &itemCount, 4);
+    const uint16_t summary = static_cast<uint16_t>(summaryBytes);
     std::memcpy(out->data() + 22, &summary, 2);
-    out->insert(out->end(), manifest.begin(), manifest.begin() + manifestBytes);
+    out->insert(out->end(), summaryName.begin(), summaryName.begin() + summaryBytes);
     return true;
 }
 
@@ -87,23 +87,70 @@ bool LinuxFileTransfer::DecodeChunk(const uint8_t* frame, size_t len,
     const uint32_t expected = GetU32(frame + 9);
     const uint8_t* body = frame + 13;
     const size_t bodyLen = len - 13;
-    if (Crc32(body, bodyLen) != expected) return false;  // request retransmit
+    if (Crc32(body, bodyLen) != expected) return false;  // caller retransmits
     if (payload) *payload = body;
     if (payloadLen) *payloadLen = bodyLen;
+    return true;
+}
+
+bool LinuxFileTransfer::DecodeStartFull(const uint8_t* frame, size_t len, uint32_t* transferId,
+                                        uint8_t* transferType, int64_t* totalBytes,
+                                        uint32_t* totalChunks, int32_t* itemCount,
+                                        std::string* summaryName) {
+    if (!frame || len < kStartHeaderBytes || frame[0] != kKindTransferStart) return false;
+    if (transferId) *transferId = GetU32(frame + 1);
+    if (transferType) *transferType = frame[5];
+    if (totalBytes) std::memcpy(totalBytes, frame + 6, 8);
+    if (totalChunks) *totalChunks = GetU32(frame + 14);
+    if (itemCount) std::memcpy(itemCount, frame + 18, 4);
+    if (summaryName) {
+        size_t summary = 0;
+        std::memcpy(&summary, frame + 22, 2);
+        const size_t avail = len - kStartHeaderBytes;
+        summaryName->assign(reinterpret_cast<const char*>(frame + kStartHeaderBytes),
+                            std::min(summary, avail));
+    }
     return true;
 }
 
 bool LinuxFileTransfer::DecodeStart(const uint8_t* frame, size_t len,
                                     uint32_t* transferId, uint32_t* totalChunks,
                                     std::vector<uint8_t>* manifest) {
-    if (!frame || len < kStartHeaderBytes || frame[0] != kKindTransferStart) return false;
-    if (transferId) *transferId = GetU32(frame + 1);
-    if (totalChunks) *totalChunks = GetU32(frame + 14);
-    size_t summary = 0;
-    std::memcpy(&summary, frame + 22, 2);
-    const size_t avail = len - kStartHeaderBytes;
-    const size_t take = std::min(summary, avail);
-    if (manifest) manifest->assign(frame + kStartHeaderBytes, frame + kStartHeaderBytes + take);
+    std::string summary;
+    if (!DecodeStartFull(frame, len, transferId, nullptr, nullptr, totalChunks, nullptr,
+                         manifest ? &summary : nullptr)) {
+        return false;
+    }
+    if (manifest) manifest->assign(summary.begin(), summary.end());
+    return true;
+}
+
+uint32_t LinuxFileTransfer::ChunkCount(int64_t totalBytes) {
+    if (totalBytes <= 0) return 0;
+    const int64_t chunks = (totalBytes + static_cast<int64_t>(kChunkPayloadSize) - 1) /
+                           static_cast<int64_t>(kChunkPayloadSize);
+    return static_cast<uint32_t>(chunks);
+}
+
+bool LinuxFileTransfer::EncodeFileFrames(uint32_t transferId, const std::string& fileName,
+                                         const std::vector<uint8_t>& bytes,
+                                         std::vector<std::vector<uint8_t>>* frames) {
+    if (!frames) return false;
+    frames->clear();
+    const uint32_t chunks = ChunkCount(static_cast<int64_t>(bytes.size()));
+    std::vector<uint8_t> start;
+    if (!EncodeStart(transferId, kTransferTypeFileBatch, static_cast<int64_t>(bytes.size()),
+                     chunks, 1, fileName, &start)) {
+        return false;
+    }
+    frames->push_back(std::move(start));
+    for (uint32_t i = 0; i < chunks; ++i) {
+        const size_t offset = static_cast<size_t>(i) * kChunkPayloadSize;
+        const size_t len = std::min(kChunkPayloadSize, bytes.size() - offset);
+        std::vector<uint8_t> frame;
+        if (!EncodeChunk(transferId, i, bytes.data() + offset, len, &frame)) return false;
+        frames->push_back(std::move(frame));
+    }
     return true;
 }
 
