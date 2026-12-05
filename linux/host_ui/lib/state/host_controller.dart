@@ -335,6 +335,8 @@ class HostController extends ChangeNotifier {
       _setVideo(_settings.copyWith(privacyScreen: value));
   Future<void> setFileTransfer(bool value) =>
       _setVideo(_settings.copyWith(fileTransfer: value));
+  Future<void> setHdr(bool value) => _setVideo(_settings.copyWith(hdr: value));
+  Future<void> setYuv444(bool value) => _setVideo(_settings.copyWith(yuv444: value));
   Future<void> setShowOsd(bool value) => _setVideo(_settings.copyWith(showOsd: value));
   Future<void> setWindowMode(String value) =>
       _setVideo(_settings.copyWith(windowMode: value));

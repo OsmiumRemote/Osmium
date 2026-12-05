@@ -124,6 +124,8 @@ class UiHostSettings {
     this.micPlayback = false,
     this.privacyScreen = false,
     this.fileTransfer = false,
+    this.hdr = false,
+    this.yuv444 = false,
   });
 
   /// Same default as the daemon's `--name`.
@@ -161,6 +163,8 @@ class UiHostSettings {
   final bool micPlayback; // --mic-playback (Windows VirtualMic)
   final bool privacyScreen; // --privacy-screen (Windows privacy cover)
   final bool fileTransfer; // --file-transfer (Windows HostAllowFileTransfer)
+  final bool hdr; // --hdr (Windows Set_Hdr, 10-bit)
+  final bool yuv444; // --yuv444 (Windows Set_Yuv444)
 
   factory UiHostSettings.fromJson(Map<String, dynamic> json) {
     final name = (json['deviceName'] ?? '').toString().trim();
@@ -198,6 +202,8 @@ class UiHostSettings {
       micPlayback: json['micPlayback'] == true,
       privacyScreen: json['privacyScreen'] == true,
       fileTransfer: json['fileTransfer'] == true,
+      hdr: json['hdr'] == true,
+      yuv444: json['yuv444'] == true,
     );
   }
 
@@ -228,6 +234,8 @@ class UiHostSettings {
     'micPlayback': micPlayback,
     'privacyScreen': privacyScreen,
     'fileTransfer': fileTransfer,
+    'hdr': hdr,
+    'yuv444': yuv444,
   };
 
   UiHostSettings copyWith({
@@ -257,6 +265,8 @@ class UiHostSettings {
     bool? micPlayback,
     bool? privacyScreen,
     bool? fileTransfer,
+    bool? hdr,
+    bool? yuv444,
   }) {
     return UiHostSettings(
       deviceName: deviceName ?? this.deviceName,
@@ -286,6 +296,8 @@ class UiHostSettings {
       micPlayback: micPlayback ?? this.micPlayback,
       privacyScreen: privacyScreen ?? this.privacyScreen,
       fileTransfer: fileTransfer ?? this.fileTransfer,
+      hdr: hdr ?? this.hdr,
+      yuv444: yuv444 ?? this.yuv444,
     );
   }
 
@@ -313,6 +325,8 @@ class UiHostSettings {
     if (micPlayback) args.add('--mic-playback');
     if (privacyScreen) args.add('--privacy-screen');
     if (fileTransfer) args.add('--file-transfer');
+    if (hdr) args.add('--hdr');
+    if (yuv444) args.add('--yuv444');
     if (requireApproval) {
       args.add('--require-approval');
       args.addAll(['--approval-timeout', '$approvalTimeoutSec']);

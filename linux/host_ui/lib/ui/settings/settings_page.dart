@@ -286,6 +286,22 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                         OsmiumSettingsRow(
+                          title: 'HDR 10-bit',
+                          subtitle: 'HEVC Main10 capture; falls back when the encoder lacks it',
+                          control: Switch(
+                            value: s.hdr,
+                            onChanged: controller.setHdr,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'YUV 4:4:4',
+                          subtitle: 'Lossless chroma sampling; falls back when unsupported',
+                          control: Switch(
+                            value: s.yuv444,
+                            onChanged: controller.setYuv444,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
                           title: 'Encoder mode',
                           subtitle: 'Hardware (NVENC) is lower latency and lighter on the CPU',
                           control: _dropdown<String>(
