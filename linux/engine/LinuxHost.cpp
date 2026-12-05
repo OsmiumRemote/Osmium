@@ -134,6 +134,8 @@ struct Host {
     const bool captureAudio;
     const bool micPlayback;
     const bool privacyScreenAllowed;
+    const bool hdr;      // bit5 = HDR 10-bit
+    const bool yuv444;   // bit6 = YUV 4:4:4
 
     std::mutex stateMutex;  // guards profile against the capture thread
     proto::AuthRequestPayload profile;
@@ -193,10 +195,11 @@ struct Host {
     static constexpr size_t auxCapacity = 2048;
 
     Host(MobileTransport& t, bool view, bool cursor, bool audio, bool mic,
-         bool privacy, const proto::AuthRequestPayload& p, CaptureConfig limits)
+         bool privacy, bool hdr, bool yuv444, const proto::AuthRequestPayload& p,
+         CaptureConfig limits)
         : transport(t), viewOnly(view), config(limits), allowCursor(cursor),
           captureAudio(audio), micPlayback(mic), privacyScreenAllowed(privacy),
-          profile(p), showCursor(cursor) {
+          hdr(hdr), yuv444(yuv444), profile(p), showCursor(cursor) {
         // uinput FF_RUMBLE uploads from host-side games travel back to the
         // client as HostGamepadRumblePayload (AppleHost.mm gamepad parity).
         input.SetRumbleSink([this](uint8_t index, uint8_t left, uint8_t right) {
@@ -411,7 +414,7 @@ bool Host::SetupEncoder() {
     // Codec preference mirrors AppleHost.mm (HEVC for HDR or explicit
     // preference); Linux additionally honors AV1 since LinuxEncoder supports
     // it, with a downgrade chain to guarantee a picture.
-    const bool wantHdr = profile.enableHdr != 0 && hostHdrEnabled;
+    const bool wantHdr = hdr || (profile.enableHdr != 0 && hostHdrEnabled);
     const auto preferred = profile.codecPreference > 0 ? profile.codecPreference : config.codec;
     int codec = static_cast<int>(proto::VideoCodecId::H264);
     if (wantHdr || preferred == static_cast<int>(proto::VideoCodecId::HEVC)) {
@@ -426,7 +429,7 @@ bool Host::SetupEncoder() {
     ec.fps = fps;
     ec.bitrate_kbps = pathBitrate;
     ec.hdr = wantHdr;
-    ec.yuv444 = false;  // TODO(phase 2)
+    ec.yuv444 = yuv444;
     ec.encoder = config.encoder;  // 0=auto 1=hardware 2=software (Windows HardwarePreference)
 
     int tried = -1;
@@ -536,7 +539,8 @@ void Host::SendFrame(const EncodedPacket& pkt) {
     hdr->isKeyFrame = keyframe ? 1 : 0;
     hdr->width = static_cast<uint16_t>(width);
     hdr->height = static_cast<uint16_t>(height);
-    hdr->colorFlags = 0;  // HDR (proto::kVideoFlagHdr) is phase 2
+    hdr->colorFlags = static_cast<uint8_t>((hdr ? proto::kVideoFlagHdr : 0) |
+                                           (yuv444 ? proto::kVideoFlagYuv444 : 0));
     hdr->captureTimeUs = pkt.pts_us > 0 ? static_cast<uint64_t>(pkt.pts_us)
                                         : MobileTransport::NowMicros();
     for (size_t i = 0; i < chunks && !Stopping(); ++i) {
@@ -604,12 +608,13 @@ void Host::SendStatus() {
         "\"fps\":%d,\"transportRoute\":%d,\"bitrateKbps\":%d,"
         "\"displays\":[{\"index\":%d,\"width\":%d,\"height\":%d,\"refreshRate\":60,"
         "\"isPrimary\":true}],"
-        "\"extendedDisplay\":false,\"hostHdrEnabled\":false,\"hdr\":false,"
+        "\"extendedDisplay\":false,\"hostHdrEnabled\":%s,\"hdr\":%s,"
         "\"micPlayback\":%s,\"speakerMuteSupported\":false,\"virtualSpeakerActive\":false,"
         "\"allowPrivacyScreen\":%s,\"privacyScreenActive\":%s,\"screenLocked\":false}",
         viewOnly ? "false" : "true", activeDisplay, nativeW, nativeH, width, height, fps,
         transport.GetRoute(), bitrate, activeDisplay, nativeW, nativeH,
         micPlaybackActive ? "true" : "false",
+        hdr ? "true" : "false", hdr ? "true" : "false",
         privacyScreenAllowed ? "true" : "false",
         privacyScreenAllowed ? "true" : "false");
     if (n <= 0) return;
@@ -846,6 +851,8 @@ int32_t StartHostInternal(void* handle, const uint8_t* tag, int32_t flags, int32
     const bool captureAudio = (flags & 4) == 0;
     const bool micWanted = (flags & 16) != 0;  // bit4 = client-mic playback
     const bool privacyWanted = (flags & 8) != 0;  // bit3 = allow privacy screen
+    const bool hdrWanted = (flags & 32) != 0;     // bit5 = HDR 10-bit
+    const bool yuv444Wanted = (flags & 64) != 0;  // bit6 = YUV 4:4:4
     auto& transport = *static_cast<MobileTransport*>(handle);
     const auto deadline = MobileTransport::NowMillis() + std::clamp(timeout, 500, 12000);
     std::vector<uint8_t> packet;
@@ -874,7 +881,8 @@ int32_t StartHostInternal(void* handle, const uint8_t* tag, int32_t flags, int32
         }
         try {
             auto host = std::make_unique<Host>(transport, viewOnly, showCursor, captureAudio,
-                                               micWanted, privacyWanted, *req, capture);
+                                               micWanted, privacyWanted, hdrWanted,
+                                               yuv444Wanted, *req, capture);
             transport.SetPeerCaps(req->hdr.flags);
             SecureZero(req->authTag, sizeof(req->authTag));
             ReplyAuth(transport, true);

@@ -337,6 +337,10 @@ struct Options {
     bool fileTransfer = false;      // --file-transfer
     std::string sendFile;           // --send-file <path> (sent once per session)
     size_t maxFileMb = 512;         // --max-file-mb
+
+    // ---- HDR / YUV 4:4:4 (Windows Set_Hdr / Set_Yuv444) ----
+    bool hdr = false;               // --hdr
+    bool yuv444 = false;            // --yuv444
 };
 
 void PrintUsage() {
@@ -370,6 +374,8 @@ void PrintUsage() {
         "  --file-transfer     allow receiving files from the peer   (default: off)\n"
         "  --send-file <path>  send this file once per session       (implies --file-transfer)\n"
         "  --max-file-mb <n>   file transfer size cap 1..4096        (default 512)\n"
+        "  --hdr               capture in HDR 10-bit (HEVC Main10)\n"
+        "  --yuv444            capture in YUV 4:4:4 chroma\n"
         "  --require-approval  ask the host UI to approve each incoming session\n"
         "  --approval-timeout <s> approval window 5..600 (default 60)\n"
         "  --log-level <lvl>   debug|info|warn|error (default info)\n");
@@ -474,6 +480,10 @@ bool ParseArgs(int argc, char** argv, Options& opts) {
             opts.privacyScreen = true;
         } else if (arg == "--file-transfer") {
             opts.fileTransfer = true;
+        } else if (arg == "--hdr") {
+            opts.hdr = true;
+        } else if (arg == "--yuv444") {
+            opts.yuv444 = true;
         } else if (arg == "--send-file") {
             const char* v = next("--send-file");
             if (!v) return false;
@@ -906,7 +916,9 @@ void RunSession(SignalingClient& sig, const IncomingConnectEvent& req, const Opt
                           (opts.hideCursor ? 2 : 0) |
                           (opts.audioMuted ? 4 : 0) |
                           (opts.micPlayback ? 16 : 0) |
-                          (opts.privacyScreen ? 8 : 0);
+                          (opts.privacyScreen ? 8 : 0) |
+                          (opts.hdr ? 32 : 0) |
+                          (opts.yuv444 ? 64 : 0);
     void* host = nullptr;
     // Upstream auth-timeout budget: 5.5s on the direct path, 12s on relay
     // (host_session_controller.dart `_startHost(... punched ? 5500 : 12000)`).

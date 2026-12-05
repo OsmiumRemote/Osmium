@@ -460,28 +460,46 @@ bool LinuxEncoder::Impl::TryOpenCandidate(const EncoderCandidate& cand, int outW
     ctx->max_b_frames = 0;
     ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
 
-    // MVP feeds NV12 everywhere (converted from BGRA with swscale below).
+    // Feeds the chosen pixel format (converted from BGRA with swscale below).
+    // HDR asks for 10-bit (P010); YUV 4:4:4 asks for the 444 layouts. The
+    // pipeline degrades in the documented order when an encoder lacks one.
     AVPixelFormat chosenFmt = AV_PIX_FMT_NV12;
     const enum AVPixelFormat* supportedFmts = nullptr;
     int numFmts = 0;
-    bool hasNv12 = false;
-    bool hasYuv420p = false;
+    bool hasNv12 = false, hasYuv420p = false, hasP010 = false, hasYuv444p = false,
+         hasYuv444p10 = false;
     if (avcodec_get_supported_config(ctx, codec, AV_CODEC_CONFIG_PIX_FORMAT, 0,
                                      reinterpret_cast<const void**>(&supportedFmts), &numFmts) >= 0 &&
         supportedFmts && numFmts > 0) {
         for (int i = 0; i < numFmts; ++i) {
             if (supportedFmts[i] == AV_PIX_FMT_NV12) hasNv12 = true;
-            if (supportedFmts[i] == AV_PIX_FMT_YUV420P) hasYuv420p = true;
+            else if (supportedFmts[i] == AV_PIX_FMT_YUV420P) hasYuv420p = true;
+            else if (supportedFmts[i] == AV_PIX_FMT_P010) hasP010 = true;
+            else if (supportedFmts[i] == AV_PIX_FMT_YUV444P) hasYuv444p = true;
+            else if (supportedFmts[i] == AV_PIX_FMT_YUV444P10) hasYuv444p10 = true;
         }
-        if (hasNv12) {
+        // Priority: HDR+444 -> 444 10-bit, HDR -> 10-bit, 444 -> 444 8-bit.
+        if (config.hdr && config.yuv444 && hasYuv444p10) {
+            chosenFmt = AV_PIX_FMT_YUV444P10;
+        } else if (config.hdr && hasP010) {
+            chosenFmt = AV_PIX_FMT_P010;
+        } else if (config.yuv444 && hasYuv444p) {
+            chosenFmt = AV_PIX_FMT_YUV444P;
+        } else if (hasNv12) {
             chosenFmt = AV_PIX_FMT_NV12;
         } else if (hasYuv420p) {
             chosenFmt = AV_PIX_FMT_YUV420P;
         } else {
             chosenFmt = supportedFmts[0];
         }
-        if (chosenFmt != AV_PIX_FMT_NV12) {
-            LOG_WARN("encoder %s does not accept NV12; using pixel format %d", cand.ffmpegName,
+        const bool wantedHdr = config.hdr;
+        const bool wanted444 = config.yuv444;
+        if (wantedHdr && !hasP010 && !hasYuv444p10) {
+            LOG_WARN("encoder %s lacks 10-bit; HDR falls back to %d", cand.ffmpegName,
+                     static_cast<int>(chosenFmt));
+        }
+        if (wanted444 && !hasYuv444p && !hasYuv444p10) {
+            LOG_WARN("encoder %s lacks YUV 4:4:4; falls back to %d", cand.ffmpegName,
                      static_cast<int>(chosenFmt));
         }
     }
@@ -789,11 +807,6 @@ void LinuxEncoder::Impl::Close() {
 bool LinuxEncoder::Init(const Config& config) {
     Shutdown();
 
-    if (config.hdr || config.yuv444) {
-        // TODO(stage-2): HEVC Main10 / YUV444 support (Config::hdr / yuv444).
-        LOG_WARN("hdr/yuv444 are stage-2 options; MVP encodes 8-bit NV12 (hdr=%d yuv444=%d)",
-                 config.hdr ? 1 : 0, config.yuv444 ? 1 : 0);
-    }
 
     impl_ = new Impl();
     impl_->config = config;
