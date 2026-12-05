@@ -918,6 +918,14 @@ EXPORT int32_t OsmiumLinux_HostStatus(void* host) {
     return host ? static_cast<Host*>(host)->status.load() : -2;
 }
 
+EXPORT int32_t OsmiumLinux_SetHostGamepadMapping(void* handle, int32_t swapFaces,
+                                                 int32_t swapTriggers, int32_t deadzonePercent) {
+    auto* host = static_cast<Host*>(handle);
+    if (!host) return 0;
+    host->input.SetGamepadMapping(swapFaces != 0, swapTriggers != 0, deadzonePercent);
+    return 1;
+}
+
 EXPORT int32_t OsmiumLinux_SendHostAux(void* handle, const uint8_t* data, int32_t len) {
     auto* host = static_cast<Host*>(handle);
     if (!host || !data || len <= 0 || static_cast<size_t>(len) > Host::auxCapacity ||

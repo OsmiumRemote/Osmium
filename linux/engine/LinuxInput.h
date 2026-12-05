@@ -102,6 +102,13 @@ class LinuxInput {
     // device cannot be created.
     bool InjectTouch(const uint8_t* payload, size_t len);
 
+    // Gamepad mapping knobs (Windows gamepad quick-settings parity):
+    //   swapFaces    — exchange A<->B and X<->Y
+    //   swapTriggers — exchange the left/right analog triggers
+    //   deadzone     — 0..40 %, shrinks stick jitter toward the centre
+    // Applies to every subsequent InjectGamepad call.
+    void SetGamepadMapping(bool swapFaces, bool swapTriggers, int deadzonePercent);
+
     // Rumble feedback (uinput FF_RUMBLE uploads from host-side games) is
     // surfaced here so the host can forward HostGamepadRumblePayload to the
     // client; controllerIndex is always 0 (single virtual pad, TODO multi-pad).

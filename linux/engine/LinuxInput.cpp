@@ -371,6 +371,10 @@ struct LinuxInput::Impl {
     // ---- gamepad (uinput Xbox-layout joystick, created on demand) ----
     int padFd = -1;
     std::array<bool, 16> padHeld{};  // BTN_SOUTH(0x130)..BTN_THUMBR(0x13e)
+    // Gamepad mapping knobs (SetGamepadMapping).
+    bool padSwapFaces = false;
+    bool padSwapTriggers = false;
+    int padDeadzonePercent = 0;
     std::function<void(uint8_t, uint8_t, uint8_t)> rumbleSink;
     std::thread ffThread;
     std::atomic<bool> ffRunning{false};
@@ -893,6 +897,33 @@ struct LinuxInput::Impl {
             leftTrigger = rightTrigger = 0;
             leftX = leftY = rightX = rightY = 0;
         }
+        // ---- mapping knobs (Windows gamepad quick settings) ----
+        if (padSwapFaces) {
+            // A<->B (0x1000 / 0x2000) and X<->Y (0x4000 / 0x8000).
+            const uint16_t a = (buttons & 0x1000) ? 0x2000 : 0;
+            const uint16_t b = (buttons & 0x2000) ? 0x1000 : 0;
+            const uint16_t x = (buttons & 0x4000) ? 0x8000 : 0;
+            const uint16_t y = (buttons & 0x8000) ? 0x4000 : 0;
+            buttons = static_cast<uint16_t>((buttons & ~0xF000u) | a | b | x | y);
+        }
+        if (padSwapTriggers) {
+            std::swap(leftTrigger, rightTrigger);
+        }
+        if (padDeadzonePercent > 0) {
+            const int32_t dz = static_cast<int32_t>(kAbsMax) * padDeadzonePercent / 100;
+            auto shape = [dz](int16_t v) -> int16_t {
+                const int32_t a = std::abs(static_cast<int32_t>(v));
+                if (a <= dz) return 0;
+                const int32_t span = static_cast<int32_t>(kAbsMax) - dz;
+                const int32_t remapped = (a - dz) * static_cast<int32_t>(kAbsMax) / span;
+                const int32_t clamped = std::clamp<int32_t>(remapped, 0, kAbsMax);
+                return static_cast<int16_t>(v < 0 ? -clamped : clamped);
+            };
+            leftX = shape(leftX);
+            leftY = shape(leftY);
+            rightX = shape(rightX);
+            rightY = shape(rightY);
+        }
         std::vector<Ev> events;
         for (const PadButtonMap& mapping : kPadButtons) {
             const bool down = (buttons & mapping.mask) != 0;
@@ -1183,6 +1214,14 @@ bool LinuxInput::InjectTouch(const uint8_t* payload, size_t len) {
     const auto* pkt = reinterpret_cast<const proto::InputTouchPayload*>(payload);
     std::lock_guard<std::mutex> lock(impl_->mutex);
     return impl_->InjectTouchLocked(*pkt, len);
+}
+
+void LinuxInput::SetGamepadMapping(bool swapFaces, bool swapTriggers, int deadzonePercent) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    impl_->padSwapFaces = swapFaces;
+    impl_->padSwapTriggers = swapTriggers;
+    impl_->padDeadzonePercent = std::clamp(deadzonePercent, 0, 40);
 }
 
 void LinuxInput::SetRumbleSink(

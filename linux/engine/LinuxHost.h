@@ -99,6 +99,13 @@ OSMIUM_LINUX_API int32_t OsmiumLinux_PollHostGamepad(void* handle, uint8_t* data
 OSMIUM_LINUX_API int32_t OsmiumLinux_SendGamepadReport(void* handle, const uint8_t* state,
                                                        int32_t len);
 
+// Gamepad mapping knobs (Windows gamepad quick-settings parity): swap the
+// A/B and X/Y faces, swap the analog triggers, and set a 0..40 % stick
+// deadzone. Applies to every later gamepad injection; safe to call mid-session.
+OSMIUM_LINUX_API int32_t OsmiumLinux_SetHostGamepadMapping(void* handle, int32_t swapFaces,
+                                                          int32_t swapTriggers,
+                                                          int32_t deadzonePercent);
+
 // Attaches the secondary MobileTransport used for audio packets.
 OSMIUM_LINUX_API void OsmiumLinux_AttachHostAudio(void* handle, void* audio);
 
