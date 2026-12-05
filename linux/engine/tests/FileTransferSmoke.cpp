@@ -108,6 +108,23 @@ int main() {
     }
     if (rebuilt != fileBytes) return Fail("reassembled payload mismatch");
 
+    // ---- receiver: DecodeFileFrames reassembles the frame sequence ----
+    std::string recvName;
+    std::vector<uint8_t> recvBytes;
+    if (!LinuxFileTransfer::DecodeFileFrames(frames, &recvName, &recvBytes)) {
+        return Fail("DecodeFileFrames");
+    }
+    if (recvName != "blob.bin" || recvBytes != fileBytes) {
+        return Fail("receiver file mismatch");
+    }
+    // corruption in any chunk must fail the reassembly
+    auto broken = frames;
+    broken[1].back() ^= 0xFF;
+    std::vector<uint8_t> brokenOut;
+    if (LinuxFileTransfer::DecodeFileFrames(broken, nullptr, &brokenOut)) {
+        return Fail("corrupted frame accepted");
+    }
+
     // ---- known CRC32 vector ("123456789" -> 0xCBF43926) ----
     const char* check = "123456789";
     if (LinuxFileTransfer::Crc32(reinterpret_cast<const uint8_t*>(check), 9) != 0xCBF43926u) {

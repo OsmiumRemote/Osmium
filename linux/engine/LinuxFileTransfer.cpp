@@ -154,5 +154,34 @@ bool LinuxFileTransfer::EncodeFileFrames(uint32_t transferId, const std::string&
     return true;
 }
 
+bool LinuxFileTransfer::DecodeFileFrames(const std::vector<std::vector<uint8_t>>& frames,
+                                         std::string* fileName, std::vector<uint8_t>* bytes) {
+    if (frames.empty() || !bytes) return false;
+    uint32_t stTid = 0, stChunks = 0;
+    uint8_t stType = 0;
+    int64_t stBytes = 0;
+    int32_t stItems = 0;
+    std::string stName;
+    if (!DecodeStartFull(frames[0].data(), frames[0].size(), &stTid, &stType, &stBytes,
+                         &stChunks, &stItems, &stName)) {
+        return false;
+    }
+    if (frames.size() != static_cast<size_t>(stChunks) + 1) return false;
+    if (fileName) *fileName = stName;
+    bytes->clear();
+    bytes->reserve(static_cast<size_t>(stBytes));
+    for (size_t i = 1; i < frames.size(); ++i) {
+        uint32_t tid = 0, idx = 0;
+        const uint8_t* body = nullptr;
+        size_t bodyLen = 0;
+        if (!DecodeChunk(frames[i].data(), frames[i].size(), &tid, &idx, &body, &bodyLen)) {
+            return false;  // corrupted chunk -> retransmit
+        }
+        if (tid != stTid || idx != i - 1) return false;  // out of order
+        bytes->insert(bytes->end(), body, body + bodyLen);
+    }
+    return bytes->size() == static_cast<size_t>(stBytes);
+}
+
 }  // namespace linux_host
 }  // namespace osmium

@@ -77,6 +77,12 @@ class LinuxFileTransfer {
                                 uint8_t* transferType, int64_t* totalBytes,
                                 uint32_t* totalChunks, int32_t* itemCount,
                                 std::string* summaryName);
+
+    // Reassembles a Start + Chunk frame sequence into the original bytes.
+    // Checks each chunk's CRC and the chunkIndex order; returns false so the
+    // caller can request a retransmit.
+    static bool DecodeFileFrames(const std::vector<std::vector<uint8_t>>& frames,
+                                 std::string* fileName, std::vector<uint8_t>* bytes);
 };
 
 }  // namespace linux_host
