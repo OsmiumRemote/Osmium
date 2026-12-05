@@ -108,11 +108,13 @@ class _LinuxShellState extends State<LinuxShell> {
     ];
     return Scaffold(
       body: Stack(
+        fit: StackFit.expand,
         children: [
           Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            width: 196,
+            width: 208,
             color: OsmiumLinuxTheme.isDark(context)
                 ? const Color(0x16161616)
                 : const Color(0x0A000000),
@@ -187,7 +189,7 @@ class _LinuxShellState extends State<LinuxShell> {
             Positioned.fill(
               child: _PrivacyScreenCover(),
             ),
-          if (widget.controller.settings.showOsd)
+          if (widget.controller.settings.showOsd && _index == 0)
             Positioned(
               right: 16,
               bottom: 16,
@@ -245,11 +247,14 @@ class _PerformanceOsd extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = OsmiumLinuxTheme.isDark(context);
     final secondary = OsmiumLinuxTheme.secondaryText(context);
+    final t = OsmiumStrings.of(context);
     final rows = <String>[
-      'device ${controller.formattedDeviceId}',
-      'daemon ${controller.daemonActive ? 'online' : 'offline'}',
-      'engine ${controller.engineLoaded ? 'loaded' : 'unavailable'}',
-      'caps ${controller.settings.daemonVideoArgs.isEmpty ? 'default' : controller.settings.daemonVideoArgs.join(' ')}',
+      '${t.desc('device')} ${controller.formattedDeviceId}',
+      controller.daemonActive ? t.desc('daemon online') : t.desc('daemon offline'),
+      controller.engineLoaded ? t.desc('engine loaded') : t.desc('engine unavailable'),
+      controller.settings.daemonVideoArgs.isEmpty
+          ? t.desc('caps default')
+          : controller.settings.daemonVideoArgs.join(' '),
     ];
     return IgnorePointer(
       child: Container(
@@ -272,8 +277,8 @@ class _PerformanceOsd extends StatelessWidget {
                   color: OsmiumLinuxTheme.brand(context),
                 ),
                 const SizedBox(width: 6),
-                const Text(
-                  'Status',
+                Text(
+                  t.desc('Status'),
                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
                 ),
               ],
@@ -316,17 +321,28 @@ class _RailItem extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: 40,
-        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(4),
           color: selected
-              ? brand.withValues(alpha: OsmiumLinuxTheme.isDark(context) ? 0.22 : 0.12)
+              ? brand.withValues(alpha: OsmiumLinuxTheme.isDark(context) ? 0.20 : 0.10)
               : Colors.transparent,
         ),
         child: Row(
           children: [
-            Icon(icon, size: 17, color: selected ? brand : null),
+            // WinUI NavigationView selection indicator: 3px accent bar.
+            Container(
+              width: 3,
+              height: 18,
+              decoration: BoxDecoration(
+                color: selected ? brand : Colors.transparent,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 12),
+              child: Icon(icon, size: 17, color: selected ? brand : null),
+            ),
             const SizedBox(width: 10),
             Flexible(
               child: FittedBox(

@@ -92,7 +92,8 @@ class _SettingsPageState extends State<SettingsPage> {
         final args = s.daemonVideoArgs;
         return SingleChildScrollView(
           padding: OsmiumLinuxTheme.pagePadding,
-          child: Center(
+          child: Align(
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: OsmiumLinuxTheme.pageMaxWidth),
               child: Column(
@@ -106,6 +107,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
+                          first: true,
                           title: strings.deviceName,
                           subtitle: _nameSavedFlash ?? strings.desc('Name shown to peers when they connect'),
                           control: SizedBox(
@@ -218,6 +220,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
+                          first: true,
                           title: strings.rowDisplay,
                           subtitle: s.displayIndex == 0
                               ? strings.optPrimary
@@ -316,6 +319,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
+                          first: true,
                           title: strings.rowAudio,
                           subtitle: strings.desc('Send the system output as Opus to the peer'),
                           control: Switch(
@@ -369,6 +373,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
+                          first: true,
                           title: strings.rowSwapFaces,
                           subtitle: strings.desc('Match the face-button layout the peer expects'),
                           control: Switch(
@@ -407,6 +412,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
+                          first: true,
                           title: strings.rowClipboard,
                           subtitle: strings.desc('Bidirectional text sync while a session is active'),
                           control: Switch(
@@ -442,6 +448,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
+                          first: true,
                           title: strings.rowSignaling,
                           subtitle: s.signalingOverride.isEmpty
                               ? strings.desc('Default (server-advertised)')
@@ -498,6 +505,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
+                          first: true,
                           title: strings.rowLanguage,
                           subtitle: strings.desc('Interface language: 简体中文 / English'),
                           control: _dropdown<String>(
@@ -565,6 +573,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
+                          first: true,
                           title: strings.appliedFlags,
                           subtitle: args.isEmpty
                               ? 'osmium-linux-daemon (${strings.desc('engine defaults')})'

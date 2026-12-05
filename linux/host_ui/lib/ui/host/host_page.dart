@@ -51,7 +51,8 @@ class _HostPageState extends State<HostPage> {
       builder: (context, _) {
         return SingleChildScrollView(
           padding: OsmiumLinuxTheme.pagePadding,
-          child: Center(
+          child: Align(
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 maxWidth: OsmiumLinuxTheme.pageMaxWidth,
@@ -115,20 +116,21 @@ class _StatusCard extends StatelessWidget {
     final strings = OsmiumStrings.of(context);
     if (controller.registerError != null &&
         controller.signalingState != SignalingConnectionState.connected) {
-      return (color: OsmiumLinuxTheme.danger, label: 'Signaling registration blocked');
+      return (color: OsmiumLinuxTheme.danger, label: strings.desc('Signaling registration blocked'));
     }
     switch (controller.signalingState) {
       case SignalingConnectionState.connected:
         return (color: OsmiumLinuxTheme.success, label: strings.statusConnected);
       case SignalingConnectionState.connecting:
-        return (color: OsmiumLinuxTheme.warning, label: 'Signaling connecting…');
+        return (color: OsmiumLinuxTheme.warning, label: strings.desc('Signaling connecting…'));
       case SignalingConnectionState.disconnected:
-        return (color: OsmiumLinuxTheme.danger, label: 'Signaling disconnected (auto-reconnecting)');
+        return (color: OsmiumLinuxTheme.danger, label: strings.desc('Signaling disconnected (auto-reconnecting)'));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = OsmiumStrings.of(context);
     final secondary = OsmiumLinuxTheme.secondaryText(context);
     final visual = _stateVisual(context);
     final registeredAt = controller.registeredAt;
@@ -151,8 +153,9 @@ class _StatusCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   controller.registerErrorText ??
-                      'Signaling server ${controller.signaling.serverUrl}'
-                          '${registeredAt == null ? '' : ' · registered at ${_hhmm(registeredAt)}'}',
+                      (strings.desc('Signaling server ') +
+                          controller.signaling.serverUrl +
+                          '${registeredAt == null ? '' : ' · registered at ${_hhmm(registeredAt)}'}'),
                   style: TextStyle(
                     fontSize: 11,
                     color: controller.registerErrorText != null
@@ -237,6 +240,7 @@ class _DaemonBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = OsmiumStrings.of(context);
     final secondary = OsmiumLinuxTheme.secondaryText(context);
     return OsmiumCard(
       child: Row(
@@ -247,8 +251,8 @@ class _DaemonBanner extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'osmium-linux-daemon is running',
+                Text(
+                  strings.desc('osmium-linux-daemon is running'),
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 4),
@@ -264,12 +268,12 @@ class _DaemonBanner extends StatelessWidget {
           const SizedBox(width: 12),
           FilledButton.tonal(
             onPressed: controller.stopDaemon,
-            child: const Text('Stop service'),
+            child: Text(strings.desc('Stop service')),
           ),
           const SizedBox(width: 8),
           OutlinedButton(
             onPressed: controller.startDaemon,
-            child: const Text('Start service'),
+            child: Text(strings.desc('Start service')),
           ),
         ],
       ),
@@ -324,10 +328,11 @@ class _SessionCard extends StatelessWidget {
                 Text(
                   phase == HostSessionPhase.idle
                       ? (session.lastError ??
-                            'Session status will appear here once a peer connects; '
-                            'this machine runs as the host (the controlled side).')
-                      : 'Session ${_formatSessionId(session.sessionId)}'
-                            '${since == null ? '' : ' · connected ${_elapsed(since)}'}',
+                            (strings.desc('Session status will appear here once a peer connects; ') +
+                                strings.desc('this machine runs as the host (the controlled side).')))
+                      : (strings.desc('Session ') +
+                          _formatSessionId(session.sessionId) +
+                          '${since == null ? '' : ' · connected ${_elapsed(since)}'}'),
                   style: TextStyle(
                     fontSize: 11,
                     color: phase == HostSessionPhase.idle &&
@@ -347,7 +352,7 @@ class _SessionCard extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               foregroundColor: OsmiumLinuxTheme.danger,
             ),
-            child: const Text('Disconnect'),
+            child: Text(strings.desc('Disconnect')),
           ),
         ],
       ),
@@ -423,7 +428,7 @@ class _AccessCard extends StatelessWidget {
         ),
         _PillIcon(
           icon: Icons.refresh,
-          tooltip: 'Refresh code',
+          tooltip: strings.desc('Refresh code'),
           onPressed: controller.resetAccessCode,
         ),
       ],

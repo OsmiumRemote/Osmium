@@ -96,8 +96,8 @@ void main() {
     // selection from the previous app — navigate back to This Device.
     await tester.tap(find.text('本机设备'));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('osmium-linux-daemon is running'), findsOneWidget);
-    expect(find.text('Stop service'), findsOneWidget);
+    expect(find.text('守护进程正在运行'), findsOneWidget);
+    expect(find.text('停止服务'), findsOneWidget);
     await _capture(tester, 'stage2_daemon_banner');
   });
 }

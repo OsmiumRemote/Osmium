@@ -32,7 +32,7 @@ void main() {
     // Temporary access code is masked until revealed.
     expect(find.text('••••••'), findsOneWidget);
     // Status light reflects the (offline, hermetic) state.
-    expect(find.text('Signaling disconnected (auto-reconnecting)'), findsOneWidget);
+    expect(find.text('服务器未连接（自动重连中）'), findsOneWidget);
     // Settings page renders the minimal set.
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();

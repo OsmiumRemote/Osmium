@@ -54,7 +54,8 @@ class _RemoteAssistPageState extends State<RemoteAssistPage> {
       builder: (context, _) {
         return SingleChildScrollView(
           padding: OsmiumLinuxTheme.pagePadding,
-          child: Center(
+          child: Align(
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: OsmiumLinuxTheme.pageMaxWidth),
               child: Column(
