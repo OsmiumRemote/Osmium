@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../state/host_controller.dart';
+import '../../core/i18n/osmium_strings.dart';
+import '../assist/remote_assist_page.dart';
+import '../devices/my_devices_page.dart';
 import '../host/host_page.dart';
 import '../settings/settings_page.dart';
 import '../theme/osmium_linux_theme.dart';
@@ -96,8 +99,11 @@ class _LinuxShellState extends State<LinuxShell> {
   @override
   Widget build(BuildContext context) {
     final secondary = OsmiumLinuxTheme.secondaryText(context);
+    final strings = OsmiumStrings.of(context);
     final pages = [
       HostPage(controller: widget.controller),
+      MyDevicesPage(controller: widget.controller),
+      RemoteAssistPage(controller: widget.controller),
       SettingsPage(controller: widget.controller),
     ];
     return Scaffold(
@@ -106,7 +112,7 @@ class _LinuxShellState extends State<LinuxShell> {
           Row(
         children: [
           Container(
-            width: 176,
+            width: 196,
             color: OsmiumLinuxTheme.isDark(context)
                 ? const Color(0x16161616)
                 : const Color(0x0A000000),
@@ -136,15 +142,27 @@ class _LinuxShellState extends State<LinuxShell> {
                 ),
                 _RailItem(
                   icon: Icons.computer_rounded,
-                  label: 'This Device',
+                  label: strings.navThisDevice,
                   selected: _index == 0,
                   onTap: () => setState(() => _index = 0),
                 ),
                 _RailItem(
-                  icon: Icons.settings_rounded,
-                  label: 'Settings',
+                  icon: Icons.devices_other_rounded,
+                  label: strings.navMyDevices,
                   selected: _index == 1,
                   onTap: () => setState(() => _index = 1),
+                ),
+                _RailItem(
+                  icon: Icons.support_agent_rounded,
+                  label: strings.navRemoteAssist,
+                  selected: _index == 2,
+                  onTap: () => setState(() => _index = 2),
+                ),
+                _RailItem(
+                  icon: Icons.settings_rounded,
+                  label: strings.navSettings,
+                  selected: _index == 3,
+                  onTap: () => setState(() => _index = 3),
                 ),
                 const Spacer(),
                 Padding(

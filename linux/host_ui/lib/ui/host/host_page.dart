@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../services/session/host_session_controller.dart';
 import '../../services/signaling/signaling_client.dart';
+import '../../core/i18n/osmium_strings.dart';
 import '../../state/host_controller.dart';
 import '../theme/osmium_linux_theme.dart';
 import '../widgets/osmium_card.dart';
@@ -43,6 +44,7 @@ class _HostPageState extends State<HostPage> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = OsmiumStrings.of(context);
     final secondary = OsmiumLinuxTheme.secondaryText(context);
     return ListenableBuilder(
       listenable: Listenable.merge([controller, controller.session]),
@@ -78,8 +80,8 @@ class _HostPageState extends State<HostPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Activity log',
+                        Text(
+                    strings.activityLog,
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -110,13 +112,14 @@ class _StatusCard extends StatelessWidget {
   final HostController controller;
 
   ({Color color, String label}) _stateVisual(BuildContext context) {
+    final strings = OsmiumStrings.of(context);
     if (controller.registerError != null &&
         controller.signalingState != SignalingConnectionState.connected) {
       return (color: OsmiumLinuxTheme.danger, label: 'Signaling registration blocked');
     }
     switch (controller.signalingState) {
       case SignalingConnectionState.connected:
-        return (color: OsmiumLinuxTheme.success, label: 'Signaling connected');
+        return (color: OsmiumLinuxTheme.success, label: strings.statusConnected);
       case SignalingConnectionState.connecting:
         return (color: OsmiumLinuxTheme.warning, label: 'Signaling connecting…');
       case SignalingConnectionState.disconnected:
@@ -283,19 +286,20 @@ class _SessionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = OsmiumStrings.of(context);
     final secondary = OsmiumLinuxTheme.secondaryText(context);
     final session = controller.session;
     final phase = session.phase;
     final (color, label) = switch (phase) {
       HostSessionPhase.streaming => (
         OsmiumLinuxTheme.success,
-        'Remote-control session in progress',
+        strings.sessionActive,
       ),
       HostSessionPhase.connecting => (
         OsmiumLinuxTheme.warning,
-        'Establishing session…',
+        strings.statusConnecting,
       ),
-      HostSessionPhase.idle => (const Color(0xFF8A8A8E), 'No remote-control session'),
+      HostSessionPhase.idle => (const Color(0xFF8A8A8E), strings.sessionNone),
     };
     final since = session.streamingSince;
     return OsmiumCard(
@@ -380,12 +384,13 @@ class _AccessCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = OsmiumStrings.of(context);
     final secondary = OsmiumLinuxTheme.secondaryText(context);
     final idColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('Device ID', style: TextStyle(fontSize: 12, color: secondary)),
+        Text(strings.deviceId, style: TextStyle(fontSize: 12, color: secondary)),
         const SizedBox(height: 6),
         Text(
           controller.initialized ? controller.formattedDeviceId : '—',
@@ -400,7 +405,7 @@ class _AccessCard extends StatelessWidget {
     );
     final codePill = _Pill(
       children: [
-        Text('Access code:', style: TextStyle(fontSize: 13, color: secondary)),
+        Text(strings.accessCode + ':', style: TextStyle(fontSize: 13, color: secondary)),
         Expanded(
           child: Text(
             codeVisible ? controller.accessCode : '••••••',
@@ -413,7 +418,7 @@ class _AccessCard extends StatelessWidget {
         ),
         _PillIcon(
           icon: codeVisible ? Icons.visibility_off : Icons.visibility,
-          tooltip: codeVisible ? 'Hide code' : 'Show code',
+          tooltip: codeVisible ? strings.hideCode : strings.showCode,
           onPressed: onToggleCode,
         ),
         _PillIcon(
@@ -426,15 +431,15 @@ class _AccessCard extends StatelessWidget {
     final share = FilledButton.tonal(
       onPressed: onCopy,
       style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-      child: Text(copied ? 'Copied ✓' : 'Copy & share'),
+      child: Text(copied ? strings.copied : strings.copyShare),
     );
 
     return OsmiumCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'This Device',
+          Text(
+                    strings.navThisDevice,
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 18),

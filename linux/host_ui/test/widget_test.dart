@@ -34,10 +34,10 @@ void main() {
     // Status light reflects the (offline, hermetic) state.
     expect(find.text('Signaling disconnected (auto-reconnecting)'), findsOneWidget);
     // Settings page renders the minimal set.
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
-    expect(find.text('Device name'), findsOneWidget);
-    expect(find.text('Reset access code'), findsOneWidget);
-    expect(find.text('Minimize to tray on startup'), findsOneWidget);
+    expect(find.text('本机显示名称'), findsOneWidget);
+    expect(find.text('刷新代码'), findsOneWidget);
+    expect(find.text('最小化到系统托盘'), findsOneWidget);
   });
 }

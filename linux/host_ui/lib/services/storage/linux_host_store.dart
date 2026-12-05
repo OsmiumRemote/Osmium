@@ -129,6 +129,7 @@ class UiHostSettings {
     this.conservativeNat = false,
     this.bypassLocalProxy = false,
     this.audioChannels = 2,
+    this.language = 'zh',
   });
 
   /// Same default as the daemon's `--name`.
@@ -171,6 +172,7 @@ class UiHostSettings {
   final bool conservativeNat; // --conservative-nat (Windows ConservativeNatPunch)
   final bool bypassLocalProxy; // --bypass-local-proxy (Windows BypassLocalProxy)
   final int audioChannels; // 1 = mono, 2 = stereo (Windows AudioChannelConfig)
+  final String language; // zh | en (Windows Set_Language)
 
   factory UiHostSettings.fromJson(Map<String, dynamic> json) {
     final name = (json['deviceName'] ?? '').toString().trim();
@@ -213,6 +215,7 @@ class UiHostSettings {
       conservativeNat: json['conservativeNat'] == true,
       bypassLocalProxy: json['bypassLocalProxy'] == true,
       audioChannels: asInt(json['audioChannels'], 2),
+      language: asChoice(json['language'], const ['zh', 'en'], 'zh'),
     );
   }
 
@@ -248,6 +251,7 @@ class UiHostSettings {
     'conservativeNat': conservativeNat,
     'bypassLocalProxy': bypassLocalProxy,
     'audioChannels': audioChannels,
+    'language': language,
   };
 
   UiHostSettings copyWith({
@@ -282,6 +286,7 @@ class UiHostSettings {
     bool? conservativeNat,
     bool? bypassLocalProxy,
     int? audioChannels,
+    String? language,
   }) {
     return UiHostSettings(
       deviceName: deviceName ?? this.deviceName,
@@ -316,6 +321,7 @@ class UiHostSettings {
       conservativeNat: conservativeNat ?? this.conservativeNat,
       bypassLocalProxy: bypassLocalProxy ?? this.bypassLocalProxy,
       audioChannels: audioChannels ?? this.audioChannels,
+      language: language ?? this.language,
     );
   }
 
