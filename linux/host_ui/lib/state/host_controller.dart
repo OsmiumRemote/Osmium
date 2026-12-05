@@ -308,6 +308,16 @@ class HostController extends ChangeNotifier {
       _setVideo(_settings.copyWith(displayIndex: value));
   Future<void> setAudioMuted(bool value) => _setVideo(_settings.copyWith(audioMuted: value));
   Future<void> setHideCursor(bool value) => _setVideo(_settings.copyWith(hideCursor: value));
+  Future<void> setAllowInput(bool value) => _setVideo(_settings.copyWith(allowInput: value));
+  Future<void> setSharedClipboard(bool value) =>
+      _setVideo(_settings.copyWith(sharedClipboard: value));
+  Future<void> setSharedClipboardImages(bool value) =>
+      _setVideo(_settings.copyWith(sharedClipboardImages: value));
+  Future<void> setFixedAccessCode(String value) =>
+      _setVideo(_settings.copyWith(fixedAccessCode: value.trim()));
+  Future<void> setSignalingOverride(String value) =>
+      _setVideo(_settings.copyWith(signalingOverride: value.trim()));
+  Future<void> setRelayOnly(bool value) => _setVideo(_settings.copyWith(relayOnly: value));
 
   Future<void> _setVideo(UiHostSettings next) async {
     _settings = next;

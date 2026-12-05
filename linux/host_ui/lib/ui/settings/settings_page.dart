@@ -4,9 +4,13 @@ import '../../state/host_controller.dart';
 import '../theme/osmium_linux_theme.dart';
 import '../widgets/osmium_card.dart';
 
-/// Minimal host settings (Stage 1): device name, access code reset and the
-/// start-minimized-to-tray switch (tray icon stubbed as a Stage 2 TODO).
-/// Row layout follows the mac settings page rhythm.
+/// Host settings, grouped like the Windows app so the same control surface is
+/// recognisable across platforms: Access & Security, Capture & Encoding,
+/// Audio & Permissions, Clipboard & Files, Connection, Startup.
+///
+/// Every control maps onto a real osmium-linux-daemon flag; the block at the
+/// bottom prints the exact command line so the persisted preferences can be
+/// applied to the service unit.
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key, required this.controller});
 
@@ -23,11 +27,20 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _nameDirty = false;
   String? _nameSavedFlash;
 
+  late final TextEditingController _fixedCodeCtrl = TextEditingController(
+    text: widget.controller.settings.fixedAccessCode,
+  );
+  late final TextEditingController _signalingCtrl = TextEditingController(
+    text: widget.controller.settings.signalingOverride,
+  );
+
   HostController get controller => widget.controller;
 
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _fixedCodeCtrl.dispose();
+    _signalingCtrl.dispose();
     super.dispose();
   }
 
@@ -42,13 +55,37 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) setState(() => _nameSavedFlash = null);
   }
 
-  String get _fpsText => widget.controller.settings.maxFps == 0
+  String get _fpsText => controller.settings.maxFps == 0
       ? 'Engine default'
-      : 'Capped at ${widget.controller.settings.maxFps} fps';
+      : 'Capped at ${controller.settings.maxFps} fps';
 
-  String get _bitrateText => widget.controller.settings.maxBitrateKbps == 0
+  String get _bitrateText => controller.settings.maxBitrateKbps == 0
       ? 'Engine default'
-      : 'Capped at ${(widget.controller.settings.maxBitrateKbps / 1000).toStringAsFixed(0)} Mbps';
+      : 'Capped at ${(controller.settings.maxBitrateKbps / 1000).toStringAsFixed(0)} Mbps';
+
+  String get _daemonArgsLine {
+    final args = controller.settings.daemonVideoArgs;
+    return args.isEmpty
+        ? 'osmium-linux-daemon (engine defaults)'
+        : 'osmium-linux-daemon ${args.join(' ')}';
+  }
+
+  Widget _dropdown<T>({
+    required T value,
+    required Map<T, String> options,
+    required ValueChanged<T> onChanged,
+  }) {
+    return DropdownButton<T>(
+      value: value,
+      underline: const SizedBox.shrink(),
+      items: options.entries
+          .map((e) => DropdownMenuItem<T>(value: e.key, child: Text(e.value)))
+          .toList(),
+      onChanged: (v) {
+        if (v != null) onChanged(v);
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +93,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
+        final s = controller.settings;
         return SingleChildScrollView(
           padding: OsmiumLinuxTheme.pagePadding,
           child: Center(
@@ -66,86 +104,276 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // ---- Access & Security -------------------------------------
+                  const OsmiumSectionHeader(title: 'Access & Security'),
                   OsmiumCard(
                     padding: EdgeInsets.zero,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const OsmiumSectionHeader(title: 'Device'),
                         OsmiumSettingsRow(
                           title: 'Device name',
-                          subtitle: 'Name shown to peers when they connect',
+                          subtitle: _nameSavedFlash ?? 'Name shown to peers when they connect',
                           control: SizedBox(
-                            width: 260,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: TextField(
-                                    controller: _nameCtrl,
-                                    decoration: const InputDecoration(
-                                      isDense: true,
-                                      border: OutlineInputBorder(),
-                                    ),
-                                    onChanged: (_) =>
-                                        setState(() => _nameDirty = true),
-                                    onSubmitted: (_) => _saveName(),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                TextButton(
-                                  onPressed: _nameDirty ? _saveName : null,
-                                  child: Text(_nameSavedFlash ?? 'Save'),
-                                ),
-                              ],
+                            width: 220,
+                            child: TextField(
+                              controller: _nameCtrl,
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: (_) {
+                                if (!_nameDirty) setState(() => _nameDirty = true);
+                              },
+                              onSubmitted: (_) => _saveName(),
                             ),
                           ),
                         ),
-                        Divider(height: 1, color: OsmiumLinuxTheme.divider(context)),
+                        if (_nameDirty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: FilledButton(
+                                onPressed: _saveName,
+                                child: const Text('Save name'),
+                              ),
+                            ),
+                          ),
                         OsmiumSettingsRow(
                           title: 'Device ID',
                           subtitle: 'Shared with osmium-linux-daemon via '
-                              '~/.config/osmium-linux-host/identity.txt',
-                          control: Text(
-                            controller.formattedDeviceId,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: OsmiumLinuxTheme.tabular,
+                              '${controller.identity.deviceId}',
+                          control: const SizedBox.shrink(),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Temporary access code',
+                          subtitle: 'Resetting immediately invalidates the old access code',
+                          control: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                controller.accessCode,
+                                style: const TextStyle(
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                  letterSpacing: 2,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              OutlinedButton(
+                                onPressed: controller.resetAccessCode,
+                                child: const Text('Reset access code'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Fixed access code',
+                          subtitle: s.fixedAccessCode.isEmpty
+                              ? 'Optional permanent code, accepted alongside the temporary one'
+                              : 'Permanent code enabled',
+                          control: SizedBox(
+                            width: 180,
+                            child: TextField(
+                              controller: _fixedCodeCtrl,
+                              obscureText: true,
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                                hintText: 'at least 4 chars',
+                              ),
+                              onSubmitted: (v) => controller.setFixedAccessCode(v),
                             ),
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Allow remote input',
+                          subtitle: 'Keyboard, mouse and gamepad from the peer; off = view only',
+                          control: Switch(
+                            value: s.allowInput,
+                            onChanged: controller.setAllowInput,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const OsmiumSectionHeader(
-                    title: 'Access',
-                    caption: 'A temporary access code is generated every time this window '
-                        'starts; it is never written to disk.',
-                  ),
+
+                  // ---- Capture & Encoding ------------------------------------
+                  const OsmiumSectionHeader(title: 'Capture & Encoding'),
                   OsmiumCard(
                     padding: EdgeInsets.zero,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
-                          title: 'Temporary access code',
-                          subtitle: 'Resetting immediately invalidates the old access code',
-                          control: FilledButton.tonal(
-                            onPressed: () {
-                              controller.resetAccessCode();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Access code reset'),
-                                  duration: Duration(seconds: 1),
-                                ),
-                              );
+                          title: 'Shared display',
+                          subtitle: s.displayIndex == 0
+                              ? 'Primary monitor'
+                              : 'Logical monitor ${s.displayIndex}',
+                          control: _dropdown<int>(
+                            value: s.displayIndex,
+                            options: const {0: 'Primary', 1: '#2', 2: '#3'},
+                            onChanged: controller.setVideoDisplayIndex,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Max frame rate',
+                          subtitle: _fpsText,
+                          control: _dropdown<int>(
+                            value: s.maxFps,
+                            options: const {
+                              0: 'Auto',
+                              30: '30 fps',
+                              60: '60 fps',
+                              120: '120 fps',
                             },
-                            child: const Text('Reset access code'),
+                            onChanged: controller.setVideoMaxFps,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Max bitrate',
+                          subtitle: _bitrateText,
+                          control: _dropdown<int>(
+                            value: s.maxBitrateKbps,
+                            options: const {
+                              0: 'Auto',
+                              5000: '5 Mbps',
+                              10000: '10 Mbps',
+                              20000: '20 Mbps',
+                              40000: '40 Mbps',
+                            },
+                            onChanged: controller.setVideoMaxBitrateKbps,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Codec preference',
+                          subtitle: 'Falls back automatically to keep a picture',
+                          control: _dropdown<String>(
+                            value: s.codec,
+                            options: const {
+                              'auto': 'Auto',
+                              'h264': 'H.264',
+                              'hevc': 'HEVC',
+                              'av1': 'AV1',
+                            },
+                            onChanged: controller.setVideoCodec,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Encoder mode',
+                          subtitle: 'Hardware (NVENC) is lower latency and lighter on the CPU',
+                          control: _dropdown<String>(
+                            value: s.encoder,
+                            options: const {
+                              'auto': 'Auto',
+                              'hardware': 'Force hardware',
+                              'software': 'Force software',
+                            },
+                            onChanged: controller.setVideoEncoder,
                           ),
                         ),
                       ],
                     ),
                   ),
+
+                  // ---- Audio & Permissions -----------------------------------
+                  const OsmiumSectionHeader(title: 'Audio & Permissions'),
+                  OsmiumCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        OsmiumSettingsRow(
+                          title: 'Transmit system audio',
+                          subtitle: 'Send the system output as Opus to the peer',
+                          control: Switch(
+                            value: !s.audioMuted,
+                            onChanged: (v) => controller.setAudioMuted(!v),
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Capture local cursor',
+                          subtitle: 'Composite the pointer into the captured video',
+                          control: Switch(
+                            value: !s.hideCursor,
+                            onChanged: (v) => controller.setHideCursor(!v),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // ---- Clipboard & Files -------------------------------------
+                  const OsmiumSectionHeader(title: 'Clipboard & Files'),
+                  OsmiumCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        OsmiumSettingsRow(
+                          title: 'Shared clipboard',
+                          subtitle: 'Bidirectional text sync while a session is active',
+                          control: Switch(
+                            value: s.sharedClipboard,
+                            onChanged: controller.setSharedClipboard,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Sync clipboard images',
+                          subtitle: 'Also mirror screenshots and images, not just text',
+                          control: Switch(
+                            value: s.sharedClipboardImages,
+                            onChanged: controller.setSharedClipboardImages,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'File transfer',
+                          subtitle: 'Not available on the Linux host yet',
+                          control: const Text('Unavailable'),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // ---- Connection --------------------------------------------
+                  const OsmiumSectionHeader(title: 'Connection'),
+                  OsmiumCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        OsmiumSettingsRow(
+                          title: 'Signaling server',
+                          subtitle: s.signalingOverride.isEmpty
+                              ? 'Default (server-advertised)'
+                              : s.signalingOverride,
+                          control: SizedBox(
+                            width: 260,
+                            child: TextField(
+                              controller: _signalingCtrl,
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                                hintText: 'wss://host:port',
+                              ),
+                              onSubmitted: controller.setSignalingOverride,
+                            ),
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Relay only',
+                          subtitle: 'Skip NAT hole punching, always bridge through the cloud relay',
+                          control: Switch(
+                            value: s.relayOnly,
+                            onChanged: controller.setRelayOnly,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // ---- Startup -----------------------------------------------
                   const OsmiumSectionHeader(title: 'Startup'),
                   OsmiumCard(
                     padding: EdgeInsets.zero,
@@ -154,7 +382,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       children: [
                         OsmiumSettingsRow(
                           title: 'Minimize to tray on startup',
-                          subtitle: 'The tray icon is a Stage 2 TODO (currently only the preference is remembered)',
+                          subtitle: 'The tray icon is a Stage 2 TODO (only the preference is remembered)',
                           control: Switch(
                             value: controller.settings.startMinimizedToTray,
                             onChanged: controller.setStartMinimizedToTray,
@@ -163,124 +391,23 @@ class _SettingsPageState extends State<SettingsPage> {
                       ],
                     ),
                   ),
-                  const OsmiumSectionHeader(title: 'Video'),
+
+                  // ---- Applied daemon flags ----------------------------------
+                  const OsmiumSectionHeader(title: 'Applied daemon flags'),
                   OsmiumCard(
                     padding: EdgeInsets.zero,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OsmiumSettingsRow(
-                          title: 'Frame rate cap',
-                          subtitle: _fpsText,
-                          control: DropdownButton<int>(
-                            value: controller.settings.maxFps,
-                            underline: const SizedBox.shrink(),
-                            items: const [
-                              DropdownMenuItem(value: 0, child: Text('Auto')),
-                              DropdownMenuItem(value: 30, child: Text('30 fps')),
-                              DropdownMenuItem(value: 60, child: Text('60 fps')),
-                              DropdownMenuItem(value: 120, child: Text('120 fps')),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) controller.setVideoMaxFps(v);
-                            },
-                          ),
-                        ),
-                        OsmiumSettingsRow(
-                          title: 'Bitrate cap',
-                          subtitle: _bitrateText,
-                          control: DropdownButton<int>(
-                            value: controller.settings.maxBitrateKbps,
-                            underline: const SizedBox.shrink(),
-                            items: const [
-                              DropdownMenuItem(value: 0, child: Text('Auto')),
-                              DropdownMenuItem(value: 5000, child: Text('5 Mbps')),
-                              DropdownMenuItem(value: 10000, child: Text('10 Mbps')),
-                              DropdownMenuItem(value: 20000, child: Text('20 Mbps')),
-                              DropdownMenuItem(value: 40000, child: Text('40 Mbps')),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) controller.setVideoMaxBitrateKbps(v);
-                            },
-                          ),
-                        ),
-                        OsmiumSettingsRow(
-                          title: 'Codec',
-                          subtitle: 'Preferred video codec; the engine falls back to keep a picture',
-                          control: DropdownButton<String>(
-                            value: controller.settings.codec,
-                            underline: const SizedBox.shrink(),
-                            items: const [
-                              DropdownMenuItem(value: 'auto', child: Text('Auto')),
-                              DropdownMenuItem(value: 'h264', child: Text('H.264')),
-                              DropdownMenuItem(value: 'hevc', child: Text('HEVC')),
-                              DropdownMenuItem(value: 'av1', child: Text('AV1')),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) controller.setVideoCodec(v);
-                            },
-                          ),
-                        ),
-                        OsmiumSettingsRow(
-                          title: 'Encoder',
-                          subtitle: 'Hardware (NVENC) is lower latency and lighter on the CPU',
-                          control: DropdownButton<String>(
-                            value: controller.settings.encoder,
-                            underline: const SizedBox.shrink(),
-                            items: const [
-                              DropdownMenuItem(value: 'auto', child: Text('Auto')),
-                              DropdownMenuItem(value: 'hardware', child: Text('Hardware')),
-                              DropdownMenuItem(value: 'software', child: Text('Software')),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) controller.setVideoEncoder(v);
-                            },
-                          ),
-                        ),
-                        OsmiumSettingsRow(
-                          title: 'Display',
-                          subtitle: controller.settings.displayIndex == 0
-                              ? 'Primary monitor'
-                              : 'Logical monitor ${controller.settings.displayIndex}',
-                          control: DropdownButton<int>(
-                            value: controller.settings.displayIndex,
-                            underline: const SizedBox.shrink(),
-                            items: const [
-                              DropdownMenuItem(value: 0, child: Text('Primary')),
-                              DropdownMenuItem(value: 1, child: Text('#2')),
-                              DropdownMenuItem(value: 2, child: Text('#3')),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) controller.setVideoDisplayIndex(v);
-                            },
-                          ),
-                        ),
-                        OsmiumSettingsRow(
-                          title: 'Mute audio capture',
-                          subtitle: 'Stops sending system audio to the peer (Windows VirtualSpeaker parity)',
-                          control: Switch(
-                            value: controller.settings.audioMuted,
-                            onChanged: controller.setAudioMuted,
-                          ),
-                        ),
-                        OsmiumSettingsRow(
-                          title: 'Hide remote cursor',
-                          subtitle: 'Do not composite the pointer into the captured video',
-                          control: Switch(
-                            value: controller.settings.hideCursor,
-                            onChanged: controller.setHideCursor,
-                          ),
-                        ),
-                        OsmiumSettingsRow(
-                          title: 'Daemon flags',
-                          subtitle: controller.settings.daemonVideoArgs.isEmpty
-                              ? '(engine defaults)'
-                              : 'osmium-linux-daemon ${controller.settings.daemonVideoArgs.join(' ')}',
+                          title: 'Command line',
+                          subtitle: _daemonArgsLine,
                           control: const SizedBox.shrink(),
                         ),
                       ],
                     ),
                   ),
+
                   const SizedBox(height: 18),
                   Text(
                     'Osmium Linux Host · Stage 1 (Flutter shell + signaling)\n'

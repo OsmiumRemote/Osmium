@@ -107,6 +107,12 @@ class UiHostSettings {
     this.displayIndex = 0,
     this.audioMuted = false,
     this.hideCursor = false,
+    this.allowInput = true,
+    this.sharedClipboard = true,
+    this.sharedClipboardImages = true,
+    this.fixedAccessCode = '',
+    this.signalingOverride = '',
+    this.relayOnly = false,
   });
 
   /// Same default as the daemon's `--name`.
@@ -123,6 +129,13 @@ class UiHostSettings {
   final int displayIndex; // 0 = primary
   final bool audioMuted; // daemon --no-audio
   final bool hideCursor; // daemon --no-cursor
+  // ---- access / security / audio / clipboard (Windows host rows) ----
+  final bool allowInput; // false -> --view-only (Host_RowInput)
+  final bool sharedClipboard; // false -> --no-clipboard (Session_SharedClipboardHeader)
+  final bool sharedClipboardImages; // sync clipboard images alongside text
+  final String fixedAccessCode; // --fixed-code (Host_RowFixedSwitch/Box)
+  final String signalingOverride; // --signaling (Set_SignalingServer)
+  final bool relayOnly; // --relay-only (Set_RelayOnly)
 
   factory UiHostSettings.fromJson(Map<String, dynamic> json) {
     final name = (json['deviceName'] ?? '').toString().trim();
@@ -142,6 +155,12 @@ class UiHostSettings {
       displayIndex: asInt(json['displayIndex'], 0),
       audioMuted: json['audioMuted'] == true,
       hideCursor: json['hideCursor'] == true,
+      allowInput: json['allowInput'] != false,
+      sharedClipboard: json['sharedClipboard'] != false,
+      sharedClipboardImages: json['sharedClipboardImages'] != false,
+      fixedAccessCode: (json['fixedAccessCode'] ?? '').toString().trim(),
+      signalingOverride: (json['signalingOverride'] ?? '').toString().trim(),
+      relayOnly: json['relayOnly'] == true,
     );
   }
 
@@ -155,6 +174,12 @@ class UiHostSettings {
     'displayIndex': displayIndex,
     'audioMuted': audioMuted,
     'hideCursor': hideCursor,
+    'allowInput': allowInput,
+    'sharedClipboard': sharedClipboard,
+    'sharedClipboardImages': sharedClipboardImages,
+    'fixedAccessCode': fixedAccessCode,
+    'signalingOverride': signalingOverride,
+    'relayOnly': relayOnly,
   };
 
   UiHostSettings copyWith({
@@ -167,6 +192,12 @@ class UiHostSettings {
     int? displayIndex,
     bool? audioMuted,
     bool? hideCursor,
+    bool? allowInput,
+    bool? sharedClipboard,
+    bool? sharedClipboardImages,
+    String? fixedAccessCode,
+    String? signalingOverride,
+    bool? relayOnly,
   }) {
     return UiHostSettings(
       deviceName: deviceName ?? this.deviceName,
@@ -178,6 +209,13 @@ class UiHostSettings {
       displayIndex: displayIndex ?? this.displayIndex,
       audioMuted: audioMuted ?? this.audioMuted,
       hideCursor: hideCursor ?? this.hideCursor,
+      allowInput: allowInput ?? this.allowInput,
+      sharedClipboard: sharedClipboard ?? this.sharedClipboard,
+      sharedClipboardImages:
+          sharedClipboardImages ?? this.sharedClipboardImages,
+      fixedAccessCode: fixedAccessCode ?? this.fixedAccessCode,
+      signalingOverride: signalingOverride ?? this.signalingOverride,
+      relayOnly: relayOnly ?? this.relayOnly,
     );
   }
 
@@ -192,6 +230,13 @@ class UiHostSettings {
     if (encoder != 'auto') args.addAll(['--encoder', encoder]);
     if (audioMuted) args.add('--no-audio');
     if (hideCursor) args.add('--no-cursor');
+    if (!allowInput) args.add('--view-only');
+    if (!sharedClipboard) args.add('--no-clipboard');
+    if (fixedAccessCode.isNotEmpty) args.addAll(['--fixed-code', fixedAccessCode]);
+    if (signalingOverride.isNotEmpty) {
+      args.addAll(['--signaling', signalingOverride]);
+    }
+    if (relayOnly) args.add('--relay-only');
     return args;
   }
 }
