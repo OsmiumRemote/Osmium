@@ -165,6 +165,10 @@ class _LinuxShellState extends State<LinuxShell> {
           Expanded(child: pages[_index]),
         ],
           ),
+          if (widget.controller.settings.privacyScreen)
+            Positioned.fill(
+              child: _PrivacyScreenCover(),
+            ),
           if (widget.controller.settings.showOsd)
             Positioned(
               right: 16,
@@ -172,6 +176,41 @@ class _LinuxShellState extends State<LinuxShell> {
               child: _PerformanceOsd(controller: widget.controller),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Privacy cover (Windows privacy-screen wallpaper parity): a full-window
+/// black cover so the local person cannot see the remote session. Drawn over
+/// the app content only; it never intercepts input.
+class _PrivacyScreenCover extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        color: const Color(0xFF000000),
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.visibility_off_rounded,
+              size: 40,
+              color: OsmiumLinuxTheme.brand(context),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Privacy screen is active',
+              style: TextStyle(color: Colors.white70, fontSize: 13),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'The remote session is hidden from this display',
+              style: TextStyle(color: Colors.white38, fontSize: 11),
+            ),
+          ],
+        ),
       ),
     );
   }

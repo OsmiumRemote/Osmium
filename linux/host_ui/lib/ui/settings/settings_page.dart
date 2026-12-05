@@ -318,6 +318,14 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                         OsmiumSettingsRow(
+                          title: 'Allow privacy screen',
+                          subtitle: 'Peer may switch a cover over this device',
+                          control: Switch(
+                            value: s.privacyScreen,
+                            onChanged: controller.setPrivacyScreen,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
                           title: 'Play peer microphone',
                           subtitle: 'Render the remote mic on the local sink (VirtualMic)',
                           control: Switch(
