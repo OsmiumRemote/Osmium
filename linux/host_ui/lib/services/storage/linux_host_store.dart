@@ -126,6 +126,8 @@ class UiHostSettings {
     this.fileTransfer = false,
     this.hdr = false,
     this.yuv444 = false,
+    this.conservativeNat = false,
+    this.bypassLocalProxy = false,
   });
 
   /// Same default as the daemon's `--name`.
@@ -165,6 +167,8 @@ class UiHostSettings {
   final bool fileTransfer; // --file-transfer (Windows HostAllowFileTransfer)
   final bool hdr; // --hdr (Windows Set_Hdr, 10-bit)
   final bool yuv444; // --yuv444 (Windows Set_Yuv444)
+  final bool conservativeNat; // --conservative-nat (Windows ConservativeNatPunch)
+  final bool bypassLocalProxy; // --bypass-local-proxy (Windows BypassLocalProxy)
 
   factory UiHostSettings.fromJson(Map<String, dynamic> json) {
     final name = (json['deviceName'] ?? '').toString().trim();
@@ -204,6 +208,8 @@ class UiHostSettings {
       fileTransfer: json['fileTransfer'] == true,
       hdr: json['hdr'] == true,
       yuv444: json['yuv444'] == true,
+      conservativeNat: json['conservativeNat'] == true,
+      bypassLocalProxy: json['bypassLocalProxy'] == true,
     );
   }
 
@@ -236,6 +242,8 @@ class UiHostSettings {
     'fileTransfer': fileTransfer,
     'hdr': hdr,
     'yuv444': yuv444,
+    'conservativeNat': conservativeNat,
+    'bypassLocalProxy': bypassLocalProxy,
   };
 
   UiHostSettings copyWith({
@@ -267,6 +275,8 @@ class UiHostSettings {
     bool? fileTransfer,
     bool? hdr,
     bool? yuv444,
+    bool? conservativeNat,
+    bool? bypassLocalProxy,
   }) {
     return UiHostSettings(
       deviceName: deviceName ?? this.deviceName,
@@ -298,6 +308,8 @@ class UiHostSettings {
       fileTransfer: fileTransfer ?? this.fileTransfer,
       hdr: hdr ?? this.hdr,
       yuv444: yuv444 ?? this.yuv444,
+      conservativeNat: conservativeNat ?? this.conservativeNat,
+      bypassLocalProxy: bypassLocalProxy ?? this.bypassLocalProxy,
     );
   }
 
@@ -327,6 +339,8 @@ class UiHostSettings {
     if (fileTransfer) args.add('--file-transfer');
     if (hdr) args.add('--hdr');
     if (yuv444) args.add('--yuv444');
+    if (conservativeNat) args.add('--conservative-nat');
+    if (bypassLocalProxy) args.add('--bypass-local-proxy');
     if (requireApproval) {
       args.add('--require-approval');
       args.addAll(['--approval-timeout', '$approvalTimeoutSec']);

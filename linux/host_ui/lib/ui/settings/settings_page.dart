@@ -466,6 +466,22 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                         OsmiumSettingsRow(
+                          title: 'Conservative NAT punching',
+                          subtitle: 'Fewer, slower P2P probes for routers that drop connections',
+                          control: Switch(
+                            value: s.conservativeNat,
+                            onChanged: controller.setConservativeNat,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Bypass local proxy',
+                          subtitle: 'Clear proxy environment so traffic never uses a local proxy',
+                          control: Switch(
+                            value: s.bypassLocalProxy,
+                            onChanged: controller.setBypassLocalProxy,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
                           title: 'Relay only',
                           subtitle: 'Skip NAT hole punching, always bridge through the cloud relay',
                           control: Switch(
