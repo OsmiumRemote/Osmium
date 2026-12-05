@@ -296,6 +296,27 @@ class HostController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Video/session preference setters (Windows RemoteSessionProfile parity).
+  /// They persist the choice and log the equivalent daemon flags; the daemon
+  /// itself is started outside the UI, so apply them to its unit/command line.
+  Future<void> setVideoMaxFps(int value) => _setVideo(_settings.copyWith(maxFps: value));
+  Future<void> setVideoMaxBitrateKbps(int value) =>
+      _setVideo(_settings.copyWith(maxBitrateKbps: value));
+  Future<void> setVideoCodec(String value) => _setVideo(_settings.copyWith(codec: value));
+  Future<void> setVideoEncoder(String value) => _setVideo(_settings.copyWith(encoder: value));
+  Future<void> setVideoDisplayIndex(int value) =>
+      _setVideo(_settings.copyWith(displayIndex: value));
+
+  Future<void> _setVideo(UiHostSettings next) async {
+    _settings = next;
+    await store.saveUiSettings(_settings);
+    HostLog.info(
+      'video prefs saved; daemon args: '
+      '${_settings.daemonVideoArgs.isEmpty ? '(engine defaults)' : _settings.daemonVideoArgs.join(' ')}',
+    );
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     HostLog.removeListener(_onLogLine);

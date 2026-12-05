@@ -42,6 +42,14 @@ class _SettingsPageState extends State<SettingsPage> {
     if (mounted) setState(() => _nameSavedFlash = null);
   }
 
+  String get _fpsText => widget.controller.settings.maxFps == 0
+      ? 'Engine default'
+      : 'Capped at ${widget.controller.settings.maxFps} fps';
+
+  String get _bitrateText => widget.controller.settings.maxBitrateKbps == 0
+      ? 'Engine default'
+      : 'Capped at ${(widget.controller.settings.maxBitrateKbps / 1000).toStringAsFixed(0)} Mbps';
+
   @override
   Widget build(BuildContext context) {
     final secondary = OsmiumLinuxTheme.secondaryText(context);
@@ -151,6 +159,108 @@ class _SettingsPageState extends State<SettingsPage> {
                             value: controller.settings.startMinimizedToTray,
                             onChanged: controller.setStartMinimizedToTray,
                           ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const OsmiumSectionHeader(title: 'Video'),
+                  OsmiumCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        OsmiumSettingsRow(
+                          title: 'Frame rate cap',
+                          subtitle: _fpsText,
+                          control: DropdownButton<int>(
+                            value: controller.settings.maxFps,
+                            underline: const SizedBox.shrink(),
+                            items: const [
+                              DropdownMenuItem(value: 0, child: Text('Auto')),
+                              DropdownMenuItem(value: 30, child: Text('30 fps')),
+                              DropdownMenuItem(value: 60, child: Text('60 fps')),
+                              DropdownMenuItem(value: 120, child: Text('120 fps')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) controller.setVideoMaxFps(v);
+                            },
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Bitrate cap',
+                          subtitle: _bitrateText,
+                          control: DropdownButton<int>(
+                            value: controller.settings.maxBitrateKbps,
+                            underline: const SizedBox.shrink(),
+                            items: const [
+                              DropdownMenuItem(value: 0, child: Text('Auto')),
+                              DropdownMenuItem(value: 5000, child: Text('5 Mbps')),
+                              DropdownMenuItem(value: 10000, child: Text('10 Mbps')),
+                              DropdownMenuItem(value: 20000, child: Text('20 Mbps')),
+                              DropdownMenuItem(value: 40000, child: Text('40 Mbps')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) controller.setVideoMaxBitrateKbps(v);
+                            },
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Codec',
+                          subtitle: 'Preferred video codec; the engine falls back to keep a picture',
+                          control: DropdownButton<String>(
+                            value: controller.settings.codec,
+                            underline: const SizedBox.shrink(),
+                            items: const [
+                              DropdownMenuItem(value: 'auto', child: Text('Auto')),
+                              DropdownMenuItem(value: 'h264', child: Text('H.264')),
+                              DropdownMenuItem(value: 'hevc', child: Text('HEVC')),
+                              DropdownMenuItem(value: 'av1', child: Text('AV1')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) controller.setVideoCodec(v);
+                            },
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Encoder',
+                          subtitle: 'Hardware (NVENC) is lower latency and lighter on the CPU',
+                          control: DropdownButton<String>(
+                            value: controller.settings.encoder,
+                            underline: const SizedBox.shrink(),
+                            items: const [
+                              DropdownMenuItem(value: 'auto', child: Text('Auto')),
+                              DropdownMenuItem(value: 'hardware', child: Text('Hardware')),
+                              DropdownMenuItem(value: 'software', child: Text('Software')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) controller.setVideoEncoder(v);
+                            },
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Display',
+                          subtitle: controller.settings.displayIndex == 0
+                              ? 'Primary monitor'
+                              : 'Logical monitor ${controller.settings.displayIndex}',
+                          control: DropdownButton<int>(
+                            value: controller.settings.displayIndex,
+                            underline: const SizedBox.shrink(),
+                            items: const [
+                              DropdownMenuItem(value: 0, child: Text('Primary')),
+                              DropdownMenuItem(value: 1, child: Text('#2')),
+                              DropdownMenuItem(value: 2, child: Text('#3')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) controller.setVideoDisplayIndex(v);
+                            },
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Daemon flags',
+                          subtitle: controller.settings.daemonVideoArgs.isEmpty
+                              ? '(engine defaults)'
+                              : 'osmium-linux-daemon ${controller.settings.daemonVideoArgs.join(' ')}',
+                          control: const SizedBox.shrink(),
                         ),
                       ],
                     ),

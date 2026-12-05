@@ -92,12 +92,19 @@ class LinuxHostStore {
   }
 }
 
-/// The minimal settings set of Stage 1: device display name and the
-/// start-minimized-to-tray switch (the tray itself is a Stage 2 stub).
+/// Host settings: device display name, the start-minimized-to-tray switch
+/// (the tray itself is a Stage 2 stub) and the video/session preferences that
+/// mirror the Windows OsmiumSettings host fields. Video values of 0 / 'auto'
+/// mean "engine default", so the daemon behaves exactly as before when unset.
 class UiHostSettings {
   const UiHostSettings({
     this.deviceName = defaultDeviceName,
     this.startMinimizedToTray = false,
+    this.maxFps = 0,
+    this.maxBitrateKbps = 0,
+    this.codec = 'auto',
+    this.encoder = 'auto',
+    this.displayIndex = 0,
   });
 
   /// Same default as the daemon's `--name`.
@@ -106,23 +113,71 @@ class UiHostSettings {
   final String deviceName;
   final bool startMinimizedToTray;
 
+  // ---- video/session (Windows RemoteSessionProfile / OsmiumSettings parity) ----
+  final int maxFps; // 0 = engine default
+  final int maxBitrateKbps; // 0 = engine default
+  final String codec; // auto | h264 | hevc | av1
+  final String encoder; // auto | hardware | software
+  final int displayIndex; // 0 = primary
+
   factory UiHostSettings.fromJson(Map<String, dynamic> json) {
     final name = (json['deviceName'] ?? '').toString().trim();
+    int asInt(Object? v, int fallback) => v is int ? v : int.tryParse('$v') ?? fallback;
+    String asChoice(Object? v, List<String> allowed, String fallback) {
+      final s = (v ?? '').toString().trim().toLowerCase();
+      return allowed.contains(s) ? s : fallback;
+    }
+
     return UiHostSettings(
       deviceName: name.isEmpty ? defaultDeviceName : name,
       startMinimizedToTray: json['startMinimizedToTray'] == true,
+      maxFps: asInt(json['maxFps'], 0),
+      maxBitrateKbps: asInt(json['maxBitrateKbps'], 0),
+      codec: asChoice(json['codec'], const ['auto', 'h264', 'hevc', 'av1'], 'auto'),
+      encoder: asChoice(json['encoder'], const ['auto', 'hardware', 'software'], 'auto'),
+      displayIndex: asInt(json['displayIndex'], 0),
     );
   }
 
   Map<String, dynamic> toJson() => {
     'deviceName': deviceName,
     'startMinimizedToTray': startMinimizedToTray,
+    'maxFps': maxFps,
+    'maxBitrateKbps': maxBitrateKbps,
+    'codec': codec,
+    'encoder': encoder,
+    'displayIndex': displayIndex,
   };
 
-  UiHostSettings copyWith({String? deviceName, bool? startMinimizedToTray}) {
+  UiHostSettings copyWith({
+    String? deviceName,
+    bool? startMinimizedToTray,
+    int? maxFps,
+    int? maxBitrateKbps,
+    String? codec,
+    String? encoder,
+    int? displayIndex,
+  }) {
     return UiHostSettings(
       deviceName: deviceName ?? this.deviceName,
       startMinimizedToTray: startMinimizedToTray ?? this.startMinimizedToTray,
+      maxFps: maxFps ?? this.maxFps,
+      maxBitrateKbps: maxBitrateKbps ?? this.maxBitrateKbps,
+      codec: codec ?? this.codec,
+      encoder: encoder ?? this.encoder,
+      displayIndex: displayIndex ?? this.displayIndex,
     );
+  }
+
+  /// The daemon CLI flags that realise these video preferences. Empty parts
+  /// are omitted so unset fields keep the engine defaults.
+  List<String> get daemonVideoArgs {
+    final args = <String>[];
+    if (displayIndex > 0) args.addAll(['--display', '$displayIndex']);
+    if (maxFps > 0) args.addAll(['--max-fps', '$maxFps']);
+    if (maxBitrateKbps > 0) args.addAll(['--max-bitrate', '$maxBitrateKbps']);
+    if (codec != 'auto') args.addAll(['--codec', codec]);
+    if (encoder != 'auto') args.addAll(['--encoder', encoder]);
+    return args;
   }
 }
