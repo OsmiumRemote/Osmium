@@ -306,6 +306,8 @@ class HostController extends ChangeNotifier {
   Future<void> setVideoEncoder(String value) => _setVideo(_settings.copyWith(encoder: value));
   Future<void> setVideoDisplayIndex(int value) =>
       _setVideo(_settings.copyWith(displayIndex: value));
+  Future<void> setAudioMuted(bool value) => _setVideo(_settings.copyWith(audioMuted: value));
+  Future<void> setHideCursor(bool value) => _setVideo(_settings.copyWith(hideCursor: value));
 
   Future<void> _setVideo(UiHostSettings next) async {
     _settings = next;

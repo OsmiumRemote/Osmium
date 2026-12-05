@@ -256,6 +256,22 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                         OsmiumSettingsRow(
+                          title: 'Mute audio capture',
+                          subtitle: 'Stops sending system audio to the peer (Windows VirtualSpeaker parity)',
+                          control: Switch(
+                            value: controller.settings.audioMuted,
+                            onChanged: controller.setAudioMuted,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Hide remote cursor',
+                          subtitle: 'Do not composite the pointer into the captured video',
+                          control: Switch(
+                            value: controller.settings.hideCursor,
+                            onChanged: controller.setHideCursor,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
                           title: 'Daemon flags',
                           subtitle: controller.settings.daemonVideoArgs.isEmpty
                               ? '(engine defaults)'

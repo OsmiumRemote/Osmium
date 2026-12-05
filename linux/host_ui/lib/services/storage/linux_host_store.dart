@@ -105,6 +105,8 @@ class UiHostSettings {
     this.codec = 'auto',
     this.encoder = 'auto',
     this.displayIndex = 0,
+    this.audioMuted = false,
+    this.hideCursor = false,
   });
 
   /// Same default as the daemon's `--name`.
@@ -119,6 +121,8 @@ class UiHostSettings {
   final String codec; // auto | h264 | hevc | av1
   final String encoder; // auto | hardware | software
   final int displayIndex; // 0 = primary
+  final bool audioMuted; // daemon --no-audio
+  final bool hideCursor; // daemon --no-cursor
 
   factory UiHostSettings.fromJson(Map<String, dynamic> json) {
     final name = (json['deviceName'] ?? '').toString().trim();
@@ -136,6 +140,8 @@ class UiHostSettings {
       codec: asChoice(json['codec'], const ['auto', 'h264', 'hevc', 'av1'], 'auto'),
       encoder: asChoice(json['encoder'], const ['auto', 'hardware', 'software'], 'auto'),
       displayIndex: asInt(json['displayIndex'], 0),
+      audioMuted: json['audioMuted'] == true,
+      hideCursor: json['hideCursor'] == true,
     );
   }
 
@@ -147,6 +153,8 @@ class UiHostSettings {
     'codec': codec,
     'encoder': encoder,
     'displayIndex': displayIndex,
+    'audioMuted': audioMuted,
+    'hideCursor': hideCursor,
   };
 
   UiHostSettings copyWith({
@@ -157,6 +165,8 @@ class UiHostSettings {
     String? codec,
     String? encoder,
     int? displayIndex,
+    bool? audioMuted,
+    bool? hideCursor,
   }) {
     return UiHostSettings(
       deviceName: deviceName ?? this.deviceName,
@@ -166,6 +176,8 @@ class UiHostSettings {
       codec: codec ?? this.codec,
       encoder: encoder ?? this.encoder,
       displayIndex: displayIndex ?? this.displayIndex,
+      audioMuted: audioMuted ?? this.audioMuted,
+      hideCursor: hideCursor ?? this.hideCursor,
     );
   }
 
@@ -178,6 +190,8 @@ class UiHostSettings {
     if (maxBitrateKbps > 0) args.addAll(['--max-bitrate', '$maxBitrateKbps']);
     if (codec != 'auto') args.addAll(['--codec', codec]);
     if (encoder != 'auto') args.addAll(['--encoder', encoder]);
+    if (audioMuted) args.add('--no-audio');
+    if (hideCursor) args.add('--no-cursor');
     return args;
   }
 }
