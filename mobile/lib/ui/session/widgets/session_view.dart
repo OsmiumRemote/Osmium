@@ -9,8 +9,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart';
 
 import '../../../core/constants/osmium_constants.dart';
+import '../../../core/constants/osmium_strings.dart';
 import '../../../core/models/host_status.dart';
 import '../../../core/models/osmium_settings.dart';
+import '../../../core/models/touch_key_layout.dart';
 import '../../../core/theme/osmium_motion.dart';
 import '../../../core/theme/osmium_theme.dart';
 import '../../../services/session/remote_session_controller.dart';
@@ -21,6 +23,7 @@ import 'remote_chat_sheet.dart';
 import 'session_rail.dart';
 import 'session_signals.dart';
 import 'touch_control_layer.dart';
+import 'touch_key_overlay.dart';
 import 'virtual_keyboard_overlay.dart';
 
 /// The remote session surface.
@@ -41,6 +44,19 @@ class SessionView extends StatefulWidget {
     required this.onToggleControlMode,
     required this.onKeyboardModeChanged,
     required this.onSettingsChanged,
+    required this.touchButtons,
+    required this.touchEnabled,
+    required this.touchGameMode,
+    required this.touchEditing,
+    required this.onTouchButtonsChanged,
+    required this.onTouchEditingChanged,
+    required this.onOpenTouchEditor,
+    this.onEditTouchButton,
+    this.onApplyTouchEditing,
+    this.touchEditorOpen = false,
+    this.onCloseTouchEditor,
+    this.touchTapMode = false,
+    this.onTapModeChanged,
     required this.onDisconnect,
     required this.onRetry,
     this.chatOpen = false,
@@ -60,6 +76,27 @@ class SessionView extends StatefulWidget {
   final VoidCallback onToggleControlMode;
   final ValueChanged<KeyboardOverlayMode> onKeyboardModeChanged;
   final ValueChanged<OsmiumSettings> onSettingsChanged;
+
+  /// Virtual touch buttons of the active layout (#11).
+  final List<TouchButtonSpec> touchButtons;
+
+  /// The layout is opt-in: nothing is drawn until the user enables it.
+  final bool touchEnabled;
+
+  /// Right-finger aim/click pad used while a virtual stick moves the player.
+  final bool touchGameMode;
+
+  /// True while the buttons can be dragged around.
+  final bool touchEditing;
+  final ValueChanged<List<TouchButtonSpec>> onTouchButtonsChanged;
+  final ValueChanged<bool> onTouchEditingChanged;
+  final VoidCallback onOpenTouchEditor;
+  final ValueChanged<TouchButtonSpec>? onEditTouchButton;
+  final VoidCallback? onApplyTouchEditing;
+  final bool touchEditorOpen;
+  final VoidCallback? onCloseTouchEditor;
+  final bool touchTapMode;
+  final ValueChanged<bool>? onTapModeChanged;
   final VoidCallback onDisconnect;
   final VoidCallback onRetry;
   final bool chatOpen;
@@ -297,6 +334,8 @@ class _SessionViewState extends State<SessionView>
                   signals: widget.signals,
                   videoReveal: _videoReveal,
                   controlMode: settings.controlMode,
+                  displayMode: settings.displayMode,
+                  devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
                   sensitivity: settings.cursorSensitivity,
                   cursorScale: settings.cursorScale,
                   magnifierEnabled: settings.precisionMagnifierEnabled,
@@ -308,6 +347,30 @@ class _SessionViewState extends State<SessionView>
                   keyboardBar: _keyboardBar,
                 ),
               ),
+            ),
+          ),
+
+          // Virtual touch buttons drawn over the picture (#11)
+          Positioned.fill(
+            right: isLandscape ? railExtent : 0,
+            bottom: isLandscape ? 0 : railExtent,
+            child: TouchKeyOverlay(
+              controller: widget.controller,
+              buttons: widget.touchButtons,
+              enabled: widget.touchEnabled,
+              gameMode: widget.touchGameMode,
+              lookSpeed: settings.gameLookSpeed,
+              lookSensitivity: settings.gameLookSensitivity,
+              displayMode: settings.displayMode,
+              devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+              editing: widget.touchEditing,
+              onButtonsChanged: widget.onTouchButtonsChanged,
+              onEditButton: widget.onEditTouchButton,
+              onApply: widget.onApplyTouchEditing,
+              editorOpen: widget.touchEditorOpen,
+              onCloseEditor: widget.onCloseTouchEditor,
+              tapAsTouch: widget.touchTapMode,
+              onTapModeChanged: widget.onTapModeChanged,
             ),
           ),
 
@@ -385,6 +448,12 @@ class _SessionViewState extends State<SessionView>
                   WinKeys.lWin,
                   WinKeys.tab,
                 ]),
+              ),
+              SessionRailAction(
+                icon: Icons.gamepad_outlined,
+                label: OsmiumStrings.keys,
+                active: widget.touchEnabled || widget.touchEditing,
+                onTap: widget.onOpenTouchEditor,
               ),
             ],
           ),

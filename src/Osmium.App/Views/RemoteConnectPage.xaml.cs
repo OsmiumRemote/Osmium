@@ -29,11 +29,8 @@ public sealed partial class RemoteConnectPage : Page
         LocalizationService.LanguageChanged += () => DispatcherQueue.TryEnqueue(ApplyLocalization);
 
         var coord = App.Engine.Coordinator;
-        coord.ClientStageUpdated += stage =>
-            DispatcherQueue.TryEnqueue(() => _activeStageSink?.Invoke(stage));
-
-        coord.ClientStreamStarted += () =>
-            DispatcherQueue.TryEnqueue(() => _activeStreamStartedSink?.Invoke());
+        // Progress is delivered through ClientConnectUiSink on the connect call itself so another
+        // simultaneous session cannot drive this dialog (issue #28).
 
         coord.ClientStatsUpdated += stats =>
             DispatcherQueue.TryEnqueue(() =>
@@ -44,7 +41,7 @@ public sealed partial class RemoteConnectPage : Page
                     $"{stats.VideoWidth}×{stats.VideoHeight} @ {stats.Fps:F1} FPS - {stats.BitrateMbps:F2} Mbps - {stats.DecoderName} - {stats.DecodeLatencyMs:F2} ms - RTT {stats.RttMs} ms";
             });
 
-        coord.ClientSessionEnded += _ =>
+        coord.ClientSessionEnded += (_, _) =>
             DispatcherQueue.TryEnqueue(() =>
             {
                 ClientLiveStatsCard.Visibility = Visibility.Collapsed;
@@ -98,16 +95,17 @@ public sealed partial class RemoteConnectPage : Page
     private void UpdateConnectButtonState()
     {
         bool isLoggedIn = CanInitiateRemote;
-        bool isHostControlled = App.Engine.Coordinator.IsHostStreaming;
-        bool canInteractOutgoing = isLoggedIn && !isHostControlled;
+        // Outgoing control stays available while this device is being controlled; only rely on the
+        // sign-in state here (issue #28).
+        bool canInteractOutgoing = isLoggedIn;
 
         TargetDeviceIdBox.IsEnabled = canInteractOutgoing;
         TargetAccessCodeBox.IsEnabled = canInteractOutgoing;
         RecentSessionsGrid.IsEnabled = canInteractOutgoing;
-        ClearHistoryBtn.IsEnabled = !isHostControlled;
+        ClearHistoryBtn.IsEnabled = true;
         PartnerLoginHintPanel.Visibility = isLoggedIn ? Visibility.Collapsed : Visibility.Visible;
 
-        if (!isLoggedIn || isHostControlled)
+        if (!isLoggedIn)
         {
             if (_cooldownTimer.IsEnabled)
             {

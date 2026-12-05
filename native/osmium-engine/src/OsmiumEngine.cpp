@@ -962,8 +962,22 @@ namespace
             return;
         }
         const bool restrictedInput = ctx->sessionLocked || ctx->secureDesktopActive;
-        bool engageVirtual = !restrictedInput &&
-            ((ctx->mouseMode == 1) || (ctx->mouseMode == 2 && ctx->smartEngaged));
+        if (ctx->mouseMode == 2)
+        {
+            // Smart mode keeps the controller mouse (#40): a fullscreen app that
+            // grabs the cursor must not switch the session to the host mouse.
+            // The host cursor stays hidden so the client draws its own, and the
+            // virtual HID mouse is never attached - attaching and detaching it
+            // makes Windows play the USB connect/disconnect chime and adds
+            // latency exactly when the cursor is pulled back out.
+            ctx->virtualMouseRequested = false;
+            ctx->injector.SetVirtualMousePreferred(false);
+            const bool hideHostCursor = ctx->smartEngaged || ctx->hideHostCursorInHostMode;
+            ctx->capture.SetCaptureCursor(restrictedInput || !hideHostCursor);
+            return;
+        }
+
+        bool engageVirtual = !restrictedInput && (ctx->mouseMode == 1);
         ctx->virtualMouseRequested = engageVirtual;
         ctx->injector.SetVirtualMousePreferred(engageVirtual);
 
@@ -1520,10 +1534,16 @@ namespace
                     NotifyHostStatusDirty(ctx);
                 }
             }
-            else if (!wantVirtMouse && ctx->virtualUsb.IsVirtualMouseActive())
+            // The virtual HID mouse is intentionally never detached here (#40):
+            // unplugging it makes Windows play the "USB device disconnected"
+            // chime every time the session leaves the host mouse mode, and the
+            // next attach adds noticeable latency. It is torn down with the
+            // session instead.
+            if (!wantVirtMouse && ctx->virtualUsb.IsVirtualMouseActive())
             {
-                ctx->virtualUsb.SetVirtualMouseEnabled(false);
-                NotifyHostStatusDirty(ctx);
+                // ... but any button held by the virtual mouse is released, so
+                // the host never keeps a button stuck down.
+                ctx->virtualUsb.ReleaseVirtualMouseButtons();
             }
 
             uint64_t nowMs = NowMillis();
@@ -1988,7 +2008,10 @@ namespace
                 }
 
                 const bool curLocked = HostSystemAgent::IsSessionLocked();
-                const bool curSecure = HostSystemAgent::IsInputDesktopSecure();
+                // Capture keeps its own (hysteretic) desktop state; treat it as authoritative once
+                // entered so the status pill and the input path do not flip back and forth while
+                // Windows moves input between the logon UI and the desktop.
+                const bool curSecure = HostSystemAgent::IsInputDesktopSecure() || ctx->capture.OnSecureDesktop();
                 bool desktopChanged = false;
                 {
                     std::lock_guard<std::mutex> lock(ctx->cfgMutex);
@@ -5864,6 +5887,22 @@ OSMIUM_API void Osmium_ClientResize(void* clientHandle, int32_t width, int32_t h
     ctx->queueCv.notify_all();
 }
 
+OSMIUM_API void Osmium_ClientSetDisplayMode(void* clientHandle, int32_t mode)
+{
+    if (!clientHandle) return;
+    auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
+    ctx->decoder.SetDisplayMode(mode);
+    ctx->queueCv.notify_all();
+}
+
+OSMIUM_API void Osmium_ClientSetViewPan(void* clientHandle, float panX, float panY)
+{
+    if (!clientHandle) return;
+    auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
+    ctx->decoder.SetViewPan(panX, panY);
+    ctx->queueCv.notify_all();
+}
+
 OSMIUM_API void Osmium_ClientSwitchDisplay(void* clientHandle, int32_t displayIndex)
 {
     if (!clientHandle) return;
@@ -6179,6 +6218,14 @@ OSMIUM_API void Osmium_ClientSetVsync(void* clientHandle, int32_t enableVsync)
 {
     if (!clientHandle) return;
     static_cast<EmbeddedClientContext*>(clientHandle)->decoder.SetVsync(enableVsync != 0);
+}
+
+OSMIUM_API void Osmium_ClientSetOutputVolume(void* clientHandle, float volume)
+{
+    if (!clientHandle) return;
+    auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
+    // Local playback gain only: the host keeps capturing and sending audio.
+    ctx->audioPlayer.SetOutputVolume(volume);
 }
 
 OSMIUM_API void Osmium_ClientSetMute(void* clientHandle, int32_t muted)

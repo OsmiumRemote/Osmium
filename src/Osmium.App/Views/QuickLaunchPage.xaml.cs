@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Osmium.App.Helpers;
 using Osmium.App.Services;
 using Osmium.Core.Models;
+using Osmium.Core.Network;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 using Windows.UI;
@@ -65,8 +66,7 @@ public sealed partial class QuickLaunchPage : Page
         App.Engine.Coordinator.HostSessionStarted += OnHostSessionChanged;
         App.Engine.Coordinator.HostSessionEnded -= OnHostSessionEnded;
         App.Engine.Coordinator.HostSessionEnded += OnHostSessionEnded;
-        App.Engine.Coordinator.ClientStageUpdated += OnClientStageUpdated;
-        App.Engine.Coordinator.ClientStreamStarted += OnClientStreamStarted;
+        // Connect progress is scoped per call via ClientConnectUiSink (issue #28).
 
         SnapToLauncherMainImmediate();
         ApplyLocalization();
@@ -82,8 +82,6 @@ public sealed partial class QuickLaunchPage : Page
         App.Engine.Signaling.QuickLaunchAppsSyncReceived -= OnAppsSyncReceived;
         App.Engine.Coordinator.HostSessionStarted -= OnHostSessionChanged;
         App.Engine.Coordinator.HostSessionEnded -= OnHostSessionEnded;
-        App.Engine.Coordinator.ClientStageUpdated -= OnClientStageUpdated;
-        App.Engine.Coordinator.ClientStreamStarted -= OnClientStreamStarted;
     }
 
     private void OnSessionChanged() => DispatcherQueue.TryEnqueue(() =>
@@ -120,11 +118,6 @@ public sealed partial class QuickLaunchPage : Page
         DispatcherQueue.TryEnqueue(SyncLocalHostToggle);
 
     private void OnHostSessionEnded(string _) => DispatcherQueue.TryEnqueue(SyncLocalHostToggle);
-
-    private void OnClientStageUpdated(string stage) =>
-        DispatcherQueue.TryEnqueue(() => _activeStageSink?.Invoke(stage));
-
-    private void OnClientStreamStarted() => DispatcherQueue.TryEnqueue(() => _activeStreamStartedSink?.Invoke());
 
     private void ApplyLocalization()
     {
@@ -732,11 +725,11 @@ public sealed partial class QuickLaunchPage : Page
             return;
         }
 
-        if (App.Engine.Coordinator.IsHostStreaming)
+        if (App.Engine.Coordinator.IsControllingDevice(targetId))
         {
             await ShowMessageDialogAsync(
                 LocalizationService.GetString("Assist_ErrorTitle"),
-                LocalizationService.GetString("QL_ErrLocalHosting"));
+                LocalizationService.GetString("Conn_AlreadyControlling"));
             return;
         }
 
@@ -880,7 +873,15 @@ public sealed partial class QuickLaunchPage : Page
                 });
 
                 return await App.Engine.Coordinator.ConnectToSameAccountDeviceAsync(targetId, viewOnly: false,
-                    cts.Token);
+                    cts.Token,
+                    new ClientConnectUiSink
+                    {
+                        Stage = stage => DispatcherQueue.TryEnqueue(() =>
+                        {
+                            if (!switchedToError && !closedForStream) _activeStageSink?.Invoke(stage);
+                        }),
+                        StreamStarted = () => DispatcherQueue.TryEnqueue(() => _activeStreamStartedSink?.Invoke())
+                    });
             }
 
             var workTask = RunFullLaunchAsync();

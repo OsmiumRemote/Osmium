@@ -2392,8 +2392,12 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         outFrame.stride = m_Width * 4;
         outFrame.isHdr10Pq = false;
         outFrame.isNv12 = false;
+        // SyncThreadDesktopToInput already attached this thread to the desktop that currently owns
+        // the user's input. Only the normal-desktop path needs to prove it is *not* on a secure
+        // desktop; the secure path must not insist on the desktop being named "Winlogon", because
+        // Windows renames/moves input during the lock and logon transitions (issue #39).
         if (!HostSystemAgent::SyncThreadDesktopToInput(&m_CaptureDesk) ||
-            HostSystemAgent::IsInputDesktopSecure() != requireSecure) return false;
+            (!requireSecure && HostSystemAgent::IsInputDesktopSecure())) return false;
         HDC hScreen = GetDC(nullptr);
         if (!hScreen) return false;
 
@@ -2467,15 +2471,41 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         if (nowMs - m_LastSecureCheckMs >= 250)
         {
             m_LastSecureCheckMs = nowMs;
-            const bool secure = HostSystemAgent::IsInputDesktopSecure() || HostSystemAgent::IsSessionLocked();
+            const bool locked = HostSystemAgent::IsSessionLocked();
+            const bool secureDesktop = HostSystemAgent::IsInputDesktopSecure();
+            bool secure = secureDesktop || locked;
+
+            // Leaving secure capture means switching back to DXGI duplication. Do that only once
+            // the "normal desktop" signal has been stable for a while: a locked/logon session
+            // briefly reports a Default input desktop, and duplicating that desktop yields an
+            // all-black picture while the logon UI is still on screen (issue #39).
+            constexpr uint64_t kNormalDesktopConfirmMs = 1800;
+            if (!secure && m_OnSecureDesktop)
+            {
+                if (m_NormalDesktopSinceMs == 0)
+                {
+                    m_NormalDesktopSinceMs = nowMs;
+                }
+                if (nowMs - m_NormalDesktopSinceMs < kNormalDesktopConfirmMs)
+                {
+                    secure = true;
+                }
+            }
+            else
+            {
+                m_NormalDesktopSinceMs = 0;
+            }
+
             if (secure != m_OnSecureDesktop)
             {
                 m_HasLastFrame = false;
                 m_SecureFrame.clear();
                 m_SecureCaptureFailureLogged = false;
+                m_SecureCaptureAttempts = 0;
                 ReleaseCursorScratch();
                 if (secure)
                 {
+                    m_SecureEnteredMs = nowMs;
                     RefreshMonitorBoundsForGdi();
                 }
                 else
@@ -2487,41 +2517,54 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
                     m_GdiFallbackUntilMs = 0;
                 }
                 m_OnSecureDesktop = secure;
-                OSM_LOG_INFO("Host capture switched to %s desktop", secure ? "secure" : "normal");
+                OSM_LOG_INFO("Host capture switched to %s desktop (sessionLocked=%d secureDesktop=%d)",
+                             secure ? "secure" : "normal", locked ? 1 : 0, secureDesktop ? 1 : 0);
             }
         }
         if (!m_OnSecureDesktop) return false;
 
         // The secure desktop changes slowly; capture at ~15 fps to limit copies and pipe traffic.
-        const bool fresh = m_SecureFrame.empty() || nowMs - m_LastSecureFrameMs >= 66;
+        // While nothing has been captured yet, retry faster so a transient agent hiccup does not
+        // leave the controller staring at a frozen frame for seconds.
+        const bool haveFrame = !m_SecureFrame.empty();
+        const uint64_t minIntervalMs = haveFrame ? 66 : 120;
+        const bool fresh = !haveFrame || nowMs - m_LastSecureFrameMs >= minIntervalMs;
         if (fresh)
         {
             static const bool s_RunningAsSystem = DriverSetupHelper::IsRunningAsSystem();
             bool captured;
             if (s_RunningAsSystem)
             {
-                captured = CaptureViaGdi(outFrame, captureCursor, true) && HostSystemAgent::IsInputDesktopSecure();
+                captured = CaptureViaGdi(outFrame, captureCursor, true);
                 if (captured) m_SecureFrame.swap(outFrame.pixels);
             }
             else
             {
                 captured = m_SecureCapture.Capture(m_DesktopRect, captureCursor, m_SecureFrame);
             }
+            ++m_SecureCaptureAttempts;
             if (!captured)
             {
                 m_SecureFrame.clear();
-                if (!m_SecureCaptureFailureLogged)
+                if (!m_SecureCaptureFailureLogged && m_SecureCaptureAttempts >= 8)
                 {
                     m_SecureCaptureFailureLogged = true;
-                    OSM_LOG_WARN("Host secure desktop has no frame from the capture path (%s)",
-                                 s_RunningAsSystem ? "local SYSTEM" : "SYSTEM input agent");
+                    OSM_LOG_WARN("Host secure desktop has no frame from the capture path (%s, %u attempts)",
+                                 s_RunningAsSystem ? "local SYSTEM" : "SYSTEM input agent", m_SecureCaptureAttempts);
+                }
+                else if (m_SecureEnteredMs != 0 && m_SecureCaptureAttempts % 60 == 0 &&
+                         nowMs - m_SecureEnteredMs >= 5000)
+                {
+                    OSM_LOG_WARN("Secure desktop capture still failing after %llu ms (%u attempts); "
+                                 "check the Osmium system input agent",
+                                 static_cast<unsigned long long>(nowMs - m_SecureEnteredMs), m_SecureCaptureAttempts);
                 }
                 return false;
             }
             if (m_SecureCaptureFailureLogged)
             {
                 m_SecureCaptureFailureLogged = false;
-                OSM_LOG_INFO("Host secure desktop capture recovered");
+                OSM_LOG_INFO("Host secure desktop capture recovered after %u attempts", m_SecureCaptureAttempts);
             }
             m_LastSecureFrameMs = nowMs;
         }

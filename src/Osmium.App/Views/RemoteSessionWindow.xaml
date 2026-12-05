@@ -32,6 +32,12 @@
                                      PointerWheelChanged="VideoInputSurface_PointerWheelChanged"
                                      PointerExited="VideoInputSurface_PointerExited" />
 
+            <Canvas x:Name="SoftwareCursorCanvas"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed" />
+
             <Border x:Name="WaitingVideoOverlay"
                     Background="#CC0B0D12"
                     IsHitTestVisible="False">
@@ -332,6 +338,24 @@
                                 </MenuFlyoutSubItem.Icon>
                             </MenuFlyoutSubItem>
 
+                            <MenuFlyoutSubItem x:Name="MenuSubAspect">
+                                <MenuFlyoutSubItem.Icon>
+                                    <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xE740;" />
+                                </MenuFlyoutSubItem.Icon>
+                                <RadioMenuFlyoutItem x:Name="AspectFitMenuItem"
+                                                     GroupName="AspectGroup"
+                                                     Tag="0"
+                                                     Click="DisplayModeMenuItem_Click" />
+                                <RadioMenuFlyoutItem x:Name="AspectStretchMenuItem"
+                                                     GroupName="AspectGroup"
+                                                     Tag="1"
+                                                     Click="DisplayModeMenuItem_Click" />
+                                <RadioMenuFlyoutItem x:Name="AspectOriginalMenuItem"
+                                                     GroupName="AspectGroup"
+                                                     Tag="2"
+                                                     Click="DisplayModeMenuItem_Click" />
+                            </MenuFlyoutSubItem>
+
                             <MenuFlyoutSeparator />
 
                             <MenuFlyoutSubItem x:Name="MenuSubQuality">
@@ -378,6 +402,38 @@
                                 <ToggleMenuFlyoutItem x:Name="VirtualSpeakerMenuItem"
                                                       Click="VirtualAudioMenuItem_Click" />
                                 <ToggleMenuFlyoutItem x:Name="VirtualMicMenuItem" Click="VirtualAudioMenuItem_Click" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutSubItem x:Name="MenuSubOutputVolume">
+                                    <MenuFlyoutItem x:Name="OutputVolumeSliderItem"
+                                                    Click="OutputVolumeSliderItem_Click">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon FontFamily="{StaticResource FluentIconsFont}"
+                                                      Glyph="&#xE15D;" />
+                                        </MenuFlyoutItem.Icon>
+                                        <FlyoutBase.AttachedFlyout>
+                                            <Flyout x:Name="OutputVolumeFlyout"
+                                                    Placement="Left"
+                                                    Opening="OutputVolumeFlyout_Opening">
+                                                <StackPanel Width="200" Spacing="8">
+                                                    <TextBlock x:Name="OutputVolumeValueText"
+                                                               Text="100%"
+                                                               FontSize="13"
+                                                               HorizontalAlignment="Center" />
+                                                    <Slider x:Name="OutputVolumeSlider"
+                                                            Minimum="0"
+                                                            Maximum="100"
+                                                            StepFrequency="1"
+                                                            TickFrequency="10"
+                                                            TickPlacement="BottomRight"
+                                                            Header=" " 
+                                                            ValueChanged="OutputVolumeSlider_ValueChanged" />
+                                                </StackPanel>
+                                            </Flyout>
+                                        </FlyoutBase.AttachedFlyout>
+                                    </MenuFlyoutItem>
+                                </MenuFlyoutSubItem>
+                                <ToggleMenuFlyoutItem x:Name="MuteOutputMenuItem"
+                                                      Click="MuteOutputMenuItem_Click" />
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutSubItem x:Name="MenuSubLocalMic" />
                             </MenuFlyoutSubItem>

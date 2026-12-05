@@ -516,7 +516,7 @@ public sealed partial class RemoteSessionWindow : Window
             {
                 1 => LocalizationService.GetString("Session_OsdMouseVirtual"),
                 2 => LocalizationService.GetString(_hostStatus.SmartFullscreenEngaged
-                    ? "Session_OsdMouseSmartVirtual"
+                    ? "Session_OsdMouseSmartSoftware"
                     : "Session_OsdMouseSmartController"),
                 _ => LocalizationService.GetString("Session_OsdMouseController")
             };
@@ -857,6 +857,7 @@ public sealed partial class RemoteSessionWindow : Window
         _mouseMode = Math.Clamp(mode, 0, 2);
         _userPausedVirtualCapture = false;
         UpdateMouseModeStatusLabel();
+        UpdateSoftwareCursorVisual();
 
         App.Engine.SettingsService.Settings.PreferredMouseMode = (RemoteMouseMode)_mouseMode;
         SaveSessionProfile();
@@ -1150,7 +1151,9 @@ public sealed partial class RemoteSessionWindow : Window
     private void SyncRemoteChatMenuItem()
     {
         if (RemoteChatMenuItem == null) return;
-        bool supported = _launchArgs.ChatSupported && App.Engine.RemoteChat.IsChatSupportedByPeer;
+        // Per session: the chat service may currently be bound to another session's peer, so only
+        // rely on what this session negotiated (issue #28).
+        bool supported = _launchArgs.ChatSupported;
         bool enabledLocally = App.Engine.SettingsService.Settings.EnableRemoteChat;
 
         if (!supported)
@@ -1177,7 +1180,8 @@ public sealed partial class RemoteSessionWindow : Window
         ReleaseHeldRemoteInput(includeKeys: false);
         if (App.CurrentApp != null)
         {
-            await App.CurrentApp.OpenRemoteChatFromControlMenuAsync(ShowTopToast, RootSessionGrid.XamlRoot);
+            await App.CurrentApp.OpenRemoteChatFromControlMenuAsync(ShowTopToast, RootSessionGrid.XamlRoot,
+                _launchArgs.SessionId);
         }
     }
 

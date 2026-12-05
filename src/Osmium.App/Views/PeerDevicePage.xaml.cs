@@ -83,8 +83,7 @@ public sealed partial class PeerDevicePage : Page
         App.Engine.DeviceWallpapers.WallpaperChanged += OnDeviceWallpaperChanged;
         App.Engine.Coordinator.ConnectCooldownChanged -= OnCooldownChanged;
         App.Engine.Coordinator.ConnectCooldownChanged += OnCooldownChanged;
-        App.Engine.Coordinator.ClientStageUpdated += OnClientStageUpdated;
-        App.Engine.Coordinator.ClientStreamStarted += OnClientStreamStarted;
+        // Connect progress is scoped per call via ClientConnectUiSink (issue #28).
         App.Engine.Coordinator.HostSessionStarted -= OnHostSessionStarted;
         App.Engine.Coordinator.HostSessionStarted += OnHostSessionStarted;
         App.Engine.Coordinator.HostSessionEnded -= OnHostSessionEnded;
@@ -102,8 +101,6 @@ public sealed partial class PeerDevicePage : Page
         App.Engine.AccountService.SameAccountDevicesChanged -= OnDevicesChanged;
         App.Engine.DeviceWallpapers.WallpaperChanged -= OnDeviceWallpaperChanged;
         App.Engine.Coordinator.ConnectCooldownChanged -= OnCooldownChanged;
-        App.Engine.Coordinator.ClientStageUpdated -= OnClientStageUpdated;
-        App.Engine.Coordinator.ClientStreamStarted -= OnClientStreamStarted;
         App.Engine.Coordinator.HostSessionStarted -= OnHostSessionStarted;
         App.Engine.Coordinator.HostSessionEnded -= OnHostSessionEnded;
         App.Engine.Coordinator.ExtendedDisplaysChanged -= OnExtendedDisplaysChanged;
@@ -131,12 +128,6 @@ public sealed partial class PeerDevicePage : Page
 
     private void OnCooldownChanged(int _)
         => DispatcherQueue.TryEnqueue(UpdateDockCooldownState);
-
-    private void OnClientStageUpdated(string stage)
-        => DispatcherQueue.TryEnqueue(() => _activeStageSink?.Invoke(stage));
-
-    private void OnClientStreamStarted()
-        => DispatcherQueue.TryEnqueue(() => _activeStreamStartedSink?.Invoke());
 
     private void HeroCardClipGrid_SizeChanged(object sender, SizeChangedEventArgs e)
         => UpdateHeroRoundedClip();
@@ -222,9 +213,11 @@ public sealed partial class PeerDevicePage : Page
     private void UpdateDockCooldownState()
     {
         var dev = App.Engine.AccountService.FindPeerDevice(_targetDeviceId);
-        bool hostStreaming = App.Engine.Coordinator.IsHostStreaming;
-        bool canConnect = !hostStreaming && dev is { IsOnline: true, AllowRemote: true } && !_isConnecting;
-        if (hostStreaming)
+        // Being controlled by someone else no longer blocks outgoing control (issue #28), but a
+        // device that already has its own session window should not be opened twice.
+        bool alreadyControlling = App.Engine.Coordinator.IsControllingDevice(_targetDeviceId);
+        bool canConnect = !alreadyControlling && dev is { IsOnline: true, AllowRemote: true } && !_isConnecting;
+        if (alreadyControlling)
         {
             if (_cooldownTimer.IsEnabled) _cooldownTimer.Stop();
             DockConnectLabel.Text = LocalizationService.GetString("Peer_ConnectAction");

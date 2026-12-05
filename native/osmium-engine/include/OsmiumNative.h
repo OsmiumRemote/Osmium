@@ -393,6 +393,14 @@ OSMIUM_API int32_t Osmium_StartClientEmbedded(
 OSMIUM_API void Osmium_StopClientEmbedded(void* clientHandle);
 OSMIUM_API int32_t Osmium_AttachClientAudioTransport(void* clientHandle, void* audioTransport);
 OSMIUM_API void Osmium_ClientResize(void* clientHandle, int32_t width, int32_t height, float dpiScale);
+
+/// Picture placement inside the client surface (#9).
+/// mode: 0 = fit (letterbox), 1 = stretch (fill), 2 = original (1:1 pixels).
+OSMIUM_API void Osmium_ClientSetDisplayMode(void* clientHandle, int32_t mode);
+
+/// Pan for the original-resolution mode; values are clamped to [-1, 1] and
+/// describe how far the hidden overflow is scrolled (0 = centred).
+OSMIUM_API void Osmium_ClientSetViewPan(void* clientHandle, float panX, float panY);
 OSMIUM_API void Osmium_ClientSwitchDisplay(void* clientHandle, int32_t displayIndex);
 OSMIUM_API void Osmium_ClientUpdateVideoParams(
     void* clientHandle,
@@ -420,6 +428,10 @@ OSMIUM_API void Osmium_ClientSendMouseWheel(void* clientHandle, int16_t deltaX, 
 OSMIUM_API void Osmium_ClientPollInput(void* clientHandle, int32_t windowFocused);
 OSMIUM_API void Osmium_ClientSetOverlayVisible(void* clientHandle, int32_t visible);
 OSMIUM_API void Osmium_ClientSetVsync(void* clientHandle, int32_t enableVsync);
+/// Local playback volume in [0, 1]. It never reaches the host: the host keeps
+/// capturing and sending audio exactly as before.
+OSMIUM_API void Osmium_ClientSetOutputVolume(void* clientHandle, float volume);
+
 OSMIUM_API void Osmium_ClientSetMute(void* clientHandle, int32_t muted);
 OSMIUM_API int32_t Osmium_ClientSendAuxData(void* clientHandle, const uint8_t* data, int32_t length);
 

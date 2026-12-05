@@ -92,6 +92,10 @@ namespace osmium
         void PushMouseButton(uint8_t buttonMaskBit, bool isDown);
         void PushMouseWheel(int8_t wheel, int8_t hwheel);
 
+        /// Releases every held mouse button without unplugging the device, so
+        /// leaving the host mouse mode cannot leave a button stuck down (#40).
+        void ReleaseVirtualMouseButtons();
+
         bool SetVirtualMicEnabled(bool enabled);
         bool IsVirtualMicActive() const { return m_MicActive.load(); }
         void PushMicPcm48kStereo(const int16_t* samples, size_t frameCount);

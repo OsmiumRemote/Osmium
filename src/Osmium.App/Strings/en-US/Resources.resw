@@ -190,6 +190,11 @@
   <data name="Set_UnlockBitrate" xml:space="preserve"><value>Unlock Ultra Bitrate</value></data>
   <data name="Set_UnlockBitrateDesc" xml:space="preserve"><value>Recommended for Gigabit or 10GbE LAN environments</value></data>
   <data name="Set_WindowMode" xml:space="preserve"><value>Stream Window Mode</value></data>
+  <data name="Set_DisplayMode" xml:space="preserve"><value>Display aspect ratio</value></data>
+  <data name="Set_DisplayModeDesc" xml:space="preserve"><value>Keep the host aspect, fill the window, or show 1:1 pixels</value></data>
+  <data name="Set_DisplayFit" xml:space="preserve"><value>Fit (keep host aspect)</value></data>
+  <data name="Set_DisplayStretch" xml:space="preserve"><value>Stretch to fill</value></data>
+  <data name="Set_DisplayOriginal" xml:space="preserve"><value>Original resolution (1:1)</value></data>
   <data name="Set_WinFullscreen" xml:space="preserve"><value>Exclusive Fullscreen</value></data>
   <data name="Set_WinBorderless" xml:space="preserve"><value>Borderless Windowed</value></data>
   <data name="Set_WinWindowed" xml:space="preserve"><value>Windowed</value></data>
@@ -218,6 +223,12 @@
   <data name="Set_SignalingServer" xml:space="preserve"><value>Server address</value></data>
   <data name="Set_SignalingServerDesc" xml:space="preserve"><value>Leave empty for the official server. Takes effect immediately.</value></data>
   <data name="Set_RelayOnly" xml:space="preserve"><value>Cloud relay only</value></data>
+  <data name="Set_ConnectionMode" xml:space="preserve"><value>Connection method</value></data>
+  <data name="Set_ConnectionModeDesc" xml:space="preserve"><value>How this computer reaches other devices when it starts a remote session. The controlled device still uses its own setting for its outgoing sessions.</value></data>
+  <data name="Set_ConnModeAuto" xml:space="preserve"><value>Automatic (direct first, relay on failure)</value></data>
+  <data name="Set_ConnModePunch" xml:space="preserve"><value>Peer-to-peer only (NAT punch, no relay)</value></data>
+  <data name="Set_ConnModeDirect" xml:space="preserve"><value>Direct only (no NAT punch, no relay)</value></data>
+  <data name="Set_ConnModeRelay" xml:space="preserve"><value>Cloud relay only</value></data>
   <data name="Set_ConservativeNatPunch" xml:space="preserve"><value>Conservative NAT Punch</value></data>
   <data name="Set_ConservativeNatPunchDesc" xml:space="preserve"><value>Lower local P2P probe concurrency if your router drops packets or stalls</value></data>
   <data name="Set_ConnWarn" xml:space="preserve"><value>Show Connection Warnings</value></data>
@@ -406,6 +417,9 @@
   <data name="Session_AudioTitle" xml:space="preserve"><value>Virtual Audio Peripherals</value></data>
   <data name="Session_VirtualSpeaker" xml:space="preserve"><value>Virtual Speaker</value></data>
   <data name="Session_VirtualMic" xml:space="preserve"><value>Virtual Microphone</value></data>
+  <data name="Session_OutputVolume" xml:space="preserve"><value>Output volume</value></data>
+  <data name="Session_OutputVolumePercentFmt" xml:space="preserve"><value>{0}%</value></data>
+  <data name="Session_MuteOutput" xml:space="preserve"><value>Mute remote audio (local only)</value></data>
   <data name="Session_LocalMicHeader" xml:space="preserve"><value>Local Capture Microphone</value></data>
   <data name="Session_MicDefaultFmt" xml:space="preserve"><value>{0} - System Default</value></data>
   <data name="Session_NoLocalMic" xml:space="preserve"><value>No local microphone detected</value></data>
@@ -439,6 +453,7 @@
   <data name="Session_EndedByHost" xml:space="preserve"><value>Host ended the session</value></data>
   <data name="Session_EndedFmt" xml:space="preserve"><value>Disconnected: {0}</value></data>
   <data name="Session_EndedHostCaptureFailed" xml:space="preserve"><value>Host screen capture initialization failed</value></data>
+  <data name="Session_EndedHostRelayBlocked" xml:space="preserve"><value>The host does not allow the Cloud Relay for this session</value></data>
   <data name="Session_EndedHostHwEncoderUnavailable" xml:space="preserve"><value>Host hardware encoder is unavailable. Switch to Auto encoding or check GPU drivers</value></data>
   <data name="Session_EndedHostHwEncoderUnavailableFmt" xml:space="preserve"><value>Host does not support or failed to start {0} hardware encoding. Switch codec or use Auto encoding</value></data>
   <data name="Session_EndedHostEncoderUnsupported" xml:space="preserve"><value>Host does not support the requested encoder configuration</value></data>
@@ -480,6 +495,7 @@
   <data name="Session_OsdCodecFmt" xml:space="preserve"><value>Codec: {0} / {1} - {2} {3}</value></data>
   <data name="Session_OsdMouseVirtual" xml:space="preserve"><value>Host Virtual Mouse</value></data>
   <data name="Session_OsdMouseSmartVirtual" xml:space="preserve"><value>Smart Virtual</value></data>
+  <data name="Session_OsdMouseSmartSoftware" xml:space="preserve"><value>Smart (drawn cursor)</value></data>
   <data name="Session_OsdMouseSmartController" xml:space="preserve"><value>Smart Controller</value></data>
   <data name="Session_OsdMouseController" xml:space="preserve"><value>Controller Mouse</value></data>
   <data name="Session_OsdMouseFmt" xml:space="preserve"><value>Mouse Mode: {0}</value></data>
@@ -699,16 +715,27 @@
   <data name="Host_RowFlashTaskbarOnConnect" xml:space="preserve"><value>Highlight taskbar button red on remote connect</value></data>
   <data name="Host_RowFlashTaskbarOnConnectDesc" xml:space="preserve"><value>Keep Osmium's taskbar button highlighted in solid red until you manually focus the window once or disconnect</value></data>
   <data name="Conn_BlockedWhileHost" xml:space="preserve"><value>Cannot control other devices while this computer is being remotely controlled</value></data>
+  <data name="Conn_AlreadyControlling" xml:space="preserve"><value>This device is already open in another session window</value></data>
   <data name="Session_RouteRelay" xml:space="preserve"><value>Cloud Relay</value></data>
   <data name="Conn_ConnectingRelay" xml:space="preserve"><value>Connecting to Cloud Relay…</value></data>
   <data name="Conn_RelayQueue" xml:space="preserve"><value>Relay full - Position {0} of {1}</value></data>
   <data name="Acc_RegistrationDisabled" xml:space="preserve"><value>Registration is unavailable on this server.</value></data>
   <data name="Conn_RelayFailed" xml:space="preserve"><value>Could not connect to Cloud Relay</value></data>
   <data name="Conn_SwitchingRelay" xml:space="preserve"><value>Direct connection unavailable, switching to Cloud Relay...</value></data>
+  <data name="Conn_DirectOnlyNoRelay" xml:space="preserve"><value>No direct path available with the current connection method...</value></data>
+  <data name="Conn_DirectOnlyFailed" xml:space="preserve"><value>Could not establish a direct connection, and the current connection method does not allow the Cloud Relay</value></data>
+  <data name="Conn_PunchOnlyFailed" xml:space="preserve"><value>Could not establish a peer-to-peer connection, and the current connection method does not allow the Cloud Relay</value></data>
+  <data name="Conn_ModeRelayRequired" xml:space="preserve"><value>The target device requires a Cloud Relay connection, which the current connection method does not allow</value></data>
+  <data name="Conn_HostRelayBlocked" xml:space="preserve"><value>The target device&#39;s connection method does not allow the Cloud Relay</value></data>
   <data name="Conn_PunchRetryingFmt" xml:space="preserve"><value>Retrying direct connection ({0}/{1})...</value></data>
   <data name="Conn_VerifyingRelay" xml:space="preserve"><value>Cloud relay active, verifying access code...</value></data>
   <data name="Session_ControlCenter" xml:space="preserve"><value>Control Center</value></data>
   <data name="Session_MenuDisplay" xml:space="preserve"><value>Display</value></data>
+  <data name="Session_MenuAspect" xml:space="preserve"><value>Aspect ratio</value></data>
+  <data name="Session_AspectFit" xml:space="preserve"><value>Fit — keep the host aspect</value></data>
+  <data name="Session_AspectStretch" xml:space="preserve"><value>Stretch to fill the window</value></data>
+  <data name="Session_AspectOriginal" xml:space="preserve"><value>Original resolution (1:1, Ctrl+drag to pan)</value></data>
+  <data name="Session_AspectChanged" xml:space="preserve"><value>Aspect ratio updated</value></data>
   <data name="Session_MenuQuality" xml:space="preserve"><value>Quality</value></data>
   <data name="Session_MenuResolution" xml:space="preserve"><value>Resolution &amp; Scale</value></data>
   <data name="Session_MenuFps" xml:space="preserve"><value>Frame Rate</value></data>

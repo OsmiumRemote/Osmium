@@ -98,9 +98,10 @@ public partial class App
         }
     }
 
-    internal async Task OpenRemoteChatFromControlMenuAsync(Action<string>? showToast = null, XamlRoot? fallbackDialogRoot = null)
+    internal async Task OpenRemoteChatFromControlMenuAsync(Action<string>? showToast = null,
+        XamlRoot? fallbackDialogRoot = null, string? sessionId = null)
     {
-        var (ok, reason) = await Engine.RemoteChat.OpenChatAsync();
+        var (ok, reason) = await Engine.RemoteChat.OpenChatAsync(sessionId: sessionId);
         if (ok) return;
 
         string message = reason switch

@@ -24,6 +24,10 @@ namespace osmium
 
         void SetMuted(bool muted);
 
+        /// Local output gain in [0, 1]. It only scales what this machine plays;
+        /// the host keeps capturing and sending audio as usual.
+        void SetOutputVolume(float gain);
+
         void PushOpusFrame(
             const uint8_t* data,
             int len,
@@ -44,6 +48,7 @@ namespace osmium
         void GetAudioTelemetry(uint16_t& outLossPermille, uint16_t& outJitterMs, uint16_t& outBufferMs) const;
 
     private:
+        void ApplyOutputGain(float* samples, int count);
         struct JitterSlot
         {
             uint32_t sequence = 0;
@@ -73,6 +78,7 @@ namespace osmium
 
         std::atomic<bool> m_Initialized{false};
         std::atomic<bool> m_Muted{false};
+        std::atomic<float> m_OutputGain{1.0f};
         std::atomic<bool> m_PendingClear{false};
         std::atomic<bool> m_StopFlag{false};
 

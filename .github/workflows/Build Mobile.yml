@@ -171,6 +171,11 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          # The alias inside the keystore is not always the same name; keep it
+          # configurable and fall back to the historic one. The key password
+          # defaults to the store password, which is how the keystore was made.
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'shirkneko' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
 
@@ -185,9 +190,19 @@ jobs:
           {
             echo "storeFile=${keystore}"
             echo "storePassword=${KEYSTORE_PASSWORD}"
-            echo "keyAlias=osmium"
-            echo "keyPassword=${KEYSTORE_PASSWORD}"
+            echo "keyAlias=${KEY_ALIAS}"
+            echo "keyPassword=${KEY_PASSWORD}"
           } > mobile/android/key.properties
+
+          # Fail early with the real aliases, instead of a Gradle stack trace.
+          if command -v keytool >/dev/null 2>&1; then
+            if ! keytool -list -keystore "${keystore}" -storepass "${KEYSTORE_PASSWORD}" -alias "${KEY_ALIAS}" >/dev/null 2>&1; then
+              echo "::error::the keystore has no key with alias '${KEY_ALIAS}'. The aliases it holds are:"
+              keytool -list -v -keystore "${keystore}" -storepass "${KEYSTORE_PASSWORD}" 2>&1 | sed -n 's/^Alias name: /::error::  /p' || true
+              echo "::error::store the right one in the ANDROID_KEY_ALIAS secret."
+              exit 1
+            fi
+          fi
 
       - name: Build Android APK (Release, arm64-v8a + x86_64)
         working-directory: mobile

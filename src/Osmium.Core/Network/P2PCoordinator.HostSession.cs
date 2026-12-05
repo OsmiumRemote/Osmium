@@ -41,6 +41,18 @@ public sealed partial class P2PCoordinator : IDisposable
             }
 
             bool relayOnly = _settings.Settings.RelayOnly || args.RelayOnly;
+            // The host enforces its own connection method too: unless it allows the relay, it will
+            // neither honour an explicit relay request nor bind a relay when the controller falls
+            // back, so "direct only" really means no relay traffic on this machine.
+            var hostMode = _settings.Settings.ConnectionMode;
+            bool hostRelayAllowed = hostMode is RemoteConnectionMode.Auto or RemoteConnectionMode.RelayOnly;
+            if (args.RelayOnly && !hostRelayAllowed)
+            {
+                await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId, "RELAY_NOT_ALLOWED",
+                    "Host connection method does not allow the Cloud Relay");
+                return;
+            }
+
             bool hostEncrypt = args.EncryptionRequired || _settings.Settings.EnableEncryption;
             if (args.EnableEncryption != hostEncrypt)
             {
@@ -560,7 +572,12 @@ public sealed partial class P2PCoordinator : IDisposable
                                 }
 
                                 bool aReady = aPunchOk != 0;
-                                if (!aReady && !audioCt.IsCancellationRequested)
+                                if (!aReady && !hostRelayAllowed)
+                                {
+                                    _log.Info("Host independent audio skipped: connection method forbids the Cloud Relay");
+                                }
+
+                                if (!aReady && hostRelayAllowed && !audioCt.IsCancellationRequested)
                                 {
                                     try
                                     {
@@ -731,6 +748,15 @@ public sealed partial class P2PCoordinator : IDisposable
 
                     async Task<bool> SwitchHostToCloudRelayAsync()
                     {
+                        if (!hostRelayAllowed)
+                        {
+                            _log.Warn(
+                                $"Host connection method {hostMode} forbids the Cloud Relay; ending session {args.SessionId}");
+                            _ = _signaling.SendSessionEndAsync(args.SessionId, args.ClientDeviceId,
+                                "HOST_RELAY_BLOCKED", role: "host");
+                            return false;
+                        }
+
                         try
                         {
                             if (string.IsNullOrWhiteSpace(bridge.RelayToken) && !relayFallbackTcs.Task.IsCompleted)
@@ -1365,9 +1391,10 @@ public sealed partial class P2PCoordinator : IDisposable
         bool matchesClient = false;
         lock (_clientLock)
         {
-            if (string.Equals(_activeClientSessionId, args.SessionId, StringComparison.Ordinal))
+            if (!string.IsNullOrEmpty(args.SessionId) &&
+                _clientSessions.TryGetValue(args.SessionId, out var clientState))
             {
-                _activeClientSessionEstablished = true;
+                clientState.Established = true;
                 matchesClient = true;
             }
         }
@@ -1410,13 +1437,14 @@ public sealed partial class P2PCoordinator : IDisposable
             _ = Task.Run(() => StopHostSession(notifyPeer: false, notifyEndedReason: reason));
         }
 
-        bool matchesClient;
+        bool matchesClient = false;
+        ClientSessionState? endedClientState = null;
+        string clientEndReason;
         lock (_clientLock)
         {
-            matchesClient = !string.IsNullOrEmpty(_activeClientSessionId) &&
-                            !string.IsNullOrEmpty(sessionId) &&
-                            string.Equals(_activeClientSessionId, sessionId, StringComparison.Ordinal);
-            if (matchesClient && peerSignalingOffline && _activeClientDirectRoute)
+            matchesClient = !string.IsNullOrEmpty(sessionId) &&
+                            _clientSessions.TryGetValue(sessionId, out endedClientState);
+            if (matchesClient && peerSignalingOffline && endedClientState!.DirectRoute)
             {
                 _log.Info($"Host signaling dropped ({sessionId}); keeping direct media session alive");
                 matchesClient = false;
@@ -1424,15 +1452,15 @@ public sealed partial class P2PCoordinator : IDisposable
 
             if (matchesClient)
             {
-                _peerEndedClientSession = true;
+                endedClientState!.PeerEnded = true;
             }
         }
 
         if (matchesClient)
         {
-            string endReason = string.IsNullOrWhiteSpace(reason) ? "Host ended the session" : reason;
-            _log.Info($"Host signaled session_end ({sessionId}): {endReason}");
-            ClientSessionEnded?.Invoke(endReason);
+            clientEndReason = string.IsNullOrWhiteSpace(reason) ? "Host ended the session" : reason;
+            _log.Info($"Host signaled session_end ({sessionId}): {clientEndReason}");
+            ClientSessionEnded?.Invoke(sessionId, clientEndReason);
         }
     }
 

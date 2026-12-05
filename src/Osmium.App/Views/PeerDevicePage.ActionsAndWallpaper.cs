@@ -140,10 +140,15 @@ public sealed partial class PeerDevicePage : Page
 
     private async Task StartSameAccountConnectAsync(bool viewOnly)
     {
-        if (_isConnecting || App.Engine.Coordinator.IsHostStreaming ||
-            App.Engine.Coordinator.RemainingConnectCooldownMs > 0)
+        if (_isConnecting || App.Engine.Coordinator.RemainingConnectCooldownMs > 0)
         {
             UpdateDockCooldownState();
+            return;
+        }
+
+        if (App.Engine.Coordinator.IsControllingDevice(_targetDeviceId))
+        {
+            await ShowErrorDialogAsync(LocalizationService.GetString("Conn_AlreadyControlling"));
             return;
         }
 
@@ -154,7 +159,12 @@ public sealed partial class PeerDevicePage : Page
         try
         {
             var connectTask =
-                App.Engine.Coordinator.ConnectToSameAccountDeviceAsync(_targetDeviceId, viewOnly, cts.Token);
+                App.Engine.Coordinator.ConnectToSameAccountDeviceAsync(_targetDeviceId, viewOnly, cts.Token,
+                    new ClientConnectUiSink
+                    {
+                        Stage = stage => DispatcherQueue.TryEnqueue(() => _activeStageSink?.Invoke(stage)),
+                        StreamStarted = () => DispatcherQueue.TryEnqueue(() => _activeStreamStartedSink?.Invoke())
+                    });
             if (connectTask.IsCompleted)
             {
                 var (okImm, msgImm) = await connectTask;

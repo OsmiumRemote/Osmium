@@ -1738,6 +1738,15 @@ namespace osmium
         m_MouseDev->EnqueueReport(rpt);
     }
 
+    void UsbIpVirtualDevices::ReleaseVirtualMouseButtons()
+    {
+        if (!m_MouseActive.load() || !m_MouseDev) return;
+        if (m_MouseButtons.exchange(0) == 0) return;
+        VirtualMouseReport rpt{};
+        rpt.buttons = 0;
+        m_MouseDev->EnqueueReport(rpt);
+    }
+
     bool UsbIpVirtualDevices::SetVirtualMicEnabled(bool enabled)
     {
         if (enabled == m_MicActive.load()) return true;

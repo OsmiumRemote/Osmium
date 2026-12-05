@@ -34,34 +34,11 @@ public sealed partial class RemoteSessionWindow : Window
     {
         double vw = Math.Max(1.0, VideoInputSurface.ActualWidth);
         double vh = Math.Max(1.0, VideoInputSurface.ActualHeight);
-
-        int srcW = _latestStats.VideoWidth > 0 ? _latestStats.VideoWidth : Math.Max(1, _hostStatus.StreamWidth);
-        int srcH = _latestStats.VideoHeight > 0 ? _latestStats.VideoHeight : Math.Max(1, _hostStatus.StreamHeight);
-        if (srcW <= 0 || srcH <= 0)
-        {
-            return (Math.Clamp((float)(localDip.X / vw), 0f, 1f), Math.Clamp((float)(localDip.Y / vh), 0f, 1f));
-        }
-
-        double srcAspect = (double)srcW / srcH;
-        double dstAspect = vw / vh;
-        double vpW, vpH, vpX, vpY;
-        if (srcAspect > dstAspect)
-        {
-            vpW = vw;
-            vpH = vw / srcAspect;
-            vpX = 0.0;
-            vpY = (vh - vpH) * 0.5;
-        }
-        else
-        {
-            vpH = vh;
-            vpW = vh * srcAspect;
-            vpY = 0.0;
-            vpX = (vw - vpW) * 0.5;
-        }
-
-        float nx = Math.Clamp((float)((localDip.X - vpX) / Math.Max(1.0, vpW)), 0f, 1f);
-        float ny = Math.Clamp((float)((localDip.Y - vpY) / Math.Max(1.0, vpH)), 0f, 1f);
+        // The picture placement follows the display mode (#9), so pointers have to
+        // be mapped through the same viewport the renderer used.
+        Rect vp = CurrentVideoViewportDip();
+        float nx = Math.Clamp((float)((localDip.X - vp.X) / Math.Max(1.0, vp.Width)), 0f, 1f);
+        float ny = Math.Clamp((float)((localDip.Y - vp.Y) / Math.Max(1.0, vp.Height)), 0f, 1f);
         return (nx, ny);
     }
 
@@ -100,6 +77,13 @@ public sealed partial class RemoteSessionWindow : Window
         if (_isCursorCaptured) return;
 
         var pt = e.GetCurrentPoint(VideoInputSurface);
+        // Ctrl + drag scrolls the 1:1 picture instead of clicking the host (#9).
+        if ((GetAsyncKeyState(0x11) & 0x8000) != 0 && TryBeginViewPan(pt.Position))
+        {
+            VideoInputSurface.CapturePointer(e.Pointer);
+            e.Handled = true;
+            return;
+        }
         var (nx, ny) = ComputeNormalizedVideoCoords(pt.Position);
         SendAbsoluteMouseImmediate(nx, ny, force: true);
 
@@ -115,6 +99,21 @@ public sealed partial class RemoteSessionWindow : Window
 
     private void VideoInputSurface_PointerReleased(object sender, PointerRoutedEventArgs e)
     {
+        if (_isPanningView)
+        {
+            EndViewPan();
+            try
+            {
+                VideoInputSurface.ReleasePointerCapture(e.Pointer);
+            }
+            catch
+            {
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         if (_clientHandle == IntPtr.Zero || _remoteSessionEnded) return;
 
         var pt = e.GetCurrentPoint(VideoInputSurface);
@@ -164,6 +163,12 @@ public sealed partial class RemoteSessionWindow : Window
 
     private void VideoInputSurface_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        if (_isPanningView)
+        {
+            TryContinueViewPan(e.GetCurrentPoint(VideoInputSurface).Position);
+            e.Handled = true;
+            return;
+        }
         
         
         if (_clientHandle != IntPtr.Zero && !_isCursorCaptured && !_isClosed && !_remoteSessionEnded)
@@ -876,26 +881,9 @@ public sealed partial class RemoteSessionWindow : Window
             return true;
         }
 
-        double srcAspect = (double)srcW / srcH;
-        double dstAspect = (double)sw / sh;
-        double vpW, vpH, vpX, vpY;
-        if (srcAspect > dstAspect)
-        {
-            vpW = sw;
-            vpH = sw / srcAspect;
-            vpX = 0.0;
-            vpY = (sh - vpH) * 0.5;
-        }
-        else
-        {
-            vpH = sh;
-            vpW = sh * srcAspect;
-            vpY = 0.0;
-            vpX = (sw - vpW) * 0.5;
-        }
-
-        nx = Math.Clamp((float)((localX - vpX) / Math.Max(1.0, vpW)), 0f, 1f);
-        ny = Math.Clamp((float)((localY - vpY) / Math.Max(1.0, vpH)), 0f, 1f);
+        Rect vp = ComputeVideoViewportRect(sw, sh, srcW, srcH, 1.0);
+        nx = Math.Clamp((float)((localX - vp.X) / Math.Max(1.0, vp.Width)), 0f, 1f);
+        ny = Math.Clamp((float)((localY - vp.Y) / Math.Max(1.0, vp.Height)), 0f, 1f);
         return true;
     }
 
@@ -927,6 +915,7 @@ public sealed partial class RemoteSessionWindow : Window
             _hasPendingAbsMove = false;
             _lastMouseSendTicks = Stopwatch.GetTimestamp();
             NativeMethods.Osmium_ClientSendMouseMove(handle, 1, nx, ny);
+            UpdateSoftwareCursorPosition(nx, ny);
         }
     }
 
