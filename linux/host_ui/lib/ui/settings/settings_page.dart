@@ -318,6 +318,14 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                         OsmiumSettingsRow(
+                          title: 'Play peer microphone',
+                          subtitle: 'Render the remote mic on the local sink (VirtualMic)',
+                          control: Switch(
+                            value: s.micPlayback,
+                            onChanged: controller.setMicPlayback,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
                           title: 'Capture local cursor',
                           subtitle: 'Composite the pointer into the captured video',
                           control: Switch(

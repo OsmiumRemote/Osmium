@@ -121,6 +121,7 @@ class UiHostSettings {
     this.gamepadDeadzone = 0,
     this.requireApproval = false,
     this.approvalTimeoutSec = 60,
+    this.micPlayback = false,
   });
 
   /// Same default as the daemon's `--name`.
@@ -155,6 +156,7 @@ class UiHostSettings {
   // ---- access approval (Windows RequireApprovalDialog) ----
   final bool requireApproval; // --require-approval
   final int approvalTimeoutSec; // --approval-timeout 5..600
+  final bool micPlayback; // --mic-playback (Windows VirtualMic)
 
   factory UiHostSettings.fromJson(Map<String, dynamic> json) {
     final name = (json['deviceName'] ?? '').toString().trim();
@@ -189,6 +191,7 @@ class UiHostSettings {
       gamepadDeadzone: asInt(json['gamepadDeadzone'], 0),
       requireApproval: json['requireApproval'] == true,
       approvalTimeoutSec: asInt(json['approvalTimeoutSec'], 60),
+      micPlayback: json['micPlayback'] == true,
     );
   }
 
@@ -216,6 +219,7 @@ class UiHostSettings {
     'gamepadDeadzone': gamepadDeadzone,
     'requireApproval': requireApproval,
     'approvalTimeoutSec': approvalTimeoutSec,
+    'micPlayback': micPlayback,
   };
 
   UiHostSettings copyWith({
@@ -242,6 +246,7 @@ class UiHostSettings {
     int? gamepadDeadzone,
     bool? requireApproval,
     int? approvalTimeoutSec,
+    bool? micPlayback,
   }) {
     return UiHostSettings(
       deviceName: deviceName ?? this.deviceName,
@@ -268,6 +273,7 @@ class UiHostSettings {
       gamepadDeadzone: gamepadDeadzone ?? this.gamepadDeadzone,
       requireApproval: requireApproval ?? this.requireApproval,
       approvalTimeoutSec: approvalTimeoutSec ?? this.approvalTimeoutSec,
+      micPlayback: micPlayback ?? this.micPlayback,
     );
   }
 
@@ -292,6 +298,7 @@ class UiHostSettings {
     if (gamepadSwapFaces) args.add('--gamepad-swap-faces');
     if (gamepadSwapTriggers) args.add('--gamepad-swap-triggers');
     if (gamepadDeadzone > 0) args.addAll(['--gamepad-deadzone', '$gamepadDeadzone']);
+    if (micPlayback) args.add('--mic-playback');
     if (requireApproval) {
       args.add('--require-approval');
       args.addAll(['--approval-timeout', '$approvalTimeoutSec']);
