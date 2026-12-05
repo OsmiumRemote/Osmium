@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../state/host_controller.dart';
@@ -19,6 +22,14 @@ class LinuxShell extends StatefulWidget {
 }
 
 class _LinuxShellState extends State<LinuxShell> {
+  Timer? _approvalTimer;
+  String? _approvalShowing;
+
+  static String get _configDir {
+    final home = Platform.environment['HOME'] ?? '.';
+    return '$home/.config/osmium-linux-host';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -26,6 +37,58 @@ class _LinuxShellState extends State<LinuxShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       WindowModeService.apply(widget.controller.settings.windowMode);
     });
+    // Session approval watcher (Windows RequireApprovalDialog parity): poll the
+    // daemon's approval-pending.json and answer with approval-decision.json.
+    _approvalTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _pollApproval(),
+    );
+  }
+
+  Future<void> _pollApproval() async {
+    if (!mounted) return;
+    final pending = File('$_configDir/approval-pending.json');
+    if (!pending.existsSync()) return;
+    final raw = await pending.readAsString();
+    if (_approvalShowing == raw) return;
+    _approvalShowing = raw;
+    String sid = '';
+    String client = '';
+    try {
+      final parsed = jsonDecode(raw) as Map<String, dynamic>;
+      sid = '${parsed['sessionId'] ?? ''}';
+      client = '${parsed['clientName'] ?? ''}';
+    } catch (_) {}
+    if (!mounted) return;
+    final allowed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Incoming session'),
+        content: Text('$client wants to control this device.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Deny'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Allow'),
+          ),
+        ],
+      ),
+    );
+    final decision = File('$_configDir/approval-decision.json');
+    await decision.writeAsString(
+      jsonEncode({'sessionId': sid, 'decision': (allowed ?? false) ? 'allow' : 'deny'}),
+    );
+    _approvalShowing = null;
+  }
+
+  @override
+  void dispose() {
+    _approvalTimer?.cancel();
+    super.dispose();
   }
 
   int _index = 0;

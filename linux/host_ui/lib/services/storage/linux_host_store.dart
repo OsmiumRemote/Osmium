@@ -119,6 +119,8 @@ class UiHostSettings {
     this.gamepadSwapFaces = false,
     this.gamepadSwapTriggers = false,
     this.gamepadDeadzone = 0,
+    this.requireApproval = false,
+    this.approvalTimeoutSec = 60,
   });
 
   /// Same default as the daemon's `--name`.
@@ -150,6 +152,9 @@ class UiHostSettings {
   final bool gamepadSwapFaces; // --gamepad-swap-faces
   final bool gamepadSwapTriggers; // --gamepad-swap-triggers
   final int gamepadDeadzone; // --gamepad-deadzone 0..40
+  // ---- access approval (Windows RequireApprovalDialog) ----
+  final bool requireApproval; // --require-approval
+  final int approvalTimeoutSec; // --approval-timeout 5..600
 
   factory UiHostSettings.fromJson(Map<String, dynamic> json) {
     final name = (json['deviceName'] ?? '').toString().trim();
@@ -182,6 +187,8 @@ class UiHostSettings {
       gamepadSwapFaces: json['gamepadSwapFaces'] == true,
       gamepadSwapTriggers: json['gamepadSwapTriggers'] == true,
       gamepadDeadzone: asInt(json['gamepadDeadzone'], 0),
+      requireApproval: json['requireApproval'] == true,
+      approvalTimeoutSec: asInt(json['approvalTimeoutSec'], 60),
     );
   }
 
@@ -207,6 +214,8 @@ class UiHostSettings {
     'gamepadSwapFaces': gamepadSwapFaces,
     'gamepadSwapTriggers': gamepadSwapTriggers,
     'gamepadDeadzone': gamepadDeadzone,
+    'requireApproval': requireApproval,
+    'approvalTimeoutSec': approvalTimeoutSec,
   };
 
   UiHostSettings copyWith({
@@ -231,6 +240,8 @@ class UiHostSettings {
     bool? gamepadSwapFaces,
     bool? gamepadSwapTriggers,
     int? gamepadDeadzone,
+    bool? requireApproval,
+    int? approvalTimeoutSec,
   }) {
     return UiHostSettings(
       deviceName: deviceName ?? this.deviceName,
@@ -255,6 +266,8 @@ class UiHostSettings {
       gamepadSwapFaces: gamepadSwapFaces ?? this.gamepadSwapFaces,
       gamepadSwapTriggers: gamepadSwapTriggers ?? this.gamepadSwapTriggers,
       gamepadDeadzone: gamepadDeadzone ?? this.gamepadDeadzone,
+      requireApproval: requireApproval ?? this.requireApproval,
+      approvalTimeoutSec: approvalTimeoutSec ?? this.approvalTimeoutSec,
     );
   }
 
@@ -279,6 +292,10 @@ class UiHostSettings {
     if (gamepadSwapFaces) args.add('--gamepad-swap-faces');
     if (gamepadSwapTriggers) args.add('--gamepad-swap-triggers');
     if (gamepadDeadzone > 0) args.addAll(['--gamepad-deadzone', '$gamepadDeadzone']);
+    if (requireApproval) {
+      args.add('--require-approval');
+      args.addAll(['--approval-timeout', '$approvalTimeoutSec']);
+    }
     return args;
   }
 }

@@ -325,6 +325,10 @@ class HostController extends ChangeNotifier {
       _setVideo(_settings.copyWith(gamepadSwapTriggers: value));
   Future<void> setGamepadDeadzone(int value) =>
       _setVideo(_settings.copyWith(gamepadDeadzone: value));
+  Future<void> setRequireApproval(bool value) =>
+      _setVideo(_settings.copyWith(requireApproval: value));
+  Future<void> setApprovalTimeoutSec(int value) =>
+      _setVideo(_settings.copyWith(approvalTimeoutSec: value));
   Future<void> setShowOsd(bool value) => _setVideo(_settings.copyWith(showOsd: value));
   Future<void> setWindowMode(String value) =>
       _setVideo(_settings.copyWith(windowMode: value));

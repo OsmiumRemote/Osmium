@@ -189,6 +189,30 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                         OsmiumSettingsRow(
+                          title: 'Require approval to connect',
+                          subtitle: 'Ask on this device before each incoming session is accepted',
+                          control: Switch(
+                            value: s.requireApproval,
+                            onChanged: controller.setRequireApproval,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
+                          title: 'Approval timeout',
+                          subtitle: s.requireApproval
+                              ? 'Unanswered requests are denied after ${s.approvalTimeoutSec}s'
+                              : 'Only used when approval is required',
+                          control: _dropdown<int>(
+                            value: s.approvalTimeoutSec,
+                            options: const {
+                              15: '15 s',
+                              30: '30 s',
+                              60: '60 s',
+                              120: '120 s',
+                            },
+                            onChanged: controller.setApprovalTimeoutSec,
+                          ),
+                        ),
+                        OsmiumSettingsRow(
                           title: 'Allow remote input',
                           subtitle: 'Keyboard, mouse and gamepad from the peer; off = view only',
                           control: Switch(
