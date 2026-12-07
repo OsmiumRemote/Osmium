@@ -20,6 +20,8 @@ import winrt.Windows.Foundation.Collections;
 import Osmium.Core.Engine;
 import Osmium.Core.AppVersionInfo;
 import Osmium.Core.AccountService;
+import Osmium.Core.AccountModels;
+import Osmium.UI.Xaml.View.Windows.AccountChallengePresenter;
 import Osmium.Core.SettingsService;
 import Osmium.Core.SignalingClient;
 import Osmium.Core.RemoteSessionCoordinator;
@@ -73,6 +75,14 @@ namespace
     {
         return root.FindName(name).as<T>();
     }
+
+    struct WorkerApartment final
+    {
+        WorkerApartment() { winrt::init_apartment(winrt::apartment_type::multi_threaded); }
+        ~WorkerApartment() { winrt::uninit_apartment(); }
+        WorkerApartment(WorkerApartment const&) = delete;
+        WorkerApartment& operator=(WorkerApartment const&) = delete;
+    };
 
     struct App : winrt::Microsoft::UI::Xaml::ApplicationT<App>
     {
@@ -227,6 +237,8 @@ namespace
             window_ = winrt::Osmium::UI::Xaml::View::Windows::MainWindow{};
             window_.Title(std::wstring(Osmium::AppRuntime::ProductName) + L" · v" + Osmium::Core::AppVersionInfo::Current());
             BindControls();
+            captchaPresenter_ = std::make_unique<Osmium::UI::Xaml::View::Windows::AccountChallengePresenter>(
+                winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread(), panel_);
             lastClipboardSequence_ = Osmium::Core::ClipboardService::SequenceNumber();
             clipboardSyncTimer_ = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread().CreateTimer();
             clipboardSyncTimer_.Interval(std::chrono::milliseconds(500));
@@ -700,6 +712,22 @@ namespace
         }
 
     private:
+        Osmium::Core::AccountApiResult ResolveCaptcha(Osmium::Core::AccountApiResult result, bool applyLoginSession = false)
+        {
+            if (!result.RequiresCaptcha()) return result;
+            if (captchaPresenter_ && account_) return captchaPresenter_->Resolve(*account_, std::move(result), applyLoginSession);
+            result.ok = false;
+            result.code = Osmium::Core::OsmiumErrorCode::ClientCancelled;
+            return result;
+        }
+
+        static std::wstring AccountError(int code, std::wstring_view prefix)
+        {
+            if (code == Osmium::Core::OsmiumErrorCode::ClientCancelled)
+                return Osmium::Core::LocalizationService::GetString(L"Conn_CaptchaCancelled");
+            return std::wstring(prefix) + std::to_wstring(code);
+        }
+
         void InitializeAccount()
         {
             if (account_) return;
@@ -1346,6 +1374,7 @@ namespace
         {
             if (exiting_) return;
             exiting_ = true;
+            if (captchaPresenter_) captchaPresenter_->CloseAll();
             if (clipboardSyncTimer_) clipboardSyncTimer_.Stop();
             qrWorker_.request_stop();
             if (qrWorker_.joinable()) qrWorker_.join();
@@ -2616,28 +2645,18 @@ namespace
                             bool succeeded = false;
                             int code = Osmium::Core::OsmiumErrorCode::NetworkError;
                             std::wstring accountName;
+                            std::wstring twoFaToken;
                             if (auto self = weak.get())
                             {
                                 try
                                 {
-                                    const auto response = self->account_->Login(email, password);
+                                    const WorkerApartment apartment;
+                                    const auto response = self->ResolveCaptcha(self->account_->Login(email, password), true);
                                     succeeded = response.ok;
                                     code = response.code;
-                                    const auto twoFaToken = response.twoFaToken;
+                                    twoFaToken = response.twoFaToken;
                                     if (succeeded)
                                         accountName = self->account_->Username().empty() ? self->account_->Email() : self->account_->Username();
-                                    if (dispatcher && code == Osmium::Core::OsmiumErrorCode::TwoFaRequired && !twoFaToken.empty())
-                                    {
-                                        dispatcher.TryEnqueue([weak, twoFaToken]
-                                                              {
-                                                                  if (auto app = weak.get())
-                                                                  {
-                                                                      app->twoFaToken_ = twoFaToken;
-                                                                      app->twoFaCode_.Visibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
-                                                                      app->accountStatus_.Text(L"Enter the two-factor authentication code.");
-                                                                  }
-                                                              });
-                                    }
                                 }
                                 catch (...)
                                 {
@@ -2645,14 +2664,21 @@ namespace
                             }
                             if (dispatcher)
                             {
-                                dispatcher.TryEnqueue([weak, succeeded, code, accountName = std::move(accountName)]
+                                dispatcher.TryEnqueue([weak, succeeded, code, twoFaToken = std::move(twoFaToken), accountName = std::move(accountName)]
                                                       {
                                                           if (auto self = weak.get())
                                                           {
-                                                              self->accountStatus_.Text(succeeded ? L"Signed in as " + accountName :
-                                                                                        L"Sign-in failed with code " + std::to_wstring(code));
-                                                              if (succeeded) self->OnAccountAuthenticated();
                                                               self->accountPassword_.Password(L"");
+                                                              if (code == Osmium::Core::OsmiumErrorCode::TwoFaRequired && !twoFaToken.empty())
+                                                              {
+                                                                  self->twoFaToken_ = twoFaToken;
+                                                                  self->twoFaCode_.Visibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
+                                                                  self->accountStatus_.Text(L"Enter the two-factor authentication code.");
+                                                                  return;
+                                                              }
+                                                              self->accountStatus_.Text(succeeded ? L"Signed in as " + accountName :
+                                                                                        AccountError(code, L"Sign-in failed with code "));
+                                                              if (succeeded) self->OnAccountAuthenticated();
                                                               if (succeeded)
                                                               {
                                                                   self->twoFaToken_.clear();
@@ -2758,8 +2784,9 @@ namespace
                             {
                                 try
                                 {
-                                    const auto result = login ? app->account_->SendRecoveryLoginCode(token, email) :
-                                        app->account_->SendPasswordResetCode(token, channel, email);
+                                    const WorkerApartment apartment;
+                                    const auto result = app->ResolveCaptcha(login ? app->account_->SendRecoveryLoginCode(token, email) :
+                                        app->account_->SendPasswordResetCode(token, channel, email));
                                     code = result.code;
                                     ok = result.ok;
                                 }
@@ -2791,7 +2818,8 @@ namespace
                             {
                                 try
                                 {
-                                    const auto result = app->account_->ConfirmPasswordReset(token, channel, email, code, password);
+                                    const WorkerApartment apartment;
+                                    const auto result = app->ResolveCaptcha(app->account_->ConfirmPasswordReset(token, channel, email, code, password));
                                     resultCode = result.code;
                                     ok = result.ok;
                                 }
@@ -2825,7 +2853,8 @@ namespace
                             {
                                 try
                                 {
-                                    const auto result = app->account_->ConfirmRecoveryLogin(token, email, code);
+                                    const WorkerApartment apartment;
+                                    const auto result = app->ResolveCaptcha(app->account_->ConfirmRecoveryLogin(token, email, code), true);
                                     ok = result.ok;
                                     resultCode = result.code;
                                 }
@@ -2835,8 +2864,11 @@ namespace
                             }
                             if (dispatcher) dispatcher.TryEnqueue([weak, ok, resultCode]
                                                                   {
-                                                                      if (auto app = weak.get()) app->accountStatus_.Text(ok ? L"Recovery login succeeded" :
-                                                                                                                          L"Recovery login failed (" + std::to_wstring(resultCode) + L")");
+                                                                      if (auto app = weak.get())
+                                                                      {
+                                                                          if (ok) app->OnAccountAuthenticated();
+                                                                          app->accountStatus_.Text(ok ? L"Recovery login succeeded" : AccountError(resultCode, L"Recovery login failed with code "));
+                                                                      }
                                                                   });
                         }).detach();
         }
@@ -2863,7 +2895,8 @@ namespace
                             {
                                 try
                                 {
-                                    const auto result = app->account_->SendRegistrationCode(email);
+                                    const WorkerApartment apartment;
+                                    const auto result = app->ResolveCaptcha(app->account_->SendRegistrationCode(email));
                                     ok = result.ok;
                                     code = result.code;
                                 }
@@ -2874,7 +2907,7 @@ namespace
                             if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
                                                                   {
                                                                       if (auto app = weak.get()) app->accountStatus_.Text(ok ?
-                                                                                                                          L"Verification code sent" : L"Request failed with code " + std::to_wstring(code));
+                                                                                                                          L"Verification code sent" : AccountError(code, L"Request failed with code "));
                                                                   });
                         }).detach();
         }
@@ -2905,7 +2938,8 @@ namespace
                             {
                                 try
                                 {
-                                    const auto result = app->account_->ConfirmRegistration(email, username, password, code);
+                                    const WorkerApartment apartment;
+                                    const auto result = app->ResolveCaptcha(app->account_->ConfirmRegistration(email, username, password, code), true);
                                     ok = result.ok;
                                     resultCode = result.code;
                                     if (ok) accountName = app->account_->Username().empty()
@@ -2920,7 +2954,7 @@ namespace
                                                                       if (auto app = weak.get())
                                                                       {
                                                                           app->accountStatus_.Text(ok ? L"Account created and signed in as " + accountName :
-                                                                                                   L"Registration failed with code " + std::to_wstring(resultCode));
+                                                                                                   AccountError(resultCode, L"Registration failed with code "));
                                                                           if (ok)
                                                                           {
                                                                               app->OnAccountAuthenticated();
@@ -2951,7 +2985,8 @@ namespace
                             {
                                 try
                                 {
-                                    const auto result = self->account_->VerifyTwoFaLogin(token, code);
+                                    const WorkerApartment apartment;
+                                    const auto result = self->ResolveCaptcha(self->account_->VerifyTwoFaLogin(token, code), true);
                                     succeeded = result.ok;
                                     resultCode = result.code;
                                 }
@@ -2963,11 +2998,14 @@ namespace
                                                                   {
                                                                       if (auto self = weak.get())
                                                                       {
-                                                                          self->twoFaToken_.clear();
-                                                                          self->twoFaCode_.Visibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+                                                                          if (succeeded || resultCode == Osmium::Core::OsmiumErrorCode::TwoFaExpired)
+                                                                          {
+                                                                              self->twoFaToken_.clear();
+                                                                              self->twoFaCode_.Visibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+                                                                          }
                                                                           if (succeeded) self->OnAccountAuthenticated();
                                                                           self->accountStatus_.Text(succeeded ? L"Two-factor verification succeeded" :
-                                                                                                    L"Verification failed with code " + std::to_wstring(resultCode));
+                                                                                                    AccountError(resultCode, L"Verification failed with code "));
                                                                       }
                                                                   });
                         }).detach();
@@ -2992,13 +3030,16 @@ namespace
                             bool succeeded = false;
                             int code = Osmium::Core::OsmiumErrorCode::NetworkError;
                             std::wstring accountName;
+                            std::wstring twoFaToken;
                             if (auto app = weak.get())
                             {
                                 try
                                 {
-                                    const auto result = app->account_->LoginWithKey(key);
+                                    const WorkerApartment apartment;
+                                    const auto result = app->ResolveCaptcha(app->account_->LoginWithKey(key), true);
                                     succeeded = result.ok;
                                     code = result.code;
+                                    twoFaToken = result.twoFaToken;
                                     if (succeeded) accountName = app->account_->Username().empty()
                                         ? app->account_->Email() : app->account_->Username();
                                 }
@@ -3006,12 +3047,20 @@ namespace
                                 {
                                 }
                             }
-                            if (dispatcher) dispatcher.TryEnqueue([weak, succeeded, code, accountName = std::move(accountName)]
+                            if (dispatcher) dispatcher.TryEnqueue([weak, succeeded, code, twoFaToken = std::move(twoFaToken), accountName = std::move(accountName)]
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
+                                                                          if (code == Osmium::Core::OsmiumErrorCode::TwoFaRequired && !twoFaToken.empty())
+                                                                          {
+                                                                              app->twoFaToken_ = twoFaToken;
+                                                                              app->twoFaCode_.Visibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
+                                                                              app->accountStatus_.Text(L"Enter the two-factor authentication code.");
+                                                                              app->loginKey_.Text(L"");
+                                                                              return;
+                                                                          }
                                                                           app->accountStatus_.Text(succeeded ? L"Signed in as " + accountName :
-                                                                                                   L"Sign-in failed with code " + std::to_wstring(code));
+                                                                                                   AccountError(code, L"Sign-in failed with code "));
                                                                           if (succeeded) app->OnAccountAuthenticated();
                                                                           if (succeeded) app->loginKey_.Text(L"");
                                                                       }
@@ -3150,8 +3199,8 @@ namespace
             accountStatus_.Text(L"Not signed in");
         }
 
-        void RunAccountAction(std::wstring const& progress, std::wstring const& success,
-                              std::function<Osmium::Core::AccountApiResult(Osmium::Core::AccountService&)> operation)
+        template<typename Operation>
+        void RunAccountAction(std::wstring const& progress, std::wstring const& success, Operation&& operation)
         {
             try
             {
@@ -3164,7 +3213,7 @@ namespace
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             accountSecurityStatus_.Text(progress);
-            std::thread([weak = get_weak(), dispatcher, success, operation = std::move(operation)]() mutable
+            std::thread([weak = get_weak(), dispatcher, success, operation = std::forward<Operation>(operation)]() mutable
                         {
                             bool ok = false;
                             int code = Osmium::Core::OsmiumErrorCode::NetworkError;
@@ -3172,7 +3221,8 @@ namespace
                             {
                                 try
                                 {
-                                    const auto result = operation(*app->account_);
+                                    const WorkerApartment apartment;
+                                    const auto result = app->ResolveCaptcha(operation(*app->account_));
                                     ok = result.ok;
                                     code = result.code;
                                 }
@@ -3185,7 +3235,7 @@ namespace
                                                                       if (auto app = weak.get())
                                                                       {
                                                                           app->accountSecurityStatus_.Text(ok ? success :
-                                                                                                           L"Request failed with code " + std::to_wstring(code));
+                                                                                                           AccountError(code, L"Request failed with code "));
                                                                           if (ok)
                                                                           {
                                                                               app->accountSecurityStatus_.Text(success + L" · email " +
@@ -4151,6 +4201,7 @@ namespace
 
         std::unique_ptr<Osmium::Core::Engine> engine_;
         std::unique_ptr<Osmium::Core::AccountService> account_;
+        std::unique_ptr<Osmium::UI::Xaml::View::Windows::AccountChallengePresenter> captchaPresenter_;
         std::unique_ptr<Osmium::Core::SignalingClient> signaling_;
         std::unique_ptr<Osmium::Core::RemoteSessionCoordinator> remoteSessions_;
         std::unique_ptr<Osmium::Core::FileWorkspaceQueue> fileWorkspaceQueue_;

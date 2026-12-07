@@ -1,0 +1,16 @@
+namespace Osmium.UI.Xaml.View.Windows
+{
+    [default_interface]
+    runtimeclass CloudCaptchaWindow : Microsoft.UI.Xaml.Window, Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        CloudCaptchaWindow();
+        String Caption { get; };
+        String StatusText { get; };
+        String OpenBrowserText { get; };
+        Boolean IsLoading { get; };
+        Microsoft.UI.Xaml.ElementTheme WindowTheme { get; };
+        Microsoft.UI.Xaml.Visibility TitleBarVisibility { get; };
+        void Configure(Windows.Foundation.Uri captchaUri, Microsoft.UI.Xaml.ElementTheme theme);
+        event Windows.Foundation.EventHandler<Object> ResultNotification;
+    }
+}

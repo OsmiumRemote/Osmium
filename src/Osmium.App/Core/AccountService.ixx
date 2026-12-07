@@ -25,6 +25,9 @@ export namespace Osmium::Core
         AccountApiResult SendRecoveryLoginCode(std::wstring_view recoveryToken, std::wstring_view confirmEmail);
         AccountApiResult ConfirmRecoveryLogin(std::wstring_view recoveryToken, std::wstring_view confirmEmail,
             std::wstring_view code);
+        std::wstring ResolveServiceUrl(std::wstring_view url) const;
+        AccountApiResult PollChallenge(std::wstring_view pollUrl, std::wstring_view challengeSecret);
+        bool ApplyChallengeLoginSession(AccountApiResult const& result);
         AccountApiResult CreateQrLogin();
         AccountApiResult PollQrLoginStatus(std::wstring_view pollPath, std::wstring_view pollSecret);
         AccountApiResult CancelQrLogin(std::wstring_view qrId, std::wstring_view pollSecret);

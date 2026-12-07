@@ -318,6 +318,27 @@ namespace Osmium::Core
         return result;
     }
 
+    std::wstring AccountService::ResolveServiceUrl(std::wstring_view url) const
+    {
+        return http_.ResolveUrl(url);
+    }
+
+    AccountApiResult AccountService::PollChallenge(std::wstring_view pollUrl, std::wstring_view challengeSecret)
+    {
+        auto path = http_.ResolvePath(pollUrl);
+        path += path.find(L'?') == std::wstring::npos ? L"?wait=1" : L"&wait=1";
+        const auto response = http_.SendWithHeader(L"GET", path, L"X-Challenge-Secret", challengeSecret, {}, false, 20000);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    bool AccountService::ApplyChallengeLoginSession(AccountApiResult const& result)
+    {
+        if (!result.ok || !result.data || result.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) return false;
+        const auto data = result.data.GetObject();
+        if (ReadString(data, L"stoken").empty()) return false;
+        return ApplyLoginSession(data);
+    }
+
     AccountApiResult AccountService::CreateQrLogin()
     {
         winrt::Windows::Data::Json::JsonObject request;

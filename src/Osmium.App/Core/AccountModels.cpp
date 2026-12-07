@@ -57,10 +57,15 @@ namespace Osmium::Core
                             result.retryAfterSeconds = static_cast<unsigned long long>(seconds);
                     }
                 }
-                if (statusCode == 202 && result.code == OsmiumErrorCode::CaptchaRequired) result.challenge = result.data;
+                if (statusCode == 202 && result.code == OsmiumErrorCode::CaptchaRequired)
+                {
+                    result.challenge = result.data;
+                    result.ok = false;
+                }
                 if (result.code == OsmiumErrorCode::TwoFaRequired)
                 {
                     result.twoFaChallenge = result.data;
+                    result.ok = false;
                     if (data.HasKey(L"two_fa_token"))
                     {
                         const auto token = data.GetNamedValue(L"two_fa_token");

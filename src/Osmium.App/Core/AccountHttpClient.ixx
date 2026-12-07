@@ -24,12 +24,13 @@ export namespace Osmium::Core
             std::wstring_view stoken, std::wstring_view jsonBody = {}, bool retryTransient = false) const;
         AccountHttpResponse SendWithHeader(std::wstring_view method, std::wstring_view path,
             std::wstring_view headerName, std::wstring_view headerValue, std::wstring_view jsonBody = {},
-            bool retryTransient = false) const;
+            bool retryTransient = false, int receiveTimeoutMs = 0) const;
+        std::wstring ResolveUrl(std::wstring_view relativeOrAbsoluteUrl) const;
         std::wstring ResolvePath(std::wstring_view relativeOrAbsoluteUrl) const;
 
     private:
         AccountHttpResponse Send(std::wstring_view method, std::wstring_view path, wchar_t const* tokenHeader,
-            std::wstring_view token, std::wstring_view jsonBody, bool retryTransient) const;
+            std::wstring_view token, std::wstring_view jsonBody, bool retryTransient, int receiveTimeoutMs = 0) const;
         std::wstring baseUrl_;
         std::wstring host_;
         std::uint16_t port_{};

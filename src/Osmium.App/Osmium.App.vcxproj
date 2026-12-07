@@ -237,6 +237,12 @@
     <ClCompile Include="UI\Xaml\Control\VolumeSliderMenuItem.cpp" />
     <Page Include="Styles\OsmiumDesignSystem.xaml" />
     <Page Include="Styles\AppResources.xaml" />
+    <ClCompile Include="UI\Xaml\View\Windows\AccountChallengePresenter.ixx" />
+    <ClCompile Include="UI\Xaml\View\Windows\AccountChallengePresenter.cpp" />
+    <Page Include="UI\Xaml\View\Windows\CloudCaptchaWindow.xaml" />
+    <Midl Include="UI\Xaml\View\Windows\CloudCaptchaWindow.idl"><DependentUpon>CloudCaptchaWindow.xaml</DependentUpon></Midl>
+    <ClInclude Include="UI\Xaml\View\Windows\CloudCaptchaWindow.xaml.h"><DependentUpon>CloudCaptchaWindow.xaml</DependentUpon></ClInclude>
+    <ClCompile Include="UI\Xaml\View\Windows\CloudCaptchaWindow.xaml.cpp"><DependentUpon>CloudCaptchaWindow.xaml</DependentUpon></ClCompile>
     <Page Include="UI\Xaml\View\Windows\MainWindow.xaml" />
     <ClInclude Include="UI\Xaml\View\Windows\MainWindow.xaml.h">
       <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>

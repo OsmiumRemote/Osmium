@@ -110,11 +110,16 @@ namespace Osmium::Core
 
     AccountHttpResponse AccountHttpClient::SendWithHeader(std::wstring_view method, std::wstring_view path,
         std::wstring_view headerName, std::wstring_view headerValue, std::wstring_view jsonBody,
-        bool retryTransient) const
+        bool retryTransient, int receiveTimeoutMs) const
     {
         if (headerName.empty() || headerName.find_first_of(L"\r\n:") != std::wstring_view::npos ||
             headerValue.find_first_of(L"\r\n") != std::wstring_view::npos) return {0, {}, std::nullopt, true};
-        return Send(method, path, std::wstring(headerName).c_str(), headerValue, jsonBody, retryTransient);
+        return Send(method, path, std::wstring(headerName).c_str(), headerValue, jsonBody, retryTransient, receiveTimeoutMs);
+    }
+
+    std::wstring AccountHttpClient::ResolveUrl(std::wstring_view relativeOrAbsoluteUrl) const
+    {
+        return baseUrl_ + ResolvePath(relativeOrAbsoluteUrl);
     }
 
     std::wstring AccountHttpClient::ResolvePath(std::wstring_view relativeOrAbsoluteUrl) const
@@ -146,6 +151,8 @@ namespace Osmium::Core
             if (extra.find(L'#') != std::wstring::npos) throw std::invalid_argument("Account service URLs may not include fragments");
             return path + extra;
         }
+        if (relativeOrAbsoluteUrl.find(L"://") != std::wstring_view::npos)
+            throw std::invalid_argument("Account service URL must use HTTPS");
         if (relativeOrAbsoluteUrl.find(L'#') != std::wstring_view::npos)
             throw std::invalid_argument("Account service paths may not include fragments");
         std::wstring path(relativeOrAbsoluteUrl);
@@ -154,7 +161,7 @@ namespace Osmium::Core
     }
 
     AccountHttpResponse AccountHttpClient::Send(std::wstring_view method, std::wstring_view path,
-        wchar_t const* tokenHeader, std::wstring_view token, std::wstring_view jsonBody, bool retryTransient) const
+        wchar_t const* tokenHeader, std::wstring_view token, std::wstring_view jsonBody, bool retryTransient, int receiveTimeoutMs) const
     {
         constexpr std::array<int, 2> retryDelayMs{350, 900};
         const std::size_t retries = retryTransient ? retryDelayMs.size() : 0;
@@ -166,6 +173,8 @@ namespace Osmium::Core
                     bypassProxy_ ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                     WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
                 if (!session.get()) throw std::system_error(GetLastError(), std::system_category());
+                if (receiveTimeoutMs > 0 && !WinHttpSetTimeouts(session.get(), 5000, 5000, 10000, receiveTimeoutMs))
+                    throw std::system_error(GetLastError(), std::system_category());
                 DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_GZIP | WINHTTP_DECOMPRESSION_FLAG_DEFLATE;
                 WinHttpSetOption(session.get(), WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof(decompression));
                 WinHttpHandle connection(WinHttpConnect(session.get(), host_.c_str(), port_, 0));

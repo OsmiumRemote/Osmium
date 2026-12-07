@@ -11,6 +11,7 @@ export namespace Osmium::Core
         static constexpr int InvalidResponse = -2;
         static constexpr int ParseError = -3;
         static constexpr int UpstreamError = -4;
+        static constexpr int ClientCancelled = -5;
         static constexpr int Ok = 0;
         static constexpr int CaptchaRequired = 100;
         static constexpr int ChallengePending = 101;
