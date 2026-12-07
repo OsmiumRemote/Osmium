@@ -1,0 +1,1253 @@
+module;
+
+#include <windows.h>
+#include <shellapi.h>
+
+module Osmium.Core.AccountService;
+import std;
+import winrt.Windows.Data.Json;
+import Osmium.Core.AccountHttpClient;
+import Osmium.Core.AccountModels;
+import Osmium.Core.SettingsService;
+import Osmium.Core.DeviceIdentity;
+import Osmium.Core.AppVersionInfo;
+import Osmium.Core.WakeOnLan;
+import Osmium.AppRuntime;
+import Osmium.Core.DpapiStorage;
+import Osmium.Core.ServiceAutoStart;
+
+namespace Osmium::Core
+{
+    namespace
+    {
+        constexpr char SessionEntropy[] = "Osmium.Account.Session.v1";
+        constexpr char ServiceSessionEntropy[] = "Osmium.Account.ServiceSession.v1";
+
+        std::wstring ReadString(winrt::Windows::Data::Json::JsonObject const& object, wchar_t const* name)
+        {
+            if (!object.HasKey(name)) return {};
+            const auto value = object.GetNamedValue(name);
+            return value.ValueType() == winrt::Windows::Data::Json::JsonValueType::String
+                ? std::wstring(value.GetString()) : std::wstring{};
+        }
+
+        bool ReadBool(winrt::Windows::Data::Json::JsonObject const& object, wchar_t const* name)
+        {
+            if (!object.HasKey(name)) return false;
+            const auto value = object.GetNamedValue(name);
+            return value.ValueType() == winrt::Windows::Data::Json::JsonValueType::Boolean && value.GetBoolean();
+        }
+
+        std::vector<std::wstring> ReadStringArray(winrt::Windows::Data::Json::JsonObject const& object,
+            wchar_t const* name)
+        {
+            std::vector<std::wstring> values;
+            if (!object.HasKey(name)) return values;
+            const auto arrayValue = object.GetNamedValue(name);
+            if (arrayValue.ValueType() != winrt::Windows::Data::Json::JsonValueType::Array) return values;
+            for (auto const& item : arrayValue.GetArray())
+                if (item.ValueType() == winrt::Windows::Data::Json::JsonValueType::String)
+                    values.emplace_back(item.GetString());
+            return values;
+        }
+
+        long long ReadInteger(winrt::Windows::Data::Json::JsonObject const& object, wchar_t const* name)
+        {
+            if (!object.HasKey(name)) return 0;
+            const auto value = object.GetNamedValue(name);
+            if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Number) return 0;
+            const double number = value.GetNumber();
+            if (number < 0 || number > 9007199254740991.0) return 0;
+            return static_cast<long long>(number);
+        }
+
+        std::string ToUtf8(std::wstring_view value)
+        {
+            if (value.empty()) return {};
+            const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(),
+                static_cast<int>(value.size()), nullptr, 0, nullptr, nullptr);
+            if (!size) winrt::throw_last_error();
+            std::string result(static_cast<std::size_t>(size), '\0');
+            if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()),
+                result.data(), size, nullptr, nullptr)) winrt::throw_last_error();
+            return result;
+        }
+
+        std::wstring EscapeQueryComponent(std::wstring_view value)
+        {
+            const auto utf8 = ToUtf8(value);
+            constexpr wchar_t Hex[] = L"0123456789ABCDEF";
+            std::wstring escaped;
+            for (unsigned char byte : utf8)
+            {
+                if ((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
+                    (byte >= '0' && byte <= '9') || byte == '-' || byte == '_' || byte == '.' || byte == '~')
+                    escaped.push_back(static_cast<wchar_t>(byte));
+                else
+                {
+                    escaped.push_back(L'%');
+                    escaped.push_back(Hex[byte >> 4]);
+                    escaped.push_back(Hex[byte & 0x0f]);
+                }
+            }
+            return escaped;
+        }
+
+        std::wstring LayoutQuery(std::wstring_view path,
+            std::initializer_list<std::pair<std::wstring_view, std::optional<std::wstring_view>>> values)
+        {
+            std::wstring result(path);
+            bool first = true;
+            for (auto const& [key, value] : values)
+            {
+                if (!value || value->empty()) continue;
+                result.push_back(first ? L'?' : L'&');
+                first = false;
+                result.append(key);
+                result.push_back(L'=');
+                result.append(EscapeQueryComponent(*value));
+            }
+            return result;
+        }
+
+        std::wstring FromUtf8(std::string_view value)
+        {
+            if (value.empty()) return {};
+            const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
+                static_cast<int>(value.size()), nullptr, 0);
+            if (!size) winrt::throw_last_error();
+            std::wstring result(static_cast<std::size_t>(size), L'\0');
+            if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()),
+                result.data(), size)) winrt::throw_last_error();
+            return result;
+        }
+
+        std::vector<std::uint8_t> Protect(std::string_view plain, bool serviceHostMode)
+        {
+            const std::string_view entropy = serviceHostMode ? ServiceSessionEntropy : SessionEntropy;
+            auto protectedBytes = DpapiStorage::Protect(std::as_bytes(std::span(plain.data(), plain.size())),
+                std::as_bytes(std::span(entropy.data(), entropy.size())), L"Osmium account session", serviceHostMode);
+            if (!protectedBytes) winrt::throw_last_error();
+            std::vector<std::uint8_t> result(protectedBytes->size());
+            std::transform(protectedBytes->begin(), protectedBytes->end(), result.begin(),
+                [](std::byte value) { return std::to_integer<std::uint8_t>(value); });
+            return result;
+        }
+
+        std::string Unprotect(std::vector<std::uint8_t> const& cipher, bool serviceHostMode)
+        {
+            const std::string_view entropy = serviceHostMode ? ServiceSessionEntropy : SessionEntropy;
+            std::vector<std::byte> cipherBytes(cipher.size());
+            std::transform(cipher.begin(), cipher.end(), cipherBytes.begin(),
+                [](std::uint8_t value) { return static_cast<std::byte>(value); });
+            auto decrypted = DpapiStorage::Unprotect(cipherBytes, std::as_bytes(std::span(entropy.data(), entropy.size())));
+            if (!decrypted) winrt::throw_last_error();
+            std::string result(reinterpret_cast<char const*>(decrypted->data()), decrypted->size());
+            if (!decrypted->empty()) SecureZeroMemory(decrypted->data(), decrypted->size());
+            return result;
+        }
+    }
+
+    AccountService::AccountService(SettingsService const& settings)
+        : dataDirectory_(settings.DataDirectory()), serviceHostMode_(settings.IsServiceHostMode()),
+          profile_(settings.ReadLocalProfile()),
+          http_(profile_.signalingServerOverride.empty() ? Osmium::AppRuntime::DefaultSignalingServer :
+              std::wstring_view(profile_.signalingServerOverride), AppVersionInfo::Current(), profile_.bypassLocalProxy)
+    {
+        LoadPersistedSession();
+    }
+
+    AccountApiResult AccountService::Login(std::wstring_view email, std::wstring_view password)
+    {
+        while (!email.empty() && iswspace(email.front())) email.remove_prefix(1);
+        while (!email.empty() && iswspace(email.back())) email.remove_suffix(1);
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"email", winrt::Windows::Data::Json::JsonValue::CreateString(email));
+        request.Insert(L"password", winrt::Windows::Data::Json::JsonValue::CreateString(password));
+        request.Insert(L"device_id", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceId));
+        request.Insert(L"device_name", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceName));
+        request.Insert(L"os_version", winrt::Windows::Data::Json::JsonValue::CreateString(L"Windows"));
+        request.Insert(L"device_secret", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceSecret));
+        const auto response = http_.SendAnonymous(L"POST", L"/api/auth/login", request.Stringify().c_str(), true);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok && (!result.data || result.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object))
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::InvalidResponse;
+        }
+        if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
+        {
+            try
+            {
+                if (!ApplyLoginSession(result.data.GetObject()))
+                {
+                    result.ok = false;
+                    result.code = OsmiumErrorCode::InvalidResponse;
+                    Logout();
+                    return result;
+                }
+            }
+            catch (winrt::hresult_error const&)
+            {
+                result.ok = false;
+                result.code = OsmiumErrorCode::InvalidResponse;
+            }
+        }
+        return result;
+    }
+
+    AccountApiResult AccountService::SendRegistrationCode(std::wstring_view email)
+    {
+        while (!email.empty() && iswspace(email.front())) email.remove_prefix(1);
+        while (!email.empty() && iswspace(email.back())) email.remove_suffix(1);
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"email", winrt::Windows::Data::Json::JsonValue::CreateString(email));
+        const auto response = http_.SendAnonymous(L"POST", L"/api/auth/register/send-code",
+            request.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::ConfirmRegistration(std::wstring_view email, std::wstring_view username,
+        std::wstring_view password, std::wstring_view code)
+    {
+        while (!email.empty() && iswspace(email.front())) email.remove_prefix(1);
+        while (!email.empty() && iswspace(email.back())) email.remove_suffix(1);
+        while (!username.empty() && iswspace(username.front())) username.remove_prefix(1);
+        while (!username.empty() && iswspace(username.back())) username.remove_suffix(1);
+        while (!code.empty() && iswspace(code.front())) code.remove_prefix(1);
+        while (!code.empty() && iswspace(code.back())) code.remove_suffix(1);
+        auto lower = [](std::wstring_view value)
+        {
+            std::wstring result(value);
+            std::transform(result.begin(), result.end(), result.begin(), [](wchar_t value)
+                { return static_cast<wchar_t>(std::towlower(value)); });
+            return result;
+        };
+        if (!password.empty() && (lower(password) == lower(email) || lower(password) == lower(username)))
+            return {false, 400, std::nullopt, OsmiumErrorCode::PasswordMatchesAccount, nullptr};
+
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"email", winrt::Windows::Data::Json::JsonValue::CreateString(email));
+        request.Insert(L"username", winrt::Windows::Data::Json::JsonValue::CreateString(username));
+        request.Insert(L"password", winrt::Windows::Data::Json::JsonValue::CreateString(password));
+        request.Insert(L"code", winrt::Windows::Data::Json::JsonValue::CreateString(code));
+        request.Insert(L"device_id", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceId));
+        request.Insert(L"device_name", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceName));
+        request.Insert(L"os_version", winrt::Windows::Data::Json::JsonValue::CreateString(L"Windows"));
+        request.Insert(L"device_secret", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceSecret));
+        const auto response = http_.SendAnonymous(L"POST", L"/api/auth/register/confirm",
+            request.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok && (!result.data || result.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object))
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::InvalidResponse;
+        }
+        if (result.ok && !ApplyLoginSession(result.data.GetObject()))
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::InvalidResponse;
+        }
+        return result;
+    }
+
+    AccountApiResult AccountService::LookupAccountRecovery(std::wstring_view email)
+    {
+        while (!email.empty() && iswspace(email.front())) email.remove_prefix(1);
+        while (!email.empty() && iswspace(email.back())) email.remove_suffix(1);
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"email", winrt::Windows::Data::Json::JsonValue::CreateString(email));
+        const auto response = http_.SendAnonymous(L"POST", L"/api/auth/recovery/lookup", body.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::SendPasswordResetCode(std::wstring_view recoveryToken,
+        std::wstring_view channel, std::wstring_view confirmEmail)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"recovery_token", winrt::Windows::Data::Json::JsonValue::CreateString(recoveryToken));
+        body.Insert(L"channel", winrt::Windows::Data::Json::JsonValue::CreateString(channel));
+        body.Insert(L"confirm_email", winrt::Windows::Data::Json::JsonValue::CreateString(confirmEmail));
+        const auto response = http_.SendAnonymous(L"POST", L"/api/auth/reset-password/send-code", body.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::ConfirmPasswordReset(std::wstring_view recoveryToken,
+        std::wstring_view channel, std::wstring_view confirmEmail, std::wstring_view code,
+        std::wstring_view newPassword)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"recovery_token", winrt::Windows::Data::Json::JsonValue::CreateString(recoveryToken));
+        body.Insert(L"channel", winrt::Windows::Data::Json::JsonValue::CreateString(channel));
+        body.Insert(L"confirm_email", winrt::Windows::Data::Json::JsonValue::CreateString(confirmEmail));
+        body.Insert(L"code", winrt::Windows::Data::Json::JsonValue::CreateString(code));
+        body.Insert(L"new_password", winrt::Windows::Data::Json::JsonValue::CreateString(newPassword));
+        const auto response = http_.SendAnonymous(L"POST", L"/api/auth/reset-password/confirm", body.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::SendRecoveryLoginCode(std::wstring_view recoveryToken,
+        std::wstring_view confirmEmail)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"recovery_token", winrt::Windows::Data::Json::JsonValue::CreateString(recoveryToken));
+        body.Insert(L"confirm_email", winrt::Windows::Data::Json::JsonValue::CreateString(confirmEmail));
+        const auto response = http_.SendAnonymous(L"POST", L"/api/auth/recovery-login/send-code", body.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::ConfirmRecoveryLogin(std::wstring_view recoveryToken,
+        std::wstring_view confirmEmail, std::wstring_view code)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"recovery_token", winrt::Windows::Data::Json::JsonValue::CreateString(recoveryToken));
+        body.Insert(L"confirm_email", winrt::Windows::Data::Json::JsonValue::CreateString(confirmEmail));
+        body.Insert(L"code", winrt::Windows::Data::Json::JsonValue::CreateString(code));
+        body.Insert(L"device_id", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceId));
+        body.Insert(L"device_name", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceName));
+        body.Insert(L"os_version", winrt::Windows::Data::Json::JsonValue::CreateString(L"Windows"));
+        body.Insert(L"device_secret", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceSecret));
+        const auto response = http_.SendAnonymous(L"POST", L"/api/auth/recovery-login/confirm", body.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object &&
+            !ApplyLoginSession(result.data.GetObject()))
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::InvalidResponse;
+        }
+        return result;
+    }
+
+    AccountApiResult AccountService::CreateQrLogin()
+    {
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"device_id", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceId));
+        request.Insert(L"device_name", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceName));
+        request.Insert(L"os_version", winrt::Windows::Data::Json::JsonValue::CreateString(L"Windows"));
+        request.Insert(L"device_secret", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceSecret));
+        const auto response = http_.SendAnonymous(L"POST", L"/api/auth/qr/create", request.Stringify().c_str(), true);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::PollQrLoginStatus(std::wstring_view pollPath, std::wstring_view pollSecret)
+    {
+        const auto path = http_.ResolvePath(pollPath);
+        const auto response = http_.SendWithHeader(L"GET", path, L"X-QR-Poll-Secret", pollSecret, {}, false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::CancelQrLogin(std::wstring_view qrId, std::wstring_view pollSecret)
+    {
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"qid", winrt::Windows::Data::Json::JsonValue::CreateString(qrId));
+        const auto response = http_.SendWithHeader(L"POST", L"/api/auth/qr/cancel", L"X-QR-Poll-Secret",
+            pollSecret, request.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    bool AccountService::ApplyQrLoginSession(winrt::Windows::Data::Json::JsonObject const& statusData)
+    {
+        if (!statusData || !statusData.HasKey(L"session")) return false;
+        const auto value = statusData.GetNamedValue(L"session");
+        return value.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object && ApplyLoginSession(value.GetObject());
+    }
+
+    AccountApiResult AccountService::GetOAuthProviders()
+    {
+        const auto response = http_.SendAnonymous(L"GET", L"/api/auth/oauth/providers?platform=windows", {}, true);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::GetOAuthBindings()
+    {
+        if (CurrentLtoken().empty() && !RefreshLtoken().ok)
+            return {false, 403, std::nullopt, OsmiumErrorCode::AccountAuthRequired, nullptr};
+        const auto response = http_.SendAuthenticated(L"GET", L"/api/account/oauth/bindings?platform=windows",
+            CurrentLtoken(), {}, true);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::StartOAuthLogin(std::wstring_view provider)
+    {
+        std::wstring normalized(provider);
+        std::transform(normalized.begin(), normalized.end(), normalized.begin(),
+            [](wchar_t value) { return static_cast<wchar_t>(std::towlower(value)); });
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"provider", winrt::Windows::Data::Json::JsonValue::CreateString(normalized));
+        request.Insert(L"platform", winrt::Windows::Data::Json::JsonValue::CreateString(L"windows"));
+        request.Insert(L"device_id", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceId));
+        request.Insert(L"device_name", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceName));
+        request.Insert(L"os_version", winrt::Windows::Data::Json::JsonValue::CreateString(L"Windows"));
+        request.Insert(L"device_secret", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceSecret));
+        const auto response = http_.SendAnonymous(L"POST", L"/api/auth/oauth/start", request.Stringify().c_str(), true);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::CompleteOAuthLogin(std::wstring_view provider)
+    {
+        auto started = StartOAuthLogin(provider);
+        if (!started.ok || !started.data || started.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+            return started;
+        const auto data = started.data.GetObject();
+        const auto authorizeUrl = ReadString(data, L"authorize_url");
+        const auto pollUrl = ReadString(data, L"poll_url");
+        const auto secret = ReadString(data, L"poll_secret");
+        const int interval = static_cast<int>(std::clamp<long long>(ReadInteger(data, L"poll_interval_ms"), 1000, 3000));
+        const int expires = static_cast<int>(std::clamp<long long>(ReadInteger(data, L"expires_in"), 10, 600));
+        if (authorizeUrl.empty() || pollUrl.empty() || secret.empty())
+        {
+            started.ok = false;
+            started.code = OsmiumErrorCode::InvalidResponse;
+            return started;
+        }
+        const auto opened = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", authorizeUrl.c_str(),
+            nullptr, nullptr, SW_SHOWNORMAL));
+        if (opened <= 32)
+        {
+            started.ok = false;
+            started.code = OsmiumErrorCode::NetworkError;
+            return started;
+        }
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(expires);
+        int networkErrors = 0;
+        while (std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(interval));
+            auto poll = PollOAuthStatus(pollUrl, secret);
+            if (poll.code == OsmiumErrorCode::NetworkError)
+            {
+                if (++networkErrors >= 10) return poll;
+                continue;
+            }
+            networkErrors = 0;
+            if (!poll.ok || !poll.data || poll.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+                return poll;
+            const auto status = poll.data.GetObject();
+            const auto state = ReadString(status, L"state");
+            if (state == L"pending") continue;
+            if (state == L"two_fa_required")
+            {
+                started.twoFaToken = ReadString(status, L"two_fa_token");
+                started.code = OsmiumErrorCode::TwoFaRequired;
+                started.ok = false;
+                return started;
+            }
+            if (state == L"completed" && status.HasKey(L"session") &&
+                status.GetNamedValue(L"session").ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
+            {
+                const auto session = status.GetNamedValue(L"session").GetObject();
+                if (!ApplyLoginSession(session))
+                {
+                    poll.ok = false;
+                    poll.code = OsmiumErrorCode::InvalidResponse;
+                    return poll;
+                }
+                started.data = status.GetNamedValue(L"session");
+                return started;
+            }
+            if (state == L"cancelled")
+            {
+                started.ok = false;
+                started.code = OsmiumErrorCode::QrCancelled;
+                return started;
+            }
+            return poll;
+        }
+        started.ok = false;
+        started.code = OsmiumErrorCode::OAuthExpired;
+        return started;
+    }
+
+    AccountApiResult AccountService::CompleteOAuthBinding(std::wstring_view provider)
+    {
+        if (CurrentLtoken().empty() && !RefreshLtoken().ok)
+            return {false, 403, std::nullopt, OsmiumErrorCode::AccountAuthRequired, nullptr};
+        std::wstring normalized(provider);
+        std::transform(normalized.begin(), normalized.end(), normalized.begin(),
+            [](wchar_t value) { return static_cast<wchar_t>(std::towlower(value)); });
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"provider", winrt::Windows::Data::Json::JsonValue::CreateString(normalized));
+        request.Insert(L"platform", winrt::Windows::Data::Json::JsonValue::CreateString(L"windows"));
+        const auto start = http_.SendAuthenticated(L"POST", L"/api/account/oauth/bind/start", CurrentLtoken(),
+            request.Stringify().c_str(), true);
+        auto result = ParseAccountResponse(start.statusCode, start.body, start.retryAfterSeconds);
+        if (!result.ok || !result.data || result.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+            return result;
+        const auto startData = result.data.GetObject();
+        const auto url = ReadString(startData, L"authorize_url");
+        const auto pollUrl = ReadString(startData, L"poll_url");
+        const auto secret = ReadString(startData, L"poll_secret");
+        if (url.empty() || pollUrl.empty() || secret.empty())
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::InvalidResponse;
+            return result;
+        }
+        if (reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::NetworkError;
+            return result;
+        }
+        const int interval = static_cast<int>(std::clamp<long long>(ReadInteger(startData, L"poll_interval_ms"), 1000, 3000));
+        const int lifetime = static_cast<int>(std::clamp<long long>(ReadInteger(startData, L"expires_in"), 10, 600));
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(lifetime);
+        int networkErrors = 0;
+        while (std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(interval));
+            auto poll = PollOAuthStatus(pollUrl, secret);
+            if (poll.code == OsmiumErrorCode::NetworkError)
+            {
+                if (++networkErrors >= 10) return poll;
+                continue;
+            }
+            networkErrors = 0;
+            if (!poll.ok || !poll.data || poll.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+                return poll;
+            const auto status = poll.data.GetObject();
+            if (ReadString(status, L"state") == L"completed" && ReadBool(status, L"bound")) return poll;
+            if (ReadString(status, L"state") != L"pending") return poll;
+        }
+        result.ok = false;
+        result.code = OsmiumErrorCode::OAuthExpired;
+        return result;
+    }
+
+    AccountApiResult AccountService::UnbindOAuthProvider(std::wstring_view provider)
+    {
+        std::wstring normalized(provider);
+        std::transform(normalized.begin(), normalized.end(), normalized.begin(),
+            [](wchar_t value) { return static_cast<wchar_t>(std::towlower(value)); });
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"provider", winrt::Windows::Data::Json::JsonValue::CreateString(normalized));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/oauth/unbind", CurrentLtoken(),
+            request.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::PollOAuthStatus(std::wstring_view pollPath, std::wstring_view pollSecret)
+    {
+        std::wstring path;
+        try { path = http_.ResolvePath(pollPath); }
+        catch (...) { return {false, 400, std::nullopt, OsmiumErrorCode::InvalidInput, nullptr}; }
+        const auto response = http_.SendWithHeader(L"GET", path, L"X-OAuth-Secret", pollSecret, {}, false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::LoginWithKey(std::wstring_view loginKey)
+    {
+        while (!loginKey.empty() && iswspace(loginKey.front())) loginKey.remove_prefix(1);
+        while (!loginKey.empty() && iswspace(loginKey.back())) loginKey.remove_suffix(1);
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"login_key", winrt::Windows::Data::Json::JsonValue::CreateString(loginKey));
+        request.Insert(L"device_id", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceId));
+        request.Insert(L"device_name", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceName));
+        request.Insert(L"os_version", winrt::Windows::Data::Json::JsonValue::CreateString(L"Windows"));
+        request.Insert(L"device_secret", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceSecret));
+        const auto response = http_.SendAnonymous(L"POST", L"/api/auth/login/key", request.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok && (!result.data || result.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object))
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::InvalidResponse;
+        }
+        if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object &&
+            !ApplyLoginSession(result.data.GetObject()))
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::InvalidResponse;
+            Logout();
+        }
+        return result;
+    }
+
+    bool AccountService::ApplyLoginSession(winrt::Windows::Data::Json::JsonObject const& loginData)
+    {
+        userId_ = ReadString(loginData, L"user_id");
+        email_ = ReadString(loginData, L"email");
+        username_ = ReadString(loginData, L"username");
+        stoken_ = ReadString(loginData, L"stoken");
+        ltoken_ = ReadString(loginData, L"ltoken");
+        if (stoken_.empty()) return false;
+        const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        const auto stokenLifetime = ReadInteger(loginData, L"stoken_expires_in");
+        const auto ltokenLifetime = ReadInteger(loginData, L"ltoken_expires_in");
+        stokenExpiresAtUnix_ = stokenLifetime > 0 ? now + stokenLifetime : 0;
+        ltokenExpiresAtUnix_ = ltokenLifetime > 0 ? now + ltokenLifetime : 0;
+        recoveryEmail_ = ReadString(loginData, L"recovery_email");
+        avatarData_ = ReadString(loginData, L"avatar_data");
+        hasEmail_ = !loginData.HasKey(L"has_email") || ReadBool(loginData, L"has_email");
+        hasRecoveryEmail_ = ReadBool(loginData, L"has_recovery_email");
+        hasPassword_ = !loginData.HasKey(L"has_password") || ReadBool(loginData, L"has_password");
+        twoFaEnabled_ = ReadBool(loginData, L"two_fa_enabled");
+        accountStatus_ = ReadString(loginData, L"account_status");
+        if (accountStatus_.empty()) accountStatus_ = ReadBool(loginData, L"locked") ? L"locked" : L"active";
+        locked_ = ReadBool(loginData, L"locked") || accountStatus_ == L"locked";
+        lockedAt_ = ReadString(loginData, L"locked_at");
+        PersistSession();
+        return true;
+    }
+
+    AccountApiResult AccountService::VerifyTwoFaLogin(std::wstring_view token, std::wstring_view code)
+    {
+        while (!code.empty() && iswspace(code.front())) code.remove_prefix(1);
+        while (!code.empty() && iswspace(code.back())) code.remove_suffix(1);
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"two_fa_token", winrt::Windows::Data::Json::JsonValue::CreateString(token));
+        request.Insert(L"code", winrt::Windows::Data::Json::JsonValue::CreateString(code));
+        auto response = http_.SendAnonymous(L"POST", L"/api/auth/login/2fa/verify", request.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (!result.ok || !result.data || result.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+            return result;
+        const auto data = result.data.GetObject();
+        if (!ApplyLoginSession(data))
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::InvalidResponse;
+            return result;
+        }
+        return result;
+    }
+
+    AccountApiResult AccountService::RefreshLtoken()
+    {
+        if (stoken_.empty()) return {false, 403, std::nullopt, OsmiumErrorCode::Forbidden, nullptr};
+        const auto response = http_.SendWithSessionToken(L"POST", L"/api/auth/ltoken", stoken_, L"{}", true);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (!result.ok || !result.data || result.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+            return result;
+        const auto data = result.data.GetObject();
+        const auto boundDevice = DeviceIdentity::NormalizeDeviceId(ReadString(data, L"device_id"));
+        if (!boundDevice.empty() && boundDevice != profile_.deviceId)
+        {
+            Logout();
+            result.ok = false;
+            result.code = OsmiumErrorCode::Forbidden;
+            return result;
+        }
+        if (!ReadString(data, L"user_id").empty()) userId_ = ReadString(data, L"user_id");
+        hasEmail_ = !data.HasKey(L"has_email") || ReadBool(data, L"has_email");
+        hasRecoveryEmail_ = ReadBool(data, L"has_recovery_email");
+        hasPassword_ = !data.HasKey(L"has_password") || ReadBool(data, L"has_password");
+        twoFaEnabled_ = ReadBool(data, L"two_fa_enabled");
+        if (hasEmail_ && !ReadString(data, L"email").empty()) email_ = ReadString(data, L"email");
+        else if (!hasEmail_) email_.clear();
+        recoveryEmail_ = hasRecoveryEmail_ ? ReadString(data, L"recovery_email") : L"";
+        if (!ReadString(data, L"username").empty()) username_ = ReadString(data, L"username");
+        avatarData_ = ReadString(data, L"avatar_data");
+        accountStatus_ = ReadString(data, L"account_status");
+        if (accountStatus_.empty()) accountStatus_ = ReadBool(data, L"locked") ? L"locked" : L"active";
+        locked_ = ReadBool(data, L"locked") || accountStatus_ == L"locked";
+        lockedAt_ = ReadString(data, L"locked_at");
+        ltoken_ = ReadString(data, L"ltoken");
+        if (ltoken_.empty())
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::InvalidResponse;
+            return result;
+        }
+        const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        const auto expires = ReadInteger(data, L"expires_in");
+        ltokenExpiresAtUnix_ = expires > 0 ? now + expires : 0;
+        PersistSession();
+        return result;
+    }
+
+    AccountApiResult AccountService::RefreshDevices()
+    {
+        if (CurrentLtoken().empty())
+        {
+            const auto refreshed = RefreshLtoken();
+            if (!refreshed.ok) return refreshed;
+        }
+        std::vector<AccountDevice> devices;
+        AccountApiResult result{};
+        int offset = 0;
+        while (offset < 1000)
+        {
+            const auto path = L"/api/account/devices?offset=" + std::to_wstring(offset);
+            const auto response = http_.SendAuthenticated(L"GET", path, CurrentLtoken(), {}, true);
+            result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+            if (!result.ok || !result.data || result.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+                return result;
+            const auto data = result.data.GetObject();
+            if (!data.HasKey(L"devices") || data.GetNamedValue(L"devices").ValueType() !=
+                winrt::Windows::Data::Json::JsonValueType::Array)
+            {
+                result.ok = false;
+                result.code = OsmiumErrorCode::InvalidResponse;
+                return result;
+            }
+            for (auto const& item : data.GetNamedArray(L"devices"))
+            {
+                if (item.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
+                const auto device = item.GetObject();
+                AccountDevice entry;
+                entry.deviceId = ReadString(device, L"device_id");
+                entry.deviceName = ReadString(device, L"custom_name");
+                if (entry.deviceName.empty()) entry.deviceName = ReadString(device, L"device_name");
+                entry.osVersion = ReadString(device, L"os_version");
+                entry.lastIp = ReadString(device, L"last_ip");
+                entry.online = ReadBool(device, L"is_online");
+                entry.allowRemote = ReadBool(device, L"allow_remote");
+                entry.allowRemotePower = ReadBool(device, L"allow_remote_power");
+                entry.wolMacs = ReadStringArray(device, L"wol_macs");
+                entry.wolBroadcasts = ReadStringArray(device, L"wol_broadcasts");
+                devices.emplace_back(std::move(entry));
+            }
+            if (!data.HasKey(L"next_offset") ||
+                data.GetNamedValue(L"next_offset").ValueType() != winrt::Windows::Data::Json::JsonValueType::Number) break;
+            const auto next = static_cast<int>(data.GetNamedNumber(L"next_offset"));
+            if (next <= offset) break;
+            offset = next;
+        }
+        devices_ = std::move(devices);
+        return result;
+    }
+
+    AccountApiResult AccountService::RefreshAccountStatus()
+    {
+        if (CurrentLtoken().empty() && !RefreshLtoken().ok)
+            return {false, 403, std::nullopt, OsmiumErrorCode::AccountAuthRequired, nullptr};
+        const auto response = http_.SendAuthenticated(L"GET", L"/api/account/status", CurrentLtoken(), {}, true);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (!result.ok || !result.data || result.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+            return result;
+        const auto data = result.data.GetObject();
+        if (!ReadString(data, L"user_id").empty()) userId_ = ReadString(data, L"user_id");
+        hasEmail_ = !data.HasKey(L"has_email") || ReadBool(data, L"has_email");
+        hasRecoveryEmail_ = ReadBool(data, L"has_recovery_email");
+        hasPassword_ = !data.HasKey(L"has_password") || ReadBool(data, L"has_password");
+        twoFaEnabled_ = ReadBool(data, L"two_fa_enabled");
+        email_ = hasEmail_ ? ReadString(data, L"email") : L"";
+        recoveryEmail_ = hasRecoveryEmail_ ? ReadString(data, L"recovery_email") : L"";
+        if (!ReadString(data, L"username").empty()) username_ = ReadString(data, L"username");
+        avatarData_ = ReadString(data, L"avatar_data");
+        accountStatus_ = ReadString(data, L"account_status");
+        locked_ = ReadBool(data, L"locked");
+        lockedAt_ = ReadString(data, L"locked_at");
+        PersistSession();
+        return result;
+    }
+
+    AccountApiResult AccountService::LogoutRemote(bool revokeAll)
+    {
+        AccountApiResult result{true, 200, std::nullopt, OsmiumErrorCode::Ok, nullptr};
+        if (!CurrentLtoken().empty())
+        {
+            winrt::Windows::Data::Json::JsonObject body;
+            body.Insert(L"revoke_stoken", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(revokeAll));
+            body.Insert(L"device_id", winrt::Windows::Data::Json::JsonValue::CreateString(profile_.deviceId));
+            const auto response = http_.SendAuthenticated(L"POST", L"/api/auth/logout", CurrentLtoken(),
+                body.Stringify().c_str(), true);
+            result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        }
+        Logout();
+        return result;
+    }
+
+    void AccountService::StageServiceSessionForElevation()
+    {
+        if (serviceHostMode_ || !IsLoggedIn()) return;
+        PersistSession();
+        const auto source = dataDirectory_ / L"osmium_account_session.dat";
+        std::ifstream file(source, std::ios::binary | std::ios::ate);
+        if (!file) return;
+        const auto length = file.tellg();
+        if (length <= 0 || length > 1024 * 1024) return;
+        std::vector<std::uint8_t> cipher(static_cast<std::size_t>(length));
+        file.seekg(0);
+        if (!file.read(reinterpret_cast<char*>(cipher.data()), static_cast<std::streamsize>(cipher.size()))) return;
+        auto plaintext = Unprotect(cipher, false);
+        std::vector<std::uint8_t> protectedBytes;
+        try { protectedBytes = Protect(plaintext, true); }
+        catch (...) { if (!plaintext.empty()) SecureZeroMemory(plaintext.data(), plaintext.size()); throw; }
+        if (!plaintext.empty()) SecureZeroMemory(plaintext.data(), plaintext.size());
+        const auto bytes = std::as_bytes(std::span(protectedBytes.data(), protectedBytes.size()));
+        DpapiStorage::WriteBytesAtomic(dataDirectory_ / L"osmium_account_session.svc.dat", bytes);
+        ServiceAutoStart::WriteServiceSessionBytes(bytes);
+    }
+
+    AccountApiResult AccountService::SendEmailChangeCode(std::wstring_view currentPassword,
+        std::wstring_view currentEmail, std::wstring_view newEmail)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"new_email", winrt::Windows::Data::Json::JsonValue::CreateString(newEmail));
+        if (!currentPassword.empty()) body.Insert(L"password", winrt::Windows::Data::Json::JsonValue::CreateString(currentPassword));
+        if (!currentEmail.empty()) body.Insert(L"current_email", winrt::Windows::Data::Json::JsonValue::CreateString(currentEmail));
+        if (CurrentLtoken().empty() && !RefreshLtoken().ok)
+            return {false, 403, std::nullopt, OsmiumErrorCode::AccountAuthRequired, nullptr};
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/email/send-code", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::ConfirmEmailChange(std::wstring_view currentPassword,
+        std::wstring_view newEmail, std::wstring_view code)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"new_email", winrt::Windows::Data::Json::JsonValue::CreateString(newEmail));
+        body.Insert(L"code", winrt::Windows::Data::Json::JsonValue::CreateString(code));
+        if (!currentPassword.empty()) body.Insert(L"password", winrt::Windows::Data::Json::JsonValue::CreateString(currentPassword));
+        if (CurrentLtoken().empty() && !RefreshLtoken().ok)
+            return {false, 403, std::nullopt, OsmiumErrorCode::AccountAuthRequired, nullptr};
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/email/confirm", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
+        {
+            const auto data = result.data.GetObject();
+            email_ = ReadString(data, L"email");
+            hasEmail_ = !data.HasKey(L"has_email") || ReadBool(data, L"has_email");
+            hasPassword_ = !data.HasKey(L"has_password") || ReadBool(data, L"has_password");
+            PersistSession();
+        }
+        return result;
+    }
+
+    AccountApiResult AccountService::SendSetPasswordCode(std::wstring_view confirmEmail)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"confirm_email", winrt::Windows::Data::Json::JsonValue::CreateString(confirmEmail));
+        if (CurrentLtoken().empty() && !RefreshLtoken().ok)
+            return {false, 403, std::nullopt, OsmiumErrorCode::AccountAuthRequired, nullptr};
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/password/send-code", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::ConfirmSetPassword(std::wstring_view code, std::wstring_view newPassword)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"code", winrt::Windows::Data::Json::JsonValue::CreateString(code));
+        body.Insert(L"new_password", winrt::Windows::Data::Json::JsonValue::CreateString(newPassword));
+        if (CurrentLtoken().empty() && !RefreshLtoken().ok)
+            return {false, 403, std::nullopt, OsmiumErrorCode::AccountAuthRequired, nullptr};
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/password/confirm", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
+        {
+            hasEmail_ = !result.data.GetObject().HasKey(L"has_email") || ReadBool(result.data.GetObject(), L"has_email");
+            hasPassword_ = !result.data.GetObject().HasKey(L"has_password") || ReadBool(result.data.GetObject(), L"has_password");
+            PersistSession();
+        }
+        return result;
+    }
+
+    AccountApiResult AccountService::SendRecoveryEmailCode(std::wstring_view password,
+        std::wstring_view currentEmail, std::wstring_view recoveryEmail)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"password", winrt::Windows::Data::Json::JsonValue::CreateString(password));
+        body.Insert(L"current_email", winrt::Windows::Data::Json::JsonValue::CreateString(currentEmail));
+        body.Insert(L"recovery_email", winrt::Windows::Data::Json::JsonValue::CreateString(recoveryEmail));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/recovery-email/send-code", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::ConfirmRecoveryEmail(std::wstring_view password,
+        std::wstring_view recoveryEmail, std::wstring_view code)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"password", winrt::Windows::Data::Json::JsonValue::CreateString(password));
+        body.Insert(L"recovery_email", winrt::Windows::Data::Json::JsonValue::CreateString(recoveryEmail));
+        body.Insert(L"code", winrt::Windows::Data::Json::JsonValue::CreateString(code));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/recovery-email/confirm", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
+        {
+            const auto data = result.data.GetObject();
+            recoveryEmail_ = ReadString(data, L"recovery_email");
+            hasRecoveryEmail_ = ReadBool(data, L"has_recovery_email");
+            PersistSession();
+        }
+        return result;
+    }
+
+    AccountApiResult AccountService::SendRemoveRecoveryEmailCode(std::wstring_view password,
+        std::wstring_view confirmEmail)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"password", winrt::Windows::Data::Json::JsonValue::CreateString(password));
+        body.Insert(L"confirm_email", winrt::Windows::Data::Json::JsonValue::CreateString(confirmEmail));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/recovery-email/remove/send-code", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::RemoveRecoveryEmail(std::wstring_view password, std::wstring_view code)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"password", winrt::Windows::Data::Json::JsonValue::CreateString(password));
+        body.Insert(L"code", winrt::Windows::Data::Json::JsonValue::CreateString(code));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/recovery-email/remove/confirm", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
+        {
+            const auto data = result.data.GetObject();
+            recoveryEmail_ = ReadString(data, L"recovery_email");
+            hasRecoveryEmail_ = ReadBool(data, L"has_recovery_email");
+            PersistSession();
+        }
+        return result;
+    }
+
+    AccountApiResult AccountService::SendLockCode(std::wstring_view confirmEmail)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"confirm_email", winrt::Windows::Data::Json::JsonValue::CreateString(confirmEmail));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/lock/send-code", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::ConfirmLock(std::wstring_view code)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"code", winrt::Windows::Data::Json::JsonValue::CreateString(code));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/lock/confirm", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok)
+        {
+            accountStatus_ = L"locked";
+            locked_ = true;
+        }
+        return result;
+    }
+
+    AccountApiResult AccountService::SendUnlockCode(std::wstring_view confirmEmail, std::wstring_view channel)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"confirm_email", winrt::Windows::Data::Json::JsonValue::CreateString(confirmEmail));
+        body.Insert(L"channel", winrt::Windows::Data::Json::JsonValue::CreateString(channel));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/unlock/send-code", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::ConfirmUnlock(std::wstring_view code, std::wstring_view channel)
+    {
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"code", winrt::Windows::Data::Json::JsonValue::CreateString(code));
+        body.Insert(L"channel", winrt::Windows::Data::Json::JsonValue::CreateString(channel));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/unlock/confirm", CurrentLtoken(),
+            body.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok)
+        {
+            accountStatus_ = L"active";
+            locked_ = false;
+            lockedAt_.clear();
+        }
+        return result;
+    }
+
+    std::vector<AccountDevice> const& AccountService::Devices() const noexcept { return devices_; }
+
+    AccountApiResult AccountService::RenameDevice(std::wstring_view deviceId, std::wstring_view customName)
+    {
+        const auto id = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (id.size() < 6 || id.size() > 12) return {false, 400, std::nullopt, OsmiumErrorCode::InvalidDeviceId, nullptr};
+        while (!customName.empty() && iswspace(customName.front())) customName.remove_prefix(1);
+        while (!customName.empty() && iswspace(customName.back())) customName.remove_suffix(1);
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"device_id", winrt::Windows::Data::Json::JsonValue::CreateString(id));
+        request.Insert(L"custom_name", winrt::Windows::Data::Json::JsonValue::CreateString(customName));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/devices/rename", CurrentLtoken(),
+            request.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok) (void)RefreshDevices();
+        return result;
+    }
+
+    AccountApiResult AccountService::RemoveDevice(std::wstring_view deviceId)
+    {
+        const auto id = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (id.size() < 6 || id.size() > 12) return {false, 400, std::nullopt, OsmiumErrorCode::InvalidDeviceId, nullptr};
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"device_id", winrt::Windows::Data::Json::JsonValue::CreateString(id));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/devices/remove", CurrentLtoken(),
+            request.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok)
+        {
+            std::erase_if(devices_, [&](AccountDevice const& device)
+                { return DeviceIdentity::NormalizeDeviceId(device.deviceId) == id; });
+            if (id == DeviceIdentity::NormalizeDeviceId(profile_.deviceId)) Logout();
+        }
+        return result;
+    }
+
+    AccountApiResult AccountService::UpdateUsername(std::wstring_view username)
+    {
+        std::wstring normalized(username);
+        while (!normalized.empty() && iswspace(normalized.front())) normalized.erase(normalized.begin());
+        while (!normalized.empty() && iswspace(normalized.back())) normalized.pop_back();
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"username", winrt::Windows::Data::Json::JsonValue::CreateString(normalized));
+        request.Insert(L"avatar_data", winrt::Windows::Data::Json::JsonValue::CreateNullValue());
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/profile", CurrentLtoken(),
+            request.Stringify().c_str(), false);
+        auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
+        {
+            const auto data = result.data.GetObject();
+            const auto returnedName = ReadString(data, L"username");
+            if (!returnedName.empty()) username_ = returnedName;
+            avatarData_ = ReadString(data, L"avatar_data");
+            PersistSession();
+        }
+        return result;
+    }
+
+    AccountApiResult AccountService::GetTouchLayouts(std::optional<std::wstring_view> cursor)
+    {
+        const auto path = LayoutQuery(L"/api/account/touch-layouts", {{L"version", L"2"}, {L"cursor", cursor}});
+        const auto response = http_.SendAuthenticated(L"GET", path, CurrentLtoken());
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::ChangeTouchLayout(std::int64_t revision,
+        std::optional<winrt::Windows::Data::Json::JsonObject> layout, std::optional<std::wstring_view> removed)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonArray upserts;
+        JsonArray removes;
+        if (layout) upserts.Append(*layout);
+        if (removed && !removed->empty()) removes.Append(JsonValue::CreateString(*removed));
+        JsonObject body;
+        body.Insert(L"revision", JsonValue::CreateNumberValue(static_cast<double>(revision)));
+        body.Insert(L"upserts", upserts);
+        body.Insert(L"removes", removes);
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/touch-layouts", CurrentLtoken(), body.Stringify().c_str());
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::GetLayoutExchange(std::wstring_view view, std::optional<std::wstring_view> cursor,
+        std::optional<std::wstring_view> search, std::optional<std::wstring_view> game)
+    {
+        const auto path = LayoutQuery(L"/api/account/layout-exchange",
+            {{L"view", view}, {L"cursor", cursor}, {L"q", search}, {L"game", game}});
+        const auto response = http_.SendAuthenticated(L"GET", path, CurrentLtoken());
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::GetSharedTouchLayout(std::wstring_view view, std::wstring_view id)
+    {
+        const auto path = LayoutQuery(L"/api/account/layout-exchange", {{L"view", view}, {L"id", id}});
+        const auto response = http_.SendAuthenticated(L"GET", path, CurrentLtoken());
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::GetTouchLayoutGames(std::optional<std::wstring_view> cursor, std::wstring_view search)
+    {
+        const auto path = LayoutQuery(L"/api/account/layout-exchange", {{L"view", L"games"}, {L"cursor", cursor}, {L"q", search}});
+        const auto response = http_.SendAuthenticated(L"GET", path, CurrentLtoken());
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    AccountApiResult AccountService::ImportTouchLayout(std::wstring_view view, std::wstring_view id)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject body;
+        body.Insert(L"view", JsonValue::CreateString(view));
+        body.Insert(L"id", JsonValue::CreateString(id));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/layout-exchange/import", CurrentLtoken(), body.Stringify().c_str());
+        return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+    }
+
+    RemotePowerResult AccountService::SendRemotePower(std::wstring_view deviceId, std::wstring_view action)
+    {
+        if (CurrentLtoken().empty() && !RefreshLtoken().ok)
+            return {false, OsmiumErrorCode::AccountAuthRequired};
+        const auto id = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (id.size() < 6 || id.size() > 12) return {false, OsmiumErrorCode::InvalidDeviceId};
+        std::wstring normalizedAction(action);
+        std::transform(normalizedAction.begin(), normalizedAction.end(), normalizedAction.begin(),
+            [](wchar_t value) { return static_cast<wchar_t>(std::towlower(value)); });
+        if (normalizedAction != L"shutdown" && normalizedAction != L"restart" && normalizedAction != L"sleep" &&
+            normalizedAction != L"lock" && normalizedAction != L"wake")
+            return {false, OsmiumErrorCode::PowerUnsupported};
+
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"device_id", winrt::Windows::Data::Json::JsonValue::CreateString(id));
+        request.Insert(L"action", winrt::Windows::Data::Json::JsonValue::CreateString(normalizedAction));
+        const auto response = http_.SendAuthenticated(L"POST", L"/api/account/devices/power", CurrentLtoken(),
+            request.Stringify().c_str(), false);
+        auto parsed = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
+        if (!parsed.ok || !parsed.data || parsed.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+            return {false, parsed.code};
+        const auto data = parsed.data.GetObject();
+        RemotePowerResult result{true, parsed.code};
+        result.action = normalizedAction;
+        result.alreadyOnline = ReadBool(data, L"already_online");
+        result.delaySeconds = static_cast<int>(ReadInteger(data, L"delay_seconds"));
+        result.relayedCount = static_cast<int>(ReadInteger(data, L"relayed_count"));
+        result.sameSubnetRelayedCount = static_cast<int>(ReadInteger(data, L"same_subnet_relayed_count"));
+        if (normalizedAction == L"wake" && !result.alreadyOnline)
+        {
+            auto macs = ReadStringArray(data, L"wol_macs");
+            auto broadcasts = ReadStringArray(data, L"wol_broadcasts");
+            if (macs.empty())
+            {
+                const auto found = std::find_if(devices_.begin(), devices_.end(), [&](AccountDevice const& device)
+                    { return DeviceIdentity::NormalizeDeviceId(device.deviceId) == id; });
+                if (found != devices_.end())
+                {
+                    macs = found->wolMacs;
+                    broadcasts = found->wolBroadcasts;
+                }
+            }
+            for (auto const& mac : macs)
+            {
+                for (auto const& broadcast : broadcasts)
+                    result.localPacketsSent += SendMagicPackets(mac, broadcast).packetsSent;
+                if (broadcasts.empty()) result.localPacketsSent += SendMagicPackets(mac).packetsSent;
+            }
+        }
+        return result;
+    }
+
+    void AccountService::PersistSession()
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject session;
+        session.Insert(L"UserId", JsonValue::CreateString(userId_));
+        session.Insert(L"Email", JsonValue::CreateString(email_));
+        session.Insert(L"RecoveryEmail", JsonValue::CreateString(recoveryEmail_));
+        session.Insert(L"HasRecoveryEmail", JsonValue::CreateBooleanValue(hasRecoveryEmail_));
+        session.Insert(L"Username", JsonValue::CreateString(username_));
+        if (avatarData_.empty()) session.Insert(L"AvatarData", JsonValue::CreateNullValue());
+        else session.Insert(L"AvatarData", JsonValue::CreateString(avatarData_));
+        session.Insert(L"Stoken", JsonValue::CreateString(stoken_));
+        session.Insert(L"StokenExpiresAtUnix", JsonValue::CreateNumberValue(static_cast<double>(stokenExpiresAtUnix_)));
+        session.Insert(L"HasEmail", JsonValue::CreateBooleanValue(hasEmail_));
+        session.Insert(L"HasPassword", JsonValue::CreateBooleanValue(hasPassword_));
+        session.Insert(L"TwoFaEnabled", JsonValue::CreateBooleanValue(twoFaEnabled_));
+        auto serialized = ToUtf8(session.Stringify().c_str());
+        std::vector<std::uint8_t> encrypted;
+        std::vector<std::uint8_t> serviceEncrypted;
+        try
+        {
+            encrypted = Protect(serialized, serviceHostMode_);
+            if (!serviceHostMode_ && ServiceAutoStart::IsServiceAutoStartEnabled())
+                serviceEncrypted = Protect(serialized, true);
+        }
+        catch (...) { if (!serialized.empty()) SecureZeroMemory(serialized.data(), serialized.size()); throw; }
+        if (!serialized.empty()) SecureZeroMemory(serialized.data(), serialized.size());
+        std::filesystem::create_directories(dataDirectory_);
+        auto path = dataDirectory_ / (serviceHostMode_ ? L"osmium_account_session.svc.dat" : L"osmium_account_session.dat");
+        auto temporary = path;
+        temporary += L".tmp";
+        {
+            std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+            file.write(reinterpret_cast<char const*>(encrypted.data()), static_cast<std::streamsize>(encrypted.size()));
+            file.flush();
+            if (!file) throw std::runtime_error("Could not save the account session");
+        }
+        if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        {
+            DeleteFileW(temporary.c_str());
+            winrt::throw_last_error();
+        }
+        if (!serviceEncrypted.empty())
+        {
+            const auto serviceBytes = std::as_bytes(std::span(serviceEncrypted.data(), serviceEncrypted.size()));
+            DpapiStorage::WriteBytesAtomic(dataDirectory_ / L"osmium_account_session.svc.dat", serviceBytes);
+            ServiceAutoStart::WriteServiceSessionBytes(serviceBytes);
+        }
+    }
+
+    void AccountService::LoadPersistedSession()
+    {
+        const auto path = dataDirectory_ / (serviceHostMode_ ? L"osmium_account_session.svc.dat" : L"osmium_account_session.dat");
+        std::ifstream file(path, std::ios::binary | std::ios::ate);
+        if (!file) return;
+        const auto size = file.tellg();
+        if (size <= 0 || size > 1024 * 1024) return;
+        std::vector<std::uint8_t> cipher(static_cast<std::size_t>(size));
+        file.seekg(0);
+        if (!file.read(reinterpret_cast<char*>(cipher.data()), static_cast<std::streamsize>(cipher.size()))) return;
+        auto plaintext = Unprotect(cipher, serviceHostMode_);
+        auto session = winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(plaintext));
+        if (!plaintext.empty()) SecureZeroMemory(plaintext.data(), plaintext.size());
+        userId_ = ReadString(session, L"UserId");
+        email_ = ReadString(session, L"Email");
+        recoveryEmail_ = ReadString(session, L"RecoveryEmail");
+        username_ = ReadString(session, L"Username");
+        stoken_ = ReadString(session, L"Stoken");
+        avatarData_ = ReadString(session, L"AvatarData");
+        stokenExpiresAtUnix_ = ReadInteger(session, L"StokenExpiresAtUnix");
+        hasEmail_ = !session.HasKey(L"HasEmail") || ReadBool(session, L"HasEmail");
+        hasRecoveryEmail_ = ReadBool(session, L"HasRecoveryEmail");
+        hasPassword_ = !session.HasKey(L"HasPassword") || ReadBool(session, L"HasPassword");
+        twoFaEnabled_ = ReadBool(session, L"TwoFaEnabled");
+        const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        if (stokenExpiresAtUnix_ > 0 && stokenExpiresAtUnix_ <= now) Logout();
+    }
+
+    void AccountService::Logout()
+    {
+        SecureZeroMemory(stoken_.data(), stoken_.size() * sizeof(wchar_t));
+        stoken_.clear();
+        SecureZeroMemory(ltoken_.data(), ltoken_.size() * sizeof(wchar_t));
+        ltoken_.clear();
+        userId_.clear();
+        email_.clear();
+        recoveryEmail_.clear();
+        username_.clear();
+        avatarData_.clear();
+        hasEmail_ = true;
+        hasRecoveryEmail_ = false;
+        hasPassword_ = true;
+        twoFaEnabled_ = false;
+        locked_ = false;
+        lockedAt_.clear();
+        stokenExpiresAtUnix_ = 0;
+        ltokenExpiresAtUnix_ = 0;
+        DeleteFileW((dataDirectory_ / (serviceHostMode_ ? L"osmium_account_session.svc.dat" : L"osmium_account_session.dat")).c_str());
+        if (!serviceHostMode_)
+        {
+            DpapiStorage::SecureDeleteFile(dataDirectory_ / L"osmium_account_session.svc.dat");
+            ServiceAutoStart::RemoveServiceSessionFile();
+        }
+    }
+
+    bool AccountService::IsLoggedIn() const noexcept
+    {
+        if (stoken_.empty()) return false;
+        if (stokenExpiresAtUnix_ == 0) return true;
+        const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        return now < stokenExpiresAtUnix_ - 30;
+    }
+
+    bool AccountService::IsProfileComplete() const noexcept
+    {
+        return IsLoggedIn() && hasEmail_ && hasPassword_ && !locked_;
+    }
+    std::wstring const& AccountService::Email() const noexcept { return email_; }
+    std::wstring const& AccountService::Username() const noexcept { return username_; }
+    std::wstring const& AccountService::UserId() const noexcept { return userId_; }
+    std::wstring const& AccountService::CurrentLtoken() const noexcept
+    {
+        static const std::wstring empty;
+        if (ltoken_.empty() || (ltokenExpiresAtUnix_ > 0 &&
+            std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count() >=
+                ltokenExpiresAtUnix_ - 180)) return empty;
+        return ltoken_;
+    }
+    bool AccountService::HasEmail() const noexcept { return hasEmail_; }
+    bool AccountService::HasPassword() const noexcept { return hasPassword_; }
+    bool AccountService::TwoFaEnabled() const noexcept { return twoFaEnabled_; }
+    std::wstring const& AccountService::RecoveryEmail() const noexcept { return recoveryEmail_; }
+}

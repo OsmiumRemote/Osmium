@@ -1,0 +1,202 @@
+export module Osmium.Core.OsmiumSettings;
+
+import std;
+import winrt.Windows.Foundation;
+import Osmium.Core.DeviceIdentity;
+import Osmium.Core.PortMappingTypes;
+
+export namespace Osmium::Core
+{
+    enum class VideoCodecPreference { Auto = 0, H264 = 1, Hevc = 2, Av1 = 3 };
+    enum class HardwarePreference { Auto = 0, ForceHardware = 1, ForceSoftware = 2 };
+    enum class StreamWindowMode { Fullscreen = 0, BorderlessWindowed = 1, Windowed = 2 };
+    enum class CaptureSysKeysMode { Off = 0, FullscreenOnly = 1, Always = 2 };
+    enum class RemoteKeyboardMapping { Physical = 0, Layout = 1 };
+    enum class AudioChannelConfig { Stereo = 0, Surround51 = 1, Surround71 = 2 };
+    enum class RemoteConnectionMode { Auto = 0, PunchOnly = 1, DirectOnly = 2, RelayOnly = 3 };
+    enum class UiWindowDisplayMode { Windowed = 0, Maximized = 1, Fullscreen = 2 };
+    enum class RemoteDisplayMode { Fit = 0, Stretch = 1, Original = 2, Fill = 3, Expand = 4, Tile = 5 };
+    enum class AppThemePreference { Light = 0, Dark = 1, System = 2 };
+    enum class OsdDetailLevel { Compact = 0, Standard = 1, Detailed = 2 };
+    enum class RemoteMouseMode { ControllerMouse = 0, VirtualMouse = 1, SmartMode = 2 };
+    enum class FileTransferDirection { Bidirectional = 0, ControllerToHostOnly = 1, HostToControllerOnly = 2 };
+
+    struct RecentSessionRecord final
+    {
+        std::wstring DeviceId;
+        std::wstring Alias;
+        std::optional<std::wstring> Remark;
+        winrt::Windows::Foundation::DateTime LastConnectedAt{ std::chrono::system_clock::now() };
+        std::wstring FormattedId() const { return DeviceIdentity::FormatDeviceId(DeviceId); }
+        std::wstring DisplayName() const;
+    };
+
+    struct RemoteSessionProfile final
+    {
+        int TargetWidth{};
+        int TargetHeight{};
+        int ScalePercent{ 100 };
+        int Fps{};
+        bool AutoAdjustBitrate{};
+        int BitrateKbps{};
+        bool EnableHdr{};
+        bool EnableYuv444{};
+        bool EnableVsync{};
+        std::optional<RemoteMouseMode> MouseMode;
+        RemoteKeyboardMapping KeyboardMapping{ RemoteKeyboardMapping::Physical };
+        bool PreferVirtualKeyboard{};
+        bool VirtualSpeaker{};
+        bool VirtualMic{};
+        std::wstring LocalMicDeviceId;
+        bool SharedClipboard{};
+        bool FileTransfer{};
+        int DisplayIndex{ -1 };
+        bool PrivacyScreen{};
+        bool IsMaximized{ true };
+    };
+
+    struct RemoteSessionWindowSize final
+    {
+        int Width{};
+        int Height{};
+        bool IsMaximized{ true };
+    };
+
+    class OsmiumSettings final
+    {
+    public:
+        static constexpr std::wstring_view FixedSignalingServerUrl = L"wss://api.osmiumremote.org";
+        static constexpr int MinStreamFps = 10;
+        static constexpr int MaxStreamWidth = 8192;
+        static constexpr int MaxStreamHeight = 4320;
+        static constexpr int MaxStreamFps = 460;
+        static constexpr int FollowHostFps = -1;
+        static constexpr int LocalDisplayFps = -2;
+        static constexpr std::array<int, 9> StreamFpsPresets{ 30, 60, 90, 120, 144, 165, 240, 360, MaxStreamFps };
+
+        std::vector<PortMappingRule> PortMappingRules;
+        int ParallelFileTransfers{ 3 };
+        std::wstring SignalingServerOverride;
+        std::optional<std::wstring> LastAnnouncedUpdateVersion;
+        std::vector<std::wstring> DismissedAnnouncementIds;
+        int StunPortOverride{};
+        RemoteConnectionMode ConnectionMode{ RemoteConnectionMode::Auto };
+        bool ConservativeNatPunch{};
+        bool BypassLocalProxy{ true };
+        bool EnableEncryption{ true };
+        bool AllowRemoteControl{ true };
+        bool RequireApprovalDialog{};
+        RemoteDisplayMode DisplayMode{ RemoteDisplayMode::Fit };
+        bool FullscreenBarOnLeft{};
+        int ClientOutputVolume{ 100 };
+        int HostDisplayIndex{};
+        int HostMaxWidth{};
+        int HostMaxHeight{};
+        bool HostLimitVideoRates{};
+        int HostMaxFps{ 120 };
+        int HostMaxBitrateKbps{ 60000 };
+        VideoCodecPreference HostCodec{ VideoCodecPreference::Auto };
+        HardwarePreference HostEncoderMode{ HardwarePreference::Auto };
+        bool HostCaptureAudio{ true };
+        bool HostAllowInputControl{ true };
+        bool HostCaptureCursor{ true };
+        bool HostAllowPrivacyScreen{ true };
+        bool HostUsePrivacyWallpaper{};
+        bool HostAllowRemoteDriverMgmt{ true };
+        bool HostRequireDriverConfirm{};
+        int SettingsSchemaVersion{};
+        int TargetWidth{};
+        int TargetHeight{};
+        int Fps{ 60 };
+        int BitrateKbps{ 20000 };
+        bool UnlockBitrate{};
+        bool AutoAdjustBitrate{ true };
+        int PacketSize{ 1240 };
+        StreamWindowMode WindowMode{ StreamWindowMode::Windowed };
+        VideoCodecPreference VideoCodec{ VideoCodecPreference::Auto };
+        HardwarePreference VideoDecoderMode{ HardwarePreference::Auto };
+        std::wstring PreferredEncoderGpuId;
+        std::wstring PreferredEncoderGpuName;
+        std::wstring PreferredDecoderGpuId;
+        std::wstring PreferredDecoderGpuName;
+        bool EnableVsync{ true };
+        bool EnableFramePacing{};
+        bool EnableHdr{};
+        bool EnableYuv444{};
+        bool ShowPerformanceOverlay{};
+        OsdDetailLevel OsdDetailLevel{ OsdDetailLevel::Standard };
+        int ClientScalePercent{ 100 };
+        bool ShowConnectionWarnings{ true };
+        bool ShowConfigurationWarnings{ true };
+        AudioChannelConfig AudioChannels{ AudioChannelConfig::Stereo };
+        bool MuteHostSpeakers{};
+        bool MuteOnFocusLoss{};
+        std::wstring PreferredLocalMicDeviceId;
+        bool AbsoluteMouseMode{ true };
+        RemoteMouseMode PreferredMouseMode{ RemoteMouseMode::SmartMode };
+        bool AbsoluteTouchMode{ true };
+        bool SwapMouseButtons{};
+        bool ReverseScrollDirection{};
+        CaptureSysKeysMode CaptureSysKeys{ CaptureSysKeysMode::FullscreenOnly };
+        bool MultiController{ true };
+        bool SwapFaceButtons{};
+        bool GamepadMouse{ true };
+        bool BackgroundGamepad{};
+        UiWindowDisplayMode UiDisplayMode{ UiWindowDisplayMode::Windowed };
+        AppThemePreference UiTheme{ AppThemePreference::Light };
+        bool KeepAwake{ true };
+        bool CloseToTray{};
+        bool HideToTrayOnMinimize{};
+        bool HostNotifyOnConnect{ true };
+        bool HostFlashTaskbarOnConnect{ true };
+        bool HostLockWindowDuringRemote{};
+        bool HostPopupWindowOnConnect{};
+        bool HostPopupWindowOnlyNonSameAccount{};
+        bool HostAllowFileTransfer{ true };
+        bool HostAllowRemotePower{};
+        bool HostAllowQuickLaunch{};
+        bool EnableSharedClipboard{};
+        bool SharedClipboardSyncImages{ true };
+        int SharedClipboardMaxSizeMb{ 8 };
+        bool EnableFileTransfer{};
+        FileTransferDirection FileTransferDirection{ FileTransferDirection::Bidirectional };
+        int FileTransferMaxSizeMb{ 256 };
+        bool AdvancedSettingsUnlocked{};
+        int AdvStunProbeTimeoutMs{ 3500 };
+        int AdvP2pPunchTimeoutMs{ 1800 };
+        int AdvP2pMaxAttempts{ 2 };
+        int AdvKcpMode{};
+        int AdvKcpIntervalMs{ 10 };
+        int AdvKcpMinRtoMs{ 20 };
+        int AdvKcpWndSize{ 128 };
+        bool AdvRelayAutoUpgradeP2p{ true };
+        int AdvRelayUpgradeInitialDelaySec{ 1 };
+        int AdvRelayUpgradeIntervalSec{ 15 };
+        int AdvRelayMaxVideoQueueKb{ 512 };
+        int AdvRelaySendWindowMaxKb{ 1024 };
+        int AdvRelayConnectTimeoutMs{ 12000 };
+        int AdvRelaySilenceTimeoutMs{ 4000 };
+        int AdvRelayMaxBitrateKbps{ 16000 };
+        int AdvSwapChainBufferCount{ 2 };
+        int AdvPresentSyncMode{};
+        int AdvSwDecodeThreads{ 4 };
+        bool AdvHostGpuZeroCopyEncode{ true };
+        int AdvHostFecMode{};
+        int AdvHostCaptureMode{};
+        bool HostAllowVirtualKeyboard{};
+        bool ShowSameAccountDevicesInSidebar{ true };
+        bool ShowLocalDeviceInSidebar{ true };
+        std::set<std::wstring, std::less<>> HiddenSidebarDeviceIds;
+        std::wstring Language{ L"auto" };
+        std::vector<RecentSessionRecord> RecentSessions;
+        std::map<std::wstring, RemoteSessionProfile, std::less<>> RemoteSessionProfiles;
+        std::map<std::wstring, RemoteSessionWindowSize, std::less<>> RemoteSessionWindowSizes;
+
+        bool RelayOnly() const noexcept { return ConnectionMode == RemoteConnectionMode::RelayOnly; }
+        void RelayOnly(bool value) noexcept;
+        std::wstring SignalingServerUrl() const;
+        static int ResolveStreamFps(int preference, int localHz = 0, int hostHz = 0) noexcept;
+        static int GetDefaultBitrateKbps(int width, int height, int fps, bool yuv444 = false) noexcept;
+        void ResetAdvancedSettingsToDefaults() noexcept;
+    };
+}

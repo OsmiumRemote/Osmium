@@ -1,0 +1,858 @@
+module;
+
+#include <windows.h>
+#include <winhttp.h>
+
+module Osmium.Core.SignalingClient;
+
+import std;
+import winrt.Windows.Data.Json;
+import Osmium.Core.DeviceIdentity;
+
+namespace Osmium::Core
+{
+    namespace
+    {
+        struct UrlParts
+        {
+            std::wstring host;
+            INTERNET_PORT port{};
+            std::wstring path;
+            bool secure{};
+        };
+
+        UrlParts ParseWebSocketUrl(std::wstring_view input)
+        {
+            std::wstring url(input);
+            if (url.starts_with(L"https://")) url.replace(0, 8, L"wss://");
+            else if (url.starts_with(L"http://")) url.replace(0, 7, L"ws://");
+            if (url.starts_with(L"wss://")) url.replace(0, 6, L"https://");
+            else if (url.starts_with(L"ws://")) url.replace(0, 5, L"http://");
+            else url = L"https://" + url;
+
+            std::wstring host(256, L'\0');
+            std::wstring path(2048, L'\0');
+            std::wstring extra(2048, L'\0');
+            URL_COMPONENTS parts{};
+            parts.dwStructSize = sizeof(parts);
+            parts.lpszHostName = host.data();
+            parts.dwHostNameLength = static_cast<DWORD>(host.size());
+            parts.lpszUrlPath = path.data();
+            parts.dwUrlPathLength = static_cast<DWORD>(path.size());
+            parts.lpszExtraInfo = extra.data();
+            parts.dwExtraInfoLength = static_cast<DWORD>(extra.size());
+            if (!WinHttpCrackUrl(url.c_str(), static_cast<DWORD>(url.size()), 0, &parts) || parts.dwHostNameLength == 0 ||
+                (parts.nScheme != INTERNET_SCHEME_HTTPS && parts.nScheme != INTERNET_SCHEME_HTTP))
+                throw std::invalid_argument("Invalid signaling URL");
+            host.resize(parts.dwHostNameLength);
+            path.resize(parts.dwUrlPathLength);
+            path += std::wstring_view(extra.data(), parts.dwExtraInfoLength);
+            if (path.empty()) path = L"/";
+            return {std::move(host), parts.nPort, std::move(path), parts.nScheme == INTERNET_SCHEME_HTTPS};
+        }
+
+        std::string Utf8(std::wstring_view value)
+        {
+            if (value.empty()) return {};
+            const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(),
+                static_cast<int>(value.size()), nullptr, 0, nullptr, nullptr);
+            if (!size) throw std::system_error(GetLastError(), std::system_category());
+            std::string result(static_cast<std::size_t>(size), '\0');
+            if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()),
+                result.data(), size, nullptr, nullptr)) throw std::system_error(GetLastError(), std::system_category());
+            return result;
+        }
+
+        std::wstring Wide(std::string_view value)
+        {
+            if (value.empty()) return {};
+            const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
+                static_cast<int>(value.size()), nullptr, 0);
+            if (!size) throw std::system_error(GetLastError(), std::system_category());
+            std::wstring result(static_cast<std::size_t>(size), L'\0');
+            if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()),
+                result.data(), size)) throw std::system_error(GetLastError(), std::system_category());
+            return result;
+        }
+
+        class HttpHandle final
+        {
+        public:
+            explicit HttpHandle(HINTERNET value = nullptr) : value_(value) {}
+            ~HttpHandle() { if (value_) WinHttpCloseHandle(value_); }
+            HttpHandle(HttpHandle const&) = delete;
+            HttpHandle& operator=(HttpHandle const&) = delete;
+            HINTERNET get() const noexcept { return value_; }
+        private:
+            HINTERNET value_{};
+        };
+    }
+
+    SignalingClient::SignalingClient(LoggingService& logging) : logging_(logging)
+    {
+        const auto random = DeviceIdentity::GenerateDeviceSecret();
+        instanceId_ = std::hash<std::wstring>{}(random);
+    }
+
+    SignalingClient::~SignalingClient() { Stop(); }
+
+    void SignalingClient::Start(SettingsService const& settings, std::wstring_view ltoken)
+    {
+        Stop();
+        const auto profile = settings.ReadLocalProfile();
+        const auto powerProfile = CollectLocalPowerProfile(profile.hostAllowRemotePower);
+        {
+            std::lock_guard lock(mutex_);
+            serverUrl_ = profile.signalingServerOverride.empty() ? L"wss://api.osmiumremote.org" :
+                std::wstring(profile.signalingServerOverride);
+            deviceId_ = profile.deviceId;
+            deviceSecret_ = profile.deviceSecret;
+            deviceName_ = profile.deviceName;
+            ltoken_ = ltoken;
+            bypassProxy_ = profile.bypassLocalProxy;
+            allowRemote_ = profile.allowRemoteControl;
+            allowRemotePower_ = powerProfile.allowRemotePower;
+            allowQuickLaunch_ = profile.hostAllowQuickLaunch;
+            wolReady_ = powerProfile.wolReady;
+            wolMacs_ = powerProfile.macAddresses;
+            wolBroadcasts_ = powerProfile.broadcastAddresses;
+            connected_ = false;
+        }
+        worker_ = std::jthread([this](std::stop_token token) { Run(token); });
+    }
+
+    void SignalingClient::Stop()
+    {
+        if (worker_.joinable())
+        {
+            worker_.request_stop();
+            worker_.join();
+        }
+        connected_ = false;
+    }
+
+    bool SignalingClient::IsConnected() const noexcept { return connected_; }
+
+    std::pair<std::wstring, std::uint16_t> SignalingClient::StunEndpoint() const
+    {
+        std::lock_guard lock(mutex_);
+        return {stunHost_, stunPort_};
+    }
+
+    void SignalingClient::SetMessageHandler(MessageHandler handler)
+    {
+        std::lock_guard lock(mutex_);
+        messageHandlers_.clear();
+        if (handler) messageHandlers_.push_back(std::move(handler));
+    }
+
+    void SignalingClient::AddMessageHandler(MessageHandler handler)
+    {
+        if (!handler) return;
+        std::lock_guard lock(mutex_);
+        messageHandlers_.push_back(std::move(handler));
+    }
+
+    void SignalingClient::SetRelayFallbackHandler(RelayFallbackHandler handler)
+    {
+        std::lock_guard lock(mutex_);
+        relayFallbackHandlers_.clear();
+        if (handler) relayFallbackHandlers_.push_back(std::move(handler));
+    }
+
+    void SignalingClient::AddRelayFallbackHandler(RelayFallbackHandler handler)
+    {
+        if (!handler) return;
+        std::lock_guard lock(mutex_);
+        relayFallbackHandlers_.push_back(std::move(handler));
+    }
+
+    void SignalingClient::SendRelayFallback(std::wstring_view sessionId, std::wstring_view channel)
+    {
+        if (sessionId.empty() || !connected_) return;
+        using namespace winrt::Windows::Data::Json;
+        JsonObject message;
+        message.Insert(L"type", JsonValue::CreateString(L"relay_fallback"));
+        message.Insert(L"sessionId", JsonValue::CreateString(sessionId));
+        message.Insert(L"channel", JsonValue::CreateString(channel == L"audio" ? L"audio" : L"video"));
+        SendJson(message.Stringify().c_str());
+    }
+
+    bool SignalingClient::VerifyRelayProof(RelayFallbackRoute const& route, std::wstring_view proof,
+        std::stop_token cancellation, std::chrono::milliseconds timeout)
+    {
+        auto key = route.SessionId;
+        std::ranges::transform(key, key.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
+        key += L"\n" + route.Channel + L"\n" + route.RouteId;
+        auto completion = std::make_shared<std::promise<bool>>();
+        auto result = completion->get_future();
+        {
+            std::scoped_lock lock(mutex_);
+            if (!connected_ || relayProofChecks_.contains(key)) return false;
+            relayProofChecks_.emplace(key, completion);
+        }
+        using namespace winrt::Windows::Data::Json;
+        JsonObject request;
+        request.Insert(L"type", JsonValue::CreateString(L"relay_auth_verify"));
+        request.Insert(L"sessionId", JsonValue::CreateString(route.SessionId));
+        request.Insert(L"channel", JsonValue::CreateString(route.Channel));
+        request.Insert(L"routeId", JsonValue::CreateString(route.RouteId));
+        request.Insert(L"proof", JsonValue::CreateString(proof));
+        if (!SendJson(request.Stringify().c_str()))
+        {
+            std::scoped_lock lock(mutex_);
+            relayProofChecks_.erase(key);
+            return false;
+        }
+        const auto deadline = std::chrono::steady_clock::now() + timeout;
+        while (result.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready)
+        {
+            if (cancellation.stop_requested() || !connected_ || std::chrono::steady_clock::now() >= deadline)
+            {
+                std::scoped_lock lock(mutex_);
+                relayProofChecks_.erase(key);
+                return false;
+            }
+        }
+        return result.get();
+    }
+
+    void SignalingClient::SendConnectRequest(std::wstring_view sessionId, std::wstring_view targetDeviceId,
+        std::wstring_view clientPublicKey, winrt::Windows::Data::Json::JsonArray const& candidates,
+        bool enableEncryption, bool sameAccountConnect, bool viewOnly, bool relayOnly)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject request;
+        request.Insert(L"type", JsonValue::CreateString(L"connect_request"));
+        request.Insert(L"sessionId", JsonValue::CreateString(sessionId));
+        request.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
+        request.Insert(L"clientName", JsonValue::CreateString(deviceName_));
+        request.Insert(L"clientPublicKey", JsonValue::CreateString(clientPublicKey));
+        request.Insert(L"localCandidates", candidates);
+        request.Insert(L"boundAuth", JsonValue::CreateBooleanValue(true));
+        request.Insert(L"enableEncryption", JsonValue::CreateBooleanValue(enableEncryption));
+        request.Insert(L"ltoken", JsonValue::CreateString(ltoken_));
+        request.Insert(L"sameAccountConnect", JsonValue::CreateBooleanValue(sameAccountConnect));
+        request.Insert(L"viewOnly", JsonValue::CreateBooleanValue(viewOnly));
+        request.Insert(L"relayOnly", JsonValue::CreateBooleanValue(relayOnly));
+        SendJson(request.Stringify().c_str());
+    }
+
+    void SignalingClient::SendConnectAuth(std::wstring_view sessionId, std::wstring_view targetDeviceId,
+        std::wstring_view authTagBase64, winrt::Windows::Data::Json::JsonArray const& candidates,
+        winrt::Windows::Data::Json::JsonArray const& audioCandidates)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject request;
+        request.Insert(L"type", JsonValue::CreateString(L"connect_auth"));
+        request.Insert(L"sessionId", JsonValue::CreateString(sessionId));
+        request.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
+        request.Insert(L"authTag", JsonValue::CreateString(authTagBase64));
+        request.Insert(L"candidates", candidates);
+        request.Insert(L"audioCandidates", audioCandidates);
+        auto caps = winrt::Windows::Data::Json::JsonArray{};
+        for (auto const capability : {L"kcp-v1", L"audio-sep-v2", L"community-relay-v2",
+             L"community-relay-queue", L"community-relay-recovery", L"community-relay-quality-v1",
+             L"community-relay-path-v1", L"community-relay-overlap-v1"})
+            caps.Append(JsonValue::CreateString(capability));
+        request.Insert(L"transportCaps", caps);
+        SendJson(request.Stringify().c_str());
+    }
+
+    void SignalingClient::SendConnectRejected(std::wstring_view sessionId, std::wstring_view targetDeviceId,
+        std::wstring_view code, std::wstring_view messageText)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject request;
+        request.Insert(L"type", JsonValue::CreateString(L"connect_reject"));
+        request.Insert(L"sessionId", JsonValue::CreateString(sessionId));
+        request.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
+        request.Insert(L"code", JsonValue::CreateString(code));
+        request.Insert(L"message", JsonValue::CreateString(messageText));
+        SendJson(request.Stringify().c_str());
+    }
+
+    void SignalingClient::SendConnectChallenge(std::wstring_view sessionId,
+        std::wstring_view targetClientDeviceId, std::wstring_view hostPublicKey,
+        std::wstring_view nonce, bool enableEncryption, bool relayOnly)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject request;
+        request.Insert(L"type", JsonValue::CreateString(L"connect_challenge"));
+        request.Insert(L"sessionId", JsonValue::CreateString(sessionId));
+        request.Insert(L"targetClientDeviceId", JsonValue::CreateString(targetClientDeviceId));
+        request.Insert(L"hostPublicKey", JsonValue::CreateString(hostPublicKey));
+        request.Insert(L"hostChallengeNonce", JsonValue::CreateString(nonce));
+        request.Insert(L"boundAuth", JsonValue::CreateBooleanValue(true));
+        request.Insert(L"enableEncryption", JsonValue::CreateBooleanValue(enableEncryption));
+        request.Insert(L"webrtcSupported", JsonValue::CreateBooleanValue(false));
+        request.Insert(L"relayOnly", JsonValue::CreateBooleanValue(relayOnly));
+        SendJson(request.Stringify().c_str());
+    }
+
+    void SignalingClient::SendConnectAuthVerified(std::wstring_view sessionId,
+        std::wstring_view targetClientDeviceId, std::wstring_view hostVersion,
+        winrt::Windows::Data::Json::JsonArray const& candidates)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject request;
+        request.Insert(L"type", JsonValue::CreateString(L"connect_auth_verified"));
+        request.Insert(L"sessionId", JsonValue::CreateString(sessionId));
+        request.Insert(L"targetClientDeviceId", JsonValue::CreateString(targetClientDeviceId));
+        request.Insert(L"hostVersion", JsonValue::CreateString(hostVersion));
+        request.Insert(L"candidates", candidates);
+        request.Insert(L"audioCandidates", JsonArray{});
+        SendJson(request.Stringify().c_str());
+    }
+
+    void SignalingClient::SendSessionConfirm(std::wstring_view sessionId)
+    {
+        if (sessionId.empty()) return;
+        {
+            std::lock_guard lock(mutex_);
+            if (pendingSessionEnds_.contains(std::wstring(sessionId))) return;
+            liveSessions_[std::wstring(sessionId)] = {serverUrl_, deviceId_};
+        }
+        winrt::Windows::Data::Json::JsonObject request;
+        request.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateString(L"session_confirm"));
+        request.Insert(L"sessionId", winrt::Windows::Data::Json::JsonValue::CreateString(sessionId));
+        SendJson(request.Stringify().c_str());
+    }
+
+    void SignalingClient::SendSessionEnd(std::wstring_view sessionId, std::wstring_view targetDeviceId,
+        std::wstring_view reason, std::optional<std::wstring_view> role, bool failed)
+    {
+        if (sessionId.empty()) return;
+        const std::wstring id(sessionId);
+        {
+            std::lock_guard lock(mutex_);
+            liveSessions_.erase(id);
+            if (remotelyEndedSessions_.erase(id) != 0) return;
+            if (!pendingSessionEnds_.contains(id))
+            {
+                pendingSessionEnds_.emplace(id, SessionEndNotice{id, std::wstring(targetDeviceId), std::wstring(reason),
+                    role ? std::wstring(*role) : std::wstring{}, serverUrl_, deviceId_, GetTickCount64() + 120'000,
+                    role.has_value(), failed});
+            }
+            if (pendingSessionEnds_.size() > 128)
+            {
+                const auto oldest = std::ranges::min_element(pendingSessionEnds_, std::ranges::less{},
+                    [](auto const& entry) { return entry.second.Deadline; });
+                if (oldest != pendingSessionEnds_.end()) pendingSessionEnds_.erase(oldest);
+            }
+        }
+        SendSessionEndNotice(id);
+    }
+
+    void SignalingClient::UpdateAuthToken(std::wstring_view ltoken)
+    {
+        {
+            std::lock_guard lock(mutex_);
+            ltoken_ = ltoken;
+        }
+        if (connected_)
+        {
+            winrt::Windows::Data::Json::JsonObject message;
+            message.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateString(L"auth_update"));
+            message.Insert(L"ltoken", winrt::Windows::Data::Json::JsonValue::CreateString(ltoken));
+            SendJson(message.Stringify().c_str());
+        }
+
+    void SignalingClient::SendQuickLaunchBrowseRequest(std::wstring_view requestId,
+        std::wstring_view targetDeviceId, std::wstring_view path)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject message;
+        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_browse_req"));
+        message.Insert(L"requestId", JsonValue::CreateString(requestId));
+        message.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
+        message.Insert(L"path", JsonValue::CreateString(path));
+        SendJson(message.Stringify().c_str());
+    }
+
+    void SignalingClient::SendQuickLaunchValidateRequest(std::wstring_view requestId,
+        std::wstring_view targetDeviceId, std::wstring_view path)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject message;
+        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_validate_req"));
+        message.Insert(L"requestId", JsonValue::CreateString(requestId));
+        message.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
+        message.Insert(L"path", JsonValue::CreateString(path));
+        SendJson(message.Stringify().c_str());
+    }
+
+    void SignalingClient::SendQuickLaunchBrowseResponse(std::wstring_view requesterDeviceId,
+        QuickLaunchBrowseResult const& result)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonArray directories;
+        JsonArray executables;
+        auto appendEntries = [](JsonArray& array, std::vector<QuickLaunchBrowseEntry> const& entries)
+        {
+            for (auto const& entry : entries)
+            {
+                JsonObject item;
+                item.Insert(L"name", JsonValue::CreateString(entry.Name));
+                item.Insert(L"path", JsonValue::CreateString(entry.Path));
+                array.Append(item);
+            }
+        };
+        appendEntries(directories, result.Directories);
+        appendEntries(executables, result.Executables);
+        JsonObject message;
+        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_browse_res"));
+        message.Insert(L"requestId", JsonValue::CreateString(result.RequestId));
+        message.Insert(L"requesterDeviceId", JsonValue::CreateString(requesterDeviceId));
+        message.Insert(L"ok", JsonValue::CreateBooleanValue(result.Ok));
+        message.Insert(L"code", JsonValue::CreateNumberValue(result.Code));
+        message.Insert(L"reason", JsonValue::CreateString(result.Reason));
+        message.Insert(L"currentPath", JsonValue::CreateString(result.CurrentPath));
+        message.Insert(L"parentPath", JsonValue::CreateString(result.ParentPath));
+        message.Insert(L"directories", directories);
+        message.Insert(L"executables", executables);
+        SendJson(message.Stringify().c_str());
+    }
+
+    void SignalingClient::SendQuickLaunchValidateResponse(std::wstring_view requesterDeviceId,
+        QuickLaunchValidateResult const& result)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonArray candidates;
+        for (auto const& entry : result.Candidates)
+        {
+            JsonObject item;
+            item.Insert(L"name", JsonValue::CreateString(entry.Name));
+            item.Insert(L"path", JsonValue::CreateString(entry.Path));
+            candidates.Append(item);
+        }
+        JsonObject message;
+        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_validate_res"));
+        message.Insert(L"requestId", JsonValue::CreateString(result.RequestId));
+        message.Insert(L"requesterDeviceId", JsonValue::CreateString(requesterDeviceId));
+        message.Insert(L"ok", JsonValue::CreateBooleanValue(result.Ok));
+        message.Insert(L"code", JsonValue::CreateNumberValue(result.Code));
+        message.Insert(L"reason", JsonValue::CreateString(result.Reason));
+        message.Insert(L"needsExeSelection", JsonValue::CreateBooleanValue(result.NeedsExeSelection));
+        message.Insert(L"directoryPath", JsonValue::CreateString(result.DirectoryPath));
+        message.Insert(L"resolvedExePath", JsonValue::CreateString(result.ResolvedExePath));
+        message.Insert(L"suggestedName", JsonValue::CreateString(result.SuggestedName));
+        message.Insert(L"iconData", JsonValue::CreateNullValue());
+        message.Insert(L"candidates", candidates);
+        SendJson(message.Stringify().c_str());
+    }
+
+    void SignalingClient::SendQuickLaunchStartRequest(std::wstring_view requestId, std::wstring_view targetDeviceId,
+        std::wstring_view appId, std::wstring_view exePath, std::wstring_view appName)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject message;
+        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_start_req"));
+        message.Insert(L"requestId", JsonValue::CreateString(requestId));
+        message.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
+        message.Insert(L"appId", JsonValue::CreateString(appId));
+        message.Insert(L"exePath", JsonValue::CreateString(exePath));
+        message.Insert(L"appName", JsonValue::CreateString(appName));
+        SendJson(message.Stringify().c_str());
+    }
+
+    void SignalingClient::SendQuickLaunchStartResponse(std::wstring_view requesterDeviceId,
+        QuickLaunchStartResponse const& result)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject message;
+        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_start_res"));
+        message.Insert(L"requestId", JsonValue::CreateString(result.RequestId));
+        message.Insert(L"requesterDeviceId", JsonValue::CreateString(requesterDeviceId));
+        message.Insert(L"status", JsonValue::CreateString(result.Status));
+        message.Insert(L"ok", JsonValue::CreateBooleanValue(result.Ok));
+        message.Insert(L"code", JsonValue::CreateNumberValue(result.Code));
+        message.Insert(L"reason", JsonValue::CreateString(result.Reason));
+        message.Insert(L"pid", JsonValue::CreateNumberValue(result.ProcessId));
+        SendJson(message.Stringify().c_str());
+    }
+
+    void SignalingClient::SendQuickLaunchCancel(std::wstring_view requestId, std::wstring_view targetDeviceId)
+    {
+        using namespace winrt::Windows::Data::Json;
+        JsonObject message;
+        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_cancel"));
+        message.Insert(L"requestId", JsonValue::CreateString(requestId));
+        message.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
+        SendJson(message.Stringify().c_str());
+    }
+    }
+
+    void SignalingClient::UpdateStatus(bool allowRemote, bool allowRemotePower, bool allowQuickLaunch,
+        std::wstring_view deviceName, std::vector<std::wstring> wolMacs,
+        std::vector<std::wstring> wolBroadcasts, bool wolReady)
+    {
+        {
+            std::lock_guard lock(mutex_);
+            allowRemote_ = allowRemote;
+            allowRemotePower_ = allowRemotePower;
+            allowQuickLaunch_ = allowQuickLaunch;
+            deviceName_ = deviceName;
+            wolMacs_ = std::move(wolMacs);
+            wolBroadcasts_ = std::move(wolBroadcasts);
+            wolReady_ = wolReady;
+        }
+        if (connected_)
+        {
+            winrt::Windows::Data::Json::JsonObject message;
+            message.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateString(L"update_status"));
+            message.Insert(L"allowRemote", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowRemote_));
+            message.Insert(L"allowQuickLaunch", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowQuickLaunch_));
+            message.Insert(L"deviceName", winrt::Windows::Data::Json::JsonValue::CreateString(deviceName_));
+            winrt::Windows::Data::Json::JsonObject power;
+            power.Insert(L"allowRemotePower", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowRemotePower_));
+            winrt::Windows::Data::Json::JsonArray macs;
+            if (allowRemotePower_) for (auto const& mac : wolMacs_) macs.Append(winrt::Windows::Data::Json::JsonValue::CreateString(mac));
+            winrt::Windows::Data::Json::JsonArray broadcasts;
+            if (allowRemotePower_) for (auto const& address : wolBroadcasts_) broadcasts.Append(winrt::Windows::Data::Json::JsonValue::CreateString(address));
+            power.Insert(L"wolMacs", macs);
+            power.Insert(L"wolBroadcasts", broadcasts);
+            power.Insert(L"wolReady", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowRemotePower_ && wolReady_));
+            message.Insert(L"powerProfile", power);
+            SendJson(message.Stringify().c_str());
+        }
+    }
+
+    std::wstring SignalingClient::RegistrationMessage() const
+    {
+        std::lock_guard lock(mutex_);
+        using namespace winrt::Windows::Data::Json;
+        JsonObject message;
+        message.Insert(L"type", JsonValue::CreateString(L"register"));
+        message.Insert(L"deviceId", JsonValue::CreateString(deviceId_));
+        message.Insert(L"deviceSecret", JsonValue::CreateString(deviceSecret_));
+        message.Insert(L"fallbackDeviceSecret", JsonValue::CreateString(fallbackDeviceSecret_));
+        message.Insert(L"instanceId", JsonValue::CreateString(std::to_wstring(instanceId_)));
+        message.Insert(L"supportsDeviceIdReassign", JsonValue::CreateBooleanValue(true));
+        message.Insert(L"deviceName", JsonValue::CreateString(deviceName_));
+        message.Insert(L"allowRemote", JsonValue::CreateBooleanValue(allowRemote_));
+        message.Insert(L"allowQuickLaunch", JsonValue::CreateBooleanValue(allowQuickLaunch_));
+        message.Insert(L"clientVersion", JsonValue::CreateString(AppVersionInfo::Current()));
+        message.Insert(L"osVersion", JsonValue::CreateString(L"Windows"));
+        message.Insert(L"ltoken", JsonValue::CreateString(ltoken_));
+        JsonObject power;
+        power.Insert(L"allowRemotePower", JsonValue::CreateBooleanValue(allowRemotePower_));
+        JsonArray macs;
+        if (allowRemotePower_) for (auto const& mac : wolMacs_) macs.Append(JsonValue::CreateString(mac));
+        JsonArray broadcasts;
+        if (allowRemotePower_) for (auto const& address : wolBroadcasts_) broadcasts.Append(JsonValue::CreateString(address));
+        power.Insert(L"wolMacs", macs);
+        power.Insert(L"wolBroadcasts", broadcasts);
+        power.Insert(L"wolReady", JsonValue::CreateBooleanValue(allowRemotePower_ && wolReady_));
+        message.Insert(L"powerProfile", power);
+        return std::wstring(message.Stringify());
+    }
+
+    bool SignalingClient::SendJson(std::wstring const& message)
+    {
+        const auto bytes = Utf8(message);
+        std::lock_guard lock(socketMutex_);
+        if (!socket_) return false;
+        const auto result = WinHttpWebSocketSend(static_cast<HINTERNET>(socket_), WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
+            const_cast<char*>(bytes.data()), static_cast<DWORD>(bytes.size()));
+        if (result != NO_ERROR) Log("Failed to send signaling message");
+        return result == NO_ERROR;
+    }
+
+    std::vector<std::wstring> SignalingClient::GetLiveSessionIds()
+    {
+        std::vector<std::wstring> result;
+        std::lock_guard lock(mutex_);
+        std::erase_if(liveSessions_, [this](auto const& entry)
+        {
+            return entry.second.first != serverUrl_ || entry.second.second != deviceId_;
+        });
+        result.reserve(std::min<std::size_t>(liveSessions_.size(), 64));
+        for (auto const& entry : liveSessions_)
+        {
+            if (result.size() == 64) break;
+            result.push_back(entry.first);
+        }
+        return result;
+    }
+
+    void SignalingClient::SendSessionEndNotice(std::wstring const& sessionId)
+    {
+        SessionEndNotice notice;
+        {
+            std::lock_guard lock(mutex_);
+            const auto found = pendingSessionEnds_.find(sessionId);
+            if (found == pendingSessionEnds_.end() || found->second.Server != serverUrl_ ||
+                found->second.Device != deviceId_ || !connected_) return;
+            notice = found->second;
+        }
+        using namespace winrt::Windows::Data::Json;
+        JsonObject message;
+        message.Insert(L"type", JsonValue::CreateString(L"session_end"));
+        message.Insert(L"sessionId", JsonValue::CreateString(notice.SessionId));
+        message.Insert(L"targetDeviceId", JsonValue::CreateString(notice.TargetDeviceId));
+        message.Insert(L"reason", JsonValue::CreateString(notice.Reason));
+        message.Insert(L"role", notice.HasRole ? JsonValue::CreateString(notice.Role) : JsonValue::CreateNullValue());
+        message.Insert(L"failed", JsonValue::CreateBooleanValue(notice.Failed));
+        message.Insert(L"ack", JsonValue::CreateBooleanValue(supportsSessionEndAck_));
+        if (SendJson(message.Stringify().c_str()) && !supportsSessionEndAck_)
+        {
+            std::lock_guard lock(mutex_);
+            pendingSessionEnds_.erase(sessionId);
+        }
+    }
+
+    void SignalingClient::FlushSessionEnds()
+    {
+        std::vector<std::wstring> ids;
+        const auto now = GetTickCount64();
+        {
+            std::lock_guard lock(mutex_);
+            for (auto it = pendingSessionEnds_.begin(); it != pendingSessionEnds_.end();)
+            {
+                if (it->second.Deadline <= now || it->second.Server != serverUrl_ || it->second.Device != deviceId_)
+                    it = pendingSessionEnds_.erase(it);
+                else { ids.push_back(it->first); ++it; }
+            }
+        }
+        for (auto const& id : ids) SendSessionEndNotice(id);
+    }
+
+    void SignalingClient::RestoreSessionState()
+    {
+        FlushSessionEnds();
+        if (!connected_) return;
+        const auto ids = GetLiveSessionIds();
+        if (ids.empty()) return;
+        using namespace winrt::Windows::Data::Json;
+        JsonObject message;
+        JsonArray sessions;
+        for (auto const& id : ids) sessions.Append(JsonValue::CreateString(id));
+        message.Insert(L"type", JsonValue::CreateString(L"ping"));
+        message.Insert(L"sessionIds", sessions);
+        SendJson(message.Stringify().c_str());
+    }
+
+    void SignalingClient::Log(std::string const& message) { logging_.Info(message); }
+
+    void SignalingClient::Run(std::stop_token stopToken)
+    {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        while (!stopToken.stop_requested())
+        {
+            try
+            {
+                UrlParts url;
+                std::wstring currentUrl;
+                {
+                    std::lock_guard lock(mutex_);
+                    currentUrl = serverUrl_;
+                }
+                url = ParseWebSocketUrl(currentUrl);
+                bool bypassProxy = true;
+                { std::lock_guard lock(mutex_); bypassProxy = bypassProxy_; }
+                const auto access = bypassProxy || !url.secure ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
+                HttpHandle session(WinHttpOpen(L"Osmium", access, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+                if (!session.get()) throw std::system_error(GetLastError(), std::system_category());
+                HttpHandle connection(WinHttpConnect(session.get(), url.host.c_str(), url.port, 0));
+                if (!connection.get()) throw std::system_error(GetLastError(), std::system_category());
+                HttpHandle request(WinHttpOpenRequest(connection.get(), L"GET", url.path.c_str(), nullptr,
+                    WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                    url.secure ? WINHTTP_FLAG_SECURE : 0));
+                if (!request.get()) throw std::system_error(GetLastError(), std::system_category());
+                DWORD timeoutMs = 1000;
+                WinHttpSetTimeouts(request.get(), timeoutMs, timeoutMs, timeoutMs, timeoutMs);
+                if (!WinHttpSetOption(request.get(), WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0) ||
+                    !WinHttpSendRequest(request.get(), WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                        WINHTTP_NO_REQUEST_DATA, 0, 0, 0) || !WinHttpReceiveResponse(request.get(), nullptr))
+                    throw std::system_error(GetLastError(), std::system_category());
+                HttpHandle webSocket(WinHttpWebSocketCompleteUpgrade(request.get(), 0));
+                if (!webSocket.get()) throw std::system_error(GetLastError(), std::system_category());
+                {
+                    std::lock_guard lock(socketMutex_);
+                    socket_ = webSocket.get();
+                }
+                connected_ = false;
+                {
+                    std::lock_guard lock(mutex_);
+                    fallbackDeviceSecret_ = DeviceIdentity::GenerateDeviceSecret();
+                }
+                const auto registration = Utf8(RegistrationMessage());
+                DWORD sent = 0;
+                if (WinHttpWebSocketSend(webSocket.get(), WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
+                    const_cast<char*>(registration.data()), static_cast<DWORD>(registration.size())) != NO_ERROR)
+                    throw std::system_error(GetLastError(), std::system_category());
+                (void)sent;
+                Log("Signaling WebSocket connected; register message sent");
+                std::jthread heartbeat([this, socket = webSocket.get()](std::stop_token heartbeatStop)
+                {
+                    while (!heartbeatStop.stop_requested())
+                    {
+                        for (int step = 0; step < 150 && !heartbeatStop.stop_requested(); ++step)
+                            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                        if (heartbeatStop.stop_requested()) break;
+                        std::lock_guard lock(socketMutex_);
+                        if (socket_ != socket) break;
+                        if (WinHttpWebSocketSend(socket, WINHTTP_WEB_SOCKET_PING_BUFFER_TYPE, nullptr, 0) != NO_ERROR)
+                            break;
+                    }
+                });
+                std::array<char, 16 * 1024> buffer{};
+                std::string message;
+                while (!stopToken.stop_requested())
+                {
+                    DWORD received = 0;
+                    WINHTTP_WEB_SOCKET_BUFFER_TYPE type{};
+                    const auto status = WinHttpWebSocketReceive(webSocket.get(), buffer.data(),
+                        static_cast<DWORD>(buffer.size()), &received, &type);
+                    if (status == ERROR_WINHTTP_TIMEOUT) continue;
+                    if (status != NO_ERROR || type == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) break;
+                    if (type == WINHTTP_WEB_SOCKET_PING_BUFFER_TYPE || type == WINHTTP_WEB_SOCKET_PONG_BUFFER_TYPE) continue;
+                    message.append(buffer.data(), received);
+                    if (type != WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE) continue;
+                    try
+                    {
+                        const auto json = winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(message));
+                        const auto kind = json.GetNamedString(L"type", L"");
+                        if (kind == L"registered")
+                        {
+                            connected_ = true;
+                            supportsSessionEndAck_ = json.GetNamedBoolean(L"sessionEndAck", false);
+                            const auto stunHost = json.GetNamedString(L"stunHost", L"");
+                            const auto stunPort = json.GetNamedNumber(L"stunPort", 3478);
+                            {
+                                std::lock_guard lock(mutex_);
+                                stunHost_ = stunHost;
+                                stunPort_ = static_cast<std::uint16_t>(std::clamp(stunPort, 1.0, 65535.0));
+                            }
+                            Log("Registered with signaling server");
+                            RestoreSessionState();
+                        }
+                        else if (kind == L"relay_fallback")
+                        {
+                            RelayFallbackRoute route;
+                            route.RouteId = json.GetNamedString(L"routeId", L"");
+                            route.SessionId = json.GetNamedString(L"sessionId", L"");
+                            route.Channel = json.GetNamedString(L"channel", L"video");
+                            if (route.Channel != L"audio") route.Channel = L"video";
+                            route.RelayToken = json.GetNamedString(L"relayToken", L"");
+                            route.RelayPath = json.GetNamedString(L"relayPath", L"/relay");
+                            route.AudioRelayToken = json.GetNamedString(L"audioRelayToken", L"");
+                            route.AudioRelayPath = json.GetNamedString(L"audioRelayPath", L"/relay-audio");
+                            route.FromDeviceId = json.GetNamedString(L"fromDeviceId", L"");
+                            route.Unavailable = json.GetNamedBoolean(L"unavailable", false);
+                            route.Replacement = json.GetNamedBoolean(L"replacement", false);
+                            if (json.HasKey(L"bitrateKbps") &&
+                                json.GetNamedValue(L"bitrateKbps").ValueType() == winrt::Windows::Data::Json::JsonValueType::Number)
+                                route.InitialBitrateKbps = static_cast<int>(json.GetNamedNumber(L"bitrateKbps"));
+                            if (json.HasKey(L"relayNode") &&
+                                json.GetNamedValue(L"relayNode").ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
+                            {
+                                const auto node = json.GetNamedObject(L"relayNode");
+                                RelayNodeInfo info;
+                                info.Label = node.GetNamedString(L"label", L"");
+                                info.Isp = node.GetNamedString(L"isp", L"");
+                                info.Address = node.GetNamedString(L"address", L"");
+                                const auto region = node.GetNamedString(L"region", L"");
+                                const auto city = node.GetNamedString(L"city", L"");
+                                info.Location = !region.empty() && !city.empty() ? region + L" · " + city
+                                    : !city.empty() ? city : !region.empty() ? region : node.GetNamedString(L"country", L"");
+                                route.Node = std::move(info);
+                            }
+                            std::vector<RelayFallbackHandler> relayHandlers;
+                            { std::lock_guard lock(mutex_); relayHandlers = relayFallbackHandlers_; }
+                            for (auto const& handler : relayHandlers)
+                            {
+                                try { handler(route); }
+                                catch (...) { Log("Relay fallback handler failed"); }
+                            }
+                        }
+                        else if (kind == L"relay_auth_result")
+                        {
+                            auto session = std::wstring(json.GetNamedString(L"sessionId", L""));
+                            std::ranges::transform(session, session.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
+                            const auto key = session + L"\n" + std::wstring(json.GetNamedString(L"channel", L"")) +
+                                L"\n" + std::wstring(json.GetNamedString(L"routeId", L""));
+                            std::shared_ptr<std::promise<bool>> completion;
+                            {
+                                std::scoped_lock lock(mutex_);
+                                if (auto found = relayProofChecks_.find(key); found != relayProofChecks_.end())
+                                {
+                                    completion = found->second;
+                                    relayProofChecks_.erase(found);
+                                }
+                            }
+                            if (completion) completion->set_value(json.GetNamedBoolean(L"ok", false));
+                        }
+                        else if (kind == L"session_end_ack")
+                        {
+                            const auto id = json.GetNamedString(L"sessionId", L"");
+                            std::lock_guard lock(mutex_);
+                            pendingSessionEnds_.erase(std::wstring(id));
+                        }
+                        else if (kind == L"session_end")
+                        {
+                            const auto id = std::wstring(json.GetNamedString(L"sessionId", L""));
+                            if (!id.empty())
+                            {
+                                std::lock_guard lock(mutex_);
+                                liveSessions_.erase(id);
+                                pendingSessionEnds_.erase(id);
+                                remotelyEndedSessions_.insert(id);
+                                if (remotelyEndedSessions_.size() > 128) remotelyEndedSessions_.erase(remotelyEndedSessions_.begin());
+                            }
+                        }
+                        else if (kind == L"session_confirm")
+                        {
+                            const auto id = std::wstring(json.GetNamedString(L"sessionId", L""));
+                            if (!id.empty())
+                            {
+                                std::lock_guard lock(mutex_);
+                                if (!pendingSessionEnds_.contains(id)) liveSessions_[id] = {serverUrl_, deviceId_};
+                            }
+                        }
+                        else if (kind == L"auth_updated")
+                        {
+                            Log("Signaling account authentication updated");
+                        }
+                        else if (kind == L"error")
+                        {
+                            Log("Signaling server returned an error");
+                        }
+                        std::vector<MessageHandler> handlers;
+                        {
+                            std::lock_guard lock(mutex_);
+                            handlers = messageHandlers_;
+                        }
+                        for (auto const& handler : handlers)
+                        {
+                            try { handler(json); }
+                            catch (...) { Log("Signaling message handler failed"); }
+                        }
+                    }
+                    catch (winrt::hresult_error const&) {}
+                    message.clear();
+                }
+                heartbeat.request_stop();
+                heartbeat.join();
+                connected_ = false;
+                {
+                    std::lock_guard lock(socketMutex_);
+                    socket_ = nullptr;
+                }
+                WinHttpWebSocketClose(webSocket.get(), WINHTTP_WEB_SOCKET_SUCCESS_CLOSE_STATUS, nullptr, 0);
+            }
+            catch (std::exception const& error)
+            {
+                connected_ = false;
+                {
+                    std::lock_guard lock(socketMutex_);
+                    socket_ = nullptr;
+                }
+                Log(std::string("Signaling reconnect: ") + error.what());
+            }
+            for (int i = 0; i < 20 && !stopToken.stop_requested(); ++i)
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+}

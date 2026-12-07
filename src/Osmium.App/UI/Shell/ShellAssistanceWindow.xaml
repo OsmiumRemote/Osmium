@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Osmium.UI.Shell.ShellAssistanceWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Secure Shell">
+    <Grid RowDefinitions="Auto,*">
+        <StackPanel x:Name="LoginPanel" Grid.Row="0" Padding="20" Spacing="10" MaxWidth="720">
+            <TextBlock Text="Secure shell" FontSize="24" />
+            <TextBlock x:Name="DeviceText" TextWrapping="Wrap" />
+            <TextBox x:Name="UsernameBox" Header="Username" MaxLength="128" />
+            <PasswordBox x:Name="PasswordBox" Header="Password" MaxLength="1024" />
+            <TextBox x:Name="PrivateKeyBox" Header="Private key (PEM)" AcceptsReturn="True" MaxLength="12000" Height="120" />
+            <PasswordBox x:Name="PrivateKeyPassphraseBox" Header="Private-key passphrase" MaxLength="256" />
+            <PasswordBox x:Name="MasterPasswordBox" Header="Credential master password" MaxLength="256" />
+            <CheckBox x:Name="SaveCredentialCheckBox" Content="Save credentials locally" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="UnlockCredentialButton" Content="Unlock saved" Click="UnlockCredentialButton_Click" />
+                <Button x:Name="SaveCredentialButton" Content="Save credentials" Click="SaveCredentialButton_Click" />
+                <Button x:Name="DeleteCredentialButton" Content="Delete saved" Click="DeleteCredentialButton_Click" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="ConnectButton" Content="Connect" Click="ConnectButton_Click" />
+                <Button x:Name="DisconnectButton" Content="Disconnect" Click="DisconnectButton_Click" IsEnabled="False" />
+            </StackPanel>
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
+        </StackPanel>
+        <WebView2 x:Name="TerminalView" Grid.Row="1" Source="about:blank" Visibility="Collapsed" />
+    </Grid>
+</Window>

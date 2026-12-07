@@ -1,0 +1,1042 @@
+module;
+
+#include <windows.h>
+#include <bcrypt.h>
+
+module Osmium.Core.RemoteSessionCoordinator;
+
+import std;
+import winrt.base;
+import winrt.Windows.Data.Json;
+import Osmium.Core.DeviceIdentity;
+import Osmium.Core.OsmiumSettings;
+import Osmium.Core.AuxTransferTypes;
+import Osmium.Core.ClipboardService;
+import Osmium.Core.FileWorkspaceHost;
+import Osmium.Core.FileWorkspaceClient;
+import Osmium.Core.FileWorkspaceStorage;
+import Osmium.Core.CloudRelayTransport;
+
+namespace Osmium::Core
+{
+    namespace
+    {
+        std::array<std::uint8_t, 16> CreateSessionToken()
+        {
+            std::array<std::uint8_t, 16> token{};
+            if (BCryptGenRandom(nullptr, token.data(), static_cast<ULONG>(token.size()),
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0) winrt::throw_last_error();
+            return token;
+        }
+
+        std::wstring ToHex(std::span<std::uint8_t const> bytes)
+        {
+            constexpr wchar_t digits[] = L"0123456789ABCDEF";
+            std::wstring result;
+            result.reserve(bytes.size() * 2);
+            for (auto byte : bytes)
+            {
+                result.push_back(digits[byte >> 4]);
+                result.push_back(digits[byte & 15]);
+            }
+            return result;
+        }
+
+        std::vector<std::uint8_t> FromHex(std::wstring_view text)
+        {
+            if (text.size() != 32) throw std::invalid_argument("Invalid session token");
+            auto digit = [](wchar_t value)
+            {
+                if (value >= L'0' && value <= L'9') return static_cast<int>(value - L'0');
+                if (value >= L'A' && value <= L'F') return static_cast<int>(value - L'A' + 10);
+                if (value >= L'a' && value <= L'f') return static_cast<int>(value - L'a' + 10);
+                return -1;
+            };
+            std::vector<std::uint8_t> result(16);
+            for (std::size_t i = 0; i < result.size(); ++i)
+            {
+                const int high = digit(text[2 * i]);
+                const int low = digit(text[2 * i + 1]);
+                if (high < 0 || low < 0) throw std::invalid_argument("Invalid session token");
+                result[i] = static_cast<std::uint8_t>((high << 4) | low);
+            }
+            return result;
+        }
+
+        bool ConstantTimeEquals(std::span<std::uint8_t const> left, std::span<std::uint8_t const> right)
+        {
+            if (left.size() != right.size()) return false;
+            std::uint8_t difference = 0;
+            for (std::size_t i = 0; i < left.size(); ++i) difference |= left[i] ^ right[i];
+            return difference == 0;
+        }
+
+        std::wstring JsonString(winrt::Windows::Data::Json::JsonObject const& object, wchar_t const* name)
+        {
+            if (!object.HasKey(name)) return {};
+            const auto value = object.GetNamedValue(name);
+            return value.ValueType() == winrt::Windows::Data::Json::JsonValueType::String
+                ? std::wstring(value.GetString()) : std::wstring{};
+        }
+
+        bool JsonBool(winrt::Windows::Data::Json::JsonObject const& object, wchar_t const* name, bool fallback)
+        {
+            if (!object.HasKey(name)) return fallback;
+            const auto value = object.GetNamedValue(name);
+            return value.ValueType() == winrt::Windows::Data::Json::JsonValueType::Boolean
+                ? value.GetBoolean() : fallback;
+        }
+    }
+
+    struct RemoteSessionCoordinator::PendingSession
+    {
+        std::wstring id;
+        std::wstring targetDeviceId;
+        std::wstring accessCode;
+        std::array<std::uint8_t, 16> token{};
+        EcdhKeyPair keyPair;
+        Engine::Transport transport;
+        std::vector<std::uint8_t> publicKey;
+        std::vector<std::uint8_t> sessionKey;
+        std::array<std::uint8_t, 32> authTag{};
+        bool encryptionEnabled{true};
+        bool boundAuth{};
+        bool relayOnly{};
+        bool viewOnly{};
+        std::shared_ptr<AuxTransferChannel> aux;
+        std::shared_ptr<PortMappingBridge> portMapping;
+        std::shared_ptr<FileWorkspaceClient> fileWorkspace;
+        std::shared_ptr<CloudRelayTransport> relay;
+    };
+
+    struct RemoteSessionCoordinator::PendingHostSession
+    {
+        std::wstring id;
+        std::wstring clientDeviceId;
+        std::vector<std::uint8_t> token;
+        std::vector<std::uint8_t> clientPublicKey;
+        EcdhKeyPair keyPair;
+        std::vector<std::uint8_t> publicKey;
+        std::array<std::uint8_t, 16> nonce{};
+        std::array<std::uint8_t, 32> temporaryTag{};
+        std::array<std::uint8_t, 32> fixedTag{};
+        std::vector<std::uint8_t> sessionKey;
+        Engine::Transport transport;
+        bool hasFixedCode{};
+        bool encryptionEnabled{true};
+        bool relayOnly{};
+        bool viewOnly{};
+        void* nativeHost{};
+        std::shared_ptr<AuxTransferChannel> aux;
+        std::shared_ptr<PortMappingBridge> portMapping;
+        std::shared_ptr<FileWorkspaceHost> fileWorkspace;
+        std::shared_ptr<CloudRelayTransport> relay;
+    };
+
+    RemoteSessionCoordinator::RemoteSessionCoordinator(Engine& engine, SignalingClient& signaling,
+        AccountService& account, SettingsService const& settings, LoggingService& logging)
+        : engine_(engine), signaling_(signaling), account_(account), profile_(settings.ReadLocalProfile()),
+          appSettings_(settings.ReadSettings()), dataDirectory_(settings.DataDirectory()), logging_(logging)
+    {
+        engine_.SetAuxDataHandler([this](std::span<std::uint8_t const> data) { HandleAuxData(data); });
+        signaling_.SetRelayFallbackHandler([this](RelayFallbackRoute const& route) { HandleRelayFallback(route); });
+        signaling_.AddMessageHandler([this](winrt::Windows::Data::Json::JsonObject const& message)
+            { OnMessage(message); });
+    }
+
+    RemoteSessionCoordinator::~RemoteSessionCoordinator()
+    {
+        engine_.SetAuxDataHandler({});
+        signaling_.SetRelayFallbackHandler({});
+        std::vector<std::jthread> workers;
+        std::shared_ptr<AuxTransferChannel> aux;
+        std::shared_ptr<FileWorkspaceClient> workspace;
+        {
+            std::lock_guard lock(mutex_);
+            stopping_ = true;
+            for (auto& worker : workers_) worker.request_stop();
+            workers.swap(workers_);
+            aux = std::move(activeAux_);
+            workspace = std::move(activeWorkspaceClient_);
+            if (activePortMapping_) activePortMapping_->Stop();
+            activePortMapping_.reset();
+        }
+        engine_.StopClientSession();
+        workers.clear();
+        if (aux) aux->Stop();
+        if (workspace) workspace->Close();
+        {
+            std::lock_guard lock(mutex_);
+            for (auto& [id, session] : sessions_)
+            {
+                if (session->relay) session->relay->Close();
+                if (session->fileWorkspace) session->fileWorkspace->Close();
+                if (session->portMapping) session->portMapping->Stop();
+                if (session->aux) session->aux->Stop();
+                engine_.DestroyTransport(session->transport);
+            }
+            sessions_.clear();
+            for (auto& [id, session] : hostSessions_)
+            {
+                if (session->relay) session->relay->Close();
+                if (session->fileWorkspace) session->fileWorkspace->Close();
+                if (session->aux) session->aux->Stop();
+                if (session->portMapping) session->portMapping->Stop();
+                engine_.StopHostSession(session->nativeHost);
+                engine_.DestroyTransport(session->transport);
+            }
+            hostSessions_.clear();
+        }
+    }
+
+    RemoteConnectResult RemoteSessionCoordinator::Connect(std::wstring_view targetDeviceId,
+        std::wstring_view accessCode, bool viewOnly, bool relayOnly)
+    {
+        if (!signaling_.IsConnected()) return {false, {}, L"Signaling is not connected"};
+        const auto target = DeviceIdentity::NormalizeDeviceId(targetDeviceId);
+        if (target.size() < 6 || target.size() > 12) return {false, {}, L"Invalid device ID"};
+        if (accessCode.empty() && !account_.IsLoggedIn()) return {false, {}, L"Enter an access code"};
+        try
+        {
+            OsmiumSettings preferences;
+            { std::lock_guard lock(profileMutex_); preferences = appSettings_; }
+            relayOnly = relayOnly || preferences.ConnectionMode == RemoteConnectionMode::RelayOnly;
+            auto session = std::make_shared<PendingSession>();
+            session->token = CreateSessionToken();
+            session->id = ToHex(session->token);
+            session->targetDeviceId = target;
+            session->accessCode = accessCode;
+            session->viewOnly = viewOnly;
+            session->relayOnly = relayOnly;
+            session->encryptionEnabled = preferences.EnableEncryption;
+            session->publicKey = session->keyPair.PublicKeySubjectPublicKeyInfo();
+            auto [stunHost, stunPort] = signaling_.StunEndpoint();
+            if (stunHost.empty())
+            {
+                stunHost = L"stun.l.google.com";
+                stunPort = 19302;
+            }
+            session->transport = engine_.CreateTransport(stunHost, stunPort, relayOnly);
+            if (!session->transport.handle) return {false, session->id, L"Could not create a local transport"};
+            const auto candidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
+            {
+                std::lock_guard lock(mutex_);
+                sessions_[session->id] = session;
+            }
+            signaling_.SendConnectRequest(session->id, target, Base64Encode(session->publicKey),
+                candidates, preferences.EnableEncryption, account_.IsLoggedIn(), viewOnly, relayOnly);
+            SetState(L"Connection request sent");
+            return {true, session->id, L"Connection request sent"};
+        }
+        catch (winrt::hresult_error const& error)
+        {
+            logging_.Warn("Could not start a remote session: " + winrt::to_string(error.message()));
+            return {false, {}, L"Could not start a remote session"};
+        }
+        catch (std::exception const& error)
+        {
+            logging_.Warn(std::string("Could not start remote session: ") + error.what());
+            return {false, {}, L"Could not start a remote session"};
+        }
+    }
+
+    void RemoteSessionCoordinator::Cancel(std::wstring_view sessionId)
+    {
+        std::shared_ptr<PendingSession> session;
+        {
+            std::lock_guard lock(mutex_);
+            const auto found = sessions_.find(sessionId);
+            if (found == sessions_.end()) return;
+            session = found->second;
+            sessions_.erase(found);
+            lastState_ = L"Connection cancelled";
+        }
+        signaling_.SendSessionEnd(session->id, session->targetDeviceId, L"CONNECTION_ENDED", L"client", false);
+        if (session->relay) session->relay->Close();
+        if (session->aux) session->aux->Stop();
+        if (session->portMapping) session->portMapping->Stop();
+        if (session->fileWorkspace) session->fileWorkspace->Close();
+        {
+            std::lock_guard lock(mutex_);
+            if (activeAux_ == session->aux) activeAux_.reset();
+            if (activePortMapping_ == session->portMapping) activePortMapping_.reset();
+            if (activeWorkspaceClient_ == session->fileWorkspace) activeWorkspaceClient_.reset();
+        }
+        engine_.DestroyTransport(session->transport);
+    }
+
+    std::wstring RemoteSessionCoordinator::LastState() const
+    {
+        std::lock_guard lock(mutex_);
+        return lastState_;
+    }
+
+    void RemoteSessionCoordinator::SetStateHandler(std::function<void(std::wstring const&)> handler)
+    {
+        std::lock_guard lock(mutex_);
+        stateHandler_ = std::move(handler);
+    }
+
+    void RemoteSessionCoordinator::UpdateProfile(LocalProfile profile)
+    {
+        std::lock_guard lock(profileMutex_);
+        profile_ = std::move(profile);
+    }
+
+    void RemoteSessionCoordinator::UpdateSettings(OsmiumSettings settings)
+    {
+        std::lock_guard lock(profileMutex_);
+        appSettings_ = std::move(settings);
+    }
+
+    void RemoteSessionCoordinator::SetApprovalHandler(ApprovalHandler handler)
+    {
+        std::lock_guard lock(mutex_);
+        approvalHandler_ = std::move(handler);
+    }
+
+    void RemoteSessionCoordinator::SetPortMappingApprovalHandler(PortMappingApprovalHandler handler)
+    {
+        std::lock_guard lock(mutex_);
+        portMappingApprovalHandler_ = std::move(handler);
+    }
+
+    void RemoteSessionCoordinator::SetState(std::wstring state)
+    {
+        std::function<void(std::wstring const&)> handler;
+        {
+            std::lock_guard lock(mutex_);
+            lastState_ = std::move(state);
+            handler = stateHandler_;
+            state = lastState_;
+        }
+        if (handler) handler(state);
+    }
+
+    void RemoteSessionCoordinator::OnMessage(winrt::Windows::Data::Json::JsonObject const& message)
+    {
+        { std::lock_guard lock(mutex_); if (stopping_) return; }
+        const auto type = JsonString(message, L"type");
+        if (type == L"incoming_connect") HandleIncomingConnect(message);
+        else if (type == L"connect_auth") HandleHostAuth(message);
+        else if (type == L"session_end")
+        {
+            const auto id = JsonString(message, L"sessionId");
+            CloseHostSession(id);
+            Cancel(id);
+        }
+        else if (type == L"connect_challenge") HandleChallenge(message);
+        else if (type == L"bridge_ready") HandleBridgeReady(message);
+        else if (type == L"connect_reject") Cancel(JsonString(message, L"sessionId"));
+    }
+
+    void RemoteSessionCoordinator::HandleIncomingConnect(winrt::Windows::Data::Json::JsonObject const& message)
+    {
+        LocalProfile profile;
+        { std::lock_guard lock(profileMutex_); profile = profile_; }
+        const auto id = JsonString(message, L"sessionId");
+        const auto clientId = JsonString(message, L"clientDeviceId");
+        if (id.empty() || clientId.empty()) return;
+        if (!profile.allowRemoteControl)
+        {
+            signaling_.SendConnectRejected(id, clientId, L"REMOTE_DISABLED", L"Host disabled remote control");
+            return;
+        }
+        if (profile.requireApprovalDialog)
+        {
+            ApprovalHandler approval;
+            { std::lock_guard lock(mutex_); approval = approvalHandler_; }
+            const auto clientName = JsonString(message, L"clientName");
+            if (!approval || !approval(clientName, clientId))
+            {
+                signaling_.SendConnectRejected(id, clientId, L"USER_DECLINED", L"The host declined the connection request");
+                return;
+            }
+        }
+        try
+        {
+            auto session = std::make_shared<PendingHostSession>();
+            session->id = id;
+            session->clientDeviceId = clientId;
+            session->token = FromHex(id);
+            session->clientPublicKey = Base64UrlDecode(winrt::to_string(JsonString(message, L"clientPublicKey")));
+            session->publicKey = session->keyPair.PublicKeySubjectPublicKeyInfo();
+            session->relayOnly = JsonBool(message, L"relayOnly", false);
+            session->encryptionEnabled = JsonBool(message, L"enableEncryption", true);
+            session->viewOnly = JsonBool(message, L"viewOnlyRequested", false);
+            const bool sameAccount = JsonBool(message, L"sameAccountVerified", false);
+            auto temporaryCode = sameAccount ? JsonString(message, L"sameAccountAuthSecret") : std::wstring{};
+            if (temporaryCode.empty()) temporaryCode = profile.temporaryAccessCode;
+            if (temporaryCode.empty()) throw std::invalid_argument("Host has no temporary access code");
+            session->hasFixedCode = profile.useFixedAccessCode && !profile.fixedAccessCode.empty();
+            if (BCryptGenRandom(nullptr, session->nonce.data(), static_cast<ULONG>(session->nonce.size()),
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0) winrt::throw_last_error();
+            session->temporaryTag = ComputeAccessAuthTag(temporaryCode, session->token, session->nonce,
+                session->clientPublicKey, session->publicKey);
+            if (session->hasFixedCode)
+                session->fixedTag = ComputeAccessAuthTag(profile.fixedAccessCode, session->token,
+                    session->nonce, session->clientPublicKey, session->publicKey);
+
+            auto [stunHost, stunPort] = signaling_.StunEndpoint();
+            if (stunHost.empty()) { stunHost = L"stun.l.google.com"; stunPort = 19302; }
+            session->transport = engine_.CreateTransport(stunHost, stunPort, session->relayOnly);
+            if (!session->transport.handle) throw std::runtime_error("Host could not create UDP transport");
+            {
+                std::lock_guard lock(mutex_);
+                if (hostSessions_.contains(id))
+                {
+                    engine_.DestroyTransport(session->transport);
+                    return;
+                }
+                hostSessions_[id] = session;
+            }
+            signaling_.SendConnectChallenge(id, clientId, Base64Encode(session->publicKey),
+                Base64Encode(session->nonce), session->encryptionEnabled, session->relayOnly);
+            SetState(L"Sent access-code challenge to " + clientId);
+        }
+        catch (std::exception const& error)
+        {
+            logging_.Warn(std::string("Incoming session setup failed: ") + error.what());
+            signaling_.SendConnectRejected(id, clientId, L"TRANSPORT_ERROR", L"Host could not prepare the session");
+        }
+    }
+
+    void RemoteSessionCoordinator::HandleHostAuth(winrt::Windows::Data::Json::JsonObject const& message)
+    {
+        const auto id = JsonString(message, L"sessionId");
+        std::shared_ptr<PendingHostSession> session;
+        {
+            std::lock_guard lock(mutex_);
+            const auto found = hostSessions_.find(id);
+            if (stopping_ || found == hostSessions_.end() || found->second->nativeHost) return;
+            session = found->second;
+            workers_.emplace_back([this, session, message](std::stop_token)
+            {
+                winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                CompleteHostSession(session, message);
+            });
+        }
+    }
+
+    void RemoteSessionCoordinator::CompleteHostSession(std::shared_ptr<PendingHostSession> session,
+        winrt::Windows::Data::Json::JsonObject const& authMessage)
+    {
+        LocalProfile profile;
+        { std::lock_guard lock(profileMutex_); profile = profile_; }
+        try
+        {
+            const auto receivedTag = Base64UrlDecode(winrt::to_string(JsonString(authMessage, L"authTag")));
+            const bool boundAuth = JsonBool(authMessage, L"boundAuth", false);
+            auto expectedTemporary = session->temporaryTag;
+            auto expectedFixed = session->fixedTag;
+            if (boundAuth)
+            {
+                session->sessionKey = session->keyPair.DeriveSessionKey(session->clientPublicKey, session->token);
+                expectedTemporary = BindSignalingAuthTag(session->sessionKey, expectedTemporary);
+                if (session->hasFixedCode) expectedFixed = BindSignalingAuthTag(session->sessionKey, expectedFixed);
+            }
+            const bool valid = ConstantTimeEquals(receivedTag, expectedTemporary) ||
+                (session->hasFixedCode && ConstantTimeEquals(receivedTag, expectedFixed));
+            if (!valid)
+            {
+                signaling_.SendConnectRejected(session->id, session->clientDeviceId,
+                    L"INVALID_ACCESS_CODE", L"Invalid remote access code");
+                CloseHostSession(session->id);
+                return;
+            }
+            session->encryptionEnabled = session->encryptionEnabled && boundAuth;
+            const auto hostCandidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
+            signaling_.SendConnectAuthVerified(session->id, session->clientDeviceId,
+                AppVersionInfo::Current(), hostCandidates);
+            const auto clientCandidates = authMessage.HasKey(L"candidates")
+                ? std::wstring(authMessage.GetNamedValue(L"candidates").Stringify()) : L"[]";
+            if (!engine_.ConnectPeer(session->transport, session->token, 2, clientCandidates, 15000))
+                throw std::runtime_error("Could not establish direct client transport");
+            if (!engine_.SetTransportEncryption(session->transport, session->encryptionEnabled,
+                session->encryptionEnabled ? std::span<std::uint8_t const>(session->sessionKey) :
+                    std::span<std::uint8_t const>{}))
+                throw std::runtime_error("Could not enable host transport encryption");
+            OsmiumClientConfig negotiated{};
+            if (!engine_.WaitHostClientAuth(session->transport, expectedTemporary, expectedFixed,
+                session->hasFixedCode, 15000, negotiated))
+            {
+                signaling_.SendConnectRejected(session->id, session->clientDeviceId,
+                    L"INVALID_ACCESS_CODE", L"Tunnel access code verification failed");
+                CloseHostSession(session->id);
+                return;
+            }
+            session->sessionKey.clear();
+            session->nativeHost = engine_.StartHostSession(session->transport, profile, negotiated, session->viewOnly);
+            if (!session->nativeHost) throw std::runtime_error("Could not start native host session");
+            session->aux = std::make_shared<AuxTransferChannel>(false, [this, host = session->nativeHost](std::span<std::byte const> bytes)
+            {
+                return engine_.SendHostAuxData(host, std::span<std::uint8_t const>(
+                    reinterpret_cast<std::uint8_t const*>(bytes.data()), bytes.size()));
+            });
+            session->aux->SetHostFileTransferPolicy(appSettings_.HostAllowFileTransfer);
+            PortMappingApprovalHandler approvePort;
+            LocalProfile portMappingProfile;
+            {
+                std::lock_guard lock(mutex_);
+                approvePort = portMappingApprovalHandler_;
+            }
+            { std::lock_guard lock(profileMutex_); portMappingProfile = profile_; }
+            if (!portMappingProfile.allowRemoteControl)
+                approvePort = [](std::wstring_view, int, std::stop_token) { return false; };
+            std::weak_ptr<AuxTransferChannel> weakAux = session->aux;
+            session->portMapping = std::make_shared<PortMappingBridge>(true,
+                [weakAux](std::span<std::byte const> packet)
+                {
+                    if (auto channel = weakAux.lock()) { channel->SendPortPacket(packet); return true; }
+                    return false;
+                }, std::move(approvePort));
+            std::weak_ptr<AuxTransferChannel> workspaceAux = session->aux;
+            session->fileWorkspace = std::make_shared<FileWorkspaceHost>(DefaultReceivedFilesDirectory(),
+                [workspaceAux](std::span<std::byte const> packet)
+                {
+                    if (auto channel = workspaceAux.lock()) { channel->SendWorkspaceControl(packet); return true; }
+                    return false;
+                },
+                [workspaceAux](std::filesystem::path const& path, std::int64_t size,
+                    std::uint32_t grant, std::wstring_view name)
+                {
+                    if (auto channel = workspaceAux.lock())
+                    {
+                        channel->SendStream(AuxTransferType::FileWorkspaceData, path, size, 1, std::wstring(name), grant);
+                        return true;
+                    }
+                    return false;
+                },
+                [workspaceAux](std::uint32_t transfer)
+                {
+                    if (auto channel = workspaceAux.lock()) channel->Cancel(transfer, AuxTransferRejectReason::Cancelled);
+                },
+                [workspaceAux](std::uint32_t transfer, std::stop_token cancellation)
+                {
+                    if (auto channel = workspaceAux.lock())
+                        return channel->WaitForTransfer(transfer, cancellation, std::chrono::minutes(30));
+                    return false;
+                },
+                [this]
+                {
+                    std::lock_guard lock(profileMutex_);
+                    return appSettings_.EnableFileTransfer;
+                },
+                [this]
+                {
+                    std::lock_guard lock(profileMutex_);
+                    return appSettings_.EnableFileTransfer && appSettings_.HostAllowFileTransfer;
+                });
+            std::weak_ptr<PortMappingBridge> weakPort = session->portMapping;
+            std::weak_ptr<FileWorkspaceHost> weakWorkspace = session->fileWorkspace;
+            session->aux->SetIncomingFileStartedHandler([weakWorkspace](std::uint32_t grant, std::int64_t size)
+            {
+                if (auto workspace = weakWorkspace.lock()) return workspace->OpenIncomingFile(grant, size);
+                return false;
+            });
+            session->aux->SetSmallPacketReceivedHandler([weakPort, weakWorkspace](AuxTransferType type, std::vector<std::byte> packet)
+            {
+                if (type == AuxTransferType::PortMapping) { if (auto bridge = weakPort.lock()) { bridge->HandlePacket(packet); return true; } }
+                if (type == AuxTransferType::FileWorkspaceControl) { if (auto workspace = weakWorkspace.lock()) { workspace->HandleControl(packet); return true; } }
+                return false;
+            });
+            session->aux->SetReceivedHandler([this, weakWorkspace](AuxTransferType type, std::filesystem::path const& payload,
+                std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant)
+            {
+                if (type == AuxTransferType::FileWorkspaceData)
+                {
+                    try
+                    {
+                        if (auto workspace = weakWorkspace.lock())
+                        {
+                            const auto size = static_cast<std::int64_t>(std::filesystem::file_size(payload));
+                            if (!workspace->HandleIncomingFile(workspaceGrant, payload, size))
+                                logging_.Warn("File workspace upload could not be committed");
+                            else return true;
+                        }
+                    }
+                    catch (...) { logging_.Warn("File workspace upload could not be committed"); }
+                    return false;
+                }
+                return HandleReceivedAux(type, payload, summary, itemCount, workspaceGrant);
+            });
+            {
+                std::lock_guard lock(mutex_);
+                activeAux_ = session->aux;
+                activePortMapping_ = session->portMapping;
+            }
+            session->aux->SendFeatureConfig({appSettings_.EnableSharedClipboard,
+                appSettings_.EnableFileTransfer,
+                appSettings_.FileTransferDirection,
+                appSettings_.FileTransferMaxSizeMb, appSettings_.SharedClipboardMaxSizeMb});
+            engine_.SetHostPrivacyScreen(session->nativeHost, profile, dataDirectory_);
+            signaling_.SendSessionConfirm(session->id);
+            SetState(L"Hosting an authenticated remote session");
+        }
+        catch (std::exception const& error)
+        {
+            logging_.Warn(std::string("Host session setup failed: ") + error.what());
+            signaling_.SendConnectRejected(session->id, session->clientDeviceId,
+                L"TRANSPORT_ERROR", L"Host could not establish the session");
+            CloseHostSession(session->id);
+        }
+    }
+
+    void RemoteSessionCoordinator::CloseHostSession(std::wstring_view id)
+    {
+        std::shared_ptr<PendingHostSession> session;
+        {
+            std::lock_guard lock(mutex_);
+            const auto found = hostSessions_.find(id);
+            if (found == hostSessions_.end()) return;
+            session = found->second;
+            hostSessions_.erase(found);
+        }
+        signaling_.SendSessionEnd(session->id, session->clientDeviceId, L"HOST_SESSION_CLOSED", L"host", false);
+        if (session->relay) session->relay->Close();
+        if (session->fileWorkspace) session->fileWorkspace->Close();
+        if (session->aux) session->aux->Stop();
+        if (session->portMapping) session->portMapping->Stop();
+        {
+            std::lock_guard lock(mutex_);
+            if (activeAux_ == session->aux) activeAux_.reset();
+            if (activePortMapping_ == session->portMapping) activePortMapping_.reset();
+        }
+        engine_.StopHostSession(session->nativeHost);
+        session->nativeHost = nullptr;
+        engine_.DestroyTransport(session->transport);
+        SetState(L"Remote session ended");
+    }
+
+    bool RemoteSessionCoordinator::IsHostStreaming() const noexcept
+    {
+        std::lock_guard lock(mutex_);
+        return std::any_of(hostSessions_.begin(), hostSessions_.end(),
+            [](auto const& entry) { return entry.second && entry.second->nativeHost != nullptr; });
+    }
+
+    void RemoteSessionCoordinator::StopHostSessions()
+    {
+        std::vector<std::wstring> ids;
+        {
+            std::lock_guard lock(mutex_);
+            ids.reserve(hostSessions_.size());
+            for (auto const& [id, session] : hostSessions_) ids.push_back(id);
+        }
+        for (auto const& id : ids) CloseHostSession(id);
+    }
+
+    bool RemoteSessionCoordinator::SendClipboardText(std::wstring_view text)
+    {
+        std::shared_ptr<AuxTransferChannel> channel;
+        std::int64_t limit{};
+        {
+            std::lock_guard lock(mutex_);
+            channel = activeAux_;
+        }
+        { std::lock_guard lock(profileMutex_); limit = static_cast<std::int64_t>(appSettings_.SharedClipboardMaxSizeMb) * 1024 * 1024; }
+        return channel && channel->SendClipboardText(text, limit);
+    }
+
+    bool RemoteSessionCoordinator::SendClipboardImage(std::span<std::uint8_t const> dib)
+    {
+        std::shared_ptr<AuxTransferChannel> channel;
+        std::int64_t limit{};
+        {
+            std::lock_guard lock(mutex_);
+            channel = activeAux_;
+        }
+        { std::lock_guard lock(profileMutex_); limit = static_cast<std::int64_t>(appSettings_.SharedClipboardMaxSizeMb) * 1024 * 1024; }
+        return channel && channel->SendClipboardImageDib(dib, limit);
+    }
+
+    bool RemoteSessionCoordinator::SendFiles(std::span<std::filesystem::path const> files)
+    {
+        std::shared_ptr<AuxTransferChannel> channel;
+        std::int64_t limit{};
+        {
+            std::lock_guard lock(mutex_);
+            channel = activeAux_;
+        }
+        {
+            std::lock_guard lock(profileMutex_);
+            if (!appSettings_.EnableFileTransfer) return false;
+            limit = static_cast<std::int64_t>(appSettings_.FileTransferMaxSizeMb) * 1024 * 1024;
+        }
+        if (!channel) return false;
+        try { channel->SendFileBatch(files, limit); return true; }
+        catch (std::exception const& error)
+        {
+            logging_.Warn(std::string("Could not stage shared files: ") + error.what());
+            return false;
+        }
+    }
+
+    std::uint32_t RemoteSessionCoordinator::LastRemoteClipboardSequence() const noexcept
+    {
+        return lastRemoteClipboardSequence_.load(std::memory_order_relaxed);
+    }
+
+    PortMappingError RemoteSessionCoordinator::StartPortMapping(PortMappingRule rule, std::uint16_t* boundPort,
+        std::stop_token cancellation)
+    {
+        std::shared_ptr<PortMappingBridge> bridge;
+        { std::lock_guard lock(mutex_); bridge = activePortMapping_; }
+        if (!bridge) return PortMappingError::SessionEnded;
+        return bridge->StartMapping(rule, boundPort, cancellation);
+    }
+
+    void RemoteSessionCoordinator::StopPortMapping(winrt::guid const& ruleId) noexcept
+    {
+        std::shared_ptr<PortMappingBridge> bridge;
+        { std::lock_guard lock(mutex_); bridge = activePortMapping_; }
+        if (bridge) bridge->StopMapping(ruleId);
+    }
+
+    WorkspaceFolderPage RemoteSessionCoordinator::ListWorkspace(std::wstring_view path, int offset,
+        std::stop_token cancellation)
+    {
+        std::shared_ptr<FileWorkspaceClient> client;
+        { std::lock_guard lock(mutex_); client = activeWorkspaceClient_; }
+        if (!client) throw FileWorkspaceException("session");
+        return client->ListRemote(path, offset, cancellation);
+    }
+
+    void RemoteSessionCoordinator::CreateWorkspaceFolderRemote(std::wstring_view path, std::stop_token cancellation)
+    {
+        std::shared_ptr<FileWorkspaceClient> client;
+        { std::lock_guard lock(mutex_); client = activeWorkspaceClient_; }
+        if (!client) throw FileWorkspaceException("session");
+        client->CreateRemoteFolder(path, cancellation);
+    }
+
+    std::wstring RemoteSessionCoordinator::UploadWorkspaceFile(std::filesystem::path const& source,
+        std::wstring_view target, std::int64_t size, std::function<void(std::int64_t)> progress, std::stop_token cancellation)
+    {
+        std::shared_ptr<FileWorkspaceClient> client;
+        { std::lock_guard lock(mutex_); client = activeWorkspaceClient_; }
+        if (!client) throw FileWorkspaceException("session");
+        return client->Upload(source, target, size, std::move(progress), cancellation);
+    }
+
+    std::filesystem::path RemoteSessionCoordinator::DownloadWorkspaceFile(std::wstring_view source,
+        std::filesystem::path const& destinationFolder, std::int64_t size,
+        std::function<void(std::int64_t)> progress, std::stop_token cancellation,
+        std::optional<std::wstring_view> destinationName)
+    {
+        std::shared_ptr<FileWorkspaceClient> client;
+        { std::lock_guard lock(mutex_); client = activeWorkspaceClient_; }
+        if (!client) throw FileWorkspaceException("session");
+        return client->Download(source, destinationFolder, size, std::move(progress), cancellation, destinationName);
+    }
+
+    void RemoteSessionCoordinator::HandleChallenge(winrt::Windows::Data::Json::JsonObject const& message)
+    {
+        const auto id = JsonString(message, L"sessionId");
+        std::shared_ptr<PendingSession> session;
+        {
+            std::lock_guard lock(mutex_);
+            const auto found = sessions_.find(id);
+            if (stopping_ || found == sessions_.end()) return;
+            session = found->second;
+        }
+        try
+        {
+            const auto nonce = Base64UrlDecode(winrt::to_string(JsonString(message, L"hostChallengeNonce")));
+            const auto hostKey = Base64UrlDecode(winrt::to_string(JsonString(message, L"hostPublicKey")));
+            if (nonce.size() != 16 || hostKey.empty()) throw std::invalid_argument("Malformed connect challenge");
+            session->boundAuth = JsonBool(message, L"boundAuth", false);
+            session->relayOnly = session->relayOnly || JsonBool(message, L"relayOnly", false);
+            session->encryptionEnabled = JsonBool(message, L"enableEncryption", true);
+            const auto sameAccountSecret = JsonString(message, L"sameAccountAuthSecret");
+            const auto authCode = account_.IsLoggedIn() && !sameAccountSecret.empty() ? sameAccountSecret : session->accessCode;
+            session->sessionKey = session->keyPair.DeriveSessionKey(hostKey, session->token);
+            session->authTag = ComputeAccessAuthTag(authCode, session->token, nonce, session->publicKey, hostKey);
+            if (session->boundAuth) session->authTag = BindSignalingAuthTag(session->sessionKey, session->authTag);
+            const auto candidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
+            const winrt::Windows::Data::Json::JsonArray emptyCandidates;
+            signaling_.SendConnectAuth(session->id, session->targetDeviceId, Base64Encode(session->authTag),
+                session->relayOnly ? emptyCandidates : candidates, emptyCandidates);
+            SetState(L"Access code verified; waiting for the transport bridge");
+        }
+        catch (std::exception const& error)
+        {
+            logging_.Warn(std::string("Connect challenge failed: ") + error.what());
+            signaling_.SendConnectRejected(session->id, session->targetDeviceId, L"BAD_CHALLENGE", L"Invalid session challenge");
+            Cancel(session->id);
+            SetState(L"Connection challenge failed");
+        }
+    }
+
+    void RemoteSessionCoordinator::HandleBridgeReady(winrt::Windows::Data::Json::JsonObject const& message)
+    {
+        const auto id = JsonString(message, L"sessionId");
+        std::shared_ptr<PendingSession> session;
+        const auto candidates = message.HasKey(L"candidates")
+            ? std::wstring(message.GetNamedValue(L"candidates").Stringify()) : L"[]";
+        {
+            std::lock_guard lock(mutex_);
+            const auto found = sessions_.find(id);
+            if (found == sessions_.end()) return;
+            session = found->second;
+            workers_.emplace_back([this, session, candidates](std::stop_token)
+            {
+                winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                CompleteBridge(session, candidates);
+            });
+        }
+        SetState(L"Connecting to the host transport");
+    }
+
+    void RemoteSessionCoordinator::CompleteBridge(std::shared_ptr<PendingSession> session,
+        std::wstring candidates)
+    {
+        try
+        {
+            if (!engine_.ConnectPeer(session->transport, session->token, 1, candidates, 15000))
+            {
+                SetState(L"Direct peer transport could not be established");
+            }
+            else if (!engine_.SetTransportEncryption(session->transport, session->encryptionEnabled,
+                session->encryptionEnabled ? std::span<std::uint8_t const>(session->sessionKey) :
+                    std::span<std::uint8_t const>{}))
+            {
+                SetState(L"Transport encryption setup failed");
+            }
+            else
+            {
+                Engine::ClientProfile profile;
+                OsmiumSettings preferences;
+                { std::lock_guard lock(profileMutex_); preferences = appSettings_; }
+                profile.targetWidth = preferences.TargetWidth > 0 ? preferences.TargetWidth : 1920;
+                profile.targetHeight = preferences.TargetHeight > 0 ? preferences.TargetHeight : 1080;
+                profile.fps = OsmiumSettings::ResolveStreamFps(preferences.Fps);
+                profile.bitrateKbps = preferences.AutoAdjustBitrate
+                    ? OsmiumSettings::GetDefaultBitrateKbps(profile.targetWidth, profile.targetHeight, profile.fps,
+                        preferences.EnableYuv444)
+                    : preferences.BitrateKbps;
+                profile.windowMode = static_cast<int>(preferences.WindowMode);
+                profile.codecPreference = static_cast<int>(preferences.VideoCodec);
+                profile.decoderPreference = static_cast<int>(preferences.VideoDecoderMode);
+                profile.captureSysKeysMode = static_cast<int>(preferences.CaptureSysKeys);
+                profile.enableVsync = preferences.EnableVsync;
+                profile.enableHdr = preferences.EnableHdr;
+                profile.enableYuv444 = preferences.EnableYuv444;
+                profile.showPerformanceOverlay = preferences.ShowPerformanceOverlay;
+                profile.absoluteMouseMode = preferences.AbsoluteMouseMode;
+                profile.mouseMode = static_cast<int>(preferences.PreferredMouseMode);
+                profile.absoluteTouchMode = preferences.AbsoluteTouchMode;
+                profile.swapMouseButtons = preferences.SwapMouseButtons;
+                profile.reverseScrollDirection = preferences.ReverseScrollDirection;
+                profile.multiController = preferences.MultiController;
+                profile.swapFaceButtons = preferences.SwapFaceButtons;
+                profile.gamepadMouse = preferences.GamepadMouse;
+                profile.backgroundGamepad = preferences.BackgroundGamepad;
+                profile.keepAwake = preferences.KeepAwake;
+                profile.muteOnFocusLoss = preferences.MuteOnFocusLoss;
+                profile.localMicDeviceId = winrt::to_string(preferences.PreferredLocalMicDeviceId);
+                profile.preferredDecoderGpuId = winrt::to_string(preferences.PreferredDecoderGpuId);
+                if (const auto saved = preferences.RemoteSessionProfiles.find(session->targetDeviceId);
+                    saved != preferences.RemoteSessionProfiles.end())
+                {
+                    const auto& perDevice = saved->second;
+                    if (perDevice.TargetWidth > 0) profile.targetWidth = perDevice.TargetWidth;
+                    if (perDevice.TargetHeight > 0) profile.targetHeight = perDevice.TargetHeight;
+                    if (perDevice.Fps != 0) profile.fps = OsmiumSettings::ResolveStreamFps(perDevice.Fps);
+                    if (perDevice.AutoAdjustBitrate)
+                        profile.bitrateKbps = OsmiumSettings::GetDefaultBitrateKbps(profile.targetWidth,
+                            profile.targetHeight, profile.fps, perDevice.EnableYuv444);
+                    else if (perDevice.BitrateKbps > 0) profile.bitrateKbps = perDevice.BitrateKbps;
+                    profile.enableHdr = perDevice.EnableHdr;
+                    profile.enableYuv444 = perDevice.EnableYuv444;
+                    profile.enableVsync = perDevice.EnableVsync;
+                    if (perDevice.MouseMode) profile.mouseMode = static_cast<int>(*perDevice.MouseMode);
+                    profile.enableVirtualSpeaker = perDevice.VirtualSpeaker;
+                    profile.enableVirtualMic = perDevice.VirtualMic;
+                    if (!perDevice.LocalMicDeviceId.empty()) profile.localMicDeviceId = winrt::to_string(perDevice.LocalMicDeviceId);
+                }
+                if (!engine_.AuthenticateClient(session->transport, session->authTag, profile, 15000))
+                    SetState(L"The host rejected the access code");
+                else
+                {
+                    session->aux = std::make_shared<AuxTransferChannel>(true, [this](std::span<std::byte const> bytes)
+                    {
+                        return engine_.SendClientSessionAuxData(std::span<std::uint8_t const>(
+                            reinterpret_cast<std::uint8_t const*>(bytes.data()), bytes.size()));
+                    });
+                    std::weak_ptr<AuxTransferChannel> weakAux = session->aux;
+                    session->portMapping = std::make_shared<PortMappingBridge>(false,
+                        [weakAux](std::span<std::byte const> packet)
+                        {
+                            if (auto channel = weakAux.lock()) { channel->SendPortPacket(packet); return true; }
+                            return false;
+                        });
+                    std::weak_ptr<PortMappingBridge> weakPort = session->portMapping;
+                    std::weak_ptr<AuxTransferChannel> workspaceAux = session->aux;
+                    const auto direction = preferences.FileTransferDirection;
+                    const bool canSendWorkspace = preferences.EnableFileTransfer &&
+                        direction != FileTransferDirection::HostToControllerOnly;
+                    const bool canReceiveWorkspace = preferences.EnableFileTransfer &&
+                        direction != FileTransferDirection::ControllerToHostOnly;
+                    session->fileWorkspace = std::make_shared<FileWorkspaceClient>(
+                        [workspaceAux](std::span<std::byte const> packet)
+                        {
+                            if (auto channel = workspaceAux.lock()) { channel->SendWorkspaceControl(packet); return true; }
+                            return false;
+                        },
+                        [workspaceAux](std::filesystem::path const& path, std::int64_t size, std::uint32_t grant,
+                            std::function<void(std::int64_t)> const& progress, std::stop_token cancellation)
+                        {
+                            if (auto channel = workspaceAux.lock())
+                            {
+                                const auto transfer = channel->SendStream(AuxTransferType::FileWorkspaceData, path,
+                                    size, 1, path.filename().native(), grant, progress);
+                                const bool completed = channel->WaitForTransfer(transfer, cancellation, std::chrono::minutes(30));
+                                if (!completed) channel->Cancel(transfer, AuxTransferRejectReason::Cancelled);
+                                return completed;
+                            }
+                            return false;
+                        }, [canSendWorkspace] { return canSendWorkspace; }, [canReceiveWorkspace] { return canReceiveWorkspace; });
+                    std::weak_ptr<FileWorkspaceClient> weakWorkspace = session->fileWorkspace;
+                    session->aux->SetIncomingFileStartedHandler([weakWorkspace](std::uint32_t grant, std::int64_t size)
+                    {
+                        if (auto workspace = weakWorkspace.lock()) return workspace->OpenIncomingFile(grant, size);
+                        return false;
+                    });
+                    session->aux->SetReceivedHandler([this, weakWorkspace](AuxTransferType type,
+                        std::filesystem::path const& payload, std::wstring_view summary, std::int32_t itemCount,
+                        std::uint32_t workspaceGrant)
+                    {
+                        if (type == AuxTransferType::FileWorkspaceData)
+                        {
+                            try
+                            {
+                                if (auto workspace = weakWorkspace.lock())
+                                    return workspace->HandleIncomingFile(workspaceGrant, payload,
+                                        static_cast<std::int64_t>(std::filesystem::file_size(payload)));
+                            }
+                            catch (...) { }
+                            return false;
+                        }
+                        return HandleReceivedAux(type, payload, summary, itemCount, workspaceGrant);
+                    });
+                    session->aux->SetSmallPacketReceivedHandler([weakPort, weakWorkspace](AuxTransferType type, std::vector<std::byte> packet)
+                    {
+                        if (type == AuxTransferType::PortMapping) { if (auto bridge = weakPort.lock()) { bridge->HandlePacket(packet); return true; } }
+                        if (type == AuxTransferType::FileWorkspaceControl) { if (auto workspace = weakWorkspace.lock()) { workspace->HandleControlPacket(packet); return true; } }
+                        return false;
+                    });
+                    {
+                        std::lock_guard lock(mutex_);
+                        activeAux_ = session->aux;
+                        activePortMapping_ = session->portMapping;
+                        activeWorkspaceClient_ = session->fileWorkspace;
+                    }
+                    session->aux->SendFeatureConfig({preferences.EnableSharedClipboard, preferences.EnableFileTransfer,
+                        preferences.FileTransferDirection, preferences.FileTransferMaxSizeMb,
+                        preferences.SharedClipboardMaxSizeMb});
+                    SetState(L"Opening remote desktop");
+                    std::jthread relayRecovery([this, session](std::stop_token stop)
+                    {
+                        std::uint64_t nextRequest{};
+                        while (!stop.stop_requested())
+                        {
+                            const auto state = engine_.DirectRecoveryState(session->transport);
+                            if (state == 0) return;
+                            const auto now = GetTickCount64();
+                            if (state == 2 && now >= nextRequest)
+                            {
+                                nextRequest = now + 6000;
+                                signaling_.SendRelayFallback(session->id, L"video");
+                            }
+                            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                        }
+                    });
+                    engine_.RunClientSession(session->transport, profile);
+                    relayRecovery.request_stop();
+                    if (relayRecovery.joinable()) relayRecovery.join();
+                    if (session->aux) session->aux->Stop();
+                    if (session->portMapping) session->portMapping->Stop();
+                    if (session->fileWorkspace) session->fileWorkspace->Close();
+                    {
+                        std::lock_guard lock(mutex_);
+                        if (activeAux_ == session->aux) activeAux_.reset();
+                        if (activePortMapping_ == session->portMapping) activePortMapping_.reset();
+                        if (activeWorkspaceClient_ == session->fileWorkspace) activeWorkspaceClient_.reset();
+                    }
+                    SetState(L"Remote desktop session ended");
+                }
+            }
+        }
+        catch (std::exception const& error)
+        {
+            logging_.Warn(std::string("Remote transport failed: ") + error.what());
+            SetState(L"Remote session failed");
+        }
+        if (session->aux) session->aux->Stop();
+        if (session->portMapping) session->portMapping->Stop();
+        if (session->fileWorkspace) session->fileWorkspace->Close();
+        {
+            std::lock_guard lock(mutex_);
+            if (activeAux_ == session->aux) activeAux_.reset();
+            if (activePortMapping_ == session->portMapping) activePortMapping_.reset();
+            if (activeWorkspaceClient_ == session->fileWorkspace) activeWorkspaceClient_.reset();
+            engine_.DestroyTransport(session->transport);
+            sessions_.erase(session->id);
+        }
+    }
+
+    void RemoteSessionCoordinator::HandleAuxData(std::span<std::uint8_t const> data) noexcept
+    {
+        std::shared_ptr<AuxTransferChannel> channel;
+        {
+            std::lock_guard lock(mutex_);
+            channel = activeAux_;
+        }
+        if (!channel || data.empty()) return;
+        try
+        {
+            channel->HandleIncomingPacket(std::span<std::byte const>(
+                reinterpret_cast<std::byte const*>(data.data()), data.size()));
+        }
+        catch (...) { logging_.Warn("Auxiliary packet handling failed"); }
+    }
+
+    bool RemoteSessionCoordinator::HandleReceivedAux(AuxTransferType type, std::filesystem::path const& payload,
+        std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant)
+    {
+        try
+        {
+            OsmiumSettings settings;
+            { std::lock_guard lock(profileMutex_); settings = appSettings_; }
+            auto delivered = DeliverAuxTransfer(type, payload, DefaultReceivedFilesDirectory(),
+                static_cast<std::int64_t>(settings.SharedClipboardMaxSizeMb) * 1024 * 1024);
+            if (delivered.ClipboardText)
+            {
+                std::uint32_t sequence{};
+                if (ClipboardService::WriteText(*delivered.ClipboardText, &sequence))
+                    lastRemoteClipboardSequence_.store(sequence, std::memory_order_relaxed);
+                else logging_.Warn("Could not write received clipboard text");
+                return delivered.ClipboardText.has_value();
+            }
+            if (delivered.ClipboardImageWritten)
+            {
+                if (delivered.ClipboardSequence) lastRemoteClipboardSequence_.store(*delivered.ClipboardSequence, std::memory_order_relaxed);
+                return true;
+            }
+            (void)workspaceGrant;
+            if (!delivered.ReceivedFiles.empty())
+                logging_.Info("Received " + std::to_string(delivered.ReceivedFiles.size()) + " files in a file batch");
+            else if (delivered.StoredPayload)
+                logging_.Info("Received auxiliary payload: " + winrt::to_string(delivered.StoredPayload->wstring()));
+            else
+                logging_.Info("Received auxiliary transfer " + winrt::to_string(summary) + " (" + std::to_string(itemCount) + " items)");
+            return true;
+        }
+        catch (std::exception const& error)
+        {
+            logging_.Warn(std::string("Auxiliary payload delivery failed: ") + error.what());
+            return false;
+        }
+    }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "osmium-updater",
+  "version-string": "1.3.1",
+  "dependencies": [
+    "brotli",
+    "libzip"
+  ]
+}

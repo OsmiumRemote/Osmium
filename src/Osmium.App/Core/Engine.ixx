@@ -1,0 +1,473 @@
+module;
+
+#include <windows.h>
+
+export module Osmium.Core.Engine;
+
+import std;
+import winrt.base;
+import Osmium.Core.NativeEngineApi;
+import Osmium.Core.SettingsService;
+import Osmium.Core.WindowsWallpaper;
+import Osmium.Core.DisplayService;
+
+export namespace Osmium::Core
+{
+    inline std::filesystem::path ExecutableDirectory()
+    {
+        std::wstring filename(32768, L'\0');
+        const auto length = GetModuleFileNameW(nullptr, filename.data(), static_cast<DWORD>(filename.size()));
+        if (!length) winrt::throw_last_error();
+        if (length == filename.size()) winrt::throw_hresult(HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER));
+        filename.resize(length);
+        return std::filesystem::path(filename).parent_path();
+    }
+
+    class Engine final
+    {
+    public:
+        using AuxDataHandler = std::function<void(std::span<std::uint8_t const>)>;
+        struct Transport
+        {
+            void* handle{};
+            std::wstring candidatesJson{L"[]"};
+        };
+
+        struct ClientProfile
+        {
+            std::string windowTitle{"Osmium Remote"};
+            int targetWidth{1920};
+            int targetHeight{1080};
+            int fps{60};
+            int bitrateKbps{8000};
+            int windowMode{2};
+            int codecPreference{};
+            int decoderPreference{};
+            int captureSysKeysMode{1};
+            bool enableVsync{true};
+            bool enableHdr{};
+            bool enableYuv444{};
+            bool showPerformanceOverlay{true};
+            bool absoluteMouseMode{true};
+            int mouseMode{2};
+            bool absoluteTouchMode{true};
+            bool swapMouseButtons{};
+            bool reverseScrollDirection{};
+            bool multiController{true};
+            bool swapFaceButtons{};
+            bool gamepadMouse{true};
+            bool backgroundGamepad{};
+            bool keepAwake{true};
+            bool muteOnFocusLoss{true};
+            bool enableVirtualSpeaker{};
+            bool enableVirtualMic{};
+            std::string localMicDeviceId;
+            std::string preferredDecoderGpuId;
+        };
+
+        explicit Engine(OsmiumLogCallback logCallback = nullptr)
+        {
+            const auto root = ExecutableDirectory();
+            module_ = LoadLibraryExW((root / L"OsmiumEngine.dll").c_str(), nullptr,
+                LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+            if (!module_) winrt::throw_last_error();
+            try
+            {
+                const auto initialize = Export<decltype(&Osmium_Init)>("Osmium_Init");
+                shutdown_ = Export<decltype(&Osmium_Shutdown)>("Osmium_Shutdown");
+                displays_ = Export<decltype(&Osmium_EnumDisplays)>("Osmium_EnumDisplays");
+                microphones_ = Export<decltype(&Osmium_EnumMicDevices)>("Osmium_EnumMicDevices");
+                gpus_ = Export<decltype(&Osmium_EnumGpus)>("Osmium_EnumGpus");
+                gamepads_ = Export<decltype(&Osmium_GetConnectedGamepads)>("Osmium_GetConnectedGamepads");
+                pollGamepad_ = Export<decltype(&Osmium_PollGamepadState)>("Osmium_PollGamepadState");
+                driverStatus_ = Export<decltype(&Osmium_GetDriverStatus)>("Osmium_GetDriverStatus");
+                virtualDisplayStatus_ = Export<decltype(&Osmium_GetVirtualDisplayDriverStatus)>("Osmium_GetVirtualDisplayDriverStatus");
+                const auto database = winrt::to_string((root / L"gamecontrollerdb.txt").native());
+                if (!initialize(database.c_str(), logCallback)) winrt::throw_hresult(E_FAIL);
+                active_.store(this, std::memory_order_release);
+            }
+            catch (...)
+            {
+                FreeLibrary(module_);
+                throw;
+            }
+        }
+
+        Engine(Engine const&) = delete;
+        Engine& operator=(Engine const&) = delete;
+
+        ~Engine()
+        {
+            auto* expected = this;
+            active_.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
+            shutdown_();
+            FreeLibrary(module_);
+        }
+
+        void SetAuxDataHandler(AuxDataHandler handler) { auxDataHandler_ = std::move(handler); }
+        using RelaySendHandler = std::function<std::int32_t(std::span<std::uint8_t const>, std::int32_t)>;
+        void SetRelaySendHandler(RelaySendHandler handler)
+        {
+            std::scoped_lock lock(relayMutex_);
+            relaySendHandler_ = std::move(handler);
+        }
+        bool EnableTransportRelay(Transport const& transport, std::span<std::uint8_t const, 16> sessionToken,
+            std::int32_t localRole, std::wstring_view endpointLabel)
+        {
+            const auto label = winrt::to_string(winrt::hstring(endpointLabel));
+            return transport.handle && Export<decltype(&Osmium_EnableTransportRelay)>("Osmium_EnableTransportRelay")(
+                transport.handle, sessionToken.data(), localRole, &RelayCallback, label.c_str()) != 0;
+        }
+        bool PushTransportRelayBatch(Transport const& transport, std::span<std::uint8_t const> bytes)
+        {
+            return transport.handle && !bytes.empty() && Export<decltype(&Osmium_PushTransportRelayBatch)>(
+                "Osmium_PushTransportRelayBatch")(transport.handle, bytes.data(), static_cast<std::int32_t>(bytes.size())) != 0;
+        }
+        std::int32_t DirectRecoveryState(Transport const& transport) const
+        {
+            return transport.handle ? Export<decltype(&Osmium_GetDirectRecoveryState)>("Osmium_GetDirectRecoveryState")(transport.handle) : 0;
+        }
+        bool SendClientSessionAuxData(std::span<std::uint8_t const> data) const
+        {
+            return !data.empty() && Export<decltype(&Osmium_ClientSendSessionAuxData)>("Osmium_ClientSendSessionAuxData")(
+                data.data(), static_cast<int>(data.size())) != 0;
+        }
+        bool SendHostAuxData(void* host, std::span<std::uint8_t const> data) const
+        {
+            return host && !data.empty() && Export<decltype(&Osmium_HostSendAuxData)>("Osmium_HostSendAuxData")(
+                host, data.data(), static_cast<int>(data.size())) != 0;
+        }
+
+        winrt::hstring DeviceSummary() const
+        {
+            const auto friendlyMonitorNames = GetFriendlyMonitorNamesByGdiDevice();
+            std::array<OsmiumDisplayInfo, 32> displays{};
+            const auto displayLimit = static_cast<int>(displays.size());
+            const auto displayCount = std::clamp(displays_(displays.data(), displayLimit), 0, displayLimit);
+            std::wstring summary = L"Displays";
+            if (!displayCount) summary += L"\nNo displays detected";
+            for (int i = 0; i < displayCount; ++i)
+            {
+                const auto& display = displays[i];
+                summary += L"\n" + FormatDisplayOption(display, friendlyMonitorNames);
+            }
+
+            std::array<OsmiumGpuInfo, 16> adapters{};
+            const auto adapterCount = std::clamp(gpus_(adapters.data(), static_cast<int>(adapters.size())), 0, static_cast<int>(adapters.size()));
+            summary += L"\n\nGraphics adapters";
+            if (!adapterCount) summary += L"\nNo graphics adapters detected";
+            for (int i = 0; i < adapterCount; ++i)
+            {
+                const auto& gpu = adapters[i];
+                summary += L"\n" + Utf8(gpu.name, sizeof(gpu.name));
+                if (gpu.isDefault) summary += L" · Default";
+                summary += L" · " + std::to_wstring(gpu.dedicatedVideoMemoryMb) + L" MB VRAM";
+            }
+
+            std::array<OsmiumAudioDeviceInfo, 32> microphones{};
+            const auto microphoneCount = std::clamp(microphones_(microphones.data(), static_cast<int>(microphones.size())), 0, static_cast<int>(microphones.size()));
+            summary += L"\n\nMicrophones";
+            if (!microphoneCount) summary += L"\nNo microphones detected";
+            for (int i = 0; i < microphoneCount; ++i)
+            {
+                summary += L"\n" + Utf8(microphones[i].name, sizeof(microphones[i].name));
+                if (microphones[i].isDefault) summary += L" · Default";
+            }
+
+            std::array<OsmiumGamepadInfo, 32> gamepads{};
+            const auto gamepadLimit = static_cast<int>(gamepads.size());
+            const auto gamepadCount = std::clamp(gamepads_(gamepads.data(), gamepadLimit), 0, gamepadLimit);
+            summary += L"\n\nGame controllers";
+            if (!gamepadCount) summary += L"\nNo controllers detected";
+            for (int i = 0; i < gamepadCount; ++i)
+            {
+                const auto& name = gamepads[i].name;
+                const auto end = std::find(std::begin(name), std::end(name), '\0');
+                summary += L"\n";
+                summary += winrt::to_hstring(std::string_view(name, end)).c_str();
+                OsmiumGamepadLiveState state{};
+                if (pollGamepad_(gamepads[i].joystickIndex, &state) && state.connected)
+                {
+                    if (state.lastPressedButton >= 0)
+                        summary += L" · Button " + std::to_wstring(state.lastPressedButton + 1);
+                    if (state.lastMovedAxis >= 0)
+                    {
+                        summary += L" · Axis " + std::to_wstring(state.lastMovedAxis + 1);
+                        summary += state.lastMovedAxisDirection < 0 ? L" −" : L" +";
+                    }
+                }
+            }
+            int hasUsbIp = 0, elevated = 0, system = 0;
+            driverStatus_(&hasUsbIp, &elevated, &system);
+            int installed = 0, ready = 0, activeDisplays = 0;
+            virtualDisplayStatus_(&installed, &ready, &activeDisplays);
+            summary += L"\n\nDrivers";
+            summary += hasUsbIp ? L"\nUSB/IP driver installed" : L"\nUSB/IP driver not installed";
+            summary += L"\nVirtual display driver ";
+            summary += ready ? L"ready" : installed ? L"installed" : L"not installed";
+            summary += L" · " + std::to_wstring(activeDisplays) + L" active virtual displays";
+            return winrt::hstring(summary);
+        }
+
+        int RunServiceCommand(std::wstring_view argument) const
+        {
+            if (argument == L"--service") return Export<decltype(&Osmium_RunSystemService)>("Osmium_RunSystemService")();
+            if (argument == L"--sas-once") return Export<decltype(&Osmium_RunOneShotSasService)>("Osmium_RunOneShotSasService")();
+            if (argument == L"--input-agent") return Export<decltype(&Osmium_RunInputAgent)>("Osmium_RunInputAgent")();
+            if (argument == L"--install-service") return Export<decltype(&Osmium_InstallSystemService)>("Osmium_InstallSystemService")() ? 0 : 1;
+            if (argument == L"--uninstall-service") return Export<decltype(&Osmium_UninstallSystemService)>("Osmium_UninstallSystemService")() ? 0 : 1;
+            if (argument == L"--install-drivers") return Export<decltype(&Osmium_InstallVirtualDrivers)>("Osmium_InstallVirtualDrivers")() ? 0 : 1;
+            if (argument == L"--uninstall-drivers") return Export<decltype(&Osmium_UninstallVirtualDrivers)>("Osmium_UninstallVirtualDrivers")() ? 0 : 1;
+            if (argument == L"--install-vdd") return Export<decltype(&Osmium_InstallVirtualDisplayDriver)>("Osmium_InstallVirtualDisplayDriver")() ? 0 : 1;
+            if (argument == L"--uninstall-vdd") return Export<decltype(&Osmium_UninstallVirtualDisplayDriver)>("Osmium_UninstallVirtualDisplayDriver")() ? 0 : 1;
+            return -1;
+        }
+
+        bool IsSystemServiceRunning() const
+        {
+            return Export<decltype(&Osmium_IsSystemServiceRunning)>("Osmium_IsSystemServiceRunning")() != 0;
+        }
+
+        Transport CreateTransport(std::wstring_view stunHost = {}, std::uint16_t stunPort = 0,
+            bool interfaceOnly = false) const
+        {
+            std::array<char, 8192> candidates{};
+            void* handle = nullptr;
+            int created = 0;
+            if (interfaceOnly || stunHost.empty())
+                created = Export<decltype(&Osmium_CreateLocalTransport)>("Osmium_CreateLocalTransport")(
+                    &handle, candidates.data(), static_cast<int>(candidates.size()));
+            else
+            {
+                const std::string host = winrt::to_string(stunHost);
+                created = Export<decltype(&Osmium_CreateTransport)>("Osmium_CreateTransport")(
+                    host.c_str(), stunPort, &handle, candidates.data(), static_cast<int>(candidates.size()));
+            }
+            if (!created || !handle) return {};
+            return {handle, winrt::to_hstring(std::string_view(candidates.data()))};
+        }
+
+        bool ConnectPeer(Transport const& transport, std::span<std::uint8_t const> sessionToken,
+            int role, std::wstring_view candidatesJson, int timeoutMs) const
+        {
+            if (!transport.handle || sessionToken.size() != 16) return false;
+            const auto candidates = winrt::to_string(candidatesJson);
+            int route = 0;
+            std::array<char, 1024> endpoint{};
+            return Export<decltype(&Osmium_ConnectPeerP2P)>("Osmium_ConnectPeerP2P")(transport.handle,
+                sessionToken.data(), role, candidates.c_str(), timeoutMs, &route, endpoint.data(),
+                static_cast<int>(endpoint.size())) != 0;
+        }
+
+        bool SetTransportEncryption(Transport const& transport, bool enabled,
+            std::span<std::uint8_t const> key = {}) const
+        {
+            if (!transport.handle) return false;
+            auto set = Export<decltype(&Osmium_SetTransportEncryption)>("Osmium_SetTransportEncryption");
+            if (!set(transport.handle, enabled ? 1 : 0)) return false;
+            if (!enabled) return true;
+            if (key.size() != 32) return false;
+            return Export<decltype(&Osmium_SetTransportKey)>("Osmium_SetTransportKey")(
+                transport.handle, key.data()) != 0;
+        }
+
+        bool AuthenticateClient(Transport const& transport, std::span<std::uint8_t const> authTag,
+            ClientProfile const& profile, int timeoutMs) const
+        {
+            if (!transport.handle || authTag.size() != 32) return false;
+            const auto config = NativeClientConfig(profile);
+            return Export<decltype(&Osmium_AuthenticateClient)>("Osmium_AuthenticateClient")(
+                transport.handle, authTag.data(), &config, timeoutMs) != 0;
+        }
+
+        int RunClientSession(Transport const& transport, ClientProfile const& profile) const
+        {
+            if (!transport.handle) return -1;
+            const auto config = NativeClientConfig(profile);
+            OsmiumClientCallbacks callbacks{};
+            callbacks.onAuxData = &AuxDataCallback;
+            return Export<decltype(&Osmium_RunClientSession)>("Osmium_RunClientSession")(
+                transport.handle, &config, &callbacks);
+        }
+
+        bool WaitClientAuthHost(Transport const& transport, std::span<std::uint8_t const> temporaryTag,
+            std::span<std::uint8_t const> fixedTag, bool hasFixedCode, int timeoutMs,
+            OsmiumClientConfig& negotiatedProfile) const
+        {
+            if (!transport.handle || temporaryTag.size() != 32 || fixedTag.size() != 32) return false;
+            return Export<decltype(&Osmium_WaitClientAuthHost)>("Osmium_WaitClientAuthHost")(
+                transport.handle, temporaryTag.data(), fixedTag.data(), hasFixedCode ? 1 : 0,
+                timeoutMs, &negotiatedProfile) != 0;
+        }
+
+        void* StartHostSession(Transport const& transport, OsmiumHostConfig const& hostProfile,
+            OsmiumClientConfig const& negotiatedProfile) const
+        {
+            if (!transport.handle) return nullptr;
+            void* host = nullptr;
+            OsmiumHostCallbacks callbacks{};
+            callbacks.onAuxData = &AuxDataCallback;
+            const auto started = Export<decltype(&Osmium_StartHostSession)>("Osmium_StartHostSession")(
+                transport.handle, &hostProfile, &negotiatedProfile, &callbacks, &host);
+            return started ? host : nullptr;
+        }
+
+        void* StartHostSession(Transport const& transport, LocalProfile const& settings,
+            OsmiumClientConfig const& negotiatedProfile, bool viewOnly = false) const
+        {
+            OsmiumHostConfig config{};
+            config.displayIndex = settings.hostDisplayIndex;
+            config.maxWidth = settings.hostMaxWidth;
+            config.maxHeight = settings.hostMaxHeight;
+            config.maxFps = settings.hostLimitVideoRates ? settings.hostMaxFps : 0;
+            config.maxBitrateKbps = settings.hostLimitVideoRates ? settings.hostMaxBitrateKbps : 0;
+            config.captureAudio = settings.hostCaptureAudio ? 1 : 0;
+            config.allowInputControl = settings.hostAllowInputControl && !viewOnly ? 1 : 0;
+            config.captureCursor = settings.hostCaptureCursor ? 1 : 0;
+            config.allowRemoteDriverMgmt = settings.hostAllowRemoteDriverMgmt && !viewOnly ? 1 : 0;
+            config.requireLocalDriverConfirm = settings.hostRequireDriverConfirm ? 1 : 0;
+            void* host = StartHostSession(transport, config, negotiatedProfile);
+            if (!host) return nullptr;
+            Export<decltype(&Osmium_HostSetVirtualKeyboardPermission)>("Osmium_HostSetVirtualKeyboardPermission")(
+                host, settings.hostAllowVirtualKeyboard ? 1 : 0);
+            return host;
+        }
+
+        void SetHostPrivacyScreen(void* host, LocalProfile const& settings,
+            std::filesystem::path const& dataDirectory) const
+        {
+            if (!host || !settings.hostAllowPrivacyScreen) return;
+            std::wstring wallpaper;
+            if (settings.hostUsePrivacyWallpaper)
+                wallpaper = (dataDirectory / std::wstring(WindowsWallpaper::PrivacyWallpaperFileName)).native();
+            Export<decltype(&Osmium_HostAllowPrivacyScreen)>("Osmium_HostAllowPrivacyScreen")(
+                host, wallpaper.empty() ? nullptr : wallpaper.c_str());
+        }
+
+        void StopHostSession(void* host) const noexcept
+        {
+            if (host) Export<decltype(&Osmium_StopHostSession)>("Osmium_StopHostSession")(host);
+        }
+
+        bool WaitHostClientAuth(Transport const& transport, std::span<std::uint8_t const> temporaryTag,
+            std::span<std::uint8_t const> fixedTag, bool hasFixed, int timeoutMs,
+            OsmiumClientConfig& negotiated) const
+        {
+            if (!transport.handle || temporaryTag.size() != 32 || fixedTag.size() != 32) return false;
+            return Export<decltype(&Osmium_WaitClientAuthHost)>("Osmium_WaitClientAuthHost")(
+                transport.handle, temporaryTag.data(), fixedTag.data(), hasFixed ? 1 : 0,
+                timeoutMs, &negotiated) != 0;
+        }
+
+        void StopClientSession() const noexcept
+        {
+            const auto address = GetProcAddress(module_, "Osmium_StopClientSession");
+            if (!address) return;
+#pragma warning(suppress : 4191)
+            reinterpret_cast<decltype(&Osmium_StopClientSession)>(address)();
+        }
+
+        void DestroyTransport(Transport& transport) const noexcept
+        {
+            if (!transport.handle) return;
+            using Function = decltype(&Osmium_DestroyTransport);
+            const auto address = GetProcAddress(module_, "Osmium_DestroyTransport");
+            if (address)
+            {
+#pragma warning(suppress : 4191)
+                reinterpret_cast<Function>(address)(transport.handle);
+            }
+            transport.handle = nullptr;
+        }
+
+    private:
+        static std::int32_t RelayCallback(std::uint8_t const* data, std::int32_t length, std::int32_t isDroppable) noexcept
+        {
+            auto* self = active_.load(std::memory_order_acquire);
+            if (!self || !data || length <= 0) return 0;
+            RelaySendHandler handler;
+            { std::scoped_lock lock(self->relayMutex_); handler = self->relaySendHandler_; }
+            if (!handler) return 0;
+            try { return handler(std::span<std::uint8_t const>(data, static_cast<std::size_t>(length)), isDroppable); }
+            catch (...) { return 0; }
+        }
+
+        static void AuxDataCallback(std::uint8_t const* data, std::int32_t length) noexcept
+        {
+            auto* self = active_.load(std::memory_order_acquire);
+            if (!self || !self->auxDataHandler_ || !data || length <= 0) return;
+            try { self->auxDataHandler_(std::span<std::uint8_t const>(data, static_cast<std::size_t>(length))); }
+            catch (...) { }
+        }
+
+        static OsmiumClientConfig NativeClientConfig(ClientProfile const& profile)
+        {
+            OsmiumClientConfig config{};
+            config.windowTitle = profile.windowTitle.c_str();
+            config.targetWidth = profile.targetWidth;
+            config.targetHeight = profile.targetHeight;
+            config.fps = profile.fps;
+            config.bitrateKbps = profile.bitrateKbps;
+            config.windowMode = profile.windowMode;
+            config.codecPreference = profile.codecPreference;
+            config.decoderPreference = profile.decoderPreference;
+            config.captureSysKeysMode = profile.captureSysKeysMode;
+            config.enableVsync = profile.enableVsync ? 1 : 0;
+            config.enableHdr = profile.enableHdr ? 1 : 0;
+            config.enableYuv444 = profile.enableYuv444 ? 1 : 0;
+            config.showPerformanceOverlay = profile.showPerformanceOverlay ? 1 : 0;
+            config.absoluteMouseMode = profile.absoluteMouseMode ? 1 : 0;
+            config.mouseMode = profile.mouseMode;
+            config.absoluteTouchMode = profile.absoluteTouchMode ? 1 : 0;
+            config.swapMouseButtons = profile.swapMouseButtons ? 1 : 0;
+            config.reverseScrollDirection = profile.reverseScrollDirection ? 1 : 0;
+            config.multiController = profile.multiController ? 1 : 0;
+            config.swapFaceButtons = profile.swapFaceButtons ? 1 : 0;
+            config.gamepadMouse = profile.gamepadMouse ? 1 : 0;
+            config.backgroundGamepad = profile.backgroundGamepad ? 1 : 0;
+            config.keepAwake = profile.keepAwake ? 1 : 0;
+            config.muteOnFocusLoss = profile.muteOnFocusLoss ? 1 : 0;
+            config.enableVirtualSpeaker = profile.enableVirtualSpeaker ? 1 : 0;
+            config.enableVirtualMic = profile.enableVirtualMic ? 1 : 0;
+            config.localMicDeviceId = profile.localMicDeviceId.c_str();
+            config.preferredDecoderGpuId = profile.preferredDecoderGpuId.c_str();
+            return config;
+        }
+
+        static std::wstring Utf8(char const* value, std::size_t capacity)
+        {
+            const auto end = std::find(value, value + capacity, '\0');
+            if (end == value) return {};
+            const auto length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value,
+                static_cast<int>(end - value), nullptr, 0);
+            if (!length) return std::wstring(value, value + (end - value));
+            std::wstring result(static_cast<std::size_t>(length), L'\0');
+            MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value, static_cast<int>(end - value),
+                result.data(), length);
+            return result;
+        }
+
+        template <typename Function>
+        Function Export(char const* name) const
+        {
+            const auto address = GetProcAddress(module_, name);
+            if (!address) winrt::throw_last_error();
+#pragma warning(suppress : 4191) // The type comes from the engine's public header.
+            return reinterpret_cast<Function>(address);
+        }
+
+        HMODULE module_{};
+        AuxDataHandler auxDataHandler_;
+        std::mutex relayMutex_;
+        RelaySendHandler relaySendHandler_;
+        inline static std::atomic<Engine*> active_{};
+        decltype(&Osmium_Shutdown) shutdown_{};
+        decltype(&Osmium_EnumDisplays) displays_{};
+        decltype(&Osmium_EnumMicDevices) microphones_{};
+        decltype(&Osmium_EnumGpus) gpus_{};
+        decltype(&Osmium_GetConnectedGamepads) gamepads_{};
+        decltype(&Osmium_PollGamepadState) pollGamepad_{};
+        decltype(&Osmium_GetDriverStatus) driverStatus_{};
+        decltype(&Osmium_GetVirtualDisplayDriverStatus) virtualDisplayStatus_{};
+    };
+}

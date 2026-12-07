@@ -1,0 +1,67 @@
+export module Osmium.Core.SettingsService;
+
+import std;
+import winrt.base;
+import Osmium.Core.OsmiumSettings;
+
+export namespace Osmium::Core
+{
+    struct LocalProfile
+    {
+        winrt::hstring deviceName;
+        winrt::hstring deviceId;
+        winrt::hstring deviceSecret;
+        winrt::hstring temporaryAccessCode;
+        winrt::hstring language;
+        winrt::hstring theme;
+        winrt::hstring fixedAccessCode;
+        winrt::hstring refreshPolicy;
+        winrt::hstring signalingServerOverride;
+        bool useFixedAccessCode{};
+        bool bypassLocalProxy{true};
+        bool allowRemoteControl{true};
+        bool hostAllowRemotePower{};
+        bool hostAllowQuickLaunch{};
+        bool requireApprovalDialog{};
+        bool enableEncryption{true};
+        int hostDisplayIndex{};
+        int hostMaxWidth{1920};
+        int hostMaxHeight{1080};
+        int hostMaxFps{60};
+        int hostMaxBitrateKbps{12000};
+        bool hostLimitVideoRates{};
+        bool hostCaptureAudio{true};
+        bool hostAllowInputControl{true};
+        bool hostCaptureCursor{true};
+        bool hostAllowPrivacyScreen{true};
+        bool hostUsePrivacyWallpaper{};
+        bool hostAllowVirtualKeyboard{};
+        bool hostAllowRemoteDriverMgmt{};
+        bool hostRequireDriverConfirm{true};
+    };
+
+    class SettingsService final
+    {
+    public:
+        explicit SettingsService(std::filesystem::path const& executableDirectory);
+        SettingsService(std::filesystem::path const& executableDirectory,
+            std::filesystem::path const& dataDirectoryOverride, bool serviceHostMode);
+        void EnsureIdentity() const;
+        std::filesystem::path const& DataDirectory() const noexcept { return dataDirectory_; }
+        bool IsServiceHostMode() const noexcept { return serviceHostMode_; }
+        std::filesystem::path IdentityFilePath() const;
+        void StageServiceIdentityForElevation() const;
+        OsmiumSettings ReadSettings() const;
+        void SaveSettings(OsmiumSettings const& settings) const;
+        LocalProfile ReadLocalProfile() const;
+        void SaveDeviceName(winrt::hstring const& deviceName) const;
+        void SavePreferences(winrt::hstring const& language, winrt::hstring const& theme) const;
+        void SaveAccessCodeSettings(winrt::hstring const& fixedCode, bool useFixedCode,
+            winrt::hstring const& refreshPolicy) const;
+        void RegenerateTemporaryAccessCode() const;
+
+    private:
+        std::filesystem::path dataDirectory_;
+        bool serviceHostMode_{};
+    };
+}

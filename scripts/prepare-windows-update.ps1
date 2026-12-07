@@ -18,7 +18,7 @@ $osmiumUpdateExe = Get-Item -LiteralPath (Join-Path $osmiumUpdateApp 'Osmium.exe
 if ($osmiumUpdateExe.VersionInfo.FileVersion -ne $Version) {
     throw 'The Windows update version must match the built executable.'
 }
-$osmiumUpdaterProject = Join-Path $PSScriptRoot '..\src\Osmium.Updater\Osmium.Updater.csproj'
+$osmiumUpdaterProject = Join-Path $PSScriptRoot '..\src\Osmium.Updater\Osmium.Updater.vcxproj'
 $osmiumUpdaterOutput = Join-Path $osmiumUpdateApp 'updater'
 if (Test-Path -LiteralPath $osmiumUpdaterOutput) {
     $osmiumUpdaterResolved = (Resolve-Path -LiteralPath $osmiumUpdaterOutput).Path
@@ -28,9 +28,29 @@ if (Test-Path -LiteralPath $osmiumUpdaterOutput) {
     }
     Remove-Item -LiteralPath $osmiumUpdaterResolved -Recurse -Force -ErrorAction Stop
 }
-dotnet publish $osmiumUpdaterProject -c $Configuration -r $Runtime --self-contained true -o $osmiumUpdaterOutput
+$osmiumUpdaterPlatform = if ($Runtime -eq 'win-arm64') { 'ARM64' } else { 'x64' }
+$osmiumUpdaterMsbuild = (Get-Command msbuild.exe -ErrorAction SilentlyContinue).Source
+if (-not $osmiumUpdaterMsbuild) {
+    $osmiumUpdaterVsWhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (Test-Path -LiteralPath $osmiumUpdaterVsWhere) {
+        $osmiumUpdaterMsbuild = & $osmiumUpdaterVsWhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+    }
+}
+if (-not $osmiumUpdaterMsbuild) { throw 'MSBuild was not found for the native updater project.' }
+$osmiumUpdaterArguments = @(
+    $osmiumUpdaterProject,
+    '/restore',
+    '/t:Build',
+    "/p:Configuration=$Configuration",
+    "/p:Platform=$osmiumUpdaterPlatform",
+    "/p:OsmiumUpdaterOutputDir=$osmiumUpdaterOutput\"
+)
+if ($env:OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE) {
+    $osmiumUpdaterArguments += "/p:OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE=$env:OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE"
+}
+& $osmiumUpdaterMsbuild @osmiumUpdaterArguments
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $osmiumUpdaterOutput 'Osmium.Updater.exe'))) {
-    throw 'The standalone updater did not publish successfully.'
+    throw 'The native standalone updater did not build successfully.'
 }
 
 $osmiumUpdateFiles = @(Get-ChildItem -LiteralPath $osmiumUpdateApp -File -Recurse | ForEach-Object {

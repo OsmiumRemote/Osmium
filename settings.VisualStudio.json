@@ -1,0 +1,8 @@
+/* Visual Studio Settings File */
+{
+  "environment.terminal.profiles+defaultItemIndex": 0,
+  "environment.documents.saveWithSpecificEncoding": true,
+  "environment.documents.saveEncoding": "utf-8;65001",
+  "languages.cpp.tabs.character": "space",
+  "languages.xml.tabs.character": "space"
+}

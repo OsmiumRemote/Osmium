@@ -53,7 +53,7 @@ We welcome contributions in many forms:
    ```
 3. Open `Osmium.sln` in Visual Studio / Rider, or build from the command line:
    ```powershell
-   dotnet build src\Osmium.App\Osmium.App.csproj -c Release -p:Platform=x64
+   msbuild src\Osmium.App\Osmium.App.vcxproj /restore /m /p:Configuration=Release /p:Platform=x64
    ```
 
 ## How to Report a Bug

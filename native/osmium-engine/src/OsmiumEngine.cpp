@@ -131,6 +131,17 @@ namespace
     bool g_Initialized = false;
     std::atomic<bool> g_ClientStopRequested{false};
     std::atomic<bool> g_ClientOverlayToggleRequested{false};
+    std::atomic<OsmiumTransport*> g_StandaloneClientTransport{nullptr};
+
+    struct StandaloneClientTransportScope final
+    {
+        OsmiumTransport* transport{};
+        ~StandaloneClientTransportScope()
+        {
+            auto* expected = transport;
+            g_StandaloneClientTransport.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
+        }
+    };
 
     void FfmpegLogBridge(void*, int level, const char* fmt, va_list vl)
     {
@@ -5712,6 +5723,8 @@ OSMIUM_API void Osmium_ConfigureTransportP2pUpgrade(
 {
     if (!transport) return;
     auto* t = static_cast<OsmiumTransport*>(transport);
+    g_StandaloneClientTransport.store(t, std::memory_order_release);
+    StandaloneClientTransportScope standaloneTransportScope{t};
     const int32_t initMs = initialDelayMs > 0 ? initialDelayMs : 38000;
     const int32_t ivMs = intervalMs > 0 ? intervalMs : 45000;
     t->ConfigureP2pUpgrade(enabled != 0, stunHost, stunPort, initMs, ivMs);
@@ -7096,6 +7109,12 @@ OSMIUM_API int32_t Osmium_RunClientSession(
                         hdr->sequence, hdr->captureTimeUs, hdr->hdr.flags, redPtr, redLen);
                 }
             }
+            else if (type == proto::AppPacketType::AuxData && plain.size() > sizeof(proto::AppPacketHeader))
+            {
+                if (callbacks && callbacks->onAuxData)
+                    callbacks->onAuxData(plain.data() + sizeof(proto::AppPacketHeader),
+                        static_cast<int32_t>(plain.size() - sizeof(proto::AppPacketHeader)));
+            }
             else if (type == proto::AppPacketType::Pong && plain.size() >= sizeof(proto::PingPongPayload))
             {
                 const auto* pong = reinterpret_cast<const proto::PingPongPayload*>(plain.data());
@@ -7310,6 +7329,17 @@ OSMIUM_API int32_t Osmium_RunClientSession(
 OSMIUM_API void Osmium_StopClientSession(void)
 {
     g_ClientStopRequested.store(true);
+}
+
+OSMIUM_API int32_t Osmium_ClientSendSessionAuxData(const uint8_t* data, int32_t length)
+{
+    if (!data || length <= 0 || static_cast<size_t>(length) > proto::kMaxAuxDataPayload) return 0;
+    auto* transport = g_StandaloneClientTransport.load(std::memory_order_acquire);
+    if (!transport || !transport->IsConnected()) return 0;
+    std::vector<uint8_t> packet(sizeof(proto::AppPacketHeader) + static_cast<size_t>(length));
+    std::memset(packet.data(), 0, sizeof(proto::AppPacketHeader));
+    std::memcpy(packet.data() + sizeof(proto::AppPacketHeader), data, static_cast<size_t>(length));
+    return transport->SendEncrypted(proto::AppPacketType::AuxData, packet.data(), packet.size()) ? 1 : 0;
 }
 
 OSMIUM_API void Osmium_ToggleClientOverlay(void)

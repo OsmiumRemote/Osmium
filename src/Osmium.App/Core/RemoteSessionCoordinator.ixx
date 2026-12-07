@@ -1,0 +1,107 @@
+export module Osmium.Core.RemoteSessionCoordinator;
+
+import std;
+import winrt.Windows.Data.Json;
+import Osmium.Core.AccountService;
+import Osmium.Core.Engine;
+import Osmium.Core.LoggingService;
+import Osmium.Core.SessionCrypto;
+import Osmium.Core.SignalingClient;
+import Osmium.Core.SettingsService;
+import Osmium.Core.OsmiumSettings;
+import Osmium.Core.AuxTransferChannel;
+import Osmium.Core.AuxTransferDelivery;
+import Osmium.Core.AuxTransferTypes;
+import Osmium.Core.PortMappingBridge;
+import Osmium.Core.FileWorkspaceClient;
+import Osmium.Core.FileWorkspaceStorage;
+import Osmium.Core.CloudRelayTransport;
+
+export namespace Osmium::Core
+{
+    struct RemoteConnectResult
+    {
+        bool accepted{};
+        std::wstring sessionId;
+        std::wstring message;
+    };
+
+    class RemoteSessionCoordinator final
+    {
+    public:
+        using ApprovalHandler = std::function<bool(std::wstring const& deviceName, std::wstring const& deviceId)>;
+        using PortMappingApprovalHandler = std::function<bool(std::wstring_view address, int port, std::stop_token cancellation)>;
+        RemoteSessionCoordinator(Engine& engine, SignalingClient& signaling,
+            AccountService& account, SettingsService const& settings, LoggingService& logging);
+        ~RemoteSessionCoordinator();
+        RemoteSessionCoordinator(RemoteSessionCoordinator const&) = delete;
+        RemoteSessionCoordinator& operator=(RemoteSessionCoordinator const&) = delete;
+
+        RemoteConnectResult Connect(std::wstring_view targetDeviceId, std::wstring_view accessCode,
+            bool viewOnly = false, bool relayOnly = false);
+        void Cancel(std::wstring_view sessionId);
+        void UpdateProfile(LocalProfile profile);
+        void UpdateSettings(OsmiumSettings settings);
+        void SetApprovalHandler(ApprovalHandler handler);
+        void SetPortMappingApprovalHandler(PortMappingApprovalHandler handler);
+        bool IsHostStreaming() const noexcept;
+        void StopHostSessions();
+        bool SendClipboardText(std::wstring_view text);
+        bool SendClipboardImage(std::span<std::uint8_t const> dib);
+        bool SendFiles(std::span<std::filesystem::path const> files);
+        std::uint32_t LastRemoteClipboardSequence() const noexcept;
+        WorkspaceFolderPage ListWorkspace(std::wstring_view path, int offset = 0, std::stop_token cancellation = {});
+        void CreateWorkspaceFolderRemote(std::wstring_view path, std::stop_token cancellation = {});
+        std::wstring UploadWorkspaceFile(std::filesystem::path const& source, std::wstring_view target,
+            std::int64_t size, std::function<void(std::int64_t)> progress = {}, std::stop_token cancellation = {});
+        std::filesystem::path DownloadWorkspaceFile(std::wstring_view source,
+            std::filesystem::path const& destinationFolder, std::int64_t size,
+            std::function<void(std::int64_t)> progress = {}, std::stop_token cancellation = {},
+            std::optional<std::wstring_view> destinationName = std::nullopt);
+        PortMappingError StartPortMapping(PortMappingRule rule, std::uint16_t* boundPort = nullptr,
+            std::stop_token cancellation = {});
+        void StopPortMapping(winrt::guid const& ruleId) noexcept;
+        std::wstring LastState() const;
+        void SetStateHandler(std::function<void(std::wstring const&)> handler);
+
+    private:
+        struct PendingSession;
+        struct PendingHostSession;
+        void OnMessage(winrt::Windows::Data::Json::JsonObject const& message);
+        void HandleChallenge(winrt::Windows::Data::Json::JsonObject const& message);
+        void HandleBridgeReady(winrt::Windows::Data::Json::JsonObject const& message);
+        void CompleteBridge(std::shared_ptr<PendingSession> session, std::wstring candidates);
+        void HandleIncomingConnect(winrt::Windows::Data::Json::JsonObject const& message);
+        void HandleHostAuth(winrt::Windows::Data::Json::JsonObject const& message);
+        void CompleteHostSession(std::shared_ptr<PendingHostSession> session,
+            winrt::Windows::Data::Json::JsonObject const& authMessage);
+        void CloseHostSession(std::wstring_view sessionId);
+        void HandleAuxData(std::span<std::uint8_t const> data) noexcept;
+        void HandleRelayFallback(RelayFallbackRoute const& route);
+        bool HandleReceivedAux(AuxTransferType type, std::filesystem::path const& payload,
+            std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant);
+        void SetState(std::wstring state);
+
+        Engine& engine_;
+        SignalingClient& signaling_;
+        AccountService& account_;
+        LocalProfile profile_;
+        OsmiumSettings appSettings_;
+        mutable std::mutex profileMutex_;
+        std::filesystem::path dataDirectory_;
+        LoggingService& logging_;
+        mutable std::mutex mutex_;
+        std::map<std::wstring, std::shared_ptr<PendingSession>, std::less<>> sessions_;
+        std::map<std::wstring, std::shared_ptr<PendingHostSession>, std::less<>> hostSessions_;
+        std::vector<std::jthread> workers_;
+        std::wstring lastState_;
+        std::function<void(std::wstring const&)> stateHandler_;
+        ApprovalHandler approvalHandler_;
+        PortMappingApprovalHandler portMappingApprovalHandler_;
+        std::shared_ptr<AuxTransferChannel> activeAux_;
+        std::shared_ptr<PortMappingBridge> activePortMapping_;
+        std::shared_ptr<FileWorkspaceClient> activeWorkspaceClient_;
+        std::atomic<std::uint32_t> lastRemoteClipboardSequence_{};
+        bool stopping_{};
+    };
+}

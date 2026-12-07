@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|ARM64"><Configuration>Debug</Configuration><Platform>ARM64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|ARM64"><Configuration>Release</Configuration><Platform>ARM64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{be9108a6-feab-48de-89ed-c36518b7daac}</ProjectGuid>
+    <RootNamespace>Osmium</RootNamespace>
+    <TargetName>Osmium</TargetName>
+    <OsmiumVersion>1.3.1.0</OsmiumVersion>
+    <OsmiumGitBranch Condition="'$(OsmiumGitBranch)' == ''">unknown</OsmiumGitBranch>
+    <OsmiumGitCommitHash Condition="'$(OsmiumGitCommitHash)' == ''">unknown</OsmiumGitCommitHash>
+    <MSBuildProjectExtensionsPath>$(MSBuildProjectDirectory)\obj\cpp\</MSBuildProjectExtensionsPath>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <WindowsAppSdkAutoInitialize>true</WindowsAppSdkAutoInitialize>
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>true</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+    <WebView2UseWinRT>true</WebView2UseWinRT>
+    <EnableNativePackageReferenceSupport>true</EnableNativePackageReferenceSupport>
+    <UseWinUI>true</UseWinUI>
+    <CppWinRTOptimized>true</CppWinRTOptimized>
+    <CppWinRTRootNamespaceAutoMerge>true</CppWinRTRootNamespaceAutoMerge>
+    <CppWinRTLibs>true</CppWinRTLibs>
+    <CppWinRTBuildModule>true</CppWinRTBuildModule>
+    <CppWinRTProjectLanguage>C++/WinRT</CppWinRTProjectLanguage>
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet Condition="'$(Platform)' == 'x64'">x64-windows-custom</VcpkgTriplet>
+    <VcpkgTriplet Condition="'$(Platform)' == 'ARM64'">arm64-windows-custom</VcpkgTriplet>
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <MSVCPreviewEnabled>false</MSVCPreviewEnabled>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(MSBuildProjectDirectory)\bin\cpp\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(MSBuildProjectDirectory)\obj\cpp\$(Platform)\$(Configuration)\</IntDir>
+    <OsmiumEngineBinDir Condition="'$(OsmiumEngineBinDir)' == ''">$(MSBuildProjectDirectory)\..\..\native\bin\$(Platform)\$(Configuration)\</OsmiumEngineBinDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <BuildStlModules>true</BuildStlModules>
+      <WarningLevel>Level4</WarningLevel>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;OSMIUM_VERSION=L&quot;$(OsmiumVersion)&quot;;OSMIUM_GIT_BRANCH=L&quot;$(OsmiumGitBranch)&quot;;OSMIUM_GIT_COMMIT_HASH=L&quot;$(OsmiumGitCommitHash)&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>advapi32.lib;crypt32.lib;bcrypt.lib;dwmapi.lib;version.lib;winhttp.lib;ws2_32.lib;shell32.lib;ole32.lib;uuid.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CppWinRT" Version="3.1.261203.4" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3719.77" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
+    <PackageReference Include="WinUIEssential.WinUI3" Version="1.9.6" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Osmium.Updater\Osmium.Updater.vcxproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PRIResource Include="Strings\en-US\Resources.resw"><SubType>Designer</SubType></PRIResource>
+    <PRIResource Include="Strings\zh-CN\Resources.resw"><SubType>Designer</SubType></PRIResource>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="App.ixx" />
+    <ClCompile Include="App.cpp" />
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="Core\AppRuntime.ixx" />
+    <ClCompile Include="Core\SettingsService.ixx" />
+    <ClCompile Include="Core\SettingsService.cpp" />
+    <ClCompile Include="Core\DeviceIdentity.cpp" />
+    <ClCompile Include="Core\AppVersionInfo.ixx" />
+    <ClCompile Include="Core\AppVersionInfo.cpp" />
+    <ClCompile Include="Core\AccountModels.ixx" />
+    <ClCompile Include="Core\AccountModels.cpp" />
+    <ClCompile Include="Core\AccountHttpClient.ixx" />
+    <ClCompile Include="Core\AccountHttpClient.cpp" />
+    <ClCompile Include="Core\AccountService.ixx" />
+    <ClCompile Include="Core\AccountService.cpp" />
+    <ClCompile Include="Core\AccountService.Extended.cpp" />
+    <ClCompile Include="Core\SignalingClient.ixx" />
+    <ClCompile Include="Core\SignalingClient.cpp" />
+    <ClCompile Include="Core\RemoteSessionCoordinator.ixx" />
+    <ClCompile Include="Core\RemoteSessionCoordinator.cpp" />
+    <ClCompile Include="Core\SessionCrypto.ixx" />
+    <ClCompile Include="Core\SessionCrypto.cpp" />
+    <ClCompile Include="Core\LoggingService.ixx" />
+    <ClCompile Include="Core\LoggingService.cpp" />
+    <ClCompile Include="Core\ShellCredentialStore.ixx" />
+    <ClCompile Include="Core\ShellCredentialStore.cpp" />
+    <ClCompile Include="Core\DeviceWallpaperStore.ixx" />
+    <ClCompile Include="Core\DeviceWallpaperStore.cpp" />
+    <ClCompile Include="Core\ClipboardService.ixx" />
+    <ClCompile Include="Core\ClipboardService.cpp" />
+    <ClCompile Include="Core\ServiceAutoStart.ixx" />
+    <ClCompile Include="Core\ServiceAutoStart.cpp" />
+    <ClCompile Include="Core\WakeOnLan.ixx" />
+    <ClCompile Include="Core\WakeOnLan.cpp" />
+    <ClCompile Include="Core\Engine.ixx" />
+    <ClCompile Include="Core\NativeEngineApi.ixx" />
+    <ClCompile Include="Core\DeviceIdentity.ixx" />
+    <ClCompile Include="Core\DpapiStorage.ixx" />
+    <ClCompile Include="Core\DpapiStorage.cpp" />
+    <ClCompile Include="Core\WindowsCompatibility.ixx" />
+    <ClCompile Include="Core\WindowsCompatibility.cpp" />
+    <ClCompile Include="Core\ServerAnnouncement.ixx" />
+    <ClCompile Include="Core\ServerAnnouncement.cpp" />
+    <ClCompile Include="Core\PortMappingTypes.ixx" />
+    <ClCompile Include="Core\PortMappingBridge.ixx" />
+    <ClCompile Include="Core\PortMappingBridge.cpp" />
+    <ClCompile Include="Core\PortMappingProtocol.ixx" />
+    <ClCompile Include="Core\PortMappingProtocol.cpp" />
+    <ClCompile Include="Core\PortMappingMessages.ixx" />
+    <ClCompile Include="Core\PortMappingMessages.cpp" />
+    <ClCompile Include="Core\FileWorkspaceQueue.ixx" />
+    <ClCompile Include="Core\FileWorkspaceQueue.cpp" />
+    <ClCompile Include="Core\OsmiumSettings.ixx" />
+    <ClCompile Include="Core\OsmiumSettings.cpp" />
+    <ClCompile Include="Core\WindowsWallpaper.ixx" />
+    <ClCompile Include="Core\WindowsWallpaper.cpp" />
+    <ClCompile Include="Core\RelaySendWindow.ixx" />
+    <ClCompile Include="Core\RelaySendWindow.cpp" />
+    <ClCompile Include="Core\LocalProxyPolicy.ixx" />
+    <ClCompile Include="Core\LocalProxyPolicy.cpp" />
+    <ClCompile Include="Core\RemotePowerService.ixx" />
+    <ClCompile Include="Core\RemotePowerService.cpp" />
+    <ClCompile Include="Core\AnnouncementService.ixx" />
+    <ClCompile Include="Core\AnnouncementService.cpp" />
+    <ClCompile Include="Core\StartupService.ixx" />
+    <ClCompile Include="Core\StartupService.cpp" />
+    <ClCompile Include="Core\ServiceBootHostSupervisor.ixx" />
+    <ClCompile Include="Core\ServiceBootHostSupervisor.cpp" />
+    <ClCompile Include="Core\ServiceHostRuntime.ixx" />
+    <ClCompile Include="Core\ServiceHostRuntime.cpp" />
+    <ClCompile Include="Core\SystemServiceControl.ixx" />
+    <ClCompile Include="Core\SystemServiceControl.cpp" />
+    <ClCompile Include="Core\RelayDiagnostics.ixx" />
+    <ClCompile Include="Core\RelayDiagnostics.cpp" />
+    <ClCompile Include="Core\StaggeredTcpConnect.ixx" />
+    <ClCompile Include="Core\StaggeredTcpConnect.cpp" />
+    <ClCompile Include="Core\LocalizationService.ixx" />
+    <ClCompile Include="Core\LocalizationService.cpp" />
+    <ClCompile Include="Core\QrCodeEncoder.ixx" />
+    <ClCompile Include="Core\QrCodeEncoder.cpp" />
+    <ClCompile Include="Core\QrCodeBitmap.ixx" />
+    <ClCompile Include="Core\QrCodeBitmap.cpp" />
+    <ClCompile Include="Core\DisplayService.ixx" />
+    <ClCompile Include="Core\DisplayService.cpp" />
+    <ClCompile Include="Core\WindowManagerService.ixx" />
+    <ClCompile Include="Core\WindowManagerService.cpp" />
+    <ClCompile Include="Core\UpdateModels.ixx" />
+    <ClCompile Include="Core\UpdatePathPolicy.ixx" />
+    <ClCompile Include="Core\UpdatePathPolicy.cpp" />
+    <ClCompile Include="Core\UpdateHandoff.ixx" />
+    <ClCompile Include="Core\UpdateHandoff.cpp" />
+    <ClCompile Include="Core\WindowsUpdateLocation.ixx" />
+    <ClCompile Include="Core\WindowsUpdateLocation.cpp" />
+    <ClCompile Include="Core\UpdateService.ixx" />
+    <ClCompile Include="Core\UpdateService.cpp" />
+    <ClCompile Include="Core\ReleaseIndex.ixx" />
+    <ClCompile Include="Core\ReleaseIndex.cpp" />
+    <ClCompile Include="Core\UpdateDownloadClient.ixx" />
+    <ClCompile Include="Core\UpdateDownloadClient.cpp" />
+    <ClCompile Include="Core\UpdateTransaction.ixx" />
+    <ClCompile Include="Core\UpdateTransaction.cpp" />
+    <ClCompile Include="Core\FileWorkspacePaths.ixx" />
+    <ClCompile Include="Core\FileWorkspacePaths.cpp" />
+    <ClCompile Include="Core\FileWorkspaceStorage.ixx" />
+    <ClCompile Include="Core\FileWorkspaceStorage.cpp" />
+    <ClCompile Include="Core\FileWorkspaceHost.ixx" />
+    <ClCompile Include="Core\FileWorkspaceHost.cpp" />
+    <ClCompile Include="Core\FileWorkspaceClient.ixx" />
+    <ClCompile Include="Core\FileWorkspaceClient.cpp" />
+    <ClCompile Include="Core\SshTerminalSession.ixx" />
+    <ClCompile Include="Core\SshTerminalSession.cpp" />
+    <ClCompile Include="Core\CloudRelayTransport.ixx" />
+    <ClCompile Include="Core\CloudRelayTransport.cpp" />
+    <ClCompile Include="Core\AuxTransferTypes.ixx" />
+    <ClCompile Include="Core\AuxTransferProtocol.ixx" />
+    <ClCompile Include="Core\AuxTransferProtocol.cpp" />
+    <ClCompile Include="Core\AuxTransferChannel.ixx" />
+    <ClCompile Include="Core\AuxTransferChannel.cpp" />
+    <ClCompile Include="Core\AuxTransferDelivery.ixx" />
+    <ClCompile Include="Core\AuxTransferDelivery.cpp" />
+    <ClCompile Include="Core\TaskbarFlashController.ixx" />
+    <ClCompile Include="Core\TaskbarFlashController.cpp" />
+    <ClCompile Include="Core\Win32CursorHelper.ixx" />
+    <ClCompile Include="Core\Win32CursorHelper.cpp" />
+    <ClCompile Include="Core\ImmersiveWindowService.ixx" />
+    <ClCompile Include="Core\ImmersiveWindowService.cpp" />
+    <ClCompile Include="Core\QuickLaunchLocalCatalog.ixx" />
+    <ClCompile Include="Core\QuickLaunchLocalCatalog.cpp" />
+    <ClCompile Include="UI\Shell\TrayIconController.ixx" />
+    <ClCompile Include="UI\Shell\TrayIconController.cpp" />
+    <ClCompile Include="UI\Shell\PopupCornerHelper.ixx" />
+    <ClCompile Include="UI\Shell\PopupCornerHelper.cpp" />
+    <ClCompile Include="UI\Shell\HeroCardShadowController.ixx" />
+    <ClCompile Include="UI\Shell\HeroCardShadowController.cpp" />
+    <ClCompile Include="UI\Shell\TrimmedToolTipController.ixx" />
+    <ClCompile Include="UI\Shell\TrimmedToolTipController.cpp" />
+    <Page Include="UI\Shell\MainWindow.xaml" />
+    <ClInclude Include="UI\Shell\MainWindow.xaml.h">
+      <DependentUpon>UI\Shell\MainWindow.xaml</DependentUpon>
+    </ClInclude>
+    <Midl Include="UI\Shell\MainWindow.idl">
+      <DependentUpon>MainWindow.xaml</DependentUpon>
+    </Midl>
+    <ClCompile Include="UI\Shell\MainWindow.xaml.cpp">
+      <DependentUpon>MainWindow.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Shell\ShellAssistanceWindow.xaml" />
+    <ClInclude Include="UI\Shell\ShellAssistanceWindow.xaml.h">
+      <DependentUpon>ShellAssistanceWindow.xaml</DependentUpon>
+    </ClInclude>
+    <Midl Include="UI\Shell\ShellAssistanceWindow.idl">
+      <DependentUpon>ShellAssistanceWindow.xaml</DependentUpon>
+    </Midl>
+    <ClCompile Include="UI\Shell\ShellAssistanceWindow.xaml.cpp">
+      <DependentUpon>ShellAssistanceWindow.xaml</DependentUpon>
+    </ClCompile>
+    <Content Include="Assets\Shell\**\*.*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\assets\osmium.ico">
+      <Link>osmium.ico</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <ResourceCompile Include="App.rc" />
+    <ResourceCompile Include="Core\UpdatePublicKey.rc" Condition="'$(OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE)' != '' and Exists('$(OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE)')">
+      <PreprocessorDefinitions>OSMIUM_UPDATE_PUBLIC_KEY_FILE=&quot;$(OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE)&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <Manifest Include="app.manifest" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="StageOsmiumEngine" AfterTargets="Build" Condition="Exists('$(OsmiumEngineBinDir)\OsmiumEngine.dll')">
+    <ItemGroup>
+      <OsmiumEngineFile Include="$(OsmiumEngineBinDir)\OsmiumEngine.dll;$(OsmiumEngineBinDir)\SDL3.dll;$(OsmiumEngineBinDir)\avcodec-*.dll;$(OsmiumEngineBinDir)\avutil-*.dll;$(OsmiumEngineBinDir)\swscale-*.dll;$(OsmiumEngineBinDir)\swresample-*.dll;$(OsmiumEngineBinDir)\gamecontrollerdb.txt" />
+    </ItemGroup>
+    <Copy SourceFiles="@(OsmiumEngineFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
