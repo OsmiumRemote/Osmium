@@ -380,12 +380,17 @@
                     <controls:VerticallyAlignedTextBox x:Name="hostMaxFps_" Header="Maximum host FPS" />
                     <controls:VerticallyAlignedTextBox x:Name="hostMaxBitrate_" Header="Maximum host bitrate (Kbps)" />
                     <Button x:Name="savePreferencesButton" Content="Save settings" />
-                    <TextBlock FontSize="20" Text="Windows system service" />
-                    <TextBlock x:Name="systemServiceStatus_" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="installServiceButton" Content="Install service" />
-                        <Button x:Name="uninstallServiceButton" Content="Uninstall service" />
-                    </StackPanel>
+                    <controls:SettingsRowCard Title="Windows system service" Glyph="&#xEABB;">
+                        <controls:SettingsRowCard.ActionContent>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="installServiceButton" Content="Install service" />
+                                <Button x:Name="uninstallServiceButton" Content="Uninstall service" />
+                            </StackPanel>
+                        </controls:SettingsRowCard.ActionContent>
+                        <controls:SettingsRowCard.FooterContent>
+                            <TextBlock x:Name="systemServiceStatus_" TextWrapping="Wrap" />
+                        </controls:SettingsRowCard.FooterContent>
+                    </controls:SettingsRowCard>
                     <TextBlock FontSize="20" Text="Account security" />
                     <TextBlock x:Name="accountSecurityStatus_" TextWrapping="Wrap" />
                     <Button x:Name="refreshAccountStatusButton" Content="Refresh account status" />

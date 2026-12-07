@@ -1,0 +1,11 @@
+namespace Osmium.App.Controls
+{
+    [default_interface]
+    runtimeclass VolumeSliderMenuItem : Microsoft.UI.Xaml.Controls.MenuFlyoutItem
+    {
+        VolumeSliderMenuItem();
+        Double Volume;
+        String ValueLabel;
+        event Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventHandler VolumeChanged;
+    }
+}

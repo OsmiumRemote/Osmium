@@ -225,6 +225,18 @@
     <Content Include="Assets\zh-cn-l.ttf;Assets\Fonts\FluentSystemIcons-Regular.ttf">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Page Include="Controls\SettingsRowCard.xaml" />
+    <Midl Include="Controls\SettingsRowCard.idl" />
+    <ClInclude Include="Controls\SettingsRowCard.xaml.h" />
+    <ClCompile Include="Controls\SettingsRowCard.xaml.cpp" />
+    <Midl Include="Controls\CursorLockGrid.idl" />
+    <ClInclude Include="Controls\CursorLockGrid.h" />
+    <ClCompile Include="Controls\CursorLockGrid.cpp" />
+    <Midl Include="Controls\VolumeSliderMenuItem.idl" />
+    <ClInclude Include="Controls\VolumeSliderMenuItem.h" />
+    <ClCompile Include="Controls\VolumeSliderMenuItem.cpp" />
+    <Page Include="Styles\OsmiumDesignSystem.xaml" />
+    <Page Include="Styles\AppResources.xaml" />
     <Page Include="UI\Shell\MainWindow.xaml" />
     <ClInclude Include="UI\Shell\MainWindow.xaml.h">
       <DependentUpon>UI\Shell\MainWindow.xaml</DependentUpon>

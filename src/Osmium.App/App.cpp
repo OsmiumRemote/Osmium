@@ -221,6 +221,9 @@ namespace
         {
             Osmium::Core::StartupService::SyncExecutablePathIfEnabled();
             active_ = this;
+            winrt::Microsoft::UI::Xaml::ResourceDictionary resources;
+            resources.Source(winrt::Windows::Foundation::Uri(L"ms-appx:///Styles/AppResources.xaml"));
+            Resources().MergedDictionaries().Append(resources);
             window_ = winrt::Osmium::UI::Shell::MainWindow{};
             window_.Title(std::wstring(Osmium::AppRuntime::ProductName) + L" · v" + Osmium::Core::AppVersionInfo::Current());
             BindControls();

@@ -1,8 +1,7 @@
 <UserControl
     x:Class="Osmium.App.Controls.SettingsRowCard"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:helpers="using:Osmium.App.Helpers">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Grid>
         <Border x:Name="StandaloneChromeBorder"
@@ -34,8 +33,7 @@
                                FontSize="14"
                                FontWeight="Medium"
                                TextWrapping="NoWrap"
-                               TextTrimming="CharacterEllipsis"
-                               helpers:TrimmedToolTip.IsEnabled="True" />
+                               TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="RowDescriptionText"
                                FontSize="12"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"

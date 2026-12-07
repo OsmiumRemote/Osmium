@@ -1,0 +1,9 @@
+namespace Osmium.App.Controls
+{
+    [default_interface]
+    runtimeclass CursorLockGrid : Microsoft.UI.Xaml.Controls.Grid
+    {
+        CursorLockGrid();
+        Microsoft.UI.Input.InputCursor CustomCursor;
+    }
+}

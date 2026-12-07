@@ -1,0 +1,23 @@
+namespace Osmium.App.Controls
+{
+    [default_interface]
+    [contentproperty("ActionContent")]
+    runtimeclass SettingsRowCard : Microsoft.UI.Xaml.Controls.UserControl
+    {
+        SettingsRowCard();
+        String Glyph;
+        static Microsoft.UI.Xaml.DependencyProperty GlyphProperty { get; };
+        String Title;
+        static Microsoft.UI.Xaml.DependencyProperty TitleProperty { get; };
+        String Description;
+        static Microsoft.UI.Xaml.DependencyProperty DescriptionProperty { get; };
+        Object ActionContent;
+        static Microsoft.UI.Xaml.DependencyProperty ActionContentProperty { get; };
+        Object FooterContent;
+        static Microsoft.UI.Xaml.DependencyProperty FooterContentProperty { get; };
+        Boolean IsGrouped;
+        static Microsoft.UI.Xaml.DependencyProperty IsGroupedProperty { get; };
+        Boolean ShowIcon;
+        static Microsoft.UI.Xaml.DependencyProperty ShowIconProperty { get; };
+    }
+}
