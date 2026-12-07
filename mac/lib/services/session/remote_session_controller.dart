@@ -406,7 +406,7 @@ class RemoteSessionController extends ChangeNotifier {
     move: sendRelativeMouse,
     button: (button, down) => engine.sendMouseButton(
       _sessionHandle,
-      button: _settings.swapMouseButtons ? 3 - button : button,
+      button: _settings.swapMouseButtons ? 4 - button : button,
       isDown: down,
     ),
     scroll: (dx, dy) {
@@ -2097,9 +2097,12 @@ class RemoteSessionController extends ChangeNotifier {
         break;
       case NativePointerButtonEvent(:final button, :final isDown):
         if (!_viewOnly) {
+          final mapped = _settings.swapMouseButtons
+              ? (button == 1 ? 3 : (button == 3 ? 1 : button))
+              : button;
           engine.sendMouseButton(
             _sessionHandle,
-            button: button,
+            button: mapped,
             isDown: isDown,
           );
         }
