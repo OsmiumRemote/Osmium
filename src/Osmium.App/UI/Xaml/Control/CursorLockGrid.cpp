@@ -1,9 +1,9 @@
-#include "Controls/CursorLockGrid.h"
-#if __has_include("Controls/CursorLockGrid.g.cpp")
-#include "Controls/CursorLockGrid.g.cpp"
+#include "UI/Xaml/Control/CursorLockGrid.h"
+#if __has_include("UI/Xaml/Control/CursorLockGrid.g.cpp")
+#include "UI/Xaml/Control/CursorLockGrid.g.cpp"
 #endif
 
-namespace winrt::Osmium::App::Controls::implementation
+namespace winrt::Osmium::UI::Xaml::Control::implementation
 {
     using namespace Microsoft::UI::Xaml;
     using namespace Microsoft::UI::Xaml::Controls;

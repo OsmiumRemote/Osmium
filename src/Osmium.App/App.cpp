@@ -61,8 +61,8 @@ import Osmium.Update.Models;
 import Osmium.UI.Shell.TrayIconController;
 import Osmium.UI.Shell.PopupCornerHelper;
 import Osmium.UI.Shell.TrimmedToolTipController;
-import winrt.Osmium.UI.Shell;
-import winrt.Osmium.App.Controls;
+import winrt.Osmium.UI.Xaml.View.Windows;
+import winrt.Osmium.UI.Xaml.Control;
 import Osmium.AppRuntime;
 
 namespace
@@ -89,11 +89,11 @@ namespace
             accountSecurityStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(root, L"accountSecurityStatus_");
             systemServiceStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(root, L"systemServiceStatus_");
             newAccountEmail_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"newAccountEmail_");
-            currentAccountPassword_ = FindControl<winrt::Osmium::App::Controls::TogglePasswordBox>(root, L"currentAccountPassword_");
+            currentAccountPassword_ = FindControl<winrt::Osmium::UI::Xaml::Control::TogglePasswordBox>(root, L"currentAccountPassword_");
             emailChangeCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"emailChangeCode_");
             passwordConfirmEmail_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"passwordConfirmEmail_");
             passwordSetCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"passwordSetCode_");
-            newAccountPassword_ = FindControl<winrt::Osmium::App::Controls::TogglePasswordBox>(root, L"newAccountPassword_");
+            newAccountPassword_ = FindControl<winrt::Osmium::UI::Xaml::Control::TogglePasswordBox>(root, L"newAccountPassword_");
             recoveryEmail_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"recoveryEmail_");
             recoveryEmailCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"recoveryEmailCode_");
             accountLockCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"accountLockCode_");
@@ -129,14 +129,14 @@ namespace
             recoveryChannel_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(root, L"recoveryChannel_");
             confirmEmail_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"confirmEmail_");
             recoveryCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"recoveryCode_");
-            newPassword_ = FindControl<winrt::Osmium::App::Controls::TogglePasswordBox>(root, L"newPassword_");
+            newPassword_ = FindControl<winrt::Osmium::UI::Xaml::Control::TogglePasswordBox>(root, L"newPassword_");
             recoveryTokenStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(root, L"recoveryTokenStatus_");
-            accountPassword_ = FindControl<winrt::Osmium::App::Controls::TogglePasswordBox>(root, L"accountPassword_");
+            accountPassword_ = FindControl<winrt::Osmium::UI::Xaml::Control::TogglePasswordBox>(root, L"accountPassword_");
             registrationUsername_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"registrationUsername_");
             registrationCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"registrationCode_");
             loginKey_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"loginKey_");
             twoFaCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"twoFaCode_");
-            twoFaPassword_ = FindControl<winrt::Osmium::App::Controls::TogglePasswordBox>(root, L"twoFaPassword_");
+            twoFaPassword_ = FindControl<winrt::Osmium::UI::Xaml::Control::TogglePasswordBox>(root, L"twoFaPassword_");
             twoFaSetupCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"twoFaSetupCode_");
             twoFaSetupInfo_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(root, L"twoFaSetupInfo_");
             loginKeyConfirmEmail_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"loginKeyConfirmEmail_");
@@ -160,7 +160,7 @@ namespace
             loginHistory_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(root, L"loginHistory_");
             remoteHistory_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(root, L"remoteHistory_");
             accountHistoryStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(root, L"accountHistoryStatus_");
-            connectAccessCode_ = FindControl<winrt::Osmium::App::Controls::TogglePasswordBox>(root, L"connectAccessCode_");
+            connectAccessCode_ = FindControl<winrt::Osmium::UI::Xaml::Control::TogglePasswordBox>(root, L"connectAccessCode_");
             renameDeviceName_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"renameDeviceName_");
             settingsPanel_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::StackPanel>(root, L"settingsPanel_");
             language_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(root, L"language_");
@@ -190,9 +190,9 @@ namespace
             useFixedAccessCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(root, L"useFixedAccessCode_");
             refreshPolicy_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(root, L"refreshPolicy_");
             credentialDeviceId_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"credentialDeviceId_");
-            passphrase_ = FindControl<winrt::Osmium::App::Controls::TogglePasswordBox>(root, L"passphrase_");
+            passphrase_ = FindControl<winrt::Osmium::UI::Xaml::Control::TogglePasswordBox>(root, L"passphrase_");
             credentialUsername_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"credentialUsername_");
-            credentialSecret_ = FindControl<winrt::Osmium::App::Controls::TogglePasswordBox>(root, L"credentialSecret_");
+            credentialSecret_ = FindControl<winrt::Osmium::UI::Xaml::Control::TogglePasswordBox>(root, L"credentialSecret_");
             credentialPrivateKey_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"credentialPrivateKey_");
             credentialHostKey_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(root, L"credentialHostKey_");
             storedCredentials_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(root, L"storedCredentials_");
@@ -224,7 +224,7 @@ namespace
             winrt::Microsoft::UI::Xaml::ResourceDictionary resources;
             resources.Source(winrt::Windows::Foundation::Uri(L"ms-appx:///Styles/AppResources.xaml"));
             Resources().MergedDictionaries().Append(resources);
-            window_ = winrt::Osmium::UI::Shell::MainWindow{};
+            window_ = winrt::Osmium::UI::Xaml::View::Windows::MainWindow{};
             window_.Title(std::wstring(Osmium::AppRuntime::ProductName) + L" · v" + Osmium::Core::AppVersionInfo::Current());
             BindControls();
             lastClipboardSequence_ = Osmium::Core::ClipboardService::SequenceNumber();
@@ -873,7 +873,7 @@ namespace
                         self->portMappingStatus_.Text(Osmium::Core::PortMappingErrorMessage(error));
                         return;
                     }
-                    winrt::Osmium::UI::Shell::ShellAssistanceWindow window;
+                    winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow window;
                     window.SetTunnel(localPort, self->selectedAccountDevice_);
                     window.Closed([weak, ruleId](auto&&, auto&&)
                     {
@@ -4157,11 +4157,11 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::TextBlock accountSecurityStatus_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock systemServiceStatus_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox newAccountEmail_{ nullptr };
-        winrt::Osmium::App::Controls::TogglePasswordBox currentAccountPassword_{ nullptr };
+        winrt::Osmium::UI::Xaml::Control::TogglePasswordBox currentAccountPassword_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox emailChangeCode_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox passwordConfirmEmail_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox passwordSetCode_{ nullptr };
-        winrt::Osmium::App::Controls::TogglePasswordBox newAccountPassword_{ nullptr };
+        winrt::Osmium::UI::Xaml::Control::TogglePasswordBox newAccountPassword_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox recoveryEmail_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox recoveryEmailCode_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox accountLockCode_{ nullptr };
@@ -4173,7 +4173,7 @@ namespace
         std::unique_ptr<Osmium::UI::Shell::TrayIconController> trayIcon_;
         std::deque<Osmium::Core::ServerAnnouncement> pendingAnnouncements_;
         std::set<std::wstring, std::less<>> queuedAnnouncementIds_;
-        winrt::Osmium::UI::Shell::MainWindow window_{ nullptr };
+        winrt::Osmium::UI::Xaml::View::Windows::MainWindow window_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::StackPanel panel_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::Button copyId_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox deviceName_{ nullptr };
@@ -4182,14 +4182,14 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::ComboBox recoveryChannel_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox confirmEmail_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox recoveryCode_{ nullptr };
-        winrt::Osmium::App::Controls::TogglePasswordBox newPassword_{ nullptr };
+        winrt::Osmium::UI::Xaml::Control::TogglePasswordBox newPassword_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock recoveryTokenStatus_{ nullptr };
-        winrt::Osmium::App::Controls::TogglePasswordBox accountPassword_{ nullptr };
+        winrt::Osmium::UI::Xaml::Control::TogglePasswordBox accountPassword_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox registrationUsername_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox registrationCode_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox loginKey_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox twoFaCode_{ nullptr };
-        winrt::Osmium::App::Controls::TogglePasswordBox twoFaPassword_{ nullptr };
+        winrt::Osmium::UI::Xaml::Control::TogglePasswordBox twoFaPassword_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox twoFaSetupCode_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock twoFaSetupInfo_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox loginKeyConfirmEmail_{ nullptr };
@@ -4220,7 +4220,7 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::TextBlock touchLayoutStatus_{ nullptr };
         std::optional<std::wstring> touchLayoutCursor_, touchLayoutNext_;
         std::vector<std::optional<std::wstring>> touchLayoutHistory_;
-        winrt::Osmium::App::Controls::TogglePasswordBox connectAccessCode_{ nullptr };
+        winrt::Osmium::UI::Xaml::Control::TogglePasswordBox connectAccessCode_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox renameDeviceName_{ nullptr };
         struct ActiveQuickLaunchProcess final
         {
@@ -4269,9 +4269,9 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::CheckBox useFixedAccessCode_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ComboBox refreshPolicy_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox credentialDeviceId_{ nullptr };
-        winrt::Osmium::App::Controls::TogglePasswordBox passphrase_{ nullptr };
+        winrt::Osmium::UI::Xaml::Control::TogglePasswordBox passphrase_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox credentialUsername_{ nullptr };
-        winrt::Osmium::App::Controls::TogglePasswordBox credentialSecret_{ nullptr };
+        winrt::Osmium::UI::Xaml::Control::TogglePasswordBox credentialSecret_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox credentialPrivateKey_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox credentialHostKey_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock storedCredentials_{ nullptr };
@@ -4303,7 +4303,7 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::TextBlock fileTransferQueueStatus_{ nullptr };
         std::vector<std::jthread> portMappingWorkers_;
         std::map<int, winrt::guid> activePortMappings_;
-        std::vector<std::pair<winrt::guid, winrt::Osmium::UI::Shell::ShellAssistanceWindow>> shellWindows_;
+        std::vector<std::pair<winrt::guid, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow>> shellWindows_;
         int nextPortMappingIndex_{};
         winrt::Microsoft::UI::Xaml::Controls::TextBlock updateStatus_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::HyperlinkButton updateInstallerLink_{ nullptr };

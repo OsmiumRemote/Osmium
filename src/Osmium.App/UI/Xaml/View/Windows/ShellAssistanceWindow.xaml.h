@@ -8,9 +8,9 @@ import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.Web.WebView2.Core;
 import Osmium.Core.SshTerminalSession;
 
-#include "UI/Shell/ShellAssistanceWindow.g.h"
+#include "UI/Xaml/View/Windows/ShellAssistanceWindow.g.h"
 
-namespace winrt::Osmium::UI::Shell::implementation
+namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 {
     struct ShellAssistanceWindow : ShellAssistanceWindowT<ShellAssistanceWindow>
     {
@@ -42,7 +42,7 @@ namespace winrt::Osmium::UI::Shell::implementation
     };
 }
 
-namespace winrt::Osmium::UI::Shell::factory_implementation
+namespace winrt::Osmium::UI::Xaml::View::Windows::factory_implementation
 {
     struct ShellAssistanceWindow : ShellAssistanceWindowT<ShellAssistanceWindow, implementation::ShellAssistanceWindow> {};
 }

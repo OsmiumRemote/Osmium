@@ -7,9 +7,9 @@ import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.UI.Xaml.Media;
 import winrt.Windows.UI;
 
-#include "Controls/OsmiumLogoControl.g.h"
+#include "UI/Xaml/Control/OsmiumLogoControl.g.h"
 
-namespace winrt::Osmium::App::Controls::implementation
+namespace winrt::Osmium::UI::Xaml::Control::implementation
 {
     struct OsmiumLogoControl : OsmiumLogoControlT<OsmiumLogoControl>
     {
@@ -20,7 +20,7 @@ namespace winrt::Osmium::App::Controls::implementation
     };
 }
 
-namespace winrt::Osmium::App::Controls::factory_implementation
+namespace winrt::Osmium::UI::Xaml::Control::factory_implementation
 {
     struct OsmiumLogoControl : OsmiumLogoControlT<OsmiumLogoControl, implementation::OsmiumLogoControl> {};
 }

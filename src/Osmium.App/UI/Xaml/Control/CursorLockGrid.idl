@@ -1,4 +1,4 @@
-namespace Osmium.App.Controls
+namespace Osmium.UI.Xaml.Control
 {
     [default_interface]
     runtimeclass CursorLockGrid : Microsoft.UI.Xaml.Controls.Grid

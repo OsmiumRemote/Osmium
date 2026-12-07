@@ -1,10 +1,10 @@
 import std;
-#include "Controls/VerticallyAlignedTextBox.h"
-#if __has_include("Controls/VerticallyAlignedTextBox.g.cpp")
-#include "Controls/VerticallyAlignedTextBox.g.cpp"
+#include "UI/Xaml/Control/VerticallyAlignedTextBox.h"
+#if __has_include("UI/Xaml/Control/VerticallyAlignedTextBox.g.cpp")
+#include "UI/Xaml/Control/VerticallyAlignedTextBox.g.cpp"
 #endif
 
-namespace winrt::Osmium::App::Controls::implementation
+namespace winrt::Osmium::UI::Xaml::Control::implementation
 {
     using namespace Microsoft::UI::Xaml;
     using namespace Microsoft::UI::Xaml::Controls;

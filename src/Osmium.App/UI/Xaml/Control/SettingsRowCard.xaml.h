@@ -7,9 +7,9 @@ import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 import Osmium.UI.Shell.TrimmedToolTipController;
 
-#include "Controls/SettingsRowCard.g.h"
+#include "UI/Xaml/Control/SettingsRowCard.g.h"
 
-namespace winrt::Osmium::App::Controls::implementation
+namespace winrt::Osmium::UI::Xaml::Control::implementation
 {
     struct SettingsRowCard : SettingsRowCardT<SettingsRowCard>
     {
@@ -36,14 +36,18 @@ namespace winrt::Osmium::App::Controls::implementation
         void ShowIcon(bool value);
         static Microsoft::UI::Xaml::DependencyProperty ShowIconProperty();
 
+        Microsoft::UI::Xaml::Visibility DescriptionVisibility(winrt::hstring const& description);
+        Microsoft::UI::Xaml::Visibility GlyphVisibility(winrt::hstring const& glyph, bool showIcon);
+        Microsoft::UI::Xaml::Visibility FooterVisibility(Windows::Foundation::IInspectable const& footer);
+        Microsoft::UI::Xaml::Visibility ChromeVisibility(bool isGrouped);
+        Microsoft::UI::Xaml::Thickness TextMargin(bool showIcon);
+
     private:
-        static void OnPropertyChanged(Microsoft::UI::Xaml::DependencyObject const& sender, Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs const&);
-        void SyncAppearance();
         ::Osmium::UI::Shell::TrimmedToolTipController titleToolTip_;
     };
 }
 
-namespace winrt::Osmium::App::Controls::factory_implementation
+namespace winrt::Osmium::UI::Xaml::Control::factory_implementation
 {
     struct SettingsRowCard : SettingsRowCardT<SettingsRowCard, implementation::SettingsRowCard> {};
 }

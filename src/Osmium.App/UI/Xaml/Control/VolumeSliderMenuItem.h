@@ -7,9 +7,9 @@ import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.UI.Xaml.Controls.Primitives;
 
-#include "Controls/VolumeSliderMenuItem.g.h"
+#include "UI/Xaml/Control/VolumeSliderMenuItem.g.h"
 
-namespace winrt::Osmium::App::Controls::implementation
+namespace winrt::Osmium::UI::Xaml::Control::implementation
 {
     struct VolumeSliderMenuItem : VolumeSliderMenuItemT<VolumeSliderMenuItem>
     {
@@ -34,7 +34,7 @@ namespace winrt::Osmium::App::Controls::implementation
     };
 }
 
-namespace winrt::Osmium::App::Controls::factory_implementation
+namespace winrt::Osmium::UI::Xaml::Control::factory_implementation
 {
     struct VolumeSliderMenuItem : VolumeSliderMenuItemT<VolumeSliderMenuItem, implementation::VolumeSliderMenuItem> {};
 }

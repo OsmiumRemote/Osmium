@@ -211,50 +211,50 @@
     <ClCompile Include="UI\Shell\HeroCardShadowController.cpp" />
     <ClCompile Include="UI\Shell\TrimmedToolTipController.ixx" />
     <ClCompile Include="UI\Shell\TrimmedToolTipController.cpp" />
-    <Page Include="Controls\OsmiumLogoControl.xaml" />
-    <Midl Include="Controls\OsmiumLogoControl.idl" />
-    <ClInclude Include="Controls\OsmiumLogoControl.xaml.h" />
-    <ClCompile Include="Controls\OsmiumLogoControl.xaml.cpp" />
-    <Midl Include="Controls\VerticallyAlignedTextBox.idl" />
-    <ClInclude Include="Controls\VerticallyAlignedTextBox.h" />
-    <ClCompile Include="Controls\VerticallyAlignedTextBox.cpp" />
-    <Page Include="Controls\TogglePasswordBox.xaml" />
-    <Midl Include="Controls\TogglePasswordBox.idl" />
-    <ClInclude Include="Controls\TogglePasswordBox.xaml.h" />
-    <ClCompile Include="Controls\TogglePasswordBox.xaml.cpp" />
+    <Page Include="UI\Xaml\Control\OsmiumLogoControl.xaml" />
+    <Midl Include="UI\Xaml\Control\OsmiumLogoControl.idl" />
+    <ClInclude Include="UI\Xaml\Control\OsmiumLogoControl.xaml.h" />
+    <ClCompile Include="UI\Xaml\Control\OsmiumLogoControl.xaml.cpp" />
+    <Midl Include="UI\Xaml\Control\VerticallyAlignedTextBox.idl" />
+    <ClInclude Include="UI\Xaml\Control\VerticallyAlignedTextBox.h" />
+    <ClCompile Include="UI\Xaml\Control\VerticallyAlignedTextBox.cpp" />
+    <Page Include="UI\Xaml\Control\TogglePasswordBox.xaml" />
+    <Midl Include="UI\Xaml\Control\TogglePasswordBox.idl" />
+    <ClInclude Include="UI\Xaml\Control\TogglePasswordBox.xaml.h" />
+    <ClCompile Include="UI\Xaml\Control\TogglePasswordBox.xaml.cpp" />
     <Content Include="Assets\zh-cn-l.ttf;Assets\Fonts\FluentSystemIcons-Regular.ttf">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Page Include="Controls\SettingsRowCard.xaml" />
-    <Midl Include="Controls\SettingsRowCard.idl" />
-    <ClInclude Include="Controls\SettingsRowCard.xaml.h" />
-    <ClCompile Include="Controls\SettingsRowCard.xaml.cpp" />
-    <Midl Include="Controls\CursorLockGrid.idl" />
-    <ClInclude Include="Controls\CursorLockGrid.h" />
-    <ClCompile Include="Controls\CursorLockGrid.cpp" />
-    <Midl Include="Controls\VolumeSliderMenuItem.idl" />
-    <ClInclude Include="Controls\VolumeSliderMenuItem.h" />
-    <ClCompile Include="Controls\VolumeSliderMenuItem.cpp" />
+    <Page Include="UI\Xaml\Control\SettingsRowCard.xaml" />
+    <Midl Include="UI\Xaml\Control\SettingsRowCard.idl" />
+    <ClInclude Include="UI\Xaml\Control\SettingsRowCard.xaml.h" />
+    <ClCompile Include="UI\Xaml\Control\SettingsRowCard.xaml.cpp" />
+    <Midl Include="UI\Xaml\Control\CursorLockGrid.idl" />
+    <ClInclude Include="UI\Xaml\Control\CursorLockGrid.h" />
+    <ClCompile Include="UI\Xaml\Control\CursorLockGrid.cpp" />
+    <Midl Include="UI\Xaml\Control\VolumeSliderMenuItem.idl" />
+    <ClInclude Include="UI\Xaml\Control\VolumeSliderMenuItem.h" />
+    <ClCompile Include="UI\Xaml\Control\VolumeSliderMenuItem.cpp" />
     <Page Include="Styles\OsmiumDesignSystem.xaml" />
     <Page Include="Styles\AppResources.xaml" />
-    <Page Include="UI\Shell\MainWindow.xaml" />
-    <ClInclude Include="UI\Shell\MainWindow.xaml.h">
-      <DependentUpon>UI\Shell\MainWindow.xaml</DependentUpon>
+    <Page Include="UI\Xaml\View\Windows\MainWindow.xaml" />
+    <ClInclude Include="UI\Xaml\View\Windows\MainWindow.xaml.h">
+      <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>
     </ClInclude>
-    <Midl Include="UI\Shell\MainWindow.idl">
+    <Midl Include="UI\Xaml\View\Windows\MainWindow.idl">
       <DependentUpon>MainWindow.xaml</DependentUpon>
     </Midl>
-    <ClCompile Include="UI\Shell\MainWindow.xaml.cpp">
+    <ClCompile Include="UI\Xaml\View\Windows\MainWindow.xaml.cpp">
       <DependentUpon>MainWindow.xaml</DependentUpon>
     </ClCompile>
-    <Page Include="UI\Shell\ShellAssistanceWindow.xaml" />
-    <ClInclude Include="UI\Shell\ShellAssistanceWindow.xaml.h">
+    <Page Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml" />
+    <ClInclude Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml.h">
       <DependentUpon>ShellAssistanceWindow.xaml</DependentUpon>
     </ClInclude>
-    <Midl Include="UI\Shell\ShellAssistanceWindow.idl">
+    <Midl Include="UI\Xaml\View\Windows\ShellAssistanceWindow.idl">
       <DependentUpon>ShellAssistanceWindow.xaml</DependentUpon>
     </Midl>
-    <ClCompile Include="UI\Shell\ShellAssistanceWindow.xaml.cpp">
+    <ClCompile Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml.cpp">
       <DependentUpon>ShellAssistanceWindow.xaml</DependentUpon>
     </ClCompile>
     <Content Include="Assets\Shell\**\*.*">

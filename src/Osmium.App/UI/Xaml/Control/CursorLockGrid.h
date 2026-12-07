@@ -7,9 +7,9 @@ import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.UI.Input;
 
-#include "Controls/CursorLockGrid.g.h"
+#include "UI/Xaml/Control/CursorLockGrid.g.h"
 
-namespace winrt::Osmium::App::Controls::implementation
+namespace winrt::Osmium::UI::Xaml::Control::implementation
 {
     struct CursorLockGrid : CursorLockGridT<CursorLockGrid>
     {
@@ -19,7 +19,7 @@ namespace winrt::Osmium::App::Controls::implementation
     };
 }
 
-namespace winrt::Osmium::App::Controls::factory_implementation
+namespace winrt::Osmium::UI::Xaml::Control::factory_implementation
 {
     struct CursorLockGrid : CursorLockGridT<CursorLockGrid, implementation::CursorLockGrid> {};
 }

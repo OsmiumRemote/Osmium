@@ -6,9 +6,9 @@ import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.UI.Xaml.Data;
 
-#include "Controls/VerticallyAlignedTextBox.g.h"
+#include "UI/Xaml/Control/VerticallyAlignedTextBox.g.h"
 
-namespace winrt::Osmium::App::Controls::implementation
+namespace winrt::Osmium::UI::Xaml::Control::implementation
 {
     struct VerticallyAlignedTextBox : VerticallyAlignedTextBoxT<VerticallyAlignedTextBox>
     {
@@ -20,7 +20,7 @@ namespace winrt::Osmium::App::Controls::implementation
     };
 }
 
-namespace winrt::Osmium::App::Controls::factory_implementation
+namespace winrt::Osmium::UI::Xaml::Control::factory_implementation
 {
     struct VerticallyAlignedTextBox : VerticallyAlignedTextBoxT<VerticallyAlignedTextBox, implementation::VerticallyAlignedTextBox> {};
 }

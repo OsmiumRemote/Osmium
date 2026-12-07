@@ -1,9 +1,9 @@
-#include "Controls/VolumeSliderMenuItem.h"
-#if __has_include("Controls/VolumeSliderMenuItem.g.cpp")
-#include "Controls/VolumeSliderMenuItem.g.cpp"
+#include "UI/Xaml/Control/VolumeSliderMenuItem.h"
+#if __has_include("UI/Xaml/Control/VolumeSliderMenuItem.g.cpp")
+#include "UI/Xaml/Control/VolumeSliderMenuItem.g.cpp"
 #endif
 
-namespace winrt::Osmium::App::Controls::implementation
+namespace winrt::Osmium::UI::Xaml::Control::implementation
 {
     using namespace Microsoft::UI::Xaml;
     using namespace Microsoft::UI::Xaml::Controls;

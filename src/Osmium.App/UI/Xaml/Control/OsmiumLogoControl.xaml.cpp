@@ -1,10 +1,10 @@
 import std;
-#include "Controls/OsmiumLogoControl.xaml.h"
-#if __has_include("Controls/OsmiumLogoControl.g.cpp")
-#include "Controls/OsmiumLogoControl.g.cpp"
+#include "UI/Xaml/Control/OsmiumLogoControl.xaml.h"
+#if __has_include("UI/Xaml/Control/OsmiumLogoControl.g.cpp")
+#include "UI/Xaml/Control/OsmiumLogoControl.g.cpp"
 #endif
 
-namespace winrt::Osmium::App::Controls::implementation
+namespace winrt::Osmium::UI::Xaml::Control::implementation
 {
     using namespace Microsoft::UI::Xaml;
     using namespace Microsoft::UI::Xaml::Controls;

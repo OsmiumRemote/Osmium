@@ -1,9 +1,9 @@
-#include "Controls/SettingsRowCard.xaml.h"
-#if __has_include("Controls/SettingsRowCard.g.cpp")
-#include "Controls/SettingsRowCard.g.cpp"
+#include "UI/Xaml/Control/SettingsRowCard.xaml.h"
+#if __has_include("UI/Xaml/Control/SettingsRowCard.g.cpp")
+#include "UI/Xaml/Control/SettingsRowCard.g.cpp"
 #endif
 
-namespace winrt::Osmium::App::Controls::implementation
+namespace winrt::Osmium::UI::Xaml::Control::implementation
 {
     using namespace Microsoft::UI::Xaml;
     using namespace Microsoft::UI::Xaml::Controls;
@@ -25,7 +25,6 @@ namespace winrt::Osmium::App::Controls::implementation
     SettingsRowCard::SettingsRowCard()
     {
         InitializeComponent();
-        SyncAppearance();
         titleToolTip_.Enable(RowTitleText());
     }
 
@@ -33,7 +32,7 @@ namespace winrt::Osmium::App::Controls::implementation
     {
         static auto const property = DependencyProperty::Register(
             L"Glyph", winrt::xaml_typename<winrt::hstring>(), winrt::xaml_typename<class_type>(),
-            PropertyMetadata{ winrt::box_value(winrt::hstring{}), &SettingsRowCard::OnPropertyChanged });
+            PropertyMetadata{ winrt::box_value(winrt::hstring{}) });
         return property;
     }
 
@@ -51,7 +50,7 @@ namespace winrt::Osmium::App::Controls::implementation
     {
         static auto const property = DependencyProperty::Register(
             L"Title", winrt::xaml_typename<winrt::hstring>(), winrt::xaml_typename<class_type>(),
-            PropertyMetadata{ winrt::box_value(winrt::hstring{}), &SettingsRowCard::OnPropertyChanged });
+            PropertyMetadata{ winrt::box_value(winrt::hstring{}) });
         return property;
     }
 
@@ -69,7 +68,7 @@ namespace winrt::Osmium::App::Controls::implementation
     {
         static auto const property = DependencyProperty::Register(
             L"Description", winrt::xaml_typename<winrt::hstring>(), winrt::xaml_typename<class_type>(),
-            PropertyMetadata{ winrt::box_value(winrt::hstring{}), &SettingsRowCard::OnPropertyChanged });
+            PropertyMetadata{ winrt::box_value(winrt::hstring{}) });
         return property;
     }
 
@@ -87,7 +86,7 @@ namespace winrt::Osmium::App::Controls::implementation
     {
         static auto const property = DependencyProperty::Register(
             L"ActionContent", winrt::xaml_typename<Windows::Foundation::IInspectable>(), winrt::xaml_typename<class_type>(),
-            PropertyMetadata{ nullptr, &SettingsRowCard::OnPropertyChanged });
+            PropertyMetadata{ nullptr });
         return property;
     }
 
@@ -105,7 +104,7 @@ namespace winrt::Osmium::App::Controls::implementation
     {
         static auto const property = DependencyProperty::Register(
             L"FooterContent", winrt::xaml_typename<Windows::Foundation::IInspectable>(), winrt::xaml_typename<class_type>(),
-            PropertyMetadata{ nullptr, &SettingsRowCard::OnPropertyChanged });
+            PropertyMetadata{ nullptr });
         return property;
     }
 
@@ -123,7 +122,7 @@ namespace winrt::Osmium::App::Controls::implementation
     {
         static auto const property = DependencyProperty::Register(
             L"IsGrouped", winrt::xaml_typename<bool>(), winrt::xaml_typename<class_type>(),
-            PropertyMetadata{ winrt::box_value(false), &SettingsRowCard::OnPropertyChanged });
+            PropertyMetadata{ winrt::box_value(false) });
         return property;
     }
 
@@ -141,7 +140,7 @@ namespace winrt::Osmium::App::Controls::implementation
     {
         static auto const property = DependencyProperty::Register(
             L"ShowIcon", winrt::xaml_typename<bool>(), winrt::xaml_typename<class_type>(),
-            PropertyMetadata{ winrt::box_value(true), &SettingsRowCard::OnPropertyChanged });
+            PropertyMetadata{ winrt::box_value(true) });
         return property;
     }
 
@@ -155,35 +154,28 @@ namespace winrt::Osmium::App::Controls::implementation
         SetValue(ShowIconProperty(), winrt::box_value(value));
     }
 
-    void SettingsRowCard::OnPropertyChanged(DependencyObject const& sender, DependencyPropertyChangedEventArgs const&)
+    Visibility SettingsRowCard::DescriptionVisibility(winrt::hstring const& description)
     {
-        if (auto card = sender.try_as<class_type>())
-            winrt::get_self<SettingsRowCard>(card)->SyncAppearance();
+        return IsBlank(description) ? Visibility::Collapsed : Visibility::Visible;
     }
 
-    void SettingsRowCard::SyncAppearance()
+    Visibility SettingsRowCard::GlyphVisibility(winrt::hstring const& glyph, bool showIcon)
     {
-        auto titleText = RowTitleText();
-        if (!titleText) return;
+        return showIcon && !IsBlank(glyph) ? Visibility::Visible : Visibility::Collapsed;
+    }
 
-        titleText.Text(Title());
-        auto description = Description();
-        RowDescriptionText().Text(description);
-        RowDescriptionText().Visibility(IsBlank(description) ? Visibility::Collapsed : Visibility::Visible);
+    Visibility SettingsRowCard::FooterVisibility(IInspectable const& footer)
+    {
+        return footer ? Visibility::Visible : Visibility::Collapsed;
+    }
 
-        auto glyph = Glyph();
-        const bool showIcon = ShowIcon();
-        RowGlyphIcon().Glyph(glyph);
-        RowGlyphIcon().Visibility(showIcon && !IsBlank(glyph) ? Visibility::Visible : Visibility::Collapsed);
+    Visibility SettingsRowCard::ChromeVisibility(bool isGrouped)
+    {
+        return isGrouped ? Visibility::Collapsed : Visibility::Visible;
+    }
 
-        RowActionPresenter().Content(ActionContent());
-        auto footer = FooterContent();
-        RowFooterPresenter().Content(footer);
-        RowFooterPresenter().Visibility(footer ? Visibility::Visible : Visibility::Collapsed);
-        RowFooterPresenter().Margin(Thickness{42, 0, 0, 0});
-        const Thickness textMargin = showIcon ? Thickness{0, 0, 0, 0} : Thickness{42, 0, 0, 0};
-        titleText.Margin(textMargin);
-        RowDescriptionText().Margin(textMargin);
-        StandaloneChromeBorder().Visibility(IsGrouped() ? Visibility::Collapsed : Visibility::Visible);
+    Thickness SettingsRowCard::TextMargin(bool showIcon)
+    {
+        return showIcon ? Thickness{0, 0, 0, 0} : Thickness{42, 0, 0, 0};
     }
 }

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <Window
-    x:Class="Osmium.UI.Shell.MainWindow"
+    x:Class="Osmium.UI.Xaml.View.Windows.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Osmium.App.Controls"
+    xmlns:controls="using:Osmium.UI.Xaml.Control"
     Title="Osmium">
     <Window.Resources>
         <ResourceDictionary>

@@ -1,4 +1,4 @@
-namespace Osmium.App.Controls
+namespace Osmium.UI.Xaml.Control
 {
     [default_interface]
     runtimeclass VolumeSliderMenuItem : Microsoft.UI.Xaml.Controls.MenuFlyoutItem

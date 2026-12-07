@@ -1,4 +1,4 @@
-namespace Osmium.App.Controls
+namespace Osmium.UI.Xaml.Control
 {
     [default_interface]
     [contentproperty("ActionContent")]
@@ -19,5 +19,11 @@ namespace Osmium.App.Controls
         static Microsoft.UI.Xaml.DependencyProperty IsGroupedProperty { get; };
         Boolean ShowIcon;
         static Microsoft.UI.Xaml.DependencyProperty ShowIconProperty { get; };
+
+        Microsoft.UI.Xaml.Visibility DescriptionVisibility(String description);
+        Microsoft.UI.Xaml.Visibility GlyphVisibility(String glyph, Boolean showIcon);
+        Microsoft.UI.Xaml.Visibility FooterVisibility(Object footer);
+        Microsoft.UI.Xaml.Visibility ChromeVisibility(Boolean isGrouped);
+        Microsoft.UI.Xaml.Thickness TextMargin(Boolean showIcon);
     }
 }

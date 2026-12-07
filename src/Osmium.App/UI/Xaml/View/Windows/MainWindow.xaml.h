@@ -1,8 +1,8 @@
 ﻿#pragma once
 
-#include "UI/Shell/MainWindow.g.h"
+#include "UI/Xaml/View/Windows/MainWindow.g.h"
 
-namespace winrt::Osmium::UI::Shell::implementation
+namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 {
     struct MainWindow : MainWindowT<MainWindow>
     {
@@ -10,7 +10,7 @@ namespace winrt::Osmium::UI::Shell::implementation
     };
 }
 
-namespace winrt::Osmium::UI::Shell::factory_implementation
+namespace winrt::Osmium::UI::Xaml::View::Windows::factory_implementation
 {
     struct MainWindow : MainWindowT<MainWindow, implementation::MainWindow>
     {
