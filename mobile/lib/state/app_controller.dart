@@ -281,7 +281,9 @@ class AppController extends ChangeNotifier {
     _presenceTimer?.cancel();
     _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) {
       if ((!_appInForeground && !Platform.isAndroid) ||
-          (!accountService.isLoggedIn && !_remoteSessionActive)) return;
+          (!accountService.isLoggedIn && !_remoteSessionActive)) {
+        return;
+      }
       signaling.ensureAlive();
       if (_appInForeground && _activeTabIndex == 0 && accountService.isLoggedIn) {
         unawaited(refreshAccountDevices(silent: true));

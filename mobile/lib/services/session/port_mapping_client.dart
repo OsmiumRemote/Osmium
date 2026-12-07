@@ -289,8 +289,9 @@ class PortMappingClient {
       case PortMappingCommand.reset:
         if (packet.length != 5) return;
         if (!connection.ready.isCompleted) connection.ready.complete(false);
-        if (!connection.remoteEnd.isCompleted)
+        if (!connection.remoteEnd.isCompleted) {
           connection.remoteEnd.complete(false);
+        }
         connection.socket.destroy();
         break;
       case PortMappingCommand.allow:

@@ -42,7 +42,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev \
+            clang cmake ninja-build pkg-config dpkg-dev libgtk-3-dev libsecret-1-dev libjsoncpp-dev \
             libavcodec-dev libavutil-dev libswscale-dev libpulse-dev \
             libx11-xcb-dev libxrandr-dev libxfixes-dev libxtst-dev \
             libpipewire-0.3-dev libei-dev xvfb xauth
@@ -85,7 +85,8 @@ jobs:
           install -Dm644 native/deps/opus/COPYING "$bundle/licenses/Opus.txt"
           install -Dm644 mobile/third_party/mbedtls/LICENSE "$bundle/licenses/MbedTLS.txt"
           tar -C "$bundle" -czf "$out/$name.tar.gz" .
-          (cd "$out" && sha256sum "$name.tar.gz" > SHA256SUMS.txt)
+          deb=$(bash linux/package-deb.sh "$bundle" "$out")
+          (cd "$out" && sha256sum "$name.tar.gz" "$(basename "$deb")" > SHA256SUMS.txt)
 
       - uses: actions/upload-artifact@v4
         with:

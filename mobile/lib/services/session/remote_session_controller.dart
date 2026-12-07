@@ -221,7 +221,7 @@ class RemoteSessionController extends ChangeNotifier {
        profile = profile ?? RemoteSessionProfile(),
        _isolateEngineFactory = isolateEngineFactory ?? OsmiumEngine.new,
        _transportOpRunner = transportOpRunner ?? _defaultTransportOpRunner,
-       _engineOpRunner = engineOpRunner ?? _defaultEngineOpRunner {}
+       _engineOpRunner = engineOpRunner ?? _defaultEngineOpRunner;
 
   final OsmiumEngine engine;
   final PlatformBridge platformBridge;
@@ -552,7 +552,9 @@ class RemoteSessionController extends ChangeNotifier {
       if (event.$1 != sid || aborted()) return;
       final route = engine.getTransportRoute(_transportHandle);
       if (event.$2 == SignalingClient.peerOfflineReason &&
-          _phase == SessionPhase.streaming && route >= 1 && route <= 3) return;
+          _phase == SessionPhase.streaming && route >= 1 && route <= 3) {
+        return;
+      }
       _handleRemoteEnded(event.$2, fromSignaling: true);
       if (!wsLostComp.isCompleted) wsLostComp.complete();
     });

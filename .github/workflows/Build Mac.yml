@@ -44,7 +44,9 @@ jobs:
         run: |
           flutter pub get --enforce-lockfile
           flutter analyze --no-pub --no-fatal-infos
-          flutter test --no-pub
+          if [ -d test ]; then
+            flutter test --no-pub
+          fi
 
       - name: Test host protocol
         run: |
