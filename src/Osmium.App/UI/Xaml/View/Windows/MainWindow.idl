@@ -4,5 +4,6 @@
     runtimeclass MainWindow : Microsoft.UI.Xaml.Window
     {
         MainWindow();
+        event Windows.Foundation.EventHandler<Object> GamepadSettingsChanged;
     }
 }

@@ -237,6 +237,18 @@ namespace
             window_ = winrt::Osmium::UI::Xaml::View::Windows::MainWindow{};
             window_.Title(std::wstring(Osmium::AppRuntime::ProductName) + L" · v" + Osmium::Core::AppVersionInfo::Current());
             BindControls();
+            window_.GamepadSettingsChanged([weak = get_weak()](auto const&, auto const&)
+            {
+                if (auto self = weak.get())
+                {
+                    const auto settings = Osmium::Core::SettingsService(Osmium::Core::ExecutableDirectory()).ReadSettings();
+                    self->settingsModel_.MultiController = settings.MultiController;
+                    self->settingsModel_.SwapFaceButtons = settings.SwapFaceButtons;
+                    self->settingsModel_.GamepadMouse = settings.GamepadMouse;
+                    self->settingsModel_.BackgroundGamepad = settings.BackgroundGamepad;
+                    if (self->remoteSessions_) self->remoteSessions_->UpdateSettings(self->settingsModel_);
+                }
+            });
             captchaPresenter_ = std::make_unique<Osmium::UI::Xaml::View::Windows::AccountChallengePresenter>(
                 winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread(), panel_);
             lastClipboardSequence_ = Osmium::Core::ClipboardService::SequenceNumber();

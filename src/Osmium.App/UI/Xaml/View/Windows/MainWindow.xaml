@@ -45,7 +45,18 @@
                 <TextBlock VerticalAlignment="Center" Text="Osmium" />
             </StackPanel>
         </Grid>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <NavigationView Grid.Row="1" x:Name="NavigationRoot" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
+                        PaneDisplayMode="Left" OpenPaneLength="210" SelectionChanged="Navigation_SelectionChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="OverviewItem" Content="Overview" Tag="Overview" Icon="Home" IsSelected="True" />
+                <NavigationViewItem Content="Gamepad mapping" Tag="Gamepad">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xEEB9;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+            <Grid>
+                <ScrollViewer x:Name="OverviewPanel" VerticalScrollBarVisibility="Auto">
             <StackPanel
                 x:Name="panel_"
                 Padding="24"
@@ -473,6 +484,9 @@
                 <TextBlock x:Name="status_" TextWrapping="Wrap" />
                 <Button x:Name="refreshButton" Content="Refresh" />
             </StackPanel>
-        </ScrollViewer>
+                </ScrollViewer>
+                <Frame x:Name="PageFrame" Margin="24" Visibility="Collapsed" />
+            </Grid>
+        </NavigationView>
     </Grid>
 </Window>

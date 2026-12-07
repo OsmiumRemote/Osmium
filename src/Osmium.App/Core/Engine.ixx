@@ -104,6 +104,27 @@ export namespace Osmium::Core
             FreeLibrary(module_);
         }
 
+        // The application owns the engine on the UI thread; pages borrow it only during UI work.
+        static Engine* Current() noexcept { return active_.load(std::memory_order_acquire); }
+
+        std::vector<OsmiumGamepadInfo> EnumerateGamepads() const
+        {
+            std::array<OsmiumGamepadInfo, 32> devices{};
+            const auto count = std::clamp(gamepads_(devices.data(), static_cast<int>(devices.size())), 0, static_cast<int>(devices.size()));
+            return {devices.begin(), devices.begin() + count};
+        }
+
+        bool PollGamepadState(int joystickIndex, OsmiumGamepadLiveState& state) const
+        {
+            return pollGamepad_(joystickIndex, &state) != 0 && state.connected != 0;
+        }
+
+        bool AddGamepadMapping(std::wstring_view mapping) const
+        {
+            const auto utf8 = winrt::to_string(winrt::hstring(mapping));
+            return Export<decltype(&Osmium_AddGamepadMapping)>("Osmium_AddGamepadMapping")(utf8.c_str()) != 0;
+        }
+
         void SetAuxDataHandler(AuxDataHandler handler) { auxDataHandler_ = std::move(handler); }
         using RelaySendHandler = std::function<std::int32_t(std::span<std::uint8_t const>, std::int32_t)>;
         void SetRelaySendHandler(RelaySendHandler handler)
