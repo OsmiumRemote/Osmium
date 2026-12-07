@@ -2,31 +2,41 @@
     x:Class="Osmium.UI.Xaml.View.Pages.PortMappingPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Osmium.UI.Xaml.Control">
+    xmlns:controls="using:Osmium.UI.Xaml.Control"
+    xmlns:vm="using:Osmium.ViewModels">
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24" Spacing="12">
             <TextBlock FontSize="22" Text="Port mapping" />
-            <controls:VerticallyAlignedTextBox x:Name="portMappingName_" Header="Mapping name" />
+            <TextBlock Text="Select a remote device on the Remote connect page before starting a mapping." TextWrapping="Wrap" />
+            <TextBlock Text="{x:Bind ViewModel.TargetDeviceId, Mode=OneWay}" TextWrapping="Wrap" />
+            <controls:VerticallyAlignedTextBox Text="{x:Bind ViewModel.MappingName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Header="Mapping name" />
             <controls:VerticallyAlignedTextBox
-                x:Name="portMappingLocalPort_"
+                Text="{x:Bind ViewModel.LocalPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 Header="Local port"
                 InputScope="Number" />
-            <controls:VerticallyAlignedTextBox x:Name="portMappingAddress_" Header="Remote target address" />
+            <controls:VerticallyAlignedTextBox Text="{x:Bind ViewModel.TargetAddress, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Header="Remote target address" />
             <controls:VerticallyAlignedTextBox
-                x:Name="portMappingTargetPort_"
+                Text="{x:Bind ViewModel.TargetPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 Header="Remote target port"
                 InputScope="Number" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="startPortMappingButton" Content="Start mapping" />
-                <Button x:Name="startShellPortMappingButton" Content="Start SSH tunnel" />
-                <Button x:Name="stopPortMappingButton" Content="Stop selected mapping" />
+                <Button Click="{x:Bind ViewModel.RequestStart}" Content="Start mapping" />
+                <Button Click="{x:Bind ViewModel.RequestShell}" Content="Start SSH tunnel" />
+                <Button Click="{x:Bind ViewModel.RequestStop}" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" Content="Stop selected mapping" />
             </StackPanel>
             <ListView
-                x:Name="portMappings_"
+                ItemsSource="{x:Bind ViewModel.Mappings, Mode=OneWay}"
+                SelectedItem="{x:Bind ViewModel.SelectedMapping, Mode=TwoWay}"
                 Height="120"
-                SelectionMode="Single" />
-            <TextBlock x:Name="portMappingStatus_" TextWrapping="Wrap" />
+                SelectionMode="Single">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PortMappingEntry">
+                        <TextBlock Text="{x:Bind DisplayText}" TextWrapping="Wrap" />
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" />
         </StackPanel>
     </ScrollViewer>
 </Page>

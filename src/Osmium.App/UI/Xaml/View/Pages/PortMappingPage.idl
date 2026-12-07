@@ -1,8 +1,11 @@
+import "ViewModels/PortMappingViewModel.idl";
+
 namespace Osmium.UI.Xaml.View.Pages
 {
     [default_interface]
     runtimeclass PortMappingPage : Microsoft.UI.Xaml.Controls.Page
     {
         PortMappingPage();
+        Osmium.ViewModels.PortMappingViewModel ViewModel { get; };
     }
 }

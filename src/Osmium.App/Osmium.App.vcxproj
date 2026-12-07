@@ -282,6 +282,12 @@
     <Midl Include="UI\Xaml\View\Pages\SettingsPage.idl"><DependentUpon>SettingsPage.xaml</DependentUpon></Midl>
     <ClInclude Include="UI\Xaml\View\Pages\SettingsPage.xaml.h"><DependentUpon>SettingsPage.xaml</DependentUpon></ClInclude>
     <ClCompile Include="UI\Xaml\View\Pages\SettingsPage.xaml.cpp"><DependentUpon>SettingsPage.xaml</DependentUpon></ClCompile>
+    <Midl Include="ViewModels\PortMappingEntry.idl" />
+    <ClInclude Include="ViewModels\PortMappingEntry.h" />
+    <ClCompile Include="ViewModels\PortMappingEntry.cpp" />
+    <Midl Include="ViewModels\PortMappingViewModel.idl" />
+    <ClInclude Include="ViewModels\PortMappingViewModel.h" />
+    <ClCompile Include="ViewModels\PortMappingViewModel.cpp" />
     <Midl Include="ViewModels\RemoteHomeViewModel.idl" />
     <ClInclude Include="ViewModels\RemoteHomeViewModel.h" />
     <ClCompile Include="ViewModels\RemoteHomeViewModel.cpp" />

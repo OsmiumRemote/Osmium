@@ -111,12 +111,7 @@ namespace
             quickLaunchPath_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.QuickLaunchPageRoot(), L"quickLaunchPath_");
             quickLaunchItems_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.QuickLaunchPageRoot(), L"quickLaunchItems_");
             quickLaunchStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.QuickLaunchPageRoot(), L"quickLaunchStatus_");
-            portMappingName_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.PortMappingPageRoot(), L"portMappingName_");
-            portMappingLocalPort_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.PortMappingPageRoot(), L"portMappingLocalPort_");
-            portMappingAddress_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.PortMappingPageRoot(), L"portMappingAddress_");
-            portMappingTargetPort_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.PortMappingPageRoot(), L"portMappingTargetPort_");
-            portMappings_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.PortMappingPageRoot(), L"portMappings_");
-            portMappingStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.PortMappingPageRoot(), L"portMappingStatus_");
+
             workspaceRemotePath_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.FileTransferPageRoot(), L"workspaceRemotePath_");
             workspaceEntries_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.FileTransferPageRoot(), L"workspaceEntries_");
             workspaceNewFolder_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.FileTransferPageRoot(), L"workspaceNewFolder_");
@@ -135,6 +130,7 @@ namespace
 
             panel_ = root;
             overviewViewModel_ = window_.OverviewViewModel();
+            portMappingViewModel_ = window_.PortMappingViewModel();
 
             accountEmail_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"accountEmail_");
             recoveryChannel_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.AccountPageRoot(), L"recoveryChannel_");
@@ -294,18 +290,18 @@ namespace
                                                                                                             {
                                                                                                                 if (auto self = weak.get()) self->SendQuickLaunchSelection();
                                                                                                             });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.PortMappingPageRoot(), L"startPortMappingButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                             {
-                                                                                                                 if (auto self = weak.get()) self->StartPortMapping(false);
-                                                                                                             });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.PortMappingPageRoot(), L"startShellPortMappingButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                  {
-                                                                                                                      if (auto self = weak.get()) self->StartPortMapping(true);
-                                                                                                                  });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.PortMappingPageRoot(), L"stopPortMappingButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                            {
-                                                                                                                if (auto self = weak.get()) self->StopSelectedPortMapping();
-                                                                                                            });
+            portMappingViewModel_.StartRequested([weak = get_weak()](auto const&, auto const&)
+            {
+                if (auto self = weak.get()) self->StartPortMapping(false);
+            });
+            portMappingViewModel_.ShellRequested([weak = get_weak()](auto const&, auto const&)
+            {
+                if (auto self = weak.get()) self->StartPortMapping(true);
+            });
+            portMappingViewModel_.StopRequested([weak = get_weak()](auto const&, auto const&)
+            {
+                if (auto self = weak.get()) self->StopSelectedPortMapping();
+            });
             FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.FileTransferPageRoot(), L"listWorkspaceButton").Click([weak = get_weak()](auto&&, auto&&)
                                                                                                           {
                                                                                                               if (auto self = weak.get()) self->RefreshWorkspace();
@@ -617,6 +613,7 @@ namespace
                                                  {
                                                      auto item = sender.as<winrt::Microsoft::UI::Xaml::Controls::ListView>().SelectedItem();
                                                      self->selectedAccountDevice_ = item ? winrt::unbox_value<winrt::hstring>(item.as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>().Tag()) : winrt::hstring{};
+                                                     self->portMappingViewModel_.TargetDeviceId(self->selectedAccountDevice_);
                                                  }
                                              });
             recentSessions_.SelectionChanged([weak = get_weak()](auto&& sender, auto&&)
@@ -626,6 +623,7 @@ namespace
                                                      const auto item = sender.as<winrt::Microsoft::UI::Xaml::Controls::ListView>().SelectedItem();
                                                      self->selectedAccountDevice_ = item ? winrt::unbox_value<winrt::hstring>(
                                                          item.as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>().Tag()) : winrt::hstring{};
+                                                     self->portMappingViewModel_.TargetDeviceId(self->selectedAccountDevice_);
                                                      if (self->connectAccessCode_) self->connectAccessCode_.Password(L"");
                                                  }
                                              });
@@ -804,34 +802,46 @@ namespace
         {
             if (!remoteSessions_ || selectedAccountDevice_.empty())
             {
-                portMappingStatus_.Text(L"Sign in and select an online device first.");
+                portMappingViewModel_.Status(L"Sign in and select an online device first.");
                 return;
             }
             Osmium::Core::PortMappingRule rule;
             if (FAILED(CoCreateGuid(&rule.Id)))
             {
-                portMappingStatus_.Text(L"Could not create a mapping identifier.");
+                portMappingViewModel_.Status(L"Could not create a mapping identifier.");
                 return;
             }
             rule.DeviceId = std::wstring(selectedAccountDevice_);
-            rule.Name = shell ? L"SSH" : std::wstring(portMappingName_.Text());
-            rule.TargetAddress = shell ? L"127.0.0.1" : std::wstring(portMappingAddress_.Text());
+            rule.Name = shell ? L"SSH" : std::wstring(portMappingViewModel_.MappingName());
+            rule.TargetAddress = shell ? L"127.0.0.1" : std::wstring(portMappingViewModel_.TargetAddress());
             if (shell)
             {
                 rule.LocalPort = 0; rule.TargetPort = 22;
             }
             else
             {
-                try
+                const auto parsePort = [](std::wstring_view text) -> std::optional<int>
                 {
-                    rule.LocalPort = std::stoi(std::wstring(portMappingLocalPort_.Text()));
-                    rule.TargetPort = std::stoi(std::wstring(portMappingTargetPort_.Text()));
-                }
-                catch (...)
+                    if (text.empty()) return std::nullopt;
+                    int value{};
+                    for (auto ch : text)
+                    {
+                        if (ch < L'0' || ch > L'9') return std::nullopt;
+                        value = value * 10 + static_cast<int>(ch - L'0');
+                        if (value > 65535) return std::nullopt;
+                    }
+                    if (value == 0) return std::nullopt;
+                    return value;
+                };
+                auto localPort = parsePort(portMappingViewModel_.LocalPort());
+                auto targetPort = parsePort(portMappingViewModel_.TargetPort());
+                if (!localPort || !targetPort)
                 {
-                    portMappingStatus_.Text(L"Enter valid local and target ports.");
+                    portMappingViewModel_.Status(L"Enter valid local and target ports (1–65535).");
                     return;
                 }
+                rule.LocalPort = *localPort;
+                rule.TargetPort = *targetPort;
             }
             if (!shell) settingsModel_.PortMappingRules.push_back(rule);
             try
@@ -844,10 +854,10 @@ namespace
             }
             catch (std::exception const& error)
             {
-                portMappingStatus_.Text(L"Could not save the mapping: " + winrt::to_hstring(error.what()));
+                portMappingViewModel_.Status(L"Could not save the mapping: " + winrt::to_hstring(error.what()));
                 return;
             }
-            portMappingStatus_.Text(L"Waiting for the remote device to approve the mapping…");
+            portMappingViewModel_.Status(L"Waiting for the remote device to approve the mapping…");
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             portMappingWorkers_.emplace_back([weak = get_weak(), dispatcher, rule = std::move(rule)](std::stop_token stop)
                                              {
@@ -864,17 +874,12 @@ namespace
                                                                            if (!self) return;
                                                                            if (error != Osmium::Core::PortMappingError::None)
                                                                            {
-                                                                               self->portMappingStatus_.Text(Osmium::Core::PortMappingErrorMessage(error));
+                                                                               self->portMappingViewModel_.Status(Osmium::Core::PortMappingErrorMessage(error));
                                                                                return;
                                                                            }
-                                                                           const int index = ++self->nextPortMappingIndex_;
-                                                                           self->activePortMappings_[index] = rule.Id;
-                                                                           auto item = winrt::Microsoft::UI::Xaml::Controls::ListViewItem{};
-                                                                           item.Content(winrt::hstring(rule.Name + L"  127.0.0.1:" + std::to_wstring(localPort) +
-                                                                                                       L" → " + rule.TargetAddress + L":" + std::to_wstring(rule.TargetPort)));
-                                                                           item.Tag(winrt::box_value(index));
-                                                                           self->portMappings_.Items().Append(item);
-                                                                           self->portMappingStatus_.Text(L"Port mapping is active.");
+                                                                           self->portMappingViewModel_.AddMapping(rule.Id, winrt::hstring(rule.Name + L"  127.0.0.1:" + std::to_wstring(localPort) +
+                                                                               L" → " + rule.TargetAddress + L":" + std::to_wstring(rule.TargetPort)));
+                                                                           self->portMappingViewModel_.Status(L"Port mapping is active.");
                                                                        });
                                              });
         }
@@ -883,11 +888,11 @@ namespace
         {
             if (!remoteSessions_ || selectedAccountDevice_.empty())
             {
-                portMappingStatus_.Text(L"Sign in and select an online device first.");
+                portMappingViewModel_.Status(L"Sign in and select an online device first.");
                 return;
             }
             winrt::guid ruleId{};
-            if (FAILED(CoCreateGuid(&ruleId))) { portMappingStatus_.Text(L"Could not create an SSH tunnel identifier."); return; }
+            if (FAILED(CoCreateGuid(&ruleId))) { portMappingViewModel_.Status(L"Could not create an SSH tunnel identifier."); return; }
             Osmium::Core::PortMappingRule rule;
             rule.Id = ruleId;
             rule.DeviceId = std::wstring(selectedAccountDevice_);
@@ -895,7 +900,7 @@ namespace
             rule.LocalPort = 0;
             rule.TargetAddress = L"127.0.0.1";
             rule.TargetPort = 22;
-            portMappingStatus_.Text(L"Requesting an SSH tunnel…");
+            portMappingViewModel_.Status(L"Requesting an SSH tunnel…");
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             portMappingWorkers_.emplace_back([weak = get_weak(), dispatcher, rule](std::stop_token stop)
             {
@@ -906,17 +911,17 @@ namespace
                 std::uint16_t localPort{};
                 const auto error = app->remoteSessions_->StartPortMapping(rule, &localPort, stop);
                 if (!dispatcher) return;
-                dispatcher.TryEnqueue([weak, ruleId = rule.Id, localPort, error]
+                dispatcher.TryEnqueue([weak, ruleId = rule.Id, deviceId = rule.DeviceId, localPort, error]
                 {
                     auto self = weak.get();
                     if (!self) return;
                     if (error != Osmium::Core::PortMappingError::None)
                     {
-                        self->portMappingStatus_.Text(Osmium::Core::PortMappingErrorMessage(error));
+                        self->portMappingViewModel_.Status(Osmium::Core::PortMappingErrorMessage(error));
                         return;
                     }
                     winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow window;
-                    window.SetTunnel(localPort, self->selectedAccountDevice_);
+                    window.SetTunnel(localPort, winrt::hstring(deviceId));
                     window.Closed([weak, ruleId](auto&&, auto&&)
                     {
                         if (auto app = weak.get())
@@ -933,20 +938,12 @@ namespace
 
         void StopSelectedPortMapping()
         {
-            auto selected = portMappings_.SelectedItem().try_as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>();
+            auto selected = portMappingViewModel_.SelectedMapping();
             if (!selected) return;
-            const int index = winrt::unbox_value<int>(selected.Tag());
-            const auto found = activePortMappings_.find(index);
-            if (found == activePortMappings_.end()) return;
-            if (remoteSessions_) remoteSessions_->StopPortMapping(found->second);
-            activePortMappings_.erase(found);
-            const auto items = portMappings_.Items();
-            for (std::uint32_t itemIndex = 0; itemIndex < items.Size(); ++itemIndex)
-                if (items.GetAt(itemIndex) == selected)
-                {
-                    items.RemoveAt(itemIndex); break;
-                }
-            portMappingStatus_.Text(L"Port mapping stopped.");
+            const auto id = selected.Id();
+            if (remoteSessions_) remoteSessions_->StopPortMapping(id);
+            portMappingViewModel_.RemoveMapping(id);
+            portMappingViewModel_.Status(L"Port mapping stopped.");
         }
 
         static std::wstring WorkspaceChildPath(std::wstring_view parent, std::wstring_view child)
@@ -4227,6 +4224,7 @@ namespace
         winrt::Osmium::UI::Xaml::View::Windows::MainWindow window_{ nullptr };
         winrt::Microsoft::UI::Xaml::FrameworkElement panel_{ nullptr };
         winrt::Osmium::ViewModels::RemoteHomeViewModel overviewViewModel_{nullptr};
+        winrt::Osmium::ViewModels::PortMappingViewModel portMappingViewModel_{nullptr};
 
         winrt::Microsoft::UI::Xaml::Controls::TextBox accountEmail_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ComboBox recoveryChannel_{ nullptr };
@@ -4337,12 +4335,7 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::TextBox quickLaunchPath_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ListView quickLaunchItems_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock quickLaunchStatus_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox portMappingName_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox portMappingLocalPort_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox portMappingAddress_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox portMappingTargetPort_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ListView portMappings_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock portMappingStatus_{ nullptr };
+
         winrt::Microsoft::UI::Xaml::Controls::TextBox workspaceRemotePath_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ListView workspaceEntries_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox workspaceNewFolder_{ nullptr };
@@ -4352,9 +4345,9 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::ListView fileTransferQueue_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock fileTransferQueueStatus_{ nullptr };
         std::vector<std::jthread> portMappingWorkers_;
-        std::map<int, winrt::guid> activePortMappings_;
+
         std::vector<std::pair<winrt::guid, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow>> shellWindows_;
-        int nextPortMappingIndex_{};
+
         winrt::Microsoft::UI::Xaml::Controls::TextBlock updateStatus_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::HyperlinkButton updateInstallerLink_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::HyperlinkButton updatePortableLink_{ nullptr };
