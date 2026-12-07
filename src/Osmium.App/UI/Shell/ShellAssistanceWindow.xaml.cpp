@@ -1,12 +1,6 @@
-module;
 #include <windows.h>
 #include <wincrypt.h>
 #include <shlobj.h>
-
-#include "UI/Shell/ShellAssistanceWindow.xaml.h"
-#if __has_include("UI/Shell/ShellAssistanceWindow.g.cpp")
-#include "UI/Shell/ShellAssistanceWindow.g.cpp"
-#endif
 
 import std;
 import winrt.base;
@@ -19,17 +13,22 @@ import Osmium.Core.SshTerminalSession;
 import Osmium.Core.ClipboardService;
 import Osmium.Core.ShellCredentialStore;
 
+#include "UI/Shell/ShellAssistanceWindow.xaml.h"
+#if __has_include("UI/Shell/ShellAssistanceWindow.g.cpp")
+#include "UI/Shell/ShellAssistanceWindow.g.cpp"
+#endif
+
 namespace winrt::Osmium::UI::Shell::implementation
 {
     namespace
     {
-        Osmium::Core::ShellCredentialStore CredentialStore()
+        ::Osmium::Core::ShellCredentialStore CredentialStore()
         {
             PWSTR path{};
             winrt::check_hresult(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &path));
             std::filesystem::path folder(path);
             CoTaskMemFree(path);
-            return Osmium::Core::ShellCredentialStore(folder);
+            return ::Osmium::Core::ShellCredentialStore(folder);
         }
     }
 
@@ -58,7 +57,7 @@ namespace winrt::Osmium::UI::Shell::implementation
     void ShellAssistanceWindow::SetTunnel(std::int32_t localPort, winrt::hstring const& deviceId)
     {
         localPort_ = localPort;
-        deviceId_ = Osmium::Core::ShellCredentialStore::DeviceId(deviceId);
+        deviceId_ = ::Osmium::Core::ShellCredentialStore::DeviceId(deviceId);
         DeviceText().Text(L"SSH tunnel to " + std::wstring(deviceId) + L" on localhost:" + std::to_wstring(localPort));
         try
         {
@@ -95,7 +94,7 @@ namespace winrt::Osmium::UI::Shell::implementation
         if (master.empty() || UsernameBox().Text().empty()) { StatusText().Text(L"Enter a master password and SSH username."); return; }
         try
         {
-            Osmium::Core::ShellCredential credential;
+            ::Osmium::Core::ShellCredential credential;
             credential.username = std::wstring(UsernameBox().Text());
             credential.privateKey = std::wstring(PrivateKeyBox().Text());
             credential.hostKey = trustedHostFingerprint_;
@@ -150,7 +149,7 @@ namespace winrt::Osmium::UI::Shell::implementation
     {
         if (localPort_ <= 0) { StatusText().Text(L"The SSH tunnel is not active."); return; }
         StopSession();
-        auto session = std::make_shared<Osmium::Core::SshTerminalSession>();
+        auto session = std::make_shared<::Osmium::Core::SshTerminalSession>();
         session_ = session;
         ConnectButton().IsEnabled(false);
         DisconnectButton().IsEnabled(true);
@@ -311,13 +310,13 @@ namespace winrt::Osmium::UI::Shell::implementation
             }
             else if (type == L"copy")
             {
-                Osmium::Core::ClipboardService::WriteText(message.GetNamedString(L"text", L""));
+                ::Osmium::Core::ClipboardService::WriteText(message.GetNamedString(L"text", L""));
             }
             else if (type == L"paste")
             {
                 winrt::Windows::Data::Json::JsonObject response;
                 response.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateString(L"paste"));
-                const auto text = Osmium::Core::ClipboardService::ReadText().value_or(L"");
+                const auto text = ::Osmium::Core::ClipboardService::ReadText().value_or(L"");
                 response.Insert(L"text", winrt::Windows::Data::Json::JsonValue::CreateString(text.substr(0, 131072)));
                 sender.PostWebMessageAsJson(response.Stringify());
             }

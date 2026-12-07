@@ -1,15 +1,14 @@
 #pragma once
 
-#include <atomic>
-#include <memory>
-#include <string>
-#include <thread>
-
-#include <winrt/Microsoft.UI.Dispatching.h>
+import std;
+import winrt.Windows.Foundation;
+import winrt.Microsoft.UI.Dispatching;
+import winrt.Microsoft.UI.Xaml;
+import winrt.Microsoft.UI.Xaml.Controls;
+import winrt.Microsoft.Web.WebView2.Core;
+import Osmium.Core.SshTerminalSession;
 
 #include "UI/Shell/ShellAssistanceWindow.g.h"
-
-namespace Osmium::Core { class SshTerminalSession; }
 
 namespace winrt::Osmium::UI::Shell::implementation
 {
@@ -37,7 +36,7 @@ namespace winrt::Osmium::UI::Shell::implementation
         winrt::Microsoft::UI::Xaml::Controls::ContentDialog hostKeyDialog_{nullptr};
         winrt::Microsoft::UI::Xaml::Controls::TextBlock hostKeyFingerprintText_{nullptr};
         winrt::Microsoft::UI::Dispatching::DispatcherQueue dispatcher_{nullptr};
-        std::shared_ptr<Osmium::Core::SshTerminalSession> session_;
+        std::shared_ptr<::Osmium::Core::SshTerminalSession> session_;
         std::jthread connectWorker_;
         std::atomic_bool closed_{};
     };
