@@ -211,6 +211,20 @@
     <ClCompile Include="UI\Shell\HeroCardShadowController.cpp" />
     <ClCompile Include="UI\Shell\TrimmedToolTipController.ixx" />
     <ClCompile Include="UI\Shell\TrimmedToolTipController.cpp" />
+    <Page Include="Controls\OsmiumLogoControl.xaml" />
+    <Midl Include="Controls\OsmiumLogoControl.idl" />
+    <ClInclude Include="Controls\OsmiumLogoControl.xaml.h" />
+    <ClCompile Include="Controls\OsmiumLogoControl.xaml.cpp" />
+    <Midl Include="Controls\VerticallyAlignedTextBox.idl" />
+    <ClInclude Include="Controls\VerticallyAlignedTextBox.h" />
+    <ClCompile Include="Controls\VerticallyAlignedTextBox.cpp" />
+    <Page Include="Controls\TogglePasswordBox.xaml" />
+    <Midl Include="Controls\TogglePasswordBox.idl" />
+    <ClInclude Include="Controls\TogglePasswordBox.xaml.h" />
+    <ClCompile Include="Controls\TogglePasswordBox.xaml.cpp" />
+    <Content Include="Assets\zh-cn-l.ttf;Assets\Fonts\FluentSystemIcons-Regular.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Page Include="UI\Shell\MainWindow.xaml" />
     <ClInclude Include="UI\Shell\MainWindow.xaml.h">
       <DependentUpon>UI\Shell\MainWindow.xaml</DependentUpon>
