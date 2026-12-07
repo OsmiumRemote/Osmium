@@ -1,0 +1,11 @@
+import "ViewModels/RemoteHomeViewModel.idl";
+
+namespace Osmium.UI.Xaml.View.Pages
+{
+    [default_interface]
+    runtimeclass RemoteHomePage : Microsoft.UI.Xaml.Controls.Page
+    {
+        RemoteHomePage();
+        Osmium.ViewModels.RemoteHomeViewModel ViewModel { get; };
+    }
+}

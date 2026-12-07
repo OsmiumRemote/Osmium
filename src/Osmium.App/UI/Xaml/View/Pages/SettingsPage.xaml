@@ -1,0 +1,129 @@
+<Page
+    x:Class="Osmium.UI.Xaml.View.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Osmium.UI.Xaml.Control">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="24" Spacing="12">
+            <TextBlock FontSize="26" Text="Settings" />
+            <ComboBox
+                x:Name="language_"
+                Header="Language"
+                SelectedIndex="0">
+                <ComboBoxItem Content="English" />
+                <ComboBoxItem Content="简体中文" />
+            </ComboBox>
+            <ComboBox
+                x:Name="theme_"
+                Header="Theme"
+                SelectedIndex="0">
+                <ComboBoxItem Content="Light" />
+                <ComboBoxItem Content="Dark" />
+                <ComboBoxItem Content="System" />
+            </ComboBox>
+            <TextBlock FontSize="20" Text="Access codes" />
+            <controls:VerticallyAlignedTextBox
+                x:Name="fixedAccessCode_"
+                Header="Fixed access code"
+                MaxLength="32" />
+            <CheckBox x:Name="useFixedAccessCode_" Content="Use fixed access code" />
+            <ComboBox
+                x:Name="refreshPolicy_"
+                Header="Temporary access code refresh"
+                SelectedIndex="1">
+                <ComboBoxItem Content="Manual only" />
+                <ComboBoxItem Content="After each session" />
+                <ComboBoxItem Content="On app startup" />
+            </ComboBox>
+            <Button x:Name="regenerateAccessCodeButton" Content="Generate a new temporary code" />
+            <TextBlock FontSize="20" Text="Remote session and host" />
+            <ComboBox
+                x:Name="connectionMode_"
+                Header="Connection route"
+                SelectedIndex="0">
+                <ComboBoxItem Content="Automatic" />
+                <ComboBoxItem Content="Punch only" />
+                <ComboBoxItem Content="Direct only" />
+                <ComboBoxItem Content="Relay only" />
+            </ComboBox>
+            <CheckBox x:Name="allowRemoteControl_" Content="Allow remote control" />
+            <CheckBox x:Name="closeToTray_" Content="Close to tray instead of exiting" />
+            <CheckBox x:Name="hideToTrayOnMinimize_" Content="Hide to tray when minimized" />
+            <CheckBox x:Name="autoStart_" Content="Start Osmium when I sign in" />
+            <CheckBox x:Name="serviceAutoStart_" Content="Keep remote hosting available without the desktop app" />
+            <CheckBox x:Name="requireApproval_" Content="Require approval for incoming sessions" />
+            <CheckBox x:Name="enableEncryption_" Content="Encrypt remote sessions" />
+            <CheckBox x:Name="hostAllowRemotePower_" Content="Allow remote shutdown and restart" />
+            <CheckBox x:Name="hostAllowQuickLaunch_" Content="Allow remote quick launch" />
+            <CheckBox x:Name="hostAllowFileTransfer_" Content="Allow host file transfer" />
+            <CheckBox x:Name="hostAllowVirtualKeyboard_" Content="Allow virtual keyboard input" />
+            <CheckBox x:Name="hostAllowPrivacyScreen_" Content="Allow privacy screen" />
+            <CheckBox x:Name="hostUsePrivacyWallpaper_" Content="Use a privacy wallpaper" />
+            <Button x:Name="choosePrivacyWallpaperButton" Content="Choose privacy wallpaper" />
+            <Button x:Name="resetPrivacyWallpaperButton" Content="Reset privacy wallpaper" />
+            <CheckBox x:Name="enableSharedClipboard_" Content="Share clipboard" />
+            <CheckBox x:Name="sharedClipboardImages_" Content="Synchronize clipboard images" />
+            <controls:VerticallyAlignedTextBox x:Name="hostMaxWidth_" Header="Maximum host width" />
+            <controls:VerticallyAlignedTextBox x:Name="hostMaxHeight_" Header="Maximum host height" />
+            <controls:VerticallyAlignedTextBox x:Name="hostMaxFps_" Header="Maximum host FPS" />
+            <controls:VerticallyAlignedTextBox x:Name="hostMaxBitrate_" Header="Maximum host bitrate (Kbps)" />
+            <Button x:Name="savePreferencesButton" Content="Save settings" />
+            <controls:SettingsRowCard Title="Windows system service" Glyph="&#xEABB;">
+                <controls:SettingsRowCard.ActionContent>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="installServiceButton" Content="Install service" />
+                        <Button x:Name="uninstallServiceButton" Content="Uninstall service" />
+                    </StackPanel>
+                </controls:SettingsRowCard.ActionContent>
+                <controls:SettingsRowCard.FooterContent>
+                    <TextBlock x:Name="systemServiceStatus_" TextWrapping="Wrap" />
+                </controls:SettingsRowCard.FooterContent>
+            </controls:SettingsRowCard>
+            <TextBlock FontSize="20" Text="Shell credentials" />
+            <controls:VerticallyAlignedTextBox
+                x:Name="credentialDeviceId_"
+                Header="Device ID"
+                MaxLength="12" />
+            <controls:TogglePasswordBox x:Name="passphrase_" Header="Storage passphrase" />
+            <controls:VerticallyAlignedTextBox x:Name="credentialUsername_" Header="SSH username" />
+            <controls:TogglePasswordBox x:Name="credentialSecret_" Header="SSH password or key passphrase" />
+            <controls:VerticallyAlignedTextBox
+                x:Name="credentialPrivateKey_"
+                AcceptsReturn="True"
+                Header="Private key" />
+            <controls:VerticallyAlignedTextBox x:Name="credentialHostKey_" Header="Trusted host fingerprint" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="saveCredentialButton" Content="Save credential" />
+                <Button x:Name="loadCredentialButton" Content="Load credential" />
+            </StackPanel>
+            <TextBlock x:Name="storedCredentials_" TextWrapping="Wrap" />
+            <controls:VerticallyAlignedTextBox x:Name="wallpaperDeviceId_" Header="Wallpaper device ID" />
+            <TextBlock x:Name="wallpaperPath_" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="showWallpaperButton" Content="Show cached wallpaper" />
+                <Button x:Name="deleteWallpaperButton" Content="Delete cached wallpaper" />
+            </StackPanel>
+            <TextBlock FontSize="20" Text="Updates" />
+            <Button x:Name="checkUpdateButton" Content="Check for updates" />
+            <TextBlock x:Name="updateStatus_" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <HyperlinkButton
+                    x:Name="updateInstallerLink_"
+                    Content="Download installer"
+                    Visibility="Collapsed" />
+                <HyperlinkButton
+                    x:Name="updatePortableLink_"
+                    Content="Download portable package"
+                    Visibility="Collapsed" />
+            </StackPanel>
+            <TextBlock FontSize="20" Text="Logs" />
+            <TextBlock x:Name="logStatus_" TextWrapping="Wrap" />
+            <Button x:Name="clearLogsButton" Content="Clear logs" />
+            <controls:VerticallyAlignedTextBox x:Name="wakeMac_" Header="MAC address" />
+            <controls:VerticallyAlignedTextBox x:Name="wakeBroadcast_" Header="Optional broadcast address" />
+            <Button x:Name="wakeButton" Content="Send Wake-on-LAN packet" />
+            <TextBlock x:Name="wakeResult_" TextWrapping="Wrap" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

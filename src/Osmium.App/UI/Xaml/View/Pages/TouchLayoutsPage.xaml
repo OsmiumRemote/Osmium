@@ -1,0 +1,32 @@
+<Page
+    x:Class="Osmium.UI.Xaml.View.Pages.TouchLayoutsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Osmium.UI.Xaml.Control">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="24" Spacing="12">
+            <TextBlock FontSize="22" Text="Touch layouts" />
+            <ComboBox
+                x:Name="touchLayoutMode_"
+                Header="Layout collection"
+                SelectedIndex="0">
+                <ComboBoxItem Content="My layouts" />
+                <ComboBoxItem Content="Inbox" />
+                <ComboBoxItem Content="Marketplace" />
+            </ComboBox>
+            <controls:VerticallyAlignedTextBox x:Name="touchLayoutSearch_" Header="Search marketplace" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="refreshTouchLayoutsButton" Content="Load layouts" />
+                <Button x:Name="previousTouchLayoutsButton" Content="Previous page" />
+                <Button x:Name="nextTouchLayoutsButton" Content="Next page" />
+                <Button x:Name="importTouchLayoutButton" Content="Add selected layout" />
+            </StackPanel>
+            <ListView
+                x:Name="touchLayouts_"
+                Height="180"
+                SelectionMode="Single" />
+            <TextBlock x:Name="touchLayoutStatus_" TextWrapping="Wrap" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

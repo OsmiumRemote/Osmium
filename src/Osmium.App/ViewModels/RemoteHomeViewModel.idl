@@ -1,0 +1,14 @@
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass RemoteHomeViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        RemoteHomeViewModel();
+        String ProfileText;
+        String DeviceName;
+        String AccessCode;
+        String Status;
+        Boolean HasDeviceId;
+        Microsoft.UI.Xaml.Visibility CopyIdVisibility { get; };
+    }
+}

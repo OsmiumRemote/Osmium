@@ -1,0 +1,168 @@
+<Page
+    x:Class="Osmium.UI.Xaml.View.Pages.AccountPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Osmium.UI.Xaml.Control">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="24" Spacing="12">
+            <TextBlock FontSize="24" Text="Account" />
+            <controls:VerticallyAlignedTextBox x:Name="accountEmail_" Header="Account email" />
+            <controls:TogglePasswordBox x:Name="accountPassword_" Header="Account password" />
+            <controls:VerticallyAlignedTextBox x:Name="registrationUsername_" Header="New account username" />
+            <controls:VerticallyAlignedTextBox x:Name="registrationCode_" Header="Email verification code" />
+            <controls:VerticallyAlignedTextBox x:Name="loginKey_" Header="Login key" />
+            <controls:VerticallyAlignedTextBox
+                x:Name="twoFaCode_"
+                Header="Two-factor authentication code"
+                MaxLength="16"
+                Visibility="Collapsed" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="loginButton" Content="Sign in" />
+                <Button x:Name="sendRegistrationCodeButton" Content="Send registration code" />
+                <Button x:Name="completeRegistrationButton" Content="Create account" />
+                <Button x:Name="loginWithKeyButton" Content="Sign in with login key" />
+                <Button x:Name="verifyTwoFaButton" Content="Verify 2FA code" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button
+                    x:Name="oauthGoogleButton"
+                    Content="Sign in with Google"
+                    Visibility="Collapsed" />
+                <Button
+                    x:Name="oauthQqButton"
+                    Content="Sign in with QQ"
+                    Visibility="Collapsed" />
+                <Button
+                    x:Name="oauthWechatButton"
+                    Content="Sign in with WeChat"
+                    Visibility="Collapsed" />
+            </StackPanel>
+            <TextBlock FontSize="20" Text="QR sign-in" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="startQrLoginButton" Content="Create sign-in QR code" />
+                <Button x:Name="cancelQrLoginButton" Content="Cancel QR sign-in" />
+            </StackPanel>
+            <TextBlock x:Name="qrStatus_" TextWrapping="Wrap" />
+            <Image
+                x:Name="qrImage_"
+                Width="260"
+                Height="260"
+                Visibility="Collapsed" />
+
+            <TextBlock FontSize="20" Text="Account recovery" />
+            <Button x:Name="lookupRecoveryButton" Content="Find recovery options" />
+            <TextBlock x:Name="recoveryTokenStatus_" TextWrapping="Wrap" />
+            <ComboBox x:Name="recoveryChannel_" SelectedIndex="0">
+                <ComboBoxItem Content="Primary email" Tag="primary" />
+                <ComboBoxItem Content="Recovery email" Tag="recovery" />
+            </ComboBox>
+            <controls:VerticallyAlignedTextBox x:Name="confirmEmail_" Header="Confirm email address" />
+            <controls:VerticallyAlignedTextBox x:Name="recoveryCode_" Header="Recovery code" />
+            <controls:TogglePasswordBox x:Name="newPassword_" Header="New password" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="sendResetCodeButton" Content="Send password reset code" />
+                <Button x:Name="sendRecoveryLoginCodeButton" Content="Send recovery login code" />
+                <Button x:Name="confirmPasswordResetButton" Content="Reset password" />
+                <Button x:Name="confirmRecoveryLoginButton" Content="Sign in with recovery code" />
+            </StackPanel>
+
+            <TextBlock FontSize="20" Text="Two-factor authentication" />
+            <controls:TogglePasswordBox x:Name="twoFaPassword_" Header="Account password for 2FA" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="startTwoFaSetupButton" Content="Set up 2FA" />
+                <Button x:Name="confirmTwoFaSetupButton" Content="Confirm 2FA setup" />
+                <Button x:Name="removeTwoFaButton" Content="Remove 2FA" />
+            </StackPanel>
+            <TextBlock
+                x:Name="twoFaSetupInfo_"
+                IsTextSelectionEnabled="True"
+                TextWrapping="Wrap" />
+            <controls:VerticallyAlignedTextBox
+                x:Name="twoFaSetupCode_"
+                Header="Authenticator code"
+                MaxLength="16" />
+
+            <TextBlock FontSize="20" Text="Login keys" />
+            <controls:VerticallyAlignedTextBox x:Name="loginKeyConfirmEmail_" Header="Confirm account email" />
+            <controls:VerticallyAlignedTextBox x:Name="loginKeyCreateCode_" Header="Email verification code" />
+            <controls:VerticallyAlignedTextBox x:Name="loginKeyCreateName_" Header="New key name" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="sendLoginKeyCodeButton" Content="Send key creation code" />
+                <Button x:Name="createLoginKeyButton" Content="Create login key" />
+                <Button x:Name="deleteLoginKeyButton" Content="Delete selected key" />
+            </StackPanel>
+            <TextBlock
+                x:Name="newLoginKeyValue_"
+                IsTextSelectionEnabled="True"
+                TextWrapping="Wrap" />
+            <ListView
+                x:Name="loginKeys_"
+                Height="140"
+                SelectionMode="Single" />
+
+            <TextBlock x:Name="accountStatus_" TextWrapping="Wrap" />
+            <controls:VerticallyAlignedTextBox x:Name="accountUsername_" Header="Account username" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="saveAccountProfileButton" Content="Save account profile" />
+                <Button x:Name="logoutButton" Content="Sign out" />
+            </StackPanel>
+            <TextBlock FontSize="20" Text="Blocked accounts" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="refreshBlacklistButton" Content="Refresh blocked accounts" />
+                <Button x:Name="removeBlacklistButton" Content="Unblock selected account" />
+            </StackPanel>
+            <ListView
+                x:Name="blacklist_"
+                Height="140"
+                SelectionMode="Single" />
+            <TextBlock x:Name="blacklistStatus_" TextWrapping="Wrap" />
+            <TextBlock FontSize="20" Text="Account history" />
+            <Button x:Name="refreshAccountHistoryButton" Content="Refresh account history" />
+            <ListView
+                x:Name="loginHistory_"
+                Height="140"
+                SelectionMode="None" />
+            <ListView
+                x:Name="remoteHistory_"
+                Height="160"
+                SelectionMode="None" />
+            <TextBlock x:Name="accountHistoryStatus_" TextWrapping="Wrap" />
+            <Button x:Name="settingsButton" Content="Settings" />
+            <TextBlock FontSize="20" Text="Account security" />
+            <TextBlock x:Name="accountSecurityStatus_" TextWrapping="Wrap" />
+            <Button x:Name="refreshAccountStatusButton" Content="Refresh account status" />
+            <controls:VerticallyAlignedTextBox x:Name="newAccountEmail_" Header="New account email" />
+            <controls:TogglePasswordBox x:Name="currentAccountPassword_" Header="Current password" />
+            <controls:VerticallyAlignedTextBox x:Name="emailChangeCode_" Header="Email change code" />
+            <controls:VerticallyAlignedTextBox x:Name="passwordConfirmEmail_" Header="Confirm email address" />
+            <controls:VerticallyAlignedTextBox x:Name="passwordSetCode_" Header="Password set code" />
+            <controls:TogglePasswordBox x:Name="newAccountPassword_" Header="New account password" />
+            <controls:VerticallyAlignedTextBox x:Name="recoveryEmail_" Header="Recovery email" />
+            <controls:VerticallyAlignedTextBox x:Name="recoveryEmailCode_" Header="Recovery email code" />
+            <controls:VerticallyAlignedTextBox x:Name="accountLockCode_" Header="Account verification code" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="sendEmailCodeButton" Content="Send email change code" />
+                <Button x:Name="confirmEmailChangeButton" Content="Change email" />
+                <Button x:Name="sendPasswordCodeButton" Content="Send password code" />
+                <Button x:Name="confirmPasswordButton" Content="Set password" />
+                <Button x:Name="sendRecoveryEmailCodeButton" Content="Send recovery email code" />
+                <Button x:Name="confirmRecoveryEmailButton" Content="Set recovery email" />
+                <Button x:Name="removeRecoveryEmailButton" Content="Remove recovery email" />
+                <Button x:Name="sendLockCodeButton" Content="Send lock code" />
+                <Button x:Name="lockAccountButton" Content="Lock account" />
+                <Button x:Name="unlockAccountButton" Content="Unlock account" />
+            </StackPanel>
+            <TextBlock FontSize="20" Text="OAuth providers" />
+            <ComboBox x:Name="oauthProvider_" SelectedIndex="0">
+                <ComboBoxItem Content="Google" Tag="google" />
+                <ComboBoxItem Content="QQ" Tag="qq" />
+                <ComboBoxItem Content="WeChat" Tag="wechat" />
+            </ComboBox>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="bindOAuthButton" Content="Bind provider" />
+                <Button x:Name="unbindOAuthButton" Content="Unbind provider" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

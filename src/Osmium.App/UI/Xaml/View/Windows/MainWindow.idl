@@ -1,9 +1,24 @@
-﻿namespace Osmium.UI.Xaml.View.Windows
+import "ViewModels/RemoteHomeViewModel.idl";
+
+namespace Osmium.UI.Xaml.View.Windows
 {
     [default_interface]
-    runtimeclass MainWindow : Microsoft.UI.Xaml.Window
+    runtimeclass MainWindow : Microsoft.UI.Xaml.Window, Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         MainWindow();
+        String SelectedSection { get; };
+        Microsoft.UI.Xaml.Visibility SectionVisibility(String section, String selectedSection);
+        void NavigateTo(String section);
+        Osmium.ViewModels.RemoteHomeViewModel OverviewViewModel { get; };
+        Microsoft.UI.Xaml.FrameworkElement OverviewPageRoot { get; };
+        Microsoft.UI.Xaml.FrameworkElement RemoteConnectPageRoot { get; };
+        Microsoft.UI.Xaml.FrameworkElement QuickLaunchPageRoot { get; };
+        Microsoft.UI.Xaml.FrameworkElement PortMappingPageRoot { get; };
+        Microsoft.UI.Xaml.FrameworkElement FileTransferPageRoot { get; };
+        Microsoft.UI.Xaml.FrameworkElement TouchLayoutsPageRoot { get; };
+        Microsoft.UI.Xaml.FrameworkElement AccountPageRoot { get; };
+        Microsoft.UI.Xaml.FrameworkElement SettingsPageRoot { get; };
         event Windows.Foundation.EventHandler<Object> GamepadSettingsChanged;
+        event Windows.Foundation.EventHandler<Object> SettingsOpened;
     }
 }

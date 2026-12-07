@@ -1,0 +1,37 @@
+<Page
+    x:Class="Osmium.UI.Xaml.View.Pages.RemoteConnectPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Osmium.UI.Xaml.Control">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="24" Spacing="12">
+            <TextBlock FontSize="28" Text="Remote connect" />
+            <Button x:Name="refreshDevicesButton" Content="Refresh devices" />
+            <ListView
+                x:Name="accountDevices_"
+                Height="180"
+                SelectionMode="Single" />
+            <TextBlock FontSize="20" Text="Recent sessions" />
+            <ListView
+                x:Name="recentSessions_"
+                Height="160"
+                SelectionMode="Single" />
+            <Button x:Name="connectRecentSessionButton" Content="Reconnect to recent session" />
+            <controls:TogglePasswordBox x:Name="connectAccessCode_" Header="Device access code (leave blank for same-account access)" />
+            <Button x:Name="connectDeviceButton" Content="Connect to selected device" />
+            <Button x:Name="openShellAssistanceButton" Content="Open SSH assistance" />
+            <controls:VerticallyAlignedTextBox
+                x:Name="renameDeviceName_"
+                Header="Custom device name"
+                MaxLength="64" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="wakeSelectedDeviceButton" Content="Wake" />
+                <Button x:Name="shutdownSelectedDeviceButton" Content="Shut down" />
+                <Button x:Name="restartSelectedDeviceButton" Content="Restart" />
+                <Button x:Name="renameDeviceButton" Content="Rename selected device" />
+                <Button x:Name="removeDeviceButton" Content="Remove selected device" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

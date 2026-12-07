@@ -1,0 +1,35 @@
+<Page
+    x:Class="Osmium.UI.Xaml.View.Pages.FileTransferPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Osmium.UI.Xaml.Control">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="24" Spacing="12">
+            <TextBlock FontSize="22" Text="Remote file workspace" />
+            <controls:VerticallyAlignedTextBox x:Name="workspaceRemotePath_" Header="Remote folder path" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="listWorkspaceButton" Content="List folder" />
+                <Button x:Name="openWorkspaceSelectionButton" Content="Open or download selected" />
+            </StackPanel>
+            <ListView
+                x:Name="workspaceEntries_"
+                Height="180"
+                SelectionMode="Single" />
+            <controls:VerticallyAlignedTextBox x:Name="workspaceNewFolder_" Header="New folder name" />
+            <Button x:Name="createWorkspaceFolderButton" Content="Create remote folder" />
+            <controls:VerticallyAlignedTextBox x:Name="workspaceUploadPath_" Header="Local file to upload" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="uploadWorkspaceFileButton" Content="Upload file to this folder" />
+                <Button x:Name="cancelFileTransfersButton" Content="Cancel transfers" />
+                <Button x:Name="clearFileTransfersButton" Content="Clear finished transfers" />
+            </StackPanel>
+            <TextBlock x:Name="workspaceStatus_" TextWrapping="Wrap" />
+            <ListView
+                x:Name="fileTransferQueue_"
+                Height="170"
+                SelectionMode="None" />
+            <TextBlock x:Name="fileTransferQueueStatus_" TextWrapping="Wrap" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

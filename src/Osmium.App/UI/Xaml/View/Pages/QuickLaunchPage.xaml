@@ -1,0 +1,40 @@
+<Page
+    x:Class="Osmium.UI.Xaml.View.Pages.QuickLaunchPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Osmium.UI.Xaml.Control">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="24" Spacing="12">
+            <TextBlock FontSize="22" Text="Quick launch" />
+            <controls:VerticallyAlignedTextBox x:Name="quickLaunchPath_" Header="Folder or executable path" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="browseQuickLaunchButton" Content="Browse" />
+                <Button x:Name="browseRemoteQuickLaunchButton" Content="Browse on selected device" />
+                <Button x:Name="validateRemoteQuickLaunchButton" Content="Validate on selected device" />
+                <Button x:Name="openQuickLaunchButton" Content="Open selected item" />
+                <Button x:Name="sendQuickLaunchButton" Content="Launch on selected device" />
+            </StackPanel>
+            <ListView
+                x:Name="quickLaunchItems_"
+                Height="180"
+                SelectionMode="Single" />
+            <TextBlock x:Name="quickLaunchStatus_" TextWrapping="Wrap" />
+
+            <TextBlock FontSize="20" Text="Saved quick-launch apps" />
+            <controls:VerticallyAlignedTextBox x:Name="quickLaunchAppDeviceId_" Header="Device ID" />
+            <controls:VerticallyAlignedTextBox x:Name="quickLaunchAppName_" Header="App name" />
+            <controls:VerticallyAlignedTextBox x:Name="quickLaunchAppPath_" Header="Executable path" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="refreshQuickLaunchAppsButton" Content="Refresh saved apps" />
+                <Button x:Name="addQuickLaunchAppButton" Content="Save app" />
+                <Button x:Name="deleteQuickLaunchAppButton" Content="Delete selected app" />
+            </StackPanel>
+            <ListView
+                x:Name="accountQuickLaunchApps_"
+                Height="150"
+                SelectionMode="Single" />
+            <TextBlock x:Name="accountQuickLaunchStatus_" TextWrapping="Wrap" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

@@ -1,0 +1,8 @@
+namespace Osmium.UI.Xaml.View.Pages
+{
+    [default_interface]
+    runtimeclass TouchLayoutsPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        TouchLayoutsPage();
+    }
+}
