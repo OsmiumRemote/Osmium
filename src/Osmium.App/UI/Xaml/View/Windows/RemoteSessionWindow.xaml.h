@@ -37,6 +37,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void ToggleCapture_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Input_PointerEntered(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
         void HostHdr_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        winrt::fire_and_forget ConfigureVirtualDisplay_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void RemoveVirtualDisplay_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void PrivacyScreen_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void DisplayMode_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Rotate_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -99,6 +101,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void SaveProfile(bool rememberLocalMic = false, bool rememberScale = false) noexcept;
         void ApplyHostStatus(::Osmium::Core::HostSessionStatus status);
         void RefreshHostMenus();
+        bool CanUseSessionVirtualDisplay() const noexcept;
+        void SyncSessionVirtualDisplayMenu();
+        void SendSessionVirtualDisplayRequest(int width, int height, int refresh);
+        void ObserveSessionVirtualDisplayStatus(::Osmium::Core::HostSessionStatus& status);
+        void CheckSessionVirtualDisplayRequestTimeout();
+        void ShowVirtualDisplayNotice(std::wstring_view message);
         void UpdateHostControlState();
         bool CanChangeHostDisplay() const noexcept;
         void SwitchDisplay(int index);
@@ -130,6 +138,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         std::optional<::Osmium::Core::HostSystemDisplayStatus> m_systemDisplay;
         std::chrono::steady_clock::time_point m_displaySwitchStarted{}, m_noticeExpires{};
         int m_pendingDisplayIndex{ -1 }, m_savedDisplayIndex{ -1 };
+        std::uint32_t m_nextVirtualDisplayRequest{}, m_pendingVirtualDisplayRequest{};
+        std::chrono::steady_clock::time_point m_virtualDisplayRequestAt{};
+        bool m_virtualDisplayDialogOpen{};
         float m_panX{}, m_panY{};
         winrt::Windows::Foundation::Point m_panLast{};
         bool m_panning{}, m_menuOpen{}, m_restoredDisplay{};

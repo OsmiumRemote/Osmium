@@ -30,6 +30,19 @@ export namespace Osmium::Core
         std::optional<float> X, Y;
     };
 
+    enum class SessionVirtualDisplayResult : int
+    {
+        None = 0, Created, Removed, InvalidMode, DriverUnavailable, Failed, Restricted
+    };
+
+    struct HostSessionVirtualDisplayStatus final
+    {
+        int Index{-1}, Width{}, Height{}, RefreshRate{};
+        std::uint32_t RequestId{};
+        SessionVirtualDisplayResult Result{};
+        bool Ready{}, StreamFailed{};
+    };
+
     struct HostSessionStatus final
     {
         int ActiveDisplayIndex{-1}, NativeWidth{}, NativeHeight{}, StreamWidth{}, StreamHeight{};
@@ -42,6 +55,7 @@ export namespace Osmium::Core
         std::wstring LastAction;
         std::vector<HostDisplayStatus> Displays;
         std::optional<HostSmartMouseStatus> SmartMouse;
+        std::optional<HostSessionVirtualDisplayStatus> SessionVirtualDisplay;
         bool RequiresSecureDesktopInput() const noexcept { return ScreenLocked || SecureDesktopActive; }
     };
 
@@ -140,6 +154,21 @@ export namespace Osmium::Core
                     result.PhysicalKeyboard = Number(keyboard, L"protocol") == 1;
                     result.InputAllowed = keyboard.GetNamedBoolean(L"inputAllowed", true);
                     result.VirtualKeyboardAllowed = keyboard.GetNamedBoolean(L"virtualAllowed", false);
+                }
+                if (auto display = root.GetNamedObject(L"sessionVirtualDisplay", nullptr))
+                {
+                    HostSessionVirtualDisplayStatus info;
+                    info.Index = Number(display, L"index", -1);
+                    info.Width = Number(display, L"width");
+                    info.Height = Number(display, L"height");
+                    info.RefreshRate = Number(display, L"refreshRate");
+                    info.RequestId = UInt32(display, L"requestId");
+                    const auto code = Number(display, L"result");
+                    if (code >= 0 && code <= static_cast<int>(SessionVirtualDisplayResult::Restricted))
+                        info.Result = static_cast<SessionVirtualDisplayResult>(code);
+                    info.Ready = display.GetNamedBoolean(L"ready", false);
+                    info.StreamFailed = display.GetNamedBoolean(L"streamFailed", false);
+                    result.SessionVirtualDisplay = info;
                 }
                 if (auto smart = root.GetNamedObject(L"smartMouse", nullptr))
                 {

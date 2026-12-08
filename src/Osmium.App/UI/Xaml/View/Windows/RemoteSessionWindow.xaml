@@ -50,6 +50,10 @@
                     <Button.Flyout>
                         <MenuFlyout Opening="SessionMenu_Opening" Closed="SessionMenu_Closed">
                             <MenuFlyoutSubItem x:Uid="Xaml_Remote_displays_Text" x:Name="DisplaySelectionMenu" IsEnabled="{x:Bind ViewModel.DisplaySwitchEnabled, Mode=OneWay}" />
+                            <MenuFlyoutSubItem x:Name="SessionVirtualDisplayMenu" Visibility="Collapsed">
+                                <MenuFlyoutItem x:Name="ConfigureVirtualDisplayItem" Click="ConfigureVirtualDisplay_Click" />
+                                <MenuFlyoutItem x:Name="RemoveVirtualDisplayItem" Click="RemoveVirtualDisplay_Click" Visibility="Collapsed" />
+                            </MenuFlyoutSubItem>
                             <MenuFlyoutSubItem x:Uid="Xaml_Host_display_settings_Text" IsEnabled="{x:Bind ViewModel.HostDisplayControlsEnabled, Mode=OneWay}">
                                 <MenuFlyoutSubItem x:Uid="Xaml_Scale_Text" x:Name="HostScaleMenu" />
                                 <MenuFlyoutSubItem x:Uid="Xaml_Refresh_rate_Text" x:Name="HostRefreshMenu" />

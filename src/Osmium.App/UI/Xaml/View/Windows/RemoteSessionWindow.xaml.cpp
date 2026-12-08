@@ -272,12 +272,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     bool RemoteSessionWindow::CanInput() const noexcept
     {
-        return m_started && m_focused && !m_closed && !m_menuOpen && !(m_fullscreen && m_pointerInFullscreenBar) && !m_linkInterrupted && m_session && !m_session->StopRequested() && !m_session->ViewOnly() && m_hostStatus.InputAllowed;
+        return m_started && m_focused && !m_closed && !m_menuOpen && !m_virtualDisplayDialogOpen && !(m_fullscreen && m_pointerInFullscreenBar) && !m_linkInterrupted && m_session && !m_session->StopRequested() && !m_session->ViewOnly() && m_hostStatus.InputAllowed;
     }
 
     void RemoteSessionWindow::Tick()
     {
         if (!m_session || m_closed) return;
+        CheckSessionVirtualDisplayRequestTimeout();
         if (m_fullscreenBarHideAt && std::chrono::steady_clock::now() >= *m_fullscreenBarHideAt)
         {
             m_fullscreenBarHideAt.reset();
@@ -1117,6 +1118,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             m_smartMouseSequence = status.SmartMouse->Sequence;
             m_smartMouseReceived = std::chrono::steady_clock::now();
         }
+        ObserveSessionVirtualDisplayStatus(status);
         m_hostStatus = std::move(status);
         m_hostStatusReceived = true;
         UpdateNativeResolution(m_hostStatus.NativeWidth, m_hostStatus.NativeHeight);
@@ -1167,6 +1169,210 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         UpdateHostControlState();
     }
 
+    bool RemoteSessionWindow::CanUseSessionVirtualDisplay() const noexcept
+    {
+        return m_session && m_started && !m_closed && !m_session->StopRequested() && !m_session->ViewOnly() &&
+            m_hostStatus.InputAllowed && m_hostStatus.SessionVirtualDisplay.has_value() &&
+            !m_hostStatus.RequiresSecureDesktopInput() && m_pendingVirtualDisplayRequest == 0;
+    }
+
+    void RemoteSessionWindow::ShowVirtualDisplayNotice(std::wstring_view message)
+    {
+        m_viewModel.HostNotice(hstring(message));
+        m_noticeExpires = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    }
+
+    void RemoteSessionWindow::SyncSessionVirtualDisplayMenu()
+    {
+        using Core::LocalizationService;
+        const auto& display = m_hostStatus.SessionVirtualDisplay;
+        const bool exists = display && display->Width > 0;
+        SessionVirtualDisplayMenu().Visibility(display ? Visibility::Visible : Visibility::Collapsed);
+        SessionVirtualDisplayMenu().Text(LocalizationService::GetString(L"Session_VirtualDisplay"));
+        SessionVirtualDisplayMenu().IsEnabled(CanUseSessionVirtualDisplay() && !m_virtualDisplayDialogOpen);
+        ConfigureVirtualDisplayItem().Text(LocalizationService::GetString(exists ? L"Session_ConfigureVirtualDisplay" : L"Session_CreateVirtualDisplay"));
+        RemoveVirtualDisplayItem().Text(LocalizationService::GetString(L"Session_RemoveVirtualDisplay"));
+        RemoveVirtualDisplayItem().Visibility(exists ? Visibility::Visible : Visibility::Collapsed);
+    }
+
+    winrt::fire_and_forget RemoteSessionWindow::ConfigureVirtualDisplay_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        auto lifetime = get_strong();
+        using Core::LocalizationService;
+        if (!CanUseSessionVirtualDisplay() || m_virtualDisplayDialogOpen) co_return;
+        const auto root = Root().XamlRoot();
+        if (!root) co_return;
+        const auto display = *m_hostStatus.SessionVirtualDisplay;
+        if (!display.Ready)
+        {
+            ShowVirtualDisplayNotice(LocalizationService::GetString(L"Session_VirtualDisplayDriverRequired"));
+            co_return;
+        }
+        m_virtualDisplayDialogOpen = true;
+        try
+        {
+            ReleaseInput();
+            SyncSessionVirtualDisplayMenu();
+            const auto numberBox = [](std::wstring_view key, int value)
+            {
+                NumberBox box;
+                box.Header(box_value(hstring(LocalizationService::GetString(key))));
+                box.Value(value);
+                box.ValidationMode(NumberBoxValidationMode::Disabled);
+                return box;
+            };
+            const bool exists = display.Width > 0;
+            const auto width = numberBox(L"Session_VirtualDisplayWidth", exists ? display.Width : 1920);
+            const auto height = numberBox(L"Session_VirtualDisplayHeight", exists ? display.Height : 1080);
+            const auto refresh = numberBox(L"Session_VirtualDisplayRefresh", exists ? display.RefreshRate : 60);
+            InfoBar validation;
+            validation.Severity(InfoBarSeverity::Error);
+            validation.IsClosable(false);
+            validation.Message(LocalizationService::GetString(L"Session_VirtualDisplayInvalidMode"));
+            StackPanel content;
+            content.Spacing(8);
+            TextBlock limits;
+            limits.TextWrapping(TextWrapping::Wrap);
+            limits.Text(LocalizationService::GetString(L"Session_VirtualDisplayLimits"));
+            content.Children().Append(limits);
+            if (exists)
+            {
+                TextBlock adjust;
+                adjust.TextWrapping(TextWrapping::Wrap);
+                adjust.Text(LocalizationService::GetString(L"Session_VirtualDisplayAdjustHint"));
+                content.Children().Append(adjust);
+            }
+            content.Children().Append(width);
+            content.Children().Append(height);
+            content.Children().Append(refresh);
+            content.Children().Append(validation);
+            ContentDialog dialog;
+            dialog.XamlRoot(root);
+            dialog.RequestedTheme(Root().ActualTheme());
+            dialog.Title(box_value(ConfigureVirtualDisplayItem().Text()));
+            dialog.Content(content);
+            dialog.PrimaryButtonText(LocalizationService::GetString(L"Dialog_Ok"));
+            dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
+            dialog.DefaultButton(ContentDialogButton::Primary);
+            dialog.PrimaryButtonClick([width, height, refresh, validation](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
+            {
+                const auto w = width.Value(), h = height.Value(), hz = refresh.Value();
+                const bool valid = std::isfinite(w) && std::isfinite(h) && std::isfinite(hz) &&
+                    std::min(w, h) >= 320 && std::min(w, h) <= 2160 && std::max(w, h) <= 3840 &&
+                    std::fmod(w, 2.0) == 0 && std::fmod(h, 2.0) == 0 && hz >= 30 && hz <= 240 && std::trunc(hz) == hz;
+                args.Cancel(!valid);
+                validation.IsOpen(!valid);
+            });
+            if (co_await dialog.ShowAsync() == ContentDialogResult::Primary && CanUseSessionVirtualDisplay())
+                SendSessionVirtualDisplayRequest(static_cast<int>(width.Value()), static_cast<int>(height.Value()), static_cast<int>(refresh.Value()));
+        }
+        catch (...)
+        {
+            if (!m_closed) ShowVirtualDisplayNotice(LocalizationService::GetString(L"Session_VirtualDisplayFailed"));
+        }
+        m_virtualDisplayDialogOpen = false;
+        if (!m_closed)
+        {
+            SyncSessionVirtualDisplayMenu();
+            if (!m_menuOpen) InputSurface().Focus(FocusState::Programmatic);
+            ScheduleFullscreenBarHide();
+        }
+    }
+
+    void RemoteSessionWindow::RemoveVirtualDisplay_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (CanUseSessionVirtualDisplay() && !m_virtualDisplayDialogOpen && m_hostStatus.SessionVirtualDisplay->Width > 0)
+            SendSessionVirtualDisplayRequest(0, 0, 0);
+    }
+
+    void RemoteSessionWindow::SendSessionVirtualDisplayRequest(int width, int height, int refresh)
+    {
+        using Core::LocalizationService;
+        if (!CanUseSessionVirtualDisplay()) return;
+        if (width > 0 && !m_hostStatus.SessionVirtualDisplay->Ready)
+        {
+            ShowVirtualDisplayNotice(LocalizationService::GetString(L"Session_VirtualDisplayDriverRequired"));
+            return;
+        }
+        if (++m_nextVirtualDisplayRequest == 0) ++m_nextVirtualDisplayRequest;
+        try
+        {
+            m_session->Invoke<decltype(&Osmium_ClientSetSessionVirtualDisplay)>("Osmium_ClientSetSessionVirtualDisplay",
+                m_nextVirtualDisplayRequest, width, height, refresh);
+        }
+        catch (...)
+        {
+            ShowVirtualDisplayNotice(LocalizationService::GetString(L"Session_VirtualDisplayFailed"));
+            return;
+        }
+        m_pendingVirtualDisplayRequest = m_nextVirtualDisplayRequest;
+        m_virtualDisplayRequestAt = std::chrono::steady_clock::now();
+        SyncSessionVirtualDisplayMenu();
+        ShowVirtualDisplayNotice(LocalizationService::GetString(width == 0 ? L"Session_VirtualDisplayRemoving" : L"Session_VirtualDisplayApplying"));
+    }
+
+    void RemoteSessionWindow::ObserveSessionVirtualDisplayStatus(Core::HostSessionStatus& status)
+    {
+        using Core::LocalizationService;
+        using Result = Core::SessionVirtualDisplayResult;
+        const auto& display = status.SessionVirtualDisplay;
+        if (display && display->Index >= 0 && display->Width > 0)
+        {
+            auto entry = std::ranges::find(status.Displays, display->Index, &Core::HostDisplayStatus::Index);
+            if (entry == status.Displays.end())
+            {
+                Core::HostDisplayStatus item;
+                item.Index = display->Index;
+                item.Width = display->Width;
+                item.Height = display->Height;
+                item.RefreshRate = display->RefreshRate;
+                status.Displays.push_back(std::move(item));
+                entry = std::prev(status.Displays.end());
+            }
+            entry->DeviceName = LocalizationService::GetString(L"Session_VirtualDisplay");
+        }
+        const bool streamFailed = display && display->StreamFailed &&
+            (!m_hostStatus.SessionVirtualDisplay || !m_hostStatus.SessionVirtualDisplay->StreamFailed);
+        if (streamFailed)
+        {
+            m_pendingDisplayIndex = -1;
+            ShowVirtualDisplayNotice(LocalizationService::GetString(L"Session_VirtualDisplayStreamFailed"));
+        }
+        if (m_pendingVirtualDisplayRequest == 0) return;
+        if (!display)
+        {
+            m_pendingVirtualDisplayRequest = 0;
+            ShowVirtualDisplayNotice(LocalizationService::GetString(L"Session_VirtualDisplayRestricted"));
+            return;
+        }
+        if (display->RequestId != m_pendingVirtualDisplayRequest) return;
+        m_pendingVirtualDisplayRequest = 0;
+        if (display->Result == Result::Created || display->Result == Result::Removed) m_pendingDisplayIndex = -1;
+        switch (display->Result)
+        {
+        case Result::Created:
+            if (!display->StreamFailed)
+            {
+                const std::array arguments{std::to_wstring(display->Width), std::to_wstring(display->Height), std::to_wstring(display->RefreshRate)};
+                ShowVirtualDisplayNotice(LocalizationService::Format(L"Session_VirtualDisplayReadyFmt", arguments));
+            }
+            break;
+        case Result::Removed: ShowVirtualDisplayNotice(LocalizationService::GetString(L"Session_VirtualDisplayRemoved")); break;
+        case Result::InvalidMode: ShowVirtualDisplayNotice(LocalizationService::GetString(L"Session_VirtualDisplayInvalidMode")); break;
+        case Result::DriverUnavailable: ShowVirtualDisplayNotice(LocalizationService::GetString(L"Session_VirtualDisplayDriverRequired")); break;
+        case Result::Restricted: ShowVirtualDisplayNotice(LocalizationService::GetString(L"Session_VirtualDisplayRestricted")); break;
+        default: ShowVirtualDisplayNotice(LocalizationService::GetString(L"Session_VirtualDisplayFailed")); break;
+        }
+    }
+
+    void RemoteSessionWindow::CheckSessionVirtualDisplayRequestTimeout()
+    {
+        if (!m_pendingVirtualDisplayRequest || std::chrono::steady_clock::now() - m_virtualDisplayRequestAt < std::chrono::seconds(20)) return;
+        m_pendingVirtualDisplayRequest = 0;
+        SyncSessionVirtualDisplayMenu();
+        ShowVirtualDisplayNotice(Core::LocalizationService::GetString(L"Session_VirtualDisplayTimedOut"));
+    }
+
     bool RemoteSessionWindow::CanChangeHostDisplay() const noexcept
     {
         return m_session && !m_session->ViewOnly() && m_hostStatus.InputAllowed && !m_hostStatus.RequiresSecureDesktopInput() &&
@@ -1182,6 +1388,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         m_viewModel.HostPrivacyAllowed(m_hostStatus.AllowPrivacyScreen &&
                                       (!m_hostStatus.RequiresSecureDesktopInput() || m_hostStatus.PrivacyScreenActive));
         m_viewModel.HostPrivacyActive(m_hostStatus.PrivacyScreenActive);
+        SyncSessionVirtualDisplayMenu();
     }
 
     void RemoteSessionWindow::SwitchDisplay(int index)
@@ -1207,6 +1414,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::RefreshHostMenus()
     {
+        SyncSessionVirtualDisplayMenu();
         auto displayItems = DisplaySelectionMenu().Items();
         displayItems.Clear();
         for (auto const& display : m_hostStatus.Displays)
@@ -1288,7 +1496,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::SessionMenu_Closed(IInspectable const&, IInspectable const&)
     {
         m_menuOpen = false;
-        if (!m_closed)
+        if (!m_closed && !m_virtualDisplayDialogOpen)
         {
             if (!m_fullscreen || !m_pointerInFullscreenBar) InputSurface().Focus(FocusState::Programmatic);
             ScheduleFullscreenBarHide();
