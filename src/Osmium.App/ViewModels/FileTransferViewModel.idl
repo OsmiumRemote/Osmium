@@ -7,6 +7,11 @@ namespace Osmium.ViewModels
     runtimeclass FileTransferViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         FileTransferViewModel();
+        String WorkspaceRemotePath;
+        String WorkspaceNewFolder;
+        String WorkspaceUploadPath;
+        String WorkspaceStatus;
+        String FileTransferQueueStatus;
         Windows.Foundation.Collections.IObservableVector<ListEntry> WorkspaceEntries { get; };
         ListEntry SelectedWorkspaceEntries;
         Windows.Foundation.Collections.IObservableVector<String> TransferQueue { get; };

@@ -16,6 +16,12 @@ namespace winrt::Osmium::ViewModels::implementation
         using Strings = Windows::Foundation::Collections::IObservableVector<hstring>;
 
         TouchLayoutsViewModel() = default;
+        int32_t TouchLayoutModeIndex() const { return touchLayoutModeIndex_; }
+        void TouchLayoutModeIndex(int32_t value);
+        hstring TouchLayoutSearch() const { return touchLayoutSearch_; }
+        void TouchLayoutSearch(hstring const& value);
+        hstring TouchLayoutStatus() const { return touchLayoutStatus_; }
+        void TouchLayoutStatus(hstring const& value);
         Entries Layouts() const { return layouts_; }
         Entry SelectedLayouts() const { return selectedLayouts_; }
         void SelectedLayouts(Entry const& value);
@@ -32,6 +38,9 @@ namespace winrt::Osmium::ViewModels::implementation
         void PropertyChanged(event_token const& token) noexcept { propertyChanged_.remove(token); }
 
     private:
+        int32_t touchLayoutModeIndex_{};
+        hstring touchLayoutSearch_{};
+        hstring touchLayoutStatus_{};
         winrt::Osmium::ViewModels::PageActionViewModel actions_;
         Entries layouts_{single_threaded_observable_vector<Entry>()};
         Entry selectedLayouts_{nullptr};

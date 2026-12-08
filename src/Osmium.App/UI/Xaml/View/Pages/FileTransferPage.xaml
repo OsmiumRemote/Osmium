@@ -14,7 +14,7 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24" Spacing="12">
             <TextBlock FontSize="22" Text="Remote file workspace" />
-            <controls:VerticallyAlignedTextBox x:Name="workspaceRemotePath_" Header="Remote folder path" />
+            <controls:VerticallyAlignedTextBox Header="Remote folder path" Text="{x:Bind ViewModel.WorkspaceRemotePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="listWorkspaceButton" Content="List folder"  Tag="RefreshWorkspace" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="openWorkspaceSelectionButton" Content="Open or download selected"  Tag="OpenWorkspaceSelection" Click="{x:Bind ViewModel.RequestAction}" />
@@ -25,20 +25,20 @@
                 SelectedItem="{x:Bind ViewModel.SelectedWorkspaceEntries, Mode=TwoWay}"
                 Height="180"
                 SelectionMode="Single" />
-            <controls:VerticallyAlignedTextBox x:Name="workspaceNewFolder_" Header="New folder name" />
+            <controls:VerticallyAlignedTextBox Header="New folder name" Text="{x:Bind ViewModel.WorkspaceNewFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <Button x:Name="createWorkspaceFolderButton" Content="Create remote folder"  Tag="CreateWorkspaceFolder" Click="{x:Bind ViewModel.RequestAction}" />
-            <controls:VerticallyAlignedTextBox x:Name="workspaceUploadPath_" Header="Local file to upload" />
+            <controls:VerticallyAlignedTextBox Header="Local file to upload" Text="{x:Bind ViewModel.WorkspaceUploadPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="uploadWorkspaceFileButton" Content="Upload file to this folder"  Tag="UploadWorkspaceFile" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="cancelFileTransfersButton" Content="Cancel transfers"  Tag="CancelFileTransfers" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="clearFileTransfersButton" Content="Clear finished transfers"  Tag="ClearFileTransfers" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
-            <TextBlock x:Name="workspaceStatus_" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.WorkspaceStatus, Mode=OneWay}" />
             <ListView
                 ItemsSource="{x:Bind ViewModel.TransferQueue}"
                 Height="170"
                 SelectionMode="None" />
-            <TextBlock x:Name="fileTransferQueueStatus_" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.FileTransferQueueStatus, Mode=OneWay}" />
         </StackPanel>
     </ScrollViewer>
 </Page>

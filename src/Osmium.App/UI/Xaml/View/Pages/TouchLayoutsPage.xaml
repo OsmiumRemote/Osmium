@@ -15,14 +15,13 @@
         <StackPanel Padding="24" Spacing="12">
             <TextBlock FontSize="22" Text="Touch layouts" />
             <ComboBox
-                x:Name="touchLayoutMode_"
                 Header="Layout collection"
-                SelectedIndex="0">
+                SelectedIndex="{x:Bind ViewModel.TouchLayoutModeIndex, Mode=TwoWay}">
                 <ComboBoxItem Content="My layouts" />
                 <ComboBoxItem Content="Inbox" />
                 <ComboBoxItem Content="Marketplace" />
             </ComboBox>
-            <controls:VerticallyAlignedTextBox x:Name="touchLayoutSearch_" Header="Search marketplace" />
+            <controls:VerticallyAlignedTextBox Header="Search marketplace" Text="{x:Bind ViewModel.TouchLayoutSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="refreshTouchLayoutsButton" Content="Load layouts"  Tag="RefreshTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="previousTouchLayoutsButton" Content="Previous page"  Tag="PreviousTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
@@ -35,7 +34,7 @@
                 SelectedItem="{x:Bind ViewModel.SelectedLayouts, Mode=TwoWay}"
                 Height="180"
                 SelectionMode="Single" />
-            <TextBlock x:Name="touchLayoutStatus_" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.TouchLayoutStatus, Mode=OneWay}" />
         </StackPanel>
     </ScrollViewer>
 </Page>

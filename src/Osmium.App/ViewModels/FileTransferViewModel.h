@@ -16,6 +16,16 @@ namespace winrt::Osmium::ViewModels::implementation
         using Strings = Windows::Foundation::Collections::IObservableVector<hstring>;
 
         FileTransferViewModel() = default;
+        hstring WorkspaceRemotePath() const { return workspaceRemotePath_; }
+        void WorkspaceRemotePath(hstring const& value);
+        hstring WorkspaceNewFolder() const { return workspaceNewFolder_; }
+        void WorkspaceNewFolder(hstring const& value);
+        hstring WorkspaceUploadPath() const { return workspaceUploadPath_; }
+        void WorkspaceUploadPath(hstring const& value);
+        hstring WorkspaceStatus() const { return workspaceStatus_; }
+        void WorkspaceStatus(hstring const& value);
+        hstring FileTransferQueueStatus() const { return fileTransferQueueStatus_; }
+        void FileTransferQueueStatus(hstring const& value);
         Entries WorkspaceEntries() const { return workspaceEntries_; }
         Entry SelectedWorkspaceEntries() const { return selectedWorkspaceEntries_; }
         void SelectedWorkspaceEntries(Entry const& value);
@@ -33,6 +43,11 @@ namespace winrt::Osmium::ViewModels::implementation
         void PropertyChanged(event_token const& token) noexcept { propertyChanged_.remove(token); }
 
     private:
+        hstring workspaceRemotePath_{};
+        hstring workspaceNewFolder_{};
+        hstring workspaceUploadPath_{};
+        hstring workspaceStatus_{};
+        hstring fileTransferQueueStatus_{};
         winrt::Osmium::ViewModels::PageActionViewModel actions_;
         Entries workspaceEntries_{single_threaded_observable_vector<Entry>()};
         Entry selectedWorkspaceEntries_{nullptr};

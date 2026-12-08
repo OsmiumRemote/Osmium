@@ -117,18 +117,6 @@ namespace
             recoveryEmailCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"recoveryEmailCode_");
             accountLockCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"accountLockCode_");
 
-            workspaceRemotePath_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.FileTransferPageRoot(), L"workspaceRemotePath_");
-            workspaceNewFolder_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.FileTransferPageRoot(), L"workspaceNewFolder_");
-            workspaceUploadPath_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.FileTransferPageRoot(), L"workspaceUploadPath_");
-            workspaceStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.FileTransferPageRoot(), L"workspaceStatus_");
-            fileTransferQueueStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.FileTransferPageRoot(), L"fileTransferQueueStatus_");
-            touchLayoutMode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.TouchLayoutsPageRoot(), L"touchLayoutMode_");
-            touchLayoutSearch_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.TouchLayoutsPageRoot(), L"touchLayoutSearch_");
-            touchLayoutStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.TouchLayoutsPageRoot(), L"touchLayoutStatus_");
-            touchLayoutMode_.SelectionChanged([weak = get_weak()](auto&&, auto&&)
-                                              {
-                                                  if (auto self = weak.get()) self->LoadTouchLayouts(true);
-                                              });
 
             panel_ = root;
             m_overviewViewModel = window_.OverviewViewModel();
@@ -158,6 +146,11 @@ namespace
                 if (auto self = weak.get()) self->HandleFileTransferAction(winrt::unbox_value<winrt::hstring>(args));
             });
             m_touchLayoutsPageActions = window_.TouchLayoutsPageActions();
+            m_touchLayoutsPageActions.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
+            {
+                if (args.PropertyName() == L"TouchLayoutModeIndex")
+                    if (auto self = weak.get()) self->LoadTouchLayouts(true);
+            });
             m_touchLayoutsPageActions.ActionRequested([weak = get_weak()](auto const&, auto const& args)
             {
                 if (auto self = weak.get()) self->HandleTouchLayoutsAction(winrt::unbox_value<winrt::hstring>(args));
@@ -666,11 +659,11 @@ namespace
         {
             if (!remoteSessions_)
             {
-                workspaceStatus_.Text(L"Connect to a device first."); return;
+                m_fileTransferPageActions.WorkspaceStatus(L"Connect to a device first."); return;
             }
-            const auto path = std::wstring(workspaceRemotePath_.Text());
+            const auto path = std::wstring(m_fileTransferPageActions.WorkspaceRemotePath());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            workspaceStatus_.Text(L"Loading remote folder…");
+            m_fileTransferPageActions.WorkspaceStatus(L"Loading remote folder…");
             std::thread([weak = get_weak(), dispatcher, path]
                         {
                             std::optional<Osmium::Core::WorkspaceFolderPage> page;
@@ -699,16 +692,16 @@ namespace
                                                                           app->workspaceEntryTypes_.clear();
                                                                           if (!page)
                                                                           {
-                                                                              app->workspaceStatus_.Text(error.empty() ? L"Remote session ended." : error);
+                                                                              app->m_fileTransferPageActions.WorkspaceStatus(error.empty() ? L"Remote session ended." : error);
                                                                               return;
                                                                           }
-                                                                          app->workspaceRemotePath_.Text(page->Path);
+                                                                          app->m_fileTransferPageActions.WorkspaceRemotePath(page->Path);
                                                                           for (auto const& entry : page->Entries)
                                                                           {
                                                                               app->workspaceEntryTypes_[entry.Name] = { entry.Directory, entry.Size };
                                                                               app->m_fileTransferPageActions.WorkspaceEntries().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(entry.Name), winrt::hstring((entry.Directory ? L"📁 " : L"📄 ") + entry.Name)});
                                                                           }
-                                                                          app->workspaceStatus_.Text(page->CanUpload || page->CanDownload
+                                                                          app->m_fileTransferPageActions.WorkspaceStatus(page->CanUpload || page->CanDownload
                                                                                                      ? L"Remote folder loaded." : L"File transfer is disabled for this session.");
                                                                       }
                                                                   });
@@ -724,7 +717,7 @@ namespace
             if (found == workspaceEntryTypes_.end()) return;
             if (found->second.first)
             {
-                workspaceRemotePath_.Text(WorkspaceChildPath(workspaceRemotePath_.Text(), name));
+                m_fileTransferPageActions.WorkspaceRemotePath(WorkspaceChildPath(m_fileTransferPageActions.WorkspaceRemotePath(), name));
                 RefreshWorkspace();
                 return;
             }
@@ -735,25 +728,25 @@ namespace
             const std::array entries{entry};
             try
             {
-                auto jobs = Osmium::Core::BuildWorkspaceDownloadPlan(entries, workspaceRemotePath_.Text(), destination,
+                auto jobs = Osmium::Core::BuildWorkspaceDownloadPlan(entries, m_fileTransferPageActions.WorkspaceRemotePath(), destination,
                     static_cast<std::int64_t>(settingsModel_.FileTransferMaxSizeMb) * 1024 * 1024);
                 if (!fileWorkspaceQueue_) throw std::runtime_error("File transfer queue is unavailable");
                 fileWorkspaceQueue_->Enqueue(jobs);
-                workspaceStatus_.Text(L"Queued download: " + name);
+                m_fileTransferPageActions.WorkspaceStatus(L"Queued download: " + name);
                 RefreshFileWorkspaceQueue();
             }
-            catch (std::exception const& error) { workspaceStatus_.Text(winrt::to_hstring(error.what())); }
+            catch (std::exception const& error) { m_fileTransferPageActions.WorkspaceStatus(winrt::to_hstring(error.what())); }
         }
 
         void CreateWorkspaceFolder()
         {
             if (!remoteSessions_)
             {
-                workspaceStatus_.Text(L"Connect to a device first."); return;
+                m_fileTransferPageActions.WorkspaceStatus(L"Connect to a device first."); return;
             }
-            const auto path = WorkspaceChildPath(workspaceRemotePath_.Text(), workspaceNewFolder_.Text());
+            const auto path = WorkspaceChildPath(m_fileTransferPageActions.WorkspaceRemotePath(), m_fileTransferPageActions.WorkspaceNewFolder());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            workspaceStatus_.Text(L"Creating remote folder…");
+            m_fileTransferPageActions.WorkspaceStatus(L"Creating remote folder…");
             std::thread([weak = get_weak(), dispatcher, path]
                         {
                             std::wstring error;
@@ -773,10 +766,10 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          if (!error.empty()) app->workspaceStatus_.Text(error);
+                                                                          if (!error.empty()) app->m_fileTransferPageActions.WorkspaceStatus(error);
                                                                           else
                                                                           {
-                                                                              app->workspaceNewFolder_.Text(L""); app->RefreshWorkspace();
+                                                                              app->m_fileTransferPageActions.WorkspaceNewFolder(L""); app->RefreshWorkspace();
                                                                           }
                                                                       }
                                                                   });
@@ -787,20 +780,20 @@ namespace
         {
             if (!remoteSessions_)
             {
-                workspaceStatus_.Text(L"Connect to a device first."); return;
+                m_fileTransferPageActions.WorkspaceStatus(L"Connect to a device first."); return;
             }
-            const auto source = std::filesystem::path(workspaceUploadPath_.Text().c_str());
+            const auto source = std::filesystem::path(m_fileTransferPageActions.WorkspaceUploadPath().c_str());
             try
             {
                 const std::array sources{source};
-                auto jobs = Osmium::Core::BuildWorkspaceUploadPlan(sources, workspaceRemotePath_.Text(),
+                auto jobs = Osmium::Core::BuildWorkspaceUploadPlan(sources, m_fileTransferPageActions.WorkspaceRemotePath(),
                     static_cast<std::int64_t>(settingsModel_.FileTransferMaxSizeMb) * 1024 * 1024);
                 if (!fileWorkspaceQueue_) throw std::runtime_error("File transfer queue is unavailable");
                 fileWorkspaceQueue_->Enqueue(jobs);
-                workspaceStatus_.Text(L"Queued upload: " + source.filename().native());
+                m_fileTransferPageActions.WorkspaceStatus(L"Queued upload: " + source.filename().native());
                 RefreshFileWorkspaceQueue();
             }
-            catch (std::exception const& error) { workspaceStatus_.Text(winrt::to_hstring(error.what())); }
+            catch (std::exception const& error) { m_fileTransferPageActions.WorkspaceStatus(winrt::to_hstring(error.what())); }
         }
 
         void RefreshFileWorkspaceQueue()
@@ -825,7 +818,7 @@ namespace
                 if (job.Error) line += L" · " + *job.Error;
                 m_fileTransferPageActions.TransferQueue().Append(winrt::hstring(line));
             }
-            fileTransferQueueStatus_.Text(jobs.empty() ? L"No file transfers" : std::to_wstring(jobs.size()) + L" file transfers");
+            m_fileTransferPageActions.FileTransferQueueStatus(jobs.empty() ? L"No file transfers" : std::to_wstring(jobs.size()) + L" file transfers");
         }
 
         enum class QuickLaunchOperation { Browse, Validate, Launch };
@@ -2387,7 +2380,7 @@ namespace
         {
             if (!account_ || !account_->IsLoggedIn())
             {
-                touchLayoutStatus_.Text(L"Sign in to manage touch layouts.");
+                m_touchLayoutsPageActions.TouchLayoutStatus(L"Sign in to manage touch layouts.");
                 return;
             }
             if (reset)
@@ -2408,13 +2401,13 @@ namespace
                 touchLayoutCursor_ = touchLayoutHistory_.back();
                 touchLayoutHistory_.pop_back();
             }
-            const auto mode = touchLayoutMode_.SelectedIndex();
+            const auto mode = m_touchLayoutsPageActions.TouchLayoutModeIndex();
             const auto cursor = touchLayoutCursor_;
-            auto query = std::wstring(touchLayoutSearch_.Text());
+            auto query = std::wstring(m_touchLayoutsPageActions.TouchLayoutSearch());
             while (!query.empty() && iswspace(query.front())) query.erase(query.begin());
             while (!query.empty() && iswspace(query.back())) query.pop_back();
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            touchLayoutStatus_.Text(L"Loading touch layouts…");
+            m_touchLayoutsPageActions.TouchLayoutStatus(L"Loading touch layouts…");
             std::thread([weak = get_weak(), dispatcher, mode, cursor, query = std::move(query)]
                         {
                             std::vector<std::tuple<std::wstring, std::wstring, std::wstring>> rows;
@@ -2482,7 +2475,7 @@ namespace
                                                                           }
                                                                           app->touchLayoutCursor_ = cursor;
                                                                           app->touchLayoutNext_ = std::move(nextCursor);
-                                                                          app->touchLayoutStatus_.Text(error.empty() ?
+                                                                          app->m_touchLayoutsPageActions.TouchLayoutStatus(error.empty() ?
                                                                                                        (rows.empty() ? L"No touch layouts found." : L"Touch layouts loaded.") : error);
                                                                       }
                                                                   });
@@ -2491,13 +2484,13 @@ namespace
 
         void ImportSelectedTouchLayout()
         {
-            if (touchLayoutMode_.SelectedIndex() == 0) return;
+            if (m_touchLayoutsPageActions.TouchLayoutModeIndex() == 0) return;
             auto item = m_touchLayoutsPageActions.SelectedLayouts();
             if (!item) return;
             const auto id = std::wstring(item.Id());
-            const auto view = touchLayoutMode_.SelectedIndex() == 1 ? std::wstring(L"inbox") : std::wstring(L"market");
+            const auto view = m_touchLayoutsPageActions.TouchLayoutModeIndex() == 1 ? std::wstring(L"inbox") : std::wstring(L"market");
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            touchLayoutStatus_.Text(L"Importing touch layout…");
+            m_touchLayoutsPageActions.TouchLayoutStatus(L"Importing touch layout…");
             std::thread([weak = get_weak(), dispatcher, id, view]
                         {
                             bool ok{};
@@ -2516,7 +2509,7 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->touchLayoutStatus_.Text(ok ? L"Touch layout imported." : L"Import failed (" + std::to_wstring(code) + L")");
+                                                                          app->m_touchLayoutsPageActions.TouchLayoutStatus(ok ? L"Touch layout imported." : L"Import failed (" + std::to_wstring(code) + L")");
                                                                           if (ok) app->LoadTouchLayouts(true);
                                                                       }
                                                                   });
@@ -4257,9 +4250,6 @@ namespace
         std::vector<winrt::Microsoft::UI::Xaml::Controls::Button> oauthButtons_;
         winrt::Microsoft::UI::Xaml::Controls::TextBlock blacklistStatus_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock accountHistoryStatus_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ComboBox touchLayoutMode_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox touchLayoutSearch_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock touchLayoutStatus_{ nullptr };
         std::optional<std::wstring> touchLayoutCursor_, touchLayoutNext_;
         std::vector<std::optional<std::wstring>> touchLayoutHistory_;
         std::unique_ptr<Osmium::Core::QuickLaunchHostService> quickLaunchHost_;
@@ -4323,12 +4313,7 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::TextBlock profile_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock status_{ nullptr };
 
-        winrt::Microsoft::UI::Xaml::Controls::TextBox workspaceRemotePath_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox workspaceNewFolder_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox workspaceUploadPath_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock workspaceStatus_{ nullptr };
         std::unordered_map<std::wstring, std::pair<bool, std::int64_t>> workspaceEntryTypes_;
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock fileTransferQueueStatus_{ nullptr };
         std::vector<std::jthread> portMappingWorkers_;
 
         std::vector<std::pair<winrt::guid, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow>> shellWindows_;
