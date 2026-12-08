@@ -2021,6 +2021,7 @@ namespace winrt::Osmium::implementation
         {
             window_.PeerDetails().SetActions(false, false, false, false, 0, L"");
             window_.PeerDetails().SetManagementActions(false, false, false, false, false, false, false);
+            window_.PeerDetails().SetRemoteUpdateAction(false, false);
             return;
         }
         const bool authorized = account_->IsLoggedIn() && !account_->IsLocked();
@@ -2040,7 +2041,9 @@ namespace winrt::Osmium::implementation
         }
         auto page = window_.PeerDetails();
         page.SetActions(computer, connect, disconnect, blacklist, cooldown, duration);
-        const bool canManage = authorized && !peerManagementBusy_ && (!remoteSessions_ || !remoteSessions_->IsHostStreaming());
+        page.SetRemoteUpdateAction(authorized && device->online && device->supportsRemoteUpdate,
+            !peerRemoteUpdateBusy_ && !peerManagementBusy_);
+        const bool canManage = authorized && !peerRemoteUpdateBusy_ && !peerManagementBusy_ && (!remoteSessions_ || !remoteSessions_->IsHostStreaming());
         const bool power = computer && device->allowRemotePower;
         const bool profileComplete = account_->IsProfileComplete();
         const bool canPower = power && canManage && profileComplete;
@@ -2061,6 +2064,7 @@ namespace winrt::Osmium::implementation
         else if (action == L"Refresh") RefreshAccountDevices();
         else if (action == L"ManageDevices") window_.NavigateTo(L"Account");
         else if (action == L"Rename" || action == L"Wake" || action == L"Restart" || action == L"Shutdown") RunPeerManagement(action);
+        else if (action == L"RemoteUpdate") RequestPeerRemoteUpdate();
         else if (action == L"Connect" || action == L"ViewOnly")
         {
             RefreshConnectCooldown();
@@ -2124,7 +2128,7 @@ namespace winrt::Osmium::implementation
     {
         auto lifetime = get_strong();
         const auto device = SelectedPeerDevice();
-        if (!device || peerManagementBusy_ || !account_->IsLoggedIn() || account_->IsLocked() ||
+        if (!device || peerRemoteUpdateBusy_ || peerManagementBusy_ || !account_->IsLoggedIn() || account_->IsLocked() ||
             (remoteSessions_ && remoteSessions_->IsHostStreaming())) co_return;
         using namespace Microsoft::UI::Xaml;
         using namespace Microsoft::UI::Xaml::Controls;
@@ -2294,6 +2298,91 @@ namespace winrt::Osmium::implementation
         catch (...)
         {
             if (!exiting_ && window_.SelectedPeerDeviceId() == id) page.SetStatus(LocalizationService::GetString(L"Power_DockLabel"));
+        }
+    }
+
+    winrt::fire_and_forget App::RequestPeerRemoteUpdate()
+    {
+        auto lifetime = get_strong();
+        const auto device = SelectedPeerDevice();
+        if (!device || !device->online || !device->supportsRemoteUpdate || peerRemoteUpdateBusy_ ||
+            peerManagementBusy_ || !account_->IsLoggedIn() || account_->IsLocked()) co_return;
+
+        using namespace Microsoft::UI::Xaml;
+        using namespace Microsoft::UI::Xaml::Controls;
+        using ::Osmium::Core::LocalizationService;
+        auto page = window_.PeerDetails();
+        const auto root = page.XamlRoot();
+        if (!root) co_return;
+        const auto id = hstring(device->deviceId);
+        const auto userId = account_->UserId();
+
+        peerRemoteUpdateBusy_ = true;
+        struct ResetBusy
+        {
+            bool& busy;
+            ~ResetBusy() { busy = false; }
+        } resetBusy{peerRemoteUpdateBusy_};
+
+        const auto isCurrent = [&]
+        {
+            return !exiting_ && !quickLaunchSigningOut_ && account_->IsLoggedIn() && !account_->IsLocked() &&
+                account_->UserId() == userId && window_.SelectedPeerDeviceId() == id && page.XamlRoot() == root;
+        };
+        const auto createDialog = [&](hstring const& message)
+        {
+            TextBlock body;
+            body.Text(message);
+            body.TextWrapping(TextWrapping::Wrap);
+            body.MaxWidth(400);
+            ContentDialog dialog;
+            dialog.XamlRoot(root);
+            dialog.RequestedTheme(page.ActualTheme());
+            dialog.Title(box_value(hstring(LocalizationService::GetString(L"Peer_RemoteUpdate"))));
+            dialog.Content(body);
+            dialog.CloseButtonText(LocalizationService::GetString(L"Assist_OkBtn"));
+            dialog.DefaultButton(ContentDialogButton::Close);
+            return dialog;
+        };
+
+        try
+        {
+            RefreshPeerActions();
+            const std::array args{device->deviceName};
+            auto confirm = createDialog(LocalizationService::Format(L"Peer_RemoteUpdateConfirm", args));
+            confirm.PrimaryButtonText(LocalizationService::GetString(L"Peer_RemoteUpdate"));
+            confirm.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
+            if (co_await confirm.ShowAsync() != ContentDialogResult::Primary || !isCurrent()) co_return;
+            const auto current = SelectedPeerDevice();
+            if (!current || !current->online || !current->supportsRemoteUpdate) co_return;
+
+            const winrt::apartment_context uiThread;
+            std::wstring status;
+            unsigned httpStatus{};
+            co_await winrt::resume_background();
+            try
+            {
+                const WorkerApartment apartment;
+                const auto result = account_->RequestDeviceUpdate(id);
+                httpStatus = result.httpStatusCode;
+                if (result.ok && result.data && result.data.ValueType() == Windows::Data::Json::JsonValueType::Object)
+                    status = result.data.GetObject().GetNamedString(L"status", L"");
+            }
+            catch (...) {}
+            co_await uiThread;
+            if (!isCurrent()) co_return;
+
+            const auto key =
+                status == L"started" ? L"Peer_RemoteUpdateStarted" :
+                status == L"current" ? L"Peer_RemoteUpdateCurrent" :
+                status == L"busy" ? L"Peer_RemoteUpdateBusy" :
+                status == L"unavailable" ? L"Peer_RemoteUpdateUnavailable" :
+                status == L"unconfirmed" || httpStatus == 0 ? L"Peer_RemoteUpdateUnconfirmed" : L"Peer_RemoteUpdateFailed";
+            co_await createDialog(LocalizationService::GetString(key)).ShowAsync();
+        }
+        catch (...)
+        {
+            if (isCurrent()) page.SetStatus(LocalizationService::GetString(L"Peer_RemoteUpdateFailed"));
         }
     }
 

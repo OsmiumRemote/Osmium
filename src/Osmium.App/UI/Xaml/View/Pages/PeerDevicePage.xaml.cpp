@@ -42,6 +42,8 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         MenuViewOnlyItem().Text(LocalizationService::GetString(L"Peer_ViewOnlyAction"));
         MenuCopyIdItem().Text(LocalizationService::GetString(L"Peer_CopyIdAction"));
         MenuRefreshItem().Text(LocalizationService::GetString(L"Gamepad_RefreshBtn"));
+        MenuRemoteUpdateItem().Text(LocalizationService::GetString(L"Peer_RemoteUpdate"));
+        FlyoutRemoteUpdate().Text(MenuRemoteUpdateItem().Text());
         MenuRenameItem().Text(LocalizationService::GetString(L"Set_DeviceRenameTitle"));
         FlyoutRenameDevice().Text(MenuRenameItem().Text());
         DockWakeLabel().Text(LocalizationService::GetString(L"Power_ActionWake"));
@@ -186,6 +188,16 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     void PeerDevicePage::PowerWake_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Wake"); }
     void PeerDevicePage::PowerRestart_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Restart"); }
     void PeerDevicePage::PowerShutdown_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Shutdown"); }
+
+    void PeerDevicePage::SetRemoteUpdateAction(bool visible, bool enabled)
+    {
+        MenuRemoteUpdateItem().Visibility(visible ? Visibility::Visible : Visibility::Collapsed);
+        FlyoutRemoteUpdate().Visibility(MenuRemoteUpdateItem().Visibility());
+        MenuRemoteUpdateItem().IsEnabled(enabled);
+        FlyoutRemoteUpdate().IsEnabled(enabled);
+    }
+
+    void PeerDevicePage::RemoteUpdate_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"RemoteUpdate"); }
 
     void PeerDevicePage::SetStatus(hstring const& message) { ActionStatus().Text(message); }
     void PeerDevicePage::Request(hstring const& action) { actionRequested_(*this, box_value(action)); }

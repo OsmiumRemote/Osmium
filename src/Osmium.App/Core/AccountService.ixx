@@ -65,6 +65,7 @@ export namespace Osmium::Core
         AccountApiResult ConfirmUnlock(std::wstring_view code, std::wstring_view channel);
         AccountApiResult RenameDevice(std::wstring_view deviceId, std::wstring_view customName);
         AccountApiResult RemoveDevice(std::wstring_view deviceId);
+        AccountApiResult RequestDeviceUpdate(std::wstring_view deviceId);
         AccountApiResult UpdateUsername(std::wstring_view username);
         AccountApiResult UpdateProfile(std::optional<std::wstring_view> username, std::optional<std::wstring_view> avatarData);
         AccountApiResult DeleteAccount(std::wstring_view password);

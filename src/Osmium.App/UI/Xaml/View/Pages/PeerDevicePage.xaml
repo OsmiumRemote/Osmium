@@ -46,6 +46,7 @@
                             <MenuFlyoutItem x:Name="MenuConnectItem" Click="ConnectInteractive_Click" />
                             <MenuFlyoutItem x:Name="MenuViewOnlyItem" Click="ConnectViewOnly_Click" />
                             <MenuFlyoutSeparator />
+                            <MenuFlyoutItem x:Name="MenuRemoteUpdateItem" Click="RemoteUpdate_Click" Visibility="Collapsed" />
                             <MenuFlyoutItem x:Name="MenuRenameItem" Click="RenamePeerDevice_Click" />
                             <MenuFlyoutItem x:Name="MenuCopyIdItem" Click="CopyDeviceId_Click" />
                             <MenuFlyoutItem x:Name="MenuRefreshItem" Click="RefreshDevice_Click" />
@@ -322,6 +323,7 @@
                                 <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xF134;" />
                                 <Button.Flyout>
                                     <MenuFlyout x:Name="DockMoreFlyout" Placement="BottomEdgeAlignedRight">
+                                        <MenuFlyoutItem x:Name="FlyoutRemoteUpdate" Click="RemoteUpdate_Click" Visibility="Collapsed" />
                                         <MenuFlyoutItem x:Name="FlyoutRenameDevice" Click="RenamePeerDevice_Click" />
                                         <MenuFlyoutItem x:Name="FlyoutCopyId" Click="CopyDeviceId_Click" />
                                         <MenuFlyoutItem x:Name="FlyoutRefresh" Click="RefreshDevice_Click" />

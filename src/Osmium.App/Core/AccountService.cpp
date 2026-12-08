@@ -89,6 +89,7 @@ namespace Osmium::Core
                 entry.controllerDeviceName = ReadString(device, L"controller_device_name");
                 entry.hostDisplayName = ReadString(device, L"host_display_name");
                 entry.allowQuickLaunch = ReadBool(device, L"allow_quick_launch");
+                entry.supportsRemoteUpdate = ReadBool(device, L"supports_remote_update");
                 entry.wolReady = ReadBool(device, L"wol_ready");
                 entry.isBeingControlled = ReadBool(device, L"is_being_controlled");
                 entry.sessionStartedAt = ReadInteger(device, L"session_started_at");

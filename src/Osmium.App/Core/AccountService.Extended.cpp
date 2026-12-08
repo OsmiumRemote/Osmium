@@ -106,6 +106,15 @@ namespace Osmium::Core
         return result;
     }
 
+    AccountApiResult AccountService::RequestDeviceUpdate(std::wstring_view deviceId)
+    {
+        const auto id = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (id.size() < 6 || id.size() > 12) return {false, 400, std::nullopt, OsmiumErrorCode::InvalidDeviceId, nullptr};
+        winrt::Windows::Data::Json::JsonObject body;
+        body.Insert(L"device_id", winrt::Windows::Data::Json::JsonValue::CreateStringValue(id));
+        return SendAuthenticatedRequest(L"POST", L"/api/account/devices/update", body);
+    }
+
     AccountApiResult AccountService::GetDevicesPage(int offset)
     {
         if (offset < 0) return {false, 0, std::nullopt, OsmiumErrorCode::InvalidResponse};

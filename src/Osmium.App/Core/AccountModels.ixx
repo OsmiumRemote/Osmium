@@ -171,7 +171,7 @@ export namespace Osmium::Core
         std::wstring DeviceId, DeviceName, OsVersion{L"Windows"}, LastIp;
         std::optional<std::wstring> RawDeviceName, CustomName, ActiveSessionId, ControllerUserId,
             ControllerUserName, ControllerDeviceId, ControllerDeviceName, HostDisplayName;
-        bool IsOnline{}, AllowRemote{}, AllowRemotePower{}, AllowQuickLaunch{}, WolReady{}, IsBeingControlled{};
+        bool IsOnline{}, AllowRemote{}, AllowRemotePower{}, AllowQuickLaunch{}, WolReady{}, IsBeingControlled{}, SupportsRemoteUpdate{};
         std::vector<std::wstring> WolMacs, WolBroadcasts;
         std::int64_t SessionStartedAt{}, LastActiveAt{};
     };
@@ -353,6 +353,7 @@ export namespace Osmium::Core
         std::wstring controllerDeviceName;
         std::wstring hostDisplayName;
         bool allowQuickLaunch{};
+        bool supportsRemoteUpdate{};
         bool wolReady{};
         bool isBeingControlled{};
         std::int64_t sessionStartedAt{};
