@@ -9,6 +9,8 @@ namespace Osmium.ViewModels
     {
         FileTransferViewModel();
         String WorkspaceRemotePath;
+        UInt64 WorkspaceRevision;
+        Windows.Foundation.Collections.IObservableVector<String> DroppedWorkspaceFiles { get; };
         String WorkspaceNewFolder;
         String WorkspaceUploadPath;
         String WorkspaceStatus;

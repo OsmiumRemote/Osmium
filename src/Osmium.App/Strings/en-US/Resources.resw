@@ -1886,4 +1886,7 @@
   <data name="Xaml_FileTransfer_RefreshLocal_Label.Label" xml:space="preserve"><value>Refresh</value></data>
   <data name="Xaml_FileTransfer_OpenFolder_Content.Content" xml:space="preserve"><value>Open folder</value></data>
   <data name="Xaml_FileTransfer_DownloadSelected_Content.Content" xml:space="preserve"><value>Download selected</value></data>
+  <data name="Xaml_FileTransfer_DropFiles_Text.Text" xml:space="preserve"><value>Drop files or folders here</value></data>
+  <data name="FileTransfer_DropTargetChanged" xml:space="preserve"><value>The destination changed. Drop the files again.</value></data>
+  <data name="FileTransfer_DropFailed" xml:space="preserve"><value>Unable to read the dropped files.</value></data>
 </root>

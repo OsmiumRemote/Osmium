@@ -16,6 +16,9 @@ namespace winrt::Osmium::ViewModels::implementation
         using Strings = Windows::Foundation::Collections::IObservableVector<hstring>;
 
         FileTransferViewModel() = default;
+        uint64_t WorkspaceRevision() const noexcept { return m_workspaceRevision; }
+        void WorkspaceRevision(uint64_t value) noexcept { m_workspaceRevision = value; }
+        Strings DroppedWorkspaceFiles() const { return m_droppedWorkspaceFiles; }
         hstring WorkspaceRemotePath() const { return m_workspaceRemotePath; }
         void WorkspaceRemotePath(hstring const& value);
         hstring WorkspaceNewFolder() const { return m_workspaceNewFolder; }
@@ -75,6 +78,8 @@ namespace winrt::Osmium::ViewModels::implementation
         void PropertyChanged(event_token const& token) noexcept { m_propertyChanged.remove(token); }
 
     private:
+        uint64_t m_workspaceRevision{};
+        Strings m_droppedWorkspaceFiles{single_threaded_observable_vector<hstring>()};
         hstring m_workspaceRemotePath{};
         hstring m_workspaceNewFolder{};
         hstring m_workspaceUploadPath{};

@@ -285,6 +285,7 @@ export namespace winrt::Osmium::implementation
         std::vector<int> m_workspacePageOffsets;
         std::optional<int> m_workspaceNextOffset;
         uint64_t m_workspaceBrowseRevision{};
+        std::set<int64_t> m_workspaceSeenCompletedJobs;
         std::vector<std::jthread> m_portMappingWorkers;
         std::vector<std::pair<winrt::guid, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow>> m_shellWindows;
         bool m_identityInitialized{};

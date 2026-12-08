@@ -25,6 +25,7 @@ export namespace Osmium::Core
         double Speed{};
         std::optional<std::wstring> Error;
         bool CancellationRequested{};
+        std::wstring SessionId;
         bool Active() const noexcept { return State == FileJobState::Transferring || State == FileJobState::Queued; }
     };
 

@@ -81,7 +81,7 @@ namespace Osmium::Core
                 job->LastSample = now;
             }
             result.push_back({job->Id, job->Batch, job->Input.Name, job->Input.Upload, job->Input.Source,
-                job->Destination, job->Input.Size, bytes, job->State, job->Speed, job->Error, job->Cancellation.stop_requested()});
+                job->Destination, job->Input.Size, bytes, job->State, job->Speed, job->Error, job->Cancellation.stop_requested(), job->Input.SessionId});
         }
         return result;
     }

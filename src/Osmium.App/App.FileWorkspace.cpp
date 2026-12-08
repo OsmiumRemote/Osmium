@@ -55,7 +55,7 @@ namespace winrt::Osmium::implementation
 
     void App::ResetWorkspaceListing()
     {
-        ++m_workspaceBrowseRevision;
+        m_fileTransferViewModel.WorkspaceRevision(++m_workspaceBrowseRevision);
         m_workspaceLoading = false;
         m_workspaceCanUpload = false;
         m_workspaceCanDownload = false;
@@ -190,7 +190,7 @@ namespace winrt::Osmium::implementation
             std::wstring_view(m_fileTransferViewModel.WorkspaceRemotePath()) == m_workspaceListedPath)
         {
             const auto found = m_workspaceEntryTypes.find(std::wstring(selection.Name()));
-            canOpen = found != m_workspaceEntryTypes.end() && (found->second.first || CanDownloadWorkspace(sessionId));
+            canOpen = found != m_workspaceEntryTypes.end() && (found->second.first || (!m_localWorkspaceReading && !m_localWorkspacePath.empty() && CanDownloadWorkspace(sessionId)));
         }
 
         m_fileTransferViewModel.UpdateWorkspaceAccess(label, LocalizationService::GetString(status), targeted, canEnable, canBrowse, canUpload, canOpen);
@@ -268,6 +268,7 @@ namespace winrt::Osmium::implementation
         m_workspaceAttempted = true;
         m_workspaceLoading = true;
         const auto revision = ++m_workspaceBrowseRevision;
+        m_fileTransferViewModel.WorkspaceRevision(revision);
         m_fileTransferViewModel.UpdateWorkspaceAccess(m_fileTransferViewModel.TargetLabel(), m_fileTransferViewModel.ConnectionStatus(), !m_workspaceTargetDeviceId.empty(), false, false, false, false);
         m_fileTransferViewModel.UpdateRemotePaging(m_fileTransferViewModel.RemotePageLabel(), false, false);
         m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_RemoteLoading"));
@@ -724,6 +725,7 @@ namespace winrt::Osmium::implementation
         std::map<int64_t, winrt::Osmium::ViewModels::FileTransferJobRow> existing;
         std::set<int64_t> ids;
         for (auto const& job : jobs) ids.insert(job.Id);
+        std::erase_if(m_workspaceSeenCompletedJobs, [&](auto id) { return !ids.contains(id); });
         for (uint32_t index = rows.Size(); index > 0; --index)
         {
             const auto row = rows.GetAt(index - 1);
@@ -780,6 +782,27 @@ namespace winrt::Osmium::implementation
         }
         if (active) summary += L" · " + TransferSpeed(speed, remaining);
         m_fileTransferViewModel.FileTransferQueueStatus(jobs.empty() ? LocalizationService::GetString(L"FileTransfer_EmptyQueue") : summary);
+
+        if (!active && m_window.SelectedSection() == L"FileTransfer" &&
+            !m_workspaceLoading && !m_workspacePreparingUploads && !m_localWorkspaceReading)
+        {
+            bool refreshLocal{}, refreshRemote{};
+            const auto sessionId = CurrentWorkspaceSessionId();
+            for (auto const& job : jobs)
+            {
+                if (job.State != FileJobState::Completed || !m_workspaceSeenCompletedJobs.insert(job.Id).second) continue;
+                if (job.Upload)
+                    refreshRemote |= !sessionId.empty() && job.SessionId == sessionId;
+                else
+                    refreshLocal |= !m_localWorkspacePath.empty() && std::filesystem::path(job.Destination).parent_path() == m_localWorkspacePath;
+            }
+            if (refreshLocal && m_fileTransferViewModel.SelectedLocalNames().Size() == 0)
+                ReadLocalWorkspace(m_localWorkspacePath);
+            if (refreshRemote && CanBrowseWorkspace(sessionId) &&
+                m_fileTransferViewModel.SelectedRemoteNames().Size() == 0 &&
+                std::wstring_view(m_fileTransferViewModel.WorkspaceRemotePath()) == m_workspaceListedPath)
+                RefreshWorkspace(m_workspacePageOffsets);
+        }
     }
 
     void App::HandleFileTransferAction(winrt::hstring const& action)
@@ -826,6 +849,14 @@ namespace winrt::Osmium::implementation
         else if (action == L"CreateWorkspaceFolder") CreateWorkspaceFolder();
         else if (action == L"UploadWorkspaceFile") UploadWorkspaceFile();
         else if (action == L"UploadChosenWorkspaceFiles") UploadChosenWorkspaceFiles();
+        else if (action == L"UploadDroppedWorkspaceFiles")
+        {
+            std::vector<std::filesystem::path> sources;
+            for (auto const& path : m_fileTransferViewModel.DroppedWorkspaceFiles())
+                sources.emplace_back(path.c_str());
+            m_fileTransferViewModel.DroppedWorkspaceFiles().Clear();
+            QueueWorkspaceUpload(std::move(sources));
+        }
         else if (action == L"ClearChosenWorkspaceFiles") m_fileTransferViewModel.WorkspaceUploadFiles().Clear();
         else if (std::wstring_view(action).starts_with(L"CancelJob:") && m_fileWorkspaceQueue)
         {

@@ -1886,4 +1886,7 @@
   <data name="Xaml_FileTransfer_RefreshLocal_Label.Label" xml:space="preserve"><value>刷新</value></data>
   <data name="Xaml_FileTransfer_OpenFolder_Content.Content" xml:space="preserve"><value>打开文件夹</value></data>
   <data name="Xaml_FileTransfer_DownloadSelected_Content.Content" xml:space="preserve"><value>下载所选</value></data>
+  <data name="Xaml_FileTransfer_DropFiles_Text.Text" xml:space="preserve"><value>将文件或文件夹拖放到此处</value></data>
+  <data name="FileTransfer_DropTargetChanged" xml:space="preserve"><value>传输目标已改变，请重新拖放文件。</value></data>
+  <data name="FileTransfer_DropFailed" xml:space="preserve"><value>无法读取拖放的文件。</value></data>
 </root>
