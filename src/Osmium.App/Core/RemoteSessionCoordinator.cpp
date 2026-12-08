@@ -344,8 +344,25 @@ namespace Osmium::Core
 
     void RemoteSessionCoordinator::UpdateSettings(OsmiumSettings settings)
     {
-        std::lock_guard lock(profileMutex_);
-        appSettings_ = std::move(settings);
+        {
+            std::lock_guard lock(profileMutex_);
+            appSettings_ = settings;
+        }
+        std::shared_ptr<AuxTransferChannel> channel;
+        { std::lock_guard lock(mutex_); channel = activeAux_; }
+        if (!channel) return;
+        auto state = channel->ReadFeatures();
+        auto config = state.Local;
+        config.Direction = settings.FileTransferDirection;
+        config.MaxFileTransferMb = settings.FileTransferMaxSizeMb;
+        config.MaxClipboardMb = settings.SharedClipboardMaxSizeMb;
+        if (!state.Controller)
+        {
+            channel->SetHostFileTransferPolicy(settings.HostAllowFileTransfer);
+            config.SharedClipboardEnabled = settings.EnableSharedClipboard;
+            config.FileTransferEnabled = settings.EnableFileTransfer && settings.HostAllowFileTransfer;
+        }
+        channel->SendFeatureConfig(config);
     }
 
     void RemoteSessionCoordinator::SetApprovalHandler(ApprovalHandler handler)
@@ -603,15 +620,15 @@ namespace Osmium::Core
                         return channel->WaitForTransfer(transfer, cancellation, std::chrono::minutes(30));
                     return false;
                 },
-                [this]
+                [workspaceAux]
                 {
-                    std::lock_guard lock(profileMutex_);
-                    return appSettings_.EnableFileTransfer;
+                    if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanSendFiles();
+                    return false;
                 },
-                [this]
+                [workspaceAux]
                 {
-                    std::lock_guard lock(profileMutex_);
-                    return appSettings_.EnableFileTransfer && appSettings_.HostAllowFileTransfer;
+                    if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanReceiveFiles();
+                    return false;
                 });
             std::weak_ptr<PortMappingBridge> weakPort = session->portMapping;
             std::weak_ptr<FileWorkspaceHost> weakWorkspace = session->fileWorkspace;
@@ -652,7 +669,7 @@ namespace Osmium::Core
                 activePortMapping_ = session->portMapping;
             }
             session->aux->SendFeatureConfig({preferences.EnableSharedClipboard,
-                preferences.EnableFileTransfer,
+                preferences.EnableFileTransfer && preferences.HostAllowFileTransfer,
                 preferences.FileTransferDirection,
                 preferences.FileTransferMaxSizeMb, preferences.SharedClipboardMaxSizeMb});
             engine_.SetHostPrivacyScreen(session->nativeHost, profile, dataDirectory_);
@@ -732,6 +749,13 @@ namespace Osmium::Core
         for (auto const& id : ids) CloseHostSession(id);
     }
 
+    std::optional<AuxFeatureState> RemoteSessionCoordinator::ReadAuxFeatures() const
+    {
+        std::shared_ptr<AuxTransferChannel> channel;
+        { std::lock_guard lock(mutex_); channel = activeAux_; }
+        return channel ? std::optional{channel->ReadFeatures()} : std::nullopt;
+    }
+
     bool RemoteSessionCoordinator::SendClipboardText(std::wstring_view text)
     {
         std::shared_ptr<AuxTransferChannel> channel;
@@ -764,12 +788,10 @@ namespace Osmium::Core
             std::lock_guard lock(mutex_);
             channel = activeAux_;
         }
-        {
-            std::lock_guard lock(profileMutex_);
-            if (!appSettings_.EnableFileTransfer) return false;
-            limit = static_cast<std::int64_t>(appSettings_.FileTransferMaxSizeMb) * 1024 * 1024;
-        }
         if (!channel) return false;
+        const auto features = channel->ReadFeatures();
+        if (!features.CanSendFiles()) return false;
+        limit = static_cast<std::int64_t>(features.Local.MaxFileTransferMb) * 1024 * 1024;
         try { channel->SendFileBatch(files, limit); return true; }
         catch (std::exception const& error)
         {
@@ -1030,11 +1052,7 @@ namespace Osmium::Core
                         });
                     std::weak_ptr<PortMappingBridge> weakPort = session->portMapping;
                     std::weak_ptr<AuxTransferChannel> workspaceAux = session->aux;
-                    const auto direction = preferences.FileTransferDirection;
-                    const bool canSendWorkspace = preferences.EnableFileTransfer &&
-                        direction != FileTransferDirection::HostToControllerOnly;
-                    const bool canReceiveWorkspace = preferences.EnableFileTransfer &&
-                        direction != FileTransferDirection::ControllerToHostOnly;
+                    if (embedded) embedded->AttachAux(session->aux);
                     session->fileWorkspace = std::make_shared<FileWorkspaceClient>(
                         [workspaceAux](std::span<std::byte const> packet)
                         {
@@ -1053,7 +1071,15 @@ namespace Osmium::Core
                                 return completed;
                             }
                             return false;
-                        }, [canSendWorkspace] { return canSendWorkspace; }, [canReceiveWorkspace] { return canReceiveWorkspace; });
+                        }, [workspaceAux]
+                        {
+                            if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanSendFiles();
+                            return false;
+                        }, [workspaceAux]
+                        {
+                            if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanReceiveFiles();
+                            return false;
+                        });
                     std::weak_ptr<FileWorkspaceClient> weakWorkspace = session->fileWorkspace;
                     session->aux->SetIncomingFileStartedHandler([weakWorkspace](std::uint32_t grant, std::int64_t size)
                     {
@@ -1089,9 +1115,15 @@ namespace Osmium::Core
                         activePortMapping_ = session->portMapping;
                         activeWorkspaceClient_ = session->fileWorkspace;
                     }
-                    session->aux->SendFeatureConfig({preferences.EnableSharedClipboard, preferences.EnableFileTransfer,
-                        preferences.FileTransferDirection, preferences.FileTransferMaxSizeMb,
-                        preferences.SharedClipboardMaxSizeMb});
+                    AuxFeatureConfig features{preferences.EnableSharedClipboard, preferences.EnableFileTransfer,
+                        preferences.FileTransferDirection, preferences.FileTransferMaxSizeMb, preferences.SharedClipboardMaxSizeMb};
+                    if (const auto saved = preferences.RemoteSessionProfiles.find(session->targetDeviceId);
+                        saved != preferences.RemoteSessionProfiles.end())
+                    {
+                        features.SharedClipboardEnabled = saved->second.SharedClipboard;
+                        features.FileTransferEnabled = saved->second.FileTransfer;
+                    }
+                    session->aux->SendFeatureConfig(features);
                     SetState(L"Opening remote desktop");
                     session->relay->Start();
                     if (embedded)

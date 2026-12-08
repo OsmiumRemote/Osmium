@@ -27,6 +27,7 @@ export namespace Osmium::Core
         void SetProgressHandler(ProgressChanged handler);
         void SetHostFileTransferPolicy(bool allowed) noexcept;
         void SendFeatureConfig(AuxFeatureConfig config);
+        AuxFeatureState ReadFeatures() const;
         std::uint32_t SendStream(AuxTransferType type, std::filesystem::path source,
             std::int64_t totalBytes, std::int32_t itemCount, std::wstring summaryName, std::uint32_t workspaceGrant = 0,
             std::function<void(std::int64_t)> progress = {});
@@ -49,6 +50,8 @@ export namespace Osmium::Core
         struct OutgoingTransfer;
         struct IncomingTransfer;
         void Pump(std::stop_token stopToken);
+        AuxFeatureState ReadFeaturesLocked() const;
+        bool CanSendPayloadLocked(AuxTransferType type) const;
         void Receive(AuxTransferMessage const& message);
         void ReceiveStart(AuxTransferStartPacket const& packet);
         void ReceiveChunk(AuxTransferChunkPacket const& packet);

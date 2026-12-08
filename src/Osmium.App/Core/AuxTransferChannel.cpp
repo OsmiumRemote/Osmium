@@ -63,6 +63,17 @@ namespace Osmium::Core
                 : config.Direction == FileTransferDirection::ControllerToHostOnly;
         }
 
+        bool IsFilePayload(AuxTransferType type) noexcept
+        {
+            return type == AuxTransferType::FileBatch || type == AuxTransferType::FileClipboard ||
+                type == AuxTransferType::FileWorkspaceData || type == AuxTransferType::DesktopWallpaper;
+        }
+
+        bool IsClipboardPayload(AuxTransferType type) noexcept
+        {
+            return type == AuxTransferType::ClipboardText || type == AuxTransferType::ClipboardImage;
+        }
+
         struct ChunkState final
         {
             std::vector<std::byte> Payload;
@@ -115,10 +126,11 @@ namespace Osmium::Core
     };
 
     AuxTransferChannel::AuxTransferChannel(bool isController, SendRaw sendRaw)
-        : isController_(isController), sendRaw_(std::move(sendRaw)), nextTransferId_(isController ? 1u : 2u),
-          pump_([this](std::stop_token token) { Pump(token); })
+        : isController_(isController), sendRaw_(std::move(sendRaw)), nextTransferId_(isController ? 1u : 2u)
     {
         if (!sendRaw_) throw std::invalid_argument("Aux transfer channel needs a packet sender");
+        // Start the worker only after every member, including stopped_, is initialized.
+        pump_ = std::jthread([this](std::stop_token token) { Pump(token); });
     }
 
     AuxTransferChannel::~AuxTransferChannel() { Stop(); }
@@ -132,18 +144,54 @@ namespace Osmium::Core
         hostAllowsFileTransfer_ = allowed;
     }
 
+    AuxFeatureState AuxTransferChannel::ReadFeaturesLocked() const
+    {
+        return {localConfig_, remoteConfig_, pendingConfigSequence_, isController_, stopped_,
+            isController_ ? remoteHostFileTransferAllowed_ : hostAllowsFileTransfer_,
+            pendingConfigSequence_ != 0 && ackedConfigSequence_ == pendingConfigSequence_};
+    }
+
+    AuxFeatureState AuxTransferChannel::ReadFeatures() const
+    {
+        std::scoped_lock lock(mutex_);
+        return ReadFeaturesLocked();
+    }
+
+    bool AuxTransferChannel::CanSendPayloadLocked(AuxTransferType type) const
+    {
+        if (stopped_) return false;
+        const auto features = ReadFeaturesLocked();
+        if (IsClipboardPayload(type)) return features.CanSendClipboard();
+        if (IsFilePayload(type)) return features.CanSendFiles();
+        return true;
+    }
+
     void AuxTransferChannel::SendFeatureConfig(AuxFeatureConfig config)
     {
+        config.MaxFileTransferMb = std::clamp(config.MaxFileTransferMb, 1, 4096);
+        config.MaxClipboardMb = std::clamp(config.MaxClipboardMb, 1, 64);
         std::uint32_t sequence;
+        std::vector<std::uint32_t> cancelled;
         {
             std::scoped_lock lock(mutex_);
-            if (stopped_) return;
+            if (stopped_ || (pendingConfigSequence_ != 0 && localConfig_ == config)) return;
+            const auto previous = localConfig_;
             localConfig_ = config;
             sequence = ++nextConfigSequence_;
             if (sequence == 0) sequence = ++nextConfigSequence_;
             pendingConfigSequence_ = sequence;
+            configLastSent_ = {};
+            const bool cancelFiles = previous.FileTransferEnabled && !config.FileTransferEnabled;
+            const bool cancelClipboard = previous.SharedClipboardEnabled && !config.SharedClipboardEnabled;
+            for (auto const& [id, transfer] : outgoing_)
+                if ((cancelFiles && IsFilePayload(transfer->Type)) || (cancelClipboard && IsClipboardPayload(transfer->Type)))
+                    cancelled.push_back(id);
+            for (auto const& [id, transfer] : incoming_)
+                if ((cancelFiles && IsFilePayload(transfer->Start.Type)) || (cancelClipboard && IsClipboardPayload(transfer->Start.Type)))
+                    cancelled.push_back(id);
         }
         SendPacket(EncodeAuxFeatureConfigPacket(sequence, config));
+        for (auto id : cancelled) Cancel(id, AuxTransferRejectReason::Disabled);
         changed_.notify_all();
     }
 
@@ -156,14 +204,7 @@ namespace Osmium::Core
         if (type == AuxTransferType::FileWorkspaceData)
         {
             std::scoped_lock lock(mutex_);
-            const bool localCanSend = localConfig_.Direction == FileTransferDirection::Bidirectional ||
-                (isController_ && localConfig_.Direction == FileTransferDirection::ControllerToHostOnly) ||
-                (!isController_ && localConfig_.Direction == FileTransferDirection::HostToControllerOnly);
-            const bool remoteCanReceive = remoteConfig_ && (remoteConfig_->Direction == FileTransferDirection::Bidirectional ||
-                (isController_ && remoteConfig_->Direction == FileTransferDirection::ControllerToHostOnly) ||
-                (!isController_ && remoteConfig_->Direction == FileTransferDirection::HostToControllerOnly));
-            if (stopped_ || !localConfig_.FileTransferEnabled || !localCanSend || !remoteCanReceive ||
-                (isController_ && !remoteHostFileTransferAllowed_)) throw std::runtime_error("File transfer is disabled");
+            if (!CanSendPayloadLocked(type)) throw std::runtime_error("File transfer is disabled");
         }
         auto transfer = std::make_unique<OutgoingTransfer>();
         transfer->Type = type;
@@ -181,7 +222,7 @@ namespace Osmium::Core
         transfer->Progress = std::move(progress);
         {
             std::scoped_lock lock(mutex_);
-            if (stopped_) throw std::runtime_error("Transfer channel is stopped");
+            if (!CanSendPayloadLocked(transfer->Type)) throw std::runtime_error("Transfer channel is stopped or the feature is disabled");
             transfer->Id = nextTransferId_;
             nextTransferId_ += 2;
             if (nextTransferId_ == 0) nextTransferId_ = isController_ ? 1u : 2u;
@@ -205,7 +246,7 @@ namespace Osmium::Core
         if (transfer->Summary.size() > 200) throw std::invalid_argument("Transfer summary is too long");
         transfer->ItemCount = itemCount;
         std::scoped_lock lock(mutex_);
-        if (stopped_) throw std::runtime_error("Transfer channel is stopped");
+        if (!CanSendPayloadLocked(transfer->Type)) throw std::runtime_error("Transfer channel is stopped or the feature is disabled");
         transfer->Id = nextTransferId_;
         nextTransferId_ += 2;
         if (nextTransferId_ == 0) nextTransferId_ = isController_ ? 1u : 2u;
@@ -299,16 +340,8 @@ namespace Osmium::Core
         if (sources.empty() || maxTotalBytes < 0) throw std::invalid_argument("Invalid file batch");
         {
             std::scoped_lock lock(mutex_);
-            const bool localCanSend = localConfig_.Direction == FileTransferDirection::Bidirectional ||
-                (isController_ && localConfig_.Direction == FileTransferDirection::ControllerToHostOnly) ||
-                (!isController_ && localConfig_.Direction == FileTransferDirection::HostToControllerOnly);
-            const bool remoteCanReceive = remoteConfig_ && (remoteConfig_->Direction == FileTransferDirection::Bidirectional ||
-                (isController_ && remoteConfig_->Direction == FileTransferDirection::ControllerToHostOnly) ||
-                (!isController_ && remoteConfig_->Direction == FileTransferDirection::HostToControllerOnly));
-            if (stopped_ || !localConfig_.FileTransferEnabled || !localCanSend || !remoteCanReceive)
-                throw std::runtime_error("File transfer is disabled");
-            if (isController_ && !remoteHostFileTransferAllowed_)
-                throw std::runtime_error("Host does not allow file transfer");
+            if (!CanSendPayloadLocked(AuxTransferType::FileBatch)) throw std::runtime_error("File transfer is disabled");
+            maxTotalBytes = std::min(maxTotalBytes, static_cast<std::int64_t>(std::min(localConfig_.MaxFileTransferMb, remoteConfig_->MaxFileTransferMb)) * 1024 * 1024);
         }
         using namespace winrt::Windows::Data::Json;
         JsonArray roots;
@@ -461,7 +494,7 @@ namespace Osmium::Core
         transfer->ItemCount = rootCount;
         {
             std::scoped_lock lock(mutex_);
-            if (stopped_) throw std::runtime_error("Transfer channel is stopped");
+            if (!CanSendPayloadLocked(transfer->Type)) throw std::runtime_error("Transfer channel is stopped or the feature is disabled");
             transfer->Id = nextTransferId_;
             nextTransferId_ += 2;
             if (nextTransferId_ == 0) nextTransferId_ = isController_ ? 1u : 2u;
@@ -510,9 +543,12 @@ namespace Osmium::Core
             bool accept;
             {
                 std::scoped_lock lock(mutex_);
-                if (configPacket->Sequence == 0 || configPacket->Sequence <= lastRemoteConfigSequence_) return;
-                lastRemoteConfigSequence_ = configPacket->Sequence;
-                remoteConfig_ = configPacket->Config;
+                if (configPacket->Sequence == 0 || configPacket->Sequence < lastRemoteConfigSequence_) return;
+                if (configPacket->Sequence > lastRemoteConfigSequence_)
+                {
+                    lastRemoteConfigSequence_ = configPacket->Sequence;
+                    remoteConfig_ = configPacket->Config;
+                }
                 accept = isController_ || hostAllowsFileTransfer_;
             }
             SendPacket(EncodeAuxFeatureConfigAckPacket(configPacket->Sequence, accept));
@@ -990,6 +1026,7 @@ namespace Osmium::Core
             if (auto in = incoming_.find(id); in != incoming_.end())
             {
                 std::error_code ignored;
+                in->second->Output.close();
                 std::filesystem::remove(in->second->StagingPath, ignored);
                 incoming_.erase(in);
             }
@@ -1010,6 +1047,7 @@ namespace Osmium::Core
             for (auto const& [id, transfer] : incoming_)
             {
                 std::error_code ignored;
+                transfer->Output.close();
                 std::filesystem::remove(transfer->StagingPath, ignored);
             }
             incoming_.clear();

@@ -5,6 +5,8 @@ import winrt.base;
 import Osmium.Core.Engine;
 import Osmium.Core.NativeEngineApi;
 import Osmium.Core.OsmiumSettings;
+import Osmium.Core.AuxTransferChannel;
+import Osmium.Core.AuxTransferTypes;
 
 export namespace Osmium::Core
 {
@@ -20,6 +22,8 @@ export namespace Osmium::Core
             std::string hostStatus;
             std::string systemDisplay;
             std::string endReason;
+            std::optional<AuxTransferProgress> transferProgress;
+            std::uint64_t transferRevision{};
             bool firstFrame{};
             int cursorShape{-1};
         };
@@ -58,6 +62,47 @@ export namespace Osmium::Core
         OsmiumSettings const& Preferences() const noexcept { return preferences_; }
         bool ViewOnly() const noexcept { return viewOnly_; }
         bool StopRequested() const noexcept { return stopRequested_.load(std::memory_order_acquire); }
+
+        void AttachAux(std::shared_ptr<AuxTransferChannel> const& channel)
+        {
+            {
+                std::scoped_lock lock(auxMutex_);
+                aux_ = channel;
+            }
+            channel->SetProgressHandler([weak = weak_from_this()](AuxTransferProgress const& progress)
+            {
+                if (progress.TransferType != AuxTransferType::FileBatch && progress.TransferType != AuxTransferType::FileWorkspaceData &&
+                    progress.TransferType != AuxTransferType::ClipboardText && progress.TransferType != AuxTransferType::ClipboardImage) return;
+                if (auto self = weak.lock())
+                {
+                    try
+                    {
+                        std::scoped_lock lock(self->snapshotMutex_);
+                        self->snapshot_.transferProgress = progress;
+                        ++self->snapshot_.transferRevision;
+                    }
+                    catch (...) {}
+                }
+            });
+        }
+
+        std::optional<AuxFeatureState> ReadAuxFeatures() const
+        {
+            std::shared_ptr<AuxTransferChannel> channel;
+            { std::scoped_lock lock(auxMutex_); channel = aux_.lock(); }
+            return channel ? std::optional{channel->ReadFeatures()} : std::nullopt;
+        }
+
+        void SetAuxFeatures(bool clipboard, bool files)
+        {
+            std::shared_ptr<AuxTransferChannel> channel;
+            { std::scoped_lock lock(auxMutex_); channel = aux_.lock(); }
+            if (!channel || StopRequested()) return;
+            auto config = channel->ReadFeatures().Local;
+            config.SharedClipboardEnabled = clipboard;
+            config.FileTransferEnabled = files;
+            channel->SendFeatureConfig(config);
+        }
 
         Snapshot ReadSnapshot() const
         {
@@ -248,6 +293,8 @@ export namespace Osmium::Core
         std::condition_variable_any finished_;
         Phase phase_{Phase::Pending};
         void* handle_{};
+        mutable std::mutex auxMutex_;
+        std::weak_ptr<AuxTransferChannel> aux_;
         mutable std::mutex snapshotMutex_;
         Snapshot snapshot_;
         inline static std::mutex registryMutex_;

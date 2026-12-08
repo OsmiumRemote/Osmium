@@ -28,6 +28,42 @@ export namespace Osmium::Core
         FileTransferDirection Direction{ FileTransferDirection::Bidirectional };
         int MaxFileTransferMb{ 256 };
         int MaxClipboardMb{ 8 };
+        bool operator==(AuxFeatureConfig const&) const = default;
+    };
+
+    struct AuxFeatureState final
+    {
+        AuxFeatureConfig Local;
+        std::optional<AuxFeatureConfig> Remote;
+        std::uint32_t Sequence{};
+        bool Controller{}, Stopped{}, HostAllowsFileTransfer{}, ConfigAcknowledged{};
+
+        bool CanSendClipboard() const noexcept
+        {
+            return !Stopped && Local.SharedClipboardEnabled && Remote && Remote->SharedClipboardEnabled;
+        }
+
+        bool FilePolicyAllows() const noexcept
+        {
+            return !Stopped && Local.FileTransferEnabled && Remote && Remote->FileTransferEnabled &&
+                HostAllowsFileTransfer && (!Controller || ConfigAcknowledged);
+        }
+
+        bool CanSendFiles() const noexcept
+        {
+            const auto direction = Controller ? FileTransferDirection::ControllerToHostOnly : FileTransferDirection::HostToControllerOnly;
+            return FilePolicyAllows() &&
+                (Local.Direction == FileTransferDirection::Bidirectional || Local.Direction == direction) &&
+                (Remote->Direction == FileTransferDirection::Bidirectional || Remote->Direction == direction);
+        }
+
+        bool CanReceiveFiles() const noexcept
+        {
+            const auto direction = Controller ? FileTransferDirection::HostToControllerOnly : FileTransferDirection::ControllerToHostOnly;
+            return FilePolicyAllows() &&
+                (Local.Direction == FileTransferDirection::Bidirectional || Local.Direction == direction) &&
+                (Remote->Direction == FileTransferDirection::Bidirectional || Remote->Direction == direction);
+        }
     };
 
     struct AuxTransferProgress final

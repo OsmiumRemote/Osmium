@@ -28,6 +28,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Video_SizeChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::SizeChangedEventArgs const&);
         void SessionMenu_Opening(Windows::Foundation::IInspectable const&, Windows::Foundation::IInspectable const&);
         void SessionMenu_Closed(Windows::Foundation::IInspectable const&, Windows::Foundation::IInspectable const&);
+        void AuxFeatures_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void MouseMode_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void ToggleCapture_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Input_PointerEntered(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
@@ -66,6 +67,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void ApplyVideoOptions();
         void ReleaseInput();
         void UpdateMouseCapture();
+        void UpdateAuxFeatures(::Osmium::Core::EmbeddedClientSession::Snapshot const& snapshot);
         void ReleaseMouseCapture(bool pause = false);
         void ApplyRemoteCursor();
         void RestoreSmartCursor();
@@ -96,6 +98,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ::Osmium::Core::SessionMouseCapture mouseCapture_;
         std::chrono::steady_clock::time_point smartMouseReceived_{};
         std::uint64_t smartMouseSequence_{};
+        std::uint64_t transferRevision_{};
+        std::chrono::steady_clock::time_point transferExpires_{};
         std::map<int, Microsoft::UI::Input::InputCursor> cursorCache_;
         Microsoft::UI::Input::InputCursor blankCursor_{nullptr};
         std::set<std::uint16_t> shortcutKeys_;

@@ -8,6 +8,10 @@ namespace Osmium.ViewModels
         String StatsText;
         String HostTitle;
         String MouseStatus;
+        Boolean SharedClipboard;
+        Boolean FileTransfer;
+        String TransferStatus;
+        Microsoft.UI.Xaml.Visibility TransferVisibility { get; };
         String VolumeLabel;
         Boolean Waiting;
         Microsoft.UI.Xaml.Visibility WaitingVisibility { get; };

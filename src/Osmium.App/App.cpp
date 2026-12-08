@@ -754,20 +754,36 @@ namespace
         void SynchronizeClipboard()
         {
             RefreshFileWorkspaceQueue();
-            if (!settingsModel_.EnableSharedClipboard || !remoteSessions_) return;
+            if (!remoteSessions_) return;
+            const auto features = remoteSessions_->ReadAuxFeatures();
+            if (!features)
+            {
+                lastClipboardSequence_ = 0;
+                lastClipboardConfigSequence_ = 0;
+                return;
+            }
+            if (lastClipboardConfigSequence_ != features->Sequence)
+            {
+                lastClipboardConfigSequence_ = features->Sequence;
+                lastClipboardSequence_ = 0;
+            }
+            if (!features->CanSendClipboard() && !features->CanSendFiles()) return;
             const auto sequence = Osmium::Core::ClipboardService::SequenceNumber();
             if (!sequence || sequence == lastClipboardSequence_ || sequence == remoteSessions_->LastRemoteClipboardSequence()) return;
             bool sent{};
-            if (settingsModel_.EnableFileTransfer && Osmium::Core::ClipboardService::HasDropFiles())
+            if (features->CanSendFiles() && Osmium::Core::ClipboardService::HasDropFiles())
             {
                 if (auto files = Osmium::Core::ClipboardService::ReadDropFiles()) sent = remoteSessions_->SendFiles(*files);
             }
-            else if (auto text = Osmium::Core::ClipboardService::ReadText())
-                sent = remoteSessions_->SendClipboardText(*text);
-            else if (settingsModel_.SharedClipboardSyncImages && Osmium::Core::ClipboardService::HasDibImage())
+            else if (features->CanSendClipboard())
             {
-                if (auto dib = Osmium::Core::ClipboardService::ReadDib(64 * 1024 * 1024))
-                    sent = remoteSessions_->SendClipboardImage(*dib);
+                if (auto text = Osmium::Core::ClipboardService::ReadText())
+                    sent = remoteSessions_->SendClipboardText(*text);
+                else if (settingsModel_.SharedClipboardSyncImages && Osmium::Core::ClipboardService::HasDibImage())
+                {
+                    if (auto dib = Osmium::Core::ClipboardService::ReadDib(64 * 1024 * 1024))
+                        sent = remoteSessions_->SendClipboardImage(*dib);
+                }
             }
             if (sent) lastClipboardSequence_ = sequence;
         }
@@ -4452,6 +4468,7 @@ namespace
         Osmium::Core::OsmiumSettings settingsModel_;
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer clipboardSyncTimer_{ nullptr };
         std::uint32_t lastClipboardSequence_{};
+        std::uint32_t lastClipboardConfigSequence_{};
         winrt::Microsoft::UI::Xaml::Controls::ComboBox oauthProvider_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox fixedAccessCode_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::CheckBox useFixedAccessCode_{ nullptr };

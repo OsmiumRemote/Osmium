@@ -14,6 +14,13 @@ namespace winrt::Osmium::ViewModels::implementation
         void StatusText(hstring const& value);
         hstring StatsText() const { return statsText_; }
         void StatsText(hstring const& value);
+        bool SharedClipboard() const noexcept { return sharedClipboard_; }
+        void SharedClipboard(bool value);
+        bool FileTransfer() const noexcept { return fileTransfer_; }
+        void FileTransfer(bool value);
+        hstring TransferStatus() const { return transferStatus_; }
+        void TransferStatus(hstring const& value);
+        Microsoft::UI::Xaml::Visibility TransferVisibility() const noexcept;
         hstring MouseStatus() const { return mouseStatus_; }
         void MouseStatus(hstring const& value);
         hstring HostTitle() const { return hostTitle_; }
@@ -64,6 +71,8 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring statsText_;
         hstring hostTitle_;
         hstring mouseStatus_;
+        hstring transferStatus_;
+        bool sharedClipboard_{}, fileTransfer_{};
         hstring volumeLabel_{L"100%"};
         bool waiting_{true};
         bool showStats_{true};

@@ -104,6 +104,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         Title(L"Osmium · " + viewModel_.HostTitle());
         viewModel_.InputEnabled(!session_->ViewOnly());
         viewModel_.ShowStats(profile_.showPerformanceOverlay);
+        viewModel_.SharedClipboard(preferences.EnableSharedClipboard);
+        viewModel_.FileTransfer(preferences.EnableFileTransfer);
         viewModel_.Volume(preferences.ClientOutputVolume);
         viewModel_.Muted(viewModel_.Volume() == 0);
         previousVolume_ = viewModel_.Volume() > 0 ? static_cast<int>(viewModel_.Volume()) : 100;
@@ -113,6 +115,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             keyboardMapping_ = static_cast<int>(found->second.KeyboardMapping);
             preferVirtualKeyboard_ = found->second.PreferVirtualKeyboard;
             savedDisplayIndex_ = found->second.DisplayIndex;
+            viewModel_.SharedClipboard(found->second.SharedClipboard);
+            viewModel_.FileTransfer(found->second.FileTransfer);
         }
         VsyncItem().IsChecked(profile_.enableVsync);
         HdrItem().IsChecked(profile_.enableHdr);
@@ -238,6 +242,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             FormatRoute(stats.transportRoute), stats.videoWidth, stats.videoHeight, stats.fps,
             stats.rttMs, stats.bitrateMbps, stats.packetLossPercent, stats.decodeLatencyMs, stats.droppedFrames,
             seconds / 3600, seconds / 60 % 60, seconds % 60)));
+        UpdateAuxFeatures(snapshot);
         UpdateMouseCapture();
         ApplyRemoteCursor();
         session_->Invoke<decltype(&Osmium_ClientPollInput)>("Osmium_ClientPollInput", CanInput() && HasInputFocus() ? 1 : 0);
@@ -554,6 +559,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             saved.VirtualMic = profile_.enableVirtualMic;
             saved.LocalMicDeviceId = to_hstring(profile_.localMicDeviceId);
             saved.DisplayIndex = savedDisplayIndex_;
+            saved.SharedClipboard = viewModel_.SharedClipboard();
+            saved.FileTransfer = viewModel_.FileTransfer();
             saved.MouseMode = static_cast<Core::RemoteMouseMode>(profile_.mouseMode);
             settings.PreferredMouseMode = static_cast<Core::RemoteMouseMode>(profile_.mouseMode);
             service.SaveSettings(settings);
@@ -788,6 +795,60 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (session_) session_->Invoke<decltype(&Osmium_ClientSetViewPan)>("Osmium_ClientSetViewPan", 0.0f, 0.0f);
     }
 
+
+    void RemoteSessionWindow::AuxFeatures_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (!session_ || closed_) return;
+        const auto clipboard = SharedClipboardItem().IsChecked();
+        const auto files = FileTransferItem().IsChecked();
+        session_->SetAuxFeatures(clipboard, files);
+        viewModel_.SharedClipboard(clipboard);
+        viewModel_.FileTransfer(files);
+        if (!files) viewModel_.TransferStatus(L"");
+        SaveProfile();
+        viewModel_.HostNotice(clipboard || files ? L"Session transfer options updated" : L"Clipboard and file transfer disabled");
+        noticeExpires_ = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    }
+
+    void RemoteSessionWindow::UpdateAuxFeatures(Core::EmbeddedClientSession::Snapshot const& snapshot)
+    {
+        const auto features = session_->ReadAuxFeatures();
+        if (!features) return;
+        viewModel_.SharedClipboard(features->Local.SharedClipboardEnabled);
+        viewModel_.FileTransfer(features->Local.FileTransferEnabled);
+        if (snapshot.transferRevision != transferRevision_)
+        {
+            transferRevision_ = snapshot.transferRevision;
+            if (snapshot.transferProgress)
+            {
+                const auto& progress = *snapshot.transferProgress;
+                if (progress.TransferType == Core::AuxTransferType::FileBatch || progress.TransferType == Core::AuxTransferType::FileWorkspaceData)
+                {
+                    using State = Core::AuxTransferState;
+                    const auto percent = progress.TotalBytes > 0 ?
+                        std::clamp(100.0 * progress.TransferredBytes / progress.TotalBytes, 0.0, 100.0) : 0.0;
+                    const auto state = progress.State == State::Completed ? L"Completed" : progress.State == State::Failed ? L"Failed" :
+                        progress.State == State::Rejected ? L"Rejected" : progress.State == State::Cancelled ? L"Cancelled" : L"Transferring";
+                    viewModel_.TransferStatus(hstring(std::format(L"{}: {} — {} ({:.0f}%)", progress.IsOutgoing ? L"Sending" : L"Receiving",
+                        progress.SummaryName, state, progress.State == State::Completed ? 100.0 : percent)));
+                    transferExpires_ = std::chrono::steady_clock::now() +
+                        ((progress.State == State::Started || progress.State == State::Progress) ? std::chrono::seconds(30) : std::chrono::seconds(5));
+                }
+                else if (progress.State == Core::AuxTransferState::Rejected)
+                {
+                    viewModel_.HostNotice(L"Clipboard transfer was rejected by the peer");
+                    noticeExpires_ = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+                }
+            }
+        }
+        if (features->Local.FileTransferEnabled && features->ConfigAcknowledged && !features->HostAllowsFileTransfer)
+        {
+            viewModel_.TransferStatus(L"The host has disabled file transfer");
+            transferExpires_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+        }
+        else if (!viewModel_.TransferStatus().empty() && std::chrono::steady_clock::now() >= transferExpires_)
+            viewModel_.TransferStatus(L"");
+    }
 
     bool RemoteSessionWindow::HasInputFocus()
     {

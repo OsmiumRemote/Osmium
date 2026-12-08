@@ -25,6 +25,33 @@ namespace winrt::Osmium::ViewModels::implementation
         Notify(L"StatsText");
     }
 
+    void RemoteSessionViewModel::SharedClipboard(bool value)
+    {
+        if (sharedClipboard_ == value) return;
+        sharedClipboard_ = value;
+        Notify(L"SharedClipboard");
+    }
+
+    void RemoteSessionViewModel::FileTransfer(bool value)
+    {
+        if (fileTransfer_ == value) return;
+        fileTransfer_ = value;
+        Notify(L"FileTransfer");
+    }
+
+    void RemoteSessionViewModel::TransferStatus(hstring const& value)
+    {
+        if (transferStatus_ == value) return;
+        transferStatus_ = value;
+        Notify(L"TransferStatus");
+        Notify(L"TransferVisibility");
+    }
+
+    Visibility RemoteSessionViewModel::TransferVisibility() const noexcept
+    {
+        return transferStatus_.empty() ? Visibility::Collapsed : Visibility::Visible;
+    }
+
     void RemoteSessionViewModel::MouseStatus(hstring const& value)
     {
         if (mouseStatus_ == value) return;
