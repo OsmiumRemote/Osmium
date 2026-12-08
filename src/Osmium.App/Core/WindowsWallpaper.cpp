@@ -181,8 +181,9 @@ namespace Osmium::Core
             transform.ScaledWidth(swapped ? outHeight : outWidth);
             transform.ScaledHeight(swapped ? outWidth : outHeight);
             transform.InterpolationMode(BitmapInterpolationMode::Linear);
-            auto pixels = decoder.GetPixelDataAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied, transform,
+            auto pixelData = decoder.GetPixelDataAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied, transform,
                 ExifOrientationMode::RespectExifOrientation, ColorManagementMode::DoNotColorManage).get().DetachPixelData();
+            const std::span pixels(pixelData.data(), pixelData.size());
             const auto count = static_cast<std::size_t>(outWidth) * outHeight;
             if (pixels.size() != count * 4) return {};
             if (grayscale)
@@ -193,10 +194,10 @@ namespace Osmium::Core
                     pixels[i] = pixels[i + 1] = pixels[i + 2] = luminance;
                 }
             }
-            if (blur) BlurBgra(std::span<std::uint8_t>(pixels.data(), pixels.size()), static_cast<int>(outWidth), static_cast<int>(outHeight));
+            if (blur) BlurBgra(pixels, static_cast<int>(outWidth), static_cast<int>(outHeight));
             InMemoryRandomAccessStream output;
             auto encoder = BitmapEncoder::CreateAsync(BitmapEncoder::PngEncoderId(), output).get();
-            encoder.SetPixelData(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied, outWidth, outHeight, 96, 96, pixels);
+            encoder.SetPixelData(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied, outWidth, outHeight, 96, 96, pixelData);
             encoder.FlushAsync().get();
             if (!output.Size() || output.Size() > MaxSourceFileBytes) return {};
             output.Seek(0);
@@ -255,7 +256,7 @@ namespace Osmium::Core
         if (sourceBytes.empty() || maxWidth <= 0 || maxHeight <= 0) return {};
         auto input = InMemoryRandomAccessStream();
         auto inputWriter = DataWriter(input.GetOutputStreamAt(0));
-        inputWriter.WriteBytes(winrt::array_view<std::uint8_t const>(sourceBytes.data(), sourceBytes.size()));
+        inputWriter.WriteBytes(winrt::array_view<std::uint8_t const>(sourceBytes.data(), sourceBytes.data() + sourceBytes.size()));
         inputWriter.StoreAsync().get();
         inputWriter.DetachStream();
         input.FlushAsync().get();

@@ -244,7 +244,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
     }
 
-    void MainWindow::ApplySidebarVisibility(bool showLocalDevice, Windows::Foundation::Collections::IVectorView<hstring> const& visibleDeviceIds)
+    void MainWindow::ApplySidebarVisibility(bool showLocalDevice, winrt::Windows::Foundation::Collections::IVectorView<hstring> const& visibleDeviceIds)
     {
         const std::set<hstring> visible(visibleDeviceIds.begin(), visibleDeviceIds.end());
         for (auto const& [id, item] : peerItems_)
@@ -278,7 +278,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         peerDeviceSelected_.remove(token);
     }
 
-    void MainWindow::UpdatePeerNavigation(Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::RemoteDeviceEntry> const& devices, hstring const& localDeviceId)
+    void MainWindow::UpdatePeerNavigation(winrt::Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::RemoteDeviceEntry> const& devices, hstring const& localDeviceId)
     {
         auto items = NavigationRoot().MenuItems();
         std::set<hstring> ids;

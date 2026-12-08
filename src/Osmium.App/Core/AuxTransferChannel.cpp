@@ -444,7 +444,7 @@ namespace Osmium::Core
         auto manifestUtf8 = winrt::to_string(manifest.Stringify());
         if (manifestUtf8.size() > 4 * 1024 * 1024) throw std::runtime_error("File batch manifest is too large");
         const auto totalLength = 4ull + manifestUtf8.size() + totalBytes;
-        if (totalLength > MaximumTransferBytes || totalLength > std::numeric_limits<std::int64_t>::max())
+        if (totalLength > MaximumTransferBytes)
             throw std::runtime_error("File batch exceeds the transfer size limit");
 
         auto batchPath = MakeTransferPath();

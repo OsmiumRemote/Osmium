@@ -91,7 +91,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     bool ServerAnnouncementWindow::CompletedByUser() const noexcept { return completedByUser_; }
 
-    void ServerAnnouncementWindow::CloseButton_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
+    void ServerAnnouncementWindow::CloseButton_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
         if (RemainingSeconds() > 0) return;
         completedByUser_ = true;

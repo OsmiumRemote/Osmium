@@ -3,6 +3,7 @@ module Osmium.Core.ServiceHostRuntime;
 import std;
 import winrt.Windows.Data.Json;
 import Osmium.Core.AccountService;
+import Osmium.Core.DeviceWallpaperStore;
 import Osmium.Core.Engine;
 import Osmium.Core.LoggingService;
 import Osmium.Core.RemotePowerService;
@@ -83,7 +84,8 @@ namespace Osmium::Core
             if (account.IsLoggedIn() && account.CurrentLtoken().empty()) account.RefreshLtoken();
             Engine engine;
             SignalingClient signaling(logging);
-            RemoteSessionCoordinator coordinator(engine, signaling, account, settings, logging);
+            DeviceWallpaperStore wallpapers(settings.DataDirectory(), &logging);
+            RemoteSessionCoordinator coordinator(engine, signaling, account, settings, logging, wallpapers);
             RemotePowerService power(settings.ReadSettings(), account, logging,
                 [&coordinator] { coordinator.StopHostSessions(); });
             signaling.SetMessageHandler([&power](winrt::Windows::Data::Json::JsonObject const& message)

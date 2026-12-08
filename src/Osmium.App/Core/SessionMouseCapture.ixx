@@ -220,7 +220,13 @@ export namespace Osmium::Core
             if (!flags) return;
             // Flush motion before button or wheel events, preserving input order.
             Flush();
-            constexpr std::array<std::tuple<USHORT, USHORT, std::uint8_t>, 5> buttons{{
+            struct ButtonMapping
+            {
+                USHORT down;
+                USHORT up;
+                std::uint8_t button;
+            };
+            constexpr std::array<ButtonMapping, 5> buttons{{
                 {RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP, 1},
                 {RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_UP, 2},
                 {RI_MOUSE_RIGHT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_UP, 3},

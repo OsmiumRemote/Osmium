@@ -19,7 +19,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 {
     using namespace Microsoft::UI::Xaml;
     using namespace Microsoft::UI::Xaml::Controls;
-    using Windows::Foundation::IInspectable;
+    using winrt::Windows::Foundation::IInspectable;
     using ::Osmium::Core::LocalizationService;
 
     PeerDevicePage::PeerDevicePage()
@@ -164,8 +164,8 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         {
             if (!png.empty())
             {
-                Windows::Storage::Streams::InMemoryRandomAccessStream stream;
-                Windows::Storage::Streams::DataWriter writer(stream.GetOutputStreamAt(0));
+                winrt::Windows::Storage::Streams::InMemoryRandomAccessStream stream;
+                winrt::Windows::Storage::Streams::DataWriter writer(stream.GetOutputStreamAt(0));
                 writer.WriteBytes(png);
                 co_await writer.StoreAsync();
                 writer.DetachStream();
@@ -266,7 +266,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 
     void PeerDevicePage::SetStatus(hstring const& message) { ActionStatus().Text(message); }
     void PeerDevicePage::Request(hstring const& action) { actionRequested_(*this, box_value(action)); }
-    event_token PeerDevicePage::ActionRequested(Windows::Foundation::EventHandler<IInspectable> const& handler) { return actionRequested_.add(handler); }
+    event_token PeerDevicePage::ActionRequested(winrt::Windows::Foundation::EventHandler<IInspectable> const& handler) { return actionRequested_.add(handler); }
     void PeerDevicePage::ActionRequested(event_token const& token) noexcept { actionRequested_.remove(token); }
 
     void PeerDevicePage::ConnectInteractive_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Connect"); }

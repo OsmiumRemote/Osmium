@@ -815,9 +815,9 @@ namespace Osmium::Core
                         }
                         else if (kind == L"relay_auth_result")
                         {
-                            auto session = std::wstring(json.GetNamedString(L"sessionId", L""));
-                            std::ranges::transform(session, session.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
-                            const auto key = session + L"\n" + std::wstring(json.GetNamedString(L"channel", L"")) +
+                            auto sessionId = std::wstring(json.GetNamedString(L"sessionId", L""));
+                            std::ranges::transform(sessionId, sessionId.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
+                            const auto key = sessionId + L"\n" + std::wstring(json.GetNamedString(L"channel", L"")) +
                                 L"\n" + std::wstring(json.GetNamedString(L"routeId", L""));
                             std::shared_ptr<std::promise<bool>> completion;
                             {

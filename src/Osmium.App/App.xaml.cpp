@@ -2271,7 +2271,7 @@ namespace winrt::Osmium::implementation
         const auto id = hstring(device->deviceId);
         const auto name = device->deviceName.empty() ? ::Osmium::Core::DeviceIdentity::FormatDeviceId(device->deviceId) : device->deviceName;
         const winrt::apartment_context uiThread;
-        auto showMessage = [root, page](hstring const& title, hstring const& message) -> ContentDialog
+        auto showMessage = [root, page](std::wstring_view title, std::wstring_view message) -> ContentDialog
         {
             TextBlock body;
             body.Text(message);
@@ -2280,7 +2280,7 @@ namespace winrt::Osmium::implementation
             ContentDialog dialog;
             dialog.XamlRoot(root);
             dialog.RequestedTheme(page.ActualTheme());
-            dialog.Title(box_value(title));
+            dialog.Title(box_value(hstring{ title }));
             dialog.Content(body);
             dialog.CloseButtonText(LocalizationService::GetString(L"Assist_OkBtn"));
             dialog.DefaultButton(ContentDialogButton::Close);
@@ -2448,7 +2448,7 @@ namespace winrt::Osmium::implementation
             return !exiting_ && !quickLaunchSigningOut_ && account_->IsLoggedIn() && !account_->IsLocked() &&
                 account_->UserId() == userId && window_.SelectedPeerDeviceId() == id && page.XamlRoot() == root;
         };
-        const auto createDialog = [&](hstring const& message)
+        const auto createDialog = [&](std::wstring_view message)
         {
             TextBlock body;
             body.Text(message);
