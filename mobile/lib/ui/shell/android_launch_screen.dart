@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -23,10 +25,9 @@ class AndroidLaunchScreen extends StatefulWidget {
 
 class _AndroidLaunchScreenState extends State<AndroidLaunchScreen>
     with SingleTickerProviderStateMixin {
-  static const _atlasPath = 'assets/images/osmium_launch_atlas.webp';
   late final AnimationController _progress;
   Widget? _app;
-  ui.Image? _atlas;
+  _LaunchAtlas? _atlas;
   bool _started = false;
   bool _dismissing = false;
   bool _splashVisible = true;
@@ -72,12 +73,9 @@ class _AndroidLaunchScreenState extends State<AndroidLaunchScreen>
   }
 
   Future<void> _playAtlas(AssetBundle bundle) async {
-    final ui.Image atlas;
+    final _LaunchAtlas atlas;
     try {
-      final data = await bundle.load(_atlasPath);
-      atlas = await decodeImageFromList(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      );
+      atlas = await _LaunchAtlas.load(bundle);
     } catch (error, stack) {
       FlutterError.reportError(
         FlutterErrorDetails(exception: error, stack: stack),
@@ -85,7 +83,7 @@ class _AndroidLaunchScreenState extends State<AndroidLaunchScreen>
       return;
     }
     if (!mounted) {
-      atlas.dispose();
+      atlas.image.dispose();
       return;
     }
     setState(() => _atlas = atlas);
@@ -105,14 +103,16 @@ class _AndroidLaunchScreenState extends State<AndroidLaunchScreen>
       _atlas = null;
     });
     if (atlas != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => atlas.dispose());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => atlas.image.dispose(),
+      );
     }
   }
 
   @override
   void dispose() {
     _progress.dispose();
-    _atlas?.dispose();
+    _atlas?.image.dispose();
     super.dispose();
   }
 
@@ -164,36 +164,78 @@ class _AndroidLaunchScreenState extends State<AndroidLaunchScreen>
   }
 }
 
+typedef _LaunchFrame = ({Rect source, Rect normalizedBounds});
+
+class _LaunchAtlas {
+  const _LaunchAtlas(this.image, this.frames);
+
+  final ui.Image image;
+  final List<_LaunchFrame> frames;
+
+  static Future<_LaunchAtlas> load(AssetBundle bundle) async {
+    final layout = jsonDecode(
+      await bundle.loadString(
+        'assets/images/osmium_launch_frames.json',
+        cache: false,
+      ),
+    ) as Map<String, dynamic>;
+    final frameSize = (layout['frameSize'] as num).toDouble();
+    final entries = (layout['frames'] as List<dynamic>).cast<List<dynamic>>();
+    if (frameSize <= 0 || entries.isEmpty) {
+      throw const FormatException('Invalid launch animation layout');
+    }
+
+    final frames = <_LaunchFrame>[];
+    for (final entry in entries) {
+      final [x, y, width, height, offsetX, offsetY] = entry
+          .cast<num>()
+          .map((value) => value.toDouble())
+          .toList(growable: false);
+      frames.add((
+        source: Rect.fromLTWH(x, y, width, height),
+        normalizedBounds: Rect.fromLTWH(
+          offsetX / frameSize,
+          offsetY / frameSize,
+          width / frameSize,
+          height / frameSize,
+        ),
+      ));
+    }
+
+    final data = await bundle.load('assets/images/osmium_launch_atlas.webp');
+    final image = await decodeImageFromList(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    );
+    return _LaunchAtlas(image, frames);
+  }
+}
+
 class _LaunchAtlasPainter extends CustomPainter {
   _LaunchAtlasPainter(this.atlas, this.progress) : super(repaint: progress);
 
-  static const _columns = 16;
-  static const _frameCount = 240;
-  static const _cellSize = 128;
-  static const _frameSize = 126.0;
-  static final _paint = Paint()..filterQuality = FilterQuality.low;
+  static final _paint = Paint()..filterQuality = FilterQuality.high;
 
-  final ui.Image atlas;
+  final _LaunchAtlas atlas;
   final Animation<double> progress;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final frame = (progress.value * _frameCount).floor().clamp(
-      0,
-      _frameCount - 1,
+    final frameCount = atlas.frames.length;
+    final frameIndex = math.min(
+      (progress.value * frameCount).floor(),
+      frameCount - 1,
     );
-    final source = Rect.fromLTWH(
-      (frame % _columns * _cellSize + 1).toDouble(),
-      (frame ~/ _columns * _cellSize + 1).toDouble(),
-      _frameSize,
-      _frameSize,
+    final frame = atlas.frames[frameIndex];
+    final bounds = frame.normalizedBounds;
+    final side = size.shortestSide;
+    final origin = size.center(Offset.zero) - Offset(side / 2, side / 2);
+    final destination = Rect.fromLTWH(
+      origin.dx + bounds.left * side,
+      origin.dy + bounds.top * side,
+      bounds.width * side,
+      bounds.height * side,
     );
-    final destination = Rect.fromCenter(
-      center: size.center(Offset.zero),
-      width: size.shortestSide,
-      height: size.shortestSide,
-    );
-    canvas.drawImageRect(atlas, source, destination, _paint);
+    canvas.drawImageRect(atlas.image, frame.source, destination, _paint);
   }
 
   @override

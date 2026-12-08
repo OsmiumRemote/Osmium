@@ -43,6 +43,9 @@ flutter:
     - path: assets/images/osmium_launch_atlas.webp
       platforms:
         - android
+    - path: assets/images/osmium_launch_frames.json
+      platforms:
+        - android
     - path: assets/images/windows_default_wallpaper.jpg
       platforms:
         - android

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:osmium_mobile/app.dart';
+import 'package:osmium_mobile/core/models/account_models.dart';
 import 'package:osmium_mobile/services/storage/crash_log.dart';
 import 'package:osmium_mobile/services/storage/secure_storage_service.dart';
 import 'package:osmium_mobile/state/app_controller.dart';
@@ -23,28 +24,40 @@ Future<void> main() async {
     }
   });
 
-  if (Platform.isAndroid) {
+  final platformReady = _initializePlatform();
+  final savedAccount = await SecureStorageService()
+      .loadAccountSession()
+      .then(
+        (session) =>
+            (session: session, signedOut: session?.isStokenValid != true),
+      )
+      .timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => (session: null, signedOut: false),
+      );
+
+  if (Platform.isAndroid && savedAccount.signedOut) {
     final homeReady = Completer<void>();
     runApp(
       AndroidLaunchScreen(
-        app: _prepareApp(
-          onHomeReady: () {
-            if (!homeReady.isCompleted) homeReady.complete();
-          },
+        app: platformReady.then(
+          (_) => _createApp(
+            savedAccount.session,
+            onHomeReady: () {
+              if (!homeReady.isCompleted) homeReady.complete();
+            },
+          ),
         ),
         homeReady: homeReady.future,
       ),
     );
   } else {
-    runApp(await _prepareApp());
+    await platformReady;
+    runApp(_createApp(savedAccount.session));
   }
 }
 
-Future<Widget> _prepareApp({VoidCallback? onHomeReady}) async {
-  final session = SecureStorageService().loadAccountSession().timeout(
-    const Duration(seconds: 2),
-    onTimeout: () => null,
-  );
+Future<void> _initializePlatform() async {
   await CrashLog.initialize();
   try {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -53,8 +66,11 @@ Future<Widget> _prepareApp({VoidCallback? onHomeReady}) async {
       FlutterErrorDetails(exception: error, stack: stack),
     );
   }
+}
+
+Widget _createApp(AccountSessionData? session, {VoidCallback? onHomeReady}) {
   return ProviderScope(
-    overrides: [savedAccountSessionProvider.overrideWithValue(await session)],
+    overrides: [savedAccountSessionProvider.overrideWithValue(session)],
     child: OsmiumApp(onHomeReady: onHomeReady),
   );
 }
