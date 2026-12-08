@@ -66,6 +66,11 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         m_viewModel.RequestHostAction(unbox_value<hstring>(sender.as<FrameworkElement>().Tag()));
     }
 
+    void RemoteHomePage::SystemServiceBar_CloseButtonClick(Microsoft::UI::Xaml::Controls::InfoBar const&, IInspectable const&)
+    {
+        m_viewModel.DismissServicePrompt();
+    }
+
     void RemoteHomePage::Page_Loaded(IInspectable const&, RoutedEventArgs const&)
     {
         UpdateHeroShadow();

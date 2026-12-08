@@ -25,7 +25,7 @@
                 </Grid>
 
                 <TextBlock x:Name="deviceTitle_" Grid.Column="1" VerticalAlignment="Center" FontSize="22" FontWeight="SemiBold"
-                           TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.DeviceName, Mode=OneWay}" />
+                           TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.EffectiveDeviceName, Mode=OneWay}" />
                 <Button x:Uid="Xaml_Assist_ThisDevice_Name" Grid.Column="2" VerticalAlignment="Center" Padding="6,4" Background="Transparent" BorderThickness="0">
                     <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF588;" FontSize="18" />
                     <Button.Flyout>
@@ -33,17 +33,25 @@
                             <MenuFlyoutItem x:Uid="Xaml_Home_MenuGoAssist_Text"
                                             Click="HostAction_Click" Tag="RemoteConnect" />
                             <MenuFlyoutItem x:Uid="Xaml_Dock_CapturePolicy_Text"
-                                            Click="HostAction_Click" Tag="Settings" />
+                                            Click="HostAction_Click" Tag="Settings" IsEnabled="{x:Bind CanChangeHost(ViewModel.IsHosting), Mode=OneWay}" />
+                            <MenuFlyoutItem x:Uid="Xaml_Home_RenameDevice_Text" Tag="RenameLocalAccount" Click="HostAction_Click" IsEnabled="{x:Bind ViewModel.CanRenameDevice, Mode=OneWay}" Visibility="{x:Bind HostingVisibility(ViewModel.HasAccount), Mode=OneWay}" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="{x:Bind RemoteAccessLabel(ViewModel.AllowRemoteControl), Mode=OneWay}"
                                             Click="HostAction_Click" Tag="ToggleAllowRemote"
                                             IsEnabled="{x:Bind CanChangeHost(ViewModel.IsHosting), Mode=OneWay}" />
-                            <MenuFlyoutItem x:Uid="Xaml_Gamepad_RefreshBtn_Text"
-                                            Click="{x:Bind ViewModel.RequestRefresh}" />
+                            <MenuFlyoutItem x:Uid="Xaml_Home_Reconnect_Text" Click="HostAction_Click" Tag="ReconnectLocal" IsEnabled="{x:Bind ViewModel.CanReconnect, Mode=OneWay}" />
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>
             </Grid>
+
+            <InfoBar x:Name="SystemServiceBar" x:Uid="Xaml_Home_ServicePrompt" Severity="Warning"
+                     IsOpen="{x:Bind ViewModel.ServicePromptVisible, Mode=OneWay}" IsClosable="True"
+                     CloseButtonClick="SystemServiceBar_CloseButtonClick">
+                <InfoBar.ActionButton>
+                    <Button x:Uid="Xaml_Home_ServiceEnable_Content" Tag="InstallService" Click="HostAction_Click" IsEnabled="{x:Bind ViewModel.CanInstallService, Mode=OneWay}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
 
             <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="16,10"
                     Visibility="{x:Bind HostingVisibility(ViewModel.IsHosting), Mode=OneWay}">
@@ -86,7 +94,7 @@
                                 </StackPanel>
                             </Button>
                             <Border Grid.Column="3" Style="{StaticResource OsmiumVerticalDividerStyle}" />
-                            <Button Grid.Column="4" Style="{StaticResource OsmiumHeroDockButtonStyle}" Tag="Settings" Click="HostAction_Click">
+                            <Button Grid.Column="4" Style="{StaticResource OsmiumHeroDockButtonStyle}" Tag="Settings" Click="HostAction_Click" IsEnabled="{x:Bind CanChangeHost(ViewModel.IsHosting), Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="7">
                                     <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xF84D;" />
                                     <TextBlock x:Uid="Xaml_Dock_CapturePolicy_Text" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -104,6 +112,8 @@
                                 <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xF134;" />
                                 <Button.Flyout>
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <ToggleMenuFlyoutItem x:Uid="Xaml_Home_Approval_Text" Tag="ToggleApproval" Click="HostAction_Click"
+                                                              IsChecked="{x:Bind ViewModel.RequiresApproval, Mode=OneWay}" IsEnabled="{x:Bind CanChangeHost(ViewModel.IsHosting), Mode=OneWay}" />
                                         <MenuFlyoutItem x:Uid="Xaml_Nav_GamepadMapper_Text"
                                                         Tag="Gamepad" Click="HostAction_Click" />
                                         <MenuFlyoutItem x:Uid="Xaml_Nav_Settings_Text"
@@ -115,6 +125,16 @@
                     </Grid>
                 </Border>
             </Grid>
+
+            <StackPanel Spacing="8">
+                <TextBlock x:Uid="Xaml_Home_QuickLaunch_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                <Button Tag="RemoteConnect" Click="HostAction_Click" HorizontalAlignment="Left">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <SymbolIcon Symbol="Add" />
+                        <TextBlock x:Uid="Xaml_Home_AssistShortcut_Text" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
 
             <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
                 <StackPanel Spacing="12">
@@ -131,7 +151,7 @@
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <controls:VerticallyAlignedTextBox x:Uid="Xaml_Set_DeviceRenameHeader_Header" MaxLength="64" Text="{x:Bind ViewModel.DeviceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <Button x:Uid="Xaml_Acc_SaveBtn_Content" Grid.Column="1" VerticalAlignment="Bottom"
-                                Click="{x:Bind ViewModel.RequestSave}" />
+                                Click="{x:Bind ViewModel.RequestSave}" IsEnabled="{x:Bind CanChangeHost(ViewModel.IsHosting), Mode=OneWay}" />
                     </Grid>
                     <TextBlock x:Name="profile_" Text="{x:Bind ViewModel.ProfileText, Mode=OneWay}" TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

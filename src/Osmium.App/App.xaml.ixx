@@ -121,6 +121,9 @@ export namespace winrt::Osmium::implementation
         void StartQrLogin();
         void CancelQrLogin();
         void RunServiceInstaller(bool install);
+        void RefreshHomeActions();
+        winrt::fire_and_forget RenameLocalAccountDevice();
+        void ReconnectLocalDevice();
         void HandleRemotePowerMessage(winrt::Windows::Data::Json::JsonObject const& message);
         void QueueAnnouncements(std::vector<::Osmium::Core::ServerAnnouncement> announcements);
         void HandleAnnouncementMessage(winrt::Windows::Data::Json::JsonObject const& message);
@@ -251,6 +254,11 @@ export namespace winrt::Osmium::implementation
         std::vector<std::optional<std::wstring>> m_touchLayoutHistory;
         std::unique_ptr<::Osmium::Core::QuickLaunchHostService> m_quickLaunchHost;
         bool m_quickLaunchSigningOut{};
+        bool m_serviceInstallerBusy{};
+        bool m_homeRenameBusy{};
+        bool m_homeReconnectBusy{};
+        bool m_homeServiceReady{};
+        std::chrono::steady_clock::time_point m_homeNextServiceCheck{};
         bool m_peerManagementBusy{};
         bool m_peerRemoteUpdateBusy{};
         std::uint64_t m_deviceListRevision{};

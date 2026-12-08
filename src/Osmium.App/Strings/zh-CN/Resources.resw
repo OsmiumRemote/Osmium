@@ -1889,4 +1889,19 @@
   <data name="Xaml_FileTransfer_DropFiles_Text.Text" xml:space="preserve"><value>将文件或文件夹拖放到此处</value></data>
   <data name="FileTransfer_DropTargetChanged" xml:space="preserve"><value>传输目标已改变，请重新拖放文件。</value></data>
   <data name="FileTransfer_DropFailed" xml:space="preserve"><value>无法读取拖放的文件。</value></data>
+  <data name="Xaml_Home_RenameDevice_Text.Text" xml:space="preserve"><value>重命名设备</value></data>
+  <data name="Xaml_Home_Reconnect_Text.Text" xml:space="preserve"><value>重新连接设备</value></data>
+  <data name="Xaml_Home_ServicePrompt.Message" xml:space="preserve"><value>系统输入服务尚未启用，无法远程查看或控制锁屏、UAC 提示和管理员窗口。</value></data>
+  <data name="Xaml_Home_ServiceEnable_Content.Content" xml:space="preserve"><value>立即启用</value></data>
+  <data name="Xaml_Home_Approval_Text.Text" xml:space="preserve"><value>需要连接确认</value></data>
+  <data name="Xaml_Home_QuickLaunch_Text.Text" xml:space="preserve"><value>快捷启动</value></data>
+  <data name="Xaml_Home_AssistShortcut_Text.Text" xml:space="preserve"><value>发起远程协助</value></data>
+  <data name="Home_ServiceInstalling" xml:space="preserve"><value>正在安装 Windows 服务…</value></data>
+  <data name="Home_ServiceRemoving" xml:space="preserve"><value>正在移除 Windows 服务…</value></data>
+  <data name="Home_ServiceFailed" xml:space="preserve"><value>Windows 服务操作失败或已取消。</value></data>
+  <data name="Home_ServiceRunning" xml:space="preserve"><value>Windows 服务已安装并运行。</value></data>
+  <data name="Home_ServiceInstalled" xml:space="preserve"><value>Windows 服务安装完成。</value></data>
+  <data name="Home_ServiceRemoved" xml:space="preserve"><value>Windows 服务已移除。</value></data>
+  <data name="Home_RenameFailed" xml:space="preserve"><value>无法重命名设备。</value></data>
+  <data name="Home_ReconnectFailed" xml:space="preserve"><value>无法重新连接设备。</value></data>
 </root>

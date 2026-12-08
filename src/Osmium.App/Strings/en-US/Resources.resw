@@ -1889,4 +1889,19 @@
   <data name="Xaml_FileTransfer_DropFiles_Text.Text" xml:space="preserve"><value>Drop files or folders here</value></data>
   <data name="FileTransfer_DropTargetChanged" xml:space="preserve"><value>The destination changed. Drop the files again.</value></data>
   <data name="FileTransfer_DropFailed" xml:space="preserve"><value>Unable to read the dropped files.</value></data>
+  <data name="Xaml_Home_RenameDevice_Text.Text" xml:space="preserve"><value>Rename device</value></data>
+  <data name="Xaml_Home_Reconnect_Text.Text" xml:space="preserve"><value>Reconnect device</value></data>
+  <data name="Xaml_Home_ServicePrompt.Message" xml:space="preserve"><value>System input service is not enabled; the lock screen, UAC prompts and elevated windows cannot be seen or controlled remotely.</value></data>
+  <data name="Xaml_Home_ServiceEnable_Content.Content" xml:space="preserve"><value>Enable now</value></data>
+  <data name="Xaml_Home_Approval_Text.Text" xml:space="preserve"><value>Require confirmation</value></data>
+  <data name="Xaml_Home_QuickLaunch_Text.Text" xml:space="preserve"><value>Quick launch</value></data>
+  <data name="Xaml_Home_AssistShortcut_Text.Text" xml:space="preserve"><value>Start remote assist</value></data>
+  <data name="Home_ServiceInstalling" xml:space="preserve"><value>Installing the Windows service…</value></data>
+  <data name="Home_ServiceRemoving" xml:space="preserve"><value>Removing the Windows service…</value></data>
+  <data name="Home_ServiceFailed" xml:space="preserve"><value>Windows service operation failed or was cancelled.</value></data>
+  <data name="Home_ServiceRunning" xml:space="preserve"><value>Windows service is installed and running.</value></data>
+  <data name="Home_ServiceInstalled" xml:space="preserve"><value>Windows service installation completed.</value></data>
+  <data name="Home_ServiceRemoved" xml:space="preserve"><value>Windows service removed.</value></data>
+  <data name="Home_RenameFailed" xml:space="preserve"><value>Could not rename the device.</value></data>
+  <data name="Home_ReconnectFailed" xml:space="preserve"><value>Could not reconnect the device.</value></data>
 </root>

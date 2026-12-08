@@ -21,6 +21,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         Microsoft::UI::Xaml::Visibility HostingVisibility(bool hosting) const noexcept;
         bool CanChangeHost(bool hosting) const noexcept { return !hosting; }
         void HostAction_Click(winrt::Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void SystemServiceBar_CloseButtonClick(Microsoft::UI::Xaml::Controls::InfoBar const&, winrt::Windows::Foundation::IInspectable const&);
         void Page_Loaded(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Page_Unloaded(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void HeroCard_SizeChanged(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::SizeChangedEventArgs const&);

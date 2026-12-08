@@ -27,6 +27,14 @@ namespace winrt::Osmium::ViewModels::implementation
         if (m_deviceName == value) return;
         m_deviceName = value;
         Notify(L"DeviceName");
+        if (m_effectiveDeviceName.empty()) Notify(L"EffectiveDeviceName");
+    }
+
+    void RemoteHomeViewModel::EffectiveDeviceName(hstring const& value)
+    {
+        if (m_effectiveDeviceName == value) return;
+        m_effectiveDeviceName = value;
+        Notify(L"EffectiveDeviceName");
     }
 
     void RemoteHomeViewModel::AccessCode(hstring const& value)
@@ -65,6 +73,29 @@ namespace winrt::Osmium::ViewModels::implementation
         if (std::exchange(m_verificationMethod, verificationMethod) != verificationMethod) Notify(L"VerificationMethod");
     }
 
+    void RemoteHomeViewModel::UpdateHomeActions(bool serviceReady, bool serviceBusy, bool hasAccount, bool canRename, bool requiresApproval, bool canReconnect)
+    {
+        const bool wasVisible = ServicePromptVisible();
+        const bool wasEnabled = CanInstallService();
+        m_serviceKnown = true;
+        m_serviceReady = serviceReady;
+        m_serviceBusy = serviceBusy;
+        if (wasVisible != ServicePromptVisible()) Notify(L"ServicePromptVisible");
+        if (wasEnabled != CanInstallService()) Notify(L"CanInstallService");
+        if (std::exchange(m_hasAccount, hasAccount) != hasAccount) Notify(L"HasAccount");
+        if (std::exchange(m_canRenameDevice, canRename) != canRename) Notify(L"CanRenameDevice");
+        if (std::exchange(m_requiresApproval, requiresApproval) != requiresApproval) Notify(L"RequiresApproval");
+        if (std::exchange(m_canReconnect, canReconnect) != canReconnect) Notify(L"CanReconnect");
+    }
+
+    void RemoteHomeViewModel::DismissServicePrompt()
+    {
+        if (m_servicePromptDismissed) return;
+        m_servicePromptDismissed = true;
+        Notify(L"ServicePromptVisible");
+        Notify(L"CanInstallService");
+    }
+
     void RemoteHomeViewModel::UpdateHostState(bool connected, bool hosting)
     {
         if (std::exchange(m_isConnected, connected) != connected) Notify(L"IsConnected");
@@ -72,6 +103,7 @@ namespace winrt::Osmium::ViewModels::implementation
         {
             if (hosting) m_accessCodeVisible = false;
             Notify(L"IsHosting");
+            Notify(L"CanInstallService");
             Notify(L"CanShareCredentials");
             Notify(L"DisplayedAccessCode");
         }

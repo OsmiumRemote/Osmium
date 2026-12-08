@@ -13,6 +13,8 @@ namespace winrt::Osmium::ViewModels::implementation
         RemoteHomeViewModel() = default;
         hstring ProfileText() const { return m_profileText; }
         void ProfileText(hstring const& value);
+        hstring EffectiveDeviceName() const { return m_effectiveDeviceName.empty() ? m_deviceName : m_effectiveDeviceName; }
+        void EffectiveDeviceName(hstring const& value);
         hstring DeviceName() const { return m_deviceName; }
         void DeviceName(hstring const& value);
         hstring AccessCode() const { return m_accessCode; }
@@ -26,6 +28,14 @@ namespace winrt::Osmium::ViewModels::implementation
         bool HostAudioEnabled() const noexcept { return m_hostAudio; }
         bool IsConnected() const noexcept { return m_isConnected; }
         bool IsHosting() const noexcept { return m_isHosting; }
+        bool ServicePromptVisible() const noexcept { return m_serviceKnown && !m_serviceReady && !m_servicePromptDismissed; }
+        bool CanInstallService() const noexcept { return ServicePromptVisible() && !m_serviceBusy && !m_isHosting; }
+        bool CanRenameDevice() const noexcept { return m_canRenameDevice; }
+        bool HasAccount() const noexcept { return m_hasAccount; }
+        bool RequiresApproval() const noexcept { return m_requiresApproval; }
+        bool CanReconnect() const noexcept { return m_canReconnect; }
+        void UpdateHomeActions(bool serviceReady, bool serviceBusy, bool hasAccount, bool canRename, bool requiresApproval, bool canReconnect);
+        void DismissServicePrompt();
         int32_t VerificationMethod() const noexcept { return m_verificationMethod; }
         hstring Status() const { return m_status; }
         void Status(hstring const& value);
@@ -47,7 +57,7 @@ namespace winrt::Osmium::ViewModels::implementation
     private:
         void Notify(hstring const& name);
         hstring m_profileText;
-        hstring m_deviceName;
+        hstring m_deviceName, m_effectiveDeviceName;
         hstring m_accessCode;
         hstring m_deviceId;
         hstring m_status;
@@ -58,6 +68,8 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_isConnected{};
         bool m_isHosting{};
         bool m_accessCodeVisible{};
+        bool m_serviceKnown{}, m_serviceReady{}, m_serviceBusy{}, m_servicePromptDismissed{};
+        bool m_hasAccount{}, m_canRenameDevice{}, m_requiresApproval{}, m_canReconnect{};
         int32_t m_verificationMethod{};
         event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> m_actionRequested;
         event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;

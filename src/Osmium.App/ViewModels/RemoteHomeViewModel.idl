@@ -6,6 +6,7 @@ namespace Osmium.ViewModels
         RemoteHomeViewModel();
         String ProfileText;
         String DeviceName;
+        String EffectiveDeviceName;
         String AccessCode;
         String DeviceId;
         String DisplayedAccessCode { get; };
@@ -15,6 +16,14 @@ namespace Osmium.ViewModels
         Boolean HostAudioEnabled { get; };
         Boolean IsConnected { get; };
         Boolean IsHosting { get; };
+        Boolean ServicePromptVisible { get; };
+        Boolean CanInstallService { get; };
+        Boolean CanRenameDevice { get; };
+        Boolean HasAccount { get; };
+        Boolean RequiresApproval { get; };
+        Boolean CanReconnect { get; };
+        void UpdateHomeActions(Boolean serviceReady, Boolean serviceBusy, Boolean hasAccount, Boolean canRename, Boolean requiresApproval, Boolean canReconnect);
+        void DismissServicePrompt();
         Int32 VerificationMethod { get; };
         String Status;
         Boolean HasDeviceId;

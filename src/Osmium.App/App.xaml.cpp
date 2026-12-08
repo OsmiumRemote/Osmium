@@ -224,6 +224,7 @@ namespace winrt::Osmium::implementation
                 self->RefreshFileWorkspaceQueue();
                 self->m_overviewViewModel.UpdateHostState(self->m_signaling && self->m_signaling->IsConnected(),
                     self->m_remoteSessions && self->m_remoteSessions->IsHostStreaming());
+                self->RefreshHomeActions();
                 self->RefreshPeerActions();
                 self->ShowNextAnnouncement();
                 if (self->m_pendingQuickLaunch && std::chrono::steady_clock::now() >= self->m_pendingQuickLaunch->Deadline)
@@ -1549,30 +1550,29 @@ namespace winrt::Osmium::implementation
 
     void App::RunServiceInstaller(bool install)
     {
+        if (m_exiting || m_serviceInstallerBusy || (m_remoteSessions && m_remoteSessions->HasActiveSessions()) ||
+            ::Osmium::Core::IsServiceHostStreaming()) return;
+        using ::Osmium::Core::LocalizationService;
+        m_serviceInstallerBusy = true;
+        RefreshHomeActions();
         const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        m_settingsViewModel.SystemServiceStatus(install ? L"Installing the Windows service…" : L"Removing the Windows service…");
+        m_settingsViewModel.SystemServiceStatus(LocalizationService::GetString(install ? L"Home_ServiceInstalling" : L"Home_ServiceRemoving"));
         std::thread([weak = get_weak(), dispatcher, install]
-                    {
-                        const bool success = ::Osmium::Core::RunElevatedCommand(
-                            install ? L"--install-service" : L"--uninstall-service");
-                        if (dispatcher) dispatcher.TryEnqueue([weak, install, success]
-                                                              {
-                                                                  if (auto app = weak.get())
-                                                                  {
-                                                                      bool running = false;
-                                                                      try
-                                                                      {
-                                                                          if (app->m_engine) running = app->m_engine->IsSystemServiceRunning();
-                                                                      }
-                                                                      catch (...)
-                                                                      {
-                                                                      }
-                                                                      app->m_settingsViewModel.SystemServiceStatus(success
-                                                                                                                  ? (running ? L"Windows service is installed and running" : L"Windows service installation completed")
-                                                                                                                  : L"Windows service operation failed or was cancelled");
-                                                                  }
-                                                              });
-                    }).detach();
+        {
+            const bool success = ::Osmium::Core::RunElevatedCommand(install ? L"--install-service" : L"--uninstall-service");
+            if (dispatcher) dispatcher.TryEnqueue([weak, install, success]
+            {
+                if (auto app = weak.get(); app && !app->m_exiting)
+                {
+                    app->m_serviceInstallerBusy = false;
+                    app->m_homeNextServiceCheck = {};
+                    app->RefreshHomeActions();
+                    app->m_settingsViewModel.SystemServiceStatus(LocalizationService::GetString(!success ? L"Home_ServiceFailed" :
+                        app->m_homeServiceReady ? L"Home_ServiceRunning" : install ? L"Home_ServiceInstalled" : L"Home_ServiceRemoved"));
+                    if (!success) app->ShowErrorDialog(LocalizationService::GetString(L"Home_ServiceFailed"));
+                }
+            });
+        }).detach();
     }
 
     void App::HandleRemotePowerMessage(winrt::Windows::Data::Json::JsonObject const& message)
@@ -1775,6 +1775,18 @@ namespace winrt::Osmium::implementation
             m_remoteConnectViewModel.TargetDeviceId(targetId);
             m_remoteConnectViewModel.AccessCode(accessCode);
             m_remoteConnectViewModel.RenameName(previous.Name() == renameName ? selected.Name() : renameName);
+        }
+        m_overviewViewModel.EffectiveDeviceName(L"");
+        if (m_account && m_account->IsLoggedIn() && !m_quickLaunchSigningOut)
+        {
+            for (auto const& device : devices)
+            {
+                if (device.deviceId == std::wstring_view(m_deviceId))
+                {
+                    m_overviewViewModel.EffectiveDeviceName(device.deviceName);
+                    break;
+                }
+            }
         }
         RefreshSidebarNavigation();
         RefreshPeerDetails();
