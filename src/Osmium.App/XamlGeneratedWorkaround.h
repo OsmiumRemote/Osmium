@@ -1,5 +1,9 @@
 #pragma once
 
+#ifndef _countof
+#define _countof(array) (sizeof(array) / sizeof((array)[0]))
+#endif
+
 // XamlCompiler-generated metadata sources still emit textual C++/WinRT, COM,
 // Windows and STL includes. Those declarations are supplied by windows.h and
 // the named modules forced ahead of this header by the project target.
