@@ -44,6 +44,7 @@ internal sealed class ClipboardPasteDownload(byte[] manifest)
             {
                 if (_completed == false) throw new IOException("Remote clipboard file transfer failed.");
                 if (position >= entry.Size || count == 0) return 0;
+                int wanted = (int)Math.Min(count, entry.Size - position);
                 if (_directory != null)
                 {
                     string path = Path.Combine(_directory, entry.Path.Replace('/', Path.DirectorySeparatorChar));
@@ -51,11 +52,13 @@ internal sealed class ClipboardPasteDownload(byte[] manifest)
                     {
                         using var file = new FileStream(path, FileMode.Open, FileAccess.Read,
                             FileShare.ReadWrite | FileShare.Delete);
-                        if (file.Length > position)
+                        // A short COM stream read can mean EOF to the caller. Wait
+                        // for the requested range, except at the true end of this file.
+                        if (file.Length - position >= wanted)
                         {
                             file.Position = position;
-                            int bytes = file.Read(buffer, 0, (int)Math.Min(count, entry.Size - position));
-                            if (bytes != 0) return bytes;
+                            file.ReadExactly(buffer.AsSpan(0, wanted));
+                            return wanted;
                         }
                     }
                 }
