@@ -302,8 +302,6 @@ namespace
                     self->CancelQuickLaunch(L"Quick-launch request timed out.");
             });
             quickLaunchTimer_.Start();
-            auto root = window_.Content().as<winrt::Microsoft::UI::Xaml::FrameworkElement>();
-            Osmium::Core::SetCustomTitleBar(window_, FindControl<winrt::Microsoft::UI::Xaml::UIElement>(root, L"AppTitleBar"));
             Osmium::UI::Shell::AttachPopupCornerBehavior(window_);
             for (auto const& textBlock : std::array{ profile_, accountStatus_, status_, updateStatus_, logStatus_, wakeResult_ })
             {
@@ -426,12 +424,19 @@ namespace
             Osmium::Core::ResizeWindowWithDpi(window_.AppWindow(), window_, 1360, 900);
             Osmium::Core::CenterWindowOnScreen(window_.AppWindow(), 1360, 900);
             const auto windowHandle = winrt::Microsoft::UI::GetWindowFromWindowId(window_.AppWindow().Id());
-            const bool darkTheme = settingsModel_.UiTheme == Osmium::Core::AppThemePreference::Dark ||
-                (settingsModel_.UiTheme == Osmium::Core::AppThemePreference::System &&
-                 winrt::Microsoft::UI::Xaml::Application::Current().RequestedTheme() == winrt::Microsoft::UI::Xaml::ApplicationTheme::Dark);
+            const bool darkTheme = panel_.ActualTheme() == winrt::Microsoft::UI::Xaml::ElementTheme::Dark;
             Osmium::Core::ApplyImmersiveWindowFrame(reinterpret_cast<void*>(windowHandle), darkTheme);
             Osmium::Core::InstallImmersiveWindowMessageBridge(reinterpret_cast<void*>(windowHandle), darkTheme);
             Osmium::Core::SyncContentBridges(reinterpret_cast<void*>(windowHandle));
+            panel_.ActualThemeChanged([weak = get_weak(), windowHandle](auto const&, auto const&)
+            {
+                if (auto app = weak.get())
+                {
+                    const bool dark = app->panel_.ActualTheme() == winrt::Microsoft::UI::Xaml::ElementTheme::Dark;
+                    Osmium::Core::InstallImmersiveWindowMessageBridge(reinterpret_cast<void*>(windowHandle), dark);
+                    Osmium::Core::ApplyImmersiveWindowFrame(reinterpret_cast<void*>(windowHandle), dark);
+                }
+            });
             taskbarFlash_ = std::make_unique<Osmium::Core::TaskbarFlashController>(reinterpret_cast<std::uintptr_t>(windowHandle));
             window_.Activated([weak = get_weak(), windowHandle](auto const&, winrt::Microsoft::UI::Xaml::WindowActivatedEventArgs const& args)
                               {

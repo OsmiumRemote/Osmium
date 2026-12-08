@@ -1,3 +1,5 @@
+import winrt.Microsoft.UI.Xaml.Media;
+import Osmium.Core.ImmersiveWindowService;
 #include "UI/Xaml/View/Windows/MainWindow.xaml.h"
 #if __has_include("UI/Xaml/View/Windows/MainWindow.g.cpp")
 #include "UI/Xaml/View/Windows/MainWindow.g.cpp"
@@ -14,6 +16,23 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     MainWindow::MainWindow()
     {
         InitializeComponent();
+
+        try
+        {
+            SystemBackdrop(Media::MicaBackdrop{});
+        }
+        catch (...)
+        {
+            Root().Background(Application::Current().Resources().Lookup(box_value(L"ApplicationPageBackgroundThemeBrush")).as<Media::Brush>());
+        }
+
+        ::Osmium::Core::SetCustomTitleBar(*this, AppTitleBar());
+        if (!ExtendsContentIntoTitleBar())
+        {
+            // The title-bar row is Auto, so collapsing its only child removes the row.
+            AppTitleBar().Visibility(Visibility::Collapsed);
+        }
+
         initialized_ = true;
         NavigateTo(L"Overview");
     }
