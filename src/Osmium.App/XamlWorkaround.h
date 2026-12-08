@@ -38,6 +38,7 @@ import winrt.Windows.UI.Xaml.Interop;
 import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Windowing;
+import winrt.Microsoft.UI.Composition.SystemBackdrops;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.UI.Xaml.Controls.Primitives;
