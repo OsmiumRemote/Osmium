@@ -6,6 +6,7 @@ import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.UI.Xaml.Input;
+import winrt.Microsoft.UI.Composition;
 import Osmium.UI.Shell.HeroCardShadowController;
 import Osmium.UI.Shell.TrimmedToolTipController;
 #include "UI/Xaml/View/Pages/PeerDevicePage.g.h"
@@ -43,10 +44,13 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         void ApplyLocalization();
         void UpdatePill();
         void Request(hstring const& action);
-        winrt::fire_and_forget LoadWallpaper(hstring path, uint64_t revision);
+        void RefreshWallpaper(bool reset = false);
+        winrt::fire_and_forget LoadWallpaper(hstring path, bool dark, bool offline, bool blur, uint64_t revision);
         hstring deviceId_, wallpaperPath_;
+        std::wstring wallpaperIdentity_;
         uint64_t wallpaperRevision_{};
-        bool online_{}, streaming_{};
+        bool online_{}, streaming_{}, wallpaperDark_{}, wallpaperOffline_{}, wallpaperBlur_{}, wallpaperPending_{};
+        Microsoft::UI::Composition::CompositionRoundedRectangleGeometry heroClip_{nullptr};
         ::Osmium::UI::Shell::HeroCardShadowController shadow_;
         ::Osmium::UI::Shell::TrimmedToolTipController titleToolTip_;
         winrt::event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> actionRequested_;

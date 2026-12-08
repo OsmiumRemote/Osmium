@@ -1996,7 +1996,7 @@ namespace winrt::Osmium::implementation
             try
             {
                 const auto time = std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{device->lastActiveAt}};
-                lastActive = std::format(L"{:%Y-%m-%d %H:%M}", std::chrono::floor<std::chrono::minutes>(std::chrono::current_zone()->to_local(time)));
+                lastActive = std::format(L"{:%Y-%m-%d %H:%M:%S}", std::chrono::floor<std::chrono::seconds>(std::chrono::current_zone()->to_local(time)));
             }
             catch (...) {}
         }
