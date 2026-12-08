@@ -37,6 +37,7 @@ export namespace Osmium::Core
             std::wstring_view deviceName, std::vector<std::wstring> wolMacs = {},
             std::vector<std::wstring> wolBroadcasts = {}, bool wolReady = false);
         bool IsConnected() const noexcept;
+        bool GuestControllerEnabled() const noexcept;
         std::pair<std::wstring, std::uint16_t> StunEndpoint() const;
         std::wstring ServerUrl() const;
         void SetMessageHandler(MessageHandler handler);
@@ -113,6 +114,7 @@ export namespace Osmium::Core
         std::mutex socketMutex_;
         void* socket_{};
         std::atomic_bool connected_{};
+        std::atomic_bool m_guestControllerPolicy{};
         std::atomic_uint64_t m_reconnectGeneration{};
         std::uint64_t instanceId_{};
         std::vector<MessageHandler> messageHandlers_;

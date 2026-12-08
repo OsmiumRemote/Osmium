@@ -269,6 +269,7 @@ namespace winrt::Osmium::implementation
                                                     if (!self) return;
                                                     const auto action = winrt::unbox_value<winrt::hstring>(argument);
                                                     if (action == L"Connect") self->ConnectSelectedDevice();
+                                                    else if (action == L"SignIn") self->m_window.NavigateTo(L"Account");
                                                     else if (action == L"Cancel") self->CancelClientConnect();
                                                     else if (action == L"Refresh") self->RefreshAccountDevices();
                                                     else if (action == L"DeviceDetails")
@@ -1300,7 +1301,10 @@ namespace winrt::Osmium::implementation
     void App::RefreshConnectCooldown(bool refreshLabel)
     {
         if (!m_remoteConnectViewModel) return;
-        const auto remainingMs = m_remoteSessions ? m_remoteSessions->RemainingConnectCooldownMs() : 0;
+        const bool canInitiate = m_account && !m_account->IsLocked() && !m_quickLaunchSigningOut &&
+            (m_account->IsLoggedIn() || (m_signaling && m_signaling->GuestControllerEnabled()));
+        m_remoteConnectViewModel.CanInitiateRemote(canInitiate);
+        const auto remainingMs = canInitiate && m_remoteSessions ? m_remoteSessions->RemainingConnectCooldownMs() : 0;
         const auto seconds = static_cast<int32_t>((static_cast<std::int64_t>(remainingMs) + 999) / 1000);
         if (!refreshLabel && m_remoteConnectViewModel.ConnectCooldownSeconds() == seconds) return;
         m_remoteConnectViewModel.ConnectCooldownSeconds(seconds);

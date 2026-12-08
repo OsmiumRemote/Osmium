@@ -16,6 +16,9 @@ namespace Osmium.ViewModels
         Boolean RelayOnly;
         Boolean IsConnecting;
         Boolean CanConnect { get; };
+        Boolean CanInitiateRemote;
+        Boolean LoginHintVisible { get; };
+        void RequestSignIn();
         Int32 ConnectCooldownSeconds;
         String ConnectButtonText;
         Boolean HasSelection { get; };

@@ -67,7 +67,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 
     void RemoteConnectPage::RecentSession_ItemClick(IInspectable const&, ItemClickEventArgs const& args)
     {
-        if (m_viewModel.IsConnecting()) return;
+        if (!m_viewModel.CanInitiateRemote() || m_viewModel.IsConnecting()) return;
         if (const auto entry = args.ClickedItem().try_as<winrt::Osmium::ViewModels::RemoteDeviceEntry>())
         {
             uint32_t index{};

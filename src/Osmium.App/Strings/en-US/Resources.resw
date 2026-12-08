@@ -1917,4 +1917,6 @@
   <data name="Xaml_PortMapping_Edit.Content" xml:space="preserve"><value>Edit</value></data>
   <data name="Xaml_PortMapping_Delete.Content" xml:space="preserve"><value>Delete</value></data>
   <data name="PortMapping_ErrorSave" xml:space="preserve"><value>Unable to save port mapping rules.</value></data>
+  <data name="Xaml_Assist_LoginRequiredHint.Text" xml:space="preserve"><value>Sign in to initiate remote control</value></data>
+  <data name="Xaml_Assist_GoLoginBtn.Content" xml:space="preserve"><value>Sign In</value></data>
 </root>

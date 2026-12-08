@@ -29,7 +29,11 @@ namespace winrt::Osmium::ViewModels::implementation
         void RelayOnly(bool value);
         bool IsConnecting() const noexcept { return m_isConnecting; }
         void IsConnecting(bool value);
-        bool CanConnect() const noexcept { return !m_isConnecting && m_connectCooldownSeconds == 0 && !m_targetDeviceId.empty(); }
+        bool CanConnect() const noexcept { return m_canInitiateRemote && !m_isConnecting && m_connectCooldownSeconds == 0 && !m_targetDeviceId.empty(); }
+        bool CanInitiateRemote() const noexcept { return m_canInitiateRemote; }
+        void CanInitiateRemote(bool value);
+        bool LoginHintVisible() const noexcept { return !m_canInitiateRemote; }
+        void RequestSignIn();
         int32_t ConnectCooldownSeconds() const noexcept { return m_connectCooldownSeconds; }
         void ConnectCooldownSeconds(int32_t value);
         hstring ConnectButtonText() const { return m_connectButtonText; }
@@ -76,6 +80,7 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_viewOnly{};
         bool m_relayOnly{};
         bool m_isConnecting{};
+        bool m_canInitiateRemote{};
         int32_t m_connectCooldownSeconds{};
         hstring m_connectButtonText{L"Connect"};
         hstring m_deviceDetailsButtonText{L"Device details"};

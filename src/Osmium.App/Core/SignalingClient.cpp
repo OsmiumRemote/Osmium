@@ -119,6 +119,7 @@ namespace Osmium::Core
             wolMacs_ = powerProfile.macAddresses;
             wolBroadcasts_ = powerProfile.broadcastAddresses;
             connected_ = false;
+            m_guestControllerPolicy = false;
         }
         worker_ = std::jthread([this](std::stop_token token) { Run(token); });
     }
@@ -131,6 +132,7 @@ namespace Osmium::Core
             worker_.join();
         }
         connected_ = false;
+        m_guestControllerPolicy = false;
     }
 
     void SignalingClient::RequestReconnect() noexcept
@@ -139,6 +141,11 @@ namespace Osmium::Core
     }
 
     bool SignalingClient::IsConnected() const noexcept { return connected_; }
+
+    bool SignalingClient::GuestControllerEnabled() const noexcept
+    {
+        return connected_.load() && m_guestControllerPolicy.load();
+    }
 
     std::pair<std::wstring, std::uint16_t> SignalingClient::StunEndpoint() const
     {
@@ -720,6 +727,7 @@ namespace Osmium::Core
                     socket_ = webSocket.get();
                 }
                 connected_ = false;
+                m_guestControllerPolicy = false;
                 {
                     std::lock_guard lock(mutex_);
                     fallbackDeviceSecret_ = DeviceIdentity::GenerateDeviceSecret();
@@ -763,6 +771,7 @@ namespace Osmium::Core
                         const auto kind = json.GetNamedString(L"type", L"");
                         if (kind == L"registered")
                         {
+                            m_guestControllerPolicy = json.GetNamedBoolean(L"guestControllerEnabled", false);
                             connected_ = true;
                             supportsSessionEndAck_ = json.GetNamedBoolean(L"sessionEndAck", false);
                             const auto stunHost = json.GetNamedString(L"stunHost", L"");
@@ -774,6 +783,10 @@ namespace Osmium::Core
                             }
                             Log("Registered with signaling server");
                             RestoreSessionState();
+                        }
+                        else if (kind == L"service_policy")
+                        {
+                            m_guestControllerPolicy = json.GetNamedBoolean(L"guestControllerEnabled", false);
                         }
                         else if (kind == L"relay_fallback" || kind == L"relay_queue")
                         {
@@ -889,6 +902,7 @@ namespace Osmium::Core
                 heartbeat.request_stop();
                 heartbeat.join();
                 connected_ = false;
+                m_guestControllerPolicy = false;
                 {
                     std::lock_guard lock(socketMutex_);
                     socket_ = nullptr;
@@ -898,6 +912,7 @@ namespace Osmium::Core
             catch (std::exception const& error)
             {
                 connected_ = false;
+                m_guestControllerPolicy = false;
                 {
                     std::lock_guard lock(socketMutex_);
                     socket_ = nullptr;

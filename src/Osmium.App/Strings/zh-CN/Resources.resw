@@ -1917,4 +1917,6 @@
   <data name="Xaml_PortMapping_Edit.Content" xml:space="preserve"><value>编辑</value></data>
   <data name="Xaml_PortMapping_Delete.Content" xml:space="preserve"><value>删除</value></data>
   <data name="PortMapping_ErrorSave" xml:space="preserve"><value>无法保存端口映射规则。</value></data>
+  <data name="Xaml_Assist_LoginRequiredHint.Text" xml:space="preserve"><value>请先登录后发起远程控制</value></data>
+  <data name="Xaml_Assist_GoLoginBtn.Content" xml:space="preserve"><value>前往登录</value></data>
 </root>

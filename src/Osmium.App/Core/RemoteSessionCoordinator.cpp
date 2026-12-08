@@ -10,6 +10,7 @@ import Osmium.Core.AppVersionInfo;
 import winrt_base;
 import winrt.Windows.Data.Json;
 import Osmium.Core.DeviceIdentity;
+import Osmium.Core.LocalizationService;
 import Osmium.Core.OsmiumSettings;
 import Osmium.Core.AuxTransferTypes;
 import Osmium.Core.ClipboardService;
@@ -260,6 +261,8 @@ namespace Osmium::Core
                                                           std::wstring_view accessCode, bool viewOnly, bool relayOnly)
     {
         if (!signaling_.IsConnected()) return { false,{}, L"Signaling is not connected" };
+        if (account_.IsLocked() || (!account_.IsLoggedIn() && !signaling_.GuestControllerEnabled()))
+            return { false,{}, LocalizationService::GetString(L"Conn_AccountRequired") };
         if (const auto remaining = RemainingConnectCooldownMs(); remaining > 0)
             return { false,{}, L"Connection cooldown: " + std::to_wstring((static_cast<std::int64_t>(remaining) + 999) / 1000) + L" s" };
         const auto target = DeviceIdentity::NormalizeDeviceId(targetDeviceId);

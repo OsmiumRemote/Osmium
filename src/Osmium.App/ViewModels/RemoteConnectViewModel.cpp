@@ -69,6 +69,20 @@ namespace winrt::Osmium::ViewModels::implementation
         Notify(L"CanConnect");
     }
 
+    void RemoteConnectViewModel::CanInitiateRemote(bool value)
+    {
+        if (m_canInitiateRemote == value) return;
+        m_canInitiateRemote = value;
+        Notify(L"CanInitiateRemote");
+        Notify(L"LoginHintVisible");
+        Notify(L"CanConnect");
+    }
+
+    void RemoteConnectViewModel::RequestSignIn()
+    {
+        m_actionRequested(*this, box_value(L"SignIn"));
+    }
+
     void RemoteConnectViewModel::ConnectCooldownSeconds(int32_t value)
     {
         if (m_connectCooldownSeconds == value) return;
