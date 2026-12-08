@@ -10,6 +10,7 @@ import winrt.Microsoft.UI.Windowing;
 import winrt.Microsoft.UI;
 import winrtplus.Microsoft.UI.Interop;
 import Osmium.Core.ImmersiveWindowService;
+import Osmium.Core.LocalizationService;
 import Osmium.UI.Shell.PopupCornerHelper;
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
@@ -209,6 +210,31 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void MainWindow::SettingsOpened(event_token const& token) noexcept
     {
         settingsOpened_.remove(token);
+    }
+
+    void MainWindow::RefreshNavigationLabels()
+    {
+        using ::Osmium::Core::LocalizationService;
+        for (auto const& items : { NavigationRoot().MenuItems(), NavigationRoot().FooterMenuItems() })
+        {
+            for (auto const& entry : items)
+            {
+                const auto item = entry.try_as<NavigationViewItem>();
+                if (!item) continue;
+                const auto tag = unbox_value_or<hstring>(item.Tag(), L"");
+                wchar_t const* key = nullptr;
+                if (tag == L"Overview") key = L"Nav_SectionThisDevice";
+                else if (tag == L"RemoteConnect") key = L"Nav_ConnectWorkspace";
+                else if (tag == L"QuickLaunch") key = L"Nav_QuickLaunch";
+                else if (tag == L"PortMapping") key = L"Nav_PortMapping";
+                else if (tag == L"FileTransfer") key = L"FileTransfer_Title";
+                else if (tag == L"TouchLayouts") key = L"Nav_TouchLayouts";
+                else if (tag == L"Gamepad") key = L"Nav_GamepadMapper";
+                else if (tag == L"Account") key = L"Nav_Account";
+                else if (tag == L"Settings") key = L"Nav_Settings";
+                if (key) item.Content(box_value(LocalizationService::GetString(key)));
+            }
+        }
     }
 
     void MainWindow::NavigateTo(hstring const& section)

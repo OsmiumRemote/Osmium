@@ -1507,4 +1507,6 @@
   <data name="Host_DisplayBehaviorExtend" xml:space="preserve"><value>激活此显示器</value></data>
   <data name="Host_DisplayBehaviorPrimary" xml:space="preserve"><value>设为主显示器</value></data>
   <data name="Host_DisplayBehaviorOnly" xml:space="preserve"><value>仅使用此显示器</value></data>
+  <data name="Peer_DeviceDetails" xml:space="preserve"><value>设备详情</value></data>
+  <data name="Nav_TouchLayouts" xml:space="preserve"><value>触控布局</value></data>
 </root>

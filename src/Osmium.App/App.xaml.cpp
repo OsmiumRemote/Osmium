@@ -223,6 +223,15 @@ namespace winrt::Osmium::implementation
                                                     if (action == L"Connect") self->ConnectSelectedDevice();
                                                     else if (action == L"Cancel") self->CancelClientConnect();
                                                     else if (action == L"Refresh") self->RefreshAccountDevices();
+                                                    else if (action == L"DeviceDetails")
+                                                    {
+                                                        if (const auto selected = self->remoteConnectViewModel_.SelectedAccountDevice())
+                                                        {
+                                                            const auto id = selected.DeviceId();
+                                                            if (id == self->deviceId_) self->window_.NavigateTo(L"Overview");
+                                                            else if (!id.empty()) self->window_.NavigateTo(hstring(L"PeerDevice:") + id);
+                                                        }
+                                                    }
                                                     else if (action == L"Shell") self->OpenShellAssistance();
                                                     else if (action == L"Rename") self->RenameAccountDevice();
                                                     else if (action == L"Remove") self->RemoveAccountDevice();
@@ -1213,6 +1222,11 @@ namespace winrt::Osmium::implementation
         if (!refreshLabel && remoteConnectViewModel_.ConnectCooldownSeconds() == seconds) return;
         remoteConnectViewModel_.ConnectCooldownSeconds(seconds);
         using ::Osmium::Core::LocalizationService;
+        if (refreshLabel)
+        {
+            remoteConnectViewModel_.DeviceDetailsButtonText(LocalizationService::GetString(L"Peer_DeviceDetails"));
+            if (window_) window_.RefreshNavigationLabels();
+        }
         if (seconds > 0)
         {
             const std::array arguments{ std::to_wstring(seconds) };

@@ -18,6 +18,8 @@ namespace Osmium.ViewModels
         String ConnectButtonText;
         Boolean HasSelection { get; };
         Boolean HasRecentSelection { get; };
+        Boolean HasAccountSelection { get; };
+        String DeviceDetailsButtonText;
         String SelectedDeviceId { get; };
         Windows.Foundation.Collections.IObservableVector<RemoteDeviceEntry> AccountDevices { get; };
         Windows.Foundation.Collections.IObservableVector<RemoteDeviceEntry> RecentSessions { get; };
@@ -26,6 +28,7 @@ namespace Osmium.ViewModels
         void RequestConnect();
         void RequestCancel();
         void RequestRefresh();
+        void RequestDeviceDetails();
         void RequestShell();
         void RequestRename();
         void RequestRemove();

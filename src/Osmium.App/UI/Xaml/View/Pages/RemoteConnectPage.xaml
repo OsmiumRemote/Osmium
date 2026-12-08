@@ -27,7 +27,10 @@
                 <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
             </StackPanel>
             <TextBlock FontSize="20" Text="Account devices" />
-            <Button Content="Refresh devices" Click="{x:Bind ViewModel.RequestRefresh}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="Refresh devices" Click="{x:Bind ViewModel.RequestRefresh}" />
+                <Button Content="{x:Bind ViewModel.DeviceDetailsButtonText, Mode=OneWay}" Click="{x:Bind ViewModel.RequestDeviceDetails}" IsEnabled="{x:Bind ViewModel.HasAccountSelection, Mode=OneWay}" />
+            </StackPanel>
             <ListView Height="180" SelectionMode="Single" ItemsSource="{x:Bind ViewModel.AccountDevices}"
                 ItemTemplate="{StaticResource DeviceTemplate}" SelectedItem="{x:Bind ViewModel.SelectedAccountDevice, Mode=TwoWay}" />
             <TextBlock FontSize="20" Text="Recent sessions" />

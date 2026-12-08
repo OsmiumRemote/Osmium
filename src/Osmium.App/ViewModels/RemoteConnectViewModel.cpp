@@ -89,6 +89,7 @@ namespace winrt::Osmium::ViewModels::implementation
         Notify(L"SelectedDeviceId");
         Notify(L"HasSelection");
         Notify(L"HasRecentSelection");
+        Notify(L"HasAccountSelection");
     }
 
     void RemoteConnectViewModel::SelectedAccountDevice(Entry const& value)
@@ -139,6 +140,19 @@ namespace winrt::Osmium::ViewModels::implementation
     {
         
         actionRequested_(*this, box_value(L"Refresh"));
+    }
+
+    void RemoteConnectViewModel::DeviceDetailsButtonText(hstring const& value)
+    {
+        if (deviceDetailsButtonText_ == value) return;
+        deviceDetailsButtonText_ = value;
+        Notify(L"DeviceDetailsButtonText");
+    }
+
+    void RemoteConnectViewModel::RequestDeviceDetails()
+    {
+        if (!HasAccountSelection()) return;
+        actionRequested_(*this, box_value(L"DeviceDetails"));
     }
 
     void RemoteConnectViewModel::RequestShell()

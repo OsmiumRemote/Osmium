@@ -20,6 +20,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         hstring SelectedSection() const { return selectedSection_; }
         Microsoft::UI::Xaml::Visibility SectionVisibility(hstring const& section, hstring const& selectedSection) const noexcept;
         void NavigateTo(hstring const& section);
+        void RefreshNavigationLabels();
         void UpdatePeerNavigation(Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::RemoteDeviceEntry> const& devices, hstring const& localDeviceId);
         hstring SelectedPeerDeviceId() const { return selectedPeerDeviceId_; }
         winrt::Osmium::UI::Xaml::View::Pages::PeerDevicePage PeerDetails();

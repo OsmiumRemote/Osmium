@@ -1507,4 +1507,6 @@
   <data name="Host_DisplayBehaviorExtend" xml:space="preserve"><value>Activate this display</value></data>
   <data name="Host_DisplayBehaviorPrimary" xml:space="preserve"><value>Make this the primary display</value></data>
   <data name="Host_DisplayBehaviorOnly" xml:space="preserve"><value>Use only this display</value></data>
+  <data name="Peer_DeviceDetails" xml:space="preserve"><value>Device details</value></data>
+  <data name="Nav_TouchLayouts" xml:space="preserve"><value>Touch layouts</value></data>
 </root>
