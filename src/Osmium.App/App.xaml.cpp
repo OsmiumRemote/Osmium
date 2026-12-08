@@ -1918,6 +1918,7 @@ namespace winrt::Osmium::implementation
         }
         else if (action == L"Refresh") RefreshAccountDevices();
         else if (action == L"ManageDevices") m_window.NavigateTo(L"Account");
+        else if (action == L"FileTransfer" && device->IsComputerDevice()) OpenPeerFileWorkspace(device->deviceId, device->deviceName);
         else if (action == L"Rename" || action == L"Wake" || action == L"Restart" || action == L"Shutdown") RunPeerManagement(action);
         else if (action == L"RemoteUpdate") RequestPeerRemoteUpdate();
         else if (action == L"Connect" || action == L"ViewOnly")

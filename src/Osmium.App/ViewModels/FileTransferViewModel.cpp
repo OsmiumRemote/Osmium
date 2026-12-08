@@ -27,6 +27,25 @@ namespace winrt::Osmium::ViewModels::implementation
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"WorkspaceUploadPath"});
     }
 
+    void FileTransferViewModel::UpdateWorkspaceAccess(hstring const& targetLabel, hstring const& connectionStatus, bool targeted, bool canEnable, bool canBrowse, bool canUpload, bool canOpenSelection)
+    {
+        using Microsoft::UI::Xaml::Data::PropertyChangedEventArgs;
+        using Microsoft::UI::Xaml::Visibility;
+        const auto set = [this](auto& field, auto const& value, wchar_t const* name)
+        {
+            if (field == value) return;
+            field = value;
+            m_propertyChanged(*this, PropertyChangedEventArgs{name});
+        };
+        set(m_targetLabel, targetLabel, L"TargetLabel");
+        set(m_connectionStatus, connectionStatus, L"ConnectionStatus");
+        set(m_canBrowse, canBrowse, L"CanBrowse");
+        set(m_canUpload, canUpload, L"CanUpload");
+        set(m_canOpenSelection, canOpenSelection, L"CanOpenSelection");
+        set(m_enableTransferVisibility, canEnable ? Visibility::Visible : Visibility::Collapsed, L"EnableTransferVisibility");
+        set(m_targetActionsVisibility, targeted ? Visibility::Visible : Visibility::Collapsed, L"TargetActionsVisibility");
+    }
+
     void FileTransferViewModel::WorkspaceStatus(hstring const& value)
     {
         if (m_workspaceStatus == value) return;

@@ -1873,4 +1873,10 @@
   <data name="Xaml_FileTransfer_Concurrency_Header.Header" xml:space="preserve"><value>Concurrent files</value></data>
   <data name="FileTransfer_Cancelling" xml:space="preserve"><value>Cancelling…</value></data>
   <data name="FileTransfer_SaveConcurrencyFailed" xml:space="preserve"><value>Unable to save the concurrent transfer limit.</value></data>
+  <data name="Xaml_FileTransfer_BackToDevice_Content.Content" xml:space="preserve"><value>Back to device</value></data>
+  <data name="Xaml_FileTransfer_UseActiveSession_Content.Content" xml:space="preserve"><value>Use active session</value></data>
+  <data name="Xaml_FileTransfer_Enable_Content.Content" xml:space="preserve"><value>Enable transfer</value></data>
+  <data name="FileTransfer_Connected" xml:space="preserve"><value>Direct file transfer available</value></data>
+  <data name="FileTransfer_WaitingForPermission" xml:space="preserve"><value>Waiting for file transfer permission…</value></data>
+  <data name="FileTransfer_InvalidFolderName" xml:space="preserve"><value>Enter a valid folder name.</value></data>
 </root>

@@ -42,6 +42,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 
     void PeerDevicePage::ApplyLocalization()
     {
+        FileTransferButtonLabel().Text(LocalizationService::GetString(L"Peer_UploadFilesAction"));
         MenuConnectItem().Text(LocalizationService::GetString(L"Peer_ConnectAction"));
         MenuViewOnlyItem().Text(LocalizationService::GetString(L"Peer_ViewOnlyAction"));
         MenuCopyIdItem().Text(LocalizationService::GetString(L"Peer_CopyIdAction"));
@@ -200,6 +201,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         const GridLength width{computer ? 1.0 : 0.0, computer ? GridUnitType::Star : GridUnitType::Pixel};
         ColDockConnect().Width(width);
         ColDockViewOnly().Width(width);
+        FileTransferButton().Visibility(visible);
         DockConnectBtn().Visibility(visible);
         DockViewOnlyBtn().Visibility(visible);
         DockConnectDivider().Visibility(visible);
@@ -275,6 +277,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     void PeerDevicePage::BlacklistController_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Blacklist"); }
     void PeerDevicePage::CopyDeviceId_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"CopyId"); }
     void PeerDevicePage::RefreshDevice_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Refresh"); }
+    void PeerDevicePage::FileTransfer_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"FileTransfer"); }
     void PeerDevicePage::ManageDevices_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"ManageDevices"); }
 
     void PeerDevicePage::HeroCardClipGrid_SizeChanged(IInspectable const&, SizeChangedEventArgs const&)

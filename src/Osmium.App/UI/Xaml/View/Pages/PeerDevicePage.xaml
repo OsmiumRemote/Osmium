@@ -342,6 +342,12 @@
                         IsHitTestVisible="False" />
             </Grid>
 
+            <Button x:Name="FileTransferButton" Click="FileTransfer_Click" HorizontalAlignment="Left" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <SymbolIcon Symbol="Upload" />
+                    <TextBlock x:Name="FileTransferButtonLabel" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
             <TextBlock x:Name="ActionStatus" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
             <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="20,16">
                 <Grid ColumnSpacing="24" RowSpacing="10">

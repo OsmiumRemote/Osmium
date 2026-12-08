@@ -1873,4 +1873,10 @@
   <data name="Xaml_FileTransfer_Concurrency_Header.Header" xml:space="preserve"><value>同时传输文件数</value></data>
   <data name="FileTransfer_Cancelling" xml:space="preserve"><value>正在取消…</value></data>
   <data name="FileTransfer_SaveConcurrencyFailed" xml:space="preserve"><value>无法保存同时传输文件数。</value></data>
+  <data name="Xaml_FileTransfer_BackToDevice_Content.Content" xml:space="preserve"><value>返回设备</value></data>
+  <data name="Xaml_FileTransfer_UseActiveSession_Content.Content" xml:space="preserve"><value>使用当前会话</value></data>
+  <data name="Xaml_FileTransfer_Enable_Content.Content" xml:space="preserve"><value>开启文件传输</value></data>
+  <data name="FileTransfer_Connected" xml:space="preserve"><value>直连文件传输可用</value></data>
+  <data name="FileTransfer_WaitingForPermission" xml:space="preserve"><value>正在等待文件传输授权…</value></data>
+  <data name="FileTransfer_InvalidFolderName" xml:space="preserve"><value>请输入有效的文件夹名称。</value></data>
 </root>

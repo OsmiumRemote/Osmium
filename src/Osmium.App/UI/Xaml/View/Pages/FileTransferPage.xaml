@@ -23,19 +23,29 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24,16,24,24" Spacing="16">
-            <TextBlock x:Uid="Xaml_FileTransfer_Title_Text" Style="{StaticResource OsmiumPageTitleStyle}" />
+            <StackPanel Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.TargetActionsVisibility, Mode=OneWay}">
+                    <Button x:Uid="Xaml_FileTransfer_BackToDevice_Content" Tag="BackToWorkspaceDevice" Click="{x:Bind ViewModel.RequestAction}" />
+                    <Button x:Uid="Xaml_FileTransfer_UseActiveSession_Content" Tag="UseActiveWorkspace" Click="{x:Bind ViewModel.RequestAction}" />
+                </StackPanel>
+                <TextBlock x:Uid="Xaml_FileTransfer_Title_Text" Style="{StaticResource OsmiumPageTitleStyle}" />
+                <TextBlock Text="{x:Bind ViewModel.TargetLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Bind ViewModel.ConnectionStatus, Mode=OneWay}" TextWrapping="Wrap" />
+                <Button x:Uid="Xaml_FileTransfer_Enable_Content" Tag="EnableWorkspaceTransfer" Click="{x:Bind ViewModel.RequestAction}"
+                        Visibility="{x:Bind ViewModel.EnableTransferVisibility, Mode=OneWay}" />
+            </StackPanel>
             <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
                 <StackPanel Spacing="10">
                     <TextBlock x:Uid="Xaml_FileTransfer_LocalComputer_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
                     <controls:VerticallyAlignedTextBox x:Uid="Xaml_Local_file_to_upload_Header" Text="{x:Bind ViewModel.WorkspaceUploadPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="Xaml_FileTransfer_ChooseOneFile_Content" x:Name="chooseWorkspaceFileButton" Tag="ChooseWorkspaceFile" Click="{x:Bind ViewModel.RequestAction}" />
-                        <Button x:Uid="Xaml_Upload_file_to_this_folder_Content" x:Name="uploadWorkspaceFileButton"  Tag="UploadWorkspaceFile" Click="{x:Bind ViewModel.RequestAction}" />
+                        <Button x:Uid="Xaml_FileTransfer_ChooseOneFile_Content" x:Name="chooseWorkspaceFileButton" Tag="ChooseWorkspaceFile" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanUpload, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_Upload_file_to_this_folder_Content" x:Name="uploadWorkspaceFileButton"  Tag="UploadWorkspaceFile" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanUpload, Mode=OneWay}" />
                     </StackPanel>
                     <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="Xaml_FileTransfer_ChooseFiles_Content" Tag="ChooseWorkspaceFiles" Click="{x:Bind ViewModel.RequestAction}" />
-                        <Button x:Uid="Xaml_FileTransfer_UploadSelected_Content" Tag="UploadChosenWorkspaceFiles" Click="{x:Bind ViewModel.RequestAction}" />
+                        <Button x:Uid="Xaml_FileTransfer_ChooseFiles_Content" Tag="ChooseWorkspaceFiles" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanUpload, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_FileTransfer_UploadSelected_Content" Tag="UploadChosenWorkspaceFiles" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanUpload, Mode=OneWay}" />
                         <Button x:Uid="Xaml_FileTransfer_ClearSelection_Content" Tag="ClearChosenWorkspaceFiles" Click="{x:Bind ViewModel.RequestAction}" />
                     </StackPanel>
                     <ListView ItemsSource="{x:Bind ViewModel.WorkspaceUploadFiles}" MaxHeight="115" SelectionMode="None" />
@@ -46,9 +56,9 @@
                     <TextBlock x:Uid="Xaml_Remote_file_workspace_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
                     <controls:VerticallyAlignedTextBox x:Uid="Xaml_Remote_folder_path_Header" Text="{x:Bind ViewModel.WorkspaceRemotePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="Xaml_FileTransfer_RemoteParent_Content" x:Name="parentWorkspaceButton" Tag="ParentWorkspace" Click="{x:Bind ViewModel.RequestAction}" />
-                        <Button x:Uid="Xaml_List_folder_Content" x:Name="listWorkspaceButton"  Tag="RefreshWorkspace" Click="{x:Bind ViewModel.RequestAction}" />
-                        <Button x:Uid="Xaml_Open_or_download_selected_Content" x:Name="openWorkspaceSelectionButton"  Tag="OpenWorkspaceSelection" Click="{x:Bind ViewModel.RequestAction}" />
+                        <Button x:Uid="Xaml_FileTransfer_RemoteParent_Content" x:Name="parentWorkspaceButton" Tag="ParentWorkspace" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanBrowse, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_List_folder_Content" x:Name="listWorkspaceButton"  Tag="RefreshWorkspace" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanBrowse, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_Open_or_download_selected_Content" x:Name="openWorkspaceSelectionButton"  Tag="OpenWorkspaceSelection" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanOpenSelection, Mode=OneWay}" />
                     </StackPanel>
                     <ListView
                         ItemsSource="{x:Bind ViewModel.WorkspaceEntries}"
@@ -64,7 +74,7 @@
                                 IsEnabled="{x:Bind ViewModel.CanGoToNextRemotePage, Mode=OneWay}" Click="{x:Bind ViewModel.RequestAction}" />
                     </StackPanel>
                     <controls:VerticallyAlignedTextBox x:Uid="Xaml_New_folder_name_Header" Text="{x:Bind ViewModel.WorkspaceNewFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <Button x:Uid="Xaml_Create_remote_folder_Content" x:Name="createWorkspaceFolderButton"  Tag="CreateWorkspaceFolder" Click="{x:Bind ViewModel.RequestAction}" />
+                    <Button x:Uid="Xaml_Create_remote_folder_Content" x:Name="createWorkspaceFolderButton"  Tag="CreateWorkspaceFolder" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanUpload, Mode=OneWay}" />
                     <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.WorkspaceStatus, Mode=OneWay}" />
                 </StackPanel>
             </Border>

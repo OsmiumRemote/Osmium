@@ -61,7 +61,7 @@ export namespace Osmium::Core
         bool SendClipboardImage(std::span<std::uint8_t const> dib);
         bool SendFiles(std::span<std::filesystem::path const> files);
         std::uint32_t LastRemoteClipboardSequence() const noexcept;
-        std::wstring WorkspaceSessionId() const;
+        std::wstring WorkspaceSessionId(std::wstring_view targetDeviceId = {}) const;
         WorkspaceFolderPage ListWorkspace(std::wstring_view sessionId, std::wstring_view path, int offset = 0, std::stop_token cancellation = {});
         void CreateWorkspaceFolderRemote(std::wstring_view sessionId, std::wstring_view path, std::stop_token cancellation = {});
         std::wstring UploadWorkspaceFile(std::wstring_view sessionId, std::filesystem::path const& source, std::wstring_view target,

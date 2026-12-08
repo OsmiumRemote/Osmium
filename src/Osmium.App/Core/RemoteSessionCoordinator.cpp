@@ -1060,12 +1060,16 @@ namespace Osmium::Core
         if (bridge) bridge->StopMapping(ruleId);
     }
 
-    std::wstring RemoteSessionCoordinator::WorkspaceSessionId() const
+    std::wstring RemoteSessionCoordinator::WorkspaceSessionId(std::wstring_view targetDeviceId) const
     {
+        const auto target = DeviceIdentity::NormalizeDeviceId(targetDeviceId);
+        if (!targetDeviceId.empty() && target.empty()) return {};
         std::lock_guard lock(mutex_);
         if (!activeWorkspaceClient_ || stopping_) return {};
         const auto session = sessions_.find(m_activeWorkspaceSessionId);
-        return session != sessions_.end() && !session->second->cancelled ? m_activeWorkspaceSessionId : std::wstring{};
+        if (session == sessions_.end() || session->second->cancelled) return {};
+        if (!target.empty() && session->second->targetDeviceId != target) return {};
+        return m_activeWorkspaceSessionId;
     }
 
     std::shared_ptr<FileWorkspaceClient> RemoteSessionCoordinator::WorkspaceClientForSession(std::wstring_view sessionId) const

@@ -47,6 +47,13 @@ export namespace winrt::Osmium::implementation
         static std::wstring WorkspaceChildPath(std::wstring_view parent, std::wstring_view child);
         winrt::fire_and_forget RefreshWorkspace(std::vector<int> offsets = {});
         void ResetWorkspaceListing();
+        void OpenPeerFileWorkspace(std::wstring_view deviceId, std::wstring_view name);
+        void RefreshWorkspaceConnection();
+        void EnableWorkspaceTransfer();
+        std::wstring CurrentWorkspaceSessionId() const;
+        bool CanBrowseWorkspace(std::wstring_view sessionId) const;
+        bool CanUploadWorkspace(std::wstring_view sessionId) const;
+        bool CanDownloadWorkspace(std::wstring_view sessionId) const;
         void UpdateWorkspacePaging();
         void ChangeWorkspacePage(bool next);
         void OpenWorkspaceParent();
@@ -258,6 +265,10 @@ export namespace winrt::Osmium::implementation
         std::uint32_t m_lastClipboardConfigSequence{};
         winrt::hstring m_deviceId;
         std::unordered_map<std::wstring, std::pair<bool, std::int64_t>> m_workspaceEntryTypes;
+        std::wstring m_workspaceTargetDeviceId;
+        std::wstring m_workspaceTargetName;
+        std::wstring m_workspaceObservedSession;
+        bool m_workspaceLoading{}, m_workspaceAttempted{}, m_workspaceCanUpload{}, m_workspaceCanDownload{};
         std::wstring m_workspaceListingSession;
         std::wstring m_workspaceListedPath;
         std::vector<int> m_workspacePageOffsets;

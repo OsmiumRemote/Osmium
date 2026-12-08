@@ -22,6 +22,14 @@ namespace winrt::Osmium::ViewModels::implementation
         void WorkspaceNewFolder(hstring const& value);
         hstring WorkspaceUploadPath() const { return m_workspaceUploadPath; }
         void WorkspaceUploadPath(hstring const& value);
+        hstring ConnectionStatus() const { return m_connectionStatus; }
+        hstring TargetLabel() const { return m_targetLabel; }
+        bool CanBrowse() const noexcept { return m_canBrowse; }
+        bool CanUpload() const noexcept { return m_canUpload; }
+        bool CanOpenSelection() const noexcept { return m_canOpenSelection; }
+        Microsoft::UI::Xaml::Visibility EnableTransferVisibility() const noexcept { return m_enableTransferVisibility; }
+        Microsoft::UI::Xaml::Visibility TargetActionsVisibility() const noexcept { return m_targetActionsVisibility; }
+        void UpdateWorkspaceAccess(hstring const& targetLabel, hstring const& connectionStatus, bool targeted, bool canEnable, bool canBrowse, bool canUpload, bool canOpenSelection);
         hstring WorkspaceStatus() const { return m_workspaceStatus; }
         void WorkspaceStatus(hstring const& value);
         hstring FileTransferQueueStatus() const { return m_fileTransferQueueStatus; }
@@ -60,6 +68,10 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring m_workspaceNewFolder{};
         hstring m_workspaceUploadPath{};
         hstring m_workspaceStatus{};
+        hstring m_connectionStatus, m_targetLabel;
+        bool m_canBrowse{}, m_canUpload{}, m_canOpenSelection{};
+        Microsoft::UI::Xaml::Visibility m_enableTransferVisibility{Microsoft::UI::Xaml::Visibility::Collapsed};
+        Microsoft::UI::Xaml::Visibility m_targetActionsVisibility{Microsoft::UI::Xaml::Visibility::Collapsed};
         hstring m_fileTransferQueueStatus{};
         hstring m_remotePageLabel;
         bool m_canGoPrevious{};

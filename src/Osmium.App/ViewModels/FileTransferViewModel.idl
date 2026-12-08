@@ -12,6 +12,14 @@ namespace Osmium.ViewModels
         String WorkspaceNewFolder;
         String WorkspaceUploadPath;
         String WorkspaceStatus;
+        String ConnectionStatus { get; };
+        String TargetLabel { get; };
+        Boolean CanBrowse { get; };
+        Boolean CanUpload { get; };
+        Boolean CanOpenSelection { get; };
+        Microsoft.UI.Xaml.Visibility EnableTransferVisibility { get; };
+        Microsoft.UI.Xaml.Visibility TargetActionsVisibility { get; };
+        void UpdateWorkspaceAccess(String targetLabel, String connectionStatus, Boolean targeted, Boolean canEnable, Boolean canBrowse, Boolean canUpload, Boolean canOpenSelection);
         String FileTransferQueueStatus;
         String RemotePageLabel { get; };
         Boolean CanGoToPreviousRemotePage { get; };
