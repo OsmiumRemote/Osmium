@@ -4,6 +4,7 @@ import Cocoa
 import CFNetwork
 import CoreGraphics
 import CoreHID
+import CoreServices
 import FlutterMacOS
 import GameController
 import ImageIO
@@ -324,6 +325,7 @@ private final class AnnouncementWindowController: NSObject, NSWindowDelegate {
 final class OsmiumNativePlugin: NSObject, FlutterPlugin {
   private let registry: FlutterTextureRegistry
   private let events = InputEvents()
+  private let clipboardFiles = FinderClipboardFiles()
   private var video: VideoTexture?
   private var mouseMonitor: Any?
   private var systemKeyTap: CFMachPort?
@@ -348,6 +350,8 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       name: "com.osmium.mac/native", binaryMessenger: registrar.messenger))
     FlutterEventChannel(name: "com.osmium.mac/input_events", binaryMessenger: registrar.messenger)
       .setStreamHandler(plugin.events)
+    FlutterEventChannel(name: "com.osmium.mac/clipboard_files", binaryMessenger: registrar.messenger)
+      .setStreamHandler(plugin.clipboardFiles)
   }
 
   private init(registry: FlutterTextureRegistry) {
@@ -469,6 +473,14 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       } else { result(nil) }
     case "supportsHostAudio":
       if #available(macOS 13.0, *) { result(true) } else { result(false) }
+    case "clipboardFilePasteAvailable":
+      result(clipboardFiles.isAvailable())
+    case "publishClipboardFileOffer":
+      result(clipboardFiles.publish(args))
+    case "withdrawClipboardFileOffer":
+      result(clipboardFiles.withdraw(args))
+    case "completeClipboardFilePaste":
+      clipboardFiles.complete(args, result: result)
     case "readSessionClipboard":
       let board = NSPasteboard.general
       let revision = board.changeCount
@@ -989,5 +1001,342 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
     video?.close()
     _ = setPointerCapture(false)
     setPreventSleep(false)
+  }
+}
+
+private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
+  private static let proxyExtension = "osmium-receive"
+  private static let workPrefix = ".osmium-receive-"
+  private static let remoteType = NSPasteboard.PasteboardType("com.osmium.clipboard.remote")
+  private static let markerType = NSPasteboard.PasteboardType("com.osmium.clipboard.file-offer")
+
+  private struct Entry: Equatable {
+    let size: Int64
+    let directory: Bool
+  }
+
+  private struct Offer {
+    let revision: Int
+    let boardRevision: Int
+    let url: URL
+    let marker: Data
+    let entries: [String: Entry]
+  }
+
+  private struct Identity: Hashable {
+    let device: Int32
+    let inode: UInt64
+    let birth: Int
+    let nanoseconds: Int
+
+    init(_ info: stat) {
+      device = info.st_dev
+      inode = info.st_ino
+      birth = info.st_birthtimespec.tv_sec
+      nanoseconds = info.st_birthtimespec.tv_nsec
+    }
+  }
+
+  private final class Directory: @unchecked Sendable {
+    let fd: Int32
+
+    init?(_ path: String, relativeTo parent: Directory? = nil) {
+      fd = openat(parent?.fd ?? AT_FDCWD, path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+      if fd < 0 { return nil }
+    }
+
+    deinit { close(fd) }
+
+    func info(_ name: String) -> stat? {
+      var value = stat()
+      return fstatat(fd, name, &value, AT_SYMLINK_NOFOLLOW) == 0 ? value : nil
+    }
+
+    func move(_ name: String, to destination: Directory, as target: String) -> Bool {
+      renameatx_np(fd, name, destination.fd, target, UInt32(RENAME_EXCL)) == 0
+    }
+  }
+
+  private final class Paste {
+    let destination: Directory
+    let stage: Directory
+    let payload: Directory
+    let stageURL: URL
+    let markerName: String
+    let entries: [String: Entry]
+
+    init?(destination: Directory, url: URL, name: String, identity: Identity, id: String, entries: [String: Entry]) {
+      let nameOnDisk = FinderClipboardFiles.workPrefix + id
+      guard mkdirat(destination.fd, nameOnDisk, 0o700) == 0 else { return nil }
+      let work = url.appendingPathComponent(nameOnDisk, isDirectory: true)
+      guard let stage = Directory(nameOnDisk, relativeTo: destination),
+            mkdirat(stage.fd, "files", 0o700) == 0,
+            let payload = Directory("files", relativeTo: stage) else {
+        try? FileManager.default.removeItem(at: work)
+        return nil
+      }
+      guard destination.move(name, to: stage, as: "proxy") else {
+        try? FileManager.default.removeItem(at: work)
+        return nil
+      }
+      guard stage.info("proxy").map(Identity.init) == identity else {
+        if stage.move("proxy", to: destination, as: name) {
+          try? FileManager.default.removeItem(at: work)
+        }
+        return nil
+      }
+      self.destination = destination
+      self.stage = stage
+      self.payload = payload
+      self.stageURL = work
+      self.markerName = name
+      self.entries = entries
+    }
+
+    var stagingRoot: URL { stageURL.appendingPathComponent("files", isDirectory: true) }
+
+    func finish(success: Bool) -> Bool {
+      guard success, validate() else {
+        restoreProxy()
+        return false
+      }
+      let roots = entries.keys.filter { !$0.contains("/") }.sorted()
+      guard roots.allSatisfy({ destination.info($0) == nil }) else {
+        restoreProxy()
+        return false
+      }
+      var moved: [(String, Identity)] = []
+      for root in roots {
+        guard let entry = payload.info(root), payload.move(root, to: destination, as: root) else {
+          var rolledBack = true
+          for (name, identity) in moved.reversed() {
+            if destination.info(name).map(Identity.init) != identity ||
+               !destination.move(name, to: payload, as: name) {
+              rolledBack = false
+            }
+          }
+          // Preserve any files that couldn't be returned to staging.
+          if rolledBack { restoreProxy() }
+          return false
+        }
+        moved.append((root, Identity(entry)))
+      }
+      unlinkat(stage.fd, "proxy", 0)
+      cleanStage()
+      return true
+    }
+
+    private func validate() -> Bool {
+      guard let resolved = realpath(stagingRoot.path, nil) else { return false }
+      defer { free(resolved) }
+      let root = URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
+      var expected = stat()
+      var actual = stat()
+      guard fstat(payload.fd, &expected) == 0, lstat(root.path, &actual) == 0,
+            Identity(expected) == Identity(actual) else { return false }
+      var failed = false
+      guard let items = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil,
+        options: [], errorHandler: { _, _ in failed = true; return false }) else { return false }
+      var checked = Set<String>()
+      for case let item as URL in items {
+        guard item.path.hasPrefix(root.path + "/") else { return false }
+        let path = String(item.path.dropFirst(root.path.count + 1))
+        guard let entry = entries[path], checked.insert(path).inserted else { return false }
+        var info = stat()
+        guard lstat(item.path, &info) == 0 else { return false }
+        let kind = info.st_mode & S_IFMT
+        if entry.directory {
+          guard kind == S_IFDIR else { return false }
+        } else {
+          guard kind == S_IFREG, info.st_nlink == 1, info.st_size == entry.size else { return false }
+        }
+      }
+      return !failed && checked.count == entries.count
+    }
+
+    private func restoreProxy() {
+      if stage.move("proxy", to: destination, as: markerName) {
+        cleanStage()
+      }
+    }
+
+    private func cleanStage() {
+      var info = stat()
+      guard fstat(stage.fd, &info) == 0,
+            destination.info(stageURL.lastPathComponent).map(Identity.init) == Identity(info) else { return }
+      try? FileManager.default.removeItem(at: stageURL)
+    }
+  }
+
+  private let board: NSPasteboard
+  private let root: URL
+  private var stream: FSEventStreamRef?
+  private var sink: FlutterEventSink?
+  private var offer: Offer?
+  private var handled = Set<Identity>()
+  private var pastes: [String: Paste] = [:]
+
+  init(board: NSPasteboard = .general, root: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)) {
+    self.board = board
+    self.root = root.resolvingSymlinksInPath().standardizedFileURL
+  }
+
+  deinit {
+    if let stream {
+      FSEventStreamStop(stream)
+      FSEventStreamInvalidate(stream)
+      FSEventStreamRelease(stream)
+    }
+    for paste in pastes.values { _ = paste.finish(success: false) }
+    discardSource(offer)
+  }
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    sink = events
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    sink = nil
+    return nil
+  }
+
+  func isAvailable() -> Bool {
+    if stream != nil { return true }
+    var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
+      retain: nil, release: nil, copyDescription: nil)
+    let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes |
+      kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer)
+    guard let stream = FSEventStreamCreate(nil, { _, context, _, paths, _, _ in
+      guard let context else { return }
+      let receiver = Unmanaged<FinderClipboardFiles>.fromOpaque(context).takeUnretainedValue()
+      guard receiver.offer != nil else { return }
+      let paths = Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as NSArray
+      for case let path as String in paths where path.hasSuffix("." + FinderClipboardFiles.proxyExtension) {
+        receiver.consider(path)
+      }
+    }, &context, [root.path] as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
+      0.05, flags) else { return false }
+    FSEventStreamSetDispatchQueue(stream, .main)
+    guard FSEventStreamStart(stream) else {
+      FSEventStreamInvalidate(stream)
+      FSEventStreamRelease(stream)
+      return false
+    }
+    self.stream = stream
+    return true
+  }
+
+  func publish(_ args: [String: Any]) -> Int {
+    guard let revision = args["offerRevision"] as? Int,
+          let expected = args["expectedRevision"] as? Int,
+          let raw = args["files"] as? [[String: Any]], let entries = Self.manifest(raw),
+          sink != nil, isAvailable() else { return 0 }
+    guard board.changeCount == expected else { return 2 }
+    let marker = Data("Osmium 待接收文件 / Pending file transfer\n\nProxy \(UUID().uuidString)\n".utf8)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "Osmium-Clipboard-\(UUID().uuidString)", isDirectory: true)
+    let url = directory.appendingPathComponent("Osmium 待接收文件." + Self.proxyExtension)
+    var retain = false
+    defer { if !retain { try? FileManager.default.removeItem(at: directory) } }
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+        attributes: [.posixPermissions: 0o700])
+      try marker.write(to: url, options: .withoutOverwriting)
+    } catch {
+      return 0
+    }
+    let item = NSPasteboardItem()
+    guard item.setString(url.absoluteString, forType: .fileURL),
+          item.setData(marker, forType: Self.markerType),
+          item.setData(Data([1]), forType: Self.remoteType) else { return 0 }
+    guard board.changeCount == expected else { return 2 }
+    board.clearContents()
+    guard board.writeObjects([item]) else { return 0 }
+    discardSource(offer)
+    offer = Offer(revision: revision, boardRevision: board.changeCount, url: url, marker: marker, entries: entries)
+    handled.removeAll(keepingCapacity: true)
+    retain = true
+    return 1
+  }
+
+  func withdraw(_ args: [String: Any]) -> Bool {
+    guard let revision = args["offerRevision"] as? Int, let offer, revision == offer.revision else { return false }
+    if board.changeCount == offer.boardRevision, board.data(forType: Self.markerType) == offer.marker {
+      board.clearContents()
+    }
+    discardSource(offer)
+    self.offer = nil
+    handled.removeAll(keepingCapacity: true)
+    return true
+  }
+
+  func complete(_ args: [String: Any], result: @escaping FlutterResult) {
+    guard let id = args["requestID"] as? String, let success = args["success"] as? Bool,
+          let paste = pastes.removeValue(forKey: id) else {
+      result(false)
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      let published = paste.finish(success: success)
+      DispatchQueue.main.async { result(published) }
+    }
+  }
+
+  private func consider(_ path: String) {
+    guard let offer, let sink, board.changeCount == offer.boardRevision else { return }
+    let url = URL(fileURLWithPath: path).standardizedFileURL
+    let parent = url.deletingLastPathComponent().resolvingSymlinksInPath()
+    let name = url.lastPathComponent
+    guard parent.path == root.path || parent.path.hasPrefix(root.path + "/"),
+          !parent.pathComponents.contains(where: { $0.hasPrefix(Self.workPrefix) }),
+          !url.path.hasPrefix(offer.url.deletingLastPathComponent().path + "/"),
+          let destination = Directory(parent.path) else { return }
+    let fd = openat(destination.fd, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+    guard fd >= 0 else { return }
+    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    var info = stat()
+    guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+          info.st_size == offer.marker.count, (try? handle.read(upToCount: offer.marker.count + 1)) == offer.marker
+    else { return }
+    let identity = Identity(info)
+    guard handled.insert(identity).inserted else { return }
+    let id = UUID().uuidString
+    guard let paste = Paste(destination: destination, url: parent, name: name, identity: identity, id: id,
+      entries: offer.entries) else { return }
+    pastes[id] = paste
+    sink(["type": "clipboardFilePaste", "offerRevision": offer.revision, "requestID": id,
+      "stagingRoot": paste.stagingRoot.path])
+  }
+
+  private func discardSource(_ state: Offer?) {
+    if let state { try? FileManager.default.removeItem(at: state.url.deletingLastPathComponent()) }
+  }
+
+  private static func manifest(_ items: [[String: Any]]) -> [String: Entry]? {
+    guard !items.isEmpty, items.count <= 10_000 else { return nil }
+    var entries: [String: Entry] = [:]
+    var explicit = Set<String>()
+    let folder = Entry(size: 0, directory: true)
+    for item in items {
+      guard let path = item["relativePath"] as? String, let size = item["size"] as? Int64,
+            let isDirectory = item["isDirectory"] as? Bool, size >= 0, !isDirectory || size == 0,
+            !path.contains("\\"), !path.utf8.contains(0), explicit.insert(path).inserted else { return nil }
+      let components = path.split(separator: "/", omittingEmptySubsequences: false)
+      guard components.count <= 64, components.allSatisfy({
+        !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.count <= 255
+      }) else { return nil }
+      let entry = Entry(size: size, directory: isDirectory)
+      guard entries[path] == nil || entries[path] == entry else { return nil }
+      entries[path] = entry
+      var ancestor = ""
+      for name in components.dropLast() {
+        ancestor += (ancestor.isEmpty ? "" : "/") + name
+        guard entries[ancestor] == nil || entries[ancestor] == folder else { return nil }
+        entries[ancestor] = folder
+      }
+      if entries.count > 10_000 { return nil }
+    }
+    return entries
   }
 }
