@@ -153,6 +153,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             profile_.enableVirtualSpeaker ? 1 : 0, profile_.enableVirtualMic ? 1 : 0,
             profile_.localMicDeviceId.empty() ? nullptr : profile_.localMicDeviceId.c_str());
         ApplyVolume();
+        ApplyMouseMode();
         Resize();
         InputSurface().Focus(FocusState::Programmatic);
         timer_.Start();
@@ -167,6 +168,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         closed_ = true;
         try { if (timer_) timer_.Stop(); } catch (...) {}
         try { ReleaseInput(); } catch (...) {}
+        mouseCapture_.Release();
+        try { InputSurface().CustomCursor(nullptr); } catch (...) {}
+        cursorCache_.clear();
+        blankCursor_ = nullptr;
         if (started_) SaveProfile();
         if (session_) session_->Finish();
         session_.reset();
@@ -174,7 +179,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     bool RemoteSessionWindow::CanInput() const noexcept
     {
-        return started_ && focused_ && !closed_ && !menuOpen_ && session_ && !session_->StopRequested() && !session_->ViewOnly() && hostStatus_.InputAllowed;
+        return started_ && focused_ && !closed_ && !menuOpen_ && !linkInterrupted_ && session_ && !session_->StopRequested() && !session_->ViewOnly() && hostStatus_.InputAllowed;
     }
 
     void RemoteSessionWindow::Tick()
@@ -187,6 +192,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             Close();
             return;
         }
+        firstFrame_ = snapshot.firstFrame;
+        const bool interrupted = snapshot.stats.linkSilentMs > 2500;
+        if (!linkInterrupted_ && interrupted) ReleaseInput();
+        linkInterrupted_ = interrupted;
+        cursorShape_ = snapshot.cursorShape;
         if (snapshot.firstFrame)
         {
             viewModel_.Waiting(false);
@@ -228,7 +238,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             FormatRoute(stats.transportRoute), stats.videoWidth, stats.videoHeight, stats.fps,
             stats.rttMs, stats.bitrateMbps, stats.packetLossPercent, stats.decodeLatencyMs, stats.droppedFrames,
             seconds / 3600, seconds / 60 % 60, seconds % 60)));
-        session_->Invoke<decltype(&Osmium_ClientPollInput)>("Osmium_ClientPollInput", CanInput() ? 1 : 0);
+        UpdateMouseCapture();
+        ApplyRemoteCursor();
+        session_->Invoke<decltype(&Osmium_ClientPollInput)>("Osmium_ClientPollInput", CanInput() && HasInputFocus() ? 1 : 0);
     }
 
     void RemoteSessionWindow::Video_SizeChanged(IInspectable const&, SizeChangedEventArgs const&) { Resize(); }
@@ -249,6 +261,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         menuOpen_ = true;
         ReleaseInput();
         RefreshHostMenus();
+        ControllerMouseItem().IsChecked(profile_.mouseMode == 0);
+        VirtualMouseItem().IsChecked(profile_.mouseMode == 1);
+        SmartMouseItem().IsChecked(profile_.mouseMode == 2);
         const std::array items{FitItem(), StretchItem(), OriginalItem(), FillItem(), ExpandItem(), TileItem()};
         for (std::size_t i = 0; i < items.size(); ++i) items[i].IsChecked(displayMode_ == static_cast<int>(i));
         PhysicalItem().IsChecked(keyboardMapping_ == 0);
@@ -260,6 +275,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::DisplayMode_Click(IInspectable const& sender, RoutedEventArgs const&)
     {
+        ReleaseMouseCapture();
         displayMode_ = std::clamp(TagValue(sender), 0, 5);
         ResetPan();
         if (session_) session_->Invoke<decltype(&Osmium_ClientSetDisplayMode)>("Osmium_ClientSetDisplayMode", displayMode_);
@@ -267,6 +283,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::Rotate_Click(IInspectable const& sender, RoutedEventArgs const&)
     {
+        ReleaseMouseCapture();
         const auto delta = TagValue(sender);
         quarterTurns_ = delta == 0 ? 0 : (quarterTurns_ + delta + 4) % 4;
         ResetPan();
@@ -394,7 +411,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::ForwardPointer(PointerRoutedEventArgs const& args)
     {
-        if (!CanInput()) return;
+        if (!CanInput() || mouseCapture_.Active()) return;
         const auto point = args.GetCurrentPoint(InputSurface());
         const auto viewport = VideoViewport();
         const double left = viewport.X, top = viewport.Y, width = viewport.Width, height = viewport.Height;
@@ -418,6 +435,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (!CanInput()) return;
         InputSurface().Focus(FocusState::Programmatic);
+        if (mouseCapture_.Active()) { args.Handled(true); return; }
         const auto point = args.GetCurrentPoint(InputSurface());
         using winrt::Windows::UI::Core::CoreVirtualKeyStates;
         const auto ctrl = Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(winrt::Windows::System::VirtualKey::Control);
@@ -434,6 +452,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::Input_PointerReleased(IInspectable const&, PointerRoutedEventArgs const& args)
     {
+        if (mouseCapture_.Active()) { args.Handled(true); return; }
         if (panning_) { panning_ = false; args.Handled(true); }
         else ForwardPointer(args);
         InputSurface().ReleasePointerCapture(args.Pointer());
@@ -441,6 +460,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::Input_PointerMoved(IInspectable const&, PointerRoutedEventArgs const& args)
     {
+        if (mouseCapture_.Active()) { args.Handled(true); return; }
         if (ContinuePan(args.GetCurrentPoint(InputSurface()).Position())) args.Handled(true);
         else ForwardPointer(args);
     }
@@ -448,6 +468,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::Input_PointerWheelChanged(IInspectable const&, PointerRoutedEventArgs const& args)
     {
         if (!CanInput()) return;
+        if (mouseCapture_.Active()) { args.Handled(true); return; }
         auto properties = args.GetCurrentPoint(InputSurface()).Properties();
         const auto delta = properties.MouseWheelDelta();
         auto x = properties.IsHorizontalMouseWheel() ? delta : 0;
@@ -458,22 +479,28 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         args.Handled(true);
     }
 
-    void RemoteSessionWindow::Input_PointerCaptureLost(IInspectable const&, PointerRoutedEventArgs const&) { ReleaseInput(); }
+    void RemoteSessionWindow::Input_PointerCaptureLost(IInspectable const&, PointerRoutedEventArgs const&) { if (!mouseCapture_.Active()) ReleaseInput(); }
     void RemoteSessionWindow::Input_LostFocus(IInspectable const&, RoutedEventArgs const&) { ReleaseInput(); }
 
     void RemoteSessionWindow::ForwardKey(KeyRoutedEventArgs const& args, bool down)
     {
-        if (!CanInput()) return;
+        const auto key = static_cast<std::uint16_t>(args.Key());
+        if (HandleShortcut(key, down)) { args.Handled(true); return; }
+        if (!CanInput() || !HasInputFocus()) return;
         const auto status = args.KeyStatus();
-        auto vk = static_cast<uint16_t>(args.Key());
+        auto vk = key;
         if (vk == 0 || vk >= 255 || vk == 0x5B || vk == 0x5C) return;
-        auto scan = static_cast<uint16_t>(status.ScanCode | (status.IsExtendedKey ? 0xE000 : 0));
+        auto scan = static_cast<uint16_t>((status.ScanCode & 0xff) | (status.IsExtendedKey ? 0xE000 : 0));
+        vk = Core::SessionMouseCapture::ExactVirtualKey(vk, scan);
+        if (scan == 0xE02A || scan == 0xE036) return;
         if (vk == 0x13) scan = 0xE145;
         else if (vk == 0x2C) scan = 0xE037;
         else if (vk == 0x90) scan = 0xE045;
         const auto id = scan ? scan : static_cast<uint16_t>(0x300 + vk);
         auto found = pressedKeys_.find(id);
         if (!down && found == pressedKeys_.end()) return;
+        if (down && found != pressedKeys_.end() && ((vk >= 0xA0 && vk <= 0xA5) || vk == 0x14 || vk == 0x90 || vk == 0x91))
+        { args.Handled(true); return; }
         const int edge = down ? (found == pressedKeys_.end() ? 1 : 3) : 2;
         if (down) pressedKeys_.try_emplace(id, scan, vk);
         else { scan = found->second.first; vk = found->second.second; pressedKeys_.erase(found); }
@@ -481,6 +508,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             session_->Invoke<decltype(&Osmium_ClientSendKeyboardKey)>("Osmium_ClientSendKeyboardKey", scan, vk, edge, keyboardMapping_);
         else
             session_->Invoke<decltype(&Osmium_ClientSendKey)>("Osmium_ClientSendKey", vk, static_cast<uint16_t>(scan & 0xff), down ? 1 : 0, scan >> 8 == 0xE0 ? 1 : 0);
+        if (down && vk == 0x13)
+        {
+            if (physicalKeyboard_) session_->Invoke<decltype(&Osmium_ClientSendKeyboardKey)>("Osmium_ClientSendKeyboardKey", scan, vk, 2, keyboardMapping_);
+            else session_->Invoke<decltype(&Osmium_ClientSendKey)>("Osmium_ClientSendKey", vk, static_cast<uint16_t>(scan & 0xff), 0, 1);
+            pressedKeys_.erase(id);
+        }
         args.Handled(true);
     }
 
@@ -490,6 +523,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::ReleaseInput()
     {
         panning_ = false;
+        ReleaseMouseCapture();
         pressedKeys_.clear();
         if (!session_ || !started_) return;
         session_->Invoke<decltype(&Osmium_ClientReleaseHeldInput)>("Osmium_ClientReleaseHeldInput", 1);
@@ -520,6 +554,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             saved.VirtualMic = profile_.enableVirtualMic;
             saved.LocalMicDeviceId = to_hstring(profile_.localMicDeviceId);
             saved.DisplayIndex = savedDisplayIndex_;
+            saved.MouseMode = static_cast<Core::RemoteMouseMode>(profile_.mouseMode);
+            settings.PreferredMouseMode = static_cast<Core::RemoteMouseMode>(profile_.mouseMode);
             service.SaveSettings(settings);
         }
         catch (...) {}
@@ -528,9 +564,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::ApplyHostStatus(Core::HostSessionStatus status)
     {
         const bool wasAllowed = hostStatus_.InputAllowed;
+        const bool wasSecure = hostStatus_.RequiresSecureDesktopInput();
         const bool keyboardChanged = !hostStatusReceived_ || status.PhysicalKeyboard != physicalKeyboard_;
         const bool actionChanged = !status.LastAction.empty() &&
             (status.LastActionSequence != hostStatus_.LastActionSequence || status.LastAction != hostStatus_.LastAction);
+        if (status.SmartMouse && status.SmartMouse->Sequence != smartMouseSequence_)
+        {
+            smartMouseSequence_ = status.SmartMouse->Sequence;
+            smartMouseReceived_ = std::chrono::steady_clock::now();
+        }
         hostStatus_ = std::move(status);
         hostStatusReceived_ = true;
         if (pendingDisplayIndex_ >= 0 && pendingDisplayIndex_ == hostStatus_.ActiveDisplayIndex)
@@ -542,7 +584,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             if (physicalKeyboard_ && hostStatus_.VirtualKeyboardAllowed)
                 session_->Invoke<decltype(&Osmium_ClientPreferVirtualKeyboard)>("Osmium_ClientPreferVirtualKeyboard", preferVirtualKeyboard_ ? 1 : 0);
         }
-        if (wasAllowed && !hostStatus_.InputAllowed) ReleaseInput();
+        if ((wasAllowed && !hostStatus_.InputAllowed) || (!wasSecure && hostStatus_.RequiresSecureDesktopInput())) ReleaseInput();
         viewModel_.InputEnabled(hostStatus_.InputAllowed && !session_->ViewOnly());
         viewModel_.SecureDesktopText(hostStatus_.ScreenLocked ? L"Host locked" :
             hostStatus_.SecureDesktopActive ? L"Secure desktop" : L"");
@@ -697,7 +739,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (!closed_) InputSurface().Focus(FocusState::Programmatic);
     }
 
-    Rect RemoteSessionWindow::VideoViewport() const
+    Rect RemoteSessionWindow::VideoViewport()
     {
         const double sw = std::max(1.0, InputSurface().ActualWidth()), sh = std::max(1.0, InputSurface().ActualHeight());
         const auto srcW = videoWidth_ > 0 ? videoWidth_ : hostStatus_.StreamWidth;
@@ -744,6 +786,190 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         panX_ = panY_ = 0;
         panning_ = false;
         if (session_) session_->Invoke<decltype(&Osmium_ClientSetViewPan)>("Osmium_ClientSetViewPan", 0.0f, 0.0f);
+    }
+
+
+    bool RemoteSessionWindow::HasInputFocus()
+    {
+        auto root = Root().XamlRoot();
+        if (!root) return false;
+        auto focused = FocusManager::GetFocusedElement(root);
+        return focused == InputSurface();
+    }
+
+    bool RemoteSessionWindow::HandleShortcut(std::uint16_t key, bool down)
+    {
+        if (!down) return shortcutKeys_.erase(key) != 0;
+        if (shortcutKeys_.contains(key)) return true;
+        if (!focused_ || menuOpen_ || !HasInputFocus() ||
+            !Core::SessionMouseCapture::KeyDown(0x11) || !Core::SessionMouseCapture::KeyDown(0x12) ||
+            !Core::SessionMouseCapture::KeyDown(0x10)) return false;
+        if (key != 'M' && key != 'Q' && key != 'F' && key != 'O') return false;
+        shortcutKeys_.insert(key);
+        ReleaseInput();
+        switch (key)
+        {
+        case 'M': ToggleCapture_Click(nullptr, nullptr); break;
+        case 'Q': DispatcherQueue().TryEnqueue([weak = get_weak()] { if (auto self = weak.get()) self->Close(); }); break;
+        case 'F': Fullscreen_Click(nullptr, nullptr); break;
+        case 'O': viewModel_.ShowStats(!viewModel_.ShowStats()); break;
+        }
+        return true;
+    }
+
+    void RemoteSessionWindow::ApplyMouseMode()
+    {
+        if (!session_ || !started_) return;
+        session_->Invoke<decltype(&Osmium_ClientSetMouseMode)>("Osmium_ClientSetMouseMode", profile_.mouseMode, profile_.mouseMode != 1 ? 1 : 0);
+        appliedCursorShape_ = -2;
+        ApplyRemoteCursor();
+    }
+
+    void RemoteSessionWindow::MouseMode_Click(IInspectable const& sender, RoutedEventArgs const&)
+    {
+        ReleaseMouseCapture();
+        profile_.mouseMode = std::clamp(TagValue(sender), 0, 2);
+        capturePaused_ = false;
+        smartMouseReceived_ = {};
+        ApplyMouseMode();
+    }
+
+    void RemoteSessionWindow::ToggleCapture_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (profile_.mouseMode == 0) return;
+        if (mouseCapture_.Active() || !capturePaused_) ReleaseMouseCapture(true);
+        else { capturePaused_ = false; UpdateMouseCapture(); }
+    }
+
+    void RemoteSessionWindow::Input_PointerEntered(IInspectable const&, PointerRoutedEventArgs const& args)
+    {
+        ForwardPointer(args);
+        UpdateMouseCapture();
+    }
+
+    void RemoteSessionWindow::UpdateMouseCapture()
+    {
+        const bool smartFresh = hostStatus_.SmartMouse && hostStatus_.MouseMode == 2 &&
+            hostStatus_.SmartMouse->DisplayIndex == hostStatus_.ActiveDisplayIndex &&
+            std::chrono::steady_clock::now() - smartMouseReceived_ <= std::chrono::milliseconds(3500);
+        const bool wantsRelative = profile_.mouseMode == 1 || (profile_.mouseMode == 2 && smartFresh && hostStatus_.SmartMouse->Mode == 2);
+        const auto hwnd = winrt::Microsoft::UI::GetWindowFromWindowId(AppWindow().Id());
+        if (!CanInput() || !firstFrame_ || !HasInputFocus() || pendingDisplayIndex_ >= 0 ||
+            hostStatus_.RequiresSecureDesktopInput() || capturePaused_ || panning_ ||
+            !Core::SessionMouseCapture::IsForeground(hwnd) || !wantsRelative)
+        {
+            const bool restore = mouseCapture_.Active() && profile_.mouseMode == 2 && smartFresh && !wantsRelative;
+            ReleaseMouseCapture();
+            if (restore) RestoreSmartCursor();
+            return;
+        }
+        if (mouseCapture_.Active()) return;
+        if (Core::SessionMouseCapture::AnyButtonDown()) return;
+        auto root = InputSurface().XamlRoot();
+        if (!root) return;
+        const auto scale = root.RasterizationScale();
+        if (scale <= 0 || InputSurface().ActualWidth() < 16 || InputSurface().ActualHeight() < 16) return;
+        const auto topLeft = InputSurface().TransformToVisual(nullptr).TransformPoint({0, 0});
+        const auto point = Core::SessionMouseCapture::CursorInClient(hwnd);
+        if (!point) return;
+        const double x = point->first / scale - topLeft.X, y = point->second / scale - topLeft.Y;
+        const auto viewport = VideoViewport();
+        if (x < 0 || y < 0 || x >= InputSurface().ActualWidth() || y >= InputSurface().ActualHeight() ||
+            x < viewport.X || y < viewport.Y || x >= viewport.X + viewport.Width || y >= viewport.Y + viewport.Height) return;
+        const auto centerX = static_cast<int>(std::lround((topLeft.X + InputSurface().ActualWidth() * 0.5) * scale));
+        const auto centerY = static_cast<int>(std::lround((topLeft.Y + InputSurface().ActualHeight() * 0.5) * scale));
+        if (mouseCapture_.Capture(hwnd, centerX, centerY, session_, quarterTurns_, profile_.swapMouseButtons, profile_.reverseScrollDirection))
+        {
+            captureVisualActive_ = true;
+            appliedCursorShape_ = -2;
+            ApplyRemoteCursor();
+        }
+    }
+
+    void RemoteSessionWindow::ReleaseMouseCapture(bool pause)
+    {
+        if (pause) capturePaused_ = true;
+        mouseCapture_.Release();
+        if (captureVisualActive_)
+        {
+            captureVisualActive_ = false;
+            appliedCursorShape_ = -2;
+        }
+        ApplyRemoteCursor();
+    }
+
+    void RemoteSessionWindow::RestoreSmartCursor()
+    {
+        if (!hostStatus_.SmartMouse || !hostStatus_.SmartMouse->X || !hostStatus_.SmartMouse->Y) return;
+        auto root = InputSurface().XamlRoot();
+        if (!root) return;
+        auto x = *hostStatus_.SmartMouse->X, y = *hostStatus_.SmartMouse->Y;
+        switch (quarterTurns_)
+        {
+        case 1: { auto old = x; x = 1 - y; y = old; break; }
+        case 2: x = 1 - x; y = 1 - y; break;
+        case 3: { auto old = x; x = y; y = 1 - old; break; }
+        }
+        const auto viewport = VideoViewport();
+        const double localX = viewport.X + x * viewport.Width, localY = viewport.Y + y * viewport.Height;
+        if (localX < 0 || localY < 0 || localX >= InputSurface().ActualWidth() || localY >= InputSurface().ActualHeight()) return;
+        const auto origin = InputSurface().TransformToVisual(nullptr).TransformPoint({0, 0});
+        const auto scale = root.RasterizationScale();
+        Core::SessionMouseCapture::MoveCursorInClient(winrt::Microsoft::UI::GetWindowFromWindowId(AppWindow().Id()),
+            static_cast<int>(std::lround((origin.X + localX) * scale)), static_cast<int>(std::lround((origin.Y + localY) * scale)));
+    }
+
+    void RemoteSessionWindow::ApplyRemoteCursor()
+    {
+        if (closed_) return;
+        using namespace Microsoft::UI::Input;
+        const bool captured = mouseCapture_.Active();
+        const bool hide = captured || (!capturePaused_ && focused_ && !menuOpen_ && firstFrame_ && !linkInterrupted_ && profile_.mouseMode == 2 && hostStatus_.SmartMouse &&
+            hostStatus_.SmartMouse->DisplayIndex == hostStatus_.ActiveDisplayIndex &&
+            hostStatus_.SmartMouse->Visibility == 2 && std::chrono::steady_clock::now() - smartMouseReceived_ < std::chrono::milliseconds(3500));
+        const int shape = hide ? -3 : cursorShape_;
+        viewModel_.MouseStatus(captured ? L"Mouse captured · Ctrl+Alt+Shift+M" : capturePaused_ ? L"Mouse capture paused" :
+            profile_.mouseMode == 0 ? L"Controller mouse" : profile_.mouseMode == 1 ? L"Virtual mouse" : L"Smart mouse");
+        if (appliedCursorShape_ == shape) return;
+        appliedCursorShape_ = shape;
+        try
+        {
+            if (hide)
+            {
+                if (!blankCursor_) blankCursor_ = InputDesktopResourceCursor::CreateFromModule(L"OsmiumEngine.dll", 101);
+                InputSurface().CustomCursor(blankCursor_);
+                return;
+            }
+            if (shape <= 0 || shape == 32512)
+            {
+                InputSurface().CustomCursor(nullptr);
+                return;
+            }
+            auto it = cursorCache_.find(shape);
+            if (it == cursorCache_.end())
+            {
+                auto systemShape = InputSystemCursorShape::Arrow;
+                switch (shape)
+                {
+                case 32513: systemShape = InputSystemCursorShape::IBeam; break;
+                case 32514: systemShape = InputSystemCursorShape::Wait; break;
+                case 32515: systemShape = InputSystemCursorShape::Cross; break;
+                case 32516: systemShape = InputSystemCursorShape::UpArrow; break;
+                case 32642: systemShape = InputSystemCursorShape::SizeNorthwestSoutheast; break;
+                case 32643: systemShape = InputSystemCursorShape::SizeNortheastSouthwest; break;
+                case 32644: systemShape = InputSystemCursorShape::SizeWestEast; break;
+                case 32645: systemShape = InputSystemCursorShape::SizeNorthSouth; break;
+                case 32646: systemShape = InputSystemCursorShape::SizeAll; break;
+                case 32648: systemShape = InputSystemCursorShape::UniversalNo; break;
+                case 32649: systemShape = InputSystemCursorShape::Hand; break;
+                case 32650: systemShape = InputSystemCursorShape::AppStarting; break;
+                case 32651: systemShape = InputSystemCursorShape::Help; break;
+                }
+                it = cursorCache_.emplace(shape, InputSystemCursor::Create(systemShape)).first;
+            }
+            InputSurface().CustomCursor(it->second);
+        }
+        catch (...) { InputSurface().CustomCursor(nullptr); }
     }
 
 }

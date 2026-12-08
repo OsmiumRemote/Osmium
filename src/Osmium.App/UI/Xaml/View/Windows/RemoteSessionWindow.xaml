@@ -11,6 +11,7 @@
                 <controls:OsmiumLogoControl Width="18" Height="18" />
                 <TextBlock Text="{x:Bind ViewModel.HostTitle, Mode=OneWay}" VerticalAlignment="Center" />
                 <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{x:Bind ViewModel.MouseStatus, Mode=OneWay}" VerticalAlignment="Center" />
                 <TextBlock Text="{x:Bind ViewModel.SecureDesktopText, Mode=OneWay}" Visibility="{x:Bind ViewModel.SecureDesktopVisibility, Mode=OneWay}" Foreground="Orange" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6" Margin="0,0,12,0">
@@ -56,6 +57,12 @@
                                 <ToggleMenuFlyoutItem x:Name="VirtualSpeakerItem" Text="Virtual speaker" Click="VirtualAudio_Click" />
                                 <ToggleMenuFlyoutItem x:Name="VirtualMicItem" Text="Virtual microphone" Click="VirtualAudio_Click" />
                             </MenuFlyoutSubItem>
+                            <MenuFlyoutSubItem Text="Mouse" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
+                                <RadioMenuFlyoutItem x:Name="ControllerMouseItem" Text="Controller mouse" Tag="0" GroupName="MouseMode" Click="MouseMode_Click" />
+                                <RadioMenuFlyoutItem x:Name="VirtualMouseItem" Text="Virtual mouse" Tag="1" GroupName="MouseMode" Click="MouseMode_Click" />
+                                <RadioMenuFlyoutItem x:Name="SmartMouseItem" Text="Smart mouse" Tag="2" GroupName="MouseMode" Click="MouseMode_Click" />
+                                <MenuFlyoutItem Text="Release / resume cursor capture (Ctrl+Alt+Shift+M)" Click="ToggleCapture_Click" />
+                            </MenuFlyoutSubItem>
                             <MenuFlyoutSubItem Text="Keyboard" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
                                 <RadioMenuFlyoutItem x:Name="PhysicalItem" Text="Physical keys" Tag="0" GroupName="Keyboard" Click="KeyboardMapping_Click" />
                                 <RadioMenuFlyoutItem x:Name="LayoutItem" Text="Keyboard layout" Tag="1" GroupName="Keyboard" Click="KeyboardMapping_Click" />
@@ -85,7 +92,7 @@
             <controls:CursorLockGrid x:Name="InputSurface" Background="Transparent" IsTabStop="True"
                 PointerPressed="Input_PointerPressed" PointerReleased="Input_PointerReleased"
                 PointerMoved="Input_PointerMoved" PointerWheelChanged="Input_PointerWheelChanged"
-                PointerCaptureLost="Input_PointerCaptureLost" KeyDown="Input_KeyDown" KeyUp="Input_KeyUp"
+                PointerCaptureLost="Input_PointerCaptureLost" PointerEntered="Input_PointerEntered" KeyDown="Input_KeyDown" KeyUp="Input_KeyUp"
                 LostFocus="Input_LostFocus" />
             <Border HorizontalAlignment="Center" VerticalAlignment="Center"
                 Visibility="{x:Bind ViewModel.WaitingVisibility, Mode=OneWay}" Background="#CC202020" CornerRadius="8" Padding="24">

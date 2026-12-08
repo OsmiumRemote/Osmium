@@ -14,6 +14,8 @@ namespace winrt::Osmium::ViewModels::implementation
         void StatusText(hstring const& value);
         hstring StatsText() const { return statsText_; }
         void StatsText(hstring const& value);
+        hstring MouseStatus() const { return mouseStatus_; }
+        void MouseStatus(hstring const& value);
         hstring HostTitle() const { return hostTitle_; }
         void HostTitle(hstring const& value);
         hstring VolumeLabel() const { return volumeLabel_; }
@@ -61,6 +63,7 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring statusText_{L"Waiting for video"};
         hstring statsText_;
         hstring hostTitle_;
+        hstring mouseStatus_;
         hstring volumeLabel_{L"100%"};
         bool waiting_{true};
         bool showStats_{true};

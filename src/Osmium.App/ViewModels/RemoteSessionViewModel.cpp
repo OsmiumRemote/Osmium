@@ -25,6 +25,13 @@ namespace winrt::Osmium::ViewModels::implementation
         Notify(L"StatsText");
     }
 
+    void RemoteSessionViewModel::MouseStatus(hstring const& value)
+    {
+        if (mouseStatus_ == value) return;
+        mouseStatus_ = value;
+        Notify(L"MouseStatus");
+    }
+
     void RemoteSessionViewModel::HostTitle(hstring const& value)
     {
         if (hostTitle_ == value) return;

@@ -12,6 +12,8 @@ import winrt.Osmium.ViewModels;
 import winrt.Osmium.UI.Xaml.Control;
 import Osmium.Core.EmbeddedClientSession;
 import Osmium.Core.HostSessionStatus;
+import Osmium.Core.SessionMouseCapture;
+import winrt.Microsoft.UI.Input;
 #include "UI/Xaml/View/Windows/RemoteSessionWindow.g.h"
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
@@ -26,6 +28,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Video_SizeChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::SizeChangedEventArgs const&);
         void SessionMenu_Opening(Windows::Foundation::IInspectable const&, Windows::Foundation::IInspectable const&);
         void SessionMenu_Closed(Windows::Foundation::IInspectable const&, Windows::Foundation::IInspectable const&);
+        void MouseMode_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void ToggleCapture_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void Input_PointerEntered(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
         void HostHdr_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void PrivacyScreen_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void DisplayMode_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -60,6 +65,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void ApplyVolume();
         void ApplyVideoOptions();
         void ReleaseInput();
+        void UpdateMouseCapture();
+        void ReleaseMouseCapture(bool pause = false);
+        void ApplyRemoteCursor();
+        void RestoreSmartCursor();
+        void ApplyMouseMode();
+        bool HandleShortcut(std::uint16_t key, bool down);
+        bool HasInputFocus();
         void ForwardPointer(Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
         void ForwardKey(Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const&, bool down);
         void SaveProfile() noexcept;
@@ -69,7 +81,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool CanChangeHostDisplay() const noexcept;
         void SwitchDisplay(int index);
         void SetHostDisplaySetting(int setting, int value, std::uint32_t token, int index);
-        Windows::Foundation::Rect VideoViewport() const;
+        Windows::Foundation::Rect VideoViewport();
         bool BeginPan(Windows::Foundation::Point point);
         bool ContinuePan(Windows::Foundation::Point point);
         void ResetPan();
@@ -81,6 +93,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ::Osmium::Core::Engine::ClientProfile profile_;
         std::chrono::steady_clock::time_point startTime_;
         std::map<uint16_t, std::pair<uint16_t, uint16_t>> pressedKeys_;
+        ::Osmium::Core::SessionMouseCapture mouseCapture_;
+        std::chrono::steady_clock::time_point smartMouseReceived_{};
+        std::uint64_t smartMouseSequence_{};
+        std::map<int, Microsoft::UI::Input::InputCursor> cursorCache_;
+        Microsoft::UI::Input::InputCursor blankCursor_{nullptr};
+        std::set<std::uint16_t> shortcutKeys_;
+        int cursorShape_{-1}, appliedCursorShape_{-2};
+        bool capturePaused_{}, captureVisualActive_{}, firstFrame_{}, linkInterrupted_{};
         std::string lastHostStatus_, lastSystemDisplay_;
         ::Osmium::Core::HostSessionStatus hostStatus_;
         std::optional<::Osmium::Core::HostSystemDisplayStatus> systemDisplay_;
