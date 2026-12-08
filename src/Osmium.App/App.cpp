@@ -178,15 +178,19 @@ namespace
                                          if (auto self = weak.get()) self->SynchronizeClipboard();
                                      });
             clipboardSyncTimer_.Start();
-            quickLaunchTimer_ = window_.DispatcherQueue().CreateTimer();
-            quickLaunchTimer_.Interval(std::chrono::milliseconds(500));
-            quickLaunchTimer_.IsRepeating(true);
-            quickLaunchTimer_.Tick([weak = get_weak()](auto const&, auto const&)
+            uiStateTimer_ = window_.DispatcherQueue().CreateTimer();
+            uiStateTimer_.Interval(std::chrono::milliseconds(500));
+            uiStateTimer_.IsRepeating(true);
+            uiStateTimer_.Tick([weak = get_weak()](auto const&, auto const&)
             {
-                if (auto self = weak.get(); self && self->pendingQuickLaunch_ && std::chrono::steady_clock::now() >= self->pendingQuickLaunch_->Deadline)
-                    self->CancelQuickLaunch(L"Quick-launch request timed out.");
+                if (auto self = weak.get())
+                {
+                    self->RefreshConnectCooldown();
+                    if (self->pendingQuickLaunch_ && std::chrono::steady_clock::now() >= self->pendingQuickLaunch_->Deadline)
+                        self->CancelQuickLaunch(L"Quick-launch request timed out.");
+                }
             });
-            quickLaunchTimer_.Start();
+            uiStateTimer_.Start();
             portMappingViewModel_.StartRequested([weak = get_weak()](auto const&, auto const&)
             {
                 if (auto self = weak.get()) self->StartPortMapping(false);
@@ -1134,9 +1138,31 @@ namespace
                         }).detach();
         }
 
+        void RefreshConnectCooldown(bool refreshLabel = false)
+        {
+            if (!remoteConnectViewModel_) return;
+            const auto remainingMs = remoteSessions_ ? remoteSessions_->RemainingConnectCooldownMs() : 0;
+            const auto seconds = static_cast<int32_t>((static_cast<std::int64_t>(remainingMs) + 999) / 1000);
+            if (!refreshLabel && remoteConnectViewModel_.ConnectCooldownSeconds() == seconds) return;
+            remoteConnectViewModel_.ConnectCooldownSeconds(seconds);
+            using Osmium::Core::LocalizationService;
+            if (seconds > 0)
+            {
+                const std::array arguments{std::to_wstring(seconds)};
+                const auto label = LocalizationService::Format(L"Assist_ConnectCooldownFmt", arguments);
+                remoteConnectViewModel_.ConnectButtonText(label == L"Assist_ConnectCooldownFmt" ? L"Wait " + arguments[0] + L"s" : label);
+            }
+            else
+            {
+                const auto label = LocalizationService::GetString(L"Assist_ConnectBtn");
+                remoteConnectViewModel_.ConnectButtonText(label == L"Assist_ConnectBtn" ? L"Connect" : label);
+            }
+        }
+
         void ConnectSelectedDevice()
         {
-            if (remoteConnectViewModel_.IsConnecting()) return;
+            RefreshConnectCooldown();
+            if (!remoteConnectViewModel_.CanConnect()) return;
             if (!remoteSessions_)
             {
                 remoteConnectViewModel_.Status(L"The signaling service is not ready.");
@@ -1291,7 +1317,7 @@ namespace
             if (remoteSessions_) remoteSessions_->StopClientSessions();
             if (captchaPresenter_) captchaPresenter_->CloseAll();
             if (clipboardSyncTimer_) clipboardSyncTimer_.Stop();
-            if (quickLaunchTimer_) quickLaunchTimer_.Stop();
+            if (uiStateTimer_) uiStateTimer_.Stop();
             CancelQuickLaunch(L"Application exiting.");
             qrWorker_.request_stop();
             if (qrWorker_.joinable()) qrWorker_.join();
@@ -3691,6 +3717,7 @@ namespace
                 settingsModel_ = settings.ReadSettings();
                 settingsModel_.Language = std::wstring(language);
                 Osmium::Core::LocalizationService::ApplyLanguage(settingsModel_.Language);
+                RefreshConnectCooldown(true);
                 settingsModel_.UiTheme = settingsViewModel_.ThemeIndex() == 1 ? Osmium::Core::AppThemePreference::Dark :
                     settingsViewModel_.ThemeIndex() == 2 ? Osmium::Core::AppThemePreference::System : Osmium::Core::AppThemePreference::Light;
                 settingsModel_.ConnectionMode = static_cast<Osmium::Core::RemoteConnectionMode>(std::clamp(settingsViewModel_.ConnectionModeIndex(), 0, 3));
@@ -3802,6 +3829,7 @@ namespace
                 settingsModel_ = settings.ReadSettings();
                 RefreshRecentSessions();
                 Osmium::Core::LocalizationService::Initialize(settingsModel_.Language);
+                RefreshConnectCooldown(true);
                 InitializeAccount();
                 RefreshOAuthProviders();
                 StartLtokenRefresh();
@@ -4131,7 +4159,7 @@ namespace
         std::uint64_t deviceListRevision_{};
         winrt::hstring selectedAccountDevice_;
         winrt::Osmium::ViewModels::QuickLaunchViewModel quickLaunchViewModel_{nullptr};
-        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer quickLaunchTimer_{nullptr};
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer uiStateTimer_{nullptr};
         std::optional<PendingQuickLaunch> pendingQuickLaunch_;
         std::wstring validatedQuickLaunchTarget_, validatedQuickLaunchPath_, validatedQuickLaunchIcon_;
         std::wstring twoFaToken_;

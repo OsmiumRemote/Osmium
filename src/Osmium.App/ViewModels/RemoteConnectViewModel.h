@@ -27,7 +27,11 @@ namespace winrt::Osmium::ViewModels::implementation
         void RelayOnly(bool value);
         bool IsConnecting() const noexcept { return isConnecting_; }
         void IsConnecting(bool value);
-        bool CanConnect() const noexcept { return !isConnecting_ && !targetDeviceId_.empty(); }
+        bool CanConnect() const noexcept { return !isConnecting_ && connectCooldownSeconds_ == 0 && !targetDeviceId_.empty(); }
+        int32_t ConnectCooldownSeconds() const noexcept { return connectCooldownSeconds_; }
+        void ConnectCooldownSeconds(int32_t value);
+        hstring ConnectButtonText() const { return connectButtonText_; }
+        void ConnectButtonText(hstring const& value);
         bool HasSelection() const noexcept { return static_cast<bool>(selectedAccountDevice_) || static_cast<bool>(selectedRecentSession_); }
         bool HasRecentSelection() const noexcept { return static_cast<bool>(selectedRecentSession_); }
         hstring SelectedDeviceId() const;
@@ -63,6 +67,8 @@ namespace winrt::Osmium::ViewModels::implementation
         bool viewOnly_{};
         bool relayOnly_{};
         bool isConnecting_{};
+        int32_t connectCooldownSeconds_{};
+        hstring connectButtonText_{L"Connect"};
         Entries accountDevices_{single_threaded_observable_vector<Entry>()};
         Entries recentSessions_{single_threaded_observable_vector<Entry>()};
         Entry selectedAccountDevice_{nullptr}, selectedRecentSession_{nullptr};

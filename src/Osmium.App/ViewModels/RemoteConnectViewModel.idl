@@ -14,6 +14,8 @@ namespace Osmium.ViewModels
         Boolean RelayOnly;
         Boolean IsConnecting;
         Boolean CanConnect { get; };
+        Int32 ConnectCooldownSeconds;
+        String ConnectButtonText;
         Boolean HasSelection { get; };
         Boolean HasRecentSelection { get; };
         String SelectedDeviceId { get; };

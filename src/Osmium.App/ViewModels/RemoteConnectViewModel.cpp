@@ -62,6 +62,21 @@ namespace winrt::Osmium::ViewModels::implementation
         Notify(L"CanConnect");
     }
 
+    void RemoteConnectViewModel::ConnectCooldownSeconds(int32_t value)
+    {
+        if (connectCooldownSeconds_ == value) return;
+        connectCooldownSeconds_ = value;
+        Notify(L"ConnectCooldownSeconds");
+        Notify(L"CanConnect");
+    }
+
+    void RemoteConnectViewModel::ConnectButtonText(hstring const& value)
+    {
+        if (connectButtonText_ == value) return;
+        connectButtonText_ = value;
+        Notify(L"ConnectButtonText");
+    }
+
     hstring RemoteConnectViewModel::SelectedDeviceId() const
     {
         if (selectedAccountDevice_) return selectedAccountDevice_.DeviceId();
