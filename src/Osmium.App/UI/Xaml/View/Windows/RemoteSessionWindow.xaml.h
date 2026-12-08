@@ -11,6 +11,7 @@ import winrt.Microsoft.UI.Xaml.Input;
 import winrt.Osmium.ViewModels;
 import winrt.Osmium.UI.Xaml.Control;
 import Osmium.Core.EmbeddedClientSession;
+import Osmium.Core.HostSessionStatus;
 #include "UI/Xaml/View/Windows/RemoteSessionWindow.g.h"
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
@@ -24,6 +25,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Root_Loaded(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Video_SizeChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::SizeChangedEventArgs const&);
         void SessionMenu_Opening(Windows::Foundation::IInspectable const&, Windows::Foundation::IInspectable const&);
+        void SessionMenu_Closed(Windows::Foundation::IInspectable const&, Windows::Foundation::IInspectable const&);
+        void HostHdr_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void PrivacyScreen_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void DisplayMode_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Rotate_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Vsync_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -59,6 +63,16 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void ForwardPointer(Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
         void ForwardKey(Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const&, bool down);
         void SaveProfile() noexcept;
+        void ApplyHostStatus(::Osmium::Core::HostSessionStatus status);
+        void RefreshHostMenus();
+        void UpdateHostControlState();
+        bool CanChangeHostDisplay() const noexcept;
+        void SwitchDisplay(int index);
+        void SetHostDisplaySetting(int setting, int value, std::uint32_t token, int index);
+        Windows::Foundation::Rect VideoViewport() const;
+        bool BeginPan(Windows::Foundation::Point point);
+        bool ContinuePan(Windows::Foundation::Point point);
+        void ResetPan();
         bool CanInput() const noexcept;
 
         winrt::Osmium::ViewModels::RemoteSessionViewModel viewModel_;
@@ -67,7 +81,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ::Osmium::Core::Engine::ClientProfile profile_;
         std::chrono::steady_clock::time_point startTime_;
         std::map<uint16_t, std::pair<uint16_t, uint16_t>> pressedKeys_;
-        std::string lastHostStatus_;
+        std::string lastHostStatus_, lastSystemDisplay_;
+        ::Osmium::Core::HostSessionStatus hostStatus_;
+        std::optional<::Osmium::Core::HostSystemDisplayStatus> systemDisplay_;
+        std::chrono::steady_clock::time_point displaySwitchStarted_{}, noticeExpires_{};
+        int pendingDisplayIndex_{-1}, savedDisplayIndex_{-1};
+        float panX_{}, panY_{};
+        Windows::Foundation::Point panLast_{};
+        bool panning_{}, menuOpen_{}, restoredDisplay_{};
+        bool hostStatusReceived_{};
         int displayMode_{};
         int quarterTurns_{};
         int keyboardMapping_{};

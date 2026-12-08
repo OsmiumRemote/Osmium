@@ -2,6 +2,7 @@ import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Input;
 import winrt.Microsoft.UI.Windowing;
 import winrt.Windows.System;
+import winrt.Windows.UI.Core;
 import winrt.Windows.Data.Json;
 import Osmium.Core.NativeEngineApi;
 import Osmium.Core.Engine;
@@ -111,6 +112,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         {
             keyboardMapping_ = static_cast<int>(found->second.KeyboardMapping);
             preferVirtualKeyboard_ = found->second.PreferVirtualKeyboard;
+            savedDisplayIndex_ = found->second.DisplayIndex;
         }
         VsyncItem().IsChecked(profile_.enableVsync);
         HdrItem().IsChecked(profile_.enableHdr);
@@ -172,7 +174,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     bool RemoteSessionWindow::CanInput() const noexcept
     {
-        return started_ && focused_ && !closed_ && session_ && !session_->StopRequested() && !session_->ViewOnly();
+        return started_ && focused_ && !closed_ && !menuOpen_ && session_ && !session_->StopRequested() && !session_->ViewOnly() && hostStatus_.InputAllowed;
     }
 
     void RemoteSessionWindow::Tick()
@@ -198,15 +200,28 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (snapshot.hostStatus != lastHostStatus_)
         {
             lastHostStatus_ = snapshot.hostStatus;
-            Windows::Data::Json::JsonObject status{nullptr};
-            if (Windows::Data::Json::JsonObject::TryParse(to_hstring(lastHostStatus_), status))
-            {
-                auto keyboard = status.GetNamedObject(L"keyboard", nullptr);
-                physicalKeyboard_ = keyboard && keyboard.GetNamedNumber(L"protocol", 0) == 1;
-                if (physicalKeyboard_)
-                    session_->Invoke<decltype(&Osmium_ClientPreferVirtualKeyboard)>("Osmium_ClientPreferVirtualKeyboard", preferVirtualKeyboard_ ? 1 : 0);
-            }
+            if (auto status = Core::HostStatusJson::Parse(lastHostStatus_)) ApplyHostStatus(std::move(*status));
         }
+        if (snapshot.systemDisplay != lastSystemDisplay_)
+        {
+            lastSystemDisplay_ = snapshot.systemDisplay;
+            systemDisplay_ = Core::HostStatusJson::ParseSystemDisplay(lastSystemDisplay_);
+            UpdateHostControlState();
+        }
+        if (pendingDisplayIndex_ >= 0 && std::chrono::steady_clock::now() - displaySwitchStarted_ > std::chrono::milliseconds(1200))
+        {
+            pendingDisplayIndex_ = -1;
+            UpdateHostControlState();
+        }
+        if (!restoredDisplay_ && snapshot.firstFrame && hostStatusReceived_)
+        {
+            restoredDisplay_ = true;
+            if (savedDisplayIndex_ >= 0 && savedDisplayIndex_ != hostStatus_.ActiveDisplayIndex &&
+                std::ranges::find(hostStatus_.Displays, savedDisplayIndex_, &Core::HostDisplayStatus::Index) != hostStatus_.Displays.end())
+                SwitchDisplay(savedDisplayIndex_);
+        }
+        if (!viewModel_.HostNotice().empty() && std::chrono::steady_clock::now() >= noticeExpires_)
+            viewModel_.HostNotice(L"");
         const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - startTime_).count();
         const auto& stats = snapshot.stats;
         viewModel_.StatsText(hstring(std::format(L"{}  {}x{}  {:.1f} FPS\n{} ms RTT  {:.2f} Mbps  {:.2f}% loss\nDecode {:.2f} ms  Dropped {}  {:02}:{:02}:{:02}",
@@ -231,19 +246,22 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::SessionMenu_Opening(IInspectable const&, IInspectable const&)
     {
+        menuOpen_ = true;
         ReleaseInput();
+        RefreshHostMenus();
         const std::array items{FitItem(), StretchItem(), OriginalItem(), FillItem(), ExpandItem(), TileItem()};
         for (std::size_t i = 0; i < items.size(); ++i) items[i].IsChecked(displayMode_ == static_cast<int>(i));
         PhysicalItem().IsChecked(keyboardMapping_ == 0);
         LayoutItem().IsChecked(keyboardMapping_ == 1);
         PhysicalItem().IsEnabled(physicalKeyboard_);
         LayoutItem().IsEnabled(physicalKeyboard_);
-        VirtualKeyboardItem().IsEnabled(physicalKeyboard_);
+        VirtualKeyboardItem().IsEnabled(physicalKeyboard_ && hostStatus_.VirtualKeyboardAllowed);
     }
 
     void RemoteSessionWindow::DisplayMode_Click(IInspectable const& sender, RoutedEventArgs const&)
     {
         displayMode_ = std::clamp(TagValue(sender), 0, 5);
+        ResetPan();
         if (session_) session_->Invoke<decltype(&Osmium_ClientSetDisplayMode)>("Osmium_ClientSetDisplayMode", displayMode_);
     }
 
@@ -251,6 +269,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         const auto delta = TagValue(sender);
         quarterTurns_ = delta == 0 ? 0 : (quarterTurns_ + delta + 4) % 4;
+        ResetPan();
         if (session_) session_->Invoke<decltype(&Osmium_ClientSetViewRotation)>("Osmium_ClientSetViewRotation", quarterTurns_);
     }
 
@@ -330,8 +349,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::SystemAction_Click(IInspectable const& sender, RoutedEventArgs const&)
     {
-        if (session_ && !session_->ViewOnly())
-            session_->Invoke<decltype(&Osmium_ClientSendSystemAction)>("Osmium_ClientSendSystemAction", TagValue(sender));
+        if (!session_ || session_->ViewOnly() || !hostStatus_.InputAllowed) return;
+        const auto action = TagValue(sender);
+        if ((action == 4 || action == 5) && !hostStatus_.AllowDriverManagement) return;
+        session_->Invoke<decltype(&Osmium_ClientSendSystemAction)>("Osmium_ClientSendSystemAction", action);
     }
 
     void RemoteSessionWindow::CopyStats_Click(IInspectable const&, RoutedEventArgs const&)
@@ -375,21 +396,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (!CanInput()) return;
         const auto point = args.GetCurrentPoint(InputSurface());
-        const double sw = std::max(1.0, InputSurface().ActualWidth());
-        const double sh = std::max(1.0, InputSurface().ActualHeight());
-        double width = sw, height = sh;
-        if (videoWidth_ > 0 && videoHeight_ > 0 && displayMode_ != 1)
-        {
-            const double scale = std::max(0.1f, VideoPanel().CompositionScaleX());
-            double vw = (quarterTurns_ % 2 ? videoHeight_ : videoWidth_) / scale;
-            double vh = (quarterTurns_ % 2 ? videoWidth_ : videoHeight_) / scale;
-            const auto fit = std::min(sw / vw, sh / vh);
-            const auto zoom = displayMode_ == 2 || displayMode_ == 5 ? 1.0 : displayMode_ == 3 ? std::max(sw / vw, sh / vh) :
-                displayMode_ == 4 ? std::max(1.0, fit) : fit;
-            width = vw * zoom; height = vh * zoom;
-        }
-        const double left = displayMode_ == 5 ? 0 : (sw - width) * 0.5;
-        const double top = displayMode_ == 5 ? 0 : (sh - height) * 0.5;
+        const auto viewport = VideoViewport();
+        const double left = viewport.X, top = viewport.Y, width = viewport.Width, height = viewport.Height;
         auto u = (point.Position().X - left) / std::max(1.0, width);
         auto v = (point.Position().Y - top) / std::max(1.0, height);
         float x = static_cast<float>(displayMode_ == 5 ? u - std::floor(u) : std::clamp(u, 0.0, 1.0));
@@ -410,17 +418,32 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (!CanInput()) return;
         InputSurface().Focus(FocusState::Programmatic);
+        const auto point = args.GetCurrentPoint(InputSurface());
+        using winrt::Windows::UI::Core::CoreVirtualKeyStates;
+        const auto ctrl = Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(winrt::Windows::System::VirtualKey::Control);
+        if ((ctrl & CoreVirtualKeyStates::Down) == CoreVirtualKeyStates::Down &&
+            point.Properties().IsLeftButtonPressed() && BeginPan(point.Position()))
+        {
+            InputSurface().CapturePointer(args.Pointer());
+            args.Handled(true);
+            return;
+        }
         InputSurface().CapturePointer(args.Pointer());
         ForwardPointer(args);
     }
 
     void RemoteSessionWindow::Input_PointerReleased(IInspectable const&, PointerRoutedEventArgs const& args)
     {
-        ForwardPointer(args);
+        if (panning_) { panning_ = false; args.Handled(true); }
+        else ForwardPointer(args);
         InputSurface().ReleasePointerCapture(args.Pointer());
     }
 
-    void RemoteSessionWindow::Input_PointerMoved(IInspectable const&, PointerRoutedEventArgs const& args) { ForwardPointer(args); }
+    void RemoteSessionWindow::Input_PointerMoved(IInspectable const&, PointerRoutedEventArgs const& args)
+    {
+        if (ContinuePan(args.GetCurrentPoint(InputSurface()).Position())) args.Handled(true);
+        else ForwardPointer(args);
+    }
 
     void RemoteSessionWindow::Input_PointerWheelChanged(IInspectable const&, PointerRoutedEventArgs const& args)
     {
@@ -466,6 +489,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::ReleaseInput()
     {
+        panning_ = false;
         pressedKeys_.clear();
         if (!session_ || !started_) return;
         session_->Invoke<decltype(&Osmium_ClientReleaseHeldInput)>("Osmium_ClientReleaseHeldInput", 1);
@@ -495,8 +519,231 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             saved.VirtualSpeaker = profile_.enableVirtualSpeaker;
             saved.VirtualMic = profile_.enableVirtualMic;
             saved.LocalMicDeviceId = to_hstring(profile_.localMicDeviceId);
+            saved.DisplayIndex = savedDisplayIndex_;
             service.SaveSettings(settings);
         }
         catch (...) {}
     }
+
+    void RemoteSessionWindow::ApplyHostStatus(Core::HostSessionStatus status)
+    {
+        const bool wasAllowed = hostStatus_.InputAllowed;
+        const bool keyboardChanged = !hostStatusReceived_ || status.PhysicalKeyboard != physicalKeyboard_;
+        const bool actionChanged = !status.LastAction.empty() &&
+            (status.LastActionSequence != hostStatus_.LastActionSequence || status.LastAction != hostStatus_.LastAction);
+        hostStatus_ = std::move(status);
+        hostStatusReceived_ = true;
+        if (pendingDisplayIndex_ >= 0 && pendingDisplayIndex_ == hostStatus_.ActiveDisplayIndex)
+            pendingDisplayIndex_ = -1;
+        if (keyboardChanged)
+        {
+            ReleaseInput();
+            physicalKeyboard_ = hostStatus_.PhysicalKeyboard;
+            if (physicalKeyboard_ && hostStatus_.VirtualKeyboardAllowed)
+                session_->Invoke<decltype(&Osmium_ClientPreferVirtualKeyboard)>("Osmium_ClientPreferVirtualKeyboard", preferVirtualKeyboard_ ? 1 : 0);
+        }
+        if (wasAllowed && !hostStatus_.InputAllowed) ReleaseInput();
+        viewModel_.InputEnabled(hostStatus_.InputAllowed && !session_->ViewOnly());
+        viewModel_.SecureDesktopText(hostStatus_.ScreenLocked ? L"Host locked" :
+            hostStatus_.SecureDesktopActive ? L"Secure desktop" : L"");
+        if (actionChanged)
+        {
+            const auto& action = hostStatus_.LastAction;
+            std::wstring_view notice;
+            if (action == L"SAS_SENT") notice = L"Ctrl+Alt+Del sent";
+            else if (action == L"SAS_NEEDS_ADMIN") notice = L"The host needs the system service to send Ctrl+Alt+Del";
+            else if (action == L"TASKMGR_OPENED") notice = L"Task Manager opened";
+            else if (action == L"PRIVACY_SCREEN_UNAVAILABLE") notice = L"Privacy screen is unavailable";
+            else if (action == L"DRIVER_INSTALLED") notice = L"Host drivers installed";
+            else if (action == L"DRIVER_UNINSTALLED") notice = L"Host drivers uninstalled";
+            else if (action == L"DRIVER_INSTALL_FAILED" || action == L"DRIVER_UNINSTALL_FAILED") notice = L"Host driver operation failed";
+            else if (action == L"DRIVER_MGMT_DISABLED" || action == L"DRIVER_MGMT_DENIED") notice = L"Host driver management denied";
+            else if (action == L"DISPLAY_SETTING_UPDATED") notice = L"Host display settings updated";
+            else if (action == L"DISPLAY_SETTING_FAILED") notice = L"Host display settings could not be changed";
+            else if (action == L"AUDIO_DRIVER_UNAVAILABLE" || action == L"VIRTUAL_AUDIO_ATTACH_FAILED" || action == L"VIRTUAL_SPEAKER_ROUTE_FAILED")
+                notice = L"Virtual audio could not be enabled";
+            if (action == L"AUDIO_UPDATED" || action == L"AUDIO_DRIVER_UNAVAILABLE" ||
+                action == L"VIRTUAL_AUDIO_ATTACH_FAILED" || action == L"VIRTUAL_SPEAKER_ROUTE_FAILED")
+            {
+                profile_.enableVirtualSpeaker = hostStatus_.VirtualSpeakerActive;
+                profile_.enableVirtualMic = hostStatus_.VirtualMicActive;
+                VirtualSpeakerItem().IsChecked(profile_.enableVirtualSpeaker);
+                VirtualMicItem().IsChecked(profile_.enableVirtualMic);
+            }
+            if (!notice.empty())
+            {
+                viewModel_.HostNotice(hstring(notice));
+                noticeExpires_ = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            }
+        }
+        UpdateHostControlState();
+    }
+
+    bool RemoteSessionWindow::CanChangeHostDisplay() const noexcept
+    {
+        return session_ && !session_->ViewOnly() && hostStatus_.InputAllowed && !hostStatus_.RequiresSecureDesktopInput() &&
+            systemDisplay_ && systemDisplay_->Token != 0 && systemDisplay_->Index == hostStatus_.ActiveDisplayIndex &&
+            pendingDisplayIndex_ < 0 && !closed_;
+    }
+
+    void RemoteSessionWindow::UpdateHostControlState()
+    {
+        viewModel_.HostDisplayControlsEnabled(CanChangeHostDisplay());
+        viewModel_.DisplaySwitchEnabled(!hostStatus_.Displays.empty() && !hostStatus_.ExtendedDisplay && pendingDisplayIndex_ < 0);
+        viewModel_.DriverManagementAllowed(hostStatus_.AllowDriverManagement && hostStatus_.InputAllowed);
+        viewModel_.HostPrivacyAllowed(hostStatus_.AllowPrivacyScreen &&
+            (!hostStatus_.RequiresSecureDesktopInput() || hostStatus_.PrivacyScreenActive));
+        viewModel_.HostPrivacyActive(hostStatus_.PrivacyScreenActive);
+    }
+
+    void RemoteSessionWindow::SwitchDisplay(int index)
+    {
+        if (!session_ || closed_ || hostStatus_.ExtendedDisplay ||
+            std::ranges::find(hostStatus_.Displays, index, &Core::HostDisplayStatus::Index) == hostStatus_.Displays.end()) return;
+        ReleaseInput();
+        ResetPan();
+        pendingDisplayIndex_ = index;
+        displaySwitchStarted_ = std::chrono::steady_clock::now();
+        savedDisplayIndex_ = index;
+        UpdateHostControlState();
+        session_->Invoke<decltype(&Osmium_ClientSwitchDisplay)>("Osmium_ClientSwitchDisplay", index);
+        viewModel_.HostNotice(L"Switching remote display " + to_hstring(index + 1));
+        noticeExpires_ = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    }
+
+    void RemoteSessionWindow::SetHostDisplaySetting(int setting, int value, std::uint32_t token, int index)
+    {
+        if (!CanChangeHostDisplay() || token != systemDisplay_->Token || index != systemDisplay_->Index) return;
+        session_->Invoke<decltype(&Osmium_ClientSetHostDisplaySetting)>("Osmium_ClientSetHostDisplaySetting", token, index, setting, value);
+    }
+
+    void RemoteSessionWindow::RefreshHostMenus()
+    {
+        auto displayItems = DisplaySelectionMenu().Items();
+        displayItems.Clear();
+        for (auto const& display : hostStatus_.Displays)
+        {
+            RadioMenuFlyoutItem item;
+            auto name = display.DeviceName.empty() ? display.Name : display.DeviceName;
+            item.Text(std::format(L"{}. {}  {} × {}  {} Hz", display.Index + 1, name, display.Width, display.Height, display.RefreshRate));
+            item.GroupName(L"HostDisplay");
+            item.IsChecked(display.Index == (pendingDisplayIndex_ >= 0 ? pendingDisplayIndex_ : hostStatus_.ActiveDisplayIndex));
+            item.Click([weak = get_weak(), index = display.Index](auto const&, auto const&)
+            {
+                if (auto self = weak.get()) self->SwitchDisplay(index);
+            });
+            displayItems.Append(item);
+        }
+        const auto build = [this](MenuFlyoutSubItem const& menu, std::span<int const> options, int selected, int setting, auto const& label)
+        {
+            menu.Items().Clear();
+            menu.IsEnabled(!options.empty());
+            if (!systemDisplay_) return;
+            const auto token = systemDisplay_->Token;
+            const auto index = systemDisplay_->Index;
+            for (int option : options)
+            {
+                RadioMenuFlyoutItem item;
+                item.Text(label(option));
+                item.GroupName(L"HostDisplaySetting" + to_hstring(setting));
+                item.IsChecked(option == selected);
+                item.Click([weak = get_weak(), token, index, setting, option, selected](auto const& sender, auto const&)
+                {
+                    if (auto radio = sender.template try_as<RadioMenuFlyoutItem>()) radio.IsChecked(option == selected);
+                    if (auto self = weak.get()) self->SetHostDisplaySetting(setting, option, token, index);
+                });
+                menu.Items().Append(item);
+            }
+        };
+        if (systemDisplay_)
+        {
+            const auto& display = *systemDisplay_;
+            build(HostScaleMenu(), display.Scales, display.Scale, 1, [](int n) { return to_hstring(n) + L"%"; });
+            build(HostRefreshMenu(), display.RefreshRates, display.RefreshRate, 2, [](int n) { return to_hstring(n) + L" Hz"; });
+            build(HostOrientationMenu(), display.Orientations, display.Orientation, 4, [](int n)
+            {
+                constexpr std::array labels{L"Landscape", L"Portrait", L"Landscape (flipped)", L"Portrait (flipped)"};
+                return hstring(labels[static_cast<std::size_t>(std::clamp(n, 0, 3))]);
+            });
+            HostHdrItem().IsEnabled(display.HdrSupported);
+            HostHdrItem().IsChecked(display.HdrEnabled);
+        }
+        else
+        {
+            HostScaleMenu().Items().Clear();
+            HostRefreshMenu().Items().Clear();
+            HostOrientationMenu().Items().Clear();
+            HostHdrItem().IsEnabled(false);
+        }
+    }
+
+    void RemoteSessionWindow::HostHdr_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (!systemDisplay_ || !systemDisplay_->HdrSupported) return;
+        HostHdrItem().IsChecked(systemDisplay_->HdrEnabled);
+        SetHostDisplaySetting(3, systemDisplay_->HdrEnabled ? 0 : 1, systemDisplay_->Token, systemDisplay_->Index);
+    }
+
+    void RemoteSessionWindow::PrivacyScreen_Click(IInspectable const& sender, RoutedEventArgs const&)
+    {
+        sender.as<ToggleMenuFlyoutItem>().IsChecked(hostStatus_.PrivacyScreenActive);
+        if (!session_ || session_->ViewOnly() || !hostStatus_.InputAllowed || !viewModel_.HostPrivacyAllowed()) return;
+        session_->Invoke<decltype(&Osmium_ClientSendSystemAction)>("Osmium_ClientSendSystemAction", hostStatus_.PrivacyScreenActive ? 7 : 6);
+    }
+
+    void RemoteSessionWindow::SessionMenu_Closed(IInspectable const&, IInspectable const&)
+    {
+        menuOpen_ = false;
+        if (!closed_) InputSurface().Focus(FocusState::Programmatic);
+    }
+
+    Rect RemoteSessionWindow::VideoViewport() const
+    {
+        const double sw = std::max(1.0, InputSurface().ActualWidth()), sh = std::max(1.0, InputSurface().ActualHeight());
+        const auto srcW = videoWidth_ > 0 ? videoWidth_ : hostStatus_.StreamWidth;
+        const auto srcH = videoHeight_ > 0 ? videoHeight_ : hostStatus_.StreamHeight;
+        if (srcW <= 0 || srcH <= 0 || displayMode_ == 1) return {0, 0, static_cast<float>(sw), static_cast<float>(sh)};
+        const double scale = std::max(0.1f, VideoPanel().CompositionScaleX());
+        const double vw = (quarterTurns_ % 2 ? srcH : srcW) / scale, vh = (quarterTurns_ % 2 ? srcW : srcH) / scale;
+        if (displayMode_ == 5) return {0, 0, static_cast<float>(vw), static_cast<float>(vh)};
+        const auto fit = std::min(sw / vw, sh / vh);
+        const auto zoom = displayMode_ == 2 ? 1.0 : displayMode_ == 3 ? std::max(sw / vw, sh / vh) :
+            displayMode_ == 4 ? std::max(1.0, fit) : fit;
+        const auto w = vw * zoom, h = vh * zoom;
+        return {static_cast<float>((sw - w - panX_ * std::max(0.0, w - sw)) * 0.5),
+            static_cast<float>((sh - h - panY_ * std::max(0.0, h - sh)) * 0.5),
+            static_cast<float>(w), static_cast<float>(h)};
+    }
+
+    bool RemoteSessionWindow::BeginPan(Point point)
+    {
+        if (displayMode_ != 2 && displayMode_ != 3 && displayMode_ != 4) return false;
+        const auto viewport = VideoViewport();
+        if (viewport.Width <= InputSurface().ActualWidth() + 0.5 && viewport.Height <= InputSurface().ActualHeight() + 0.5) return false;
+        ReleaseInput();
+        panLast_ = point;
+        panning_ = true;
+        return true;
+    }
+
+    bool RemoteSessionWindow::ContinuePan(Point point)
+    {
+        if (!panning_ || !session_) return false;
+        const auto viewport = VideoViewport();
+        const auto overflowX = std::max(0.0, viewport.Width - InputSurface().ActualWidth());
+        const auto overflowY = std::max(0.0, viewport.Height - InputSurface().ActualHeight());
+        panX_ = overflowX > 0.5 ? static_cast<float>(std::clamp(panX_ - 2.0 * (point.X - panLast_.X) / overflowX, -1.0, 1.0)) : 0;
+        panY_ = overflowY > 0.5 ? static_cast<float>(std::clamp(panY_ - 2.0 * (point.Y - panLast_.Y) / overflowY, -1.0, 1.0)) : 0;
+        panLast_ = point;
+        session_->Invoke<decltype(&Osmium_ClientSetViewPan)>("Osmium_ClientSetViewPan", panX_, panY_);
+        return true;
+    }
+
+    void RemoteSessionWindow::ResetPan()
+    {
+        panX_ = panY_ = 0;
+        panning_ = false;
+        if (session_) session_->Invoke<decltype(&Osmium_ClientSetViewPan)>("Osmium_ClientSetViewPan", 0.0f, 0.0f);
+    }
+
 }

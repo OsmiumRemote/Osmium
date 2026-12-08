@@ -39,6 +39,60 @@ namespace winrt::Osmium::ViewModels::implementation
         Notify(L"VolumeLabel");
     }
 
+    void RemoteSessionViewModel::SecureDesktopText(hstring const& value)
+    {
+        if (secureDesktopText_ == value) return;
+        secureDesktopText_ = value;
+        Notify(L"SecureDesktopText");
+        Notify(L"SecureDesktopVisibility");
+    }
+
+    void RemoteSessionViewModel::HostNotice(hstring const& value)
+    {
+        if (hostNotice_ == value) return;
+        hostNotice_ = value;
+        Notify(L"HostNotice");
+        Notify(L"HostNoticeVisibility");
+    }
+
+    void RemoteSessionViewModel::HostDisplayControlsEnabled(bool value)
+    {
+        if (hostDisplayControlsEnabled_ == value) return;
+        hostDisplayControlsEnabled_ = value;
+        Notify(L"HostDisplayControlsEnabled");
+    }
+
+    void RemoteSessionViewModel::DisplaySwitchEnabled(bool value)
+    {
+        if (displaySwitchEnabled_ == value) return;
+        displaySwitchEnabled_ = value;
+        Notify(L"DisplaySwitchEnabled");
+    }
+
+    void RemoteSessionViewModel::HostPrivacyAllowed(bool value)
+    {
+        if (hostPrivacyAllowed_ == value) return;
+        hostPrivacyAllowed_ = value;
+        Notify(L"HostPrivacyAllowed");
+    }
+
+    void RemoteSessionViewModel::HostPrivacyActive(bool value)
+    {
+        if (hostPrivacyActive_ == value) return;
+        hostPrivacyActive_ = value;
+        Notify(L"HostPrivacyActive");
+    }
+
+    void RemoteSessionViewModel::DriverManagementAllowed(bool value)
+    {
+        if (driverManagementAllowed_ == value) return;
+        driverManagementAllowed_ = value;
+        Notify(L"DriverManagementAllowed");
+    }
+
+    Visibility RemoteSessionViewModel::SecureDesktopVisibility() const noexcept { return secureDesktopText_.empty() ? Visibility::Collapsed : Visibility::Visible; }
+    Visibility RemoteSessionViewModel::HostNoticeVisibility() const noexcept { return hostNotice_.empty() ? Visibility::Collapsed : Visibility::Visible; }
+
     void RemoteSessionViewModel::Waiting(bool value)
     {
         if (waiting_ == value) return;

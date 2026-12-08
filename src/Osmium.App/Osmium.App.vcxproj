@@ -111,6 +111,7 @@
     <ClCompile Include="Core\WakeOnLan.cpp" />
     <ClCompile Include="Core\Engine.ixx" />
     <ClCompile Include="Core\EmbeddedClientSession.ixx" />
+    <ClCompile Include="Core\HostSessionStatus.ixx" />
     <ClCompile Include="Core\NativeEngineApi.ixx" />
     <ClCompile Include="Core\DeviceIdentity.ixx" />
     <ClCompile Include="Core\DpapiStorage.ixx" />

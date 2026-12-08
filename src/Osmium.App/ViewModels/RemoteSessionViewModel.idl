@@ -15,5 +15,14 @@ namespace Osmium.ViewModels
         Double Volume;
         Boolean Muted;
         Boolean InputEnabled;
+        String SecureDesktopText;
+        String HostNotice;
+        Boolean HostDisplayControlsEnabled;
+        Boolean DisplaySwitchEnabled;
+        Boolean HostPrivacyAllowed;
+        Boolean HostPrivacyActive;
+        Boolean DriverManagementAllowed;
+        Microsoft.UI.Xaml.Visibility SecureDesktopVisibility { get; };
+        Microsoft.UI.Xaml.Visibility HostNoticeVisibility { get; };
     }
 }

@@ -18,6 +18,7 @@ export namespace Osmium::Core
         {
             OsmiumClientStats stats{};
             std::string hostStatus;
+            std::string systemDisplay;
             std::string endReason;
             bool firstFrame{};
             int cursorShape{-1};
@@ -219,7 +220,8 @@ export namespace Osmium::Core
                 try
                 {
                     std::scoped_lock lock(self->snapshotMutex_);
-                    self->snapshot_.hostStatus = json;
+                    if (std::string_view(json).starts_with("{\"systemDisplay\":")) self->snapshot_.systemDisplay = json;
+                    else self->snapshot_.hostStatus = json;
                 }
                 catch (...) {}
             }

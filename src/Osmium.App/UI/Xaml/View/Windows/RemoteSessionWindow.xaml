@@ -11,11 +11,19 @@
                 <controls:OsmiumLogoControl Width="18" Height="18" />
                 <TextBlock Text="{x:Bind ViewModel.HostTitle, Mode=OneWay}" VerticalAlignment="Center" />
                 <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{x:Bind ViewModel.SecureDesktopText, Mode=OneWay}" Visibility="{x:Bind ViewModel.SecureDesktopVisibility, Mode=OneWay}" Foreground="Orange" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6" Margin="0,0,12,0">
                 <Button Content="Session">
                     <Button.Flyout>
-                        <MenuFlyout Opening="SessionMenu_Opening">
+                        <MenuFlyout Opening="SessionMenu_Opening" Closed="SessionMenu_Closed">
+                            <MenuFlyoutSubItem x:Name="DisplaySelectionMenu" Text="Remote displays" IsEnabled="{x:Bind ViewModel.DisplaySwitchEnabled, Mode=OneWay}" />
+                            <MenuFlyoutSubItem Text="Host display settings" IsEnabled="{x:Bind ViewModel.HostDisplayControlsEnabled, Mode=OneWay}">
+                                <MenuFlyoutSubItem x:Name="HostScaleMenu" Text="Scale" />
+                                <MenuFlyoutSubItem x:Name="HostRefreshMenu" Text="Refresh rate" />
+                                <MenuFlyoutSubItem x:Name="HostOrientationMenu" Text="Orientation" />
+                                <ToggleMenuFlyoutItem x:Name="HostHdrItem" Text="System HDR" Click="HostHdr_Click" />
+                            </MenuFlyoutSubItem>
                             <MenuFlyoutSubItem Text="Display mode">
                                 <RadioMenuFlyoutItem x:Name="FitItem" Text="Fit" Tag="0" GroupName="Aspect" Click="DisplayMode_Click" />
                                 <RadioMenuFlyoutItem x:Name="StretchItem" Text="Stretch" Tag="1" GroupName="Aspect" Click="DisplayMode_Click" />
@@ -57,10 +65,9 @@
                             <MenuFlyoutSubItem Text="Tools" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
                                 <MenuFlyoutItem Text="Ctrl+Alt+Del" Tag="1" Click="SystemAction_Click" />
                                 <MenuFlyoutItem Text="Task Manager" Tag="2" Click="SystemAction_Click" />
-                                <MenuFlyoutItem Text="Install host drivers" Tag="4" Click="SystemAction_Click" />
-                                <MenuFlyoutItem Text="Uninstall host drivers" Tag="5" Click="SystemAction_Click" />
-                                <MenuFlyoutItem Text="Enable privacy screen" Tag="6" Click="SystemAction_Click" />
-                                <MenuFlyoutItem Text="Disable privacy screen" Tag="7" Click="SystemAction_Click" />
+                                <MenuFlyoutItem Text="Install host drivers" Tag="4" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
+                                <MenuFlyoutItem Text="Uninstall host drivers" Tag="5" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
+                                <ToggleMenuFlyoutItem Text="Privacy screen" IsEnabled="{x:Bind ViewModel.HostPrivacyAllowed, Mode=OneWay}" IsChecked="{x:Bind ViewModel.HostPrivacyActive, Mode=OneWay}" Click="PrivacyScreen_Click" />
                             </MenuFlyoutSubItem>
                             <ToggleMenuFlyoutItem Text="Performance overlay" IsChecked="{x:Bind ViewModel.ShowStats, Mode=TwoWay}" />
                             <MenuFlyoutItem Text="Copy session statistics" Click="CopyStats_Click" />
@@ -86,6 +93,10 @@
                     <ProgressRing IsActive="{x:Bind ViewModel.Waiting, Mode=OneWay}" Width="36" Height="36" />
                     <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" TextWrapping="Wrap" />
                 </StackPanel>
+            </Border>
+            <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12" Padding="12" CornerRadius="6"
+                IsHitTestVisible="False" Background="#CC202020" Visibility="{x:Bind ViewModel.HostNoticeVisibility, Mode=OneWay}">
+                <TextBlock Text="{x:Bind ViewModel.HostNotice, Mode=OneWay}" TextWrapping="Wrap" />
             </Border>
             <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="12" CornerRadius="6"
                 IsHitTestVisible="False" Background="#B0202020" Visibility="{x:Bind ViewModel.StatsVisibility, Mode=OneWay}">

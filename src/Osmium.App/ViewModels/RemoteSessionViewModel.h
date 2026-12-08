@@ -18,6 +18,22 @@ namespace winrt::Osmium::ViewModels::implementation
         void HostTitle(hstring const& value);
         hstring VolumeLabel() const { return volumeLabel_; }
         void VolumeLabel(hstring const& value);
+        hstring SecureDesktopText() const { return secureDesktopText_; }
+        void SecureDesktopText(hstring const& value);
+        hstring HostNotice() const { return hostNotice_; }
+        void HostNotice(hstring const& value);
+        bool HostDisplayControlsEnabled() const noexcept { return hostDisplayControlsEnabled_; }
+        void HostDisplayControlsEnabled(bool value);
+        bool DisplaySwitchEnabled() const noexcept { return displaySwitchEnabled_; }
+        void DisplaySwitchEnabled(bool value);
+        bool HostPrivacyAllowed() const noexcept { return hostPrivacyAllowed_; }
+        void HostPrivacyAllowed(bool value);
+        bool HostPrivacyActive() const noexcept { return hostPrivacyActive_; }
+        void HostPrivacyActive(bool value);
+        bool DriverManagementAllowed() const noexcept { return driverManagementAllowed_; }
+        void DriverManagementAllowed(bool value);
+        Microsoft::UI::Xaml::Visibility SecureDesktopVisibility() const noexcept;
+        Microsoft::UI::Xaml::Visibility HostNoticeVisibility() const noexcept;
         bool Waiting() const noexcept { return waiting_; }
         void Waiting(bool value);
         bool ShowStats() const noexcept { return showStats_; }
@@ -35,6 +51,13 @@ namespace winrt::Osmium::ViewModels::implementation
 
     private:
         void Notify(hstring const& name);
+        hstring secureDesktopText_{};
+        hstring hostNotice_{};
+        bool hostDisplayControlsEnabled_{false};
+        bool displaySwitchEnabled_{false};
+        bool hostPrivacyAllowed_{false};
+        bool hostPrivacyActive_{false};
+        bool driverManagementAllowed_{false};
         hstring statusText_{L"Waiting for video"};
         hstring statsText_;
         hstring hostTitle_;
