@@ -1,0 +1,55 @@
+import "ViewModels/PageActionViewModel.idl";
+
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass SettingsViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        SettingsViewModel();
+        String SystemServiceStatus;
+        Int32 LanguageIndex;
+        Int32 ThemeIndex;
+        Int32 ConnectionModeIndex;
+        Boolean AllowRemoteControl;
+        Boolean CloseToTray;
+        Boolean HideToTrayOnMinimize;
+        Boolean AutoStart;
+        Boolean ServiceAutoStart;
+        Boolean RequireApproval;
+        Boolean EnableEncryption;
+        Boolean HostAllowRemotePower;
+        Boolean HostAllowQuickLaunch;
+        Boolean HostAllowFileTransfer;
+        Boolean HostAllowVirtualKeyboard;
+        Boolean HostUsePrivacyWallpaper;
+        Boolean EnableSharedClipboard;
+        Boolean SharedClipboardImages;
+        Boolean HostAllowPrivacyScreen;
+        String HostMaxWidth;
+        String HostMaxHeight;
+        String HostMaxFps;
+        String HostMaxBitrate;
+        String FixedAccessCode;
+        Boolean UseFixedAccessCode;
+        Int32 RefreshPolicyIndex;
+        String CredentialDeviceId;
+        String Passphrase;
+        String CredentialUsername;
+        String CredentialSecret;
+        String CredentialPrivateKey;
+        String CredentialHostKey;
+        String StoredCredentials;
+        String WallpaperDeviceId;
+        String WallpaperPath;
+        String LogStatus;
+        String WakeMac;
+        String WakeBroadcast;
+        String WakeResult;
+        String UpdateStatus;
+        Microsoft.UI.Xaml.Visibility UpdateInstallerLinkVisibility;
+        Microsoft.UI.Xaml.Visibility UpdatePortableLinkVisibility;
+        Windows.Foundation.Uri UpdatePortableLinkUri;
+        void RequestAction(Object sender, Microsoft.UI.Xaml.RoutedEventArgs args);
+        event Windows.Foundation.EventHandler<Object> ActionRequested;
+    }
+}

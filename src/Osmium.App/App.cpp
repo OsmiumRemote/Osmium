@@ -68,7 +68,6 @@ import Osmium.Update.ReleaseIndex;
 import Osmium.Update.Models;
 import Osmium.UI.Shell.TrayIconController;
 import Osmium.UI.Shell.PopupCornerHelper;
-import Osmium.UI.Shell.TrimmedToolTipController;
 import winrt.Osmium.UI.Xaml.View.Windows;
 import winrt.Osmium.ViewModels;
 import winrt.Osmium.UI.Xaml.Control;
@@ -76,12 +75,6 @@ import Osmium.AppRuntime;
 
 namespace
 {
-
-    template<typename T>
-    T FindControl(winrt::Microsoft::UI::Xaml::FrameworkElement const& root, wchar_t const* name)
-    {
-        return root.FindName(name).as<T>();
-    }
 
     struct WorkerApartment final
     {
@@ -105,7 +98,6 @@ namespace
         void BindControls()
         {
             auto root = window_.Content().as<winrt::Microsoft::UI::Xaml::FrameworkElement>();
-            systemServiceStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.SettingsPageRoot(), L"systemServiceStatus_");
 
 
             panel_ = root;
@@ -154,49 +146,6 @@ namespace
             });
 
 
-            language_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.SettingsPageRoot(), L"language_");
-            theme_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.SettingsPageRoot(), L"theme_");
-            connectionMode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.SettingsPageRoot(), L"connectionMode_");
-            allowRemoteControl_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"allowRemoteControl_");
-            closeToTray_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"closeToTray_");
-            hideToTrayOnMinimize_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"hideToTrayOnMinimize_");
-            autoStart_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"autoStart_");
-            serviceAutoStart_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"serviceAutoStart_");
-            requireApproval_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"requireApproval_");
-            enableEncryption_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"enableEncryption_");
-            hostAllowRemotePower_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"hostAllowRemotePower_");
-            hostAllowQuickLaunch_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"hostAllowQuickLaunch_");
-            hostAllowFileTransfer_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"hostAllowFileTransfer_");
-            hostAllowVirtualKeyboard_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"hostAllowVirtualKeyboard_");
-            hostUsePrivacyWallpaper_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"hostUsePrivacyWallpaper_");
-            enableSharedClipboard_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"enableSharedClipboard_");
-            sharedClipboardImages_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"sharedClipboardImages_");
-            hostAllowPrivacyScreen_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"hostAllowPrivacyScreen_");
-            hostMaxWidth_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"hostMaxWidth_");
-            hostMaxHeight_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"hostMaxHeight_");
-            hostMaxFps_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"hostMaxFps_");
-            hostMaxBitrate_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"hostMaxBitrate_");
-            fixedAccessCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"fixedAccessCode_");
-            useFixedAccessCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::CheckBox>(window_.SettingsPageRoot(), L"useFixedAccessCode_");
-            refreshPolicy_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.SettingsPageRoot(), L"refreshPolicy_");
-            credentialDeviceId_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"credentialDeviceId_");
-            passphrase_ = FindControl<winrt::Osmium::UI::Xaml::Control::TogglePasswordBox>(window_.SettingsPageRoot(), L"passphrase_");
-            credentialUsername_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"credentialUsername_");
-            credentialSecret_ = FindControl<winrt::Osmium::UI::Xaml::Control::TogglePasswordBox>(window_.SettingsPageRoot(), L"credentialSecret_");
-            credentialPrivateKey_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"credentialPrivateKey_");
-            credentialHostKey_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"credentialHostKey_");
-            storedCredentials_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.SettingsPageRoot(), L"storedCredentials_");
-            wallpaperDeviceId_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"wallpaperDeviceId_");
-            wallpaperPath_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.SettingsPageRoot(), L"wallpaperPath_");
-            logStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.SettingsPageRoot(), L"logStatus_");
-            wakeMac_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"wakeMac_");
-            wakeBroadcast_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.SettingsPageRoot(), L"wakeBroadcast_");
-            wakeResult_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.SettingsPageRoot(), L"wakeResult_");
-            profile_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.OverviewPageRoot(), L"profile_");
-            status_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.OverviewPageRoot(), L"status_");
-            updateStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.SettingsPageRoot(), L"updateStatus_");
-            updateInstallerLink_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::HyperlinkButton>(window_.SettingsPageRoot(), L"updateInstallerLink_");
-            updatePortableLink_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::HyperlinkButton>(window_.SettingsPageRoot(), L"updatePortableLink_");
             announcementDialog_ = root.Resources().Lookup(winrt::box_value(L"announcementDialog")).as<winrt::Microsoft::UI::Xaml::Controls::ContentDialog>();
             announcementText_ = announcementDialog_.Content().as<winrt::Microsoft::UI::Xaml::Controls::TextBlock>();
             approvalDialog_ = root.Resources().Lookup(winrt::box_value(L"approvalDialog")).as<winrt::Microsoft::UI::Xaml::Controls::ContentDialog>();
@@ -254,12 +203,6 @@ namespace
             });
             quickLaunchTimer_.Start();
             Osmium::UI::Shell::AttachPopupCornerBehavior(window_);
-            for (auto const& textBlock : std::array{ profile_, status_, updateStatus_, logStatus_, wakeResult_ })
-            {
-                auto tooltip = std::make_unique<Osmium::UI::Shell::TrimmedToolTipController>();
-                tooltip->Enable(textBlock);
-                trimmedToolTips_.push_back(std::move(tooltip));
-            }
             portMappingViewModel_.StartRequested([weak = get_weak()](auto const&, auto const&)
             {
                 if (auto self = weak.get()) self->StartPortMapping(false);
@@ -340,7 +283,7 @@ namespace
                     if (auto app = weak.get())
                     {
                         if (Osmium::Core::SetAutoStartEnabled(enabled))
-                            app->autoStart_.IsChecked(enabled);
+                            app->m_settingsPageActions.AutoStart(enabled);
                     }
                 };
             trayActions.GetAutoStart = []
@@ -1149,9 +1092,9 @@ namespace
         {
             if (checkingForUpdates_) return;
             checkingForUpdates_ = true;
-            updateStatus_.Text(L"Checking for updates…");
-            updateInstallerLink_.Visibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
-            updatePortableLink_.Visibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+            m_settingsPageActions.UpdateStatus(L"Checking for updates…");
+            m_settingsPageActions.UpdateInstallerLinkVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+            m_settingsPageActions.UpdatePortableLinkVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
 
             auto endpoint = settingsModel_.SignalingServerUrl();
             if (endpoint.starts_with(L"wss://")) endpoint.replace(0, 6, L"https://");
@@ -1197,22 +1140,22 @@ namespace
                                                           self->checkingForUpdates_ = false;
                                                           if (!failure.empty())
                                                           {
-                                                              self->updateStatus_.Text(failure);
+                                                              self->m_settingsPageActions.UpdateStatus(failure);
                                                               return;
                                                           }
                                                           if (!release)
                                                           {
-                                                              self->updateStatus_.Text(L"Osmium is up to date.");
+                                                              self->m_settingsPageActions.UpdateStatus(L"Osmium is up to date.");
                                                               return;
                                                           }
 
                                                           std::wstring status = L"Version " + release->Version + L" is available.";
                                                           if (!release->Build.empty()) status += L"\n" + release->Build;
-                                                          self->updateStatus_.Text(status);
+                                                          self->m_settingsPageActions.UpdateStatus(status);
                                                           if (!release->Archive.Urls.empty())
                                                           {
-                                                              self->updatePortableLink_.NavigateUri(winrt::Windows::Foundation::Uri(release->Archive.Urls.front()));
-                                                              self->updatePortableLink_.Visibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
+                                                              self->m_settingsPageActions.UpdatePortableLinkUri(winrt::Windows::Foundation::Uri(release->Archive.Urls.front()));
+                                                              self->m_settingsPageActions.UpdatePortableLinkVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
                                                           }
                                                       }
                                                   });
@@ -1421,7 +1364,7 @@ namespace
             }
             catch (...)
             {
-                serviceAutoStart_.IsChecked(Osmium::Core::IsServiceAutoStartEnabled());
+                m_settingsPageActions.ServiceAutoStart(Osmium::Core::IsServiceAutoStartEnabled());
                 m_accountPageActions.AccountStatus(L"Could not stage the account identity for the background host.");
                 return;
             }
@@ -1444,7 +1387,7 @@ namespace
                                                                       if (auto app = weak.get())
                                                                       {
                                                                           const bool active = Osmium::Core::IsServiceAutoStartEnabled();
-                                                                          app->serviceAutoStart_.IsChecked(active);
+                                                                          app->m_settingsPageActions.ServiceAutoStart(active);
                                                                           app->m_accountPageActions.AccountStatus(success ? L"Background host setting updated" :
                                                                                                    L"Could not update the background host setting");
                                                                       }
@@ -1620,7 +1563,7 @@ namespace
         void RunServiceInstaller(bool install)
         {
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            systemServiceStatus_.Text(install ? L"Installing the Windows service…" : L"Removing the Windows service…");
+            m_settingsPageActions.SystemServiceStatus(install ? L"Installing the Windows service…" : L"Removing the Windows service…");
             std::thread([weak = get_weak(), dispatcher, install]
                         {
                             const bool success = Osmium::Core::SystemServiceControl::RunElevatedCommand(
@@ -1637,7 +1580,7 @@ namespace
                                                                           catch (...)
                                                                           {
                                                                           }
-                                                                          app->systemServiceStatus_.Text(success
+                                                                          app->m_settingsPageActions.SystemServiceStatus(success
                                                                                                          ? (running ? L"Windows service is installed and running" : L"Windows service installation completed")
                                                                                                          : L"Windows service operation failed or was cancelled");
                                                                       }
@@ -3534,11 +3477,11 @@ namespace
                 const auto store = CredentialStore();
                 std::wstring list = L"Saved device IDs";
                 for (const auto& id : store.ListDevices()) list += L"\n" + id;
-                storedCredentials_.Text(list);
+                m_settingsPageActions.StoredCredentials(list);
             }
             catch (std::exception const& error)
             {
-                storedCredentials_.Text(winrt::to_hstring(error.what()));
+                m_settingsPageActions.StoredCredentials(winrt::to_hstring(error.what()));
             }
         }
 
@@ -3568,7 +3511,7 @@ namespace
                 Osmium::Core::SyncProfileFileToService(path, L"privacy-wallpaper.jpg");
                 self->settingsModel_.HostUsePrivacyWallpaper = true;
                 settings.SaveSettings(self->settingsModel_);
-                self->hostUsePrivacyWallpaper_.IsChecked(true);
+                self->m_settingsPageActions.HostUsePrivacyWallpaper(true);
                 if (self->remoteSessions_) self->remoteSessions_->UpdateProfile(settings.ReadLocalProfile());
                 self->m_overviewViewModel.Status(L"Privacy wallpaper saved.");
             }
@@ -3598,7 +3541,7 @@ namespace
                 }
                 settingsModel_.HostUsePrivacyWallpaper = false;
                 settings.SaveSettings(settingsModel_);
-                hostUsePrivacyWallpaper_.IsChecked(false);
+                m_settingsPageActions.HostUsePrivacyWallpaper(false);
                 if (remoteSessions_) remoteSessions_->UpdateProfile(settings.ReadLocalProfile());
                 m_overviewViewModel.Status(L"Privacy wallpaper reset.");
             }
@@ -3613,12 +3556,12 @@ namespace
             try
             {
                 EnsureWallpaperStore();
-                const auto path = wallpapers_->GetWallpaperPath(wallpaperDeviceId_.Text().c_str());
-                wallpaperPath_.Text(path.empty() ? L"No cached wallpaper." : path.native());
+                const auto path = wallpapers_->GetWallpaperPath(m_settingsPageActions.WallpaperDeviceId().c_str());
+                m_settingsPageActions.WallpaperPath(path.empty() ? L"No cached wallpaper." : path.native());
             }
             catch (std::exception const& error)
             {
-                wallpaperPath_.Text(winrt::to_hstring(error.what()));
+                m_settingsPageActions.WallpaperPath(winrt::to_hstring(error.what()));
             }
         }
 
@@ -3627,12 +3570,12 @@ namespace
             try
             {
                 EnsureWallpaperStore();
-                wallpapers_->RemoveWallpaper(wallpaperDeviceId_.Text().c_str());
+                wallpapers_->RemoveWallpaper(m_settingsPageActions.WallpaperDeviceId().c_str());
                 ShowCachedWallpaper();
             }
             catch (std::exception const& error)
             {
-                wallpaperPath_.Text(winrt::to_hstring(error.what()));
+                m_settingsPageActions.WallpaperPath(winrt::to_hstring(error.what()));
             }
         }
 
@@ -3650,12 +3593,12 @@ namespace
                 const Osmium::Core::SettingsService settings(Osmium::Core::ExecutableDirectory());
                 if (!logging_) logging_ = std::make_unique<Osmium::Core::LoggingService>(settings.DataDirectory());
                 const auto result = logging_->ClearLogs();
-                logStatus_.Text(L"Removed " + std::to_wstring(result.first) + L" files · " +
+                m_settingsPageActions.LogStatus(L"Removed " + std::to_wstring(result.first) + L" files · " +
                                 std::to_wstring(result.second / 1024) + L" KB freed");
             }
             catch (std::exception const& error)
             {
-                logStatus_.Text(winrt::to_hstring(error.what()));
+                m_settingsPageActions.LogStatus(winrt::to_hstring(error.what()));
             }
         }
 
@@ -3664,14 +3607,14 @@ namespace
             try
             {
                 const auto store = CredentialStore();
-                const auto id = Osmium::Core::ShellCredentialStore::DeviceId(credentialDeviceId_.Text().c_str());
+                const auto id = Osmium::Core::ShellCredentialStore::DeviceId(m_settingsPageActions.CredentialDeviceId().c_str());
                 const Osmium::Core::ShellCredential value{
-                    credentialUsername_.Text().c_str(), credentialSecret_.Password().c_str(),
-                    credentialPrivateKey_.Text().c_str(), credentialHostKey_.Text().c_str() };
-                const auto encrypted = store.Encrypt(id, passphrase_.Password().c_str(), value);
+                    m_settingsPageActions.CredentialUsername().c_str(), m_settingsPageActions.CredentialSecret().c_str(),
+                    m_settingsPageActions.CredentialPrivateKey().c_str(), m_settingsPageActions.CredentialHostKey().c_str() };
+                const auto encrypted = store.Encrypt(id, m_settingsPageActions.Passphrase().c_str(), value);
                 store.Write(id, encrypted);
-                passphrase_.Password(L"");
-                credentialSecret_.Password(L"");
+                m_settingsPageActions.Passphrase(L"");
+                m_settingsPageActions.CredentialSecret(L"");
                 RefreshShellCredentialList();
             }
             catch (std::exception const& error)
@@ -3688,15 +3631,15 @@ namespace
         {
             try
             {
-                const auto id = Osmium::Core::ShellCredentialStore::DeviceId(credentialDeviceId_.Text().c_str());
+                const auto id = Osmium::Core::ShellCredentialStore::DeviceId(m_settingsPageActions.CredentialDeviceId().c_str());
                 const auto store = CredentialStore();
                 const auto envelope = store.Read(id);
                 if (envelope.empty()) throw std::runtime_error("No shell credential is saved for this device.");
-                const auto value = store.Decrypt(id, passphrase_.Password().c_str(), envelope);
-                credentialUsername_.Text(value.username);
-                credentialSecret_.Password(value.secret);
-                credentialPrivateKey_.Text(value.privateKey);
-                credentialHostKey_.Text(value.hostKey);
+                const auto value = store.Decrypt(id, m_settingsPageActions.Passphrase().c_str(), envelope);
+                m_settingsPageActions.CredentialUsername(value.username);
+                m_settingsPageActions.CredentialSecret(value.secret);
+                m_settingsPageActions.CredentialPrivateKey(value.privateKey);
+                m_settingsPageActions.CredentialHostKey(value.hostKey);
                 RefreshShellCredentialList();
             }
             catch (std::exception const& error)
@@ -3713,28 +3656,28 @@ namespace
         {
             try
             {
-                const auto result = Osmium::Core::SendMagicPackets(wakeMac_.Text(), wakeBroadcast_.Text());
+                const auto result = Osmium::Core::SendMagicPackets(m_settingsPageActions.WakeMac(), m_settingsPageActions.WakeBroadcast());
                 if (result.macsCount == 0)
                 {
-                    wakeResult_.Text(L"Enter a valid unicast MAC address.");
+                    m_settingsPageActions.WakeResult(L"Enter a valid unicast MAC address.");
                     return;
                 }
-                wakeResult_.Text(L"Sent " + std::to_wstring(result.packetsSent) + L" magic packets.");
+                m_settingsPageActions.WakeResult(L"Sent " + std::to_wstring(result.packetsSent) + L" magic packets.");
             }
             catch (winrt::hresult_error const& error)
             {
-                wakeResult_.Text(error.message());
+                m_settingsPageActions.WakeResult(error.message());
             }
         }
 
         void OnSettingsOpened()
         {
             RefreshShellCredentialList();
-            wallpaperDeviceId_.Text(deviceId_);
+            m_settingsPageActions.WallpaperDeviceId(deviceId_);
             if (logging_)
             {
                 const auto stats = logging_->StorageStats();
-                logStatus_.Text(std::to_wstring(stats.first) + L" files · " +
+                m_settingsPageActions.LogStatus(std::to_wstring(stats.first) + L" files · " +
                     std::to_wstring(stats.second / 1024) + L" KB");
             }
         }
@@ -3743,30 +3686,30 @@ namespace
         {
             try
             {
-                const winrt::hstring language = language_.SelectedIndex() == 1 ? L"zh-CN" : L"en-US";
-                const winrt::hstring theme = theme_.SelectedIndex() == 1 ? L"Dark" :
-                    theme_.SelectedIndex() == 2 ? L"System" : L"Light";
+                const winrt::hstring language = m_settingsPageActions.LanguageIndex() == 1 ? L"zh-CN" : L"en-US";
+                const winrt::hstring theme = m_settingsPageActions.ThemeIndex() == 1 ? L"Dark" :
+                    m_settingsPageActions.ThemeIndex() == 2 ? L"System" : L"Light";
                 const Osmium::Core::SettingsService settings(Osmium::Core::ExecutableDirectory());
                 settings.SavePreferences(language, theme);
                 settingsModel_ = settings.ReadSettings();
                 settingsModel_.Language = std::wstring(language);
                 Osmium::Core::LocalizationService::ApplyLanguage(settingsModel_.Language);
-                settingsModel_.UiTheme = theme_.SelectedIndex() == 1 ? Osmium::Core::AppThemePreference::Dark :
-                    theme_.SelectedIndex() == 2 ? Osmium::Core::AppThemePreference::System : Osmium::Core::AppThemePreference::Light;
-                settingsModel_.ConnectionMode = static_cast<Osmium::Core::RemoteConnectionMode>(std::clamp(connectionMode_.SelectedIndex(), 0, 3));
-                settingsModel_.CloseToTray = closeToTray_.IsChecked().Value();
-                settingsModel_.HideToTrayOnMinimize = hideToTrayOnMinimize_.IsChecked().Value();
-                settingsModel_.AllowRemoteControl = allowRemoteControl_.IsChecked().Value();
-                settingsModel_.RequireApprovalDialog = requireApproval_.IsChecked().Value();
-                settingsModel_.EnableEncryption = enableEncryption_.IsChecked().Value();
-                settingsModel_.HostAllowRemotePower = hostAllowRemotePower_.IsChecked().Value();
-                settingsModel_.HostAllowQuickLaunch = hostAllowQuickLaunch_.IsChecked().Value();
-                settingsModel_.HostAllowFileTransfer = hostAllowFileTransfer_.IsChecked().Value();
-                settingsModel_.HostAllowVirtualKeyboard = hostAllowVirtualKeyboard_.IsChecked().Value();
-                settingsModel_.HostUsePrivacyWallpaper = hostUsePrivacyWallpaper_.IsChecked().Value();
-                settingsModel_.EnableSharedClipboard = enableSharedClipboard_.IsChecked().Value();
-                settingsModel_.SharedClipboardSyncImages = sharedClipboardImages_.IsChecked().Value();
-                settingsModel_.HostAllowPrivacyScreen = hostAllowPrivacyScreen_.IsChecked().Value();
+                settingsModel_.UiTheme = m_settingsPageActions.ThemeIndex() == 1 ? Osmium::Core::AppThemePreference::Dark :
+                    m_settingsPageActions.ThemeIndex() == 2 ? Osmium::Core::AppThemePreference::System : Osmium::Core::AppThemePreference::Light;
+                settingsModel_.ConnectionMode = static_cast<Osmium::Core::RemoteConnectionMode>(std::clamp(m_settingsPageActions.ConnectionModeIndex(), 0, 3));
+                settingsModel_.CloseToTray = m_settingsPageActions.CloseToTray();
+                settingsModel_.HideToTrayOnMinimize = m_settingsPageActions.HideToTrayOnMinimize();
+                settingsModel_.AllowRemoteControl = m_settingsPageActions.AllowRemoteControl();
+                settingsModel_.RequireApprovalDialog = m_settingsPageActions.RequireApproval();
+                settingsModel_.EnableEncryption = m_settingsPageActions.EnableEncryption();
+                settingsModel_.HostAllowRemotePower = m_settingsPageActions.HostAllowRemotePower();
+                settingsModel_.HostAllowQuickLaunch = m_settingsPageActions.HostAllowQuickLaunch();
+                settingsModel_.HostAllowFileTransfer = m_settingsPageActions.HostAllowFileTransfer();
+                settingsModel_.HostAllowVirtualKeyboard = m_settingsPageActions.HostAllowVirtualKeyboard();
+                settingsModel_.HostUsePrivacyWallpaper = m_settingsPageActions.HostUsePrivacyWallpaper();
+                settingsModel_.EnableSharedClipboard = m_settingsPageActions.EnableSharedClipboard();
+                settingsModel_.SharedClipboardSyncImages = m_settingsPageActions.SharedClipboardImages();
+                settingsModel_.HostAllowPrivacyScreen = m_settingsPageActions.HostAllowPrivacyScreen();
                 auto readNumber = [](winrt::hstring const& text, int fallback)
                     {
                         try
@@ -3778,17 +3721,17 @@ namespace
                             return fallback;
                         }
                     };
-                settingsModel_.HostMaxWidth = std::clamp(readNumber(hostMaxWidth_.Text(), settingsModel_.HostMaxWidth), 0, 8192);
-                settingsModel_.HostMaxHeight = std::clamp(readNumber(hostMaxHeight_.Text(), settingsModel_.HostMaxHeight), 0, 4320);
-                settingsModel_.HostMaxFps = std::clamp(readNumber(hostMaxFps_.Text(), settingsModel_.HostMaxFps), 10, 460);
-                settingsModel_.HostMaxBitrateKbps = std::clamp(readNumber(hostMaxBitrate_.Text(), settingsModel_.HostMaxBitrateKbps), 1000, 500000);
+                settingsModel_.HostMaxWidth = std::clamp(readNumber(m_settingsPageActions.HostMaxWidth(), settingsModel_.HostMaxWidth), 0, 8192);
+                settingsModel_.HostMaxHeight = std::clamp(readNumber(m_settingsPageActions.HostMaxHeight(), settingsModel_.HostMaxHeight), 0, 4320);
+                settingsModel_.HostMaxFps = std::clamp(readNumber(m_settingsPageActions.HostMaxFps(), settingsModel_.HostMaxFps), 10, 460);
+                settingsModel_.HostMaxBitrateKbps = std::clamp(readNumber(m_settingsPageActions.HostMaxBitrate(), settingsModel_.HostMaxBitrateKbps), 1000, 500000);
                 settings.SaveSettings(settingsModel_);
                 UpdateQuickLaunchPolicy();
                 if (remotePower_) remotePower_->UpdateSettings(settingsModel_);
-                const winrt::hstring policy = refreshPolicy_.SelectedIndex() == 0 ? L"ManualOnly" :
-                    refreshPolicy_.SelectedIndex() == 2 ? L"OnAppStartup" : L"AfterEachSession";
-                settings.SaveAccessCodeSettings(fixedAccessCode_.Text(), useFixedAccessCode_.IsChecked().Value(), policy);
-                Osmium::Core::SetAutoStartEnabled(autoStart_.IsChecked().Value());
+                const winrt::hstring policy = m_settingsPageActions.RefreshPolicyIndex() == 0 ? L"ManualOnly" :
+                    m_settingsPageActions.RefreshPolicyIndex() == 2 ? L"OnAppStartup" : L"AfterEachSession";
+                settings.SaveAccessCodeSettings(m_settingsPageActions.FixedAccessCode(), m_settingsPageActions.UseFixedAccessCode(), policy);
+                Osmium::Core::SetAutoStartEnabled(m_settingsPageActions.AutoStart());
                 if (remoteSessions_) remoteSessions_->UpdateProfile(settings.ReadLocalProfile());
                 if (remoteSessions_) remoteSessions_->UpdateSettings(settingsModel_);
                 if (signaling_)
@@ -3798,8 +3741,8 @@ namespace
                     signaling_->UpdateStatus(profile.allowRemoteControl, power.allowRemotePower, profile.hostAllowQuickLaunch,
                                              profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
                 }
-                if (serviceAutoStart_.IsChecked().Value() != Osmium::Core::IsServiceAutoStartEnabled())
-                    RequestServiceAutoStart(serviceAutoStart_.IsChecked().Value(), settings);
+                if (m_settingsPageActions.ServiceAutoStart() != Osmium::Core::IsServiceAutoStartEnabled())
+                    RequestServiceAutoStart(m_settingsPageActions.ServiceAutoStart(), settings);
                 panel_.RequestedTheme(theme == L"Dark" ? winrt::Microsoft::UI::Xaml::ElementTheme::Dark :
                                       theme == L"Light" ? winrt::Microsoft::UI::Xaml::ElementTheme::Light : winrt::Microsoft::UI::Xaml::ElementTheme::Default);
                 window_.NavigateTo(L"Overview");
@@ -4058,34 +4001,34 @@ namespace
                 if (profile.theme == L"Dark") panel_.RequestedTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Dark);
                 else if (profile.theme == L"Light") panel_.RequestedTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Light);
                 else panel_.RequestedTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Default);
-                language_.SelectedIndex(profile.language == L"zh-CN" ? 1 : 0);
-                theme_.SelectedIndex(profile.theme == L"Dark" ? 1 : profile.theme == L"System" ? 2 : 0);
+                m_settingsPageActions.LanguageIndex(profile.language == L"zh-CN" ? 1 : 0);
+                m_settingsPageActions.ThemeIndex(profile.theme == L"Dark" ? 1 : profile.theme == L"System" ? 2 : 0);
                 settingsModel_ = settings.ReadSettings();
                 if (remotePower_) remotePower_->UpdateSettings(settingsModel_);
                 if (remoteSessions_) remoteSessions_->UpdateSettings(settingsModel_);
-                autoStart_.IsChecked(Osmium::Core::IsAutoStartEnabled());
-                serviceAutoStart_.IsChecked(Osmium::Core::IsServiceAutoStartEnabled());
-                closeToTray_.IsChecked(settingsModel_.CloseToTray);
-                hideToTrayOnMinimize_.IsChecked(settingsModel_.HideToTrayOnMinimize);
-                connectionMode_.SelectedIndex(static_cast<int>(settingsModel_.ConnectionMode));
-                allowRemoteControl_.IsChecked(settingsModel_.AllowRemoteControl);
-                requireApproval_.IsChecked(settingsModel_.RequireApprovalDialog);
-                enableEncryption_.IsChecked(settingsModel_.EnableEncryption);
-                hostAllowRemotePower_.IsChecked(settingsModel_.HostAllowRemotePower);
-                hostAllowQuickLaunch_.IsChecked(settingsModel_.HostAllowQuickLaunch);
-                hostAllowFileTransfer_.IsChecked(settingsModel_.HostAllowFileTransfer);
-                hostAllowVirtualKeyboard_.IsChecked(settingsModel_.HostAllowVirtualKeyboard);
-                hostUsePrivacyWallpaper_.IsChecked(settingsModel_.HostUsePrivacyWallpaper);
-                enableSharedClipboard_.IsChecked(settingsModel_.EnableSharedClipboard);
-                sharedClipboardImages_.IsChecked(settingsModel_.SharedClipboardSyncImages);
-                hostAllowPrivacyScreen_.IsChecked(settingsModel_.HostAllowPrivacyScreen);
-                hostMaxWidth_.Text(std::to_wstring(settingsModel_.HostMaxWidth));
-                hostMaxHeight_.Text(std::to_wstring(settingsModel_.HostMaxHeight));
-                hostMaxFps_.Text(std::to_wstring(settingsModel_.HostMaxFps));
-                hostMaxBitrate_.Text(std::to_wstring(settingsModel_.HostMaxBitrateKbps));
-                fixedAccessCode_.Text(profile.fixedAccessCode);
-                useFixedAccessCode_.IsChecked(profile.useFixedAccessCode);
-                refreshPolicy_.SelectedIndex(profile.refreshPolicy == L"ManualOnly" ? 0 :
+                m_settingsPageActions.AutoStart(Osmium::Core::IsAutoStartEnabled());
+                m_settingsPageActions.ServiceAutoStart(Osmium::Core::IsServiceAutoStartEnabled());
+                m_settingsPageActions.CloseToTray(settingsModel_.CloseToTray);
+                m_settingsPageActions.HideToTrayOnMinimize(settingsModel_.HideToTrayOnMinimize);
+                m_settingsPageActions.ConnectionModeIndex(static_cast<int>(settingsModel_.ConnectionMode));
+                m_settingsPageActions.AllowRemoteControl(settingsModel_.AllowRemoteControl);
+                m_settingsPageActions.RequireApproval(settingsModel_.RequireApprovalDialog);
+                m_settingsPageActions.EnableEncryption(settingsModel_.EnableEncryption);
+                m_settingsPageActions.HostAllowRemotePower(settingsModel_.HostAllowRemotePower);
+                m_settingsPageActions.HostAllowQuickLaunch(settingsModel_.HostAllowQuickLaunch);
+                m_settingsPageActions.HostAllowFileTransfer(settingsModel_.HostAllowFileTransfer);
+                m_settingsPageActions.HostAllowVirtualKeyboard(settingsModel_.HostAllowVirtualKeyboard);
+                m_settingsPageActions.HostUsePrivacyWallpaper(settingsModel_.HostUsePrivacyWallpaper);
+                m_settingsPageActions.EnableSharedClipboard(settingsModel_.EnableSharedClipboard);
+                m_settingsPageActions.SharedClipboardImages(settingsModel_.SharedClipboardSyncImages);
+                m_settingsPageActions.HostAllowPrivacyScreen(settingsModel_.HostAllowPrivacyScreen);
+                m_settingsPageActions.HostMaxWidth(std::to_wstring(settingsModel_.HostMaxWidth));
+                m_settingsPageActions.HostMaxHeight(std::to_wstring(settingsModel_.HostMaxHeight));
+                m_settingsPageActions.HostMaxFps(std::to_wstring(settingsModel_.HostMaxFps));
+                m_settingsPageActions.HostMaxBitrate(std::to_wstring(settingsModel_.HostMaxBitrateKbps));
+                m_settingsPageActions.FixedAccessCode(profile.fixedAccessCode);
+                m_settingsPageActions.UseFixedAccessCode(profile.useFixedAccessCode);
+                m_settingsPageActions.RefreshPolicyIndex(profile.refreshPolicy == L"ManualOnly" ? 0 :
                                              profile.refreshPolicy == L"OnAppStartup" ? 2 : 1);
                 std::wstring info(profile.deviceName);
                 info += L"\nVersion " + Osmium::Core::AppVersionInfo::Current();
@@ -4119,7 +4062,7 @@ namespace
             {
                 if (!engine_) engine_ = std::make_unique<Osmium::Core::Engine>(&LogNative);
                 m_overviewViewModel.Status(engine_->DeviceSummary());
-                systemServiceStatus_.Text(engine_->IsSystemServiceRunning()
+                m_settingsPageActions.SystemServiceStatus(engine_->IsSystemServiceRunning()
                                           ? L"Windows service is installed and running" : L"Windows service is not running");
             }
             catch (winrt::hresult_error const& error)
@@ -4164,12 +4107,10 @@ namespace
         std::unique_ptr<Osmium::Core::RemoteSessionCoordinator> remoteSessions_;
         winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow remoteSessionWindow_{nullptr};
         std::unique_ptr<Osmium::Core::FileWorkspaceQueue> fileWorkspaceQueue_;
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock systemServiceStatus_{ nullptr };
         std::unique_ptr<Osmium::Core::LoggingService> logging_;
         std::unique_ptr<Osmium::Core::DeviceWallpaperStore> wallpapers_;
         std::unique_ptr<Osmium::Core::RemotePowerService> remotePower_;
         std::unique_ptr<Osmium::Core::TaskbarFlashController> taskbarFlash_;
-        std::vector<std::unique_ptr<Osmium::UI::Shell::TrimmedToolTipController>> trimmedToolTips_;
         std::unique_ptr<Osmium::UI::Shell::TrayIconController> trayIcon_;
         std::deque<Osmium::Core::ServerAnnouncement> pendingAnnouncements_;
         std::set<std::wstring, std::less<>> queuedAnnouncementIds_;
@@ -4177,7 +4118,7 @@ namespace
         winrt::Microsoft::UI::Xaml::FrameworkElement panel_{ nullptr };
         winrt::Osmium::ViewModels::RemoteHomeViewModel m_overviewViewModel{nullptr};
         winrt::Osmium::ViewModels::AccountViewModel m_accountPageActions{nullptr};
-        winrt::Osmium::ViewModels::PageActionViewModel m_settingsPageActions{nullptr};
+        winrt::Osmium::ViewModels::SettingsViewModel m_settingsPageActions{nullptr};
         winrt::Osmium::ViewModels::FileTransferViewModel m_fileTransferPageActions{nullptr};
         winrt::Osmium::ViewModels::TouchLayoutsViewModel m_touchLayoutsPageActions{nullptr};
         winrt::Osmium::ViewModels::PortMappingViewModel portMappingViewModel_{nullptr};
@@ -4202,60 +4143,17 @@ namespace
         std::wstring qrPollSecret_;
         std::jthread qrWorker_;
 
-        winrt::Microsoft::UI::Xaml::Controls::ComboBox language_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ComboBox theme_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ComboBox connectionMode_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox allowRemoteControl_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox closeToTray_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox hideToTrayOnMinimize_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox autoStart_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox serviceAutoStart_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox requireApproval_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox enableEncryption_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox hostAllowRemotePower_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox hostAllowQuickLaunch_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox hostAllowFileTransfer_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox hostAllowVirtualKeyboard_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox hostUsePrivacyWallpaper_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox enableSharedClipboard_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox sharedClipboardImages_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox hostAllowPrivacyScreen_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox hostMaxWidth_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox hostMaxHeight_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox hostMaxFps_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox hostMaxBitrate_{ nullptr };
         Osmium::Core::OsmiumSettings settingsModel_;
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer clipboardSyncTimer_{ nullptr };
         std::uint32_t lastClipboardSequence_{};
         std::uint32_t lastClipboardConfigSequence_{};
-        winrt::Microsoft::UI::Xaml::Controls::TextBox fixedAccessCode_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::CheckBox useFixedAccessCode_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ComboBox refreshPolicy_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox credentialDeviceId_{ nullptr };
-        winrt::Osmium::UI::Xaml::Control::TogglePasswordBox passphrase_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox credentialUsername_{ nullptr };
-        winrt::Osmium::UI::Xaml::Control::TogglePasswordBox credentialSecret_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox credentialPrivateKey_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox credentialHostKey_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock storedCredentials_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox wallpaperDeviceId_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock wallpaperPath_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock logStatus_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox wakeMac_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox wakeBroadcast_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock wakeResult_{ nullptr };
         winrt::hstring deviceId_;
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock profile_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock status_{ nullptr };
 
         std::unordered_map<std::wstring, std::pair<bool, std::int64_t>> workspaceEntryTypes_;
         std::vector<std::jthread> portMappingWorkers_;
 
         std::vector<std::pair<winrt::guid, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow>> shellWindows_;
 
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock updateStatus_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::HyperlinkButton updateInstallerLink_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::HyperlinkButton updatePortableLink_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ContentDialog announcementDialog_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock announcementText_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ContentDialog approvalDialog_{ nullptr };

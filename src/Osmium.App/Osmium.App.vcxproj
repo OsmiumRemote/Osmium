@@ -408,6 +408,9 @@
     <Midl Include="ViewModels\QuickLaunchViewModel.idl" />
     <ClInclude Include="ViewModels\QuickLaunchViewModel.h" />
     <ClCompile Include="ViewModels\QuickLaunchViewModel.cpp" />
+    <Midl Include="ViewModels\SettingsViewModel.idl" />
+    <ClInclude Include="ViewModels\SettingsViewModel.h" />
+    <ClCompile Include="ViewModels\SettingsViewModel.cpp" />
     <Midl Include="ViewModels\PageActionViewModel.idl" />
     <ClInclude Include="ViewModels\PageActionViewModel.h" />
     <ClCompile Include="ViewModels\PageActionViewModel.cpp" />

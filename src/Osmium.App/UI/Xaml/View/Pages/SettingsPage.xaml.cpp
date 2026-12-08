@@ -8,5 +8,8 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     SettingsPage::SettingsPage()
     {
         InitializeComponent();
+        updateStatusToolTip_.Enable(updateStatus_());
+        logStatusToolTip_.Enable(logStatus_());
+        wakeResultToolTip_.Enable(wakeResult_());
     }
 }

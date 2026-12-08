@@ -8,5 +8,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     RemoteHomePage::RemoteHomePage()
     {
         InitializeComponent();
+        profileToolTip_.Enable(profile_());
+        statusToolTip_.Enable(status_());
     }
 }

@@ -47,18 +47,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         return OverviewPage().ViewModel();
     }
 
-    FrameworkElement MainWindow::OverviewPageRoot() { return OverviewPage(); }
     winrt::Osmium::ViewModels::RemoteConnectViewModel MainWindow::RemoteConnectViewModel() { return RemoteConnectPage().ViewModel(); }
     winrt::Osmium::ViewModels::QuickLaunchViewModel MainWindow::QuickLaunchViewModel() { return QuickLaunchPage().ViewModel(); }
     winrt::Osmium::ViewModels::AccountViewModel MainWindow::AccountPageActions() { return AccountPage().ViewModel(); }
-    winrt::Osmium::ViewModels::PageActionViewModel MainWindow::SettingsPageActions() { return SettingsPage().ViewModel(); }
+    winrt::Osmium::ViewModels::SettingsViewModel MainWindow::SettingsPageActions() { return SettingsPage().ViewModel(); }
     winrt::Osmium::ViewModels::FileTransferViewModel MainWindow::FileTransferPageActions() { return FileTransferPage().ViewModel(); }
     winrt::Osmium::ViewModels::TouchLayoutsViewModel MainWindow::TouchLayoutsPageActions() { return TouchLayoutsPage().ViewModel(); }
     winrt::Osmium::ViewModels::PortMappingViewModel MainWindow::PortMappingViewModel() { return PortMappingPage().ViewModel(); }
-    FrameworkElement MainWindow::FileTransferPageRoot() { return FileTransferPage(); }
-    FrameworkElement MainWindow::TouchLayoutsPageRoot() { return TouchLayoutsPage(); }
-    FrameworkElement MainWindow::AccountPageRoot() { return AccountPage(); }
-    FrameworkElement MainWindow::SettingsPageRoot() { return SettingsPage(); }
 
     event_token MainWindow::PropertyChanged(PropertyChangedEventHandler const& handler) { return propertyChanged_.add(handler); }
     void MainWindow::PropertyChanged(event_token const& token) noexcept { propertyChanged_.remove(token); }

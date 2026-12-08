@@ -2,7 +2,7 @@ import "ViewModels/RemoteHomeViewModel.idl";
 import "ViewModels/PortMappingViewModel.idl";
 import "ViewModels/RemoteConnectViewModel.idl";
 import "ViewModels/QuickLaunchViewModel.idl";
-import "ViewModels/PageActionViewModel.idl";
+import "ViewModels/SettingsViewModel.idl";
 import "ViewModels/AccountViewModel.idl";
 import "ViewModels/FileTransferViewModel.idl";
 import "ViewModels/TouchLayoutsViewModel.idl";
@@ -17,18 +17,13 @@ namespace Osmium.UI.Xaml.View.Windows
         Microsoft.UI.Xaml.Visibility SectionVisibility(String section, String selectedSection);
         void NavigateTo(String section);
         Osmium.ViewModels.RemoteHomeViewModel OverviewViewModel { get; };
-        Microsoft.UI.Xaml.FrameworkElement OverviewPageRoot { get; };
         Osmium.ViewModels.RemoteConnectViewModel RemoteConnectViewModel { get; };
         Osmium.ViewModels.QuickLaunchViewModel QuickLaunchViewModel { get; };
         Osmium.ViewModels.AccountViewModel AccountPageActions { get; };
-        Osmium.ViewModels.PageActionViewModel SettingsPageActions { get; };
+        Osmium.ViewModels.SettingsViewModel SettingsPageActions { get; };
         Osmium.ViewModels.FileTransferViewModel FileTransferPageActions { get; };
         Osmium.ViewModels.TouchLayoutsViewModel TouchLayoutsPageActions { get; };
         Osmium.ViewModels.PortMappingViewModel PortMappingViewModel { get; };
-        Microsoft.UI.Xaml.FrameworkElement FileTransferPageRoot { get; };
-        Microsoft.UI.Xaml.FrameworkElement TouchLayoutsPageRoot { get; };
-        Microsoft.UI.Xaml.FrameworkElement AccountPageRoot { get; };
-        Microsoft.UI.Xaml.FrameworkElement SettingsPageRoot { get; };
         event Windows.Foundation.EventHandler<Object> GamepadSettingsChanged;
         event Windows.Foundation.EventHandler<Object> SettingsOpened;
     }

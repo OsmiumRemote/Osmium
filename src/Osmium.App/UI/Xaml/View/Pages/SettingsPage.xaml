@@ -8,30 +8,26 @@
         <StackPanel Padding="24" Spacing="12">
             <TextBlock FontSize="26" Text="Settings" />
             <ComboBox
-                x:Name="language_"
                 Header="Language"
-                SelectedIndex="0">
+                SelectedIndex="{x:Bind ViewModel.LanguageIndex, Mode=TwoWay}">
                 <ComboBoxItem Content="English" />
                 <ComboBoxItem Content="简体中文" />
             </ComboBox>
             <ComboBox
-                x:Name="theme_"
                 Header="Theme"
-                SelectedIndex="0">
+                SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}">
                 <ComboBoxItem Content="Light" />
                 <ComboBoxItem Content="Dark" />
                 <ComboBoxItem Content="System" />
             </ComboBox>
             <TextBlock FontSize="20" Text="Access codes" />
             <controls:VerticallyAlignedTextBox
-                x:Name="fixedAccessCode_"
                 Header="Fixed access code"
-                MaxLength="32" />
-            <CheckBox x:Name="useFixedAccessCode_" Content="Use fixed access code" />
+                MaxLength="32" Text="{x:Bind ViewModel.FixedAccessCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <CheckBox Content="Use fixed access code" IsChecked="{x:Bind ViewModel.UseFixedAccessCode, Mode=TwoWay}" />
             <ComboBox
-                x:Name="refreshPolicy_"
                 Header="Temporary access code refresh"
-                SelectedIndex="1">
+                SelectedIndex="{x:Bind ViewModel.RefreshPolicyIndex, Mode=TwoWay}">
                 <ComboBoxItem Content="Manual only" />
                 <ComboBoxItem Content="After each session" />
                 <ComboBoxItem Content="On app startup" />
@@ -39,35 +35,34 @@
             <Button x:Name="regenerateAccessCodeButton" Content="Generate a new temporary code"  Tag="RegenerateAccessCode" Click="{x:Bind ViewModel.RequestAction}" />
             <TextBlock FontSize="20" Text="Remote session and host" />
             <ComboBox
-                x:Name="connectionMode_"
                 Header="Connection route"
-                SelectedIndex="0">
+                SelectedIndex="{x:Bind ViewModel.ConnectionModeIndex, Mode=TwoWay}">
                 <ComboBoxItem Content="Automatic" />
                 <ComboBoxItem Content="Punch only" />
                 <ComboBoxItem Content="Direct only" />
                 <ComboBoxItem Content="Relay only" />
             </ComboBox>
-            <CheckBox x:Name="allowRemoteControl_" Content="Allow remote control" />
-            <CheckBox x:Name="closeToTray_" Content="Close to tray instead of exiting" />
-            <CheckBox x:Name="hideToTrayOnMinimize_" Content="Hide to tray when minimized" />
-            <CheckBox x:Name="autoStart_" Content="Start Osmium when I sign in" />
-            <CheckBox x:Name="serviceAutoStart_" Content="Keep remote hosting available without the desktop app" />
-            <CheckBox x:Name="requireApproval_" Content="Require approval for incoming sessions" />
-            <CheckBox x:Name="enableEncryption_" Content="Encrypt remote sessions" />
-            <CheckBox x:Name="hostAllowRemotePower_" Content="Allow remote shutdown and restart" />
-            <CheckBox x:Name="hostAllowQuickLaunch_" Content="Allow remote quick launch" />
-            <CheckBox x:Name="hostAllowFileTransfer_" Content="Allow host file transfer" />
-            <CheckBox x:Name="hostAllowVirtualKeyboard_" Content="Allow virtual keyboard input" />
-            <CheckBox x:Name="hostAllowPrivacyScreen_" Content="Allow privacy screen" />
-            <CheckBox x:Name="hostUsePrivacyWallpaper_" Content="Use a privacy wallpaper" />
+            <CheckBox Content="Allow remote control" IsChecked="{x:Bind ViewModel.AllowRemoteControl, Mode=TwoWay}" />
+            <CheckBox Content="Close to tray instead of exiting" IsChecked="{x:Bind ViewModel.CloseToTray, Mode=TwoWay}" />
+            <CheckBox Content="Hide to tray when minimized" IsChecked="{x:Bind ViewModel.HideToTrayOnMinimize, Mode=TwoWay}" />
+            <CheckBox Content="Start Osmium when I sign in" IsChecked="{x:Bind ViewModel.AutoStart, Mode=TwoWay}" />
+            <CheckBox Content="Keep remote hosting available without the desktop app" IsChecked="{x:Bind ViewModel.ServiceAutoStart, Mode=TwoWay}" />
+            <CheckBox Content="Require approval for incoming sessions" IsChecked="{x:Bind ViewModel.RequireApproval, Mode=TwoWay}" />
+            <CheckBox Content="Encrypt remote sessions" IsChecked="{x:Bind ViewModel.EnableEncryption, Mode=TwoWay}" />
+            <CheckBox Content="Allow remote shutdown and restart" IsChecked="{x:Bind ViewModel.HostAllowRemotePower, Mode=TwoWay}" />
+            <CheckBox Content="Allow remote quick launch" IsChecked="{x:Bind ViewModel.HostAllowQuickLaunch, Mode=TwoWay}" />
+            <CheckBox Content="Allow host file transfer" IsChecked="{x:Bind ViewModel.HostAllowFileTransfer, Mode=TwoWay}" />
+            <CheckBox Content="Allow virtual keyboard input" IsChecked="{x:Bind ViewModel.HostAllowVirtualKeyboard, Mode=TwoWay}" />
+            <CheckBox Content="Allow privacy screen" IsChecked="{x:Bind ViewModel.HostAllowPrivacyScreen, Mode=TwoWay}" />
+            <CheckBox Content="Use a privacy wallpaper" IsChecked="{x:Bind ViewModel.HostUsePrivacyWallpaper, Mode=TwoWay}" />
             <Button x:Name="choosePrivacyWallpaperButton" Content="Choose privacy wallpaper"  Tag="ChoosePrivacyWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
             <Button x:Name="resetPrivacyWallpaperButton" Content="Reset privacy wallpaper"  Tag="ResetPrivacyWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
-            <CheckBox x:Name="enableSharedClipboard_" Content="Share clipboard" />
-            <CheckBox x:Name="sharedClipboardImages_" Content="Synchronize clipboard images" />
-            <controls:VerticallyAlignedTextBox x:Name="hostMaxWidth_" Header="Maximum host width" />
-            <controls:VerticallyAlignedTextBox x:Name="hostMaxHeight_" Header="Maximum host height" />
-            <controls:VerticallyAlignedTextBox x:Name="hostMaxFps_" Header="Maximum host FPS" />
-            <controls:VerticallyAlignedTextBox x:Name="hostMaxBitrate_" Header="Maximum host bitrate (Kbps)" />
+            <CheckBox Content="Share clipboard" IsChecked="{x:Bind ViewModel.EnableSharedClipboard, Mode=TwoWay}" />
+            <CheckBox Content="Synchronize clipboard images" IsChecked="{x:Bind ViewModel.SharedClipboardImages, Mode=TwoWay}" />
+            <controls:VerticallyAlignedTextBox Header="Maximum host width" Text="{x:Bind ViewModel.HostMaxWidth, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Maximum host height" Text="{x:Bind ViewModel.HostMaxHeight, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Maximum host FPS" Text="{x:Bind ViewModel.HostMaxFps, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Maximum host bitrate (Kbps)" Text="{x:Bind ViewModel.HostMaxBitrate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <Button x:Name="savePreferencesButton" Content="Save settings"  Tag="SavePreferences" Click="{x:Bind ViewModel.RequestAction}" />
             <controls:SettingsRowCard Title="Windows system service" Glyph="&#xEABB;">
                 <controls:SettingsRowCard.ActionContent>
@@ -77,53 +72,49 @@
                     </StackPanel>
                 </controls:SettingsRowCard.ActionContent>
                 <controls:SettingsRowCard.FooterContent>
-                    <TextBlock x:Name="systemServiceStatus_" TextWrapping="Wrap" />
+                    <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.SystemServiceStatus, Mode=OneWay}" />
                 </controls:SettingsRowCard.FooterContent>
             </controls:SettingsRowCard>
             <TextBlock FontSize="20" Text="Shell credentials" />
             <controls:VerticallyAlignedTextBox
-                x:Name="credentialDeviceId_"
                 Header="Device ID"
-                MaxLength="12" />
-            <controls:TogglePasswordBox x:Name="passphrase_" Header="Storage passphrase" />
-            <controls:VerticallyAlignedTextBox x:Name="credentialUsername_" Header="SSH username" />
-            <controls:TogglePasswordBox x:Name="credentialSecret_" Header="SSH password or key passphrase" />
+                MaxLength="12" Text="{x:Bind ViewModel.CredentialDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:TogglePasswordBox Header="Storage passphrase" Password="{x:Bind ViewModel.Passphrase, Mode=TwoWay}" />
+            <controls:VerticallyAlignedTextBox Header="SSH username" Text="{x:Bind ViewModel.CredentialUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:TogglePasswordBox Header="SSH password or key passphrase" Password="{x:Bind ViewModel.CredentialSecret, Mode=TwoWay}" />
             <controls:VerticallyAlignedTextBox
-                x:Name="credentialPrivateKey_"
                 AcceptsReturn="True"
-                Header="Private key" />
-            <controls:VerticallyAlignedTextBox x:Name="credentialHostKey_" Header="Trusted host fingerprint" />
+                Header="Private key" Text="{x:Bind ViewModel.CredentialPrivateKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Trusted host fingerprint" Text="{x:Bind ViewModel.CredentialHostKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="saveCredentialButton" Content="Save credential"  Tag="SaveShellCredential" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="loadCredentialButton" Content="Load credential"  Tag="LoadShellCredential" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
-            <TextBlock x:Name="storedCredentials_" TextWrapping="Wrap" />
-            <controls:VerticallyAlignedTextBox x:Name="wallpaperDeviceId_" Header="Wallpaper device ID" />
-            <TextBlock x:Name="wallpaperPath_" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.StoredCredentials, Mode=OneWay}" />
+            <controls:VerticallyAlignedTextBox Header="Wallpaper device ID" Text="{x:Bind ViewModel.WallpaperDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.WallpaperPath, Mode=OneWay}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="showWallpaperButton" Content="Show cached wallpaper"  Tag="ShowCachedWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="deleteWallpaperButton" Content="Delete cached wallpaper"  Tag="DeleteCachedWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock FontSize="20" Text="Updates" />
             <Button x:Name="checkUpdateButton" Content="Check for updates"  Tag="CheckForUpdates" Click="{x:Bind ViewModel.RequestAction}" />
-            <TextBlock x:Name="updateStatus_" TextWrapping="Wrap" />
+            <TextBlock x:Name="updateStatus_" TextWrapping="Wrap" Text="{x:Bind ViewModel.UpdateStatus, Mode=OneWay}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <HyperlinkButton
-                    x:Name="updateInstallerLink_"
                     Content="Download installer"
-                    Visibility="Collapsed" />
+                    Visibility="{x:Bind ViewModel.UpdateInstallerLinkVisibility, Mode=OneWay}" />
                 <HyperlinkButton
-                    x:Name="updatePortableLink_"
                     Content="Download portable package"
-                    Visibility="Collapsed" />
+                    Visibility="{x:Bind ViewModel.UpdatePortableLinkVisibility, Mode=OneWay}" NavigateUri="{x:Bind ViewModel.UpdatePortableLinkUri, Mode=OneWay}" />
             </StackPanel>
             <TextBlock FontSize="20" Text="Logs" />
-            <TextBlock x:Name="logStatus_" TextWrapping="Wrap" />
+            <TextBlock x:Name="logStatus_" TextWrapping="Wrap" Text="{x:Bind ViewModel.LogStatus, Mode=OneWay}" />
             <Button x:Name="clearLogsButton" Content="Clear logs"  Tag="ClearLogs" Click="{x:Bind ViewModel.RequestAction}" />
-            <controls:VerticallyAlignedTextBox x:Name="wakeMac_" Header="MAC address" />
-            <controls:VerticallyAlignedTextBox x:Name="wakeBroadcast_" Header="Optional broadcast address" />
+            <controls:VerticallyAlignedTextBox Header="MAC address" Text="{x:Bind ViewModel.WakeMac, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Optional broadcast address" Text="{x:Bind ViewModel.WakeBroadcast, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <Button x:Name="wakeButton" Content="Send Wake-on-LAN packet"  Tag="WakeDevice" Click="{x:Bind ViewModel.RequestAction}" />
-            <TextBlock x:Name="wakeResult_" TextWrapping="Wrap" />
+            <TextBlock x:Name="wakeResult_" TextWrapping="Wrap" Text="{x:Bind ViewModel.WakeResult, Mode=OneWay}" />
         </StackPanel>
     </ScrollViewer>
 </Page>
