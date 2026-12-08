@@ -731,6 +731,26 @@ namespace Osmium::Core
         SetState(L"Remote session ended");
     }
 
+    bool RemoteSessionCoordinator::HasActiveSessions() const
+    {
+        std::lock_guard lock(mutex_);
+        return !sessions_.empty() || !hostSessions_.empty();
+    }
+
+    std::optional<std::wstring> RemoteSessionCoordinator::HostSessionIdForDevice(std::wstring_view deviceId) const
+    {
+        const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
+        std::lock_guard lock(mutex_);
+        for (auto const& [id, session] : hostSessions_)
+            if (session->nativeHost.load() && DeviceIdentity::NormalizeDeviceId(session->clientDeviceId) == target) return id;
+        return std::nullopt;
+    }
+
+    void RemoteSessionCoordinator::StopHostSessionById(std::wstring_view sessionId)
+    {
+        CloseHostSession(sessionId);
+    }
+
     bool RemoteSessionCoordinator::IsHostStreaming() const noexcept
     {
         std::lock_guard lock(mutex_);

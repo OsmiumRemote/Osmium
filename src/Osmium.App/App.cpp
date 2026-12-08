@@ -28,6 +28,7 @@ import Osmium.Core.RemoteSessionCoordinator;
 import Osmium.Core.EmbeddedClientSession;
 import Osmium.Core.DeviceIdentity;
 import Osmium.Core.QuickLaunchLocalCatalog;
+import Osmium.Core.QuickLaunchHostService;
 import Osmium.Core.ClipboardService;
 import Osmium.Core.PortMappingMessages;
 import Osmium.Core.PortMappingTypes;
@@ -90,7 +91,7 @@ namespace
     {
         static App* active_;
 
-        ~App() { CloseRemoteSessionWindow(); }
+        ~App() { if (quickLaunchHost_) quickLaunchHost_->Stop(); CloseRemoteSessionWindow(); }
 
         static void LogNative(char const* message)
         {
@@ -1466,6 +1467,7 @@ namespace
         void OnAccountAuthenticated()
         {
             if (signaling_ && account_) signaling_->UpdateAuthToken(account_->CurrentLtoken());
+            UpdateQuickLaunchPolicy();
             if (account_ && account_->IsLoggedIn())
             {
                 RefreshLoginKeys();
@@ -1506,11 +1508,7 @@ namespace
             portMappingWorkers_.clear();
             if (trayIcon_) trayIcon_->Remove();
             if (taskbarFlash_) taskbarFlash_->Clear();
-            {
-                std::scoped_lock lock(quickLaunchProcessMutex_);
-                for (auto const& [requestId, process] : quickLaunchProcesses_) CloseHandle(process.Process);
-                quickLaunchProcesses_.clear();
-            }
+            if (quickLaunchHost_) quickLaunchHost_->Stop();
             if (signaling_) signaling_->Stop();
             if (remoteSessions_) remoteSessions_->StopHostSessions();
             if (engine_) engine_->StopClientSession();
@@ -1844,104 +1842,22 @@ namespace
             QueueAnnouncements(std::move(announcements));
         }
 
+        void UpdateQuickLaunchPolicy()
+        {
+            if (!quickLaunchHost_) return;
+            const auto user = !quickLaunchSigningOut_ && account_ && account_->IsLoggedIn() && !account_->IsLocked() ? account_->UserId() : std::wstring{};
+            quickLaunchHost_->UpdatePolicy(user, std::wstring(deviceId_), settingsModel_.HostAllowQuickLaunch, settingsModel_.AllowRemoteControl);
+        }
+
         void HandleQuickLaunchMessage(winrt::Windows::Data::Json::JsonObject const& message)
         {
-            const auto type = message.GetNamedString(L"type", L"");
-            if (type != L"quick_launch_browse_req" && type != L"quick_launch_validate_req" &&
-                type != L"quick_launch_start_req" && type != L"quick_launch_cancel") return;
-            const std::wstring requestId(message.GetNamedString(L"requestId", L""));
-            const std::wstring requesterDeviceId(message.GetNamedString(L"requesterDeviceId", L""));
-            if (type == L"quick_launch_cancel")
+            if (!quickLaunchHost_ || exiting_) return;
+            try
             {
-                std::scoped_lock lock(quickLaunchProcessMutex_);
-                if (const auto found = quickLaunchProcesses_.find(requestId); found != quickLaunchProcesses_.end())
-                {
-                    if (CompareStringOrdinal(found->second.RequesterDeviceId.c_str(), -1, requesterDeviceId.c_str(), -1, TRUE) == CSTR_EQUAL)
-                    {
-                        TerminateProcess(found->second.Process, ERROR_CANCELLED);
-                        CloseHandle(found->second.Process);
-                        quickLaunchProcesses_.erase(found);
-                    }
-                }
-                return;
+                UpdateQuickLaunchPolicy();
+                quickLaunchHost_->HandleMessage(message);
             }
-            const std::wstring requesterUserId(message.GetNamedString(L"requesterUserId", L""));
-            const std::wstring path(message.GetNamedString(L"path", L""));
-            const bool authorized = settingsModel_.HostAllowQuickLaunch && account_ && account_->IsLoggedIn() &&
-                !requesterUserId.empty() && CompareStringOrdinal(requesterUserId.c_str(), -1,
-                                                                 account_->UserId().c_str(), -1, TRUE) == CSTR_EQUAL;
-
-            if (type == L"quick_launch_start_req")
-            {
-                Osmium::Core::QuickLaunchStartResponse response;
-                response.RequestId = requestId;
-                response.HostDeviceId = deviceId_.c_str();
-                response.Status = L"failed";
-                if (!authorized)
-                {
-                    response.Code = settingsModel_.HostAllowQuickLaunch ? Osmium::Core::OsmiumErrorCode::Forbidden : Osmium::Core::OsmiumErrorCode::QuickLaunchDisabled;
-                    response.Reason = settingsModel_.HostAllowQuickLaunch ? L"NOT_AUTHORIZED" : L"QUICK_LAUNCH_DISABLED";
-                }
-                else
-                {
-                    void* processHandle{};
-                    std::uint32_t processId{};
-                    std::wstring launchError;
-                    if (!Osmium::Core::LaunchLocalExecutable(message.GetNamedString(L"exePath", L""),
-                                                             &processHandle, &processId, &launchError))
-                    {
-                        response.Code = launchError == L"INVALID_EXECUTABLE" ? Osmium::Core::OsmiumErrorCode::InvalidInput : Osmium::Core::OsmiumErrorCode::InternalError;
-                        response.Reason = std::move(launchError);
-                    }
-                    else
-                    {
-                        response.Ok = true;
-                        response.Code = Osmium::Core::OsmiumErrorCode::Ok;
-                        response.Status = L"launched";
-                        response.ProcessId = processId;
-                        if (processHandle)
-                        {
-                            std::scoped_lock lock(quickLaunchProcessMutex_);
-                            for (auto it = quickLaunchProcesses_.begin(); it != quickLaunchProcesses_.end();)
-                            {
-                                if (WaitForSingleObject(it->second.Process, 0) == WAIT_OBJECT_0)
-                                {
-                                    CloseHandle(it->second.Process);
-                                    it = quickLaunchProcesses_.erase(it);
-                                }
-                                else ++it;
-                            }
-                            quickLaunchProcesses_[requestId] = { static_cast<HANDLE>(processHandle), requesterDeviceId };
-                        }
-                    }
-                }
-                if (signaling_) signaling_->SendQuickLaunchStartResponse(requesterDeviceId, response);
-                return;
-            }
-
-            if (type == L"quick_launch_browse_req")
-            {
-                auto result = authorized ? Osmium::Core::BrowseLocalDirectory(path) : Osmium::Core::QuickLaunchBrowseResult{};
-                result.RequestId = requestId;
-                result.HostDeviceId = deviceId_.c_str();
-                if (!authorized)
-                {
-                    result.Code = settingsModel_.HostAllowQuickLaunch ? Osmium::Core::OsmiumErrorCode::Forbidden : Osmium::Core::OsmiumErrorCode::QuickLaunchDisabled;
-                    result.Reason = settingsModel_.HostAllowQuickLaunch ? L"NOT_AUTHORIZED" : L"QUICK_LAUNCH_DISABLED";
-                }
-                if (signaling_) signaling_->SendQuickLaunchBrowseResponse(requesterDeviceId, result);
-                return;
-            }
-
-            auto result = authorized ? Osmium::Core::ValidateLocalExecutablePath(path) : Osmium::Core::QuickLaunchValidateResult{};
-            result.RequestId = requestId;
-            result.HostDeviceId = deviceId_.c_str();
-            if (!authorized)
-            {
-                result.Code = settingsModel_.HostAllowQuickLaunch ? Osmium::Core::OsmiumErrorCode::Forbidden : Osmium::Core::OsmiumErrorCode::QuickLaunchDisabled;
-                result.Reason = settingsModel_.HostAllowQuickLaunch ? L"NOT_AUTHORIZED" : L"QUICK_LAUNCH_DISABLED";
-            }
-            if (signaling_) signaling_->SendQuickLaunchValidateResponse(requesterDeviceId, result);
+            catch (...) {}
         }
 
         void ShowNextAnnouncement()
@@ -3307,6 +3223,8 @@ namespace
 
         void SignOut()
         {
+            quickLaunchSigningOut_ = true;
+            if (quickLaunchHost_) quickLaunchHost_->UpdatePolicy({}, std::wstring(deviceId_), false, false);
             RunAccountAction(L"Signing out…", L"Signed out",
                              [](Osmium::Core::AccountService& account)
                              {
@@ -3350,6 +3268,8 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
+                                                                          if (success == L"Signed out") app->quickLaunchSigningOut_ = false;
+                                                                          app->UpdateQuickLaunchPolicy();
                                                                           app->accountSecurityStatus_.Text(ok ? success :
                                                                                                            AccountError(code, L"Request failed with code "));
                                                                           if (ok)
@@ -3977,6 +3897,7 @@ namespace
                 settingsModel_.HostMaxFps = std::clamp(readNumber(hostMaxFps_.Text(), settingsModel_.HostMaxFps), 10, 460);
                 settingsModel_.HostMaxBitrateKbps = std::clamp(readNumber(hostMaxBitrate_.Text(), settingsModel_.HostMaxBitrateKbps), 1000, 500000);
                 settings.SaveSettings(settingsModel_);
+                UpdateQuickLaunchPolicy();
                 if (remotePower_) remotePower_->UpdateSettings(settingsModel_);
                 const winrt::hstring policy = refreshPolicy_.SelectedIndex() == 0 ? L"ManualOnly" :
                     refreshPolicy_.SelectedIndex() == 2 ? L"OnAppStartup" : L"AfterEachSession";
@@ -4068,13 +3989,13 @@ namespace
                             const auto type = message.GetNamedString(L"type", L"unknown");
                             if (auto app = weak.get()) app->HandleAnnouncementMessage(message);
                             if (auto app = weak.get()) app->HandleRemotePowerMessage(message);
-                            if (auto app = weak.get()) app->HandleQuickLaunchMessage(message);
                             if (!dispatcher) return;
                             dispatcher.TryEnqueue([weak, type, message]
                                                   {
                                                       if (auto app = weak.get())
                                                       {
-                                                          if (type == L"registered") app->accountStatus_.Text(L"Connected to signaling server");
+                                                          if (type == L"quick_launch_browse_req" || type == L"quick_launch_validate_req" || type == L"quick_launch_start_req" || type == L"quick_launch_cancel") app->HandleQuickLaunchMessage(message);
+                                                          else if (type == L"registered") app->accountStatus_.Text(L"Connected to signaling server");
                                                           else if (type == L"auth_updated") app->accountStatus_.Text(L"Account authentication updated");
                                                           else if (type == L"connect_challenge") app->accountStatus_.Text(L"Incoming remote connection challenge");
                                                           else if (type == L"connect_reject") app->accountStatus_.Text(L"Remote connection rejected");
@@ -4083,7 +4004,8 @@ namespace
                                                           {
                                                               const bool ok = message.GetNamedBoolean(L"ok", false);
                                                               const auto reason = message.GetNamedString(L"reason", L"");
-                                                              app->quickLaunchStatus_.Text(ok ? L"Application launched on the selected device." :
+                                                              const auto status = message.GetNamedString(L"status", L"");
+                                                              app->quickLaunchStatus_.Text(ok ? (status == L"launching" ? L"Waiting for the remote application to become ready..." : L"Application launched on the selected device.") :
                                                                                            reason.empty() ? L"Remote application launch failed." : reason);
                                                           }
                                                           else if (type == L"quick_launch_browse_res") app->HandleQuickLaunchBrowseResponse(message);
@@ -4094,6 +4016,9 @@ namespace
                     if (!engine_) engine_ = std::make_unique<Osmium::Core::Engine>(&LogNative);
                     remoteSessions_ = std::make_unique<Osmium::Core::RemoteSessionCoordinator>(
                         *engine_, *signaling_, *account_, settings, *logging_);
+                    quickLaunchHost_ = std::make_unique<Osmium::Core::QuickLaunchHostService>(*signaling_, *remoteSessions_, *logging_);
+                    quickLaunchHost_->UpdatePolicy(account_->IsLoggedIn() && !account_->IsLocked() ? account_->UserId() : std::wstring{},
+                        std::wstring(profile.deviceId), profile.hostAllowQuickLaunch, profile.allowRemoteControl);
                     fileWorkspaceQueue_ = std::make_unique<Osmium::Core::FileWorkspaceQueue>(
                         [weak = get_weak()](Osmium::Core::FileJobInput const& input,
                                             std::function<void(std::int64_t)> const& progress,
@@ -4426,13 +4351,8 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::TextBlock touchLayoutStatus_{ nullptr };
         std::optional<std::wstring> touchLayoutCursor_, touchLayoutNext_;
         std::vector<std::optional<std::wstring>> touchLayoutHistory_;
-        struct ActiveQuickLaunchProcess final
-        {
-            HANDLE Process{};
-            std::wstring RequesterDeviceId;
-        };
-        std::mutex quickLaunchProcessMutex_;
-        std::unordered_map<std::wstring, ActiveQuickLaunchProcess> quickLaunchProcesses_;
+        std::unique_ptr<Osmium::Core::QuickLaunchHostService> quickLaunchHost_;
+        bool quickLaunchSigningOut_{};
         winrt::hstring selectedAccountDevice_;
         std::wstring pendingQuickLaunchBrowseRequestId_;
         std::wstring pendingQuickLaunchValidateRequestId_;

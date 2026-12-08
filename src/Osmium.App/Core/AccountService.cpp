@@ -1252,6 +1252,8 @@ namespace Osmium::Core
         return now < stokenExpiresAtUnix_ - 30;
     }
 
+    bool AccountService::IsLocked() const noexcept { return locked_; }
+
     bool AccountService::IsProfileComplete() const noexcept
     {
         return IsLoggedIn() && hasEmail_ && hasPassword_ && !locked_;

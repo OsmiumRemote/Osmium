@@ -206,6 +206,8 @@
     <ClCompile Include="Core\ImmersiveWindowService.ixx" />
     <ClCompile Include="Core\ImmersiveWindowService.cpp" />
     <ClCompile Include="Core\QuickLaunchLocalCatalog.ixx" />
+    <ClCompile Include="Core\QuickLaunchHostService.ixx" />
+    <ClCompile Include="Core\QuickLaunchHostService.cpp" />
     <ClCompile Include="Core\QuickLaunchLocalCatalog.cpp" />
     <ClCompile Include="UI\Shell\TrayIconController.ixx" />
     <ClCompile Include="UI\Shell\TrayIconController.cpp" />

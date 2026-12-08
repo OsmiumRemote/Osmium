@@ -258,7 +258,7 @@ export namespace Osmium::Core
     {
         std::wstring RequestId, HostDeviceId, Reason, CurrentPath, ParentPath;
         bool Ok{};
-        int Code{};
+        int Code{OsmiumErrorCode::InternalError};
         std::vector<QuickLaunchBrowseEntry> Directories, Executables;
     };
     struct QuickLaunchValidateResult final
@@ -266,14 +266,15 @@ export namespace Osmium::Core
         std::wstring RequestId, HostDeviceId, Reason, DirectoryPath, ResolvedExePath, SuggestedName;
         std::optional<std::wstring> IconData;
         bool Ok{}, NeedsExeSelection{};
-        int Code{};
+        int Code{OsmiumErrorCode::InternalError};
         std::vector<QuickLaunchBrowseEntry> Candidates;
     };
     struct QuickLaunchStartResponse final
     {
         std::wstring RequestId, HostDeviceId, Status, Reason;
         bool Ok{};
-        int Code{}, Pid{};
+        int Code{OsmiumErrorCode::InternalError};
+        std::uint32_t ProcessId{};
     };
     struct TwoFaRequiredData final { std::wstring TwoFaToken; int ExpiresIn{}; };
     struct TwoFaSetupStartData final { std::wstring SetupToken, Secret, OtpAuthUri; int ExpiresIn{}; };

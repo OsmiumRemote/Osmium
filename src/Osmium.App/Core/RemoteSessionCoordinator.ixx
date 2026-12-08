@@ -46,6 +46,9 @@ export namespace Osmium::Core
         void SetApprovalHandler(ApprovalHandler handler);
         void SetPortMappingApprovalHandler(PortMappingApprovalHandler handler);
         bool IsHostStreaming() const noexcept;
+        bool HasActiveSessions() const;
+        std::optional<std::wstring> HostSessionIdForDevice(std::wstring_view deviceId) const;
+        void StopHostSessionById(std::wstring_view sessionId);
         void StopHostSessions();
         std::optional<AuxFeatureState> ReadAuxFeatures() const;
         bool SendClipboardText(std::wstring_view text);

@@ -376,6 +376,7 @@ namespace Osmium::Core
             message.Insert(L"ltoken", winrt::Windows::Data::Json::JsonValue::CreateString(ltoken));
             SendJson(message.Stringify().c_str());
         }
+    }
 
     void SignalingClient::SendQuickLaunchBrowseRequest(std::wstring_view requestId,
         std::wstring_view targetDeviceId, std::wstring_view path)
@@ -456,7 +457,7 @@ namespace Osmium::Core
         message.Insert(L"directoryPath", JsonValue::CreateString(result.DirectoryPath));
         message.Insert(L"resolvedExePath", JsonValue::CreateString(result.ResolvedExePath));
         message.Insert(L"suggestedName", JsonValue::CreateString(result.SuggestedName));
-        message.Insert(L"iconData", JsonValue::CreateNullValue());
+        message.Insert(L"iconData", result.IconData ? JsonValue::CreateString(*result.IconData) : JsonValue::CreateNullValue());
         message.Insert(L"candidates", candidates);
         SendJson(message.Stringify().c_str());
     }
@@ -499,7 +500,6 @@ namespace Osmium::Core
         message.Insert(L"requestId", JsonValue::CreateString(requestId));
         message.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
         SendJson(message.Stringify().c_str());
-    }
     }
 
     void SignalingClient::UpdateStatus(bool allowRemote, bool allowRemotePower, bool allowQuickLaunch,

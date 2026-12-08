@@ -96,6 +96,7 @@ export namespace Osmium::Core
         RemotePowerResult SendRemotePower(std::wstring_view deviceId, std::wstring_view action);
         void Logout();
         bool IsLoggedIn() const noexcept;
+        bool IsLocked() const noexcept;
         bool IsProfileComplete() const noexcept;
         std::wstring const& Email() const noexcept;
         std::wstring const& Username() const noexcept;

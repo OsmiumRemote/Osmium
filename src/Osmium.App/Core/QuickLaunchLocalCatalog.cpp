@@ -126,7 +126,7 @@ namespace Osmium::Core
             if (error)
             {
                 result.Code = error == std::errc::permission_denied ? OsmiumErrorCode::Forbidden : OsmiumErrorCode::InternalError;
-                result.Reason = error == std::errc::permission_denied ? L"ACCESS_DENIED" : error.message().c_str();
+                result.Reason = error == std::errc::permission_denied ? L"ACCESS_DENIED" : std::wstring(winrt::to_hstring(error.message()));
                 return result;
             }
 
@@ -142,7 +142,7 @@ namespace Osmium::Core
             if (error)
             {
                 result.Code = error == std::errc::permission_denied ? OsmiumErrorCode::Forbidden : OsmiumErrorCode::InternalError;
-                result.Reason = error == std::errc::permission_denied ? L"ACCESS_DENIED" : error.message().c_str();
+                result.Reason = error == std::errc::permission_denied ? L"ACCESS_DENIED" : std::wstring(winrt::to_hstring(error.message()));
                 return result;
             }
 
@@ -215,7 +215,7 @@ namespace Osmium::Core
             if (error)
             {
                 result.Code = error == std::errc::permission_denied ? OsmiumErrorCode::Forbidden : OsmiumErrorCode::InternalError;
-                result.Reason = error == std::errc::permission_denied ? L"ACCESS_DENIED" : error.message().c_str();
+                result.Reason = error == std::errc::permission_denied ? L"ACCESS_DENIED" : std::wstring(winrt::to_hstring(error.message()));
                 return result;
             }
             if (result.Candidates.empty())
