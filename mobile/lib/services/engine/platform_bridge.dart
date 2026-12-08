@@ -141,6 +141,19 @@ class PlatformBridge {
     }
   }
 
+  Future<String?> readLocalClipboardText() async {
+    if (!_hasMobileBridge) return null;
+    return _methodChannel.invokeMethod<String>('readLocalClipboardText');
+  }
+
+  Future<bool> writeRemoteClipboardText(String text) async {
+    if (!_hasMobileBridge) return false;
+    return await _methodChannel.invokeMethod<bool>('writeRemoteClipboardText', {
+          'text': text,
+        }) ??
+        false;
+  }
+
   Stream<NativeInputEvent>? _events;
   Stream<String>? _deepLinks;
 

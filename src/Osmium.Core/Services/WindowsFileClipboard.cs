@@ -27,8 +27,11 @@ internal sealed class WindowsFileClipboard : IDisposable
     private readonly Action<uint> _clipboardWritten;
     private readonly Func<IntPtr, bool>? _isRemoteSessionWindow;
     private readonly HookProc _hookProc;
+    private readonly LoggingService? _log;
+    private readonly Timer _offerWatch;
     private readonly object _gate = new();
     private Selection? _selection;
+    private bool _selectionSent;
     private uint _revision;
     private uint _remoteRevision;
     private uint? _offerSequence;
@@ -38,7 +41,10 @@ internal sealed class WindowsFileClipboard : IDisposable
     private bool _sending;
     private bool _swallowV;
     private volatile bool _disposed;
-    private volatile uint _hookThreadId;
+    private Thread? _hookThread;
+    private TaskCompletionSource<bool>? _hookReady;
+    private uint _hookThreadId;
+    private bool _hookStopping;
 
     internal WindowsFileClipboard(AuxTransferChannel channel, Func<long> outgoingLimit, Action<uint> clipboardWritten,
         Func<IntPtr, bool>? isRemoteSessionWindow, LoggingService? log)
@@ -48,42 +54,70 @@ internal sealed class WindowsFileClipboard : IDisposable
         _clipboardWritten = clipboardWritten;
         _isRemoteSessionWindow = isRemoteSessionWindow;
         _hookProc = OnKeyboard;
-        new Thread(() => RunKeyboardHook(log)) { IsBackground = true, Name = "OsmiumFilePaste" }.Start();
+        _log = log;
+        _offerWatch = new Timer(CheckOffer);
     }
 
-    internal bool PublishSelection()
+    internal bool CanPublish => !_disposed && _outgoingLimit() > 0;
+
+    internal async Task<bool> PublishSelectionAsync(Func<bool> keepSending)
     {
-        bool hasFiles = WindowsClipboardHelper.HasDropFiles();
+        Selection selection;
+        long limit;
         lock (_gate)
         {
-            if (_disposed) return hasFiles;
-            if (hasFiles && _outgoingLimit() > 0)
+            if (_disposed || !keepSending()) return true;
+            limit = _outgoingLimit();
+            if (limit <= 0)
             {
-                uint sequence = WindowsClipboardHelper.GetSequenceNumber();
-                if (_selection?.Sequence == sequence) return true;
-                if (!WindowsClipboardHelper.TryReadDropFiles(out var paths, out uint readSequence)) return true;
-                if (readSequence != WindowsClipboardHelper.GetSequenceNumber()) return true;
-                if (!paths.Any(WindowsClipboardHelper.IsInsideStagingDir))
-                {
-                    // Reading a delayed CF_HDROP can advance the Windows clipboard sequence.
-                    _selection = new Selection(++_revision, readSequence, paths);
-                    Send(MessageKind.Offer, _revision);
-                    return true;
-                }
+                WithdrawSelection();
+                return true;
             }
 
-            if (_selection != null)
+            uint sequence = WindowsClipboardHelper.GetSequenceNumber();
+            if (_selectionSent && _selection?.Sequence == sequence) return true;
+            if (!WindowsClipboardHelper.TryReadDropFiles(out var paths, out uint readSequence, localOnly: true)) return false;
+            if (!keepSending()) return true;
+
+            // Reading a delayed CF_HDROP can advance the Windows clipboard sequence.
+            _selection = selection = new Selection(++_revision, readSequence, paths);
+            _selectionSent = false;
+        }
+
+        bool SelectionIsCurrent() => keepSending() && _outgoingLimit() >= limit &&
+            ReferenceEquals(Volatile.Read(ref _selection), selection) &&
+            WindowsClipboardHelper.GetSequenceNumber() == selection.Sequence;
+        bool sent = _channel.PeerUsesEagerFileClipboard
+            ? await _channel.SendFileClipboardBatchAsync(selection.Paths, limit, SelectionIsCurrent,
+                () => !_disposed && _outgoingLimit() > 0).ConfigureAwait(false)
+            : await _channel.SendFileClipboardOfferAsync(
+                Encode(MessageKind.Offer, selection.Revision), SelectionIsCurrent).ConfigureAwait(false);
+        lock (_gate)
+        {
+            if (ReferenceEquals(_selection, selection))
             {
-                _selection = null;
-                Send(MessageKind.Withdraw, ++_revision);
+                if (sent) _selectionSent = true;
+                else _selection = null;
             }
-            return hasFiles;
+        }
+
+        return sent;
+    }
+
+    internal void WithdrawSelection(Func<bool>? isCurrent = null)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _selection == null || isCurrent?.Invoke() == false) return;
+            _selection = null;
+            ++_revision;
+            if (!_channel.PeerUsesEagerFileClipboard) Send(MessageKind.Withdraw, _revision);
         }
     }
 
-    internal void HandleMessage(byte[] message, uint? expectedSequence)
+    internal async Task<bool> HandleMessageAsync(byte[] message, uint? expectedSequence)
     {
-        if (message.Length != MessageSize) return;
+        if (message.Length != MessageSize) return false;
         var kind = (MessageKind)message[0];
         uint revision = BinaryPrimitives.ReadUInt32LittleEndian(message.AsSpan(1));
         uint request = BinaryPrimitives.ReadUInt32LittleEndian(message.AsSpan(5));
@@ -91,32 +125,49 @@ internal sealed class WindowsFileClipboard : IDisposable
         if (kind == MessageKind.Request && request != 0)
         {
             _ = ServeRequestAsync(revision, request);
-            return;
+            return true;
         }
 
+        Task<bool>? ready;
         lock (_gate)
         {
-            if (_disposed) return;
+            if (_disposed) return false;
             if (kind == MessageKind.Unavailable)
             {
                 if (_paste?.RequestId == request) _paste = null;
-                return;
+                return true;
             }
-            if (kind is not (MessageKind.Offer or MessageKind.Withdraw) ||
-                unchecked((int)(revision - _remoteRevision)) <= 0) return;
-
-            _remoteRevision = revision;
-            _paste = null;
-            if (kind == MessageKind.Offer && CanReceiveFiles() && expectedSequence is uint expected &&
-                WindowsClipboardHelper.SetFileOffer(_clipboardWritten, expected) is uint sequence)
+            if (kind is not (MessageKind.Offer or MessageKind.Withdraw)) return false;
+            int order = unchecked((int)(revision - _remoteRevision));
+            if (order < 0) return true;
+            if (kind == MessageKind.Withdraw)
             {
-                _offerSequence = sequence;
-            }
-            else
-            {
+                _remoteRevision = revision;
                 ClearOffer();
+                SyncPasteHook();
+                return true;
             }
+            if (!CanReceiveFiles()) return false;
+            if (order != 0 || !HasValidOffer())
+            {
+                if (expectedSequence is not uint expected) return true;
+                bool installed = false;
+                var result = WindowsClipboardHelper.SetFileOffer(sequence =>
+                {
+                    _remoteRevision = revision;
+                    _offerSequence = sequence;
+                    _paste = null;
+                    _clipboardWritten(sequence);
+                    installed = true;
+                }, expected, resolveStale: true);
+                if (result == null) return false;
+                if (!installed) return true;
+            }
+
+            SyncPasteHook();
+            ready = _hookStopping ? null : _hookReady?.Task;
         }
+        return ready != null && await ready.ConfigureAwait(false);
     }
 
     private async Task ServeRequestAsync(uint revision, uint request)
@@ -141,7 +192,11 @@ internal sealed class WindowsFileClipboard : IDisposable
 
         try
         {
-            if (!await _channel.StartSendFilesAsync(selection.Paths, limit, request, () => _outgoingLimit() >= limit))
+            bool IsCurrentSelection() => !_disposed && _outgoingLimit() >= limit &&
+                ReferenceEquals(Volatile.Read(ref _selection), selection) &&
+                WindowsClipboardHelper.GetSequenceNumber() == selection.Sequence;
+            if (!await _channel.StartSendFilesAsync(selection.Paths, limit, request,
+                    IsCurrentSelection, () => !_disposed && _outgoingLimit() > 0))
                 Send(MessageKind.Unavailable, revision, request);
         }
         finally
@@ -156,6 +211,30 @@ internal sealed class WindowsFileClipboard : IDisposable
         {
             return !_disposed && _paste is { } paste && paste.RequestId == request &&
                    WindowsClipboardHelper.IsCurrentFileOffer(paste.Sequence);
+        }
+    }
+
+    internal bool PublishReceivedFiles(IReadOnlyList<string> roots, uint? expectedSequence, out bool published)
+    {
+        lock (_gate)
+        {
+            published = false;
+            if (_disposed || !CanReceiveFiles()) return false;
+            if (expectedSequence is not uint expected) return true;
+            bool wrote = false;
+            bool processed = WindowsClipboardHelper.TrySetDropFiles(roots, sequence =>
+            {
+                wrote = true;
+                _clipboardWritten(sequence);
+            }, expected, resolveStale: true);
+            if (wrote)
+            {
+                _paste = null;
+                _offerSequence = null;
+                SyncPasteHook();
+            }
+            published = wrote;
+            return processed;
         }
     }
 
@@ -187,6 +266,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                 }, paste.Sequence)) return false;
 
             _offerSequence = null;
+            SyncPasteHook();
             return GetForegroundWindow() == paste.Window && GetFocusedWindow(paste.Window) == paste.Focus &&
                    WindowsClipboardHelper.GetSequenceNumber() == stagedSequence && !HasOtherModifiers() &&
                    ReplayPaste();
@@ -212,7 +292,14 @@ internal sealed class WindowsFileClipboard : IDisposable
             _paste = new Paste(++_nextRequest, sequence, window, GetFocusedWindow(window), now);
             Paste paste = _paste;
             uint revision = _remoteRevision;
-            _ = Task.Run(() => Send(MessageKind.Request, revision, paste.RequestId));
+            _ = Task.Run(() =>
+            {
+                lock (_gate)
+                {
+                    if (!_disposed && ReferenceEquals(_paste, paste) && HasValidOffer())
+                        Send(MessageKind.Request, revision, paste.RequestId);
+                }
+            });
             return true;
         }
         finally
@@ -221,17 +308,21 @@ internal sealed class WindowsFileClipboard : IDisposable
         }
     }
 
-    private void Send(MessageKind kind, uint revision, uint request = 0)
+    private void Send(MessageKind kind, uint revision, uint request = 0) =>
+        _channel.SendFileClipboardMessage(Encode(kind, revision, request));
+
+    private static byte[] Encode(MessageKind kind, uint revision, uint request = 0)
     {
         var message = new byte[MessageSize];
         message[0] = (byte)kind;
         BinaryPrimitives.WriteUInt32LittleEndian(message.AsSpan(1), revision);
         BinaryPrimitives.WriteUInt32LittleEndian(message.AsSpan(5), request);
-        _channel.SendFileClipboardMessage(message);
+        return message;
     }
 
     private void ClearOffer()
     {
+        _paste = null;
         if (_offerSequence is uint sequence)
         {
             _offerSequence = null;
@@ -239,33 +330,89 @@ internal sealed class WindowsFileClipboard : IDisposable
         }
     }
 
-    public void Dispose()
+    // Hook registration and the Windows file-offer lifetime are serialized by _gate.
+    private bool HasValidOffer() => !_disposed && _offerSequence is uint sequence &&
+        sequence == WindowsClipboardHelper.GetSequenceNumber() && CanReceiveFiles();
+
+    private void CheckOffer(object? state)
     {
-        _disposed = true;
-        uint threadId = _hookThreadId;
-        if (threadId != 0) PostThreadMessageW(threadId, WmQuit, 0, 0);
-        lock (_gate) ClearOffer();
+        lock (_gate)
+        {
+            if (_disposed || HasValidOffer()) return;
+            ClearOffer();
+            SyncPasteHook();
+        }
     }
 
-    private void RunKeyboardHook(LoggingService? log)
+    private void SyncPasteHook()
     {
-        PeekMessageW(out _, IntPtr.Zero, 0, 0, 0);
-        _hookThreadId = PInvoke.GetCurrentThreadId();
-        if (_disposed) return;
-        IntPtr hook = SetWindowsHookExW(13, _hookProc, GetModuleHandleW(null), 0);
-        if (hook == IntPtr.Zero)
+        bool needed = HasValidOffer();
+        _offerWatch.Change(needed ? 250 : Timeout.Infinite, needed ? 250 : Timeout.Infinite);
+        if (needed)
         {
-            log?.Warn($"Cannot monitor file clipboard paste: {Marshal.GetLastWin32Error()}");
-            return;
+            if (_hookThread != null) return;
+            var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _hookReady = ready;
+            _hookThread = new Thread(() => RunKeyboardHook(ready)) { IsBackground = true, Name = "OsmiumFilePaste" };
+            _hookThread.Start();
         }
+        else if (_hookThreadId != 0 && !_hookStopping)
+        {
+            _hookStopping = PostThreadMessageW(_hookThreadId, WmQuit, 0, 0);
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            ClearOffer();
+            SyncPasteHook();
+            _offerWatch.Dispose();
+        }
+    }
+
+    private void RunKeyboardHook(TaskCompletionSource<bool> ready)
+    {
+        IntPtr hook = IntPtr.Zero;
+        bool registrationFailed = false;
         try
         {
+            PeekMessageW(out _, IntPtr.Zero, 0, 0, 0);
+            lock (_gate)
+            {
+                if (!HasValidOffer()) return;
+                _hookThreadId = PInvoke.GetCurrentThreadId();
+                hook = SetWindowsHookExW(13, _hookProc, GetModuleHandleW(null), 0);
+                if (hook == IntPtr.Zero)
+                {
+                    registrationFailed = true;
+                    _log?.Warn($"Cannot monitor file clipboard paste: {Marshal.GetLastWin32Error()}");
+                    ClearOffer();
+                    SyncPasteHook();
+                    return;
+                }
+            }
+            ready.TrySetResult(true);
             while (GetMessageW(out _, IntPtr.Zero, 0, 0) > 0) { }
         }
         finally
         {
-            UnhookWindowsHookEx(hook);
-            _hookThreadId = 0;
+            lock (_gate)
+            {
+                if (hook != IntPtr.Zero && !UnhookWindowsHookEx(hook))
+                    _log?.Warn($"Cannot remove file clipboard paste hook: {Marshal.GetLastWin32Error()}");
+                bool restart = _hookStopping || (hook == IntPtr.Zero && !registrationFailed);
+                ready.TrySetResult(false);
+                _hookThread = null;
+                _hookReady = null;
+                _hookThreadId = 0;
+                _hookStopping = false;
+                _swallowV = false;
+                if (restart && HasValidOffer()) SyncPasteHook();
+            }
         }
     }
 

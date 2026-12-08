@@ -9,6 +9,7 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
   private var video: OsmiumVideoTexture?
   private var linkSink: FlutterEventSink?
   private var pendingLink: String?
+  private let remoteClipboardMarker = "org.osmium.clipboard.remote"
 
   init(registrar: FlutterPluginRegistrar) {
     registry = registrar.textures()
@@ -75,6 +76,23 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
   private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any]
     switch call.method {
+    case "readLocalClipboardText":
+      let board = UIPasteboard.general
+      let revision = board.changeCount
+      guard !board.contains(pasteboardTypes: [remoteClipboardMarker]) else {
+        result(nil)
+        return
+      }
+      let text = board.string
+      if board.changeCount == revision {
+        result(text)
+      } else {
+        result(FlutterError(code: "clipboard_changed", message: nil, details: nil))
+      }
+    case "writeRemoteClipboardText":
+      guard let text = args?["text"] as? String else { result(false); return }
+      UIPasteboard.general.items = [["public.utf8-plain-text": text, remoteClipboardMarker: Data([1])]]
+      result(true)
     case "createSurface":
       video?.close()
       video = nil

@@ -1,6 +1,7 @@
 package com.osmium.osmium_mobile
 
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.view.KeyEvent
@@ -42,6 +44,7 @@ import kotlin.math.roundToInt
 class SessionDebugLogProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
+    private val remoteClipboardMarker = "org.osmium.clipboard.remote"
     private var surfaceBridge: VideoSurfaceBridge? = null
     private val sessionRefreshRate by lazy { SessionRefreshRate(window) }
     private val inputBridge = InputCaptureBridge()
@@ -300,6 +303,28 @@ class MainActivity : FlutterActivity() {
             "com.osmium.mobile/native"
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "readLocalClipboardText" -> {
+                    val clipboard = getSystemService(ClipboardManager::class.java)
+                    val clip = clipboard?.primaryClip
+                    val remote = clip?.description?.extras?.getBoolean(remoteClipboardMarker) == true
+                    result.success(if (clip != null && !remote && clip.itemCount > 0) {
+                        clip.getItemAt(0).text?.toString()
+                    } else null)
+                }
+                "writeRemoteClipboardText" -> {
+                    val text = call.argument<String>("text")
+                    val clipboard = getSystemService(ClipboardManager::class.java)
+                    if (clipboard == null || text == null) {
+                        result.success(false)
+                    } else {
+                        val clip = ClipData.newPlainText("Osmium", text)
+                        clip.description.extras = PersistableBundle().apply {
+                            putBoolean(remoteClipboardMarker, true)
+                        }
+                        clipboard.setPrimaryClip(clip)
+                        result.success(true)
+                    }
+                }
                 "shareSessionDebugLog" -> {
                     result.success(shareSessionDebugLog(call.argument<String>("name")))
                 }

@@ -332,6 +332,7 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
   private var sleepAssertion: IOPMAssertionID = 0
   private var gamepadTimer: Timer?
   private var hostGamepads: AnyObject?
+  private static let remoteClipboardType = NSPasteboard.PasteboardType("com.osmium.clipboard.remote")
   private var remoteClipboardRevision: Int?
   private var pads: [GCController] = []
   private var lastStates: [Int: [String: Int]] = [:]
@@ -473,14 +474,21 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       let revision = board.changeCount
       var snapshot: [String: Any] = ["revision": revision]
       let manual = args["manual"] as? Bool == true
-      guard manual || ((args["previousRevision"] as? Int).map {
-        $0 != revision && remoteClipboardRevision != revision
-      } ?? false) else { result(snapshot); return }
-      if args["includeFiles"] as? Bool == true,
+      guard remoteClipboardRevision != revision,
+            board.availableType(from: [Self.remoteClipboardType]) == nil,
+            manual || ((args["previousRevision"] as? Int).map { $0 != revision } ?? false)
+      else { result(snapshot); return }
+      let includeFiles = args["includeFiles"] as? Bool == true
+      let includeFormats = args["includeTextAndImage"] as? Bool == true
+      if includeFiles,
          let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
          !urls.isEmpty {
         snapshot["paths"] = urls.map(\.path)
-      } else if args["includeTextAndImage"] as? Bool == true {
+      } else if includeFormats {
+        if let html = board.data(forType: .html), html.count <= 16 * 1024 * 1024,
+           let markup = String(data: html, encoding: .utf8), !markup.isEmpty {
+          snapshot["html"] = markup
+        }
         if let text = board.string(forType: .string), !text.isEmpty {
           if text.utf8.count <= 16 * 1024 * 1024 { snapshot["text"] = text }
         } else if let image = NSImage(pasteboard: board),
@@ -490,25 +498,50 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
           snapshot["bmp"] = FlutterStandardTypedData(bytes: bmp)
         }
       }
-      result(board.changeCount == revision ? snapshot : ["revision": revision])
+      let textTypes: [NSPasteboard.PasteboardType] = [.string, .html, .png, .tiff]
+      if snapshot.count == 1 &&
+          ((includeFiles && board.availableType(from: [.fileURL]) != nil) ||
+           (includeFormats && board.availableType(from: textTypes) != nil)) {
+        snapshot["retry"] = true
+      }
+      result(board.changeCount == revision ? snapshot : ["revision": revision, "retry": true])
     case "writeSessionClipboard":
-      let objects: [NSPasteboardWriting]
+      let items: [NSPasteboardItem]
       switch args["value"] {
+      case let formats as [String: String]:
+        guard let text = formats["text"], let html = formats["html"] else { result(false); return }
+        let item = NSPasteboardItem()
+        guard item.setString(text, forType: .string),
+              item.setData(Data(html.utf8), forType: .html) else { result(false); return }
+        items = [item]
       case let text as String:
-        objects = [text as NSString]
+        let item = NSPasteboardItem()
+        guard item.setString(text, forType: .string) else { result(false); return }
+        items = [item]
       case let bmp as FlutterStandardTypedData:
         guard bmp.data.count <= 64 * 1024 * 1024,
-              let image = NSImage(data: bmp.data) else { result(false); return }
-        objects = [image]
+              let image = NSImage(data: bmp.data),
+              let tiff = image.tiffRepresentation else { result(false); return }
+        let item = NSPasteboardItem()
+        guard item.setData(tiff, forType: .tiff) else { result(false); return }
+        items = [item]
       case let paths as [String] where !paths.isEmpty:
-        objects = paths.map { NSURL(fileURLWithPath: $0) }
+        items = paths.compactMap { path in
+          let item = NSPasteboardItem()
+          return item.setString(URL(fileURLWithPath: path).absoluteString, forType: .fileURL) ? item : nil
+        }
+        guard items.count == paths.count else { result(false); return }
       default:
         result(false)
         return
       }
+      guard items.allSatisfy({ $0.setData(Data([1]), forType: Self.remoteClipboardType) })
+      else { result(false); return }
       let board = NSPasteboard.general
+      guard let expected = args["expectedRevision"] as? Int else { result(false); return }
+      if board.changeCount != expected { result(true); return }
       board.clearContents()
-      let written = board.writeObjects(objects)
+      let written = board.writeObjects(items)
       remoteClipboardRevision = board.changeCount
       result(written)
     case "launchApplication":

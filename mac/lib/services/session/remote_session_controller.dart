@@ -422,8 +422,6 @@ class RemoteSessionController extends ChangeNotifier {
   StreamSubscription<String>? _relayBitrateSub;
   StreamSubscription<String>? _sessionEstablishedSub;
   SessionClipboard? _clipboard;
-  StreamSubscription<String>? _auxClipSub;
-  StreamSubscription<Uint8List>? _auxImageSub;
   StreamSubscription<List<String>>? _auxFilesSub;
   StreamSubscription<Uint8List>? _auxWallpaperSub;
   StreamSubscription<AuxTransferProgressEvent>? _auxProgressSub;
@@ -1503,7 +1501,6 @@ class RemoteSessionController extends ChangeNotifier {
       sendRaw: (bytes) => engine.sendAuxData(_sessionHandle, bytes),
       reliableUnderlyingTransport: _reliableAuxTransport,
     );
-    _publishAuxSettings();
     _clipboard = SessionClipboard(
       platform: platformBridge,
       channel: aux,
@@ -1511,18 +1508,7 @@ class RemoteSessionController extends ChangeNotifier {
       canWatch: () => isSessionFocused?.call() == true,
     );
 
-    Future<void> receiveClipboard(Object value) async {
-      if (!_viewOnly &&
-          !_cancelling &&
-          _settings.sharedClipboardEnabled &&
-          await platformBridge.writeSessionClipboard(value) &&
-          identical(_auxChannel, aux)) {
-        _emitToast('已同步远端剪贴板');
-      }
-    }
-
-    _auxClipSub = aux.clipboardTextStream.listen(receiveClipboard);
-    _auxImageSub = aux.clipboardImageStream.listen(receiveClipboard);
+    _publishAuxSettings();
     _auxFilesSub = aux.filesReceivedStream.listen((paths) {
       if (_viewOnly ||
           _cancelling ||
@@ -1531,7 +1517,6 @@ class RemoteSessionController extends ChangeNotifier {
               FileTransferDirection.controllerToHost) {
         return;
       }
-      unawaited(platformBridge.writeSessionClipboard(paths));
       lastReceivedFile = paths.firstOrNull;
       _emitToast('已接收${paths.length}个文件');
     });
@@ -2446,10 +2431,6 @@ class RemoteSessionController extends ChangeNotifier {
     _relayBitrateSub = null;
     await _sessionEstablishedSub?.cancel();
     _sessionEstablishedSub = null;
-    await _auxClipSub?.cancel();
-    _auxClipSub = null;
-    await _auxImageSub?.cancel();
-    _auxImageSub = null;
     await _auxFilesSub?.cancel();
     _auxFilesSub = null;
     await _auxWallpaperSub?.cancel();

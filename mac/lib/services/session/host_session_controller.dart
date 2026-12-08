@@ -1062,32 +1062,12 @@ class HostSessionController extends ChangeNotifier {
           sharedClipboard: settings.hostAllowClipboard,
           fileTransfer: settings.hostAllowFileTransfer,
         );
-        bool canShareClipboard() =>
-            attempt.active &&
-            attempt.streaming &&
-            _settings().hostAllowClipboard;
         attempt.clipboard = SessionClipboard(
           platform: _platform,
           channel: aux,
-          canShare: canShareClipboard,
-          canWatch: () => _settings().hostAllowFileTransfer,
-          host: true,
+          canShare: () => attempt.active && attempt.streaming,
+          canWatch: () => true,
         );
-        aux.clipboardTextStream.listen((text) {
-          if (attempt.active && _settings().hostAllowClipboard) {
-            unawaited(_platform.writeSessionClipboard(text));
-          }
-        });
-        aux.clipboardImageStream.listen((bmp) {
-          if (attempt.active && _settings().hostAllowClipboard) {
-            unawaited(_platform.writeSessionClipboard(bmp));
-          }
-        });
-        aux.filesReceivedStream.listen((paths) {
-          if (attempt.active && _settings().hostAllowFileTransfer) {
-            unawaited(_platform.writeSessionClipboard(paths));
-          }
-        });
         aux.progressStream.listen((progress) {
           if (!attempt.active) return;
           attempt.transfer = progress;

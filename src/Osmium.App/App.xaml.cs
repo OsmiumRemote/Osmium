@@ -64,6 +64,9 @@ public partial class App : Application
         lock (_remoteWindowsLock) return _remoteWindows.Values.ToArray();
     }
 
+    internal bool IsRemoteClipboardWindow(IntPtr window) =>
+        window != IntPtr.Zero && GetRemoteWindows().Any(session => session.OwnsClipboardWindow(window));
+
     private void CloseAllRemoteWindows()
     {
         RemoteSessionWindow[] windows;
@@ -103,6 +106,7 @@ public partial class App : Application
             Engine.Logging.Error($"Engine initialization exception: {ex}");
         }
 
+        Engine.Coordinator.IsRemoteClipboardWindow = IsRemoteClipboardWindow;
         Engine.Coordinator.Localizer = (key, args) => LocalizationService.Format(key, args);
         Engine.AccountService.Localizer = (key, args) => LocalizationService.Format(key, args);
 

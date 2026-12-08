@@ -227,19 +227,15 @@ class PlatformBridge {
     bool includeFiles = false,
   }) async {
     if (Platform.isLinux) {
-      if (!includeTextAndImage) return null;
       final clip = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
       if (clip != _lastClipboardText) {
         _lastClipboardText = clip;
         ++_clipboardRevision;
       }
-      if (clip == null ||
-          (!manual &&
-              (clip == _remoteClipboardText ||
-                  previousRevision == _clipboardRevision))) {
-        return null;
-      }
+      if (!includeTextAndImage || clip == _remoteClipboardText) return {'revision': _clipboardRevision};
       _remoteClipboardText = null;
+      if (clip == null ||
+          (!manual && previousRevision == _clipboardRevision)) return null;
       return {'revision': _clipboardRevision, 'text': clip};
     }
     return _invoke<Map<Object?, Object?>>('readSessionClipboard', {
@@ -250,15 +246,24 @@ class PlatformBridge {
     });
   }
 
-  Future<bool> writeSessionClipboard(Object value) async {
+  Future<int?> readClipboardRevision() async {
+    final snapshot = await readSessionClipboard(includeTextAndImage: false);
+    return snapshot?['revision'] as int?;
+  }
+
+  Future<bool> writeSessionClipboard(Object value, {required int expectedRevision}) async {
     if (Platform.isLinux) {
       if (value is! String) return false;
-      _remoteClipboardText = value;
+      if (await readClipboardRevision() != expectedRevision) return true;
       await Clipboard.setData(ClipboardData(text: value));
+      if (_lastClipboardText != value) ++_clipboardRevision;
+      _lastClipboardText = _remoteClipboardText = value;
       return true;
     }
-    return await _invoke<bool>('writeSessionClipboard', {'value': value}) ??
-        false;
+    return await _invoke<bool>('writeSessionClipboard', {
+          'value': value,
+          'expectedRevision': expectedRevision,
+        }) ?? false;
   }
 
   Future<int?> launchApplication(String path) =>
