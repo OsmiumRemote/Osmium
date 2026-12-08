@@ -47,6 +47,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void SystemAction_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void CopyStats_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Fullscreen_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void FullscreenReveal_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void FullscreenCollapse_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void FullscreenCorner_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void FullscreenBar_PointerEntered(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
+        void FullscreenBar_PointerExited(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
         void Disconnect_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         winrt::fire_and_forget SendText_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Volume_Changed(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Controls::Primitives::RangeBaseValueChangedEventArgs const&);
@@ -66,6 +71,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Resize();
         bool RestoreWindowPlacement(::Osmium::Core::RemoteSessionWindowSize const& placement, bool recenter);
         void CaptureWindowPlacement();
+        void CollapseFullscreenBar();
+        void UpdateFullscreenBarCorner();
+        void ScheduleFullscreenBarHide();
         void ApplyVolume();
         void ApplyVirtualAudio();
         void RefreshLocalMicMenu();
@@ -134,6 +142,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool focused_{true};
         bool fullscreen_{};
         bool trackingWindowPlacement_{};
+        bool fullscreenBarOnLeft_{};
+        bool pointerInFullscreenBar_{};
+        std::optional<std::chrono::steady_clock::time_point> fullscreenBarHideAt_;
         std::optional<::Osmium::Core::RemoteSessionWindowSize> lastWindowPlacement_;
         bool physicalKeyboard_{};
         bool preferVirtualKeyboard_{};

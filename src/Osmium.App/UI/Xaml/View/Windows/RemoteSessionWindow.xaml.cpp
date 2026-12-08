@@ -1,6 +1,7 @@
 import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Input;
 import winrt.Microsoft.UI.Windowing;
+import winrt.Microsoft.UI.Xaml.Automation;
 import winrt.Windows.Graphics;
 import winrt.Windows.System;
 import winrt.Windows.UI.Core;
@@ -67,6 +68,17 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     RemoteSessionWindow::RemoteSessionWindow()
     {
         InitializeComponent();
+        using Core::LocalizationService;
+        const auto showBar = hstring(LocalizationService::GetString(L"Session_FullscreenBarShow"));
+        const auto hideBar = hstring(LocalizationService::GetString(L"Session_FullscreenBarHide"));
+        ToolTipService::SetToolTip(FullscreenRevealButton(), box_value(showBar));
+        ToolTipService::SetToolTip(FullscreenCollapseButton(), box_value(hideBar));
+        Automation::AutomationProperties::SetName(FullscreenRevealButton(), showBar);
+        Automation::AutomationProperties::SetName(FullscreenCollapseButton(), hideBar);
+        FullscreenCornerMenu().Text(LocalizationService::GetString(L"Session_FullscreenBarCorner"));
+        FullscreenLeftItem().Text(LocalizationService::GetString(L"Session_FullscreenBarLeft"));
+        FullscreenRightItem().Text(LocalizationService::GetString(L"Session_FullscreenBarRight"));
+        FullscreenMenuItem().Text(LocalizationService::GetString(L"Session_FullscreenEnter"));
         Closed([weak = get_weak()](auto const&, auto const&)
         {
             if (auto self = weak.get()) self->Stop();
@@ -108,6 +120,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (!session_ || session_->StopRequested()) { session_.reset(); return false; }
         profile_ = session_->Profile();
         const auto& preferences = session_->Preferences();
+        fullscreenBarOnLeft_ = preferences.FullscreenBarOnLeft;
+        UpdateFullscreenBarCorner();
         viewModel_.HostTitle(hstring(session_->DeviceId()));
         Title(L"Osmium · " + viewModel_.HostTitle());
         viewModel_.InputEnabled(!session_->ViewOnly());
@@ -200,12 +214,17 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     bool RemoteSessionWindow::CanInput() const noexcept
     {
-        return started_ && focused_ && !closed_ && !menuOpen_ && !linkInterrupted_ && session_ && !session_->StopRequested() && !session_->ViewOnly() && hostStatus_.InputAllowed;
+        return started_ && focused_ && !closed_ && !menuOpen_ && !(fullscreen_ && pointerInFullscreenBar_) && !linkInterrupted_ && session_ && !session_->StopRequested() && !session_->ViewOnly() && hostStatus_.InputAllowed;
     }
 
     void RemoteSessionWindow::Tick()
     {
         if (!session_ || closed_) return;
+        if (fullscreenBarHideAt_ && std::chrono::steady_clock::now() >= *fullscreenBarHideAt_)
+        {
+            fullscreenBarHideAt_.reset();
+            if (fullscreen_ && !pointerInFullscreenBar_ && !menuOpen_) CollapseFullscreenBar();
+        }
         auto snapshot = session_->ReadSnapshot();
         if (session_->StopRequested())
         {
@@ -281,6 +300,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::SessionMenu_Opening(IInspectable const&, IInspectable const&)
     {
         menuOpen_ = true;
+        fullscreenBarHideAt_.reset();
         ReleaseInput();
         RefreshHostMenus();
         RefreshLocalMicMenu();
@@ -519,6 +539,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             CaptureWindowPlacement();
             fullscreen_ = true;
             window.SetPresenter(AppWindowPresenterKind::FullScreen);
+            Grid::SetRow(SessionToolbar(), 1);
+            SessionToolbar().VerticalAlignment(VerticalAlignment::Top);
+            FullscreenCollapseButton().Visibility(Visibility::Visible);
+            FullscreenCornerMenu().Visibility(Visibility::Visible);
+            UpdateFullscreenBarCorner();
+            CollapseFullscreenBar();
         }
         else
         {
@@ -528,8 +554,86 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             else if (auto presenter = window.Presenter().try_as<OverlappedPresenter>())
                 presenter.Maximize();
             fullscreen_ = false;
+            fullscreenBarHideAt_.reset();
+            pointerInFullscreenBar_ = false;
+            FullscreenRevealButton().Visibility(Visibility::Collapsed);
+            FullscreenCollapseButton().Visibility(Visibility::Collapsed);
+            FullscreenCornerMenu().Visibility(Visibility::Collapsed);
+            Grid::SetRow(SessionToolbar(), 0);
+            SessionToolbar().VerticalAlignment(VerticalAlignment::Stretch);
+            SessionToolbar().Visibility(Visibility::Visible);
             CaptureWindowPlacement();
         }
+        FullscreenMenuItem().Text(Core::LocalizationService::GetString(fullscreen_ ? L"Session_FullscreenExit" : L"Session_FullscreenEnter"));
+    }
+
+    void RemoteSessionWindow::CollapseFullscreenBar()
+    {
+        if (!fullscreen_ || closed_) return;
+        fullscreenBarHideAt_.reset();
+        pointerInFullscreenBar_ = false;
+        SessionToolbar().Visibility(Visibility::Collapsed);
+        FullscreenRevealButton().Visibility(Visibility::Visible);
+        InputSurface().Focus(FocusState::Programmatic);
+    }
+
+    void RemoteSessionWindow::UpdateFullscreenBarCorner()
+    {
+        FullscreenRevealButton().HorizontalAlignment(fullscreenBarOnLeft_ ? HorizontalAlignment::Left : HorizontalAlignment::Right);
+        FullscreenLeftItem().IsChecked(fullscreenBarOnLeft_);
+        FullscreenRightItem().IsChecked(!fullscreenBarOnLeft_);
+    }
+
+    void RemoteSessionWindow::ScheduleFullscreenBarHide()
+    {
+        if (fullscreen_ && !pointerInFullscreenBar_ && !menuOpen_ && SessionToolbar().Visibility() == Visibility::Visible)
+            fullscreenBarHideAt_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(650);
+    }
+
+    void RemoteSessionWindow::FullscreenReveal_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (!fullscreen_ || closed_) return;
+        fullscreenBarHideAt_.reset();
+        pointerInFullscreenBar_ = true;
+        ReleaseInput();
+        SessionToolbar().Visibility(Visibility::Visible);
+        FullscreenRevealButton().Visibility(Visibility::Collapsed);
+        SessionMenuButton().Focus(FocusState::Programmatic);
+    }
+
+    void RemoteSessionWindow::FullscreenCollapse_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        CollapseFullscreenBar();
+    }
+
+    void RemoteSessionWindow::FullscreenCorner_Click(IInspectable const& sender, RoutedEventArgs const&)
+    {
+        fullscreenBarOnLeft_ = unbox_value<hstring>(sender.as<RadioMenuFlyoutItem>().Tag()) == L"Left";
+        try
+        {
+            Core::SettingsService service(Core::ExecutableDirectory());
+            auto settings = service.ReadSettings();
+            settings.FullscreenBarOnLeft = fullscreenBarOnLeft_;
+            service.SaveSettings(settings);
+        }
+        catch (...) {}
+        UpdateFullscreenBarCorner();
+        CollapseFullscreenBar();
+    }
+
+    void RemoteSessionWindow::FullscreenBar_PointerEntered(IInspectable const&, PointerRoutedEventArgs const&)
+    {
+        if (!fullscreen_) return;
+        pointerInFullscreenBar_ = true;
+        fullscreenBarHideAt_.reset();
+        ReleaseInput();
+    }
+
+    void RemoteSessionWindow::FullscreenBar_PointerExited(IInspectable const&, PointerRoutedEventArgs const&)
+    {
+        if (!fullscreen_) return;
+        pointerInFullscreenBar_ = false;
+        ScheduleFullscreenBarHide();
     }
 
     void RemoteSessionWindow::Disconnect_Click(IInspectable const&, RoutedEventArgs const&) { Close(); }
@@ -888,7 +992,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::SessionMenu_Closed(IInspectable const&, IInspectable const&)
     {
         menuOpen_ = false;
-        if (!closed_) InputSurface().Focus(FocusState::Programmatic);
+        if (!closed_)
+        {
+            if (!fullscreen_ || !pointerInFullscreenBar_) InputSurface().Focus(FocusState::Programmatic);
+            ScheduleFullscreenBarHide();
+        }
     }
 
     Rect RemoteSessionWindow::VideoViewport()

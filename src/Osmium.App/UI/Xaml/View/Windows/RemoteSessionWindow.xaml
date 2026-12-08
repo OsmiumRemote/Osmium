@@ -6,7 +6,36 @@
     Title="Osmium Remote">
     <Grid x:Name="Root" RowDefinitions="Auto,*" Background="Black" RequestedTheme="Dark"
           Loaded="Root_Loaded">
-        <Grid x:Name="TitleBar" ColumnDefinitions="*,Auto" Height="44" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <Grid Grid.Row="1">
+            <SwapChainPanel x:Name="VideoPanel" SizeChanged="Video_SizeChanged" />
+            <controls:CursorLockGrid x:Name="InputSurface" Background="Transparent" IsTabStop="True"
+                PointerPressed="Input_PointerPressed" PointerReleased="Input_PointerReleased"
+                PointerMoved="Input_PointerMoved" PointerWheelChanged="Input_PointerWheelChanged"
+                PointerCaptureLost="Input_PointerCaptureLost" PointerEntered="Input_PointerEntered" KeyDown="Input_KeyDown" KeyUp="Input_KeyUp"
+                LostFocus="Input_LostFocus" />
+            <Border HorizontalAlignment="Center" VerticalAlignment="Center"
+                Visibility="{x:Bind ViewModel.WaitingVisibility, Mode=OneWay}" Background="#CC202020" CornerRadius="8" Padding="24">
+                <StackPanel Spacing="16" HorizontalAlignment="Center">
+                    <ProgressRing IsActive="{x:Bind ViewModel.Waiting, Mode=OneWay}" Width="36" Height="36" />
+                    <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12" Padding="12" CornerRadius="6"
+                IsHitTestVisible="False" Background="#CC202020" Visibility="{x:Bind ViewModel.HostNoticeVisibility, Mode=OneWay}">
+                <TextBlock Text="{x:Bind ViewModel.HostNotice, Mode=OneWay}" TextWrapping="Wrap" />
+            </Border>
+            <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12" Padding="12" CornerRadius="6"
+                Background="#CC202020" IsHitTestVisible="False" Visibility="{x:Bind ViewModel.TransferVisibility, Mode=OneWay}">
+                <TextBlock Text="{x:Bind ViewModel.TransferStatus, Mode=OneWay}" MaxWidth="400" TextWrapping="Wrap" />
+            </Border>
+            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="12" CornerRadius="6"
+                IsHitTestVisible="False" Background="#B0202020" Visibility="{x:Bind ViewModel.StatsVisibility, Mode=OneWay}">
+                <TextBlock Text="{x:Bind ViewModel.StatsText, Mode=OneWay}" FontFamily="Consolas" TextWrapping="Wrap" />
+            </Border>
+        </Grid>
+        <Grid x:Name="SessionToolbar" Grid.Row="0" ColumnDefinitions="*,Auto" Height="44"
+              Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+              PointerEntered="FullscreenBar_PointerEntered" PointerExited="FullscreenBar_PointerExited">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0" Spacing="12">
                 <controls:OsmiumLogoControl Width="18" Height="18" />
                 <TextBlock Text="{x:Bind ViewModel.HostTitle, Mode=OneWay}" VerticalAlignment="Center" />
@@ -15,7 +44,10 @@
                 <TextBlock Text="{x:Bind ViewModel.SecureDesktopText, Mode=OneWay}" Visibility="{x:Bind ViewModel.SecureDesktopVisibility, Mode=OneWay}" Foreground="Orange" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6" Margin="0,0,12,0">
-                <Button Content="Session">
+                <Button x:Name="FullscreenCollapseButton" Width="34" Height="36" Padding="0" Visibility="Collapsed" Click="FullscreenCollapse_Click">
+                    <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE70E;" FontSize="12" />
+                </Button>
+                <Button x:Name="SessionMenuButton" Content="Session">
                     <Button.Flyout>
                         <MenuFlyout Opening="SessionMenu_Opening" Closed="SessionMenu_Closed">
                             <MenuFlyoutSubItem x:Name="DisplaySelectionMenu" Text="Remote displays" IsEnabled="{x:Bind ViewModel.DisplaySwitchEnabled, Mode=OneWay}" />
@@ -83,7 +115,11 @@
                             </MenuFlyoutSubItem>
                             <ToggleMenuFlyoutItem Text="Performance overlay" IsChecked="{x:Bind ViewModel.ShowStats, Mode=TwoWay}" />
                             <MenuFlyoutItem Text="Copy session statistics" Click="CopyStats_Click" />
-                            <MenuFlyoutItem Text="Fullscreen / windowed" Click="Fullscreen_Click" />
+                            <MenuFlyoutSubItem x:Name="FullscreenCornerMenu" Visibility="Collapsed">
+                                <RadioMenuFlyoutItem x:Name="FullscreenLeftItem" Tag="Left" GroupName="FullscreenBarCorner" Click="FullscreenCorner_Click" />
+                                <RadioMenuFlyoutItem x:Name="FullscreenRightItem" Tag="Right" GroupName="FullscreenBarCorner" Click="FullscreenCorner_Click" />
+                            </MenuFlyoutSubItem>
+                            <MenuFlyoutItem x:Name="FullscreenMenuItem" Text="Fullscreen" Click="Fullscreen_Click" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem Text="Disconnect" Click="Disconnect_Click" />
                         </MenuFlyout>
@@ -92,32 +128,11 @@
                 <Button Content="Disconnect" Click="Disconnect_Click" />
             </StackPanel>
         </Grid>
-        <Grid Grid.Row="1">
-            <SwapChainPanel x:Name="VideoPanel" SizeChanged="Video_SizeChanged" />
-            <controls:CursorLockGrid x:Name="InputSurface" Background="Transparent" IsTabStop="True"
-                PointerPressed="Input_PointerPressed" PointerReleased="Input_PointerReleased"
-                PointerMoved="Input_PointerMoved" PointerWheelChanged="Input_PointerWheelChanged"
-                PointerCaptureLost="Input_PointerCaptureLost" PointerEntered="Input_PointerEntered" KeyDown="Input_KeyDown" KeyUp="Input_KeyUp"
-                LostFocus="Input_LostFocus" />
-            <Border HorizontalAlignment="Center" VerticalAlignment="Center"
-                Visibility="{x:Bind ViewModel.WaitingVisibility, Mode=OneWay}" Background="#CC202020" CornerRadius="8" Padding="24">
-                <StackPanel Spacing="16" HorizontalAlignment="Center">
-                    <ProgressRing IsActive="{x:Bind ViewModel.Waiting, Mode=OneWay}" Width="36" Height="36" />
-                    <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
-            <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12" Padding="12" CornerRadius="6"
-                IsHitTestVisible="False" Background="#CC202020" Visibility="{x:Bind ViewModel.HostNoticeVisibility, Mode=OneWay}">
-                <TextBlock Text="{x:Bind ViewModel.HostNotice, Mode=OneWay}" TextWrapping="Wrap" />
-            </Border>
-            <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12" Padding="12" CornerRadius="6"
-                Background="#CC202020" IsHitTestVisible="False" Visibility="{x:Bind ViewModel.TransferVisibility, Mode=OneWay}">
-                <TextBlock Text="{x:Bind ViewModel.TransferStatus, Mode=OneWay}" MaxWidth="400" TextWrapping="Wrap" />
-            </Border>
-            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="12" CornerRadius="6"
-                IsHitTestVisible="False" Background="#B0202020" Visibility="{x:Bind ViewModel.StatsVisibility, Mode=OneWay}">
-                <TextBlock Text="{x:Bind ViewModel.StatsText, Mode=OneWay}" FontFamily="Consolas" TextWrapping="Wrap" />
-            </Border>
-        </Grid>
+        <Button x:Name="FullscreenRevealButton" Grid.Row="1" Width="34" Height="26" Padding="0"
+                HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed"
+                PointerEntered="FullscreenBar_PointerEntered" PointerExited="FullscreenBar_PointerExited"
+                Click="FullscreenReveal_Click">
+            <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE70D;" FontSize="12" />
+        </Button>
     </Grid>
 </Window>
