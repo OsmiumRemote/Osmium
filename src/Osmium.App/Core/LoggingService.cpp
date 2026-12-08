@@ -1,5 +1,5 @@
 module;
-#include <time.h>
+#include <windows.h>
 
 module Osmium.Core.LoggingService;
 
@@ -97,15 +97,10 @@ namespace Osmium::Core
 
     void LoggingService::Write(char const* level, std::string const& message)
     {
-        const auto now = std::chrono::system_clock::now();
-        const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) % 1000;
-        const std::time_t time = std::chrono::system_clock::to_time_t(now);
-        std::tm local{};
-        localtime_s(&local, &time);
-        std::ostringstream line;
-        line << std::put_time(&local, "%H:%M:%S") << '.' << std::setw(3) << std::setfill('0')
-            << milliseconds.count() << " [" << level << "] " << message;
-        const auto value = line.str();
+        SYSTEMTIME local{};
+        GetLocalTime(&local);
+        const auto value = std::format("{:02}:{:02}:{:02}.{:03} [{}] {}", local.wHour, local.wMinute, local.wSecond,
+            local.wMilliseconds, level, message);
         std::lock_guard lock(mutex_);
         recentLines_.push_back(value);
         if (recentLines_.size() > 300) recentLines_.erase(recentLines_.begin(), recentLines_.begin() +
