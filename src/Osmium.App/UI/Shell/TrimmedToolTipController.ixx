@@ -19,9 +19,9 @@ export namespace Osmium::UI::Shell
 
     private:
         void Update();
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock textBlock_{ nullptr };
-        winrt::event_token loadedToken_{};
-        winrt::event_token sizeChangedToken_{};
-        std::int64_t textChangedToken_{};
+        winrt::Microsoft::UI::Xaml::Controls::TextBlock m_textBlock{ nullptr };
+        winrt::event_token m_loadedToken{};
+        winrt::event_token m_sizeChangedToken{};
+        std::int64_t m_textChangedToken{};
     };
 }

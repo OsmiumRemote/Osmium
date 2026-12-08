@@ -12,33 +12,59 @@
     </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Padding="24" Spacing="12">
-            <TextBlock FontSize="22" Text="Remote file workspace" />
-            <controls:VerticallyAlignedTextBox Header="Remote folder path" Text="{x:Bind ViewModel.WorkspaceRemotePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="listWorkspaceButton" Content="List folder"  Tag="RefreshWorkspace" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="openWorkspaceSelectionButton" Content="Open or download selected"  Tag="OpenWorkspaceSelection" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-            <ListView
-                ItemsSource="{x:Bind ViewModel.WorkspaceEntries}"
-                ItemTemplate="{StaticResource ListEntryTemplate}"
-                SelectedItem="{x:Bind ViewModel.SelectedWorkspaceEntries, Mode=TwoWay}"
-                Height="180"
-                SelectionMode="Single" />
-            <controls:VerticallyAlignedTextBox Header="New folder name" Text="{x:Bind ViewModel.WorkspaceNewFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <Button x:Name="createWorkspaceFolderButton" Content="Create remote folder"  Tag="CreateWorkspaceFolder" Click="{x:Bind ViewModel.RequestAction}" />
-            <controls:VerticallyAlignedTextBox Header="Local file to upload" Text="{x:Bind ViewModel.WorkspaceUploadPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="uploadWorkspaceFileButton" Content="Upload file to this folder"  Tag="UploadWorkspaceFile" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="cancelFileTransfersButton" Content="Cancel transfers"  Tag="CancelFileTransfers" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="clearFileTransfersButton" Content="Clear finished transfers"  Tag="ClearFileTransfers" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.WorkspaceStatus, Mode=OneWay}" />
-            <ListView
-                ItemsSource="{x:Bind ViewModel.TransferQueue}"
-                Height="170"
-                SelectionMode="None" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.FileTransferQueueStatus, Mode=OneWay}" />
+        <StackPanel Padding="24,16,24,24" Spacing="16">
+            <TextBlock Style="{StaticResource OsmiumPageTitleStyle}" Text="{x:Bind Localization.Text('FileTransfer_Title', Localization.Language), Mode=OneWay}" />
+            <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Style="{StaticResource OsmiumSectionHeaderStyle}" Text="{x:Bind Localization.Text('FileTransfer_LocalComputer', Localization.Language), Mode=OneWay}" />
+                    <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Local_file_to_upload', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.WorkspaceUploadPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="chooseWorkspaceFileButton" Tag="ChooseWorkspaceFile" Click="{x:Bind ViewModel.RequestAction}" Content="{x:Bind Localization.Text('FileTransfer_ChooseOneFile', Localization.Language), Mode=OneWay}" />
+                        <Button x:Name="uploadWorkspaceFileButton" Content="{x:Bind Localization.Text('Ui_Upload_file_to_this_folder', Localization.Language), Mode=OneWay}"  Tag="UploadWorkspaceFile" Click="{x:Bind ViewModel.RequestAction}" />
+                    </StackPanel>
+                    <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Tag="ChooseWorkspaceFiles" Click="{x:Bind ViewModel.RequestAction}" Content="{x:Bind Localization.Text('FileTransfer_ChooseFiles', Localization.Language), Mode=OneWay}" />
+                        <Button Tag="UploadChosenWorkspaceFiles" Click="{x:Bind ViewModel.RequestAction}" Content="{x:Bind Localization.Text('FileTransfer_UploadSelected', Localization.Language), Mode=OneWay}" />
+                        <Button Tag="ClearChosenWorkspaceFiles" Click="{x:Bind ViewModel.RequestAction}" Content="{x:Bind Localization.Text('FileTransfer_ClearSelection', Localization.Language), Mode=OneWay}" />
+                    </StackPanel>
+                    <ListView ItemsSource="{x:Bind ViewModel.WorkspaceUploadFiles}" MaxHeight="115" SelectionMode="None" />
+                </StackPanel>
+            </Border>
+            <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Style="{StaticResource OsmiumSectionHeaderStyle}" Text="{x:Bind Localization.Text('Ui_Remote_file_workspace', Localization.Language), Mode=OneWay}" />
+                    <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Remote_folder_path', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.WorkspaceRemotePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="parentWorkspaceButton" Tag="ParentWorkspace" Click="{x:Bind ViewModel.RequestAction}" Content="{x:Bind Localization.Text('FileTransfer_RemoteParent', Localization.Language), Mode=OneWay}" />
+                        <Button x:Name="listWorkspaceButton" Content="{x:Bind Localization.Text('Ui_List_folder', Localization.Language), Mode=OneWay}"  Tag="RefreshWorkspace" Click="{x:Bind ViewModel.RequestAction}" />
+                        <Button x:Name="openWorkspaceSelectionButton" Content="{x:Bind Localization.Text('Ui_Open_or_download_selected', Localization.Language), Mode=OneWay}"  Tag="OpenWorkspaceSelection" Click="{x:Bind ViewModel.RequestAction}" />
+                    </StackPanel>
+                    <ListView
+                        ItemsSource="{x:Bind ViewModel.WorkspaceEntries}"
+                        ItemTemplate="{StaticResource ListEntryTemplate}"
+                        SelectedItem="{x:Bind ViewModel.SelectedWorkspaceEntries, Mode=TwoWay}"
+                        Height="180"
+                        SelectionMode="Single" />
+                    <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_New_folder_name', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.WorkspaceNewFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button x:Name="createWorkspaceFolderButton" Content="{x:Bind Localization.Text('Ui_Create_remote_folder', Localization.Language), Mode=OneWay}"  Tag="CreateWorkspaceFolder" Click="{x:Bind ViewModel.RequestAction}" />
+                    <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.WorkspaceStatus, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+            <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Style="{StaticResource OsmiumSectionHeaderStyle}" Text="{x:Bind Localization.Text('FileTransfer_Queue', Localization.Language), Mode=OneWay}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="cancelFileTransfersButton" Content="{x:Bind Localization.Text('Ui_Cancel_transfers', Localization.Language), Mode=OneWay}"  Tag="CancelFileTransfers" Click="{x:Bind ViewModel.RequestAction}" />
+                        <Button x:Name="clearFileTransfersButton" Content="{x:Bind Localization.Text('FileTransfer_ClearFinished', Localization.Language), Mode=OneWay}"  Tag="ClearFileTransfers" Click="{x:Bind ViewModel.RequestAction}" />
+                    </StackPanel>
+                    <ListView
+                        ItemsSource="{x:Bind ViewModel.TransferQueue}"
+                        Height="170"
+                        SelectionMode="None" />
+                    <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.FileTransferQueueStatus, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </Page>

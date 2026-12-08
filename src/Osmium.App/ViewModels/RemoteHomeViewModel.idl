@@ -7,12 +7,25 @@ namespace Osmium.ViewModels
         String ProfileText;
         String DeviceName;
         String AccessCode;
+        String DeviceId;
+        String DisplayedAccessCode { get; };
+        Boolean CanShareCredentials { get; };
+        Boolean AllowRemoteControl { get; };
+        Boolean HostInputEnabled { get; };
+        Boolean HostAudioEnabled { get; };
+        Boolean IsConnected { get; };
+        Boolean IsHosting { get; };
+        Int32 VerificationMethod { get; };
         String Status;
         Boolean HasDeviceId;
         Microsoft.UI.Xaml.Visibility CopyIdVisibility { get; };
         void RequestSave();
         void RequestCopyId();
         void RequestRefresh();
+        void ToggleAccessCodeVisibility();
+        void UpdateHostControls(Boolean allowRemote, Boolean input, Boolean audio, Int32 verificationMethod);
+        void UpdateHostState(Boolean connected, Boolean hosting);
+        void RequestHostAction(String action);
         event Windows.Foundation.EventHandler<Object> ActionRequested;
     }
 }

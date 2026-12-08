@@ -27,7 +27,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
     SettingsRowCard::SettingsRowCard()
     {
         InitializeComponent();
-        titleToolTip_.Enable(RowTitleText());
+        m_titleToolTip.Enable(RowTitleText());
     }
 
     DependencyProperty SettingsRowCard::GlyphProperty()

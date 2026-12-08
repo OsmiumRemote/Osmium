@@ -34,9 +34,9 @@ namespace winrt::Osmium::UI::Shell::implementation
         void ExitItem_Click(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
 
     private:
-        TrayActions actions_;
-        bool shown_{};
-        bool removed_{};
+        TrayActions m_actions;
+        bool m_shown{};
+        bool m_removed{};
     };
 }
 

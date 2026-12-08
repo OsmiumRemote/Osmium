@@ -7,12 +7,12 @@ namespace winrt::Osmium::ViewModels::implementation
 {
     struct ListEntry : ListEntryT<ListEntry>
     {
-        ListEntry(hstring const& id, hstring const& displayText) : id_(id), displayText_(displayText) {}
-        hstring Id() const { return id_; }
-        hstring DisplayText() const { return displayText_; }
+        ListEntry(hstring const& id, hstring const& displayText) : m_id(id), m_displayText(displayText) {}
+        hstring Id() const { return m_id; }
+        hstring DisplayText() const { return m_displayText; }
 
     private:
-        hstring id_, displayText_;
+        hstring m_id, m_displayText;
     };
 }
 

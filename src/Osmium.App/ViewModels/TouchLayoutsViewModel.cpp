@@ -8,29 +8,29 @@ namespace winrt::Osmium::ViewModels::implementation
 {
     void TouchLayoutsViewModel::TouchLayoutModeIndex(int32_t value)
     {
-        if (touchLayoutModeIndex_ == value) return;
-        touchLayoutModeIndex_ = value;
-        propertyChanged_(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"TouchLayoutModeIndex"});
+        if (m_touchLayoutModeIndex == value) return;
+        m_touchLayoutModeIndex = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"TouchLayoutModeIndex"});
     }
 
     void TouchLayoutsViewModel::TouchLayoutSearch(hstring const& value)
     {
-        if (touchLayoutSearch_ == value) return;
-        touchLayoutSearch_ = value;
-        propertyChanged_(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"TouchLayoutSearch"});
+        if (m_touchLayoutSearch == value) return;
+        m_touchLayoutSearch = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"TouchLayoutSearch"});
     }
 
     void TouchLayoutsViewModel::TouchLayoutStatus(hstring const& value)
     {
-        if (touchLayoutStatus_ == value) return;
-        touchLayoutStatus_ = value;
-        propertyChanged_(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"TouchLayoutStatus"});
+        if (m_touchLayoutStatus == value) return;
+        m_touchLayoutStatus = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"TouchLayoutStatus"});
     }
 
     void TouchLayoutsViewModel::SelectedLayouts(Entry const& value)
     {
-        if (selectedLayouts_ == value) return;
-        selectedLayouts_ = value;
-        propertyChanged_(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"SelectedLayouts"});
+        if (m_selectedLayouts == value) return;
+        m_selectedLayouts = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"SelectedLayouts"});
     }
 }

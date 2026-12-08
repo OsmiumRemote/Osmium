@@ -96,45 +96,45 @@ namespace winrt::Osmium::ViewModels::implementation
 
     GamepadMapperViewModel::~GamepadMapperViewModel()
     {
-        if (timer_) timer_.Stop();
+        if (m_timer) m_timer.Stop();
     }
 
-    void GamepadMapperViewModel::Notify(hstring const& name) { changed_(*this, PropertyChangedEventArgs{name}); }
-    event_token GamepadMapperViewModel::PropertyChanged(PropertyChangedEventHandler const& handler) { return changed_.add(handler); }
-    void GamepadMapperViewModel::PropertyChanged(event_token const& token) noexcept { changed_.remove(token); }
-    event_token GamepadMapperViewModel::BehaviorChanged(EventHandler<IInspectable> const& handler) { return behaviorChanged_.add(handler); }
-    void GamepadMapperViewModel::BehaviorChanged(event_token const& token) noexcept { behaviorChanged_.remove(token); }
+    void GamepadMapperViewModel::Notify(hstring const& name) { m_changed(*this, PropertyChangedEventArgs{name}); }
+    event_token GamepadMapperViewModel::PropertyChanged(PropertyChangedEventHandler const& handler) { return m_changed.add(handler); }
+    void GamepadMapperViewModel::PropertyChanged(event_token const& token) noexcept { m_changed.remove(token); }
+    event_token GamepadMapperViewModel::BehaviorChanged(EventHandler<IInspectable> const& handler) { return m_behaviorChanged.add(handler); }
+    void GamepadMapperViewModel::BehaviorChanged(event_token const& token) noexcept { m_behaviorChanged.remove(token); }
 
-    Windows::Foundation::Collections::IObservableVector<IInspectable> GamepadMapperViewModel::Gamepads() const { return gamepads_; }
+    Windows::Foundation::Collections::IObservableVector<IInspectable> GamepadMapperViewModel::Gamepads() const { return m_gamepads; }
     hstring GamepadMapperViewModel::Localize(hstring const& key, int32_t) const { return hstring(LocalizationService::GetString(key)); }
-    Visibility GamepadMapperViewModel::StatusVisibility() const { return Visible(!status_.empty()); }
-    Visibility GamepadMapperViewModel::ListeningVisibility() const { return Visible(!listening_.empty()); }
-    Visibility GamepadMapperViewModel::SwapVisibility() const { return Visible(settings_.SwapFaceButtons); }
+    Visibility GamepadMapperViewModel::StatusVisibility() const { return Visible(!m_status.empty()); }
+    Visibility GamepadMapperViewModel::ListeningVisibility() const { return Visible(!m_listening.empty()); }
+    Visibility GamepadMapperViewModel::SwapVisibility() const { return Visible(m_settings.SwapFaceButtons); }
 
     void GamepadMapperViewModel::SetStatus(std::wstring_view value)
     {
-        status_ = hstring(value);
+        m_status = hstring(value);
         Notify(L"Status");
         Notify(L"StatusVisibility");
     }
 
     void GamepadMapperViewModel::MappingText(hstring const& value)
     {
-        if (mappingText_ == value) return;
-        mappingText_ = value;
+        if (m_mappingText == value) return;
+        m_mappingText = value;
         Notify(L"MappingText");
     }
 
     hstring GamepadMapperViewModel::BindingHint() const
     {
-        if (listening_.empty()) return hstring(LocalizationService::GetString(L"Gamepad_BindHintIdle"));
-        const std::array args{PartName(listening_)};
+        if (m_listening.empty()) return hstring(LocalizationService::GetString(L"Gamepad_BindHintIdle"));
+        const std::array args{PartName(m_listening)};
         return hstring(LocalizationService::Format(L"Gamepad_BindListening", args));
     }
 
     OsmiumGamepadInfo const* GamepadMapperViewModel::SelectedGamepad() const noexcept
     {
-        return selected_ >= 0 && static_cast<size_t>(selected_) < devices_.size() ? &devices_[selected_] : nullptr;
+        return m_selected >= 0 && static_cast<size_t>(m_selected) < m_devices.size() ? &m_devices[m_selected] : nullptr;
     }
 
     hstring GamepadMapperViewModel::SelectedGamepadDescription() const
@@ -147,39 +147,39 @@ namespace winrt::Osmium::ViewModels::implementation
 
     void GamepadMapperViewModel::Activate()
     {
-        if (active_) return;
-        active_ = true;
+        if (m_active) return;
+        m_active = true;
         try
         {
-            settings_ = SettingsService(::Osmium::Core::ExecutableDirectory()).ReadSettings();
+            m_settings = SettingsService(::Osmium::Core::ExecutableDirectory()).ReadSettings();
             Notify(L"MultiController");
             Notify(L"SwapFaceButtons");
             Notify(L"GamepadMouse");
             Notify(L"BackgroundGamepad");
             Notify(L"SwapVisibility");
-            ++languageRevision_;
+            ++m_languageRevision;
             Notify(L"LanguageRevision");
             Notify(L"BindingHint");
             RefreshGamepads();
-            if (!timer_)
+            if (!m_timer)
             {
-                timer_ = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread().CreateTimer();
-                timer_.Interval(std::chrono::milliseconds(25));
-                timer_.IsRepeating(true);
-                tickToken_ = timer_.Tick([weak = get_weak()](auto const&, auto const&)
+                m_timer = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread().CreateTimer();
+                m_timer.Interval(std::chrono::milliseconds(25));
+                m_timer.IsRepeating(true);
+                m_tickToken = m_timer.Tick([weak = get_weak()](auto const&, auto const&)
                 {
                     if (auto self = weak.get()) self->Poll();
                 });
             }
-            timer_.Start();
+            m_timer.Start();
         }
         catch (...) { SetStatus(LocalizationService::GetString(L"Gamepad_ApplyFail")); }
     }
 
     void GamepadMapperViewModel::Deactivate()
     {
-        active_ = false;
-        if (timer_) timer_.Stop();
+        m_active = false;
+        if (m_timer) m_timer.Stop();
         SetListening({});
         UpdateVisuals({}, false);
     }
@@ -188,26 +188,26 @@ namespace winrt::Osmium::ViewModels::implementation
     {
         SetListening({});
         auto engine = Engine::Current();
-        devices_ = engine ? engine->EnumerateGamepads() : std::vector<OsmiumGamepadInfo>{};
-        refreshing_ = true;
-        gamepads_.Clear();
-        for (auto const& device : devices_)
+        m_devices = engine ? engine->EnumerateGamepads() : std::vector<OsmiumGamepadInfo>{};
+        m_refreshing = true;
+        m_gamepads.Clear();
+        for (auto const& device : m_devices)
         {
             auto name = L"#" + std::to_wstring(device.joystickIndex) + L" " + NativeText(device.name, std::size(device.name)) + L" - " +
                 LocalizationService::GetString(device.isGameController ? L"Gamepad_TypeStd" : L"Gamepad_TypeRaw");
-            gamepads_.Append(box_value(hstring(name)));
+            m_gamepads.Append(box_value(hstring(name)));
         }
-        refreshing_ = false;
-        SelectedIndex(devices_.empty() ? -1 : 0);
+        m_refreshing = false;
+        SelectedIndex(m_devices.empty() ? -1 : 0);
         Notify(L"SelectedGamepadDescription");
         RebuildMapping();
     }
 
     void GamepadMapperViewModel::SelectedIndex(int32_t value)
     {
-        if (refreshing_) return;
-        selected_ = value >= 0 && static_cast<size_t>(value) < devices_.size() ? value : -1;
-        baseline_ = {};
+        if (m_refreshing) return;
+        m_selected = value >= 0 && static_cast<size_t>(value) < m_devices.size() ? value : -1;
+        m_baseline = {};
         SetListening({});
         Notify(L"SelectedIndex");
         Notify(L"SelectedGamepadDescription");
@@ -217,17 +217,17 @@ namespace winrt::Osmium::ViewModels::implementation
 
     void GamepadMapperViewModel::SaveBehavior(bool ::Osmium::Core::OsmiumSettings::* field, bool value, hstring const& property)
     {
-        if (settings_.*field == value || !active_) return;
+        if (m_settings.*field == value || !m_active) return;
         try
         {
             SettingsService service(::Osmium::Core::ExecutableDirectory());
             auto updated = service.ReadSettings();
             updated.*field = value;
             service.SaveSettings(updated);
-            settings_ = std::move(updated);
+            m_settings = std::move(updated);
             Notify(property);
             Notify(L"SwapVisibility");
-            behaviorChanged_(*this, nullptr);
+            m_behaviorChanged(*this, nullptr);
         }
         catch (...) { Notify(property); SetStatus(LocalizationService::GetString(L"Gamepad_ApplyFail")); }
     }
@@ -239,7 +239,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
     void GamepadMapperViewModel::SetListening(std::wstring_view key)
     {
-        listening_ = key;
+        m_listening = key;
         Notify(L"ListeningVisibility");
         Notify(L"BindingHint");
     }
@@ -247,11 +247,11 @@ namespace winrt::Osmium::ViewModels::implementation
     void GamepadMapperViewModel::BeginBinding(hstring const& key)
     {
         if (!SelectedGamepad()) return;
-        if (listening_ == std::wstring_view(key)) { CancelBinding(); return; }
+        if (m_listening == std::wstring_view(key)) { CancelBinding(); return; }
         SetListening(key);
-        baseline_ = {};
-        if (auto engine = Engine::Current()) engine->PollGamepadState(SelectedGamepad()->joystickIndex, baseline_);
-        UpdateVisuals(baseline_, baseline_.connected != 0);
+        m_baseline = {};
+        if (auto engine = Engine::Current()) engine->PollGamepadState(SelectedGamepad()->joystickIndex, m_baseline);
+        UpdateVisuals(m_baseline, m_baseline.connected != 0);
     }
 
     void GamepadMapperViewModel::CancelBinding()
@@ -263,9 +263,9 @@ namespace winrt::Osmium::ViewModels::implementation
 
     void GamepadMapperViewModel::ClearBinding()
     {
-        if (listening_.empty()) return;
-        const auto key = listening_;
-        bindings_.erase(key);
+        if (m_listening.empty()) return;
+        const auto key = m_listening;
+        m_bindings.erase(key);
         SetListening({});
         BindingsChanged();
         const std::array args{PartName(key)};
@@ -275,8 +275,8 @@ namespace winrt::Osmium::ViewModels::implementation
 
     void GamepadMapperViewModel::ResetDefaults()
     {
-        bindings_.clear();
-        for (auto const& entry : defaults) bindings_.emplace(entry.key, entry.token);
+        m_bindings.clear();
+        for (auto const& entry : defaults) m_bindings.emplace(entry.key, entry.token);
     }
 
     bool GamepadMapperViewModel::ResetMapping()
@@ -293,7 +293,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
     void GamepadMapperViewModel::BindingsChanged()
     {
-        ++bindingRevision_;
+        ++m_bindingRevision;
         Notify(L"BindingRevision");
         RebuildMapping();
     }
@@ -306,7 +306,7 @@ namespace winrt::Osmium::ViewModels::implementation
         std::replace(name.begin(), name.end(), L',', L' ');
         std::wstring result = guid + L"," + name + L",";
         for (auto const& entry : defaults)
-            if (auto it = bindings_.find(entry.key); it != bindings_.end())
+            if (auto it = m_bindings.find(entry.key); it != m_bindings.end())
                 result += it->first + L":" + it->second + L",";
         result += L"platform:Windows,";
         MappingText(hstring(result));
@@ -316,7 +316,7 @@ namespace winrt::Osmium::ViewModels::implementation
     {
         try
         {
-            auto text = std::wstring_view(mappingText_);
+            auto text = std::wstring_view(m_mappingText);
             auto first = text.find_first_not_of(L" \t\r\n");
             if (first == std::wstring_view::npos) return false;
             text = text.substr(first, text.find_last_not_of(L" \t\r\n") - first + 1);
@@ -333,8 +333,8 @@ namespace winrt::Osmium::ViewModels::implementation
 
     std::wstring_view GamepadMapperViewModel::Token(std::wstring_view key) const
     {
-        auto it = bindings_.find(key);
-        return it == bindings_.end() ? std::wstring_view{} : std::wstring_view(it->second);
+        auto it = m_bindings.find(key);
+        return it == m_bindings.end() ? std::wstring_view{} : std::wstring_view(it->second);
     }
 
     hstring GamepadMapperViewModel::TokenLabel(hstring const& key, int32_t) const
@@ -364,18 +364,18 @@ namespace winrt::Osmium::ViewModels::implementation
 
     std::wstring GamepadMapperViewModel::Capture(OsmiumGamepadLiveState const& state) const
     {
-        const auto buttons = static_cast<uint32_t>(state.buttonsMask) & ~static_cast<uint32_t>(baseline_.buttonsMask);
+        const auto buttons = static_cast<uint32_t>(state.buttonsMask) & ~static_cast<uint32_t>(m_baseline.buttonsMask);
         if (buttons) return L"b" + std::to_wstring(std::countr_zero(buttons));
-        if (!IsAxis(listening_))
+        if (!IsAxis(m_listening))
         {
-            const auto hat = state.hats[0] & ~baseline_.hats[0];
+            const auto hat = state.hats[0] & ~m_baseline.hats[0];
             for (int direction : {1, 2, 4, 8})
                 if (hat & direction) return L"h0." + std::to_wstring(direction);
         }
         for (int axis = 0; axis < 8; ++axis)
         {
-            if (std::abs(static_cast<int>(state.axes[axis]) - baseline_.axes[axis]) <= 14000) continue;
-            if (IsAxis(listening_)) return L"a" + std::to_wstring(axis);
+            if (std::abs(static_cast<int>(state.axes[axis]) - m_baseline.axes[axis]) <= 14000) continue;
+            if (IsAxis(m_listening)) return L"a" + std::to_wstring(axis);
             if (std::abs(static_cast<int>(state.axes[axis])) > 18000)
                 return (state.axes[axis] >= 0 ? L"+a" : L"-a") + std::to_wstring(axis);
         }
@@ -396,7 +396,7 @@ namespace winrt::Osmium::ViewModels::implementation
         const auto index = token.starts_with(L"a") ? Number(token.substr(1), 8) : -1;
         if (index < 0) return 0;
         const int raw = state.axes[index];
-        if (baseline_.axes[index] < -20000 || raw < -1500) return std::clamp((raw + 32768) / 65535.0, 0.0, 1.0);
+        if (m_baseline.axes[index] < -20000 || raw < -1500) return std::clamp((raw + 32768) / 65535.0, 0.0, 1.0);
         return std::clamp(std::abs(raw) / 32767.0, 0.0, 1.0);
     }
 
@@ -423,18 +423,18 @@ namespace winrt::Osmium::ViewModels::implementation
 
     void GamepadMapperViewModel::Poll()
     {
-        if (!active_) return;
+        if (!m_active) return;
         OsmiumGamepadLiveState state{};
         auto engine = Engine::Current();
         auto device = SelectedGamepad();
         const bool connected = engine && device && engine->PollGamepadState(device->joystickIndex, state);
-        if (connected && !listening_.empty())
+        if (connected && !m_listening.empty())
         {
             auto captured = Capture(state);
             if (!captured.empty())
             {
-                auto key = listening_;
-                bindings_[key] = captured;
+                auto key = m_listening;
+                m_bindings[key] = captured;
                 SetListening({});
                 BindingsChanged();
                 const std::array args{PartName(key), captured};
@@ -451,45 +451,45 @@ namespace winrt::Osmium::ViewModels::implementation
         bool changed{};
         for (auto const& entry : defaults)
         {
-            int next = connected && IsPressed(entry.key, state) ? 2 : listening_ == entry.key ? 1 : 0;
-            auto& previous = visualStates_[std::wstring(entry.key)];
+            int next = connected && IsPressed(entry.key, state) ? 2 : m_listening == entry.key ? 1 : 0;
+            auto& previous = m_visualStates[std::wstring(entry.key)];
             if (previous != next) { previous = next; changed = true; }
         }
-        if (changed) { ++visualRevision_; Notify(L"VisualRevision"); }
+        if (changed) { ++m_visualRevision; Notify(L"VisualRevision"); }
         std::array<double, 6> motion{};
         if (connected)
             motion = {ReadAxis(L"leftx", state) * 18, ReadAxis(L"lefty", state) * 18, ReadAxis(L"rightx", state) * 18, ReadAxis(L"righty", state) * 18,
                 ReadTrigger(L"lefttrigger", state) * 84, ReadTrigger(L"righttrigger", state) * 84};
         constexpr std::array names{L"LeftStickX", L"LeftStickY", L"RightStickX", L"RightStickY", L"LeftTriggerWidth", L"RightTriggerWidth"};
         for (size_t i = 0; i < motion.size(); ++i)
-            if (motion_[i] != motion[i]) { motion_[i] = motion[i]; Notify(names[i]); }
+            if (m_motion[i] != motion[i]) { m_motion[i] = motion[i]; Notify(names[i]); }
     }
 
     void GamepadMapperViewModel::SetDarkTheme(bool dark)
     {
-        if (dark_ == dark && card_) return;
-        dark_ = dark;
-        card_ = dark ? Color(14, 255, 255, 255) : Color(255, 255, 255, 255);
-        border_ = dark ? Color(30, 255, 255, 255) : Color(20, 0, 0, 0);
-        brand_ = dark ? Color(255, 96, 205, 255) : Color(255, 0, 103, 192);
-        primary_ = dark ? Color(255, 255, 255, 255) : Color(255, 0, 0, 0);
-        pressed_ = dark ? Color(255, 244, 246, 250) : Color(255, 24, 28, 36);
-        pressedText_ = dark ? Color(255, 20, 22, 26) : Color(255, 255, 255, 255);
-        ++visualRevision_;
+        if (m_dark == dark && m_card) return;
+        m_dark = dark;
+        m_card = dark ? Color(14, 255, 255, 255) : Color(255, 255, 255, 255);
+        m_border = dark ? Color(30, 255, 255, 255) : Color(20, 0, 0, 0);
+        m_brand = dark ? Color(255, 96, 205, 255) : Color(255, 0, 103, 192);
+        m_primary = dark ? Color(255, 255, 255, 255) : Color(255, 0, 0, 0);
+        m_pressed = dark ? Color(255, 244, 246, 250) : Color(255, 24, 28, 36);
+        m_pressedText = dark ? Color(255, 20, 22, 26) : Color(255, 255, 255, 255);
+        ++m_visualRevision;
         Notify(L"VisualRevision");
     }
 
     int GamepadMapperViewModel::PartState(std::wstring_view key) const
     {
-        auto it = visualStates_.find(key);
-        return it == visualStates_.end() ? 0 : it->second;
+        auto it = m_visualStates.find(key);
+        return it == m_visualStates.end() ? 0 : it->second;
     }
 
-    Brush GamepadMapperViewModel::PartBackground(hstring const& key, int32_t) const { return PartState(key) == 2 ? pressed_ : card_; }
+    Brush GamepadMapperViewModel::PartBackground(hstring const& key, int32_t) const { return PartState(key) == 2 ? m_pressed : m_card; }
     Brush GamepadMapperViewModel::PartBorder(hstring const& key, int32_t) const
     {
         int state = PartState(key);
-        return state == 2 ? pressed_ : state == 1 ? brand_ : border_;
+        return state == 2 ? m_pressed : state == 1 ? m_brand : m_border;
     }
-    Brush GamepadMapperViewModel::PartForeground(hstring const& key, int32_t) const { return PartState(key) == 2 ? pressedText_ : primary_; }
+    Brush GamepadMapperViewModel::PartForeground(hstring const& key, int32_t) const { return PartState(key) == 2 ? m_pressedText : m_primary; }
 }

@@ -9,165 +9,165 @@ namespace winrt::Osmium::ViewModels::implementation
     using namespace Microsoft::UI::Xaml;
     using namespace Microsoft::UI::Xaml::Data;
 
-    void RemoteSessionViewModel::Notify(hstring const& name) { propertyChanged_(*this, PropertyChangedEventArgs{name}); }
+    void RemoteSessionViewModel::Notify(hstring const& name) { m_propertyChanged(*this, PropertyChangedEventArgs{name}); }
 
     void RemoteSessionViewModel::StatusText(hstring const& value)
     {
-        if (statusText_ == value) return;
-        statusText_ = value;
+        if (m_statusText == value) return;
+        m_statusText = value;
         Notify(L"StatusText");
     }
 
     void RemoteSessionViewModel::StatsText(hstring const& value)
     {
-        if (statsText_ == value) return;
-        statsText_ = value;
+        if (m_statsText == value) return;
+        m_statsText = value;
         Notify(L"StatsText");
     }
 
     void RemoteSessionViewModel::SharedClipboard(bool value)
     {
-        if (sharedClipboard_ == value) return;
-        sharedClipboard_ = value;
+        if (m_sharedClipboard == value) return;
+        m_sharedClipboard = value;
         Notify(L"SharedClipboard");
     }
 
     void RemoteSessionViewModel::FileTransfer(bool value)
     {
-        if (fileTransfer_ == value) return;
-        fileTransfer_ = value;
+        if (m_fileTransfer == value) return;
+        m_fileTransfer = value;
         Notify(L"FileTransfer");
     }
 
     void RemoteSessionViewModel::TransferStatus(hstring const& value)
     {
-        if (transferStatus_ == value) return;
-        transferStatus_ = value;
+        if (m_transferStatus == value) return;
+        m_transferStatus = value;
         Notify(L"TransferStatus");
         Notify(L"TransferVisibility");
     }
 
     Visibility RemoteSessionViewModel::TransferVisibility() const noexcept
     {
-        return transferStatus_.empty() ? Visibility::Collapsed : Visibility::Visible;
+        return m_transferStatus.empty() ? Visibility::Collapsed : Visibility::Visible;
     }
 
     void RemoteSessionViewModel::MouseStatus(hstring const& value)
     {
-        if (mouseStatus_ == value) return;
-        mouseStatus_ = value;
+        if (m_mouseStatus == value) return;
+        m_mouseStatus = value;
         Notify(L"MouseStatus");
     }
 
     void RemoteSessionViewModel::HostTitle(hstring const& value)
     {
-        if (hostTitle_ == value) return;
-        hostTitle_ = value;
+        if (m_hostTitle == value) return;
+        m_hostTitle = value;
         Notify(L"HostTitle");
     }
 
     void RemoteSessionViewModel::VolumeLabel(hstring const& value)
     {
-        if (volumeLabel_ == value) return;
-        volumeLabel_ = value;
+        if (m_volumeLabel == value) return;
+        m_volumeLabel = value;
         Notify(L"VolumeLabel");
     }
 
     void RemoteSessionViewModel::SecureDesktopText(hstring const& value)
     {
-        if (secureDesktopText_ == value) return;
-        secureDesktopText_ = value;
+        if (m_secureDesktopText == value) return;
+        m_secureDesktopText = value;
         Notify(L"SecureDesktopText");
         Notify(L"SecureDesktopVisibility");
     }
 
     void RemoteSessionViewModel::HostNotice(hstring const& value)
     {
-        if (hostNotice_ == value) return;
-        hostNotice_ = value;
+        if (m_hostNotice == value) return;
+        m_hostNotice = value;
         Notify(L"HostNotice");
         Notify(L"HostNoticeVisibility");
     }
 
     void RemoteSessionViewModel::HostDisplayControlsEnabled(bool value)
     {
-        if (hostDisplayControlsEnabled_ == value) return;
-        hostDisplayControlsEnabled_ = value;
+        if (m_hostDisplayControlsEnabled == value) return;
+        m_hostDisplayControlsEnabled = value;
         Notify(L"HostDisplayControlsEnabled");
     }
 
     void RemoteSessionViewModel::DisplaySwitchEnabled(bool value)
     {
-        if (displaySwitchEnabled_ == value) return;
-        displaySwitchEnabled_ = value;
+        if (m_displaySwitchEnabled == value) return;
+        m_displaySwitchEnabled = value;
         Notify(L"DisplaySwitchEnabled");
     }
 
     void RemoteSessionViewModel::HostPrivacyAllowed(bool value)
     {
-        if (hostPrivacyAllowed_ == value) return;
-        hostPrivacyAllowed_ = value;
+        if (m_hostPrivacyAllowed == value) return;
+        m_hostPrivacyAllowed = value;
         Notify(L"HostPrivacyAllowed");
     }
 
     void RemoteSessionViewModel::HostPrivacyActive(bool value)
     {
-        if (hostPrivacyActive_ == value) return;
-        hostPrivacyActive_ = value;
+        if (m_hostPrivacyActive == value) return;
+        m_hostPrivacyActive = value;
         Notify(L"HostPrivacyActive");
     }
 
     void RemoteSessionViewModel::DriverManagementAllowed(bool value)
     {
-        if (driverManagementAllowed_ == value) return;
-        driverManagementAllowed_ = value;
+        if (m_driverManagementAllowed == value) return;
+        m_driverManagementAllowed = value;
         Notify(L"DriverManagementAllowed");
     }
 
-    Visibility RemoteSessionViewModel::SecureDesktopVisibility() const noexcept { return secureDesktopText_.empty() ? Visibility::Collapsed : Visibility::Visible; }
-    Visibility RemoteSessionViewModel::HostNoticeVisibility() const noexcept { return hostNotice_.empty() ? Visibility::Collapsed : Visibility::Visible; }
+    Visibility RemoteSessionViewModel::SecureDesktopVisibility() const noexcept { return m_secureDesktopText.empty() ? Visibility::Collapsed : Visibility::Visible; }
+    Visibility RemoteSessionViewModel::HostNoticeVisibility() const noexcept { return m_hostNotice.empty() ? Visibility::Collapsed : Visibility::Visible; }
 
     void RemoteSessionViewModel::Waiting(bool value)
     {
-        if (waiting_ == value) return;
-        waiting_ = value;
+        if (m_waiting == value) return;
+        m_waiting = value;
         Notify(L"Waiting");
         Notify(L"WaitingVisibility");
     }
 
     void RemoteSessionViewModel::ShowStats(bool value)
     {
-        if (showStats_ == value) return;
-        showStats_ = value;
+        if (m_showStats == value) return;
+        m_showStats = value;
         Notify(L"ShowStats");
         Notify(L"StatsVisibility");
     }
 
     void RemoteSessionViewModel::Muted(bool value)
     {
-        if (muted_ == value) return;
-        muted_ = value;
+        if (m_muted == value) return;
+        m_muted = value;
         Notify(L"Muted");
     }
 
     void RemoteSessionViewModel::InputEnabled(bool value)
     {
-        if (inputEnabled_ == value) return;
-        inputEnabled_ = value;
+        if (m_inputEnabled == value) return;
+        m_inputEnabled = value;
         Notify(L"InputEnabled");
     }
 
     void RemoteSessionViewModel::Volume(double value)
     {
         value = std::clamp(value, 0.0, 100.0);
-        if (volume_ == value) return;
-        volume_ = value;
+        if (m_volume == value) return;
+        m_volume = value;
         Notify(L"Volume");
         VolumeLabel(to_hstring(static_cast<int>(value)) + L"%");
     }
 
-    Visibility RemoteSessionViewModel::WaitingVisibility() const noexcept { return waiting_ ? Visibility::Visible : Visibility::Collapsed; }
-    Visibility RemoteSessionViewModel::StatsVisibility() const noexcept { return showStats_ ? Visibility::Visible : Visibility::Collapsed; }
-    event_token RemoteSessionViewModel::PropertyChanged(PropertyChangedEventHandler const& handler) { return propertyChanged_.add(handler); }
-    void RemoteSessionViewModel::PropertyChanged(event_token const& token) noexcept { propertyChanged_.remove(token); }
+    Visibility RemoteSessionViewModel::WaitingVisibility() const noexcept { return m_waiting ? Visibility::Visible : Visibility::Collapsed; }
+    Visibility RemoteSessionViewModel::StatsVisibility() const noexcept { return m_showStats ? Visibility::Visible : Visibility::Collapsed; }
+    event_token RemoteSessionViewModel::PropertyChanged(PropertyChangedEventHandler const& handler) { return m_propertyChanged.add(handler); }
+    void RemoteSessionViewModel::PropertyChanged(event_token const& token) noexcept { m_propertyChanged.remove(token); }
 }

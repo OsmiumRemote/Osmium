@@ -11,24 +11,24 @@
             <ResourceDictionary>
                 <ContentDialog
                     x:Key="approvalDialog"
-                    Title="Incoming remote session"
-                    CloseButtonText="Decline"
+                    Title="{x:Bind Localization.Text('Ui_Incoming_remote_session', Localization.Language), Mode=OneWay}"
+                    CloseButtonText="{x:Bind Localization.Text('Ui_Decline', Localization.Language), Mode=OneWay}"
                     DefaultButton="Primary"
-                    PrimaryButtonText="Allow">
+                    PrimaryButtonText="{x:Bind Localization.Text('Dialog_Allow', Localization.Language), Mode=OneWay}">
                     <TextBlock TextWrapping="Wrap" />
                 </ContentDialog>
                 <ContentDialog
                     x:Key="portMappingApprovalDialog"
-                    Title="Allow port mapping"
-                    CloseButtonText="Decline"
+                    Title="{x:Bind Localization.Text('Ui_Allow_port_mapping', Localization.Language), Mode=OneWay}"
+                    CloseButtonText="{x:Bind Localization.Text('Ui_Decline', Localization.Language), Mode=OneWay}"
                     DefaultButton="Close"
-                    PrimaryButtonText="Allow">
+                    PrimaryButtonText="{x:Bind Localization.Text('Dialog_Allow', Localization.Language), Mode=OneWay}">
                     <TextBlock TextWrapping="Wrap" />
                 </ContentDialog>
                 <ContentDialog
                     x:Key="errorDialog"
                     Title="Osmium"
-                    CloseButtonText="Close">
+                    CloseButtonText="{x:Bind Localization.Text('Dialog_Close', Localization.Language), Mode=OneWay}">
                     <TextBlock TextWrapping="Wrap" />
                 </ContentDialog>
             </ResourceDictionary>
@@ -46,49 +46,49 @@
         <NavigationView Grid.Row="1" x:Name="NavigationRoot" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
                         PaneDisplayMode="Left" OpenPaneLength="210" SelectionChanged="Navigation_SelectionChanged">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="LocalDeviceNavItem" Content="This device" Tag="Overview">
+                <NavigationViewItem x:Name="LocalDeviceNavItem" Content="{x:Bind Localization.Text('Nav_SectionThisDevice', Localization.Language), Mode=OneWay}" Tag="Overview">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF35A;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Remote connect" Tag="RemoteConnect">
+                <NavigationViewItem Content="{x:Bind Localization.Text('Nav_ConnectWorkspace', Localization.Language), Mode=OneWay}" Tag="RemoteConnect">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xEABB;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Quick launch" Tag="QuickLaunch">
+                <NavigationViewItem Content="{x:Bind Localization.Text('Nav_QuickLaunch', Localization.Language), Mode=OneWay}" Tag="QuickLaunch">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF13E;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Port mapping" Tag="PortMapping">
+                <NavigationViewItem Content="{x:Bind Localization.Text('Nav_PortMapping', Localization.Language), Mode=OneWay}" Tag="PortMapping">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xEABB;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="File transfer" Tag="FileTransfer">
+                <NavigationViewItem Content="{x:Bind Localization.Text('FileTransfer_Title', Localization.Language), Mode=OneWay}" Tag="FileTransfer">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xE8B7;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Touch layouts" Tag="TouchLayouts">
+                <NavigationViewItem Content="{x:Bind Localization.Text('Nav_TouchLayouts', Localization.Language), Mode=OneWay}" Tag="TouchLayouts">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xE765;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Gamepad mapping" Tag="Gamepad">
+                <NavigationViewItem Content="{x:Bind Localization.Text('Nav_GamepadMapper', Localization.Language), Mode=OneWay}" Tag="Gamepad">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xEEB9;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
-                <NavigationViewItem Content="Account" Tag="Account">
+                <NavigationViewItem Content="{x:Bind Localization.Text('Nav_Account', Localization.Language), Mode=OneWay}" Tag="Account">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF5BE;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Settings" Tag="Settings">
+                <NavigationViewItem Content="{x:Bind Localization.Text('Nav_Settings', Localization.Language), Mode=OneWay}" Tag="Settings">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF6AA;" />
                     </NavigationViewItem.Icon>

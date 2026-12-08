@@ -37,6 +37,7 @@ namespace Osmium.ViewModels
         String LoginKeyCreateName;
         String NewLoginKeyValue;
         String AccountStatus;
+        Boolean IsSignedIn;
         String QrStatus;
         Microsoft.UI.Xaml.Media.ImageSource QrImageSource;
         Microsoft.UI.Xaml.Visibility QrImageVisibility;

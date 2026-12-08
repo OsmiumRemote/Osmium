@@ -46,14 +46,14 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         void Request(hstring const& action);
         void RefreshWallpaper(bool reset = false);
         winrt::fire_and_forget LoadWallpaper(hstring path, bool dark, bool offline, bool blur, uint64_t revision);
-        hstring deviceId_, wallpaperPath_;
-        std::wstring wallpaperIdentity_;
-        uint64_t wallpaperRevision_{};
-        bool online_{}, streaming_{}, wallpaperDark_{}, wallpaperOffline_{}, wallpaperBlur_{}, wallpaperPending_{};
-        Microsoft::UI::Composition::CompositionRoundedRectangleGeometry heroClip_{nullptr};
-        ::Osmium::UI::Shell::HeroCardShadowController shadow_;
-        ::Osmium::UI::Shell::TrimmedToolTipController titleToolTip_;
-        winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> actionRequested_;
+        hstring m_deviceId, m_wallpaperPath;
+        std::wstring m_wallpaperIdentity;
+        uint64_t m_wallpaperRevision{};
+        bool m_online{}, m_streaming{}, m_wallpaperDark{}, m_wallpaperOffline{}, m_wallpaperBlur{}, m_wallpaperPending{};
+        Microsoft::UI::Composition::CompositionRoundedRectangleGeometry m_heroClip{nullptr};
+        ::Osmium::UI::Shell::HeroCardShadowController m_shadow;
+        ::Osmium::UI::Shell::TrimmedToolTipController m_titleToolTip;
+        winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> m_actionRequested;
     };
 }
 

@@ -38,13 +38,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     }
 
     CloudCaptchaWindow::CloudCaptchaWindow()
-        : status_(::Osmium::Core::LocalizationService::GetString(L"Acc_CaptchaHint"))
+        : m_status(::Osmium::Core::LocalizationService::GetString(L"Acc_CaptchaHint"))
     {
         InitializeComponent();
         Title(Caption());
         Closed([weak = get_weak()](auto const&, auto const&)
         {
-            if (auto self = weak.get()) self->closed_ = true;
+            if (auto self = weak.get()) self->m_closed = true;
         });
     }
 
@@ -53,15 +53,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         return winrt::hstring(::Osmium::Core::LocalizationService::GetString(L"Acc_CaptchaWindowTitle"));
     }
 
-    winrt::hstring CloudCaptchaWindow::StatusText() const { return status_; }
+    winrt::hstring CloudCaptchaWindow::StatusText() const { return m_status; }
 
     winrt::hstring CloudCaptchaWindow::OpenBrowserText() const
     {
         return winrt::hstring(::Osmium::Core::LocalizationService::GetString(L"Acc_CaptchaOpenBrowser"));
     }
 
-    bool CloudCaptchaWindow::IsLoading() const noexcept { return loading_; }
-    ElementTheme CloudCaptchaWindow::WindowTheme() const noexcept { return theme_; }
+    bool CloudCaptchaWindow::IsLoading() const noexcept { return m_loading; }
+    ElementTheme CloudCaptchaWindow::WindowTheme() const noexcept { return m_theme; }
 
     Visibility CloudCaptchaWindow::TitleBarVisibility() const
     {
@@ -70,27 +70,27 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     winrt::event_token CloudCaptchaWindow::PropertyChanged(PropertyChangedEventHandler const& handler)
     {
-        return propertyChanged_.add(handler);
+        return m_propertyChanged.add(handler);
     }
 
-    void CloudCaptchaWindow::PropertyChanged(winrt::event_token const& token) noexcept { propertyChanged_.remove(token); }
+    void CloudCaptchaWindow::PropertyChanged(winrt::event_token const& token) noexcept { m_propertyChanged.remove(token); }
 
     winrt::event_token CloudCaptchaWindow::ResultNotification(EventHandler<IInspectable> const& handler)
     {
-        return resultNotification_.add(handler);
+        return m_resultNotification.add(handler);
     }
 
-    void CloudCaptchaWindow::ResultNotification(winrt::event_token const& token) noexcept { resultNotification_.remove(token); }
+    void CloudCaptchaWindow::ResultNotification(winrt::event_token const& token) noexcept { m_resultNotification.remove(token); }
 
     void CloudCaptchaWindow::Notify(winrt::hstring const& name)
     {
-        propertyChanged_(*this, PropertyChangedEventArgs{name});
+        m_propertyChanged(*this, PropertyChangedEventArgs{name});
     }
 
     void CloudCaptchaWindow::SetStatus(std::wstring_view key, bool loading)
     {
-        status_ = winrt::hstring(::Osmium::Core::LocalizationService::GetString(key));
-        loading_ = loading;
+        m_status = winrt::hstring(::Osmium::Core::LocalizationService::GetString(key));
+        m_loading = loading;
         Notify(L"StatusText");
         Notify(L"IsLoading");
     }
@@ -99,8 +99,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (!captchaUri || Lower(captchaUri.SchemeName()) != L"https")
             throw winrt::hresult_invalid_argument(L"Captcha URL must use HTTPS");
-        captchaUri_ = captchaUri;
-        theme_ = theme;
+        m_captchaUri = captchaUri;
+        m_theme = theme;
         Notify(L"WindowTheme");
 
         ::Osmium::Core::SetCustomTitleBar(*this, AppTitleBar());
@@ -121,8 +121,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void CloudCaptchaWindow::CaptchaWebView_Loaded(IInspectable const&, RoutedEventArgs const&)
     {
-        if (initializationStarted_ || closed_ || !captchaUri_) return;
-        initializationStarted_ = true;
+        if (m_initializationStarted || m_closed || !m_captchaUri) return;
+        m_initializationStarted = true;
         InitializeAsync();
     }
 
@@ -132,7 +132,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         try
         {
             co_await CaptchaWebView().EnsureCoreWebView2Async();
-            if (closed_) co_return;
+            if (m_closed) co_return;
             auto core = CaptchaWebView().CoreWebView2();
             auto settings = core.Settings();
             settings.AreDefaultContextMenusEnabled(false);
@@ -145,26 +145,26 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             });
             core.NavigationCompleted([weak = get_weak()](auto const&, auto const&)
             {
-                if (auto self = weak.get(); self && !self->closed_)
+                if (auto self = weak.get(); self && !self->m_closed)
                 {
-                    self->loading_ = false;
+                    self->m_loading = false;
                     self->Notify(L"IsLoading");
                 }
             });
-            CaptchaWebView().Source(captchaUri_);
+            CaptchaWebView().Source(m_captchaUri);
         }
         catch (...)
         {
-            if (!closed_) SetStatus(L"Acc_CaptchaLoadError", false);
+            if (!m_closed) SetStatus(L"Acc_CaptchaLoadError", false);
         }
     }
 
     bool CloudCaptchaWindow::IsAllowedNavigationUri(Uri const& uri) const
     {
-        if (!uri || !captchaUri_) return false;
+        if (!uri || !m_captchaUri) return false;
         if (Lower(uri.AbsoluteUri()) == L"about:blank") return true;
         if (Lower(uri.SchemeName()) != L"https") return false;
-        if (SameOrigin(uri, captchaUri_)) return true;
+        if (SameOrigin(uri, m_captchaUri)) return true;
         const auto host = Lower(uri.Host());
         for (auto domain : {std::wstring_view(L"geetest.com"), std::wstring_view(L"geevisit.com"), std::wstring_view(L"gsensebot.com")})
             if (host == domain || (host.size() > domain.size() && host.ends_with(domain) && host[host.size() - domain.size() - 1] == L'.'))
@@ -182,7 +182,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             args.Cancel(true);
             return;
         }
-        if (!SameOrigin(target, captchaUri_)) return;
+        if (!SameOrigin(target, m_captchaUri)) return;
         if (Lower(target.Path()).ends_with(L"/submit"))
         {
             SetStatus(L"Acc_CaptchaSubmitting", true);
@@ -192,10 +192,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         {
             args.Cancel(true);
             SetStatus(L"Acc_CaptchaSubmitting", true);
-            if (!notified_ && !closed_)
+            if (!m_notified && !m_closed)
             {
-                notified_ = true;
-                resultNotification_(*this, nullptr);
+                m_notified = true;
+                m_resultNotification(*this, nullptr);
             }
         }
     }
@@ -205,8 +205,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         auto lifetime = get_strong();
         try
         {
-            if (captchaUri_ && (co_await winrt::Windows::System::Launcher::LaunchUriAsync(captchaUri_)))
-                if (!closed_) SetStatus(L"Acc_CaptchaBrowserOpened", loading_);
+            if (m_captchaUri && (co_await winrt::Windows::System::Launcher::LaunchUriAsync(m_captchaUri)))
+                if (!m_closed) SetStatus(L"Acc_CaptchaBrowserOpened", m_loading);
         }
         catch (...) {}
     }

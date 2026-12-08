@@ -18,21 +18,21 @@ namespace Osmium::UI::Shell
 
     void TrimmedToolTipController::Enable(winrt::Microsoft::UI::Xaml::Controls::TextBlock const& textBlock)
     {
-        if (textBlock_ == textBlock) return;
+        if (m_textBlock == textBlock) return;
         Disable();
         if (!textBlock) return;
-        textBlock_ = textBlock;
-        textChangedToken_ = textBlock_.RegisterPropertyChangedCallback(
+        m_textBlock = textBlock;
+        m_textChangedToken = m_textBlock.RegisterPropertyChangedCallback(
             winrt::Microsoft::UI::Xaml::Controls::TextBlock::TextProperty(),
             [this](auto&&, auto&&)
             {
                 Update();
             });
-        loadedToken_ = textBlock_.Loaded([this](auto&&, auto&&)
+        m_loadedToken = m_textBlock.Loaded([this](auto&&, auto&&)
                                          {
                                              Update();
                                          });
-        sizeChangedToken_ = textBlock_.SizeChanged([this](auto&&, auto&&)
+        m_sizeChangedToken = m_textBlock.SizeChanged([this](auto&&, auto&&)
                                                    {
                                                        Update();
                                                    });
@@ -41,32 +41,32 @@ namespace Osmium::UI::Shell
 
     void TrimmedToolTipController::Disable() noexcept
     {
-        if (!textBlock_) return;
+        if (!m_textBlock) return;
         try
         {
-            if (textChangedToken_) textBlock_.UnregisterPropertyChangedCallback(
-                winrt::Microsoft::UI::Xaml::Controls::TextBlock::TextProperty(), textChangedToken_);
-            if (loadedToken_.value) textBlock_.Loaded(loadedToken_);
-            if (sizeChangedToken_.value) textBlock_.SizeChanged(sizeChangedToken_);
-            winrt::Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(textBlock_, nullptr);
+            if (m_textChangedToken) m_textBlock.UnregisterPropertyChangedCallback(
+                winrt::Microsoft::UI::Xaml::Controls::TextBlock::TextProperty(), m_textChangedToken);
+            if (m_loadedToken.value) m_textBlock.Loaded(m_loadedToken);
+            if (m_sizeChangedToken.value) m_textBlock.SizeChanged(m_sizeChangedToken);
+            winrt::Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(m_textBlock, nullptr);
         }
         catch (...)
         {
         }
-        textChangedToken_ = 0;
-        loadedToken_ = {};
-        sizeChangedToken_ = {};
-        textBlock_ = nullptr;
+        m_textChangedToken = 0;
+        m_loadedToken = {};
+        m_sizeChangedToken = {};
+        m_textBlock = nullptr;
     }
 
     void TrimmedToolTipController::Update()
     {
-        if (!textBlock_ || !textBlock_.IsLoaded() || textBlock_.Text().empty())
+        if (!m_textBlock || !m_textBlock.IsLoaded() || m_textBlock.Text().empty())
         {
-            if (textBlock_) winrt::Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(textBlock_, nullptr);
+            if (m_textBlock) winrt::Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(m_textBlock, nullptr);
             return;
         }
-        winrt::Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(textBlock_,
-                                                                         textBlock_.IsTextTrimmed() ? winrt::box_value(textBlock_.Text()) : nullptr);
+        winrt::Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(m_textBlock,
+                                                                         m_textBlock.IsTextTrimmed() ? winrt::box_value(m_textBlock.Text()) : nullptr);
     }
 }

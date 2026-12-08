@@ -36,14 +36,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         InitializeComponent();
         Title(L"Secure shell");
-        dispatcher_ = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        hostKeyDialog_ = winrt::Microsoft::UI::Xaml::Controls::ContentDialog{};
-        hostKeyDialog_.Title(winrt::box_value(L"Verify SSH host key"));
-        hostKeyDialog_.PrimaryButtonText(L"Trust and connect");
-        hostKeyDialog_.CloseButtonText(L"Cancel");
-        hostKeyFingerprintText_ = winrt::Microsoft::UI::Xaml::Controls::TextBlock{};
-        hostKeyFingerprintText_.TextWrapping(winrt::Microsoft::UI::Xaml::TextWrapping::Wrap);
-        hostKeyDialog_.Content(hostKeyFingerprintText_);
+        m_dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+        m_hostKeyDialog = winrt::Microsoft::UI::Xaml::Controls::ContentDialog{};
+        m_hostKeyDialog.Title(winrt::box_value(L"Verify SSH host key"));
+        m_hostKeyDialog.PrimaryButtonText(L"Trust and connect");
+        m_hostKeyDialog.CloseButtonText(L"Cancel");
+        m_hostKeyFingerprintText = winrt::Microsoft::UI::Xaml::Controls::TextBlock{};
+        m_hostKeyFingerprintText.TextWrapping(winrt::Microsoft::UI::Xaml::TextWrapping::Wrap);
+        m_hostKeyDialog.Content(m_hostKeyFingerprintText);
         TerminalView().EnsureCoreWebView2Async().Completed([weak = get_weak()](auto const& action, auto const& status)
                                                            {
                                                                if (status != winrt::Windows::Foundation::AsyncStatus::Completed) return;
@@ -61,7 +61,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                {
                    if (auto self = weak.get())
                    {
-                       self->closed_ = true; self->StopSession();
+                       self->m_closed = true; self->StopSession();
                    }
                });
     }
@@ -73,12 +73,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void ShellAssistanceWindow::SetTunnel(std::int32_t localPort, winrt::hstring const& deviceId)
     {
-        localPort_ = localPort;
-        deviceId_ = ::Osmium::Core::ShellCredentialStore::DeviceId(deviceId);
+        m_localPort = localPort;
+        m_deviceId = ::Osmium::Core::ShellCredentialStore::DeviceId(deviceId);
         DeviceText().Text(L"SSH tunnel to " + std::wstring(deviceId) + L" on localhost:" + std::to_wstring(localPort));
         try
         {
-            if (!CredentialStore().Read(deviceId_).empty()) StatusText().Text(L"Saved credentials are available to unlock.");
+            if (!CredentialStore().Read(m_deviceId).empty()) StatusText().Text(L"Saved credentials are available to unlock.");
         }
         catch (...)
         {
@@ -95,15 +95,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
         try
         {
-            const auto envelope = CredentialStore().Read(deviceId_);
+            const auto envelope = CredentialStore().Read(m_deviceId);
             if (envelope.empty())
             {
                 StatusText().Text(L"No saved credential exists for this device."); return;
             }
-            const auto credential = CredentialStore().Decrypt(deviceId_, master, envelope);
+            const auto credential = CredentialStore().Decrypt(m_deviceId, master, envelope);
             UsernameBox().Text(credential.username);
             PrivateKeyBox().Text(credential.privateKey);
-            trustedHostFingerprint_ = credential.hostKey;
+            m_trustedHostFingerprint = credential.hostKey;
             if (!credential.privateKey.empty()) PrivateKeyPassphraseBox().Password(credential.secret);
             else PasswordBox().Password(credential.secret);
             StatusText().Text(L"Saved SSH credentials unlocked.");
@@ -131,11 +131,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             ::Osmium::Core::ShellCredential credential;
             credential.username = std::wstring(UsernameBox().Text());
             credential.privateKey = std::wstring(PrivateKeyBox().Text());
-            credential.hostKey = trustedHostFingerprint_;
+            credential.hostKey = m_trustedHostFingerprint;
             credential.secret = credential.privateKey.empty() ? std::wstring(PasswordBox().Password()) :
                 std::wstring(PrivateKeyPassphraseBox().Password());
             const auto store = CredentialStore();
-            store.Write(deviceId_, store.Encrypt(deviceId_, master, credential));
+            store.Write(m_deviceId, store.Encrypt(m_deviceId, master, credential));
             StatusText().Text(L"SSH credentials saved locally.");
         }
         catch (...)
@@ -149,7 +149,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         try
         {
-            CredentialStore().Delete(deviceId_); StatusText().Text(L"Saved credentials deleted.");
+            CredentialStore().Delete(m_deviceId); StatusText().Text(L"Saved credentials deleted.");
         }
         catch (...)
         {
@@ -193,24 +193,24 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void ShellAssistanceWindow::ConnectButton_Click(winrt::Windows::Foundation::IInspectable const&,
                                                     winrt::Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
-        if (localPort_ <= 0)
+        if (m_localPort <= 0)
         {
             StatusText().Text(L"The SSH tunnel is not active."); return;
         }
         StopSession();
         auto session = std::make_shared<::Osmium::Core::SshTerminalSession>();
-        session_ = session;
+        m_session = session;
         ConnectButton().IsEnabled(false);
         DisconnectButton().IsEnabled(true);
         StatusText().Text(L"Connecting to the SSH server…");
-        const auto dispatcher = dispatcher_;
+        const auto dispatcher = m_dispatcher;
         const auto username = std::wstring(UsernameBox().Text());
         const auto password = std::wstring(PasswordBox().Password());
         const auto privateKey = std::wstring(PrivateKeyBox().Text());
         const auto passphrase = std::wstring(PrivateKeyPassphraseBox().Password());
-        const auto trustedFingerprint = trustedHostFingerprint_;
-        const auto port = static_cast<std::uint16_t>(localPort_);
-        connectWorker_ = std::jthread([weak = get_weak(), dispatcher, session, username, password, privateKey, passphrase, trustedFingerprint, port](std::stop_token stop)
+        const auto trustedFingerprint = m_trustedHostFingerprint;
+        const auto port = static_cast<std::uint16_t>(m_localPort);
+        m_connectWorker = std::jthread([weak = get_weak(), dispatcher, session, username, password, privateKey, passphrase, trustedFingerprint, port](std::stop_token stop)
                                       {
                                           const auto output = [weak, dispatcher](std::span<std::byte const> bytes)
                                               {
@@ -253,7 +253,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                                                                                         self->ConnectButton().IsEnabled(true);
                                                                                         if (!connected) self->DisconnectButton().IsEnabled(false);
                                                                                         self->StatusText().Text(connected ? L"SSH terminal connected." : error.empty() ? L"SSH connection failed." : error);
-                                                                                        if (connected && !fingerprint.empty()) self->trustedHostFingerprint_ = fingerprint;
+                                                                                        if (connected && !fingerprint.empty()) self->m_trustedHostFingerprint = fingerprint;
                                                                                         self->LoginPanel().Visibility(connected ? winrt::Microsoft::UI::Xaml::Visibility::Collapsed : winrt::Microsoft::UI::Xaml::Visibility::Visible);
                                                                                         self->TerminalView().Visibility(connected ? winrt::Microsoft::UI::Xaml::Visibility::Visible : winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
                                                                                     }
@@ -272,11 +272,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     bool ShellAssistanceWindow::ConfirmHostKey(std::wstring_view fingerprint, std::stop_token cancellation)
     {
-        if (!dispatcher_ || cancellation.stop_requested()) return false;
+        if (!m_dispatcher || cancellation.stop_requested()) return false;
         auto accepted = std::make_shared<std::promise<bool>>();
         auto result = accepted->get_future();
         const std::wstring value(fingerprint);
-        if (!dispatcher_.TryEnqueue([weak = get_weak(), value, accepted, cancellation]
+        if (!m_dispatcher.TryEnqueue([weak = get_weak(), value, accepted, cancellation]
                                     {
                                         if (cancellation.stop_requested())
                                         {
@@ -301,9 +301,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                                         }
                                         try
                                         {
-                                            self->hostKeyFingerprintText_.Text(L"Server fingerprint: " + value);
-                                            self->hostKeyDialog_.XamlRoot(self->Content().as<winrt::Microsoft::UI::Xaml::FrameworkElement>().XamlRoot());
-                                            self->hostKeyDialog_.ShowAsync().Completed([accepted](auto const& operation, auto const& status)
+                                            self->m_hostKeyFingerprintText.Text(L"Server fingerprint: " + value);
+                                            self->m_hostKeyDialog.XamlRoot(self->Content().as<winrt::Microsoft::UI::Xaml::FrameworkElement>().XamlRoot());
+                                            self->m_hostKeyDialog.ShowAsync().Completed([accepted](auto const& operation, auto const& status)
                                                                                        {
                                                                                            try
                                                                                            {
@@ -339,11 +339,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         {
             if (cancellation.stop_requested() || std::chrono::steady_clock::now() >= deadline)
             {
-                dispatcher_.TryEnqueue([weak = get_weak()]
+                m_dispatcher.TryEnqueue([weak = get_weak()]
                                        {
                                            if (auto self = weak.get()) try
                                            {
-                                               self->hostKeyDialog_.Hide();
+                                               self->m_hostKeyDialog.Hide();
                                            }
                                            catch (...)
                                            {
@@ -395,11 +395,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                     decoded.resize(size);
                     bytes = std::move(decoded);
                 }
-                if (session_) session_->Write(bytes);
+                if (m_session) m_session->Write(bytes);
             }
-            else if (type == L"resize" && session_)
+            else if (type == L"resize" && m_session)
             {
-                session_->Resize(static_cast<std::uint32_t>(message.GetNamedNumber(L"cols", 80)),
+                m_session->Resize(static_cast<std::uint32_t>(message.GetNamedNumber(L"cols", 80)),
                                  static_cast<std::uint32_t>(message.GetNamedNumber(L"rows", 24)));
             }
             else if (type == L"copy")
@@ -422,11 +422,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void ShellAssistanceWindow::StopSession() noexcept
     {
-        connectWorker_.request_stop();
-        if (connectWorker_.joinable() && connectWorker_.get_id() != std::this_thread::get_id()) connectWorker_.join();
-        if (session_) session_->Stop();
-        session_.reset();
-        if (!closed_)
+        m_connectWorker.request_stop();
+        if (m_connectWorker.joinable() && m_connectWorker.get_id() != std::this_thread::get_id()) m_connectWorker.join();
+        if (m_session) m_session->Stop();
+        m_session.reset();
+        if (!m_closed)
         {
             ConnectButton().IsEnabled(true); DisconnectButton().IsEnabled(false);
         }

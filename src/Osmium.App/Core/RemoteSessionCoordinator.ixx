@@ -61,11 +61,12 @@ export namespace Osmium::Core
         bool SendClipboardImage(std::span<std::uint8_t const> dib);
         bool SendFiles(std::span<std::filesystem::path const> files);
         std::uint32_t LastRemoteClipboardSequence() const noexcept;
-        WorkspaceFolderPage ListWorkspace(std::wstring_view path, int offset = 0, std::stop_token cancellation = {});
-        void CreateWorkspaceFolderRemote(std::wstring_view path, std::stop_token cancellation = {});
-        std::wstring UploadWorkspaceFile(std::filesystem::path const& source, std::wstring_view target,
+        std::wstring WorkspaceSessionId() const;
+        WorkspaceFolderPage ListWorkspace(std::wstring_view sessionId, std::wstring_view path, int offset = 0, std::stop_token cancellation = {});
+        void CreateWorkspaceFolderRemote(std::wstring_view sessionId, std::wstring_view path, std::stop_token cancellation = {});
+        std::wstring UploadWorkspaceFile(std::wstring_view sessionId, std::filesystem::path const& source, std::wstring_view target,
             std::int64_t size, std::function<void(std::int64_t)> progress = {}, std::stop_token cancellation = {});
-        std::filesystem::path DownloadWorkspaceFile(std::wstring_view source,
+        std::filesystem::path DownloadWorkspaceFile(std::wstring_view sessionId, std::wstring_view source,
             std::filesystem::path const& destinationFolder, std::int64_t size,
             std::function<void(std::int64_t)> progress = {}, std::stop_token cancellation = {},
             std::optional<std::wstring_view> destinationName = std::nullopt);
@@ -96,6 +97,7 @@ export namespace Osmium::Core
         void HandleRelayFallback(RelayFallbackRoute const& route);
         bool HandleReceivedAux(AuxTransferType type, std::filesystem::path const& payload,
             std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant);
+        std::shared_ptr<FileWorkspaceClient> WorkspaceClientForSession(std::wstring_view sessionId) const;
         void SetState(std::wstring state);
         void NotifyClientFinished(std::wstring const& id);
 
@@ -121,6 +123,7 @@ export namespace Osmium::Core
         std::shared_ptr<AuxTransferChannel> activeAux_;
         std::shared_ptr<PortMappingBridge> activePortMapping_;
         std::shared_ptr<FileWorkspaceClient> activeWorkspaceClient_;
+        std::wstring m_activeWorkspaceSessionId;
         std::atomic<std::uint32_t> lastRemoteClipboardSequence_{};
         std::atomic<std::uint64_t> connectCooldownUntil_{};
         bool stopping_{};

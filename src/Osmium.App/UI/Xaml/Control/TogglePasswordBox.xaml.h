@@ -46,7 +46,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
         static void OnPasswordPropertyChanged(Microsoft::UI::Xaml::DependencyObject const&, Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs const&);
         static void OnRevealPropertyChanged(Microsoft::UI::Xaml::DependencyObject const& sender, Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs const&);
         void BindVerticalContentAlignment(Windows::Foundation::IInspectable const& part);
-        winrt::event<Microsoft::UI::Xaml::RoutedEventHandler> passwordChanged_;
+        winrt::event<Microsoft::UI::Xaml::RoutedEventHandler> m_passwordChanged;
     };
 }
 

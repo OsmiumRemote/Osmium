@@ -3,25 +3,25 @@
     x:Class="Osmium.UI.Xaml.View.Windows.ShellAssistanceWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Secure Shell">
+    Title="{x:Bind Localization.Text('Ui_Secure_Shell', Localization.Language), Mode=OneWay}">
     <Grid RowDefinitions="Auto,*">
         <StackPanel x:Name="LoginPanel" Grid.Row="0" Padding="20" Spacing="10" MaxWidth="720">
-            <TextBlock Text="Secure shell" FontSize="24" />
+            <TextBlock Text="{x:Bind Localization.Text('Ui_Secure_Shell', Localization.Language), Mode=OneWay}" FontSize="24" />
             <TextBlock x:Name="DeviceText" TextWrapping="Wrap" />
-            <TextBox x:Name="UsernameBox" Header="Username" MaxLength="128" />
-            <PasswordBox x:Name="PasswordBox" Header="Password" MaxLength="1024" />
-            <TextBox x:Name="PrivateKeyBox" Header="Private key (PEM)" AcceptsReturn="True" MaxLength="12000" Height="120" />
-            <PasswordBox x:Name="PrivateKeyPassphraseBox" Header="Private-key passphrase" MaxLength="256" />
-            <PasswordBox x:Name="MasterPasswordBox" Header="Credential master password" MaxLength="256" />
-            <CheckBox x:Name="SaveCredentialCheckBox" Content="Save credentials locally" />
+            <TextBox x:Name="UsernameBox" Header="{x:Bind Localization.Text('Acc_RowUsername', Localization.Language), Mode=OneWay}" MaxLength="128" />
+            <PasswordBox x:Name="PasswordBox" Header="{x:Bind Localization.Text('Acc_RowPassword', Localization.Language), Mode=OneWay}" MaxLength="1024" />
+            <TextBox x:Name="PrivateKeyBox" Header="{x:Bind Localization.Text('Ui_Private_key_PEM', Localization.Language), Mode=OneWay}" AcceptsReturn="True" MaxLength="12000" Height="120" />
+            <PasswordBox x:Name="PrivateKeyPassphraseBox" Header="{x:Bind Localization.Text('Ui_Private_key_passphrase', Localization.Language), Mode=OneWay}" MaxLength="256" />
+            <PasswordBox x:Name="MasterPasswordBox" Header="{x:Bind Localization.Text('Ui_Credential_master_password', Localization.Language), Mode=OneWay}" MaxLength="256" />
+            <CheckBox x:Name="SaveCredentialCheckBox" Content="{x:Bind Localization.Text('Ui_Save_credentials_locally', Localization.Language), Mode=OneWay}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="UnlockCredentialButton" Content="Unlock saved" Click="UnlockCredentialButton_Click" />
-                <Button x:Name="SaveCredentialButton" Content="Save credentials" Click="SaveCredentialButton_Click" />
-                <Button x:Name="DeleteCredentialButton" Content="Delete saved" Click="DeleteCredentialButton_Click" />
+                <Button x:Name="UnlockCredentialButton" Content="{x:Bind Localization.Text('Ui_Unlock_saved', Localization.Language), Mode=OneWay}" Click="UnlockCredentialButton_Click" />
+                <Button x:Name="SaveCredentialButton" Content="{x:Bind Localization.Text('Ui_Save_credentials', Localization.Language), Mode=OneWay}" Click="SaveCredentialButton_Click" />
+                <Button x:Name="DeleteCredentialButton" Content="{x:Bind Localization.Text('Ui_Delete_saved', Localization.Language), Mode=OneWay}" Click="DeleteCredentialButton_Click" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="ConnectButton" Content="Connect" Click="ConnectButton_Click" />
-                <Button x:Name="DisconnectButton" Content="Disconnect" Click="DisconnectButton_Click" IsEnabled="False" />
+                <Button x:Name="ConnectButton" Content="{x:Bind Localization.Text('Assist_ConnectBtn', Localization.Language), Mode=OneWay}" Click="ConnectButton_Click" />
+                <Button x:Name="DisconnectButton" Content="{x:Bind Localization.Text('Home_DisconnectBtn', Localization.Language), Mode=OneWay}" Click="DisconnectButton_Click" IsEnabled="False" />
             </StackPanel>
             <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
         </StackPanel>

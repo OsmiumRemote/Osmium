@@ -34,6 +34,47 @@ namespace winrt::Osmium::ViewModels::implementation
         if (m_accessCode == value) return;
         m_accessCode = value;
         Notify(L"AccessCode");
+        Notify(L"DisplayedAccessCode");
+    }
+
+    void RemoteHomeViewModel::DeviceId(hstring const& value)
+    {
+        if (m_deviceId == value) return;
+        m_deviceId = value;
+        Notify(L"DeviceId");
+    }
+
+    hstring RemoteHomeViewModel::DisplayedAccessCode() const
+    {
+        if (m_accessCode.empty()) return L"—";
+        return m_accessCodeVisible && CanShareCredentials() ? m_accessCode : hstring{ L"••••••" };
+    }
+
+    void RemoteHomeViewModel::ToggleAccessCodeVisibility()
+    {
+        if (!CanShareCredentials()) return;
+        m_accessCodeVisible = !m_accessCodeVisible;
+        Notify(L"DisplayedAccessCode");
+    }
+
+    void RemoteHomeViewModel::UpdateHostControls(bool allowRemote, bool input, bool audio, int32_t verificationMethod)
+    {
+        if (std::exchange(m_allowRemote, allowRemote) != allowRemote) Notify(L"AllowRemoteControl");
+        if (std::exchange(m_hostInput, input) != input) Notify(L"HostInputEnabled");
+        if (std::exchange(m_hostAudio, audio) != audio) Notify(L"HostAudioEnabled");
+        if (std::exchange(m_verificationMethod, verificationMethod) != verificationMethod) Notify(L"VerificationMethod");
+    }
+
+    void RemoteHomeViewModel::UpdateHostState(bool connected, bool hosting)
+    {
+        if (std::exchange(m_isConnected, connected) != connected) Notify(L"IsConnected");
+        if (std::exchange(m_isHosting, hosting) != hosting)
+        {
+            if (hosting) m_accessCodeVisible = false;
+            Notify(L"IsHosting");
+            Notify(L"CanShareCredentials");
+            Notify(L"DisplayedAccessCode");
+        }
     }
 
     void RemoteHomeViewModel::Status(hstring const& value)
@@ -49,6 +90,7 @@ namespace winrt::Osmium::ViewModels::implementation
         m_hasDeviceId = value;
         Notify(L"HasDeviceId");
         Notify(L"CopyIdVisibility");
+        Notify(L"CanShareCredentials");
     }
 
     Visibility RemoteHomeViewModel::CopyIdVisibility() const noexcept
@@ -59,6 +101,7 @@ namespace winrt::Osmium::ViewModels::implementation
     void RemoteHomeViewModel::RequestSave() { m_actionRequested(*this, box_value(L"Save")); }
     void RemoteHomeViewModel::RequestCopyId() { m_actionRequested(*this, box_value(L"CopyId")); }
     void RemoteHomeViewModel::RequestRefresh() { m_actionRequested(*this, box_value(L"Refresh")); }
+    void RemoteHomeViewModel::RequestHostAction(hstring const& action) { m_actionRequested(*this, box_value(action)); }
 
     event_token RemoteHomeViewModel::ActionRequested(EventHandler<IInspectable> const& handler)
     {

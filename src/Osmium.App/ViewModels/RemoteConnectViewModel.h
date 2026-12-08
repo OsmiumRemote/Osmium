@@ -13,36 +13,38 @@ namespace winrt::Osmium::ViewModels::implementation
         using Entry = winrt::Osmium::ViewModels::RemoteDeviceEntry;
         using Entries = Windows::Foundation::Collections::IObservableVector<Entry>;
         RemoteConnectViewModel() = default;
-        hstring TargetDeviceId() const { return targetDeviceId_; }
+        winrt::Osmium::ViewModels::RemoteHomeViewModel LocalDevice() const { return m_localDevice; }
+        void LocalDevice(winrt::Osmium::ViewModels::RemoteHomeViewModel const& value);
+        hstring TargetDeviceId() const { return m_targetDeviceId; }
         void TargetDeviceId(hstring const& value);
-        hstring AccessCode() const { return accessCode_; }
+        hstring AccessCode() const { return m_accessCode; }
         void AccessCode(hstring const& value);
-        hstring RenameName() const { return renameName_; }
+        hstring RenameName() const { return m_renameName; }
         void RenameName(hstring const& value);
-        hstring Status() const { return status_; }
+        hstring Status() const { return m_status; }
         void Status(hstring const& value);
-        bool ViewOnly() const noexcept { return viewOnly_; }
+        bool ViewOnly() const noexcept { return m_viewOnly; }
         void ViewOnly(bool value);
-        bool RelayOnly() const noexcept { return relayOnly_; }
+        bool RelayOnly() const noexcept { return m_relayOnly; }
         void RelayOnly(bool value);
-        bool IsConnecting() const noexcept { return isConnecting_; }
+        bool IsConnecting() const noexcept { return m_isConnecting; }
         void IsConnecting(bool value);
-        bool CanConnect() const noexcept { return !isConnecting_ && connectCooldownSeconds_ == 0 && !targetDeviceId_.empty(); }
-        int32_t ConnectCooldownSeconds() const noexcept { return connectCooldownSeconds_; }
+        bool CanConnect() const noexcept { return !m_isConnecting && m_connectCooldownSeconds == 0 && !m_targetDeviceId.empty(); }
+        int32_t ConnectCooldownSeconds() const noexcept { return m_connectCooldownSeconds; }
         void ConnectCooldownSeconds(int32_t value);
-        hstring ConnectButtonText() const { return connectButtonText_; }
+        hstring ConnectButtonText() const { return m_connectButtonText; }
         void ConnectButtonText(hstring const& value);
-        bool HasSelection() const noexcept { return static_cast<bool>(selectedAccountDevice_) || static_cast<bool>(selectedRecentSession_); }
-        bool HasRecentSelection() const noexcept { return static_cast<bool>(selectedRecentSession_); }
-        bool HasAccountSelection() const noexcept { return static_cast<bool>(selectedAccountDevice_); }
-        hstring DeviceDetailsButtonText() const { return deviceDetailsButtonText_; }
+        bool HasSelection() const noexcept { return static_cast<bool>(m_selectedAccountDevice) || static_cast<bool>(m_selectedRecentSession); }
+        bool HasRecentSelection() const noexcept { return static_cast<bool>(m_selectedRecentSession); }
+        bool HasAccountSelection() const noexcept { return static_cast<bool>(m_selectedAccountDevice); }
+        hstring DeviceDetailsButtonText() const { return m_deviceDetailsButtonText; }
         void DeviceDetailsButtonText(hstring const& value);
         hstring SelectedDeviceId() const;
-        Entries AccountDevices() const { return accountDevices_; }
-        Entries RecentSessions() const { return recentSessions_; }
-        Entry SelectedAccountDevice() const { return selectedAccountDevice_; }
+        Entries AccountDevices() const { return m_accountDevices; }
+        Entries RecentSessions() const { return m_recentSessions; }
+        Entry SelectedAccountDevice() const { return m_selectedAccountDevice; }
         void SelectedAccountDevice(Entry const& value);
-        Entry SelectedRecentSession() const { return selectedRecentSession_; }
+        Entry SelectedRecentSession() const { return m_selectedRecentSession; }
         void SelectedRecentSession(Entry const& value);
         void RequestConnect();
         void RequestCancel();
@@ -55,8 +57,10 @@ namespace winrt::Osmium::ViewModels::implementation
         void RequestShutdown();
         void RequestRestart();
         void RequestRenameRecent();
-        void RequestRemoveRecent();
+        void RequestRemoveRecent(hstring const& deviceId);
         void RequestClearRecent();
+        event_token RecentRemovalRequested(Windows::Foundation::EventHandler<hstring> const& handler);
+        void RecentRemovalRequested(event_token const& token) noexcept;
         event_token ActionRequested(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler);
         void ActionRequested(event_token const& token) noexcept;
         event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler);
@@ -64,21 +68,23 @@ namespace winrt::Osmium::ViewModels::implementation
     private:
         void Notify(hstring const& name);
         void NotifySelection();
-        hstring targetDeviceId_{};
-        hstring accessCode_{};
-        hstring renameName_{};
-        hstring status_{L"Ready"};
-        bool viewOnly_{};
-        bool relayOnly_{};
-        bool isConnecting_{};
-        int32_t connectCooldownSeconds_{};
-        hstring connectButtonText_{L"Connect"};
-        hstring deviceDetailsButtonText_{L"Device details"};
-        Entries accountDevices_{single_threaded_observable_vector<Entry>()};
-        Entries recentSessions_{single_threaded_observable_vector<Entry>()};
-        Entry selectedAccountDevice_{nullptr}, selectedRecentSession_{nullptr};
-        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> actionRequested_;
-        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;
+        winrt::Osmium::ViewModels::RemoteHomeViewModel m_localDevice{ nullptr };
+        hstring m_targetDeviceId{};
+        hstring m_accessCode{};
+        hstring m_renameName{};
+        hstring m_status{L"Ready"};
+        bool m_viewOnly{};
+        bool m_relayOnly{};
+        bool m_isConnecting{};
+        int32_t m_connectCooldownSeconds{};
+        hstring m_connectButtonText{L"Connect"};
+        hstring m_deviceDetailsButtonText{L"Device details"};
+        Entries m_accountDevices{single_threaded_observable_vector<Entry>()};
+        Entries m_recentSessions{single_threaded_observable_vector<Entry>()};
+        Entry m_selectedAccountDevice{nullptr}, m_selectedRecentSession{nullptr};
+        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> m_actionRequested;
+        event<Windows::Foundation::EventHandler<hstring>> m_recentRemovalRequested;
+        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };
 }
 

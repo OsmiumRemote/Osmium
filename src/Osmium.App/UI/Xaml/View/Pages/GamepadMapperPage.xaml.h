@@ -13,7 +13,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct GamepadMapperPage : GamepadMapperPageT<GamepadMapperPage>
     {
         GamepadMapperPage();
-        winrt::Osmium::ViewModels::GamepadMapperViewModel ViewModel() const { return viewModel_; }
+        winrt::Osmium::ViewModels::GamepadMapperViewModel ViewModel() const { return m_viewModel; }
         void Page_Loaded(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Page_Unloaded(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Page_ActualThemeChanged(Microsoft::UI::Xaml::FrameworkElement const&, winrt::Windows::Foundation::IInspectable const&);
@@ -24,8 +24,8 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         void ApplyMapping_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         winrt::fire_and_forget ResetMapping_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
     private:
-        winrt::Osmium::ViewModels::GamepadMapperViewModel viewModel_;
-        bool resetDialogOpen_{};
+        winrt::Osmium::ViewModels::GamepadMapperViewModel m_viewModel;
+        bool m_resetDialogOpen{};
     };
 }
 

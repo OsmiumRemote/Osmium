@@ -25,6 +25,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     MainWindow::MainWindow()
     {
         InitializeComponent();
+        AccountPage().SetDeviceListModel(RemoteConnectPage().ViewModel());
+        PortMappingPage().DeviceSelection(RemoteConnectPage().ViewModel());
 
         try
         {
@@ -42,7 +44,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             AppTitleBar().Visibility(Visibility::Collapsed);
         }
 
-        initialized_ = true;
+        m_initialized = true;
         NavigateTo(L"Overview");
     }
 
@@ -99,8 +101,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void MainWindow::InitializeChrome()
     {
-        if (chromeInitialized_) return;
-        chromeInitialized_ = true;
+        if (m_chromeInitialized) return;
+        m_chromeInitialized = true;
         UpdateChrome();
         ::Osmium::UI::Shell::AttachPopupCornerBehavior(*this);
         Root().ActualThemeChanged([weak = get_weak()](auto const&, auto const&)
@@ -120,16 +122,16 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void MainWindow::Root_PointerPressed(IInspectable const&, Input::PointerRoutedEventArgs const&)
     {
-        userInteraction_(*this, nullptr);
+        m_userInteraction(*this, nullptr);
     }
 
     event_token MainWindow::UserInteraction(EventHandler<IInspectable> const& handler)
     {
-        return userInteraction_.add(handler);
+        return m_userInteraction.add(handler);
     }
     void MainWindow::UserInteraction(event_token const& token) noexcept
     {
-        userInteraction_.remove(token);
+        m_userInteraction.remove(token);
     }
 
     Visibility MainWindow::SectionVisibility(hstring const& section, hstring const& selectedSection) const noexcept
@@ -173,52 +175,27 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     event_token MainWindow::PropertyChanged(PropertyChangedEventHandler const& handler)
     {
-        return propertyChanged_.add(handler);
+        return m_propertyChanged.add(handler);
     }
     void MainWindow::PropertyChanged(event_token const& token) noexcept
     {
-        propertyChanged_.remove(token);
+        m_propertyChanged.remove(token);
     }
     event_token MainWindow::GamepadSettingsChanged(EventHandler<IInspectable> const& handler)
     {
-        return gamepadSettingsChanged_.add(handler);
+        return m_gamepadSettingsChanged.add(handler);
     }
     void MainWindow::GamepadSettingsChanged(event_token const& token) noexcept
     {
-        gamepadSettingsChanged_.remove(token);
+        m_gamepadSettingsChanged.remove(token);
     }
     event_token MainWindow::SettingsOpened(EventHandler<IInspectable> const& handler)
     {
-        return settingsOpened_.add(handler);
+        return m_settingsOpened.add(handler);
     }
     void MainWindow::SettingsOpened(event_token const& token) noexcept
     {
-        settingsOpened_.remove(token);
-    }
-
-    void MainWindow::RefreshNavigationLabels()
-    {
-        using ::Osmium::Core::LocalizationService;
-        for (auto const& items : { NavigationRoot().MenuItems(), NavigationRoot().FooterMenuItems() })
-        {
-            for (auto const& entry : items)
-            {
-                const auto item = entry.try_as<NavigationViewItem>();
-                if (!item) continue;
-                const auto tag = unbox_value_or<hstring>(item.Tag(), L"");
-                wchar_t const* key = nullptr;
-                if (tag == L"Overview") key = L"Nav_SectionThisDevice";
-                else if (tag == L"RemoteConnect") key = L"Nav_ConnectWorkspace";
-                else if (tag == L"QuickLaunch") key = L"Nav_QuickLaunch";
-                else if (tag == L"PortMapping") key = L"Nav_PortMapping";
-                else if (tag == L"FileTransfer") key = L"FileTransfer_Title";
-                else if (tag == L"TouchLayouts") key = L"Nav_TouchLayouts";
-                else if (tag == L"Gamepad") key = L"Nav_GamepadMapper";
-                else if (tag == L"Account") key = L"Nav_Account";
-                else if (tag == L"Settings") key = L"Nav_Settings";
-                if (key) item.Content(box_value(hstring(LocalizationService::GetString(key))));
-            }
-        }
+        m_settingsOpened.remove(token);
     }
 
     void MainWindow::NavigateTo(hstring const& section)
@@ -247,7 +224,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void MainWindow::ApplySidebarVisibility(bool showLocalDevice, winrt::Windows::Foundation::Collections::IVectorView<hstring> const& visibleDeviceIds)
     {
         const std::set<hstring> visible(visibleDeviceIds.begin(), visibleDeviceIds.end());
-        for (auto const& [id, item] : peerItems_)
+        for (auto const& [id, item] : m_peerItems)
             item.Visibility(visible.contains(id) ? Visibility::Visible : Visibility::Collapsed);
 
         const bool showLocal = showLocalDevice || visible.empty();
@@ -270,12 +247,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     event_token MainWindow::PeerDeviceSelected(EventHandler<IInspectable> const& handler)
     {
-        return peerDeviceSelected_.add(handler);
+        return m_peerDeviceSelected.add(handler);
     }
 
     void MainWindow::PeerDeviceSelected(event_token const& token) noexcept
     {
-        peerDeviceSelected_.remove(token);
+        m_peerDeviceSelected.remove(token);
     }
 
     void MainWindow::UpdatePeerNavigation(winrt::Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::RemoteDeviceEntry> const& devices, hstring const& localDeviceId)
@@ -287,16 +264,16 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             if (!device || device.DeviceId().empty() || device.DeviceId() == localDeviceId) continue;
             const auto id = device.DeviceId();
             if (!ids.insert(id).second) continue;
-            auto it = peerItems_.find(id);
-            if (it == peerItems_.end())
+            auto it = m_peerItems.find(id);
+            if (it == m_peerItems.end())
             {
                 NavigationViewItem item;
                 item.Tag(box_value(hstring(L"PeerDevice:") + id));
                 item.Icon(SymbolIcon{Symbol::Contact});
                 item.Content(box_value(device.Name()));
                 item.Opacity(device.Online() ? 1.0 : 0.55);
-                items.InsertAt(static_cast<uint32_t>(peerItems_.size() + 1), item);
-                peerItems_.emplace(id, item);
+                items.InsertAt(static_cast<uint32_t>(m_peerItems.size() + 1), item);
+                m_peerItems.emplace(id, item);
             }
             else
             {
@@ -304,19 +281,19 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                 it->second.Opacity(device.Online() ? 1.0 : 0.55);
             }
         }
-        for (auto it = peerItems_.begin(); it != peerItems_.end();)
+        for (auto it = m_peerItems.begin(); it != m_peerItems.end();)
         {
             if (ids.contains(it->first)) { ++it; continue; }
-            if (selectedPeerDeviceId_ == it->first) NavigateTo(L"Overview");
+            if (m_selectedPeerDeviceId == it->first) NavigateTo(L"Overview");
             uint32_t index{};
             if (items.IndexOf(it->second, index)) items.RemoveAt(index);
-            it = peerItems_.erase(it);
+            it = m_peerItems.erase(it);
         }
     }
 
     void MainWindow::Navigation_SelectionChanged(NavigationView const&, NavigationViewSelectionChangedEventArgs const& args)
     {
-        if (!initialized_) return;
+        if (!m_initialized) return;
         auto item = args.SelectedItem().try_as<NavigationViewItem>();
         if (!item) return;
         ApplySelection(unbox_value_or<hstring>(item.Tag(), L""));
@@ -330,29 +307,29 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         const bool peer = std::wstring_view(section).starts_with(peerPrefix);
         const auto peerId = peer ? hstring(std::wstring_view(section).substr(peerPrefix.size())) : hstring{};
         if (peer) section = L"PeerDevice";
-        if (section == selectedSection_ && peerId == selectedPeerDeviceId_) return;
-        selectedPeerDeviceId_ = peerId;
+        if (section == m_selectedSection && peerId == m_selectedPeerDeviceId) return;
+        m_selectedPeerDeviceId = peerId;
 
         if (section == L"Gamepad")
         {
-            if (!gamepadPage_)
+            if (!m_gamepadPage)
             {
-                gamepadPage_ = winrt::Osmium::UI::Xaml::View::Pages::GamepadMapperPage{};
-                gamepadPage_.ViewModel().BehaviorChanged([weak = get_weak()](auto const&, auto const&)
+                m_gamepadPage = winrt::Osmium::UI::Xaml::View::Pages::GamepadMapperPage{};
+                m_gamepadPage.ViewModel().BehaviorChanged([weak = get_weak()](auto const&, auto const&)
                                                          {
-                                                             if (auto self = weak.get()) self->gamepadSettingsChanged_(*self, nullptr);
+                                                             if (auto self = weak.get()) self->m_gamepadSettingsChanged(*self, nullptr);
                                                          });
             }
-            PageFrame().Content(gamepadPage_);
+            PageFrame().Content(m_gamepadPage);
         }
         else
         {
             PageFrame().Content(nullptr);
         }
 
-        selectedSection_ = section;
-        propertyChanged_(*this, PropertyChangedEventArgs{ L"SelectedSection" });
-        if (peer) peerDeviceSelected_(*this, box_value(peerId));
-        if (section == L"Settings") settingsOpened_(*this, nullptr);
+        m_selectedSection = section;
+        m_propertyChanged(*this, PropertyChangedEventArgs{ L"SelectedSection" });
+        if (peer) m_peerDeviceSelected(*this, box_value(peerId));
+        if (section == L"Settings") m_settingsOpened(*this, nullptr);
     }
 }

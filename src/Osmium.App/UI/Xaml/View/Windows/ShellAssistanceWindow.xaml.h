@@ -1,5 +1,7 @@
 #pragma once
 
+import winrt.Osmium.ViewModels;
+
 import std;
 import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Dispatching;
@@ -15,6 +17,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     struct ShellAssistanceWindow : ShellAssistanceWindowT<ShellAssistanceWindow>
     {
         ShellAssistanceWindow();
+        winrt::Osmium::ViewModels::UiLocalization Localization() const
+        {
+            return winrt::Osmium::ViewModels::UiLocalization::Current();
+        }
         ~ShellAssistanceWindow();
         void SetTunnel(std::int32_t localPort, winrt::hstring const& deviceId);
         void UnlockCredentialButton_Click(winrt::Windows::Foundation::IInspectable const&, winrt::Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -30,15 +36,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             winrt::Microsoft::Web::WebView2::Core::CoreWebView2WebMessageReceivedEventArgs const&);
         void StopSession() noexcept;
 
-        std::int32_t localPort_{};
-        std::wstring deviceId_;
-        std::wstring trustedHostFingerprint_;
-        winrt::Microsoft::UI::Xaml::Controls::ContentDialog hostKeyDialog_{nullptr};
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock hostKeyFingerprintText_{nullptr};
-        winrt::Microsoft::UI::Dispatching::DispatcherQueue dispatcher_{nullptr};
-        std::shared_ptr<::Osmium::Core::SshTerminalSession> session_;
-        std::jthread connectWorker_;
-        std::atomic_bool closed_{};
+        std::int32_t m_localPort{};
+        std::wstring m_deviceId;
+        std::wstring m_trustedHostFingerprint;
+        winrt::Microsoft::UI::Xaml::Controls::ContentDialog m_hostKeyDialog{nullptr};
+        winrt::Microsoft::UI::Xaml::Controls::TextBlock m_hostKeyFingerprintText{nullptr};
+        winrt::Microsoft::UI::Dispatching::DispatcherQueue m_dispatcher{nullptr};
+        std::shared_ptr<::Osmium::Core::SshTerminalSession> m_session;
+        std::jthread m_connectWorker;
+        std::atomic_bool m_closed{};
     };
 }
 

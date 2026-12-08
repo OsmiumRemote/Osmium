@@ -6,37 +6,48 @@
     xmlns:vm="using:Osmium.ViewModels">
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Padding="24" Spacing="12">
-            <TextBlock FontSize="22" Text="Port mapping" />
-            <TextBlock Text="Select a remote device on the Remote connect page before starting a mapping." TextWrapping="Wrap" />
-            <TextBlock Text="{x:Bind ViewModel.TargetDeviceId, Mode=OneWay}" TextWrapping="Wrap" />
-            <controls:VerticallyAlignedTextBox Text="{x:Bind ViewModel.MappingName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Header="Mapping name" />
-            <controls:VerticallyAlignedTextBox
-                Text="{x:Bind ViewModel.LocalPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                Header="Local port"
-                InputScope="Number" />
-            <controls:VerticallyAlignedTextBox Text="{x:Bind ViewModel.TargetAddress, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Header="Remote target address" />
-            <controls:VerticallyAlignedTextBox
-                Text="{x:Bind ViewModel.TargetPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                Header="Remote target port"
-                InputScope="Number" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Click="{x:Bind ViewModel.RequestStart}" Content="Start mapping" />
-                <Button Click="{x:Bind ViewModel.RequestShell}" Content="Start SSH tunnel" />
-                <Button Click="{x:Bind ViewModel.RequestStop}" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" Content="Stop selected mapping" />
-            </StackPanel>
-            <ListView
-                ItemsSource="{x:Bind ViewModel.Mappings, Mode=OneWay}"
-                SelectedItem="{x:Bind ViewModel.SelectedMapping, Mode=TwoWay}"
-                Height="120"
-                SelectionMode="Single">
-                <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="vm:PortMappingEntry">
-                        <TextBlock Text="{x:Bind DisplayText}" TextWrapping="Wrap" />
-                    </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
-            <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" />
+        <StackPanel Padding="24,16,24,24" Spacing="16">
+            <TextBlock Style="{StaticResource OsmiumPageTitleStyle}" Text="{x:Bind Localization.Text('Nav_PortMapping', Localization.Language), Mode=OneWay}" />
+            <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
+                <StackPanel Spacing="10">
+                    <ComboBox Header="{x:Bind Localization.Text('Assist_PartnerId', Localization.Language), Mode=OneWay}"
+                              ItemsSource="{x:Bind DeviceSelection.AccountDevices}"
+                              SelectedItem="{x:Bind DeviceSelection.SelectedAccountDevice, Mode=TwoWay}"
+                              DisplayMemberPath="Name" />
+                    <TextBlock Text="{x:Bind ViewModel.TargetDeviceId, Mode=OneWay}" TextWrapping="Wrap" />
+                    <controls:VerticallyAlignedTextBox Text="{x:Bind ViewModel.MappingName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Header="{x:Bind Localization.Text('Ui_Mapping_name', Localization.Language), Mode=OneWay}" />
+                    <controls:VerticallyAlignedTextBox
+                        Text="{x:Bind ViewModel.LocalPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        Header="{x:Bind Localization.Text('PortMapping_LocalPort', Localization.Language), Mode=OneWay}"
+                        InputScope="Number" />
+                    <controls:VerticallyAlignedTextBox Text="{x:Bind ViewModel.TargetAddress, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Header="{x:Bind Localization.Text('Ui_Remote_target_address', Localization.Language), Mode=OneWay}" />
+                    <controls:VerticallyAlignedTextBox
+                        Text="{x:Bind ViewModel.TargetPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        Header="{x:Bind Localization.Text('Ui_Remote_target_port', Localization.Language), Mode=OneWay}"
+                        InputScope="Number" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Click="{x:Bind ViewModel.RequestStart}" Content="{x:Bind Localization.Text('Ui_Start_mapping', Localization.Language), Mode=OneWay}" />
+                        <Button Click="{x:Bind ViewModel.RequestShell}" Content="{x:Bind Localization.Text('Ui_Start_SSH_tunnel', Localization.Language), Mode=OneWay}" />
+                        <Button Click="{x:Bind ViewModel.RequestStop}" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" Content="{x:Bind Localization.Text('Ui_Stop_selected_mapping', Localization.Language), Mode=OneWay}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
+                <StackPanel Spacing="10">
+                    <ListView
+                        ItemsSource="{x:Bind ViewModel.Mappings, Mode=OneWay}"
+                        SelectedItem="{x:Bind ViewModel.SelectedMapping, Mode=TwoWay}"
+                        Height="120"
+                        SelectionMode="Single">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PortMappingEntry">
+                                <TextBlock Text="{x:Bind DisplayText}" TextWrapping="Wrap" />
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </Page>

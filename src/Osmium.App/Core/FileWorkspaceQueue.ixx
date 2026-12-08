@@ -11,6 +11,7 @@ export namespace Osmium::Core
         bool Upload{};
         std::wstring Name, Source, Target, DisplayTarget;
         std::int64_t Size{};
+        std::wstring SessionId{};
     };
 
     struct FileJobSnapshot final

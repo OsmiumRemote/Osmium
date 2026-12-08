@@ -5,12 +5,131 @@
 #include "UI/Xaml/View/Pages/RemoteHomePage.g.cpp"
 #endif
 
+import winrt.Microsoft.UI.Xaml.Media.Imaging;
+import winrt.Windows.Storage.Streams;
+import Osmium.Core.LocalizationService;
+import Osmium.Core.WindowsWallpaper;
+
 namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 {
+    using winrt::Windows::Foundation::IInspectable;
+    using namespace Microsoft::UI::Xaml;
+
     RemoteHomePage::RemoteHomePage()
     {
         InitializeComponent();
-        profileToolTip_.Enable(profile_());
-        statusToolTip_.Enable(status_());
+        m_titleToolTip.Enable(deviceTitle_());
+        m_profileToolTip.Enable(profile_());
+        m_statusToolTip.Enable(status_());
+        m_viewModel.PropertyChanged([weak = get_weak()](auto const&, auto const& args)
+        {
+            if (args.PropertyName() == L"IsConnected" || args.PropertyName() == L"IsHosting")
+                if (auto self = weak.get()) self->RefreshHeroWallpaper();
+        });
+        ActualThemeChanged([weak = get_weak()](auto const&, auto const&)
+        {
+            if (auto self = weak.get())
+            {
+                self->UpdateHeroShadow();
+                self->RefreshHeroWallpaper();
+            }
+        });
+    }
+
+    hstring RemoteHomePage::InputLabel(bool enabled, hstring const& language) const
+    {
+        return Localization().Text(enabled ? L"Dock_InteractiveOn" : L"Dock_ViewOnlyOn", language);
+    }
+
+    hstring RemoteHomePage::AudioLabel(bool enabled, hstring const& language) const
+    {
+        return Localization().Text(enabled ? L"Dock_AudioOn" : L"Dock_AudioMuted", language);
+    }
+
+    hstring RemoteHomePage::RemoteAccessLabel(bool enabled, hstring const& language) const
+    {
+        return Localization().Text(enabled ? L"Home_MenuDisableRemote" : L"Home_MenuEnableRemote", language);
+    }
+
+    Visibility RemoteHomePage::BadgeVisibility(int32_t state, bool connected, bool hosting) const noexcept
+    {
+        return state == (hosting ? 2 : connected ? 1 : 0) ? Visibility::Visible : Visibility::Collapsed;
+    }
+
+    Visibility RemoteHomePage::HostingVisibility(bool hosting) const noexcept
+    {
+        return hosting ? Visibility::Visible : Visibility::Collapsed;
+    }
+
+    void RemoteHomePage::HostAction_Click(IInspectable const& sender, RoutedEventArgs const&)
+    {
+        m_viewModel.RequestHostAction(unbox_value<hstring>(sender.as<FrameworkElement>().Tag()));
+    }
+
+    void RemoteHomePage::Page_Loaded(IInspectable const&, RoutedEventArgs const&)
+    {
+        UpdateHeroShadow();
+        RefreshHeroWallpaper();
+    }
+
+    void RemoteHomePage::Page_Unloaded(IInspectable const&, RoutedEventArgs const&)
+    {
+        ++m_wallpaperRevision;
+    }
+
+    void RemoteHomePage::HeroCard_SizeChanged(IInspectable const&, SizeChangedEventArgs const&)
+    {
+        UpdateHeroShadow();
+    }
+
+    void RemoteHomePage::UpdateHeroShadow()
+    {
+        if (const auto card = HeroCard())
+            m_heroShadow.Update(HeroShadowHost(), card.ActualWidth(), card.ActualHeight(), 12, ActualTheme() == ElementTheme::Dark);
+    }
+
+    void RemoteHomePage::RefreshHeroWallpaper()
+    {
+        if (!IsLoaded()) return;
+        LoadHeroWallpaper(ActualTheme() == ElementTheme::Dark, !m_viewModel.IsConnected(), m_viewModel.IsHosting(), ++m_wallpaperRevision);
+    }
+
+    winrt::fire_and_forget RemoteHomePage::LoadHeroWallpaper(bool dark, bool offline, bool hosting, uint64_t revision)
+    {
+        auto lifetime = get_strong();
+        const winrt::apartment_context uiThread;
+        co_await winrt::resume_background();
+        using ::Osmium::Core::WindowsWallpaper;
+        std::vector<std::uint8_t> png;
+        if (const auto path = WindowsWallpaper::ResolveCurrentDesktopWallpaperPath())
+            png = WindowsWallpaper::ReadHeroWallpaperPng(*path, offline, hosting);
+        if (png.empty())
+            if (const auto fallback = WindowsWallpaper::ResolveDefaultWindowsWallpaperPath(dark, false))
+                png = WindowsWallpaper::ReadHeroWallpaperPng(*fallback, offline, hosting);
+
+        co_await uiThread;
+        if (revision != m_wallpaperRevision) co_return;
+        if (png.empty())
+        {
+            HeroWallpaper().Source(nullptr);
+            co_return;
+        }
+        try
+        {
+            winrt::Windows::Storage::Streams::InMemoryRandomAccessStream stream;
+            winrt::Windows::Storage::Streams::DataWriter writer(stream.GetOutputStreamAt(0));
+            writer.WriteBytes(png);
+            co_await writer.StoreAsync();
+            writer.DetachStream();
+            co_await stream.FlushAsync();
+            stream.Seek(0);
+            Media::Imaging::BitmapImage bitmap;
+            co_await bitmap.SetSourceAsync(stream);
+            if (revision == m_wallpaperRevision) HeroWallpaper().Source(bitmap);
+        }
+        catch (hresult_error const&)
+        {
+            if (revision == m_wallpaperRevision) HeroWallpaper().Source(nullptr);
+        }
     }
 }

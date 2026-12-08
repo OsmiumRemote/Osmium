@@ -8,11 +8,35 @@
 
 namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 {
+    using namespace Microsoft::UI::Xaml;
+    using namespace Microsoft::UI::Xaml::Controls;
+
     SettingsPage::SettingsPage()
     {
         InitializeComponent();
-        updateStatusToolTip_.Enable(updateStatus_());
-        logStatusToolTip_.Enable(logStatus_());
-        wakeResultToolTip_.Enable(wakeResult_());
+        SettingsNavigation().SelectedItem(SettingsNavigation().MenuItems().GetAt(0));
+        m_updateStatusToolTip.Enable(updateStatus_());
+        m_logStatusToolTip.Enable(logStatus_());
+        m_wakeResultToolTip.Enable(wakeResult_());
+    }
+
+    void SettingsPage::SettingsNavigation_SelectionChanged(NavigationView const&, NavigationViewSelectionChangedEventArgs const& args)
+    {
+        const auto item = args.SelectedItem().try_as<NavigationViewItem>();
+        if (!item) return;
+        const auto tag = unbox_value<hstring>(item.Tag());
+        const std::array panels{
+            std::pair{ L"General", GeneralPanel() },
+            std::pair{ L"CaptureSecurity", CaptureSecurityPanel() },
+            std::pair{ L"RemotePower", RemotePowerPanel() },
+            std::pair{ L"Video", VideoPanel() },
+            std::pair{ L"Network", NetworkPanel() },
+            std::pair{ L"Devices", DevicesPanel() },
+            std::pair{ L"Advanced", AdvancedPanel() },
+            std::pair{ L"About", AboutPanel() },
+        };
+        for (auto const& [section, panel] : panels)
+            panel.Visibility(tag == section ? Visibility::Visible : Visibility::Collapsed);
+        SettingsScroll().ChangeView(nullptr, box_value(0.0).as<winrt::Windows::Foundation::IReference<double>>(), nullptr, true);
     }
 }

@@ -17,155 +17,158 @@ namespace winrt::Osmium::ViewModels::implementation
         using Strings = Windows::Foundation::Collections::IObservableVector<hstring>;
 
         AccountViewModel() = default;
-        hstring AccountSecurityStatus() const { return accountSecurityStatus_; }
+        hstring AccountSecurityStatus() const { return m_accountSecurityStatus; }
         void AccountSecurityStatus(hstring const& value);
-        hstring NewAccountEmail() const { return newAccountEmail_; }
+        hstring NewAccountEmail() const { return m_newAccountEmail; }
         void NewAccountEmail(hstring const& value);
-        hstring CurrentAccountPassword() const { return currentAccountPassword_; }
+        hstring CurrentAccountPassword() const { return m_currentAccountPassword; }
         void CurrentAccountPassword(hstring const& value);
-        hstring EmailChangeCode() const { return emailChangeCode_; }
+        hstring EmailChangeCode() const { return m_emailChangeCode; }
         void EmailChangeCode(hstring const& value);
-        hstring PasswordConfirmEmail() const { return passwordConfirmEmail_; }
+        hstring PasswordConfirmEmail() const { return m_passwordConfirmEmail; }
         void PasswordConfirmEmail(hstring const& value);
-        hstring PasswordSetCode() const { return passwordSetCode_; }
+        hstring PasswordSetCode() const { return m_passwordSetCode; }
         void PasswordSetCode(hstring const& value);
-        hstring NewAccountPassword() const { return newAccountPassword_; }
+        hstring NewAccountPassword() const { return m_newAccountPassword; }
         void NewAccountPassword(hstring const& value);
-        hstring RecoveryEmail() const { return recoveryEmail_; }
+        hstring RecoveryEmail() const { return m_recoveryEmail; }
         void RecoveryEmail(hstring const& value);
-        hstring RecoveryEmailCode() const { return recoveryEmailCode_; }
+        hstring RecoveryEmailCode() const { return m_recoveryEmailCode; }
         void RecoveryEmailCode(hstring const& value);
-        hstring AccountLockCode() const { return accountLockCode_; }
+        hstring AccountLockCode() const { return m_accountLockCode; }
         void AccountLockCode(hstring const& value);
-        hstring AccountEmail() const { return accountEmail_; }
+        hstring AccountEmail() const { return m_accountEmail; }
         void AccountEmail(hstring const& value);
-        int32_t RecoveryChannelIndex() const { return recoveryChannelIndex_; }
+        int32_t RecoveryChannelIndex() const { return m_recoveryChannelIndex; }
         void RecoveryChannelIndex(int32_t value);
-        hstring ConfirmEmail() const { return confirmEmail_; }
+        hstring ConfirmEmail() const { return m_confirmEmail; }
         void ConfirmEmail(hstring const& value);
-        hstring RecoveryCode() const { return recoveryCode_; }
+        hstring RecoveryCode() const { return m_recoveryCode; }
         void RecoveryCode(hstring const& value);
-        hstring NewPassword() const { return newPassword_; }
+        hstring NewPassword() const { return m_newPassword; }
         void NewPassword(hstring const& value);
-        hstring RecoveryTokenStatus() const { return recoveryTokenStatus_; }
+        hstring RecoveryTokenStatus() const { return m_recoveryTokenStatus; }
         void RecoveryTokenStatus(hstring const& value);
-        hstring AccountPassword() const { return accountPassword_; }
+        hstring AccountPassword() const { return m_accountPassword; }
         void AccountPassword(hstring const& value);
-        hstring RegistrationUsername() const { return registrationUsername_; }
+        hstring RegistrationUsername() const { return m_registrationUsername; }
         void RegistrationUsername(hstring const& value);
-        hstring RegistrationCode() const { return registrationCode_; }
+        hstring RegistrationCode() const { return m_registrationCode; }
         void RegistrationCode(hstring const& value);
-        hstring LoginKey() const { return loginKey_; }
+        hstring LoginKey() const { return m_loginKey; }
         void LoginKey(hstring const& value);
-        hstring TwoFaCode() const { return twoFaCode_; }
+        hstring TwoFaCode() const { return m_twoFaCode; }
         void TwoFaCode(hstring const& value);
-        Microsoft::UI::Xaml::Visibility TwoFaCodeVisibility() const { return twoFaCodeVisibility_; }
+        Microsoft::UI::Xaml::Visibility TwoFaCodeVisibility() const { return m_twoFaCodeVisibility; }
         void TwoFaCodeVisibility(Microsoft::UI::Xaml::Visibility value);
-        hstring TwoFaPassword() const { return twoFaPassword_; }
+        hstring TwoFaPassword() const { return m_twoFaPassword; }
         void TwoFaPassword(hstring const& value);
-        hstring TwoFaSetupCode() const { return twoFaSetupCode_; }
+        hstring TwoFaSetupCode() const { return m_twoFaSetupCode; }
         void TwoFaSetupCode(hstring const& value);
-        hstring TwoFaSetupInfo() const { return twoFaSetupInfo_; }
+        hstring TwoFaSetupInfo() const { return m_twoFaSetupInfo; }
         void TwoFaSetupInfo(hstring const& value);
-        hstring LoginKeyConfirmEmail() const { return loginKeyConfirmEmail_; }
+        hstring LoginKeyConfirmEmail() const { return m_loginKeyConfirmEmail; }
         void LoginKeyConfirmEmail(hstring const& value);
-        hstring LoginKeyCreateCode() const { return loginKeyCreateCode_; }
+        hstring LoginKeyCreateCode() const { return m_loginKeyCreateCode; }
         void LoginKeyCreateCode(hstring const& value);
-        hstring LoginKeyCreateName() const { return loginKeyCreateName_; }
+        hstring LoginKeyCreateName() const { return m_loginKeyCreateName; }
         void LoginKeyCreateName(hstring const& value);
-        hstring NewLoginKeyValue() const { return newLoginKeyValue_; }
+        hstring NewLoginKeyValue() const { return m_newLoginKeyValue; }
         void NewLoginKeyValue(hstring const& value);
-        hstring AccountStatus() const { return accountStatus_; }
+        hstring AccountStatus() const { return m_accountStatus; }
         void AccountStatus(hstring const& value);
-        hstring QrStatus() const { return qrStatus_; }
+        bool IsSignedIn() const noexcept { return m_isSignedIn; }
+        void IsSignedIn(bool value);
+        hstring QrStatus() const { return m_qrStatus; }
         void QrStatus(hstring const& value);
-        Microsoft::UI::Xaml::Media::ImageSource QrImageSource() const { return qrImageSource_; }
+        Microsoft::UI::Xaml::Media::ImageSource QrImageSource() const { return m_qrImageSource; }
         void QrImageSource(Microsoft::UI::Xaml::Media::ImageSource const& value);
-        Microsoft::UI::Xaml::Visibility QrImageVisibility() const { return qrImageVisibility_; }
+        Microsoft::UI::Xaml::Visibility QrImageVisibility() const { return m_qrImageVisibility; }
         void QrImageVisibility(Microsoft::UI::Xaml::Visibility value);
-        hstring AccountUsername() const { return accountUsername_; }
+        hstring AccountUsername() const { return m_accountUsername; }
         void AccountUsername(hstring const& value);
-        hstring BlacklistStatus() const { return blacklistStatus_; }
+        hstring BlacklistStatus() const { return m_blacklistStatus; }
         void BlacklistStatus(hstring const& value);
-        hstring AccountHistoryStatus() const { return accountHistoryStatus_; }
+        hstring AccountHistoryStatus() const { return m_accountHistoryStatus; }
         void AccountHistoryStatus(hstring const& value);
-        int32_t OauthProviderIndex() const { return oauthProviderIndex_; }
+        int32_t OauthProviderIndex() const { return m_oauthProviderIndex; }
         void OauthProviderIndex(int32_t value);
-        Microsoft::UI::Xaml::Visibility OAuthGoogleVisibility() const { return oAuthGoogleVisibility_; }
+        Microsoft::UI::Xaml::Visibility OAuthGoogleVisibility() const { return m_oAuthGoogleVisibility; }
         void OAuthGoogleVisibility(Microsoft::UI::Xaml::Visibility value);
-        Microsoft::UI::Xaml::Visibility OAuthQqVisibility() const { return oAuthQqVisibility_; }
+        Microsoft::UI::Xaml::Visibility OAuthQqVisibility() const { return m_oAuthQqVisibility; }
         void OAuthQqVisibility(Microsoft::UI::Xaml::Visibility value);
-        Microsoft::UI::Xaml::Visibility OAuthWechatVisibility() const { return oAuthWechatVisibility_; }
+        Microsoft::UI::Xaml::Visibility OAuthWechatVisibility() const { return m_oAuthWechatVisibility; }
         void OAuthWechatVisibility(Microsoft::UI::Xaml::Visibility value);
-        Entries LoginKeys() const { return loginKeys_; }
-        Entry SelectedLoginKeys() const { return selectedLoginKeys_; }
+        Entries LoginKeys() const { return m_loginKeys; }
+        Entry SelectedLoginKeys() const { return m_selectedLoginKeys; }
         void SelectedLoginKeys(Entry const& value);
-        Entries Blacklist() const { return blacklist_; }
-        Entry SelectedBlacklist() const { return selectedBlacklist_; }
+        Entries Blacklist() const { return m_blacklist; }
+        Entry SelectedBlacklist() const { return m_selectedBlacklist; }
         void SelectedBlacklist(Entry const& value);
-        Strings LoginHistory() const { return loginHistory_; }
-        Strings RemoteHistory() const { return remoteHistory_; }
+        Strings LoginHistory() const { return m_loginHistory; }
+        Strings RemoteHistory() const { return m_remoteHistory; }
         void RequestAction(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args)
         {
-            actions_.RequestAction(sender, args);
+            m_actions.RequestAction(sender, args);
         }
         event_token ActionRequested(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler)
         {
-            return actions_.ActionRequested(handler);
+            return m_actions.ActionRequested(handler);
         }
-        void ActionRequested(event_token const& token) noexcept { actions_.ActionRequested(token); }
-        event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler) { return propertyChanged_.add(handler); }
-        void PropertyChanged(event_token const& token) noexcept { propertyChanged_.remove(token); }
+        void ActionRequested(event_token const& token) noexcept { m_actions.ActionRequested(token); }
+        event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler) { return m_propertyChanged.add(handler); }
+        void PropertyChanged(event_token const& token) noexcept { m_propertyChanged.remove(token); }
 
     private:
-        hstring accountSecurityStatus_{};
-        hstring newAccountEmail_{};
-        hstring currentAccountPassword_{};
-        hstring emailChangeCode_{};
-        hstring passwordConfirmEmail_{};
-        hstring passwordSetCode_{};
-        hstring newAccountPassword_{};
-        hstring recoveryEmail_{};
-        hstring recoveryEmailCode_{};
-        hstring accountLockCode_{};
-        hstring accountEmail_{};
-        int32_t recoveryChannelIndex_{};
-        hstring confirmEmail_{};
-        hstring recoveryCode_{};
-        hstring newPassword_{};
-        hstring recoveryTokenStatus_{};
-        hstring accountPassword_{};
-        hstring registrationUsername_{};
-        hstring registrationCode_{};
-        hstring loginKey_{};
-        hstring twoFaCode_{};
-        Microsoft::UI::Xaml::Visibility twoFaCodeVisibility_{Microsoft::UI::Xaml::Visibility::Collapsed};
-        hstring twoFaPassword_{};
-        hstring twoFaSetupCode_{};
-        hstring twoFaSetupInfo_{};
-        hstring loginKeyConfirmEmail_{};
-        hstring loginKeyCreateCode_{};
-        hstring loginKeyCreateName_{};
-        hstring newLoginKeyValue_{};
-        hstring accountStatus_{};
-        hstring qrStatus_{};
-        Microsoft::UI::Xaml::Media::ImageSource qrImageSource_{nullptr};
-        Microsoft::UI::Xaml::Visibility qrImageVisibility_{Microsoft::UI::Xaml::Visibility::Collapsed};
-        hstring accountUsername_{};
-        hstring blacklistStatus_{};
-        hstring accountHistoryStatus_{};
-        int32_t oauthProviderIndex_{};
-        Microsoft::UI::Xaml::Visibility oAuthGoogleVisibility_{Microsoft::UI::Xaml::Visibility::Collapsed};
-        Microsoft::UI::Xaml::Visibility oAuthQqVisibility_{Microsoft::UI::Xaml::Visibility::Collapsed};
-        Microsoft::UI::Xaml::Visibility oAuthWechatVisibility_{Microsoft::UI::Xaml::Visibility::Collapsed};
-        winrt::Osmium::ViewModels::PageActionViewModel actions_;
-        Entries loginKeys_{single_threaded_observable_vector<Entry>()};
-        Entry selectedLoginKeys_{nullptr};
-        Entries blacklist_{single_threaded_observable_vector<Entry>()};
-        Entry selectedBlacklist_{nullptr};
-        Strings loginHistory_{single_threaded_observable_vector<hstring>()};
-        Strings remoteHistory_{single_threaded_observable_vector<hstring>()};
-        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;
+        hstring m_accountSecurityStatus{};
+        hstring m_newAccountEmail{};
+        hstring m_currentAccountPassword{};
+        hstring m_emailChangeCode{};
+        hstring m_passwordConfirmEmail{};
+        hstring m_passwordSetCode{};
+        hstring m_newAccountPassword{};
+        hstring m_recoveryEmail{};
+        hstring m_recoveryEmailCode{};
+        hstring m_accountLockCode{};
+        hstring m_accountEmail{};
+        int32_t m_recoveryChannelIndex{};
+        hstring m_confirmEmail{};
+        hstring m_recoveryCode{};
+        hstring m_newPassword{};
+        hstring m_recoveryTokenStatus{};
+        hstring m_accountPassword{};
+        hstring m_registrationUsername{};
+        hstring m_registrationCode{};
+        hstring m_loginKey{};
+        hstring m_twoFaCode{};
+        Microsoft::UI::Xaml::Visibility m_twoFaCodeVisibility{Microsoft::UI::Xaml::Visibility::Collapsed};
+        hstring m_twoFaPassword{};
+        hstring m_twoFaSetupCode{};
+        hstring m_twoFaSetupInfo{};
+        hstring m_loginKeyConfirmEmail{};
+        hstring m_loginKeyCreateCode{};
+        hstring m_loginKeyCreateName{};
+        hstring m_newLoginKeyValue{};
+        hstring m_accountStatus{};
+        bool m_isSignedIn{};
+        hstring m_qrStatus{};
+        Microsoft::UI::Xaml::Media::ImageSource m_qrImageSource{nullptr};
+        Microsoft::UI::Xaml::Visibility m_qrImageVisibility{Microsoft::UI::Xaml::Visibility::Collapsed};
+        hstring m_accountUsername{};
+        hstring m_blacklistStatus{};
+        hstring m_accountHistoryStatus{};
+        int32_t m_oauthProviderIndex{};
+        Microsoft::UI::Xaml::Visibility m_oAuthGoogleVisibility{Microsoft::UI::Xaml::Visibility::Collapsed};
+        Microsoft::UI::Xaml::Visibility m_oAuthQqVisibility{Microsoft::UI::Xaml::Visibility::Collapsed};
+        Microsoft::UI::Xaml::Visibility m_oAuthWechatVisibility{Microsoft::UI::Xaml::Visibility::Collapsed};
+        winrt::Osmium::ViewModels::PageActionViewModel m_actions;
+        Entries m_loginKeys{single_threaded_observable_vector<Entry>()};
+        Entry m_selectedLoginKeys{nullptr};
+        Entries m_blacklist{single_threaded_observable_vector<Entry>()};
+        Entry m_selectedBlacklist{nullptr};
+        Strings m_loginHistory{single_threaded_observable_vector<hstring>()};
+        Strings m_remoteHistory{single_threaded_observable_vector<hstring>()};
+        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };
 }
 

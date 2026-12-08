@@ -652,7 +652,7 @@ namespace Osmium::Core
 
     void SettingsService::SavePreferences(winrt::hstring const& language, winrt::hstring const& theme) const
     {
-        if (language != L"en-US" && language != L"zh-CN") winrt::throw_hresult(E_INVALIDARG);
+        if (language != L"auto" && language != L"en-US" && language != L"zh-CN") winrt::throw_hresult(E_INVALIDARG);
         if (theme != L"Light" && theme != L"Dark" && theme != L"System") winrt::throw_hresult(E_INVALIDARG);
         auto settings = Parse(ReadFile(dataDirectory_ / L"settings.json"));
         if (!settings) settings = JsonObject{};

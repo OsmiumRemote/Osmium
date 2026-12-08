@@ -1,4 +1,5 @@
 import "ViewModels/RemoteDeviceEntry.idl";
+import "ViewModels/RemoteHomeViewModel.idl";
 
 namespace Osmium.ViewModels
 {
@@ -6,6 +7,7 @@ namespace Osmium.ViewModels
     runtimeclass RemoteConnectViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         RemoteConnectViewModel();
+        RemoteHomeViewModel LocalDevice;
         String TargetDeviceId;
         String AccessCode;
         String RenameName;
@@ -36,8 +38,9 @@ namespace Osmium.ViewModels
         void RequestShutdown();
         void RequestRestart();
         void RequestRenameRecent();
-        void RequestRemoveRecent();
+        void RequestRemoveRecent(String deviceId);
         void RequestClearRecent();
+        event Windows.Foundation.EventHandler<String> RecentRemovalRequested;
         event Windows.Foundation.EventHandler<Object> ActionRequested;
     }
 }

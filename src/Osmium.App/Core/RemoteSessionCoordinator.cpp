@@ -221,6 +221,7 @@ namespace Osmium::Core
             workers.swap(workers_);
             aux = std::move(activeAux_);
             workspace = std::move(activeWorkspaceClient_);
+            m_activeWorkspaceSessionId.clear();
             mapping = std::move(activePortMapping_);
         }
         engine_.StopClientSession();
@@ -1059,49 +1060,48 @@ namespace Osmium::Core
         if (bridge) bridge->StopMapping(ruleId);
     }
 
-    WorkspaceFolderPage RemoteSessionCoordinator::ListWorkspace(std::wstring_view path, int offset,
-                                                                std::stop_token cancellation)
+    std::wstring RemoteSessionCoordinator::WorkspaceSessionId() const
     {
-        std::shared_ptr<FileWorkspaceClient> client;
-        {
-            std::lock_guard lock(mutex_); client = activeWorkspaceClient_;
-        }
-        if (!client) throw FileWorkspaceException("session");
-        return client->ListRemote(path, offset, cancellation);
+        std::lock_guard lock(mutex_);
+        if (!activeWorkspaceClient_ || stopping_) return {};
+        const auto session = sessions_.find(m_activeWorkspaceSessionId);
+        return session != sessions_.end() && !session->second->cancelled ? m_activeWorkspaceSessionId : std::wstring{};
     }
 
-    void RemoteSessionCoordinator::CreateWorkspaceFolderRemote(std::wstring_view path, std::stop_token cancellation)
+    std::shared_ptr<FileWorkspaceClient> RemoteSessionCoordinator::WorkspaceClientForSession(std::wstring_view sessionId) const
     {
-        std::shared_ptr<FileWorkspaceClient> client;
-        {
-            std::lock_guard lock(mutex_); client = activeWorkspaceClient_;
-        }
-        if (!client) throw FileWorkspaceException("session");
-        client->CreateRemoteFolder(path, cancellation);
+        std::lock_guard lock(mutex_);
+        if (sessionId.empty() || sessionId != m_activeWorkspaceSessionId || !activeWorkspaceClient_ || stopping_)
+            throw FileWorkspaceException("session");
+        const auto session = sessions_.find(sessionId);
+        if (session == sessions_.end() || session->second->cancelled)
+            throw FileWorkspaceException("session");
+        return activeWorkspaceClient_;
     }
 
-    std::wstring RemoteSessionCoordinator::UploadWorkspaceFile(std::filesystem::path const& source,
+    WorkspaceFolderPage RemoteSessionCoordinator::ListWorkspace(std::wstring_view sessionId, std::wstring_view path,
+                                                                int offset, std::stop_token cancellation)
+    {
+        return WorkspaceClientForSession(sessionId)->ListRemote(path, offset, cancellation);
+    }
+
+    void RemoteSessionCoordinator::CreateWorkspaceFolderRemote(std::wstring_view sessionId, std::wstring_view path, std::stop_token cancellation)
+    {
+        WorkspaceClientForSession(sessionId)->CreateRemoteFolder(path, cancellation);
+    }
+
+    std::wstring RemoteSessionCoordinator::UploadWorkspaceFile(std::wstring_view sessionId, std::filesystem::path const& source,
                                                                std::wstring_view target, std::int64_t size, std::function<void(std::int64_t)> progress, std::stop_token cancellation)
     {
-        std::shared_ptr<FileWorkspaceClient> client;
-        {
-            std::lock_guard lock(mutex_); client = activeWorkspaceClient_;
-        }
-        if (!client) throw FileWorkspaceException("session");
-        return client->Upload(source, target, size, std::move(progress), cancellation);
+        return WorkspaceClientForSession(sessionId)->Upload(source, target, size, std::move(progress), cancellation);
     }
 
-    std::filesystem::path RemoteSessionCoordinator::DownloadWorkspaceFile(std::wstring_view source,
+    std::filesystem::path RemoteSessionCoordinator::DownloadWorkspaceFile(std::wstring_view sessionId, std::wstring_view source,
                                                                           std::filesystem::path const& destinationFolder, std::int64_t size,
                                                                           std::function<void(std::int64_t)> progress, std::stop_token cancellation,
                                                                           std::optional<std::wstring_view> destinationName)
     {
-        std::shared_ptr<FileWorkspaceClient> client;
-        {
-            std::lock_guard lock(mutex_); client = activeWorkspaceClient_;
-        }
-        if (!client) throw FileWorkspaceException("session");
-        return client->Download(source, destinationFolder, size, std::move(progress), cancellation, destinationName);
+        return WorkspaceClientForSession(sessionId)->Download(source, destinationFolder, size, std::move(progress), cancellation, destinationName);
     }
 
     void RemoteSessionCoordinator::HandleChallenge(winrt::Windows::Data::Json::JsonObject const& message)
@@ -1403,6 +1403,7 @@ namespace Osmium::Core
                                 activeAux_ = session->aux;
                                 activePortMapping_ = session->portMapping;
                                 activeWorkspaceClient_ = session->fileWorkspace;
+                                m_activeWorkspaceSessionId = session->id;
                             }
                             AuxFeatureConfig features{ preferences.EnableSharedClipboard, preferences.EnableFileTransfer,
                                 preferences.FileTransferDirection, preferences.FileTransferMaxSizeMb, preferences.SharedClipboardMaxSizeMb };
@@ -1437,7 +1438,11 @@ namespace Osmium::Core
                                 std::lock_guard lock(mutex_);
                                 if (activeAux_ == session->aux) activeAux_.reset();
                                 if (activePortMapping_ == session->portMapping) activePortMapping_.reset();
-                                if (activeWorkspaceClient_ == session->fileWorkspace) activeWorkspaceClient_.reset();
+                                if (activeWorkspaceClient_ == session->fileWorkspace)
+                                {
+                                    activeWorkspaceClient_.reset();
+                                    m_activeWorkspaceSessionId.clear();
+                                }
                             }
                             SetState(L"Remote desktop session ended");
                 }
@@ -1476,7 +1481,11 @@ namespace Osmium::Core
             std::lock_guard lock(mutex_);
             if (activeAux_ == session->aux) activeAux_.reset();
             if (activePortMapping_ == session->portMapping) activePortMapping_.reset();
-            if (activeWorkspaceClient_ == session->fileWorkspace) activeWorkspaceClient_.reset();
+            if (activeWorkspaceClient_ == session->fileWorkspace)
+            {
+                activeWorkspaceClient_.reset();
+                m_activeWorkspaceSessionId.clear();
+            }
             engine_.DestroyTransport(session->transport);
             sessions_.erase(session->id);
         }

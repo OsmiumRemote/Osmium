@@ -21,11 +21,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         int RemainingSeconds() const noexcept;
         void UpdateCountdown();
 
-        std::chrono::steady_clock::time_point deadline_{};
-        Microsoft::UI::Dispatching::DispatcherQueueTimer timer_{ nullptr };
-        bool hadCountdown_{};
-        bool completedByUser_{};
-        bool forceClosing_{};
+        std::chrono::steady_clock::time_point m_deadline{};
+        Microsoft::UI::Dispatching::DispatcherQueueTimer m_timer{ nullptr };
+        bool m_hadCountdown{};
+        bool m_completedByUser{};
+        bool m_forceClosing{};
     };
 }
 

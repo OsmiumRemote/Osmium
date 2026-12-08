@@ -4,119 +4,265 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Osmium.UI.Xaml.Control">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Padding="24" Spacing="12">
-            <TextBlock FontSize="26" Text="Settings" />
-            <ComboBox
-                Header="Language"
-                SelectedIndex="{x:Bind ViewModel.LanguageIndex, Mode=TwoWay}">
-                <ComboBoxItem Content="English" />
-                <ComboBoxItem Content="简体中文" />
-            </ComboBox>
-            <ComboBox
-                Header="Theme"
-                SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}">
-                <ComboBoxItem Content="Light" />
-                <ComboBoxItem Content="Dark" />
-                <ComboBoxItem Content="System" />
-            </ComboBox>
-            <TextBlock FontSize="20" Text="Access codes" />
-            <controls:VerticallyAlignedTextBox
-                Header="Fixed access code"
-                MaxLength="32" Text="{x:Bind ViewModel.FixedAccessCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <CheckBox Content="Use fixed access code" IsChecked="{x:Bind ViewModel.UseFixedAccessCode, Mode=TwoWay}" />
-            <ComboBox
-                Header="Temporary access code refresh"
-                SelectedIndex="{x:Bind ViewModel.RefreshPolicyIndex, Mode=TwoWay}">
-                <ComboBoxItem Content="Manual only" />
-                <ComboBoxItem Content="After each session" />
-                <ComboBoxItem Content="On app startup" />
-            </ComboBox>
-            <Button x:Name="regenerateAccessCodeButton" Content="Generate a new temporary code"  Tag="RegenerateAccessCode" Click="{x:Bind ViewModel.RequestAction}" />
-            <TextBlock FontSize="20" Text="Remote session and host" />
-            <ComboBox
-                Header="Connection route"
-                SelectedIndex="{x:Bind ViewModel.ConnectionModeIndex, Mode=TwoWay}">
-                <ComboBoxItem Content="Automatic" />
-                <ComboBoxItem Content="Punch only" />
-                <ComboBoxItem Content="Direct only" />
-                <ComboBoxItem Content="Relay only" />
-            </ComboBox>
-            <CheckBox Content="Allow remote control" IsChecked="{x:Bind ViewModel.AllowRemoteControl, Mode=TwoWay}" />
-            <CheckBox Content="Close to tray instead of exiting" IsChecked="{x:Bind ViewModel.CloseToTray, Mode=TwoWay}" />
-            <CheckBox Content="Hide to tray when minimized" IsChecked="{x:Bind ViewModel.HideToTrayOnMinimize, Mode=TwoWay}" />
-            <ToggleSwitch Header="{x:Bind ViewModel.ShowSameAccountDevicesLabel, Mode=OneWay}" IsOn="{x:Bind ViewModel.ShowSameAccountDevicesInSidebar, Mode=TwoWay}" />
-            <ToggleSwitch Header="{x:Bind ViewModel.ShowLocalDeviceLabel, Mode=OneWay}" IsOn="{x:Bind ViewModel.ShowLocalDeviceInSidebar, Mode=TwoWay}" />
-            <CheckBox Content="Start Osmium when I sign in" IsChecked="{x:Bind ViewModel.AutoStart, Mode=TwoWay}" />
-            <CheckBox Content="Keep remote hosting available without the desktop app" IsChecked="{x:Bind ViewModel.ServiceAutoStart, Mode=TwoWay}" />
-            <CheckBox Content="Require approval for incoming sessions" IsChecked="{x:Bind ViewModel.RequireApproval, Mode=TwoWay}" />
-            <CheckBox Content="Encrypt remote sessions" IsChecked="{x:Bind ViewModel.EnableEncryption, Mode=TwoWay}" />
-            <CheckBox Content="Allow remote shutdown and restart" IsChecked="{x:Bind ViewModel.HostAllowRemotePower, Mode=TwoWay}" />
-            <CheckBox Content="Allow remote quick launch" IsChecked="{x:Bind ViewModel.HostAllowQuickLaunch, Mode=TwoWay}" />
-            <CheckBox Content="Allow host file transfer" IsChecked="{x:Bind ViewModel.HostAllowFileTransfer, Mode=TwoWay}" />
-            <CheckBox Content="Allow virtual keyboard input" IsChecked="{x:Bind ViewModel.HostAllowVirtualKeyboard, Mode=TwoWay}" />
-            <CheckBox Content="Allow privacy screen" IsChecked="{x:Bind ViewModel.HostAllowPrivacyScreen, Mode=TwoWay}" />
-            <CheckBox Content="Use a privacy wallpaper" IsChecked="{x:Bind ViewModel.HostUsePrivacyWallpaper, Mode=TwoWay}" />
-            <Button x:Name="choosePrivacyWallpaperButton" Content="Choose privacy wallpaper"  Tag="ChoosePrivacyWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
-            <Button x:Name="resetPrivacyWallpaperButton" Content="Reset privacy wallpaper"  Tag="ResetPrivacyWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
-            <CheckBox Content="Share clipboard" IsChecked="{x:Bind ViewModel.EnableSharedClipboard, Mode=TwoWay}" />
-            <CheckBox Content="Synchronize clipboard images" IsChecked="{x:Bind ViewModel.SharedClipboardImages, Mode=TwoWay}" />
-            <controls:VerticallyAlignedTextBox Header="Maximum host width" Text="{x:Bind ViewModel.HostMaxWidth, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Maximum host height" Text="{x:Bind ViewModel.HostMaxHeight, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Maximum host FPS" Text="{x:Bind ViewModel.HostMaxFps, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Maximum host bitrate (Kbps)" Text="{x:Bind ViewModel.HostMaxBitrate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <Button x:Name="savePreferencesButton" Content="Save settings"  Tag="SavePreferences" Click="{x:Bind ViewModel.RequestAction}" />
-            <controls:SettingsRowCard Title="Windows system service" Glyph="&#xEABB;">
-                <controls:SettingsRowCard.ActionContent>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="installServiceButton" Content="Install service"  Tag="InstallService" Click="{x:Bind ViewModel.RequestAction}" />
-                        <Button x:Name="uninstallServiceButton" Content="Uninstall service"  Tag="UninstallService" Click="{x:Bind ViewModel.RequestAction}" />
-                    </StackPanel>
-                </controls:SettingsRowCard.ActionContent>
-                <controls:SettingsRowCard.FooterContent>
-                    <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.SystemServiceStatus, Mode=OneWay}" />
-                </controls:SettingsRowCard.FooterContent>
-            </controls:SettingsRowCard>
-            <TextBlock FontSize="20" Text="Shell credentials" />
-            <controls:VerticallyAlignedTextBox
-                Header="Device ID"
-                MaxLength="12" Text="{x:Bind ViewModel.CredentialDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:TogglePasswordBox Header="Storage passphrase" Password="{x:Bind ViewModel.Passphrase, Mode=TwoWay}" />
-            <controls:VerticallyAlignedTextBox Header="SSH username" Text="{x:Bind ViewModel.CredentialUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:TogglePasswordBox Header="SSH password or key passphrase" Password="{x:Bind ViewModel.CredentialSecret, Mode=TwoWay}" />
-            <controls:VerticallyAlignedTextBox
-                AcceptsReturn="True"
-                Header="Private key" Text="{x:Bind ViewModel.CredentialPrivateKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Trusted host fingerprint" Text="{x:Bind ViewModel.CredentialHostKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="saveCredentialButton" Content="Save credential"  Tag="SaveShellCredential" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="loadCredentialButton" Content="Load credential"  Tag="LoadShellCredential" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.StoredCredentials, Mode=OneWay}" />
-            <controls:VerticallyAlignedTextBox Header="Wallpaper device ID" Text="{x:Bind ViewModel.WallpaperDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.WallpaperPath, Mode=OneWay}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="showWallpaperButton" Content="Show cached wallpaper"  Tag="ShowCachedWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="deleteWallpaperButton" Content="Delete cached wallpaper"  Tag="DeleteCachedWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-            <TextBlock FontSize="20" Text="Updates" />
-            <Button x:Name="checkUpdateButton" Content="Check for updates"  Tag="CheckForUpdates" Click="{x:Bind ViewModel.RequestAction}" />
-            <TextBlock x:Name="updateStatus_" TextWrapping="Wrap" Text="{x:Bind ViewModel.UpdateStatus, Mode=OneWay}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <HyperlinkButton
-                    Content="Download installer"
-                    Visibility="{x:Bind ViewModel.UpdateInstallerLinkVisibility, Mode=OneWay}" />
-                <HyperlinkButton
-                    Content="Download portable package"
-                    Visibility="{x:Bind ViewModel.UpdatePortableLinkVisibility, Mode=OneWay}" NavigateUri="{x:Bind ViewModel.UpdatePortableLinkUri, Mode=OneWay}" />
-            </StackPanel>
-            <TextBlock FontSize="20" Text="Logs" />
-            <TextBlock x:Name="logStatus_" TextWrapping="Wrap" Text="{x:Bind ViewModel.LogStatus, Mode=OneWay}" />
-            <Button x:Name="clearLogsButton" Content="Clear logs"  Tag="ClearLogs" Click="{x:Bind ViewModel.RequestAction}" />
-            <controls:VerticallyAlignedTextBox Header="MAC address" Text="{x:Bind ViewModel.WakeMac, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Optional broadcast address" Text="{x:Bind ViewModel.WakeBroadcast, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <Button x:Name="wakeButton" Content="Send Wake-on-LAN packet"  Tag="WakeDevice" Click="{x:Bind ViewModel.RequestAction}" />
-            <TextBlock x:Name="wakeResult_" TextWrapping="Wrap" Text="{x:Bind ViewModel.WakeResult, Mode=OneWay}" />
-        </StackPanel>
-    </ScrollViewer>
+    <Grid Padding="24,16,24,16" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{x:Bind Localization.Text('Nav_Settings', Localization.Language), Mode=OneWay}" Style="{StaticResource OsmiumPageTitleStyle}" />
+            <Button x:Name="savePreferencesButton" Grid.Column="1" VerticalAlignment="Center"
+                    Content="{x:Bind Localization.Text('Acc_SaveBtn', Localization.Language), Mode=OneWay}"
+                    Tag="SavePreferences" Click="{x:Bind ViewModel.RequestAction}" Style="{StaticResource AccentButtonStyle}" />
+        </Grid>
+        <NavigationView x:Name="SettingsNavigation" Grid.Row="1" PaneDisplayMode="Top"
+                        IsSettingsVisible="False" IsPaneToggleButtonVisible="False" IsBackButtonVisible="Collapsed"
+                        SelectionChanged="SettingsNavigation_SelectionChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem Tag="General" Content="{x:Bind Localization.Text('Tab_General', Localization.Language), Mode=OneWay}" />
+                <NavigationViewItem Tag="CaptureSecurity" Content="{x:Bind Localization.Text('Tab_CaptureSecurity', Localization.Language), Mode=OneWay}" />
+                <NavigationViewItem Tag="RemotePower" Content="{x:Bind Localization.Text('Tab_RemotePower', Localization.Language), Mode=OneWay}" />
+                <NavigationViewItem Tag="Video" Content="{x:Bind Localization.Text('Tab_Video', Localization.Language), Mode=OneWay}" />
+                <NavigationViewItem Tag="Network" Content="{x:Bind Localization.Text('Tab_Network', Localization.Language), Mode=OneWay}" />
+                <NavigationViewItem Tag="Devices" Content="{x:Bind Localization.Text('Tab_Devices', Localization.Language), Mode=OneWay}" />
+                <NavigationViewItem Tag="Advanced" Content="{x:Bind Localization.Text('Tab_Advanced', Localization.Language), Mode=OneWay}" />
+                <NavigationViewItem Tag="About" Content="{x:Bind Localization.Text('Tab_About', Localization.Language), Mode=OneWay}" />
+            </NavigationView.MenuItems>
+        </NavigationView>
+
+        <ScrollViewer x:Name="SettingsScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <Grid>
+                <StackPanel x:Name="GeneralPanel" Spacing="10" Padding="0,4,4,12">
+                    <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                        <StackPanel>
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Set_Language', Localization.Language), Mode=OneWay}" IsGrouped="True" Glyph="&#xF834;">
+                                <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}" SelectedIndex="{x:Bind ViewModel.LanguageIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="{x:Bind Localization.Text('Set_LangAuto', Localization.Language), Mode=OneWay}" />
+                                    <ComboBoxItem Content="{x:Bind Localization.Text('Set_LangZh', Localization.Language), Mode=OneWay}" />
+                                    <ComboBoxItem Content="{x:Bind Localization.Text('Set_LangEn', Localization.Language), Mode=OneWay}" />
+                                </ComboBox>
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Set_Theme', Localization.Language), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}" SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="{x:Bind Localization.Text('Set_ThemeLight', Localization.Language), Mode=OneWay}" />
+                                    <ComboBoxItem Content="{x:Bind Localization.Text('Set_ThemeDark', Localization.Language), Mode=OneWay}" />
+                                    <ComboBoxItem Content="{x:Bind Localization.Text('Ui_System', Localization.Language), Mode=OneWay}" />
+                                </ComboBox>
+                            </controls:SettingsRowCard>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                        <StackPanel>
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Set_CloseToTray', Localization.Language), Mode=OneWay}" IsGrouped="True" Glyph="&#xE8BB;">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.CloseToTray, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Set_HideToTrayOnMinimize', Localization.Language), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HideToTrayOnMinimize, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Start_Osmium_when_I_sign_in', Localization.Language), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.AutoStart, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Keep_remote_hosting_available_without_the_desktop_app', Localization.Language), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.ServiceAutoStart, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                        </StackPanel>
+                    </Border>
+                    <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Windows_system_service', Localization.Language), Mode=OneWay}" Glyph="&#xEABB;">
+                        <controls:SettingsRowCard.ActionContent>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="installServiceButton" Content="{x:Bind Localization.Text('Ui_Install_service', Localization.Language), Mode=OneWay}"  Tag="InstallService" Click="{x:Bind ViewModel.RequestAction}" />
+                                <Button x:Name="uninstallServiceButton" Content="{x:Bind Localization.Text('Host_SystemServiceUninstallBtn', Localization.Language), Mode=OneWay}"  Tag="UninstallService" Click="{x:Bind ViewModel.RequestAction}" />
+                            </StackPanel>
+                        </controls:SettingsRowCard.ActionContent>
+                        <controls:SettingsRowCard.FooterContent>
+                            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.SystemServiceStatus, Mode=OneWay}" />
+                        </controls:SettingsRowCard.FooterContent>
+                    </controls:SettingsRowCard>
+                </StackPanel>
+                <StackPanel x:Name="CaptureSecurityPanel" Spacing="10" Padding="0,4,4,12" Visibility="Collapsed">
+                    <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                        <StackPanel>
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Allow_remote_control', Localization.Language), Mode=OneWay}" IsGrouped="True" Glyph="&#xEABB;">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.AllowRemoteControl, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Require_approval_for_incoming_sessions', Localization.Language), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.RequireApproval, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Encrypt_remote_sessions', Localization.Language), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.EnableEncryption, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{x:Bind Localization.Text('Ui_Access_codes', Localization.Language), Mode=OneWay}" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                        <StackPanel Spacing="10">
+                            <controls:VerticallyAlignedTextBox
+                                Header="{x:Bind Localization.Text('Ui_Fixed_access_code', Localization.Language), Mode=OneWay}"
+                                MaxLength="32" Text="{x:Bind ViewModel.FixedAccessCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <CheckBox Content="{x:Bind Localization.Text('Ui_Use_fixed_access_code', Localization.Language), Mode=OneWay}" IsChecked="{x:Bind ViewModel.UseFixedAccessCode, Mode=TwoWay}" />
+                            <ComboBox
+                                Header="{x:Bind Localization.Text('Ui_Temporary_access_code_refresh', Localization.Language), Mode=OneWay}"
+                                SelectedIndex="{x:Bind ViewModel.RefreshPolicyIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="{x:Bind Localization.Text('Host_PolicyManual', Localization.Language), Mode=OneWay}" />
+                                <ComboBoxItem Content="{x:Bind Localization.Text('Ui_After_each_session', Localization.Language), Mode=OneWay}" />
+                                <ComboBoxItem Content="{x:Bind Localization.Text('Host_PolicyOnStartup', Localization.Language), Mode=OneWay}" />
+                            </ComboBox>
+                            <Button x:Name="regenerateAccessCodeButton" Content="{x:Bind Localization.Text('Ui_Generate_a_new_temporary_code', Localization.Language), Mode=OneWay}"  Tag="RegenerateAccessCode" Click="{x:Bind ViewModel.RequestAction}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                        <StackPanel>
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Allow_privacy_screen', Localization.Language), Mode=OneWay}" IsGrouped="True" Glyph="&#xE72E;">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowPrivacyScreen, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Use_a_privacy_wallpaper', Localization.Language), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostUsePrivacyWallpaper, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Privacy_wallpaper', Localization.Language), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="choosePrivacyWallpaperButton" Content="{x:Bind Localization.Text('Ui_Choose_privacy_wallpaper', Localization.Language), Mode=OneWay}"  Tag="ChoosePrivacyWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="resetPrivacyWallpaperButton" Content="{x:Bind Localization.Text('Ui_Reset_privacy_wallpaper', Localization.Language), Mode=OneWay}"  Tag="ResetPrivacyWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
+                                </StackPanel>
+                            </controls:SettingsRowCard>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel x:Name="RemotePowerPanel" Spacing="10" Padding="0,4,4,12" Visibility="Collapsed">
+                    <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Allow_remote_shutdown_and_restart', Localization.Language), Mode=OneWay}" Glyph="&#xE7E8;">
+                        <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowRemotePower, Mode=TwoWay}" />
+                    </controls:SettingsRowCard>
+                    <TextBlock Text="{x:Bind Localization.Text('Ui_Wake_on_LAN', Localization.Language), Mode=OneWay}" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                        <StackPanel Spacing="10">
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_MAC_address', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.WakeMac, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Optional_broadcast_address', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.WakeBroadcast, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <Button x:Name="wakeButton" Content="{x:Bind Localization.Text('Ui_Send_Wake_on_LAN_packet', Localization.Language), Mode=OneWay}"  Tag="WakeDevice" Click="{x:Bind ViewModel.RequestAction}" />
+                            <TextBlock x:Name="wakeResult_" TextWrapping="Wrap" Text="{x:Bind ViewModel.WakeResult, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel x:Name="VideoPanel" Spacing="10" Padding="0,4,4,12" Visibility="Collapsed">
+                    <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                        <StackPanel Spacing="10">
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Maximum_host_width', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.HostMaxWidth, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Maximum_host_height', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.HostMaxHeight, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Maximum_host_FPS', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.HostMaxFps, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Maximum_host_bitrate_Kbps', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.HostMaxBitrate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel x:Name="NetworkPanel" Spacing="10" Padding="0,4,4,12" Visibility="Collapsed">
+                    <controls:SettingsRowCard Title="{x:Bind Localization.Text('Set_ConnectionMode', Localization.Language), Mode=OneWay}" Glyph="&#xE774;">
+                        <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}" SelectedIndex="{x:Bind ViewModel.ConnectionModeIndex, Mode=TwoWay}">
+                            <ComboBoxItem Content="{x:Bind Localization.Text('Set_ConnModeAuto', Localization.Language), Mode=OneWay}" />
+                            <ComboBoxItem Content="{x:Bind Localization.Text('Ui_Punch_only', Localization.Language), Mode=OneWay}" />
+                            <ComboBoxItem Content="{x:Bind Localization.Text('Set_ConnModeDirect', Localization.Language), Mode=OneWay}" />
+                            <ComboBoxItem Content="{x:Bind Localization.Text('Ui_Relay_only', Localization.Language), Mode=OneWay}" />
+                        </ComboBox>
+                    </controls:SettingsRowCard>
+                </StackPanel>
+                <StackPanel x:Name="DevicesPanel" Spacing="10" Padding="0,4,4,12" Visibility="Collapsed">
+                    <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                        <StackPanel>
+                            <controls:SettingsRowCard Title="{x:Bind ViewModel.ShowSameAccountDevicesLabel, Mode=OneWay}" IsGrouped="True" Glyph="&#xE8B7;">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.ShowSameAccountDevicesInSidebar, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind ViewModel.ShowLocalDeviceLabel, Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.ShowLocalDeviceInSidebar, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{x:Bind Localization.Text('Ui_Cached_wallpaper', Localization.Language), Mode=OneWay}" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                        <StackPanel Spacing="10">
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Wallpaper_device_ID', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.WallpaperDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.WallpaperPath, Mode=OneWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="showWallpaperButton" Content="{x:Bind Localization.Text('Ui_Show_cached_wallpaper', Localization.Language), Mode=OneWay}"  Tag="ShowCachedWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
+                                <Button x:Name="deleteWallpaperButton" Content="{x:Bind Localization.Text('Ui_Delete_cached_wallpaper', Localization.Language), Mode=OneWay}"  Tag="DeleteCachedWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel x:Name="AdvancedPanel" Spacing="10" Padding="0,4,4,12" Visibility="Collapsed">
+                    <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                        <StackPanel>
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Allow_remote_quick_launch', Localization.Language), Mode=OneWay}" IsGrouped="True" Glyph="&#xE768;">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowQuickLaunch, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Allow_virtual_keyboard_input', Localization.Language), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowVirtualKeyboard, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{x:Bind Localization.Text('Ui_Clipboard_and_file_transfer', Localization.Language), Mode=OneWay}" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                        <StackPanel>
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Share_clipboard', Localization.Language), Mode=OneWay}" IsGrouped="True" Glyph="&#xE77F;">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.EnableSharedClipboard, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Synchronize_clipboard_images', Localization.Language), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.SharedClipboardImages, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard Title="{x:Bind Localization.Text('Ui_Allow_host_file_transfer', Localization.Language), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowFileTransfer, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{x:Bind Localization.Text('Shell_Credentials', Localization.Language), Mode=OneWay}" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                        <StackPanel Spacing="10">
+                            <controls:VerticallyAlignedTextBox
+                                Header="{x:Bind Localization.Text('Assist_MyDeviceId', Localization.Language), Mode=OneWay}"
+                                MaxLength="12" Text="{x:Bind ViewModel.CredentialDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:TogglePasswordBox Header="{x:Bind Localization.Text('Ui_Storage_passphrase', Localization.Language), Mode=OneWay}" Password="{x:Bind ViewModel.Passphrase, Mode=TwoWay}" />
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Shell_Username', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.CredentialUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:TogglePasswordBox Header="{x:Bind Localization.Text('Ui_SSH_password_or_key_passphrase', Localization.Language), Mode=OneWay}" Password="{x:Bind ViewModel.CredentialSecret, Mode=TwoWay}" />
+                            <controls:VerticallyAlignedTextBox
+                                AcceptsReturn="True"
+                                Header="{x:Bind Localization.Text('Ui_Private_key', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.CredentialPrivateKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Trusted_host_fingerprint', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.CredentialHostKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="saveCredentialButton" Content="{x:Bind Localization.Text('Ui_Save_credential', Localization.Language), Mode=OneWay}"  Tag="SaveShellCredential" Click="{x:Bind ViewModel.RequestAction}" />
+                                <Button x:Name="loadCredentialButton" Content="{x:Bind Localization.Text('Ui_Load_credential', Localization.Language), Mode=OneWay}"  Tag="LoadShellCredential" Click="{x:Bind ViewModel.RequestAction}" />
+                            </StackPanel>
+                            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.StoredCredentials, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="{x:Bind Localization.Text('Set_SecLocalLogs', Localization.Language), Mode=OneWay}" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                        <StackPanel Spacing="10">
+                            <TextBlock x:Name="logStatus_" TextWrapping="Wrap" Text="{x:Bind ViewModel.LogStatus, Mode=OneWay}" />
+                            <Button x:Name="clearLogsButton" Content="{x:Bind Localization.Text('Set_ClearLogsBtn', Localization.Language), Mode=OneWay}"  Tag="ClearLogs" Click="{x:Bind ViewModel.RequestAction}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel x:Name="AboutPanel" Spacing="10" Padding="0,4,4,12" Visibility="Collapsed">
+                    <TextBlock Text="{x:Bind Localization.Text('Ui_Updates', Localization.Language), Mode=OneWay}" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                        <StackPanel Spacing="10">
+                            <Button x:Name="checkUpdateButton" Content="{x:Bind Localization.Text('About_RowCheckUpdate', Localization.Language), Mode=OneWay}"  Tag="CheckForUpdates" Click="{x:Bind ViewModel.RequestAction}" />
+                            <TextBlock x:Name="updateStatus_" TextWrapping="Wrap" Text="{x:Bind ViewModel.UpdateStatus, Mode=OneWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <HyperlinkButton
+                                    Content="{x:Bind Localization.Text('Update_DownloadInstaller', Localization.Language), Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.UpdateInstallerLinkVisibility, Mode=OneWay}" />
+                                <HyperlinkButton
+                                    Content="{x:Bind Localization.Text('Ui_Download_portable_package', Localization.Language), Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.UpdatePortableLinkVisibility, Mode=OneWay}" NavigateUri="{x:Bind ViewModel.UpdatePortableLinkUri, Mode=OneWay}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
 </Page>

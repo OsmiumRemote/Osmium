@@ -22,10 +22,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     struct RemoteSessionWindow : RemoteSessionWindowT<RemoteSessionWindow>
     {
         RemoteSessionWindow();
+        winrt::Osmium::ViewModels::UiLocalization Localization() const
+        {
+            return winrt::Osmium::ViewModels::UiLocalization::Current();
+        }
         bool AttachSession(hstring const& sessionId);
         winrt::Osmium::ViewModels::RemoteSessionViewModel ViewModel() const
         {
-            return viewModel_;
+            return m_viewModel;
         }
 
         void Root_Loaded(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -109,62 +113,62 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void ResetPan();
         bool CanInput() const noexcept;
 
-        winrt::Osmium::ViewModels::RemoteSessionViewModel viewModel_;
-        std::shared_ptr<::Osmium::Core::EmbeddedClientSession> session_;
-        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer timer_{ nullptr };
-        ::Osmium::Core::Engine::ClientProfile profile_;
-        std::chrono::steady_clock::time_point startTime_;
-        std::map<uint16_t, std::pair<uint16_t, uint16_t>> pressedKeys_;
-        ::Osmium::Core::SessionMouseCapture mouseCapture_;
-        std::chrono::steady_clock::time_point smartMouseReceived_{};
-        std::uint64_t smartMouseSequence_{};
-        std::uint64_t transferRevision_{};
-        std::chrono::steady_clock::time_point transferExpires_{};
-        std::map<int, winrt::Microsoft::UI::Input::InputCursor> cursorCache_;
-        winrt::Microsoft::UI::Input::InputCursor blankCursor_{ nullptr };
-        std::set<std::uint16_t> shortcutKeys_;
-        int cursorShape_{ -1 }, appliedCursorShape_{ -2 };
-        bool capturePaused_{}, captureVisualActive_{}, firstFrame_{}, linkInterrupted_{};
-        std::string lastHostStatus_, lastSystemDisplay_;
-        ::Osmium::Core::HostSessionStatus hostStatus_;
-        std::optional<::Osmium::Core::HostSystemDisplayStatus> systemDisplay_;
-        std::chrono::steady_clock::time_point displaySwitchStarted_{}, noticeExpires_{};
-        int pendingDisplayIndex_{ -1 }, savedDisplayIndex_{ -1 };
-        float panX_{}, panY_{};
-        winrt::Windows::Foundation::Point panLast_{};
-        bool panning_{}, menuOpen_{}, restoredDisplay_{};
-        bool hostStatusReceived_{};
-        int displayMode_{};
-        int quarterTurns_{};
-        int keyboardMapping_{};
-        int videoWidth_{};
-        int videoHeight_{};
-        int previousVolume_{ 100 };
-        int fpsPreference_{ 60 };
-        int scalePercent_{ 100 };
-        int nativeWidth_{ 1920 };
-        int nativeHeight_{ 1080 };
-        bool nativeResolutionKnown_{};
-        bool hasFpsOverride_{};
-        bool autoAdjustBitrate_{};
-        int preferredBitrateKbps_{};
-        int localRefreshRate_{};
-        std::chrono::steady_clock::time_point localRefreshUntil_{};
-        float lastScale_{};
-        int lastWidth_{};
-        int lastHeight_{};
-        bool loaded_{};
-        bool started_{};
-        bool closed_{};
-        bool focused_{ true };
-        bool fullscreen_{};
-        bool trackingWindowPlacement_{};
-        bool fullscreenBarOnLeft_{};
-        bool pointerInFullscreenBar_{};
-        std::optional<std::chrono::steady_clock::time_point> fullscreenBarHideAt_;
-        std::optional<::Osmium::Core::RemoteSessionWindowSize> lastWindowPlacement_;
-        bool physicalKeyboard_{};
-        bool preferVirtualKeyboard_{};
+        winrt::Osmium::ViewModels::RemoteSessionViewModel m_viewModel;
+        std::shared_ptr<::Osmium::Core::EmbeddedClientSession> m_session;
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_timer{ nullptr };
+        ::Osmium::Core::Engine::ClientProfile m_profile;
+        std::chrono::steady_clock::time_point m_startTime;
+        std::map<uint16_t, std::pair<uint16_t, uint16_t>> m_pressedKeys;
+        ::Osmium::Core::SessionMouseCapture m_mouseCapture;
+        std::chrono::steady_clock::time_point m_smartMouseReceived{};
+        std::uint64_t m_smartMouseSequence{};
+        std::uint64_t m_transferRevision{};
+        std::chrono::steady_clock::time_point m_transferExpires{};
+        std::map<int, winrt::Microsoft::UI::Input::InputCursor> m_cursorCache;
+        winrt::Microsoft::UI::Input::InputCursor m_blankCursor{ nullptr };
+        std::set<std::uint16_t> m_shortcutKeys;
+        int m_cursorShape{ -1 }, m_appliedCursorShape{ -2 };
+        bool m_capturePaused{}, m_captureVisualActive{}, m_firstFrame{}, m_linkInterrupted{};
+        std::string m_lastHostStatus, m_lastSystemDisplay;
+        ::Osmium::Core::HostSessionStatus m_hostStatus;
+        std::optional<::Osmium::Core::HostSystemDisplayStatus> m_systemDisplay;
+        std::chrono::steady_clock::time_point m_displaySwitchStarted{}, m_noticeExpires{};
+        int m_pendingDisplayIndex{ -1 }, m_savedDisplayIndex{ -1 };
+        float m_panX{}, m_panY{};
+        winrt::Windows::Foundation::Point m_panLast{};
+        bool m_panning{}, m_menuOpen{}, m_restoredDisplay{};
+        bool m_hostStatusReceived{};
+        int m_displayMode{};
+        int m_quarterTurns{};
+        int m_keyboardMapping{};
+        int m_videoWidth{};
+        int m_videoHeight{};
+        int m_previousVolume{ 100 };
+        int m_fpsPreference{ 60 };
+        int m_scalePercent{ 100 };
+        int m_nativeWidth{ 1920 };
+        int m_nativeHeight{ 1080 };
+        bool m_nativeResolutionKnown{};
+        bool m_hasFpsOverride{};
+        bool m_autoAdjustBitrate{};
+        int m_preferredBitrateKbps{};
+        int m_localRefreshRate{};
+        std::chrono::steady_clock::time_point m_localRefreshUntil{};
+        float m_lastScale{};
+        int m_lastWidth{};
+        int m_lastHeight{};
+        bool m_loaded{};
+        bool m_started{};
+        bool m_closed{};
+        bool m_focused{ true };
+        bool m_fullscreen{};
+        bool m_trackingWindowPlacement{};
+        bool m_fullscreenBarOnLeft{};
+        bool m_pointerInFullscreenBar{};
+        std::optional<std::chrono::steady_clock::time_point> m_fullscreenBarHideAt;
+        std::optional<::Osmium::Core::RemoteSessionWindowSize> m_lastWindowPlacement;
+        bool m_physicalKeyboard{};
+        bool m_preferVirtualKeyboard{};
     };
 }
 

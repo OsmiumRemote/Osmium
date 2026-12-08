@@ -8,14 +8,14 @@ namespace winrt::Osmium::ViewModels::implementation
     struct RemoteDeviceEntry : RemoteDeviceEntryT<RemoteDeviceEntry>
     {
         RemoteDeviceEntry(hstring const& deviceId, hstring const& displayText, hstring const& name, bool online)
-            : deviceId_(deviceId), displayText_(displayText), name_(name), online_(online) {}
-        hstring DeviceId() const { return deviceId_; }
-        hstring DisplayText() const { return displayText_; }
-        hstring Name() const { return name_; }
-        bool Online() const noexcept { return online_; }
+            : m_deviceId(deviceId), m_displayText(displayText), m_name(name), m_online(online) {}
+        hstring DeviceId() const { return m_deviceId; }
+        hstring DisplayText() const { return m_displayText; }
+        hstring Name() const { return m_name; }
+        bool Online() const noexcept { return m_online; }
     private:
-        hstring deviceId_, displayText_, name_;
-        bool online_{};
+        hstring m_deviceId, m_displayText, m_name;
+        bool m_online{};
     };
 }
 

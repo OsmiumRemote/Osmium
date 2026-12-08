@@ -108,6 +108,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="XamlGeneratedWorkaround.h" />
+    <Midl Include="ViewModels\UiLocalization.idl" />
+    <ClInclude Include="ViewModels\UiLocalization.h" />
+    <ClCompile Include="ViewModels\UiLocalization.cpp" />
     <ApplicationDefinition Include="App.xaml" />
     <ClCompile Include="App.xaml.ixx">
       <DependentUpon>App.xaml</DependentUpon>
@@ -115,6 +118,9 @@
     <ClCompile Include="App.xaml.cpp">
       <DependentUpon>App.xaml</DependentUpon>
     </ClCompile>
+    <ClCompile Include="App.Announcements.cpp" />
+    <ClCompile Include="App.FileWorkspace.cpp" />
+    <ClCompile Include="App.LocalDevice.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Core\AppRuntime.ixx" />
     <ClCompile Include="Core\SettingsService.ixx" />
@@ -263,6 +269,16 @@
     <ClCompile Include="UI\Shell\HeroCardShadowController.cpp" />
     <ClCompile Include="UI\Shell\TrimmedToolTipController.ixx" />
     <ClCompile Include="UI\Shell\TrimmedToolTipController.cpp" />
+    <Page Include="UI\Xaml\Control\AccountDevicesPane.xaml" />
+    <Midl Include="UI\Xaml\Control\AccountDevicesPane.idl">
+      <DependentUpon>UI\Xaml\Control\AccountDevicesPane.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\Control\AccountDevicesPane.xaml.h">
+      <DependentUpon>UI\Xaml\Control\AccountDevicesPane.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\Control\AccountDevicesPane.xaml.cpp">
+      <DependentUpon>UI\Xaml\Control\AccountDevicesPane.xaml</DependentUpon>
+    </ClCompile>
     <Page Include="UI\Xaml\Control\OsmiumLogoControl.xaml" />
     <Midl Include="UI\Xaml\Control\OsmiumLogoControl.idl">
       <DependentUpon>UI\Xaml\Control\OsmiumLogoControl.xaml</DependentUpon>

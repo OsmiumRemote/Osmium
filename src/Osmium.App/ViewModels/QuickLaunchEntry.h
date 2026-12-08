@@ -8,16 +8,16 @@ namespace winrt::Osmium::ViewModels::implementation
     struct QuickLaunchEntry : QuickLaunchEntryT<QuickLaunchEntry>
     {
         QuickLaunchEntry(hstring const& id, hstring const& deviceId, hstring const& name, hstring const& path, hstring const& displayText, bool directory)
-            : id_(id), deviceId_(deviceId), name_(name), path_(path), displayText_(displayText), directory_(directory) {}
-        hstring Id() const { return id_; }
-        hstring DeviceId() const { return deviceId_; }
-        hstring Name() const { return name_; }
-        hstring Path() const { return path_; }
-        hstring DisplayText() const { return displayText_; }
-        bool IsDirectory() const noexcept { return directory_; }
+            : m_id(id), m_deviceId(deviceId), m_name(name), m_path(path), m_displayText(displayText), m_directory(directory) {}
+        hstring Id() const { return m_id; }
+        hstring DeviceId() const { return m_deviceId; }
+        hstring Name() const { return m_name; }
+        hstring Path() const { return m_path; }
+        hstring DisplayText() const { return m_displayText; }
+        bool IsDirectory() const noexcept { return m_directory; }
     private:
-        hstring id_, deviceId_, name_, path_, displayText_;
-        bool directory_{};
+        hstring m_id, m_deviceId, m_name, m_path, m_displayText;
+        bool m_directory{};
     };
 }
 

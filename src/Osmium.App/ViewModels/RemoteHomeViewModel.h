@@ -17,6 +17,16 @@ namespace winrt::Osmium::ViewModels::implementation
         void DeviceName(hstring const& value);
         hstring AccessCode() const { return m_accessCode; }
         void AccessCode(hstring const& value);
+        hstring DeviceId() const { return m_deviceId; }
+        void DeviceId(hstring const& value);
+        hstring DisplayedAccessCode() const;
+        bool CanShareCredentials() const noexcept { return m_hasDeviceId && !m_isHosting; }
+        bool AllowRemoteControl() const noexcept { return m_allowRemote; }
+        bool HostInputEnabled() const noexcept { return m_hostInput; }
+        bool HostAudioEnabled() const noexcept { return m_hostAudio; }
+        bool IsConnected() const noexcept { return m_isConnected; }
+        bool IsHosting() const noexcept { return m_isHosting; }
+        int32_t VerificationMethod() const noexcept { return m_verificationMethod; }
         hstring Status() const { return m_status; }
         void Status(hstring const& value);
         bool HasDeviceId() const noexcept { return m_hasDeviceId; }
@@ -25,6 +35,10 @@ namespace winrt::Osmium::ViewModels::implementation
         void RequestSave();
         void RequestCopyId();
         void RequestRefresh();
+        void ToggleAccessCodeVisibility();
+        void UpdateHostControls(bool allowRemote, bool input, bool audio, int32_t verificationMethod);
+        void UpdateHostState(bool connected, bool hosting);
+        void RequestHostAction(hstring const& action);
         event_token ActionRequested(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler);
         void ActionRequested(event_token const& token) noexcept;
         event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler);
@@ -35,8 +49,16 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring m_profileText;
         hstring m_deviceName;
         hstring m_accessCode;
+        hstring m_deviceId;
         hstring m_status;
         bool m_hasDeviceId{};
+        bool m_allowRemote{ true };
+        bool m_hostInput{ true };
+        bool m_hostAudio{ true };
+        bool m_isConnected{};
+        bool m_isHosting{};
+        bool m_accessCodeVisible{};
+        int32_t m_verificationMethod{};
         event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> m_actionRequested;
         event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };

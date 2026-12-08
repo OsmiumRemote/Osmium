@@ -35,15 +35,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void OnNavigationStarting(Microsoft::Web::WebView2::Core::CoreWebView2NavigationStartingEventArgs const& args);
         void SetStatus(std::wstring_view key, bool loading);
         void Notify(winrt::hstring const& name);
-        winrt::Windows::Foundation::Uri captchaUri_{nullptr};
-        winrt::hstring status_;
-        Microsoft::UI::Xaml::ElementTheme theme_{Microsoft::UI::Xaml::ElementTheme::Default};
-        winrt::event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;
-        winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> resultNotification_;
-        bool initializationStarted_{};
-        bool loading_{true};
-        bool closed_{};
-        bool notified_{};
+        winrt::Windows::Foundation::Uri m_captchaUri{nullptr};
+        winrt::hstring m_status;
+        Microsoft::UI::Xaml::ElementTheme m_theme{Microsoft::UI::Xaml::ElementTheme::Default};
+        winrt::event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
+        winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> m_resultNotification;
+        bool m_initializationStarted{};
+        bool m_loading{true};
+        bool m_closed{};
+        bool m_notified{};
     };
 }
 

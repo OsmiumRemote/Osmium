@@ -16,43 +16,45 @@ namespace winrt::Osmium::ViewModels::implementation
         using Strings = Windows::Foundation::Collections::IObservableVector<hstring>;
 
         FileTransferViewModel() = default;
-        hstring WorkspaceRemotePath() const { return workspaceRemotePath_; }
+        hstring WorkspaceRemotePath() const { return m_workspaceRemotePath; }
         void WorkspaceRemotePath(hstring const& value);
-        hstring WorkspaceNewFolder() const { return workspaceNewFolder_; }
+        hstring WorkspaceNewFolder() const { return m_workspaceNewFolder; }
         void WorkspaceNewFolder(hstring const& value);
-        hstring WorkspaceUploadPath() const { return workspaceUploadPath_; }
+        hstring WorkspaceUploadPath() const { return m_workspaceUploadPath; }
         void WorkspaceUploadPath(hstring const& value);
-        hstring WorkspaceStatus() const { return workspaceStatus_; }
+        hstring WorkspaceStatus() const { return m_workspaceStatus; }
         void WorkspaceStatus(hstring const& value);
-        hstring FileTransferQueueStatus() const { return fileTransferQueueStatus_; }
+        hstring FileTransferQueueStatus() const { return m_fileTransferQueueStatus; }
         void FileTransferQueueStatus(hstring const& value);
-        Entries WorkspaceEntries() const { return workspaceEntries_; }
-        Entry SelectedWorkspaceEntries() const { return selectedWorkspaceEntries_; }
+        Entries WorkspaceEntries() const { return m_workspaceEntries; }
+        Entry SelectedWorkspaceEntries() const { return m_selectedWorkspaceEntries; }
         void SelectedWorkspaceEntries(Entry const& value);
-        Strings TransferQueue() const { return transferQueue_; }
+        Strings TransferQueue() const { return m_transferQueue; }
+        Strings WorkspaceUploadFiles() const { return m_workspaceUploadFiles; }
         void RequestAction(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args)
         {
-            actions_.RequestAction(sender, args);
+            m_actions.RequestAction(sender, args);
         }
         event_token ActionRequested(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler)
         {
-            return actions_.ActionRequested(handler);
+            return m_actions.ActionRequested(handler);
         }
-        void ActionRequested(event_token const& token) noexcept { actions_.ActionRequested(token); }
-        event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler) { return propertyChanged_.add(handler); }
-        void PropertyChanged(event_token const& token) noexcept { propertyChanged_.remove(token); }
+        void ActionRequested(event_token const& token) noexcept { m_actions.ActionRequested(token); }
+        event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler) { return m_propertyChanged.add(handler); }
+        void PropertyChanged(event_token const& token) noexcept { m_propertyChanged.remove(token); }
 
     private:
-        hstring workspaceRemotePath_{};
-        hstring workspaceNewFolder_{};
-        hstring workspaceUploadPath_{};
-        hstring workspaceStatus_{};
-        hstring fileTransferQueueStatus_{};
-        winrt::Osmium::ViewModels::PageActionViewModel actions_;
-        Entries workspaceEntries_{single_threaded_observable_vector<Entry>()};
-        Entry selectedWorkspaceEntries_{nullptr};
-        Strings transferQueue_{single_threaded_observable_vector<hstring>()};
-        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;
+        hstring m_workspaceRemotePath{};
+        hstring m_workspaceNewFolder{};
+        hstring m_workspaceUploadPath{};
+        hstring m_workspaceStatus{};
+        hstring m_fileTransferQueueStatus{};
+        winrt::Osmium::ViewModels::PageActionViewModel m_actions;
+        Entries m_workspaceEntries{single_threaded_observable_vector<Entry>()};
+        Entry m_selectedWorkspaceEntries{nullptr};
+        Strings m_transferQueue{single_threaded_observable_vector<hstring>()};
+        Strings m_workspaceUploadFiles{single_threaded_observable_vector<hstring>()};
+        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };
 }
 

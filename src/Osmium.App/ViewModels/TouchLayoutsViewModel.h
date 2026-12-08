@@ -16,35 +16,35 @@ namespace winrt::Osmium::ViewModels::implementation
         using Strings = Windows::Foundation::Collections::IObservableVector<hstring>;
 
         TouchLayoutsViewModel() = default;
-        int32_t TouchLayoutModeIndex() const { return touchLayoutModeIndex_; }
+        int32_t TouchLayoutModeIndex() const { return m_touchLayoutModeIndex; }
         void TouchLayoutModeIndex(int32_t value);
-        hstring TouchLayoutSearch() const { return touchLayoutSearch_; }
+        hstring TouchLayoutSearch() const { return m_touchLayoutSearch; }
         void TouchLayoutSearch(hstring const& value);
-        hstring TouchLayoutStatus() const { return touchLayoutStatus_; }
+        hstring TouchLayoutStatus() const { return m_touchLayoutStatus; }
         void TouchLayoutStatus(hstring const& value);
-        Entries Layouts() const { return layouts_; }
-        Entry SelectedLayouts() const { return selectedLayouts_; }
+        Entries Layouts() const { return m_layouts; }
+        Entry SelectedLayouts() const { return m_selectedLayouts; }
         void SelectedLayouts(Entry const& value);
         void RequestAction(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args)
         {
-            actions_.RequestAction(sender, args);
+            m_actions.RequestAction(sender, args);
         }
         event_token ActionRequested(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler)
         {
-            return actions_.ActionRequested(handler);
+            return m_actions.ActionRequested(handler);
         }
-        void ActionRequested(event_token const& token) noexcept { actions_.ActionRequested(token); }
-        event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler) { return propertyChanged_.add(handler); }
-        void PropertyChanged(event_token const& token) noexcept { propertyChanged_.remove(token); }
+        void ActionRequested(event_token const& token) noexcept { m_actions.ActionRequested(token); }
+        event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler) { return m_propertyChanged.add(handler); }
+        void PropertyChanged(event_token const& token) noexcept { m_propertyChanged.remove(token); }
 
     private:
-        int32_t touchLayoutModeIndex_{};
-        hstring touchLayoutSearch_{};
-        hstring touchLayoutStatus_{};
-        winrt::Osmium::ViewModels::PageActionViewModel actions_;
-        Entries layouts_{single_threaded_observable_vector<Entry>()};
-        Entry selectedLayouts_{nullptr};
-        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;
+        int32_t m_touchLayoutModeIndex{};
+        hstring m_touchLayoutSearch{};
+        hstring m_touchLayoutStatus{};
+        winrt::Osmium::ViewModels::PageActionViewModel m_actions;
+        Entries m_layouts{single_threaded_observable_vector<Entry>()};
+        Entry m_selectedLayouts{nullptr};
+        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };
 }
 

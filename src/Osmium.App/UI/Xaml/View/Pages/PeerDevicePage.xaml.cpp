@@ -25,7 +25,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     PeerDevicePage::PeerDevicePage()
     {
         InitializeComponent();
-        titleToolTip_.Enable(PeerDeviceNameText());
+        m_titleToolTip.Enable(PeerDeviceNameText());
         ActualThemeChanged([weak = get_weak()](auto const&, auto const&)
         {
             if (auto self = weak.get())
@@ -70,7 +70,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 
     void PeerDevicePage::UpdatePill()
     {
-        const auto prefix = streaming_ ? L"OsmiumBadgeDanger" : online_ ? L"OsmiumBadgeSuccess" : L"OsmiumBadgeNeutral";
+        const auto prefix = m_streaming ? L"OsmiumBadgeDanger" : m_online ? L"OsmiumBadgeSuccess" : L"OsmiumBadgeNeutral";
         auto resources = Application::Current().Resources();
         try
         {
@@ -78,17 +78,17 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
             if (auto fg = resources.Lookup(box_value(hstring(std::wstring(prefix) + L"Fg"))).try_as<Media::Brush>()) PeerStatePillText().Foreground(fg);
         }
         catch (winrt::hresult_error const&) {}
-        PeerStatePillText().Text(LocalizationService::GetString(streaming_ ? L"Status_Streaming" : online_ ? L"Status_Online" : L"Status_Offline"));
+        PeerStatePillText().Text(LocalizationService::GetString(m_streaming ? L"Status_Streaming" : m_online ? L"Status_Online" : L"Status_Offline"));
     }
 
     void PeerDevicePage::SetDevice(hstring const& deviceId, hstring const& name, hstring const& os, hstring const& ip, hstring const& lastActive, bool online, bool streaming, hstring const& sessionTitle, hstring const& sessionDetail, hstring const& wallpaperPath)
     {
         ApplyLocalization();
-        const bool changed = deviceId_ != deviceId;
+        const bool changed = m_deviceId != deviceId;
         if (changed) SetStatus(L"");
-        deviceId_ = deviceId;
-        online_ = online;
-        streaming_ = streaming;
+        m_deviceId = deviceId;
+        m_online = online;
+        m_streaming = streaming;
         PeerDeviceNameText().Text(name);
         PeerDeviceIdText().Text(deviceId);
         MetaOsValue().Text(os);
@@ -102,32 +102,32 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         PeerControllingTitleText().Text(sessionTitle);
         PeerControllingOverlay().Visibility(streaming ? Visibility::Visible : Visibility::Collapsed);
         PeerControllingOverlay().Opacity(streaming ? 1.0 : 0.0);
-        wallpaperPath_ = wallpaperPath;
+        m_wallpaperPath = wallpaperPath;
         RefreshWallpaper(changed);
     }
 
     void PeerDevicePage::RefreshWallpaper(bool reset)
     {
-        if (deviceId_.empty()) return;
+        if (m_deviceId.empty()) return;
         const bool dark = ActualTheme() == ElementTheme::Dark;
-        const bool offline = !online_;
-        const bool blur = streaming_;
+        const bool offline = !m_online;
+        const bool blur = m_streaming;
         std::wstring identity;
         try
         {
-            const std::filesystem::path path(wallpaperPath_.c_str());
+            const std::filesystem::path path(m_wallpaperPath.c_str());
             if (!path.empty() && std::filesystem::is_regular_file(path))
                 identity = path.native() + L"|" + std::to_wstring(std::filesystem::last_write_time(path).time_since_epoch().count()) +
                     L"|" + std::to_wstring(std::filesystem::file_size(path));
         }
         catch (...) {}
-        if (!reset && identity == wallpaperIdentity_ && dark == wallpaperDark_ && offline == wallpaperOffline_ &&
-            blur == wallpaperBlur_ && (wallpaperPending_ || HeroWallpaperImage().Source())) return;
+        if (!reset && identity == m_wallpaperIdentity && dark == m_wallpaperDark && offline == m_wallpaperOffline &&
+            blur == m_wallpaperBlur && (m_wallpaperPending || HeroWallpaperImage().Source())) return;
 
-        wallpaperIdentity_ = std::move(identity);
-        wallpaperDark_ = dark;
-        wallpaperOffline_ = offline;
-        wallpaperBlur_ = blur;
+        m_wallpaperIdentity = std::move(identity);
+        m_wallpaperDark = dark;
+        m_wallpaperOffline = offline;
+        m_wallpaperBlur = blur;
         if (reset)
         {
             auto image = HeroWallpaperImage();
@@ -137,8 +137,8 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
             HeroWallpaperBackImage().Source(nullptr);
             HeroWallpaperBackImage().Opacity(0);
         }
-        wallpaperPending_ = true;
-        LoadWallpaper(wallpaperPath_, dark, offline, blur, ++wallpaperRevision_);
+        m_wallpaperPending = true;
+        LoadWallpaper(m_wallpaperPath, dark, offline, blur, ++m_wallpaperRevision);
     }
 
     winrt::fire_and_forget PeerDevicePage::LoadWallpaper(hstring path, bool dark, bool offline, bool blur, uint64_t revision)
@@ -159,7 +159,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         }
         catch (...) {}
         co_await uiThread;
-        if (revision != wallpaperRevision_) co_return;
+        if (revision != m_wallpaperRevision) co_return;
         try
         {
             if (!png.empty())
@@ -173,7 +173,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
                 stream.Seek(0);
                 Media::Imaging::BitmapImage bitmap;
                 co_await bitmap.SetSourceAsync(stream);
-                if (revision != wallpaperRevision_) co_return;
+                if (revision != m_wallpaperRevision) co_return;
 
                 auto front = HeroWallpaperImage();
                 auto back = HeroWallpaperBackImage();
@@ -191,7 +191,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
             }
         }
         catch (...) {}
-        if (revision == wallpaperRevision_) wallpaperPending_ = false;
+        if (revision == m_wallpaperRevision) m_wallpaperPending = false;
     }
 
     void PeerDevicePage::SetActions(bool computer, bool connect, bool disconnect, bool blacklist, int32_t cooldownSeconds, hstring const& duration)
@@ -265,9 +265,9 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     void PeerDevicePage::RemoteUpdate_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"RemoteUpdate"); }
 
     void PeerDevicePage::SetStatus(hstring const& message) { ActionStatus().Text(message); }
-    void PeerDevicePage::Request(hstring const& action) { actionRequested_(*this, box_value(action)); }
-    event_token PeerDevicePage::ActionRequested(winrt::Windows::Foundation::EventHandler<IInspectable> const& handler) { return actionRequested_.add(handler); }
-    void PeerDevicePage::ActionRequested(event_token const& token) noexcept { actionRequested_.remove(token); }
+    void PeerDevicePage::Request(hstring const& action) { m_actionRequested(*this, box_value(action)); }
+    event_token PeerDevicePage::ActionRequested(winrt::Windows::Foundation::EventHandler<IInspectable> const& handler) { return m_actionRequested.add(handler); }
+    void PeerDevicePage::ActionRequested(event_token const& token) noexcept { m_actionRequested.remove(token); }
 
     void PeerDevicePage::ConnectInteractive_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Connect"); }
     void PeerDevicePage::ConnectViewOnly_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"ViewOnly"); }
@@ -284,14 +284,14 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
             auto grid = HeroCardClipGrid();
             if (!grid || grid.ActualWidth() <= 0 || grid.ActualHeight() <= 0) return;
             const auto visual = Hosting::ElementCompositionPreview::GetElementVisual(grid);
-            if (!heroClip_)
+            if (!m_heroClip)
             {
-                heroClip_ = visual.Compositor().CreateRoundedRectangleGeometry();
-                heroClip_.CornerRadius({12.0f, 12.0f});
-                visual.Clip(visual.Compositor().CreateGeometricClip(heroClip_));
+                m_heroClip = visual.Compositor().CreateRoundedRectangleGeometry();
+                m_heroClip.CornerRadius({12.0f, 12.0f});
+                visual.Clip(visual.Compositor().CreateGeometricClip(m_heroClip));
             }
-            heroClip_.Size({static_cast<float>(grid.ActualWidth()), static_cast<float>(grid.ActualHeight())});
-            shadow_.Update(HeroCardShadowHost(), grid.ActualWidth(), grid.ActualHeight(), 12, ActualTheme() == ElementTheme::Dark);
+            m_heroClip.Size({static_cast<float>(grid.ActualWidth()), static_cast<float>(grid.ActualHeight())});
+            m_shadow.Update(HeroCardShadowHost(), grid.ActualWidth(), grid.ActualHeight(), 12, ActualTheme() == ElementTheme::Dark);
         }
         catch (...) {}
     }

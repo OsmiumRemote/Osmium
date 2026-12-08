@@ -13,26 +13,26 @@ namespace winrt::Osmium::ViewModels::implementation
         using Entry = winrt::Osmium::ViewModels::QuickLaunchEntry;
         using Entries = Windows::Foundation::Collections::IObservableVector<Entry>;
         QuickLaunchViewModel() = default;
-        hstring TargetDeviceId() const { return targetDeviceId_; }
+        hstring TargetDeviceId() const { return m_targetDeviceId; }
         void TargetDeviceId(hstring const& value);
-        hstring Path() const { return path_; }
+        hstring Path() const { return m_path; }
         void Path(hstring const& value);
-        hstring ParentPath() const { return parentPath_; }
+        hstring ParentPath() const { return m_parentPath; }
         void ParentPath(hstring const& value);
-        hstring AppName() const { return appName_; }
+        hstring AppName() const { return m_appName; }
         void AppName(hstring const& value);
-        hstring Status() const { return status_; }
+        hstring Status() const { return m_status; }
         void Status(hstring const& value);
-        hstring SavedStatus() const { return savedStatus_; }
+        hstring SavedStatus() const { return m_savedStatus; }
         void SavedStatus(hstring const& value);
-        bool IsBusy() const noexcept { return isBusy_; }
+        bool IsBusy() const noexcept { return m_isBusy; }
         void IsBusy(bool value);
-        bool CanEdit() const noexcept { return !isBusy_; }
-        Entries BrowserEntries() const { return browserEntries_; }
-        Entries SavedApps() const { return savedApps_; }
-        Entry SelectedEntry() const { return selectedEntry_; }
+        bool CanEdit() const noexcept { return !m_isBusy; }
+        Entries BrowserEntries() const { return m_browserEntries; }
+        Entries SavedApps() const { return m_savedApps; }
+        Entry SelectedEntry() const { return m_selectedEntry; }
         void SelectedEntry(Entry const& value);
-        Entry SelectedApp() const { return selectedApp_; }
+        Entry SelectedApp() const { return m_selectedApp; }
         void SelectedApp(Entry const& value);
         void RequestLocal();
         void RequestSelected();
@@ -53,18 +53,18 @@ namespace winrt::Osmium::ViewModels::implementation
         void PropertyChanged(event_token const& token) noexcept;
     private:
         void Notify(hstring const& name);
-        hstring targetDeviceId_{};
-        hstring path_{};
-        hstring parentPath_{};
-        hstring appName_{};
-        hstring status_{};
-        hstring savedStatus_{};
-        bool isBusy_{};
-        Entries browserEntries_{single_threaded_observable_vector<Entry>()};
-        Entries savedApps_{single_threaded_observable_vector<Entry>()};
-        Entry selectedEntry_{nullptr}, selectedApp_{nullptr};
-        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> actionRequested_;
-        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;
+        hstring m_targetDeviceId{};
+        hstring m_path{};
+        hstring m_parentPath{};
+        hstring m_appName{};
+        hstring m_status{};
+        hstring m_savedStatus{};
+        bool m_isBusy{};
+        Entries m_browserEntries{single_threaded_observable_vector<Entry>()};
+        Entries m_savedApps{single_threaded_observable_vector<Entry>()};
+        Entry m_selectedEntry{nullptr}, m_selectedApp{nullptr};
+        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> m_actionRequested;
+        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };
 }
 

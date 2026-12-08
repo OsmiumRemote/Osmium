@@ -11,167 +11,221 @@
         </DataTemplate>
     </Page.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Padding="24" Spacing="12">
-            <TextBlock FontSize="24" Text="Account" />
-            <controls:VerticallyAlignedTextBox Header="Account email" Text="{x:Bind ViewModel.AccountEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:TogglePasswordBox Header="Account password" Password="{x:Bind ViewModel.AccountPassword, Mode=TwoWay}" />
-            <controls:VerticallyAlignedTextBox Header="New account username" Text="{x:Bind ViewModel.RegistrationUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Email verification code" Text="{x:Bind ViewModel.RegistrationCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Login key" Text="{x:Bind ViewModel.LoginKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox
-                Header="Two-factor authentication code"
-                MaxLength="16"
-                Visibility="{x:Bind ViewModel.TwoFaCodeVisibility, Mode=OneWay}" Text="{x:Bind ViewModel.TwoFaCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="loginButton" Content="Sign in" Tag="SignIn" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="sendRegistrationCodeButton" Content="Send registration code" Tag="SendRegistrationCode" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="completeRegistrationButton" Content="Create account" Tag="CompleteRegistration" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="loginWithKeyButton" Content="Sign in with login key" Tag="SignInWithKey" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="verifyTwoFaButton" Content="Verify 2FA code" Tag="VerifyTwoFa" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button
-                    Content="Sign in with Google"
-                    Tag="OAuth:google"
-                    Click="{x:Bind ViewModel.RequestAction}"
-                    Visibility="{x:Bind ViewModel.OAuthGoogleVisibility, Mode=OneWay}" />
-                <Button
-                    Content="Sign in with QQ"
-                    Tag="OAuth:qq"
-                    Click="{x:Bind ViewModel.RequestAction}"
-                    Visibility="{x:Bind ViewModel.OAuthQqVisibility, Mode=OneWay}" />
-                <Button
-                    Content="Sign in with WeChat"
-                    Tag="OAuth:wechat"
-                    Click="{x:Bind ViewModel.RequestAction}"
-                    Visibility="{x:Bind ViewModel.OAuthWechatVisibility, Mode=OneWay}" />
-            </StackPanel>
-            <TextBlock FontSize="20" Text="QR sign-in" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="startQrLoginButton" Content="Create sign-in QR code" Tag="StartQrLogin" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="cancelQrLoginButton" Content="Cancel QR sign-in" Tag="CancelQrLogin" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.QrStatus, Mode=OneWay}" />
-            <Image
-                Width="260"
-                Height="260"
-                Visibility="{x:Bind ViewModel.QrImageVisibility, Mode=OneWay}" Source="{x:Bind ViewModel.QrImageSource, Mode=OneWay}" />
+    <Grid Padding="24,16,24,16" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
+        <TextBlock Style="{StaticResource OsmiumPageTitleStyle}"
+                   Text="{x:Bind Localization.Text('Nav_Account', Localization.Language), Mode=OneWay}" />
+        <TextBlock Grid.Row="1" x:Name="accountStatus_" TextWrapping="Wrap" Text="{x:Bind ViewModel.AccountStatus, Mode=OneWay}" />
+        <NavigationView x:Name="AccountNavigation" Grid.Row="2" PaneDisplayMode="Top"
+                        IsSettingsVisible="False" IsPaneToggleButtonVisible="False" IsBackButtonVisible="Collapsed"
+                        Visibility="{x:Bind AccountVisibility(ViewModel.IsSignedIn), Mode=OneWay}"
+                        SelectionChanged="AccountNavigation_SelectionChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem Tag="Profile" Content="{x:Bind Localization.Text('Acc_TabProfile', Localization.Language), Mode=OneWay}" />
+                <NavigationViewItem Tag="Devices" Content="{x:Bind Localization.Text('Acc_TabDevices', Localization.Language), Mode=OneWay}" />
+                <NavigationViewItem Tag="History" Content="{x:Bind Localization.Text('Acc_TabHistory', Localization.Language), Mode=OneWay}" />
+            </NavigationView.MenuItems>
+        </NavigationView>
 
-            <TextBlock FontSize="20" Text="Account recovery" />
-            <Button x:Name="lookupRecoveryButton" Content="Find recovery options" Tag="LookupRecovery" Click="{x:Bind ViewModel.RequestAction}" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryTokenStatus, Mode=OneWay}" />
-            <ComboBox SelectedIndex="{x:Bind ViewModel.RecoveryChannelIndex, Mode=TwoWay}">
-                <ComboBoxItem Content="Primary email" Tag="primary" />
-                <ComboBoxItem Content="Recovery email" Tag="recovery" />
-            </ComboBox>
-            <controls:VerticallyAlignedTextBox Header="Confirm email address" Text="{x:Bind ViewModel.ConfirmEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Recovery code" Text="{x:Bind ViewModel.RecoveryCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:TogglePasswordBox Header="New password" Password="{x:Bind ViewModel.NewPassword, Mode=TwoWay}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="sendResetCodeButton" Content="Send password reset code" Tag="SendPasswordResetCode" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="sendRecoveryLoginCodeButton" Content="Send recovery login code" Tag="SendRecoveryLoginCode" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="confirmPasswordResetButton" Content="Reset password" Tag="ConfirmPasswordReset" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="confirmRecoveryLoginButton" Content="Sign in with recovery code" Tag="ConfirmRecoveryLogin" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
+        <ScrollViewer x:Name="AccountScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto">
+            <Grid Padding="0,4,4,12">
+                <StackPanel Spacing="12" Visibility="{x:Bind SignInVisibility(ViewModel.IsSignedIn), Mode=OneWay}">
+                    <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                        <StackPanel Spacing="10">
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Acc_StepAccount', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.AccountEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:TogglePasswordBox Header="{x:Bind Localization.Text('Ui_Account_password', Localization.Language), Mode=OneWay}" Password="{x:Bind ViewModel.AccountPassword, Mode=TwoWay}" />
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_New_account_username', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.RegistrationUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Acc_RowOtp', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.RegistrationCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Acc_LoginKeyInputLabel', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.LoginKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:VerticallyAlignedTextBox
+                                Header="{x:Bind Localization.Text('Ui_Two_factor_authentication_code', Localization.Language), Mode=OneWay}"
+                                MaxLength="16"
+                                Visibility="{x:Bind ViewModel.TwoFaCodeVisibility, Mode=OneWay}" Text="{x:Bind ViewModel.TwoFaCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="loginButton" Content="{x:Bind Localization.Text('Acc_ModeLogin', Localization.Language), Mode=OneWay}" Tag="SignIn" Click="{x:Bind ViewModel.RequestAction}" />
+                                <Button x:Name="sendRegistrationCodeButton" Content="{x:Bind Localization.Text('Ui_Send_registration_code', Localization.Language), Mode=OneWay}" Tag="SendRegistrationCode" Click="{x:Bind ViewModel.RequestAction}" />
+                                <Button x:Name="completeRegistrationButton" Content="{x:Bind Localization.Text('Acc_ModeRegister', Localization.Language), Mode=OneWay}" Tag="CompleteRegistration" Click="{x:Bind ViewModel.RequestAction}" />
+                                <Button x:Name="loginWithKeyButton" Content="{x:Bind Localization.Text('Acc_ModeLoginKey', Localization.Language), Mode=OneWay}" Tag="SignInWithKey" Click="{x:Bind ViewModel.RequestAction}" />
+                                <Button x:Name="verifyTwoFaButton" Content="{x:Bind Localization.Text('Ui_Verify_2FA_code', Localization.Language), Mode=OneWay}" Tag="VerifyTwoFa" Click="{x:Bind ViewModel.RequestAction}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button
+                                    Content="{x:Bind Localization.Text('Ui_Sign_in_with_Google', Localization.Language), Mode=OneWay}"
+                                    Tag="OAuth:google"
+                                    Click="{x:Bind ViewModel.RequestAction}"
+                                    Visibility="{x:Bind ViewModel.OAuthGoogleVisibility, Mode=OneWay}" />
+                                <Button
+                                    Content="{x:Bind Localization.Text('Ui_Sign_in_with_QQ', Localization.Language), Mode=OneWay}"
+                                    Tag="OAuth:qq"
+                                    Click="{x:Bind ViewModel.RequestAction}"
+                                    Visibility="{x:Bind ViewModel.OAuthQqVisibility, Mode=OneWay}" />
+                                <Button
+                                    Content="{x:Bind Localization.Text('Ui_Sign_in_with_WeChat', Localization.Language), Mode=OneWay}"
+                                    Tag="OAuth:wechat"
+                                    Click="{x:Bind ViewModel.RequestAction}"
+                                    Visibility="{x:Bind ViewModel.OAuthWechatVisibility, Mode=OneWay}" />
+                            </StackPanel>
+                            <TextBlock FontSize="20" Text="{x:Bind Localization.Text('Ui_QR_sign_in', Localization.Language), Mode=OneWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="startQrLoginButton" Content="{x:Bind Localization.Text('Ui_Create_sign_in_QR_code', Localization.Language), Mode=OneWay}" Tag="StartQrLogin" Click="{x:Bind ViewModel.RequestAction}" />
+                                <Button x:Name="cancelQrLoginButton" Content="{x:Bind Localization.Text('Ui_Cancel_QR_sign_in', Localization.Language), Mode=OneWay}" Tag="CancelQrLogin" Click="{x:Bind ViewModel.RequestAction}" />
+                            </StackPanel>
+                            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.QrStatus, Mode=OneWay}" />
+                            <Image
+                                Width="260"
+                                Height="260"
+                                Visibility="{x:Bind ViewModel.QrImageVisibility, Mode=OneWay}" Source="{x:Bind ViewModel.QrImageSource, Mode=OneWay}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                        <StackPanel Spacing="10">
+                            <TextBlock Style="{StaticResource OsmiumSectionHeaderStyle}" Text="{x:Bind Localization.Text('Acc_RecoveryTitle', Localization.Language), Mode=OneWay}" />
+                            <Button x:Name="lookupRecoveryButton" Content="{x:Bind Localization.Text('Ui_Find_recovery_options', Localization.Language), Mode=OneWay}" Tag="LookupRecovery" Click="{x:Bind ViewModel.RequestAction}" />
+                            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryTokenStatus, Mode=OneWay}" />
+                            <ComboBox SelectedIndex="{x:Bind ViewModel.RecoveryChannelIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="{x:Bind Localization.Text('Ui_Primary_email', Localization.Language), Mode=OneWay}" Tag="primary" />
+                                <ComboBoxItem Content="{x:Bind Localization.Text('Acc_RowRecoveryEmail', Localization.Language), Mode=OneWay}" Tag="recovery" />
+                            </ComboBox>
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Confirm_email_address', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.ConfirmEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Recovery_code', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.RecoveryCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <controls:TogglePasswordBox Header="{x:Bind Localization.Text('Acc_StepNewPassword', Localization.Language), Mode=OneWay}" Password="{x:Bind ViewModel.NewPassword, Mode=TwoWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="sendResetCodeButton" Content="{x:Bind Localization.Text('Ui_Send_password_reset_code', Localization.Language), Mode=OneWay}" Tag="SendPasswordResetCode" Click="{x:Bind ViewModel.RequestAction}" />
+                                <Button x:Name="sendRecoveryLoginCodeButton" Content="{x:Bind Localization.Text('Ui_Send_recovery_login_code', Localization.Language), Mode=OneWay}" Tag="SendRecoveryLoginCode" Click="{x:Bind ViewModel.RequestAction}" />
+                                <Button x:Name="confirmPasswordResetButton" Content="{x:Bind Localization.Text('Acc_ModeReset', Localization.Language), Mode=OneWay}" Tag="ConfirmPasswordReset" Click="{x:Bind ViewModel.RequestAction}" />
+                                <Button x:Name="confirmRecoveryLoginButton" Content="{x:Bind Localization.Text('Ui_Sign_in_with_recovery_code', Localization.Language), Mode=OneWay}" Tag="ConfirmRecoveryLogin" Click="{x:Bind ViewModel.RequestAction}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
-            <TextBlock FontSize="20" Text="Two-factor authentication" />
-            <controls:TogglePasswordBox Header="Account password for 2FA" Password="{x:Bind ViewModel.TwoFaPassword, Mode=TwoWay}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="startTwoFaSetupButton" Content="Set up 2FA" Tag="StartTwoFaSetup" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="confirmTwoFaSetupButton" Content="Confirm 2FA setup" Tag="ConfirmTwoFaSetup" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="removeTwoFaButton" Content="Remove 2FA" Tag="RemoveTwoFa" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-            <TextBlock
-                IsTextSelectionEnabled="True"
-                TextWrapping="Wrap" Text="{x:Bind ViewModel.TwoFaSetupInfo, Mode=OneWay}" />
-            <controls:VerticallyAlignedTextBox
-                Header="Authenticator code"
-                MaxLength="16" Text="{x:Bind ViewModel.TwoFaSetupCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <Grid Visibility="{x:Bind AccountVisibility(ViewModel.IsSignedIn), Mode=OneWay}">
+                    <StackPanel x:Name="ProfilePanel" Spacing="12">
+                        <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                            <StackPanel Spacing="10">
+                                <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Account_username', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.AccountUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="saveAccountProfileButton" Content="{x:Bind Localization.Text('Ui_Save_account_profile', Localization.Language), Mode=OneWay}" Tag="UpdateAccountProfile" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="logoutButton" Content="{x:Bind Localization.Text('Acc_LogoutBtn', Localization.Language), Mode=OneWay}" Tag="SignOut" Click="{x:Bind ViewModel.RequestAction}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                            <StackPanel Spacing="10">
+                                <TextBlock Style="{StaticResource OsmiumSectionHeaderStyle}" Text="{x:Bind Localization.Text('Ui_Account_security', Localization.Language), Mode=OneWay}" />
+                                <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.AccountSecurityStatus, Mode=OneWay}" />
+                                <Button x:Name="refreshAccountStatusButton" Content="{x:Bind Localization.Text('Ui_Refresh_account_status', Localization.Language), Mode=OneWay}" Tag="RefreshNativeAccountStatus" Click="{x:Bind ViewModel.RequestAction}" />
+                                <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_New_account_email', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.NewAccountEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <controls:TogglePasswordBox Header="{x:Bind Localization.Text('Ui_Current_password', Localization.Language), Mode=OneWay}" Password="{x:Bind ViewModel.CurrentAccountPassword, Mode=TwoWay}" />
+                                <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Email_change_code', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.EmailChangeCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Confirm_email_address', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.PasswordConfirmEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Password_set_code', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.PasswordSetCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <controls:TogglePasswordBox Header="{x:Bind Localization.Text('Ui_New_account_password', Localization.Language), Mode=OneWay}" Password="{x:Bind ViewModel.NewAccountPassword, Mode=TwoWay}" />
+                                <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Acc_RowRecoveryEmail', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.RecoveryEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Recovery_email_code', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.RecoveryEmailCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Account_verification_code', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.AccountLockCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="sendEmailCodeButton" Content="{x:Bind Localization.Text('Ui_Send_email_change_code', Localization.Language), Mode=OneWay}" Tag="SendEmailChangeCode" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="confirmEmailChangeButton" Content="{x:Bind Localization.Text('Acc_ChangeEmailBtn', Localization.Language), Mode=OneWay}" Tag="ConfirmEmailChange" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="sendPasswordCodeButton" Content="{x:Bind Localization.Text('Ui_Send_password_code', Localization.Language), Mode=OneWay}" Tag="SendPasswordSetupCode" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="confirmPasswordButton" Content="{x:Bind Localization.Text('Acc_StepSetPassword', Localization.Language), Mode=OneWay}" Tag="ConfirmPasswordSetup" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="sendRecoveryEmailCodeButton" Content="{x:Bind Localization.Text('Ui_Send_recovery_email_code', Localization.Language), Mode=OneWay}" Tag="SendRecoveryEmailCode" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="confirmRecoveryEmailButton" Content="{x:Bind Localization.Text('Ui_Set_recovery_email', Localization.Language), Mode=OneWay}" Tag="ConfirmRecoveryEmail" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="removeRecoveryEmailButton" Content="{x:Bind Localization.Text('Acc_RecoveryEmailRemoveTitle', Localization.Language), Mode=OneWay}" Tag="RemoveRecoveryEmail" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="sendLockCodeButton" Content="{x:Bind Localization.Text('Ui_Send_lock_code', Localization.Language), Mode=OneWay}" Tag="SendAccountLockCode" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="lockAccountButton" Content="{x:Bind Localization.Text('Acc_LockBtn', Localization.Language), Mode=OneWay}" Tag="LockAccount" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="unlockAccountButton" Content="{x:Bind Localization.Text('Acc_UnlockBtn', Localization.Language), Mode=OneWay}" Tag="UnlockAccount" Click="{x:Bind ViewModel.RequestAction}" />
+                                </StackPanel>
+                                <TextBlock FontSize="20" Text="{x:Bind Localization.Text('Ui_OAuth_providers', Localization.Language), Mode=OneWay}" />
+                                <ComboBox SelectedIndex="{x:Bind ViewModel.OauthProviderIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="{x:Bind Localization.Text('Acc_OAuthGoogleBtn', Localization.Language), Mode=OneWay}" Tag="google" />
+                                    <ComboBoxItem Content="{x:Bind Localization.Text('Acc_OAuthQqBtn', Localization.Language), Mode=OneWay}" Tag="qq" />
+                                    <ComboBoxItem Content="{x:Bind Localization.Text('Acc_OAuthWechatBtn', Localization.Language), Mode=OneWay}" Tag="wechat" />
+                                </ComboBox>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="bindOAuthButton" Content="{x:Bind Localization.Text('Ui_Bind_provider', Localization.Language), Mode=OneWay}" Tag="BindOAuthProvider" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="unbindOAuthButton" Content="{x:Bind Localization.Text('Ui_Unbind_provider', Localization.Language), Mode=OneWay}" Tag="UnbindOAuthProvider" Click="{x:Bind ViewModel.RequestAction}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                            <StackPanel Spacing="10">
+                                <TextBlock Style="{StaticResource OsmiumSectionHeaderStyle}" Text="{x:Bind Localization.Text('Acc_TwoFaLoginTitle', Localization.Language), Mode=OneWay}" />
+                                <controls:TogglePasswordBox Header="{x:Bind Localization.Text('Ui_Account_password_for_2FA', Localization.Language), Mode=OneWay}" Password="{x:Bind ViewModel.TwoFaPassword, Mode=TwoWay}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="startTwoFaSetupButton" Content="{x:Bind Localization.Text('Ui_Set_up_2FA', Localization.Language), Mode=OneWay}" Tag="StartTwoFaSetup" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="confirmTwoFaSetupButton" Content="{x:Bind Localization.Text('Ui_Confirm_2FA_setup', Localization.Language), Mode=OneWay}" Tag="ConfirmTwoFaSetup" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="removeTwoFaButton" Content="{x:Bind Localization.Text('Acc_RemoveTwoFaBtn', Localization.Language), Mode=OneWay}" Tag="RemoveTwoFa" Click="{x:Bind ViewModel.RequestAction}" />
+                                </StackPanel>
+                                <TextBlock
+                                    IsTextSelectionEnabled="True"
+                                    TextWrapping="Wrap" Text="{x:Bind ViewModel.TwoFaSetupInfo, Mode=OneWay}" />
+                                <controls:VerticallyAlignedTextBox
+                                    Header="{x:Bind Localization.Text('Ui_Authenticator_code', Localization.Language), Mode=OneWay}"
+                                    MaxLength="16" Text="{x:Bind ViewModel.TwoFaSetupCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                            <StackPanel Spacing="10">
+                                <TextBlock Style="{StaticResource OsmiumSectionHeaderStyle}" Text="{x:Bind Localization.Text('Acc_RowLoginKeys', Localization.Language), Mode=OneWay}" />
+                                <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Confirm_account_email', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.LoginKeyConfirmEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Acc_RowOtp', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.LoginKeyCreateCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_New_key_name', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.LoginKeyCreateName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="sendLoginKeyCodeButton" Content="{x:Bind Localization.Text('Ui_Send_key_creation_code', Localization.Language), Mode=OneWay}" Tag="SendLoginKeyCreationCode" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="createLoginKeyButton" Content="{x:Bind Localization.Text('Ui_Create_login_key', Localization.Language), Mode=OneWay}" Tag="CreateLoginKey" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="deleteLoginKeyButton" Content="{x:Bind Localization.Text('Ui_Delete_selected_key', Localization.Language), Mode=OneWay}" Tag="DeleteLoginKey" Click="{x:Bind ViewModel.RequestAction}" />
+                                </StackPanel>
+                                <TextBlock
+                                    IsTextSelectionEnabled="True"
+                                    TextWrapping="Wrap" Text="{x:Bind ViewModel.NewLoginKeyValue, Mode=OneWay}" />
+                                <ListView
+                                    ItemsSource="{x:Bind ViewModel.LoginKeys}"
+                                    ItemTemplate="{StaticResource ListEntryTemplate}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedLoginKeys, Mode=TwoWay}"
+                                    Height="140"
+                                    SelectionMode="Single" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                            <StackPanel Spacing="10">
+                                <TextBlock Style="{StaticResource OsmiumSectionHeaderStyle}" Text="{x:Bind Localization.Text('Ui_Blocked_accounts', Localization.Language), Mode=OneWay}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="refreshBlacklistButton" Content="{x:Bind Localization.Text('Ui_Refresh_blocked_accounts', Localization.Language), Mode=OneWay}" Tag="RefreshBlacklist" Click="{x:Bind ViewModel.RequestAction}" />
+                                    <Button x:Name="removeBlacklistButton" Content="{x:Bind Localization.Text('Ui_Unblock_selected_account', Localization.Language), Mode=OneWay}" Tag="RemoveBlacklistUser" Click="{x:Bind ViewModel.RequestAction}" />
+                                </StackPanel>
+                                <ListView
+                                    ItemsSource="{x:Bind ViewModel.Blacklist}"
+                                    ItemTemplate="{StaticResource ListEntryTemplate}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedBlacklist, Mode=TwoWay}"
+                                    Height="140"
+                                    SelectionMode="Single" />
+                                <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.BlacklistStatus, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="settingsButton" Content="{x:Bind Localization.Text('Nav_Settings', Localization.Language), Mode=OneWay}" Tag="NavigateSettings" Click="{x:Bind ViewModel.RequestAction}" />
+                    </StackPanel>
 
-            <TextBlock FontSize="20" Text="Login keys" />
-            <controls:VerticallyAlignedTextBox Header="Confirm account email" Text="{x:Bind ViewModel.LoginKeyConfirmEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Email verification code" Text="{x:Bind ViewModel.LoginKeyCreateCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="New key name" Text="{x:Bind ViewModel.LoginKeyCreateName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="sendLoginKeyCodeButton" Content="Send key creation code" Tag="SendLoginKeyCreationCode" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="createLoginKeyButton" Content="Create login key" Tag="CreateLoginKey" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="deleteLoginKeyButton" Content="Delete selected key" Tag="DeleteLoginKey" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-            <TextBlock
-                IsTextSelectionEnabled="True"
-                TextWrapping="Wrap" Text="{x:Bind ViewModel.NewLoginKeyValue, Mode=OneWay}" />
-            <ListView
-                ItemsSource="{x:Bind ViewModel.LoginKeys}"
-                ItemTemplate="{StaticResource ListEntryTemplate}"
-                SelectedItem="{x:Bind ViewModel.SelectedLoginKeys, Mode=TwoWay}"
-                Height="140"
-                SelectionMode="Single" />
+                    <controls:AccountDevicesPane x:Name="DevicesPanel" Visibility="Collapsed" />
 
-            <TextBlock x:Name="accountStatus_" TextWrapping="Wrap" Text="{x:Bind ViewModel.AccountStatus, Mode=OneWay}" />
-            <controls:VerticallyAlignedTextBox Header="Account username" Text="{x:Bind ViewModel.AccountUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="saveAccountProfileButton" Content="Save account profile" Tag="UpdateAccountProfile" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="logoutButton" Content="Sign out" Tag="SignOut" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-            <TextBlock FontSize="20" Text="Blocked accounts" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="refreshBlacklistButton" Content="Refresh blocked accounts" Tag="RefreshBlacklist" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="removeBlacklistButton" Content="Unblock selected account" Tag="RemoveBlacklistUser" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-            <ListView
-                ItemsSource="{x:Bind ViewModel.Blacklist}"
-                ItemTemplate="{StaticResource ListEntryTemplate}"
-                SelectedItem="{x:Bind ViewModel.SelectedBlacklist, Mode=TwoWay}"
-                Height="140"
-                SelectionMode="Single" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.BlacklistStatus, Mode=OneWay}" />
-            <TextBlock FontSize="20" Text="Account history" />
-            <Button x:Name="refreshAccountHistoryButton" Content="Refresh account history" Tag="RefreshAccountHistory" Click="{x:Bind ViewModel.RequestAction}" />
-            <ListView
-                ItemsSource="{x:Bind ViewModel.LoginHistory}"
-                Height="140"
-                SelectionMode="None" />
-            <ListView
-                ItemsSource="{x:Bind ViewModel.RemoteHistory}"
-                Height="160"
-                SelectionMode="None" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.AccountHistoryStatus, Mode=OneWay}" />
-            <Button x:Name="settingsButton" Content="Settings" Tag="NavigateSettings" Click="{x:Bind ViewModel.RequestAction}" />
-            <TextBlock FontSize="20" Text="Account security" />
-            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.AccountSecurityStatus, Mode=OneWay}" />
-            <Button x:Name="refreshAccountStatusButton" Content="Refresh account status" Tag="RefreshNativeAccountStatus" Click="{x:Bind ViewModel.RequestAction}" />
-            <controls:VerticallyAlignedTextBox Header="New account email" Text="{x:Bind ViewModel.NewAccountEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:TogglePasswordBox Header="Current password" Password="{x:Bind ViewModel.CurrentAccountPassword, Mode=TwoWay}" />
-            <controls:VerticallyAlignedTextBox Header="Email change code" Text="{x:Bind ViewModel.EmailChangeCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Confirm email address" Text="{x:Bind ViewModel.PasswordConfirmEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Password set code" Text="{x:Bind ViewModel.PasswordSetCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:TogglePasswordBox Header="New account password" Password="{x:Bind ViewModel.NewAccountPassword, Mode=TwoWay}" />
-            <controls:VerticallyAlignedTextBox Header="Recovery email" Text="{x:Bind ViewModel.RecoveryEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Recovery email code" Text="{x:Bind ViewModel.RecoveryEmailCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <controls:VerticallyAlignedTextBox Header="Account verification code" Text="{x:Bind ViewModel.AccountLockCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="sendEmailCodeButton" Content="Send email change code" Tag="SendEmailChangeCode" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="confirmEmailChangeButton" Content="Change email" Tag="ConfirmEmailChange" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="sendPasswordCodeButton" Content="Send password code" Tag="SendPasswordSetupCode" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="confirmPasswordButton" Content="Set password" Tag="ConfirmPasswordSetup" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="sendRecoveryEmailCodeButton" Content="Send recovery email code" Tag="SendRecoveryEmailCode" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="confirmRecoveryEmailButton" Content="Set recovery email" Tag="ConfirmRecoveryEmail" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="removeRecoveryEmailButton" Content="Remove recovery email" Tag="RemoveRecoveryEmail" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="sendLockCodeButton" Content="Send lock code" Tag="SendAccountLockCode" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="lockAccountButton" Content="Lock account" Tag="LockAccount" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="unlockAccountButton" Content="Unlock account" Tag="UnlockAccount" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-            <TextBlock FontSize="20" Text="OAuth providers" />
-            <ComboBox SelectedIndex="{x:Bind ViewModel.OauthProviderIndex, Mode=TwoWay}">
-                <ComboBoxItem Content="Google" Tag="google" />
-                <ComboBoxItem Content="QQ" Tag="qq" />
-                <ComboBoxItem Content="WeChat" Tag="wechat" />
-            </ComboBox>
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="bindOAuthButton" Content="Bind provider" Tag="BindOAuthProvider" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="unbindOAuthButton" Content="Unbind provider" Tag="UnbindOAuthProvider" Click="{x:Bind ViewModel.RequestAction}" />
-            </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+                    <StackPanel x:Name="HistoryPanel" Visibility="Collapsed">
+                        <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                            <StackPanel Spacing="10">
+                                <TextBlock Style="{StaticResource OsmiumSectionHeaderStyle}" Text="{x:Bind Localization.Text('Ui_Account_history', Localization.Language), Mode=OneWay}" />
+                                <Button x:Name="refreshAccountHistoryButton" Content="{x:Bind Localization.Text('Ui_Refresh_account_history', Localization.Language), Mode=OneWay}" Tag="RefreshAccountHistory" Click="{x:Bind ViewModel.RequestAction}" />
+                                <ListView
+                                    ItemsSource="{x:Bind ViewModel.LoginHistory}"
+                                    Height="140"
+                                    SelectionMode="None" />
+                                <ListView
+                                    ItemsSource="{x:Bind ViewModel.RemoteHistory}"
+                                    Height="160"
+                                    SelectionMode="None" />
+                                <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.AccountHistoryStatus, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
 </Page>

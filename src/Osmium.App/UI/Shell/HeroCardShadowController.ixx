@@ -13,14 +13,14 @@ export namespace Osmium::UI::Shell
                     float cornerRadius, bool darkTheme) noexcept;
 
     private:
-        winrt::Microsoft::UI::Xaml::UIElement host_{ nullptr };
-        winrt::Microsoft::UI::Composition::ContainerVisual rootVisual_{ nullptr };
-        winrt::Microsoft::UI::Composition::CompositionRoundedRectangleGeometry maskGeometry_{ nullptr };
-        winrt::Microsoft::UI::Composition::ShapeVisual maskVisual_{ nullptr };
-        winrt::Microsoft::UI::Composition::CompositionVisualSurface maskSurface_{ nullptr };
-        winrt::Microsoft::UI::Composition::SpriteVisual ambientVisual_{ nullptr };
-        winrt::Microsoft::UI::Composition::DropShadow ambientShadow_{ nullptr };
-        winrt::Microsoft::UI::Composition::SpriteVisual contactVisual_{ nullptr };
-        winrt::Microsoft::UI::Composition::DropShadow contactShadow_{ nullptr };
+        winrt::Microsoft::UI::Xaml::UIElement m_host{ nullptr };
+        winrt::Microsoft::UI::Composition::ContainerVisual m_rootVisual{ nullptr };
+        winrt::Microsoft::UI::Composition::CompositionRoundedRectangleGeometry m_maskGeometry{ nullptr };
+        winrt::Microsoft::UI::Composition::ShapeVisual m_maskVisual{ nullptr };
+        winrt::Microsoft::UI::Composition::CompositionVisualSurface m_maskSurface{ nullptr };
+        winrt::Microsoft::UI::Composition::SpriteVisual m_ambientVisual{ nullptr };
+        winrt::Microsoft::UI::Composition::DropShadow m_ambientShadow{ nullptr };
+        winrt::Microsoft::UI::Composition::SpriteVisual m_contactVisual{ nullptr };
+        winrt::Microsoft::UI::Composition::DropShadow m_contactShadow{ nullptr };
     };
 }

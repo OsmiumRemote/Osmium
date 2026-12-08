@@ -13,52 +13,62 @@
         </DataTemplate>
     </Page.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Padding="24" Spacing="12">
-            <TextBlock FontSize="22" Text="Quick launch" />
-            <ContentControl HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
-            <StackPanel Spacing="8">
-                <controls:VerticallyAlignedTextBox Header="Device ID (empty for this device)" Text="{x:Bind ViewModel.TargetDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Content="This device" Click="{x:Bind ViewModel.RequestLocal}" />
-                    <Button Content="Use selected remote device" Click="{x:Bind ViewModel.RequestSelected}" />
+        <StackPanel Padding="24,16,24,24" Spacing="16">
+            <TextBlock Style="{StaticResource OsmiumPageTitleStyle}" Text="{x:Bind Localization.Text('Nav_QuickLaunch', Localization.Language), Mode=OneWay}" />
+            <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock Style="{StaticResource OsmiumSectionHeaderStyle}" Text="{x:Bind Localization.Text('Ui_Saved_quick_launch_apps', Localization.Language), Mode=OneWay}" />
+                    <ContentControl HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
+                    <StackPanel Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{x:Bind Localization.Text('Gamepad_RefreshBtn', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestRefresh}" />
+                            <Button Content="{x:Bind Localization.Text('Ui_Launch_selected_app', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestLaunchSaved}" />
+                            <Button Content="{x:Bind Localization.Text('Ui_Delete_selected_app', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestDelete}" />
+                        </StackPanel>
+                        <ListView Height="200" SelectionMode="Single"
+                                  ItemsSource="{x:Bind ViewModel.SavedApps}" SelectedItem="{x:Bind ViewModel.SelectedApp, Mode=TwoWay}"
+                                  ItemTemplate="{StaticResource QuickLaunchEntryTemplate}" />
+                    </StackPanel>
+                    </ContentControl>
+                    <TextBlock Text="{x:Bind ViewModel.SavedStatus, Mode=OneWay}" TextWrapping="Wrap" />
                 </StackPanel>
-                <controls:VerticallyAlignedTextBox Header="Folder or executable path" Text="{x:Bind ViewModel.Path, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Content="Browse" Click="{x:Bind ViewModel.RequestBrowse}" />
-                    <Button Content="Parent" Click="{x:Bind ViewModel.RequestUp}" />
-                    <Button Content="Drives" Click="{x:Bind ViewModel.RequestDrives}" />
-                    <Button Content="Open selection" Click="{x:Bind ViewModel.RequestOpen}" />
-                    <Button Content="Validate" Click="{x:Bind ViewModel.RequestValidate}" />
-                </StackPanel>
-                <ListView Height="220" SelectionMode="Single"
-                          ItemsSource="{x:Bind ViewModel.BrowserEntries}" SelectedItem="{x:Bind ViewModel.SelectedEntry, Mode=TwoWay}"
-                          ItemTemplate="{StaticResource QuickLaunchEntryTemplate}" />
-                <controls:VerticallyAlignedTextBox Header="Application name" Text="{x:Bind ViewModel.AppName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Content="Launch" Click="{x:Bind ViewModel.RequestLaunch}" />
-                    <Button Content="Save validated application" Click="{x:Bind ViewModel.RequestSave}" />
-                </StackPanel>
-            </StackPanel>
-            </ContentControl>
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
-                <Button Content="Cancel" IsEnabled="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Click="{x:Bind ViewModel.RequestCancel}" />
-            </StackPanel>
-            <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" />
-            <TextBlock FontSize="20" Text="Saved quick-launch apps" />
-            <ContentControl HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
-            <StackPanel Spacing="8">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Content="Refresh" Click="{x:Bind ViewModel.RequestRefresh}" />
-                    <Button Content="Launch selected app" Click="{x:Bind ViewModel.RequestLaunchSaved}" />
-                    <Button Content="Delete selected app" Click="{x:Bind ViewModel.RequestDelete}" />
-                </StackPanel>
-                <ListView Height="200" SelectionMode="Single"
-                          ItemsSource="{x:Bind ViewModel.SavedApps}" SelectedItem="{x:Bind ViewModel.SelectedApp, Mode=TwoWay}"
-                          ItemTemplate="{StaticResource QuickLaunchEntryTemplate}" />
-            </StackPanel>
-            </ContentControl>
-            <TextBlock Text="{x:Bind ViewModel.SavedStatus, Mode=OneWay}" TextWrapping="Wrap" />
+            </Border>
+            <Expander Header="{x:Bind Localization.Text('QL_AddAppBtn', Localization.Language), Mode=OneWay}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
+                    <StackPanel Spacing="10">
+                        <ContentControl HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
+                        <StackPanel Spacing="8">
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Device_ID_empty_for_this_device', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.TargetDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="{x:Bind Localization.Text('Assist_ThisDevice', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestLocal}" />
+                                <Button Content="{x:Bind Localization.Text('Ui_Use_selected_remote_device', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestSelected}" />
+                            </StackPanel>
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Folder_or_executable_path', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.Path, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="{x:Bind Localization.Text('Ui_Browse', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestBrowse}" />
+                                <Button Content="{x:Bind Localization.Text('Ui_Parent', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestUp}" />
+                                <Button Content="{x:Bind Localization.Text('QL_DrivesBtn', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestDrives}" />
+                                <Button Content="{x:Bind Localization.Text('Ui_Open_selection', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestOpen}" />
+                                <Button Content="{x:Bind Localization.Text('QL_ValidateBtn', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestValidate}" />
+                            </StackPanel>
+                            <ListView Height="220" SelectionMode="Single"
+                                      ItemsSource="{x:Bind ViewModel.BrowserEntries}" SelectedItem="{x:Bind ViewModel.SelectedEntry, Mode=TwoWay}"
+                                      ItemTemplate="{StaticResource QuickLaunchEntryTemplate}" />
+                            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Application_name', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.AppName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="{x:Bind Localization.Text('Ui_Launch', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestLaunch}" />
+                                <Button Content="{x:Bind Localization.Text('Ui_Save_validated_application', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestSave}" />
+                            </StackPanel>
+                        </StackPanel>
+                        </ContentControl>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+                            <Button Content="{x:Bind Localization.Text('Dialog_Cancel', Localization.Language), Mode=OneWay}" IsEnabled="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Click="{x:Bind ViewModel.RequestCancel}" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </Expander>
         </StackPanel>
     </ScrollViewer>
 </Page>

@@ -9,6 +9,10 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct TouchLayoutsPage : TouchLayoutsPageT<TouchLayoutsPage>
     {
         TouchLayoutsPage();
+        winrt::Osmium::ViewModels::UiLocalization Localization() const
+        {
+            return winrt::Osmium::ViewModels::UiLocalization::Current();
+        }
         winrt::Osmium::ViewModels::TouchLayoutsViewModel ViewModel() const { return m_viewModel; }
 
     private:

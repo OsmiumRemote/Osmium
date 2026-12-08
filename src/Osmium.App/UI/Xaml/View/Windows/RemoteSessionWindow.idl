@@ -1,3 +1,4 @@
+import "ViewModels/UiLocalization.idl";
 import "ViewModels/RemoteSessionViewModel.idl";
 
 namespace Osmium.UI.Xaml.View.Windows
@@ -6,6 +7,7 @@ namespace Osmium.UI.Xaml.View.Windows
     runtimeclass RemoteSessionWindow : Microsoft.UI.Xaml.Window
     {
         RemoteSessionWindow();
+        Osmium.ViewModels.UiLocalization Localization { get; };
         Boolean AttachSession(String sessionId);
         Osmium.ViewModels.RemoteSessionViewModel ViewModel { get; };
     }

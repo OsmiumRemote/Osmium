@@ -134,12 +134,12 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
 
     winrt::event_token TogglePasswordBox::PasswordChanged(RoutedEventHandler const& handler)
     {
-        return passwordChanged_.add(handler);
+        return m_passwordChanged.add(handler);
     }
 
     void TogglePasswordBox::PasswordChanged(winrt::event_token const& token) noexcept
     {
-        passwordChanged_.remove(token);
+        m_passwordChanged.remove(token);
     }
 
     Visibility TogglePasswordBox::HeaderVisibility(winrt::hstring const& header)
@@ -199,6 +199,6 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
     void TogglePasswordBox::InnerPasswordBox_PasswordChanged(IInspectable const&, RoutedEventArgs const& args)
     {
         if (auto box = InnerPasswordBox(); box && Password() != box.Password()) Password(box.Password());
-        passwordChanged_(*this, args);
+        m_passwordChanged(*this, args);
     }
 }

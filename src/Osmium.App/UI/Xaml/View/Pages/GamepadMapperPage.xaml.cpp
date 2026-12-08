@@ -18,24 +18,24 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     GamepadMapperPage::GamepadMapperPage() { InitializeComponent(); }
     void GamepadMapperPage::Page_Loaded(IInspectable const&, RoutedEventArgs const&)
     {
-        viewModel_.SetDarkTheme(ActualTheme() == ElementTheme::Dark);
-        viewModel_.Activate();
+        m_viewModel.SetDarkTheme(ActualTheme() == ElementTheme::Dark);
+        m_viewModel.Activate();
     }
-    void GamepadMapperPage::Page_Unloaded(IInspectable const&, RoutedEventArgs const&) { viewModel_.Deactivate(); }
-    void GamepadMapperPage::Page_ActualThemeChanged(FrameworkElement const&, IInspectable const&) { viewModel_.SetDarkTheme(ActualTheme() == ElementTheme::Dark); }
-    void GamepadMapperPage::RefreshGamepads_Click(IInspectable const&, RoutedEventArgs const&) { viewModel_.RefreshGamepads(); }
+    void GamepadMapperPage::Page_Unloaded(IInspectable const&, RoutedEventArgs const&) { m_viewModel.Deactivate(); }
+    void GamepadMapperPage::Page_ActualThemeChanged(FrameworkElement const&, IInspectable const&) { m_viewModel.SetDarkTheme(ActualTheme() == ElementTheme::Dark); }
+    void GamepadMapperPage::RefreshGamepads_Click(IInspectable const&, RoutedEventArgs const&) { m_viewModel.RefreshGamepads(); }
     void GamepadMapperPage::PadPart_Click(IInspectable const& sender, RoutedEventArgs const&)
     {
-        if (auto button = sender.try_as<Button>()) viewModel_.BeginBinding(unbox_value<hstring>(button.Tag()));
+        if (auto button = sender.try_as<Button>()) m_viewModel.BeginBinding(unbox_value<hstring>(button.Tag()));
     }
-    void GamepadMapperPage::ClearBinding_Click(IInspectable const&, RoutedEventArgs const&) { viewModel_.ClearBinding(); }
-    void GamepadMapperPage::CancelBinding_Click(IInspectable const&, RoutedEventArgs const&) { viewModel_.CancelBinding(); }
-    void GamepadMapperPage::ApplyMapping_Click(IInspectable const&, RoutedEventArgs const&) { viewModel_.ApplyMapping(); }
+    void GamepadMapperPage::ClearBinding_Click(IInspectable const&, RoutedEventArgs const&) { m_viewModel.ClearBinding(); }
+    void GamepadMapperPage::CancelBinding_Click(IInspectable const&, RoutedEventArgs const&) { m_viewModel.CancelBinding(); }
+    void GamepadMapperPage::ApplyMapping_Click(IInspectable const&, RoutedEventArgs const&) { m_viewModel.ApplyMapping(); }
     fire_and_forget GamepadMapperPage::ResetMapping_Click(IInspectable const&, RoutedEventArgs const&)
     {
         auto lifetime = get_strong();
-        if (!viewModel_.ResetMapping() || resetDialogOpen_ || !XamlRoot()) co_return;
-        resetDialogOpen_ = true;
+        if (!m_viewModel.ResetMapping() || m_resetDialogOpen || !XamlRoot()) co_return;
+        m_resetDialogOpen = true;
         try
         {
             auto dialog = Resources().Lookup(box_value(L"ResetMappingDialog")).as<ContentDialog>();
@@ -47,6 +47,6 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
             co_await dialog.ShowAsync();
         }
         catch (...) {}
-        resetDialogOpen_ = false;
+        m_resetDialogOpen = false;
     }
 }

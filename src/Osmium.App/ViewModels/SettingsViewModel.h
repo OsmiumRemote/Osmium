@@ -11,162 +11,162 @@ namespace winrt::Osmium::ViewModels::implementation
     struct SettingsViewModel : SettingsViewModelT<SettingsViewModel>
     {
         SettingsViewModel() = default;
-        hstring SystemServiceStatus() const { return systemServiceStatus_; }
+        hstring SystemServiceStatus() const { return m_systemServiceStatus; }
         void SystemServiceStatus(hstring const& value);
-        int32_t LanguageIndex() const { return languageIndex_; }
+        int32_t LanguageIndex() const { return m_languageIndex; }
         void LanguageIndex(int32_t value);
-        int32_t ThemeIndex() const { return themeIndex_; }
+        int32_t ThemeIndex() const { return m_themeIndex; }
         void ThemeIndex(int32_t value);
-        int32_t ConnectionModeIndex() const { return connectionModeIndex_; }
+        int32_t ConnectionModeIndex() const { return m_connectionModeIndex; }
         void ConnectionModeIndex(int32_t value);
-        bool AllowRemoteControl() const { return allowRemoteControl_; }
+        bool AllowRemoteControl() const { return m_allowRemoteControl; }
         void AllowRemoteControl(bool value);
-        bool CloseToTray() const { return closeToTray_; }
+        bool CloseToTray() const { return m_closeToTray; }
         void CloseToTray(bool value);
-        bool HideToTrayOnMinimize() const { return hideToTrayOnMinimize_; }
+        bool HideToTrayOnMinimize() const { return m_hideToTrayOnMinimize; }
         void HideToTrayOnMinimize(bool value);
-        bool ShowSameAccountDevicesInSidebar() const { return showSameAccountDevicesInSidebar_; }
+        bool ShowSameAccountDevicesInSidebar() const { return m_showSameAccountDevicesInSidebar; }
         void ShowSameAccountDevicesInSidebar(bool value);
-        bool ShowLocalDeviceInSidebar() const { return showLocalDeviceInSidebar_; }
+        bool ShowLocalDeviceInSidebar() const { return m_showLocalDeviceInSidebar; }
         void ShowLocalDeviceInSidebar(bool value);
-        hstring ShowSameAccountDevicesLabel() const { return showSameAccountDevicesLabel_; }
+        hstring ShowSameAccountDevicesLabel() const { return m_showSameAccountDevicesLabel; }
         void ShowSameAccountDevicesLabel(hstring const& value);
-        hstring ShowLocalDeviceLabel() const { return showLocalDeviceLabel_; }
+        hstring ShowLocalDeviceLabel() const { return m_showLocalDeviceLabel; }
         void ShowLocalDeviceLabel(hstring const& value);
-        bool AutoStart() const { return autoStart_; }
+        bool AutoStart() const { return m_autoStart; }
         void AutoStart(bool value);
-        bool ServiceAutoStart() const { return serviceAutoStart_; }
+        bool ServiceAutoStart() const { return m_serviceAutoStart; }
         void ServiceAutoStart(bool value);
-        bool RequireApproval() const { return requireApproval_; }
+        bool RequireApproval() const { return m_requireApproval; }
         void RequireApproval(bool value);
-        bool EnableEncryption() const { return enableEncryption_; }
+        bool EnableEncryption() const { return m_enableEncryption; }
         void EnableEncryption(bool value);
-        bool HostAllowRemotePower() const { return hostAllowRemotePower_; }
+        bool HostAllowRemotePower() const { return m_hostAllowRemotePower; }
         void HostAllowRemotePower(bool value);
-        bool HostAllowQuickLaunch() const { return hostAllowQuickLaunch_; }
+        bool HostAllowQuickLaunch() const { return m_hostAllowQuickLaunch; }
         void HostAllowQuickLaunch(bool value);
-        bool HostAllowFileTransfer() const { return hostAllowFileTransfer_; }
+        bool HostAllowFileTransfer() const { return m_hostAllowFileTransfer; }
         void HostAllowFileTransfer(bool value);
-        bool HostAllowVirtualKeyboard() const { return hostAllowVirtualKeyboard_; }
+        bool HostAllowVirtualKeyboard() const { return m_hostAllowVirtualKeyboard; }
         void HostAllowVirtualKeyboard(bool value);
-        bool HostUsePrivacyWallpaper() const { return hostUsePrivacyWallpaper_; }
+        bool HostUsePrivacyWallpaper() const { return m_hostUsePrivacyWallpaper; }
         void HostUsePrivacyWallpaper(bool value);
-        bool EnableSharedClipboard() const { return enableSharedClipboard_; }
+        bool EnableSharedClipboard() const { return m_enableSharedClipboard; }
         void EnableSharedClipboard(bool value);
-        bool SharedClipboardImages() const { return sharedClipboardImages_; }
+        bool SharedClipboardImages() const { return m_sharedClipboardImages; }
         void SharedClipboardImages(bool value);
-        bool HostAllowPrivacyScreen() const { return hostAllowPrivacyScreen_; }
+        bool HostAllowPrivacyScreen() const { return m_hostAllowPrivacyScreen; }
         void HostAllowPrivacyScreen(bool value);
-        hstring HostMaxWidth() const { return hostMaxWidth_; }
+        hstring HostMaxWidth() const { return m_hostMaxWidth; }
         void HostMaxWidth(hstring const& value);
-        hstring HostMaxHeight() const { return hostMaxHeight_; }
+        hstring HostMaxHeight() const { return m_hostMaxHeight; }
         void HostMaxHeight(hstring const& value);
-        hstring HostMaxFps() const { return hostMaxFps_; }
+        hstring HostMaxFps() const { return m_hostMaxFps; }
         void HostMaxFps(hstring const& value);
-        hstring HostMaxBitrate() const { return hostMaxBitrate_; }
+        hstring HostMaxBitrate() const { return m_hostMaxBitrate; }
         void HostMaxBitrate(hstring const& value);
-        hstring FixedAccessCode() const { return fixedAccessCode_; }
+        hstring FixedAccessCode() const { return m_fixedAccessCode; }
         void FixedAccessCode(hstring const& value);
-        bool UseFixedAccessCode() const { return useFixedAccessCode_; }
+        bool UseFixedAccessCode() const { return m_useFixedAccessCode; }
         void UseFixedAccessCode(bool value);
-        int32_t RefreshPolicyIndex() const { return refreshPolicyIndex_; }
+        int32_t RefreshPolicyIndex() const { return m_refreshPolicyIndex; }
         void RefreshPolicyIndex(int32_t value);
-        hstring CredentialDeviceId() const { return credentialDeviceId_; }
+        hstring CredentialDeviceId() const { return m_credentialDeviceId; }
         void CredentialDeviceId(hstring const& value);
-        hstring Passphrase() const { return passphrase_; }
+        hstring Passphrase() const { return m_passphrase; }
         void Passphrase(hstring const& value);
-        hstring CredentialUsername() const { return credentialUsername_; }
+        hstring CredentialUsername() const { return m_credentialUsername; }
         void CredentialUsername(hstring const& value);
-        hstring CredentialSecret() const { return credentialSecret_; }
+        hstring CredentialSecret() const { return m_credentialSecret; }
         void CredentialSecret(hstring const& value);
-        hstring CredentialPrivateKey() const { return credentialPrivateKey_; }
+        hstring CredentialPrivateKey() const { return m_credentialPrivateKey; }
         void CredentialPrivateKey(hstring const& value);
-        hstring CredentialHostKey() const { return credentialHostKey_; }
+        hstring CredentialHostKey() const { return m_credentialHostKey; }
         void CredentialHostKey(hstring const& value);
-        hstring StoredCredentials() const { return storedCredentials_; }
+        hstring StoredCredentials() const { return m_storedCredentials; }
         void StoredCredentials(hstring const& value);
-        hstring WallpaperDeviceId() const { return wallpaperDeviceId_; }
+        hstring WallpaperDeviceId() const { return m_wallpaperDeviceId; }
         void WallpaperDeviceId(hstring const& value);
-        hstring WallpaperPath() const { return wallpaperPath_; }
+        hstring WallpaperPath() const { return m_wallpaperPath; }
         void WallpaperPath(hstring const& value);
-        hstring LogStatus() const { return logStatus_; }
+        hstring LogStatus() const { return m_logStatus; }
         void LogStatus(hstring const& value);
-        hstring WakeMac() const { return wakeMac_; }
+        hstring WakeMac() const { return m_wakeMac; }
         void WakeMac(hstring const& value);
-        hstring WakeBroadcast() const { return wakeBroadcast_; }
+        hstring WakeBroadcast() const { return m_wakeBroadcast; }
         void WakeBroadcast(hstring const& value);
-        hstring WakeResult() const { return wakeResult_; }
+        hstring WakeResult() const { return m_wakeResult; }
         void WakeResult(hstring const& value);
-        hstring UpdateStatus() const { return updateStatus_; }
+        hstring UpdateStatus() const { return m_updateStatus; }
         void UpdateStatus(hstring const& value);
-        Microsoft::UI::Xaml::Visibility UpdateInstallerLinkVisibility() const { return updateInstallerLinkVisibility_; }
+        Microsoft::UI::Xaml::Visibility UpdateInstallerLinkVisibility() const { return m_updateInstallerLinkVisibility; }
         void UpdateInstallerLinkVisibility(Microsoft::UI::Xaml::Visibility value);
-        Microsoft::UI::Xaml::Visibility UpdatePortableLinkVisibility() const { return updatePortableLinkVisibility_; }
+        Microsoft::UI::Xaml::Visibility UpdatePortableLinkVisibility() const { return m_updatePortableLinkVisibility; }
         void UpdatePortableLinkVisibility(Microsoft::UI::Xaml::Visibility value);
-        Windows::Foundation::Uri UpdatePortableLinkUri() const { return updatePortableLinkUri_; }
+        Windows::Foundation::Uri UpdatePortableLinkUri() const { return m_updatePortableLinkUri; }
         void UpdatePortableLinkUri(Windows::Foundation::Uri const& value);
         void RequestAction(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args)
         {
-            actions_.RequestAction(sender, args);
+            m_actions.RequestAction(sender, args);
         }
         event_token ActionRequested(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler)
         {
-            return actions_.ActionRequested(handler);
+            return m_actions.ActionRequested(handler);
         }
-        void ActionRequested(event_token const& token) noexcept { actions_.ActionRequested(token); }
-        event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler) { return propertyChanged_.add(handler); }
-        void PropertyChanged(event_token const& token) noexcept { propertyChanged_.remove(token); }
+        void ActionRequested(event_token const& token) noexcept { m_actions.ActionRequested(token); }
+        event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler) { return m_propertyChanged.add(handler); }
+        void PropertyChanged(event_token const& token) noexcept { m_propertyChanged.remove(token); }
 
     private:
-        hstring systemServiceStatus_{};
-        int32_t languageIndex_{};
-        int32_t themeIndex_{};
-        int32_t connectionModeIndex_{};
-        bool allowRemoteControl_{};
-        bool closeToTray_{};
-        bool hideToTrayOnMinimize_{};
-        bool showSameAccountDevicesInSidebar_{true};
-        bool showLocalDeviceInSidebar_{true};
-        hstring showSameAccountDevicesLabel_{L"Show same-account devices in sidebar"};
-        hstring showLocalDeviceLabel_{L"Show this device in sidebar"};
-        bool autoStart_{};
-        bool serviceAutoStart_{};
-        bool requireApproval_{};
-        bool enableEncryption_{};
-        bool hostAllowRemotePower_{};
-        bool hostAllowQuickLaunch_{};
-        bool hostAllowFileTransfer_{};
-        bool hostAllowVirtualKeyboard_{};
-        bool hostUsePrivacyWallpaper_{};
-        bool enableSharedClipboard_{};
-        bool sharedClipboardImages_{};
-        bool hostAllowPrivacyScreen_{};
-        hstring hostMaxWidth_{};
-        hstring hostMaxHeight_{};
-        hstring hostMaxFps_{};
-        hstring hostMaxBitrate_{};
-        hstring fixedAccessCode_{};
-        bool useFixedAccessCode_{};
-        int32_t refreshPolicyIndex_{1};
-        hstring credentialDeviceId_{};
-        hstring passphrase_{};
-        hstring credentialUsername_{};
-        hstring credentialSecret_{};
-        hstring credentialPrivateKey_{};
-        hstring credentialHostKey_{};
-        hstring storedCredentials_{};
-        hstring wallpaperDeviceId_{};
-        hstring wallpaperPath_{};
-        hstring logStatus_{};
-        hstring wakeMac_{};
-        hstring wakeBroadcast_{};
-        hstring wakeResult_{};
-        hstring updateStatus_{};
-        Microsoft::UI::Xaml::Visibility updateInstallerLinkVisibility_{Microsoft::UI::Xaml::Visibility::Collapsed};
-        Microsoft::UI::Xaml::Visibility updatePortableLinkVisibility_{Microsoft::UI::Xaml::Visibility::Collapsed};
-        Windows::Foundation::Uri updatePortableLinkUri_{nullptr};
-        winrt::Osmium::ViewModels::PageActionViewModel actions_;
-        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;
+        hstring m_systemServiceStatus{};
+        int32_t m_languageIndex{};
+        int32_t m_themeIndex{};
+        int32_t m_connectionModeIndex{};
+        bool m_allowRemoteControl{};
+        bool m_closeToTray{};
+        bool m_hideToTrayOnMinimize{};
+        bool m_showSameAccountDevicesInSidebar{true};
+        bool m_showLocalDeviceInSidebar{true};
+        hstring m_showSameAccountDevicesLabel{L"Show same-account devices in sidebar"};
+        hstring m_showLocalDeviceLabel{L"Show this device in sidebar"};
+        bool m_autoStart{};
+        bool m_serviceAutoStart{};
+        bool m_requireApproval{};
+        bool m_enableEncryption{};
+        bool m_hostAllowRemotePower{};
+        bool m_hostAllowQuickLaunch{};
+        bool m_hostAllowFileTransfer{};
+        bool m_hostAllowVirtualKeyboard{};
+        bool m_hostUsePrivacyWallpaper{};
+        bool m_enableSharedClipboard{};
+        bool m_sharedClipboardImages{};
+        bool m_hostAllowPrivacyScreen{};
+        hstring m_hostMaxWidth{};
+        hstring m_hostMaxHeight{};
+        hstring m_hostMaxFps{};
+        hstring m_hostMaxBitrate{};
+        hstring m_fixedAccessCode{};
+        bool m_useFixedAccessCode{};
+        int32_t m_refreshPolicyIndex{1};
+        hstring m_credentialDeviceId{};
+        hstring m_passphrase{};
+        hstring m_credentialUsername{};
+        hstring m_credentialSecret{};
+        hstring m_credentialPrivateKey{};
+        hstring m_credentialHostKey{};
+        hstring m_storedCredentials{};
+        hstring m_wallpaperDeviceId{};
+        hstring m_wallpaperPath{};
+        hstring m_logStatus{};
+        hstring m_wakeMac{};
+        hstring m_wakeBroadcast{};
+        hstring m_wakeResult{};
+        hstring m_updateStatus{};
+        Microsoft::UI::Xaml::Visibility m_updateInstallerLinkVisibility{Microsoft::UI::Xaml::Visibility::Collapsed};
+        Microsoft::UI::Xaml::Visibility m_updatePortableLinkVisibility{Microsoft::UI::Xaml::Visibility::Collapsed};
+        Windows::Foundation::Uri m_updatePortableLinkUri{nullptr};
+        winrt::Osmium::ViewModels::PageActionViewModel m_actions;
+        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };
 }
 

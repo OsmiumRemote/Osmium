@@ -19,9 +19,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void ServerAnnouncementWindow::Configure(hstring const& title, hstring const& message, bool important, int32_t closeDelaySeconds, ElementTheme theme)
     {
         InitializeComponent();
-        hadCountdown_ = important && closeDelaySeconds > 0;
-        if (hadCountdown_) deadline_ = Clock::now() + std::chrono::seconds(std::clamp(closeDelaySeconds, 1, 60));
-        const auto label = LocalizationService::GetString(hadCountdown_ ? L"Announcement_Important" : L"Announcement_System");
+        m_hadCountdown = important && closeDelaySeconds > 0;
+        if (m_hadCountdown) m_deadline = Clock::now() + std::chrono::seconds(std::clamp(closeDelaySeconds, 1, 60));
+        const auto label = LocalizationService::GetString(m_hadCountdown ? L"Announcement_Important" : L"Announcement_System");
         Title(LocalizationService::Format(L"Announcement_TitleFmt", std::array{ label }));
         Root().RequestedTheme(theme);
         Label().Text(label);
@@ -32,9 +32,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (auto presenter = appWindow.Presenter().try_as<Microsoft::UI::Windowing::OverlappedPresenter>())
         {
             presenter.IsMaximizable(false);
-            presenter.IsMinimizable(!hadCountdown_);
+            presenter.IsMinimizable(!m_hadCountdown);
             presenter.IsResizable(false);
-            presenter.IsAlwaysOnTop(hadCountdown_);
+            presenter.IsAlwaysOnTop(m_hadCountdown);
         }
         ::Osmium::Core::ResizeWindowWithDpi(appWindow, *this, 500, 400);
         ::Osmium::Core::CenterWindowOnScreen(appWindow, 500, 400);
@@ -42,34 +42,34 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
         appWindow.Closing([weak = get_weak()](auto const&, auto const& args)
         {
-            if (auto self = weak.get(); self && !self->forceClosing_)
+            if (auto self = weak.get(); self && !self->m_forceClosing)
             {
                 if (self->RemainingSeconds() > 0) args.Cancel(true);
-                else self->completedByUser_ = true;
+                else self->m_completedByUser = true;
             }
         });
         Closed([weak = get_weak()](auto const&, auto const&)
         {
-            if (auto self = weak.get(); self && self->timer_) self->timer_.Stop();
+            if (auto self = weak.get(); self && self->m_timer) self->m_timer.Stop();
         });
 
         UpdateCountdown();
         if (RemainingSeconds() > 0)
         {
-            timer_ = DispatcherQueue().CreateTimer();
-            timer_.Interval(std::chrono::seconds(1));
-            timer_.IsRepeating(true);
-            timer_.Tick([weak = get_weak()](auto const&, auto const&)
+            m_timer = DispatcherQueue().CreateTimer();
+            m_timer.Interval(std::chrono::seconds(1));
+            m_timer.IsRepeating(true);
+            m_timer.Tick([weak = get_weak()](auto const&, auto const&)
             {
                 if (auto self = weak.get()) self->UpdateCountdown();
             });
-            timer_.Start();
+            m_timer.Start();
         }
     }
 
     int ServerAnnouncementWindow::RemainingSeconds() const noexcept
     {
-        return static_cast<int>(std::max(std::chrono::seconds::zero(), std::chrono::ceil<std::chrono::seconds>(deadline_ - Clock::now())).count());
+        return static_cast<int>(std::max(std::chrono::seconds::zero(), std::chrono::ceil<std::chrono::seconds>(m_deadline - Clock::now())).count());
     }
 
     void ServerAnnouncementWindow::UpdateCountdown()
@@ -84,24 +84,24 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             return;
         }
 
-        if (timer_) timer_.Stop();
-        if (hadCountdown_) CountdownHint().Text(LocalizationService::GetString(L"Announcement_CountdownEnded"));
+        if (m_timer) m_timer.Stop();
+        if (m_hadCountdown) CountdownHint().Text(LocalizationService::GetString(L"Announcement_CountdownEnded"));
         CloseButton().Content(box_value(hstring{ LocalizationService::GetString(L"Announcement_Acknowledge") }));
     }
 
-    bool ServerAnnouncementWindow::CompletedByUser() const noexcept { return completedByUser_; }
+    bool ServerAnnouncementWindow::CompletedByUser() const noexcept { return m_completedByUser; }
 
     void ServerAnnouncementWindow::CloseButton_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
         if (RemainingSeconds() > 0) return;
-        completedByUser_ = true;
+        m_completedByUser = true;
         Close();
     }
 
     void ServerAnnouncementWindow::ForceClose()
     {
-        forceClosing_ = true;
-        if (timer_) timer_.Stop();
+        m_forceClosing = true;
+        if (m_timer) m_timer.Stop();
         Close();
     }
 }

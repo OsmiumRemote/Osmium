@@ -84,6 +84,8 @@
   <data name="Assist_OptFixed" xml:space="preserve"><value>Fixed Safety Code</value></data>
   <data name="Assist_CodePrefix" xml:space="preserve"><value>Code: </value></data>
   <data name="Assist_CopyShare" xml:space="preserve"><value>Copy &amp; Share</value></data>
+  <data name="Assist_ToggleLocalCode" xml:space="preserve"><value>Show or hide the access code</value></data>
+  <data name="Assist_OpenSsh" xml:space="preserve"><value>Open SSH assistance</value></data>
   <data name="Assist_PartnerHeader" xml:space="preserve"><value>Control Partner Device</value></data>
   <data name="Assist_PartnerId" xml:space="preserve"><value>Partner Device ID</value></data>
   <data name="Assist_PartnerIdPlaceholder" xml:space="preserve"><value>Enter Device ID</value></data>
@@ -1291,6 +1293,8 @@
   <data name="FileTransfer_LocalComputer" xml:space="preserve"><value>This computer</value></data>
   <data name="FileTransfer_Enable" xml:space="preserve"><value>Enable transfer</value></data>
   <data name="FileTransfer_ChooseFiles" xml:space="preserve"><value>Choose files</value></data>
+  <data name="FileTransfer_ChooseOneFile" xml:space="preserve"><value>Choose one file</value></data>
+  <data name="FileTransfer_ClearSelection" xml:space="preserve"><value>Clear selection</value></data>
   <data name="FileTransfer_Queue" xml:space="preserve"><value>Transfer queue</value></data>
   <data name="FileTransfer_Concurrency" xml:space="preserve"><value>Concurrent</value></data>
   <data name="FileTransfer_CancelAll" xml:space="preserve"><value>Cancel all transfers</value></data>
@@ -1340,6 +1344,9 @@
   <data name="FileTransfer_CancelledCountSuffixFmt" xml:space="preserve"><value> · {0} cancelled</value></data>
   <data name="FileTransfer_DurationDaysFmt" xml:space="preserve"><value>{0} days</value></data>
   <data name="FileTransfer_Queued" xml:space="preserve"><value>Queued</value></data>
+  <data name="Ui_Transfer_upload" xml:space="preserve"><value>Upload</value></data>
+  <data name="Ui_Transfer_download" xml:space="preserve"><value>Download</value></data>
+  <data name="Ui_Transfer_failed" xml:space="preserve"><value>Failed</value></data>
   <data name="FileTransfer_WaitingForSave" xml:space="preserve"><value>Waiting for save confirmation</value></data>
   <data name="FileTransfer_Transferring" xml:space="preserve"><value>Transferring</value></data>
   <data name="FileTransfer_Saved" xml:space="preserve"><value>Saved</value></data>
@@ -1509,4 +1516,178 @@
   <data name="Host_DisplayBehaviorOnly" xml:space="preserve"><value>Use only this display</value></data>
   <data name="Peer_DeviceDetails" xml:space="preserve"><value>Device details</value></data>
   <data name="Nav_TouchLayouts" xml:space="preserve"><value>Touch layouts</value></data>
+  <data name="Ui_Access_codes" xml:space="preserve"><value>Access codes</value></data>
+  <data name="Ui_Account_history" xml:space="preserve"><value>Account history</value></data>
+  <data name="Ui_Account_password" xml:space="preserve"><value>Account password</value></data>
+  <data name="Ui_Account_password_for_2FA" xml:space="preserve"><value>Account password for 2FA</value></data>
+  <data name="Ui_Account_security" xml:space="preserve"><value>Account security</value></data>
+  <data name="Ui_Account_username" xml:space="preserve"><value>Account username</value></data>
+  <data name="Ui_Account_verification_code" xml:space="preserve"><value>Account verification code</value></data>
+  <data name="Ui_Add_selected_layout" xml:space="preserve"><value>Add selected layout</value></data>
+  <data name="Ui_After_each_session" xml:space="preserve"><value>After each session</value></data>
+  <data name="Ui_Allow_host_file_transfer" xml:space="preserve"><value>Allow host file transfer</value></data>
+  <data name="Ui_Allow_port_mapping" xml:space="preserve"><value>Allow port mapping</value></data>
+  <data name="Ui_Allow_privacy_screen" xml:space="preserve"><value>Allow privacy screen</value></data>
+  <data name="Ui_Allow_remote_control" xml:space="preserve"><value>Allow remote control</value></data>
+  <data name="Ui_Allow_remote_quick_launch" xml:space="preserve"><value>Allow remote quick launch</value></data>
+  <data name="Ui_Allow_remote_shutdown_and_restart" xml:space="preserve"><value>Allow remote shutdown and restart</value></data>
+  <data name="Ui_Allow_virtual_keyboard_input" xml:space="preserve"><value>Allow virtual keyboard input</value></data>
+  <data name="Ui_Application_name" xml:space="preserve"><value>Application name</value></data>
+  <data name="Ui_Authenticator_code" xml:space="preserve"><value>Authenticator code</value></data>
+  <data name="Ui_Bind_provider" xml:space="preserve"><value>Bind provider</value></data>
+  <data name="Ui_Blocked_accounts" xml:space="preserve"><value>Blocked accounts</value></data>
+  <data name="Ui_Browse" xml:space="preserve"><value>Browse</value></data>
+  <data name="Ui_Cached_wallpaper" xml:space="preserve"><value>Cached wallpaper</value></data>
+  <data name="Ui_Cancel_QR_sign_in" xml:space="preserve"><value>Cancel QR sign-in</value></data>
+  <data name="Ui_Cancel_transfers" xml:space="preserve"><value>Cancel transfers</value></data>
+  <data name="Ui_Choose_privacy_wallpaper" xml:space="preserve"><value>Choose privacy wallpaper</value></data>
+  <data name="Ui_Clipboard_and_file_transfer" xml:space="preserve"><value>Clipboard and file transfer</value></data>
+  <data name="Ui_Clipboard_and_files" xml:space="preserve"><value>Clipboard and files</value></data>
+  <data name="Ui_Confirm_2FA_setup" xml:space="preserve"><value>Confirm 2FA setup</value></data>
+  <data name="Ui_Confirm_account_email" xml:space="preserve"><value>Confirm account email</value></data>
+  <data name="Ui_Confirm_email_address" xml:space="preserve"><value>Confirm email address</value></data>
+  <data name="Ui_Copy_session_statistics" xml:space="preserve"><value>Copy session statistics</value></data>
+  <data name="Ui_Create_login_key" xml:space="preserve"><value>Create login key</value></data>
+  <data name="Ui_Create_remote_folder" xml:space="preserve"><value>Create remote folder</value></data>
+  <data name="Ui_Create_sign_in_QR_code" xml:space="preserve"><value>Create sign-in QR code</value></data>
+  <data name="Ui_Credential_master_password" xml:space="preserve"><value>Credential master password</value></data>
+  <data name="Ui_Current_password" xml:space="preserve"><value>Current password</value></data>
+  <data name="Ui_Decline" xml:space="preserve"><value>Decline</value></data>
+  <data name="Ui_Delete_cached_wallpaper" xml:space="preserve"><value>Delete cached wallpaper</value></data>
+  <data name="Ui_Delete_saved" xml:space="preserve"><value>Delete saved</value></data>
+  <data name="Ui_Delete_selected_app" xml:space="preserve"><value>Delete selected app</value></data>
+  <data name="Ui_Delete_selected_key" xml:space="preserve"><value>Delete selected key</value></data>
+  <data name="Ui_Device_ID_empty_for_this_device" xml:space="preserve"><value>Device ID (empty for this device)</value></data>
+  <data name="Ui_Display_mode" xml:space="preserve"><value>Display mode</value></data>
+  <data name="Ui_Download_portable_package" xml:space="preserve"><value>Download portable package</value></data>
+  <data name="Ui_Email_change_code" xml:space="preserve"><value>Email change code</value></data>
+  <data name="Ui_Encrypt_remote_sessions" xml:space="preserve"><value>Encrypt remote sessions</value></data>
+  <data name="Ui_Expand" xml:space="preserve"><value>Expand</value></data>
+  <data name="Ui_Fill" xml:space="preserve"><value>Fill</value></data>
+  <data name="Ui_Find_recovery_options" xml:space="preserve"><value>Find recovery options</value></data>
+  <data name="Ui_Fit" xml:space="preserve"><value>Fit</value></data>
+  <data name="Ui_Fixed_access_code" xml:space="preserve"><value>Fixed access code</value></data>
+  <data name="Ui_Folder_or_executable_path" xml:space="preserve"><value>Folder or executable path</value></data>
+  <data name="Ui_Generate_a_new_temporary_code" xml:space="preserve"><value>Generate a new temporary code</value></data>
+  <data name="Ui_Host_display_settings" xml:space="preserve"><value>Host display settings</value></data>
+  <data name="Ui_Incoming_remote_session" xml:space="preserve"><value>Incoming remote session</value></data>
+  <data name="Ui_Install_host_drivers" xml:space="preserve"><value>Install host drivers</value></data>
+  <data name="Ui_Install_service" xml:space="preserve"><value>Install service</value></data>
+  <data name="Ui_Keep_remote_hosting_available_without_the_desktop_app" xml:space="preserve"><value>Keep remote hosting available without the desktop app</value></data>
+  <data name="Ui_Keyboard_layout" xml:space="preserve"><value>Keyboard layout</value></data>
+  <data name="Ui_Launch" xml:space="preserve"><value>Launch</value></data>
+  <data name="Ui_Launch_selected_app" xml:space="preserve"><value>Launch selected app</value></data>
+  <data name="Ui_Layout_collection" xml:space="preserve"><value>Layout collection</value></data>
+  <data name="Ui_List_folder" xml:space="preserve"><value>List folder</value></data>
+  <data name="Ui_Load_credential" xml:space="preserve"><value>Load credential</value></data>
+  <data name="Ui_Load_layouts" xml:space="preserve"><value>Load layouts</value></data>
+  <data name="Ui_Local_file_to_upload" xml:space="preserve"><value>Local file to upload</value></data>
+  <data name="Ui_MAC_address" xml:space="preserve"><value>MAC address</value></data>
+  <data name="Ui_Mapping_name" xml:space="preserve"><value>Mapping name</value></data>
+  <data name="Ui_Maximum_host_FPS" xml:space="preserve"><value>Maximum host FPS</value></data>
+  <data name="Ui_Maximum_host_bitrate_Kbps" xml:space="preserve"><value>Maximum host bitrate (Kbps)</value></data>
+  <data name="Ui_Maximum_host_height" xml:space="preserve"><value>Maximum host height</value></data>
+  <data name="Ui_Maximum_host_width" xml:space="preserve"><value>Maximum host width</value></data>
+  <data name="Ui_Mouse" xml:space="preserve"><value>Mouse</value></data>
+  <data name="Ui_Mute_output" xml:space="preserve"><value>Mute output</value></data>
+  <data name="Ui_New_account_email" xml:space="preserve"><value>New account email</value></data>
+  <data name="Ui_New_account_password" xml:space="preserve"><value>New account password</value></data>
+  <data name="Ui_New_account_username" xml:space="preserve"><value>New account username</value></data>
+  <data name="Ui_New_folder_name" xml:space="preserve"><value>New folder name</value></data>
+  <data name="Ui_New_key_name" xml:space="preserve"><value>New key name</value></data>
+  <data name="Ui_OAuth_providers" xml:space="preserve"><value>OAuth providers</value></data>
+  <data name="Ui_Open_or_download_selected" xml:space="preserve"><value>Open or download selected</value></data>
+  <data name="Ui_Open_selection" xml:space="preserve"><value>Open selection</value></data>
+  <data name="Ui_Optional_broadcast_address" xml:space="preserve"><value>Optional broadcast address</value></data>
+  <data name="Ui_Orientation" xml:space="preserve"><value>Orientation</value></data>
+  <data name="Ui_Original" xml:space="preserve"><value>Original</value></data>
+  <data name="Ui_Osmium_Remote" xml:space="preserve"><value>Osmium Remote</value></data>
+  <data name="Ui_Parent" xml:space="preserve"><value>Parent</value></data>
+  <data name="Ui_Password_set_code" xml:space="preserve"><value>Password set code</value></data>
+  <data name="Ui_Performance_overlay" xml:space="preserve"><value>Performance overlay</value></data>
+  <data name="Ui_Physical_keys" xml:space="preserve"><value>Physical keys</value></data>
+  <data name="Ui_Prefer_virtual_keyboard" xml:space="preserve"><value>Prefer virtual keyboard</value></data>
+  <data name="Ui_Primary_email" xml:space="preserve"><value>Primary email</value></data>
+  <data name="Ui_Privacy_screen" xml:space="preserve"><value>Privacy screen</value></data>
+  <data name="Ui_Privacy_wallpaper" xml:space="preserve"><value>Privacy wallpaper</value></data>
+  <data name="Ui_Private_key" xml:space="preserve"><value>Private key</value></data>
+  <data name="Ui_Private_key_PEM" xml:space="preserve"><value>Private key (PEM)</value></data>
+  <data name="Ui_Private_key_passphrase" xml:space="preserve"><value>Private-key passphrase</value></data>
+  <data name="Ui_Punch_only" xml:space="preserve"><value>Punch only</value></data>
+  <data name="Ui_QR_sign_in" xml:space="preserve"><value>QR sign-in</value></data>
+  <data name="Ui_Recovery_code" xml:space="preserve"><value>Recovery code</value></data>
+  <data name="Ui_Recovery_email_code" xml:space="preserve"><value>Recovery email code</value></data>
+  <data name="Ui_Refresh_account_history" xml:space="preserve"><value>Refresh account history</value></data>
+  <data name="Ui_Refresh_account_status" xml:space="preserve"><value>Refresh account status</value></data>
+  <data name="Ui_Refresh_blocked_accounts" xml:space="preserve"><value>Refresh blocked accounts</value></data>
+  <data name="Ui_Refresh_rate" xml:space="preserve"><value>Refresh rate</value></data>
+  <data name="Ui_Relay_only" xml:space="preserve"><value>Relay only</value></data>
+  <data name="Ui_Release_resume_cursor_capture_Ctrl_Alt_Shift_M" xml:space="preserve"><value>Release / resume cursor capture (Ctrl+Alt+Shift+M)</value></data>
+  <data name="Ui_Remote_displays" xml:space="preserve"><value>Remote displays</value></data>
+  <data name="Ui_Remote_file_workspace" xml:space="preserve"><value>Remote file workspace</value></data>
+  <data name="Ui_Remote_folder_path" xml:space="preserve"><value>Remote folder path</value></data>
+  <data name="Ui_Remote_target_address" xml:space="preserve"><value>Remote target address</value></data>
+  <data name="Ui_Remote_target_port" xml:space="preserve"><value>Remote target port</value></data>
+  <data name="Ui_Require_approval_for_incoming_sessions" xml:space="preserve"><value>Require approval for incoming sessions</value></data>
+  <data name="Ui_Reset_privacy_wallpaper" xml:space="preserve"><value>Reset privacy wallpaper</value></data>
+  <data name="Ui_Rotate_left" xml:space="preserve"><value>Rotate left</value></data>
+  <data name="Ui_Rotate_right" xml:space="preserve"><value>Rotate right</value></data>
+  <data name="Ui_Rotation" xml:space="preserve"><value>Rotation</value></data>
+  <data name="Ui_SSH_password_or_key_passphrase" xml:space="preserve"><value>SSH password or key passphrase</value></data>
+  <data name="Ui_Save_account_profile" xml:space="preserve"><value>Save account profile</value></data>
+  <data name="Ui_Save_credential" xml:space="preserve"><value>Save credential</value></data>
+  <data name="Ui_Save_credentials" xml:space="preserve"><value>Save credentials</value></data>
+  <data name="Ui_Save_credentials_locally" xml:space="preserve"><value>Save credentials locally</value></data>
+  <data name="Ui_Save_validated_application" xml:space="preserve"><value>Save validated application</value></data>
+  <data name="Ui_Saved_quick_launch_apps" xml:space="preserve"><value>Saved quick-launch apps</value></data>
+  <data name="Ui_Scale" xml:space="preserve"><value>Scale</value></data>
+  <data name="Ui_Search_marketplace" xml:space="preserve"><value>Search marketplace</value></data>
+  <data name="Ui_Secure_Shell" xml:space="preserve"><value>Secure Shell</value></data>
+  <data name="Ui_Send_Wake_on_LAN_packet" xml:space="preserve"><value>Send Wake-on-LAN packet</value></data>
+  <data name="Ui_Send_email_change_code" xml:space="preserve"><value>Send email change code</value></data>
+  <data name="Ui_Send_key_creation_code" xml:space="preserve"><value>Send key creation code</value></data>
+  <data name="Ui_Send_lock_code" xml:space="preserve"><value>Send lock code</value></data>
+  <data name="Ui_Send_password_code" xml:space="preserve"><value>Send password code</value></data>
+  <data name="Ui_Send_password_reset_code" xml:space="preserve"><value>Send password reset code</value></data>
+  <data name="Ui_Send_recovery_email_code" xml:space="preserve"><value>Send recovery email code</value></data>
+  <data name="Ui_Send_recovery_login_code" xml:space="preserve"><value>Send recovery login code</value></data>
+  <data name="Ui_Send_registration_code" xml:space="preserve"><value>Send registration code</value></data>
+  <data name="Ui_Session" xml:space="preserve"><value>Session</value></data>
+  <data name="Ui_Set_recovery_email" xml:space="preserve"><value>Set recovery email</value></data>
+  <data name="Ui_Set_up_2FA" xml:space="preserve"><value>Set up 2FA</value></data>
+  <data name="Ui_Share_clipboard" xml:space="preserve"><value>Share clipboard</value></data>
+  <data name="Ui_Shared_clipboard" xml:space="preserve"><value>Shared clipboard</value></data>
+  <data name="Ui_Show_cached_wallpaper" xml:space="preserve"><value>Show cached wallpaper</value></data>
+  <data name="Ui_Sign_in_with_Google" xml:space="preserve"><value>Sign in with Google</value></data>
+  <data name="Ui_Sign_in_with_QQ" xml:space="preserve"><value>Sign in with QQ</value></data>
+  <data name="Ui_Sign_in_with_WeChat" xml:space="preserve"><value>Sign in with WeChat</value></data>
+  <data name="Ui_Sign_in_with_recovery_code" xml:space="preserve"><value>Sign in with recovery code</value></data>
+  <data name="Ui_Start_Osmium_when_I_sign_in" xml:space="preserve"><value>Start Osmium when I sign in</value></data>
+  <data name="Ui_Start_SSH_tunnel" xml:space="preserve"><value>Start SSH tunnel</value></data>
+  <data name="Ui_Start_mapping" xml:space="preserve"><value>Start mapping</value></data>
+  <data name="Ui_Stop_selected_mapping" xml:space="preserve"><value>Stop selected mapping</value></data>
+  <data name="Ui_Storage_passphrase" xml:space="preserve"><value>Storage passphrase</value></data>
+  <data name="Ui_Stretch" xml:space="preserve"><value>Stretch</value></data>
+  <data name="Ui_Synchronize_clipboard_images" xml:space="preserve"><value>Synchronize clipboard images</value></data>
+  <data name="Ui_System" xml:space="preserve"><value>System</value></data>
+  <data name="Ui_Temporary_access_code_refresh" xml:space="preserve"><value>Temporary access code refresh</value></data>
+  <data name="Ui_Tile" xml:space="preserve"><value>Tile</value></data>
+  <data name="Ui_Tools" xml:space="preserve"><value>Tools</value></data>
+  <data name="Ui_Trusted_host_fingerprint" xml:space="preserve"><value>Trusted host fingerprint</value></data>
+  <data name="Ui_Two_factor_authentication_code" xml:space="preserve"><value>Two-factor authentication code</value></data>
+  <data name="Ui_Unbind_provider" xml:space="preserve"><value>Unbind provider</value></data>
+  <data name="Ui_Unblock_selected_account" xml:space="preserve"><value>Unblock selected account</value></data>
+  <data name="Ui_Uninstall_host_drivers" xml:space="preserve"><value>Uninstall host drivers</value></data>
+  <data name="Ui_Unlock_saved" xml:space="preserve"><value>Unlock saved</value></data>
+  <data name="Ui_Updates" xml:space="preserve"><value>Updates</value></data>
+  <data name="Ui_Upload_file_to_this_folder" xml:space="preserve"><value>Upload file to this folder</value></data>
+  <data name="Ui_Use_a_privacy_wallpaper" xml:space="preserve"><value>Use a privacy wallpaper</value></data>
+  <data name="Ui_Use_fixed_access_code" xml:space="preserve"><value>Use fixed access code</value></data>
+  <data name="Ui_Use_selected_remote_device" xml:space="preserve"><value>Use selected remote device</value></data>
+  <data name="Ui_Verify_2FA_code" xml:space="preserve"><value>Verify 2FA code</value></data>
+  <data name="Ui_Vertical_synchronization" xml:space="preserve"><value>Vertical synchronization</value></data>
+  <data name="Ui_Virtual_mouse" xml:space="preserve"><value>Virtual mouse</value></data>
+  <data name="Ui_Wake_on_LAN" xml:space="preserve"><value>Wake-on-LAN</value></data>
+  <data name="Ui_Wallpaper_device_ID" xml:space="preserve"><value>Wallpaper device ID</value></data>
+  <data name="Ui_Windows_system_service" xml:space="preserve"><value>Windows system service</value></data>
 </root>

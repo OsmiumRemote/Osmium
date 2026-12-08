@@ -43,7 +43,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
         Microsoft::UI::Xaml::Thickness TextMargin(bool showIcon);
 
     private:
-        ::Osmium::UI::Shell::TrimmedToolTipController titleToolTip_;
+        ::Osmium::UI::Shell::TrimmedToolTipController m_titleToolTip;
     };
 }
 

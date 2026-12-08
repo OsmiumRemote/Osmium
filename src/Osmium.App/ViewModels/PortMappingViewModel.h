@@ -11,22 +11,22 @@ namespace winrt::Osmium::ViewModels::implementation
     struct PortMappingViewModel : PortMappingViewModelT<PortMappingViewModel>
     {
         PortMappingViewModel() = default;
-        hstring MappingName() const { return mappingName_; }
+        hstring MappingName() const { return m_mappingName; }
         void MappingName(hstring const& value);
-        hstring LocalPort() const { return localPort_; }
+        hstring LocalPort() const { return m_localPort; }
         void LocalPort(hstring const& value);
-        hstring TargetAddress() const { return targetAddress_; }
+        hstring TargetAddress() const { return m_targetAddress; }
         void TargetAddress(hstring const& value);
-        hstring TargetPort() const { return targetPort_; }
+        hstring TargetPort() const { return m_targetPort; }
         void TargetPort(hstring const& value);
-        hstring Status() const { return status_; }
+        hstring Status() const { return m_status; }
         void Status(hstring const& value);
-        hstring TargetDeviceId() const { return targetDeviceId_; }
+        hstring TargetDeviceId() const { return m_targetDeviceId; }
         void TargetDeviceId(hstring const& value);
-        Windows::Foundation::Collections::IObservableVector<winrt::Osmium::ViewModels::PortMappingEntry> Mappings() const { return mappings_; }
-        winrt::Osmium::ViewModels::PortMappingEntry SelectedMapping() const { return selectedMapping_; }
+        Windows::Foundation::Collections::IObservableVector<winrt::Osmium::ViewModels::PortMappingEntry> Mappings() const { return m_mappings; }
+        winrt::Osmium::ViewModels::PortMappingEntry SelectedMapping() const { return m_selectedMapping; }
         void SelectedMapping(winrt::Osmium::ViewModels::PortMappingEntry const& value);
-        bool HasSelection() const noexcept { return static_cast<bool>(selectedMapping_); }
+        bool HasSelection() const noexcept { return static_cast<bool>(m_selectedMapping); }
         void AddMapping(guid const& id, hstring const& displayText);
         void RemoveMapping(guid const& id);
         void RequestStart();
@@ -43,18 +43,18 @@ namespace winrt::Osmium::ViewModels::implementation
 
     private:
         void Notify(hstring const& name);
-        hstring mappingName_;
-        hstring localPort_;
-        hstring targetAddress_;
-        hstring targetPort_;
-        hstring status_;
-        hstring targetDeviceId_;
-        Windows::Foundation::Collections::IObservableVector<winrt::Osmium::ViewModels::PortMappingEntry> mappings_{single_threaded_observable_vector<winrt::Osmium::ViewModels::PortMappingEntry>()};
-        winrt::Osmium::ViewModels::PortMappingEntry selectedMapping_{nullptr};
-        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> startRequested_;
-        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> shellRequested_;
-        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> stopRequested_;
-        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;
+        hstring m_mappingName;
+        hstring m_localPort;
+        hstring m_targetAddress;
+        hstring m_targetPort;
+        hstring m_status;
+        hstring m_targetDeviceId;
+        Windows::Foundation::Collections::IObservableVector<winrt::Osmium::ViewModels::PortMappingEntry> m_mappings{single_threaded_observable_vector<winrt::Osmium::ViewModels::PortMappingEntry>()};
+        winrt::Osmium::ViewModels::PortMappingEntry m_selectedMapping{nullptr};
+        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> m_startRequested;
+        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> m_shellRequested;
+        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> m_stopRequested;
+        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };
 }
 
