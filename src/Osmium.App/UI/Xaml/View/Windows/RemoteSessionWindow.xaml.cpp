@@ -282,7 +282,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (m_fullscreenBarHideAt && std::chrono::steady_clock::now() >= *m_fullscreenBarHideAt)
         {
             m_fullscreenBarHideAt.reset();
-            if (m_fullscreen && !m_pointerInFullscreenBar && !m_menuOpen) CollapseFullscreenBar();
+            if (m_fullscreen && !m_pointerInFullscreenBar && !m_menuOpen && !m_virtualDisplayDialogOpen) CollapseFullscreenBar();
         }
         auto snapshot = m_session->ReadSnapshot();
         if (m_session->StopRequested())
@@ -329,7 +329,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (!m_restoredDisplay && snapshot.firstFrame && m_hostStatusReceived)
         {
             m_restoredDisplay = true;
-            if (m_savedDisplayIndex >= 0 && m_savedDisplayIndex != m_hostStatus.ActiveDisplayIndex &&
+            const auto& virtualDisplay = m_hostStatus.SessionVirtualDisplay;
+            const bool viewingVirtual = virtualDisplay && virtualDisplay->Index >= 0 && virtualDisplay->Index == m_hostStatus.ActiveDisplayIndex;
+            const bool savedIsVirtual = virtualDisplay && virtualDisplay->Index == m_savedDisplayIndex;
+            if (!viewingVirtual && !savedIsVirtual && m_savedDisplayIndex >= 0 && m_savedDisplayIndex != m_hostStatus.ActiveDisplayIndex &&
                 std::ranges::find(m_hostStatus.Displays, m_savedDisplayIndex, &Core::HostDisplayStatus::Index) != m_hostStatus.Displays.end())
                 SwitchDisplay(m_savedDisplayIndex);
         }
@@ -819,7 +822,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::ScheduleFullscreenBarHide()
     {
-        if (m_fullscreen && !m_pointerInFullscreenBar && !m_menuOpen && SessionToolbar().Visibility() == Visibility::Visible)
+        if (m_fullscreen && !m_pointerInFullscreenBar && !m_menuOpen && !m_virtualDisplayDialogOpen && SessionToolbar().Visibility() == Visibility::Visible)
             m_fullscreenBarHideAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(650);
     }
 
@@ -1211,6 +1214,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         m_virtualDisplayDialogOpen = true;
         try
         {
+            m_fullscreenBarHideAt.reset();
             ReleaseInput();
             SyncSessionVirtualDisplayMenu();
             const auto numberBox = [](std::wstring_view key, int value)
@@ -1375,7 +1379,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     bool RemoteSessionWindow::CanChangeHostDisplay() const noexcept
     {
-        return m_session && !m_session->ViewOnly() && m_hostStatus.InputAllowed && !m_hostStatus.RequiresSecureDesktopInput() &&
+        const auto& display = m_hostStatus.SessionVirtualDisplay;
+        const bool viewingVirtual = display && display->Index >= 0 && display->Index == m_hostStatus.ActiveDisplayIndex;
+        return m_session && !m_session->ViewOnly() && m_hostStatus.InputAllowed && !viewingVirtual && !m_hostStatus.RequiresSecureDesktopInput() &&
             m_systemDisplay && m_systemDisplay->Token != 0 && m_systemDisplay->Index == m_hostStatus.ActiveDisplayIndex &&
             m_pendingDisplayIndex < 0 && !m_closed;
     }
@@ -1399,7 +1405,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ResetPan();
         m_pendingDisplayIndex = index;
         m_displaySwitchStarted = std::chrono::steady_clock::now();
-        m_savedDisplayIndex = index;
+        // A virtual display index is valid only for the current session.
+        if (!m_hostStatus.SessionVirtualDisplay || m_hostStatus.SessionVirtualDisplay->Index != index)
+            m_savedDisplayIndex = index;
         UpdateHostControlState();
         m_session->Invoke<decltype(&Osmium_ClientSwitchDisplay)>("Osmium_ClientSwitchDisplay", index);
         m_viewModel.HostNotice(L"Switching remote display " + to_hstring(index + 1));
@@ -1619,7 +1627,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (!down) return m_shortcutKeys.erase(key) != 0;
         if (m_shortcutKeys.contains(key)) return true;
-        if (!m_focused || m_menuOpen || !HasInputFocus() ||
+        if (!m_focused || m_menuOpen || m_virtualDisplayDialogOpen || !HasInputFocus() ||
             !Core::SessionMouseCapture::KeyDown(0x11) || !Core::SessionMouseCapture::KeyDown(0x12) ||
             !Core::SessionMouseCapture::KeyDown(0x10)) return false;
         if (key != 'M' && key != 'Q' && key != 'F' && key != 'O') return false;
