@@ -17,6 +17,7 @@ import Osmium.Core.FileWorkspaceHost;
 import Osmium.Core.FileWorkspaceClient;
 import Osmium.Core.FileWorkspaceStorage;
 import Osmium.Core.DirectRelayRecovery;
+import Osmium.Core.WindowsWallpaper;
 
 namespace Osmium::Core
 {
@@ -87,6 +88,34 @@ namespace Osmium::Core
             return value.ValueType() == winrt::Windows::Data::Json::JsonValueType::Boolean
                 ? value.GetBoolean() : fallback;
         }
+
+        void SendSessionWallpaper(std::stop_token stop, std::weak_ptr<AuxTransferChannel> weakChannel)
+        {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while (!stop.stop_requested() && std::chrono::steady_clock::now() < deadline)
+            {
+                const auto channel = weakChannel.lock();
+                if (!channel) return;
+                const auto features = channel->ReadFeatures();
+                if (features.Stopped || !features.Local.FileTransferEnabled) return;
+                if (features.Remote)
+                {
+                    if (!features.CanSendFiles()) return;
+                    try
+                    {
+                        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                        const auto jpeg = WindowsWallpaper::TryGetCompressedWallpaperJpeg();
+                        winrt::uninit_apartment();
+                        if (!stop.stop_requested()) channel->SendDesktopWallpaper(jpeg);
+                    }
+                    catch (winrt::hresult_error const&)
+                    {
+                    }
+                    return;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+        }
     }
 
     struct RemoteSessionCoordinator::PendingSession
@@ -137,12 +166,14 @@ namespace Osmium::Core
         std::shared_ptr<PortMappingBridge> portMapping;
         std::shared_ptr<FileWorkspaceHost> fileWorkspace;
         std::shared_ptr<DirectRelayRecovery> relay;
+        std::jthread wallpaperSender;
     };
 
     RemoteSessionCoordinator::RemoteSessionCoordinator(Engine& engine, SignalingClient& signaling,
-                                                       AccountService& account, SettingsService const& settings, LoggingService& logging)
+                                                       AccountService& account, SettingsService const& settings, LoggingService& logging,
+                                                       DeviceWallpaperStore& wallpapers)
         : engine_(engine), signaling_(signaling), account_(account), profile_(settings.ReadLocalProfile()),
-        appSettings_(settings.ReadSettings()), dataDirectory_(settings.DataDirectory()), logging_(logging)
+        appSettings_(settings.ReadSettings()), dataDirectory_(settings.DataDirectory()), logging_(logging), wallpapers_(wallpapers)
     {
         engine_.SetAuxDataHandler([this](std::span<std::uint8_t const> data)
                                   {
@@ -781,6 +812,16 @@ namespace Osmium::Core
                 std::lock_guard lock(mutex_);
                 if (!session->cancelled)
                 {
+                    if (preferences.EnableFileTransfer && preferences.HostAllowFileTransfer)
+                    {
+                        try
+                        {
+                            session->wallpaperSender = std::jthread(SendSessionWallpaper, std::weak_ptr{ session->aux });
+                        }
+                        catch (std::system_error const&)
+                        {
+                        }
+                    }
                     session->setupInProgress = false; return;
                 }
             }
@@ -824,6 +865,7 @@ namespace Osmium::Core
     void RemoteSessionCoordinator::FinishHostSession(std::shared_ptr<PendingHostSession> const& session)
     {
         session->cancelled = true;
+        session->wallpaperSender.request_stop();
         try
         {
             signaling_.SendSessionEnd(session->id, session->clientDeviceId, L"HOST_SESSION_CLOSED", L"host", false);
@@ -1303,10 +1345,26 @@ namespace Osmium::Core
                                                                             if (auto workspace = weakWorkspace.lock()) return workspace->OpenIncomingFile(grant, size);
                                                                             return false;
                                                                         });
-                            session->aux->SetReceivedHandler([this, weakWorkspace](AuxTransferType type,
+                            session->aux->SetReceivedHandler([this, weakWorkspace, target = session->targetDeviceId](AuxTransferType type,
                                                                                    std::filesystem::path const& payload, std::wstring_view summary, std::int32_t itemCount,
                                                                                    std::uint32_t workspaceGrant)
                                                              {
+                                                                 if (type == AuxTransferType::DesktopWallpaper)
+                                                                 {
+                                                                     try
+                                                                     {
+                                                                         const auto size = std::filesystem::file_size(payload);
+                                                                         if (!size || size > MaxDesktopWallpaperBytes) return false;
+                                                                         std::ifstream file(payload, std::ios::binary);
+                                                                         std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+                                                                         if (!file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) return false;
+                                                                         return !wallpapers_.SaveWallpaper(target, bytes).empty();
+                                                                     }
+                                                                     catch (...)
+                                                                     {
+                                                                         return false;
+                                                                     }
+                                                                 }
                                                                  if (type == AuxTransferType::FileWorkspaceData)
                                                                  {
                                                                      try

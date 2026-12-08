@@ -36,7 +36,7 @@ export namespace Osmium::Core
         std::uint32_t SendFileBatch(std::span<std::filesystem::path const> sources, std::int64_t maxTotalBytes);
         bool SendClipboardText(std::wstring_view text, std::int64_t maxBytes);
         bool SendClipboardImageDib(std::span<std::uint8_t const> dibBytes, std::int64_t maxCompressedBytes);
-        bool SendDesktopWallpaper(std::span<std::uint8_t const> imageBytes, std::int64_t maxBytes = 512 * 1024);
+        bool SendDesktopWallpaper(std::span<std::uint8_t const> imageBytes);
         std::uint32_t SendPortPacket(std::span<std::byte const> packet);
         std::uint32_t SendWorkspaceControl(std::span<std::byte const> packet);
         std::uint32_t SendFileClipboard(std::span<std::byte const> message);

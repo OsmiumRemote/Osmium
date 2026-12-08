@@ -197,12 +197,12 @@ export namespace winrt::Osmium::implementation
         std::unique_ptr<::Osmium::Core::Engine> engine_;
         std::unique_ptr<::Osmium::Core::AccountService> account_;
         std::unique_ptr<::Osmium::UI::Xaml::View::Windows::AccountChallengePresenter> captchaPresenter_;
+        std::unique_ptr<::Osmium::Core::LoggingService> logging_;
         std::unique_ptr<::Osmium::Core::SignalingClient> signaling_;
+        std::unique_ptr<::Osmium::Core::DeviceWallpaperStore> wallpapers_;
         std::unique_ptr<::Osmium::Core::RemoteSessionCoordinator> remoteSessions_;
         winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow remoteSessionWindow_{ nullptr };
         std::unique_ptr<::Osmium::Core::FileWorkspaceQueue> fileWorkspaceQueue_;
-        std::unique_ptr<::Osmium::Core::LoggingService> logging_;
-        std::unique_ptr<::Osmium::Core::DeviceWallpaperStore> wallpapers_;
         std::unique_ptr<::Osmium::Core::RemotePowerService> remotePower_;
         std::unique_ptr<::Osmium::Core::TaskbarFlashController> taskbarFlash_;
         winrt::Osmium::UI::Shell::NotifyIconXamlHostWindow trayIcon_{ nullptr };

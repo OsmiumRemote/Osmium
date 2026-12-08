@@ -18,6 +18,7 @@ import Osmium.Core.PortMappingTypes;
 import Osmium.Core.FileWorkspaceClient;
 import Osmium.Core.FileWorkspaceStorage;
 import Osmium.Core.CloudRelayTransport;
+import Osmium.Core.DeviceWallpaperStore;
 
 export namespace Osmium::Core
 {
@@ -34,7 +35,7 @@ export namespace Osmium::Core
         using ApprovalHandler = std::function<bool(std::wstring const& deviceName, std::wstring const& deviceId)>;
         using PortMappingApprovalHandler = std::function<bool(std::wstring_view address, int port, std::stop_token cancellation)>;
         RemoteSessionCoordinator(Engine& engine, SignalingClient& signaling,
-            AccountService& account, SettingsService const& settings, LoggingService& logging);
+            AccountService& account, SettingsService const& settings, LoggingService& logging, DeviceWallpaperStore& wallpapers);
         ~RemoteSessionCoordinator();
         RemoteSessionCoordinator(RemoteSessionCoordinator const&) = delete;
         RemoteSessionCoordinator& operator=(RemoteSessionCoordinator const&) = delete;
@@ -106,6 +107,7 @@ export namespace Osmium::Core
         mutable std::mutex profileMutex_;
         std::filesystem::path dataDirectory_;
         LoggingService& logging_;
+        DeviceWallpaperStore& wallpapers_;
         mutable std::mutex mutex_;
         std::map<std::wstring, std::shared_ptr<PendingSession>, std::less<>> sessions_;
         std::map<std::wstring, std::shared_ptr<PendingHostSession>, std::less<>> hostSessions_;

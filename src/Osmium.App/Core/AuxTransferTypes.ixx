@@ -11,6 +11,8 @@ export namespace Osmium::Core
         FileClipboard = 5, PortMapping = 6, FileWorkspaceControl = 7, FileWorkspaceData = 8
     };
 
+    inline constexpr std::size_t MaxDesktopWallpaperBytes = 512 * 1024;
+
     enum class AuxTransferRejectReason : std::uint8_t
     {
         None = 0, Disabled = 1, TooLarge = 2, DirectionNotAllowed = 3, IoError = 4, Cancelled = 5

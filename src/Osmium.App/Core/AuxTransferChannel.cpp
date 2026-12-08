@@ -160,6 +160,7 @@ namespace Osmium::Core
     bool AuxTransferChannel::CanSendPayloadLocked(AuxTransferType type) const
     {
         if (stopped_) return false;
+        if (type == AuxTransferType::DesktopWallpaper && isController_) return false;
         const auto features = ReadFeaturesLocked();
         if (IsClipboardPayload(type)) return features.CanSendClipboard();
         if (IsFilePayload(type)) return features.CanSendFiles();
@@ -305,9 +306,9 @@ namespace Osmium::Core
         catch (...) { return false; }
     }
 
-    bool AuxTransferChannel::SendDesktopWallpaper(std::span<std::uint8_t const> imageBytes, std::int64_t maxBytes)
+    bool AuxTransferChannel::SendDesktopWallpaper(std::span<std::uint8_t const> imageBytes)
     {
-        if (imageBytes.empty() || maxBytes < 0 || imageBytes.size() > static_cast<std::uint64_t>(maxBytes)) return false;
+        if (imageBytes.empty() || imageBytes.size() > MaxDesktopWallpaperBytes) return false;
         try
         {
             SendMemory(AuxTransferType::DesktopWallpaper, std::as_bytes(imageBytes), 1, L"wallpaper.jpg");
@@ -668,6 +669,10 @@ namespace Osmium::Core
         {
             std::scoped_lock lock(mutex_);
             if (stopped_) reject = AuxTransferRejectReason::Cancelled;
+            else if (packet.Type == AuxTransferType::DesktopWallpaper && !isController_)
+                reject = AuxTransferRejectReason::DirectionNotAllowed;
+            else if (packet.Type == AuxTransferType::DesktopWallpaper && packet.TotalBytes > static_cast<std::int64_t>(MaxDesktopWallpaperBytes))
+                reject = AuxTransferRejectReason::TooLarge;
             else if ((packet.Type == AuxTransferType::ClipboardText || packet.Type == AuxTransferType::ClipboardImage) &&
                 (!localConfig_.SharedClipboardEnabled || packet.TotalBytes > static_cast<std::int64_t>(localConfig_.MaxClipboardMb) * 1024 * 1024))
                 reject = AuxTransferRejectReason::Disabled;

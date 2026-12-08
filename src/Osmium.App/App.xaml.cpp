@@ -4234,6 +4234,7 @@ namespace winrt::Osmium::implementation
         {
             EnsureWallpaperStore();
             wallpapers_->RemoveWallpaper(settingsViewModel_.WallpaperDeviceId().c_str());
+            RefreshPeerDetails();
             ShowCachedWallpaper();
         }
         catch (std::exception const& error)
@@ -4503,8 +4504,9 @@ namespace winrt::Osmium::implementation
                                               });
                     });
                 if (!engine_) engine_ = std::make_unique<::Osmium::Core::Engine>(&LogNative);
+                EnsureWallpaperStore();
                 remoteSessions_ = std::make_unique<::Osmium::Core::RemoteSessionCoordinator>(
-                    *engine_, *signaling_, *account_, settings, *logging_);
+                    *engine_, *signaling_, *account_, settings, *logging_, *wallpapers_);
                 quickLaunchHost_ = std::make_unique<::Osmium::Core::QuickLaunchHostService>(*signaling_, *remoteSessions_, *logging_);
                 quickLaunchHost_->UpdatePolicy(account_->IsLoggedIn() && !account_->IsLocked() ? account_->UserId() : std::wstring{},
                                                std::wstring(profile.deviceId), profile.hostAllowQuickLaunch, profile.allowRemoteControl);
@@ -4583,10 +4585,14 @@ namespace winrt::Osmium::implementation
                                                           {
                                                               if (dispatcher) dispatcher.TryEnqueue([weak, id]
                                                                                                     {
-                                                                                                        if (auto app = weak.get(); app && app->activeConnectSessionId_ == id)
+                                                                                                        if (auto app = weak.get(); app && !app->exiting_)
                                                                                                         {
-                                                                                                            app->activeConnectSessionId_.clear();
-                                                                                                            app->remoteConnectViewModel_.IsConnecting(false);
+                                                                                                            if (app->activeConnectSessionId_ == id)
+                                                                                                            {
+                                                                                                                app->activeConnectSessionId_.clear();
+                                                                                                                app->remoteConnectViewModel_.IsConnecting(false);
+                                                                                                            }
+                                                                                                            app->RefreshPeerDetails();
                                                                                                         }
                                                                                                     });
                                                           });
