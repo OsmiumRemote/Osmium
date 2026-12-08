@@ -251,19 +251,20 @@ class PlatformBridge {
     return snapshot?['revision'] as int?;
   }
 
-  Future<bool> writeSessionClipboard(Object value, {required int expectedRevision}) async {
+  Future<bool?> writeSessionClipboard(Object value, {required int expectedRevision}) async {
     if (Platform.isLinux) {
       if (value is! String) return false;
-      if (await readClipboardRevision() != expectedRevision) return true;
+      if (await readClipboardRevision() != expectedRevision) return null;
       await Clipboard.setData(ClipboardData(text: value));
       if (_lastClipboardText != value) ++_clipboardRevision;
       _lastClipboardText = _remoteClipboardText = value;
       return true;
     }
-    return await _invoke<bool>('writeSessionClipboard', {
-          'value': value,
-          'expectedRevision': expectedRevision,
-        }) ?? false;
+    final result = await _invoke<int>('writeSessionClipboard', {
+      'value': value,
+      'expectedRevision': expectedRevision,
+    });
+    return result == 2 ? null : result == 1;
   }
 
   Future<int?> launchApplication(String path) =>

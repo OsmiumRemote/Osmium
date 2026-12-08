@@ -131,6 +131,7 @@ class _IncomingTransfer {
   final Future<int?>? clipboardRevision;
   final bool clipboardFiles;
   bool writing = false;
+  bool superseded = false;
 
   int baseSeq = 0;
   int receivedBytes = 0;
@@ -233,11 +234,11 @@ class AuxTransferChannel {
 
   final Map<int, _OutgoingTransfer> _outgoing = {};
   final Map<int, _IncomingTransfer> _incoming = {};
-  final Map<int, (int, int)> _finished = {};
-  final Map<int, (int, int)> _finishedPortPackets = {};
+  final Map<int, (int, int, bool)> _finished = {};
+  final Map<int, (int, int, bool)> _finishedPortPackets = {};
 
   Future<int?> Function()? readClipboardRevision;
-  Future<bool> Function(Object, int?)? writeClipboard;
+  Future<bool?> Function(Object, int?, bool Function())? writeClipboard;
   final _filesReceivedCtrl = StreamController<List<String>>.broadcast();
   final _desktopWallpaperCtrl = StreamController<Uint8List>.broadcast();
   final _progressCtrl = StreamController<AuxTransferProgressEvent>.broadcast();
@@ -286,9 +287,11 @@ class AuxTransferChannel {
       AuxTransferType.workspaceControl ||
       AuxTransferType.workspaceData => true,
     };
-    _incoming.removeWhere(
-      (_, transfer) => !allowed(transfer.type, canReceiveFile),
-    );
+    for (final transfer in _incoming.values.toList()) {
+      if (!allowed(transfer.type, canReceiveFile)) {
+        _abortIncoming(transfer.id, notify: true);
+      }
+    }
     for (final transfer in _outgoing.values.toList()) {
       if (!allowed(transfer.type, canSendFile)) {
         _closeOutgoing(transfer, false);
@@ -326,12 +329,6 @@ class AuxTransferChannel {
   Future<bool> _sendClipboard(AuxTransferType type, List<int> bytes, bool Function() keepSending) {
     if (_disposed || !canSendClipboard || !_fitsClipboardLimit(bytes.length)) {
       return Future.value(false);
-    }
-    for (final transfer in _outgoing.values.toList()) {
-      if (_isClipboard(transfer.type)) {
-        _closeOutgoing(transfer, false);
-        _sendCancel(transfer.id);
-      }
     }
     final completion = Completer<bool>();
     _startOutgoing(type, Uint8List.fromList(bytes), 1, '', completion, keepSending);
@@ -540,6 +537,14 @@ class AuxTransferChannel {
   ]) {
     final id = _nextId;
     _nextId += 2; // Odd IDs for client/controller
+    if (_isClipboard(type) || clipboardFiles) {
+      for (final transfer in _outgoing.values.toList()) {
+        if (_isClipboard(transfer.type) || transfer.clipboardFiles) {
+          _closeOutgoing(transfer, false);
+          _sendCancel(transfer.id);
+        }
+      }
+    }
     final totalChunks = payload.isEmpty
         ? 1
         : ((payload.length + _chunkSize - 1) ~/ _chunkSize);
@@ -667,7 +672,7 @@ class AuxTransferChannel {
     final previous = _finished[id] ?? _finishedPortPackets[id];
     if (previous != null) {
       _sendStartAck(id, true, 0);
-      _sendTransferAck(id, previous.$1, 0, complete: true);
+      _sendTransferAck(id, previous.$1, 0, complete: true, superseded: previous.$3);
       return;
     }
     if (_incoming.containsKey(id)) {
@@ -747,7 +752,7 @@ class AuxTransferChannel {
         clipboardRevision: isFile || _isClipboard(type) ? readClipboardRevision?.call() : null,
       ),
     );
-    if (_isClipboard(type) && (_latestIncomingClipboard == null ||
+    if ((_isClipboard(type) || clipboardFiles) && (_latestIncomingClipboard == null ||
         (id - _latestIncomingClipboard!).toSigned(32) > 0)) {
       _latestIncomingClipboard = id;
     }
@@ -796,7 +801,7 @@ class AuxTransferChannel {
 
     final finished = _finished[id] ?? _finishedPortPackets[id];
     if (finished != null) {
-      _sendTransferAck(id, finished.$1, 0, complete: true);
+      _sendTransferAck(id, finished.$1, 0, complete: true, superseded: finished.$3);
       return;
     }
     final inc = _incoming[id];
@@ -897,6 +902,7 @@ class AuxTransferChannel {
     final sackLow = bd.getUint32(9, Endian.little);
     final sackHigh = bd.getUint32(13, Endian.little);
     final complete = (data[17] & 0x01) != 0;
+    final superseded = complete && (data[17] & 0x02) != 0;
 
     final tr = _outgoing[id];
     if (tr == null) return;
@@ -941,7 +947,7 @@ class AuxTransferChannel {
             tr.type != AuxTransferType.workspaceData &&
             tr.baseSeq >= tr.totalChunks)) {
       _closeOutgoing(tr, true);
-      if (tr.type == AuxTransferType.fileBatch) {
+      if (tr.type == AuxTransferType.fileBatch && !superseded) {
         _progressCtrl.add(
           AuxTransferProgressEvent(
             isOutgoing: true,
@@ -988,8 +994,8 @@ class AuxTransferChannel {
     if (inc.type != AuxTransferType.portMapping && finished.length >= 256) {
       finished.remove(finished.keys.first);
     }
-    finished[inc.id] = (inc.totalChunks, DateTime.now().millisecondsSinceEpoch);
-    _sendTransferAck(inc.id, inc.totalChunks, 0, complete: true);
+    finished[inc.id] = (inc.totalChunks, DateTime.now().millisecondsSinceEpoch, inc.superseded);
+    _sendTransferAck(inc.id, inc.totalChunks, 0, complete: true, superseded: inc.superseded);
   }
 
   bool _stillReceiving(_IncomingTransfer inc) =>
@@ -1015,9 +1021,10 @@ class AuxTransferChannel {
       receive(bytes);
       return true;
     } else if (_isClipboard(inc.type)) {
-      if (_disposed || !canSendClipboard || inc.id != _latestIncomingClipboard ||
-          bytes.length != inc.totalBytes) {
-        return false;
+      if (_disposed || !canSendClipboard || bytes.length != inc.totalBytes) return false;
+      if (inc.id != _latestIncomingClipboard) {
+        inc.superseded = true;
+        return true;
       }
       final Object? value;
       if (inc.type == AuxTransferType.clipboardText) {
@@ -1037,7 +1044,13 @@ class AuxTransferChannel {
       }
       if (value == null) return false;
       try {
-        return await writeClipboard?.call(value, await inc.clipboardRevision) ?? false;
+        final expected = await inc.clipboardRevision;
+        final write = writeClipboard;
+        if (write == null) return false;
+        final published = await write(value, expected,
+          () => _stillReceiving(inc) && inc.id == _latestIncomingClipboard);
+        inc.superseded = published == null;
+        return published != false;
       } on Exception {
         return false;
       }
@@ -1078,9 +1091,11 @@ class AuxTransferChannel {
               !_stillReceiving(inc)) {
             return false;
           }
-          final dir = await getApplicationDocumentsDirectory();
+          final dir = inc.clipboardFiles
+              ? await getTemporaryDirectory() : await getApplicationDocumentsDirectory();
           if (!_stillReceiving(inc)) return false;
-          final outDir = Directory('${dir.path}/OsmiumReceived');
+          final name = inc.clipboardFiles ? 'OsmiumClipboard' : 'OsmiumReceived';
+          final outDir = Directory('${dir.path}/$name');
           await outDir.create(recursive: true);
           final batchDir = await outDir.createTemp('Transfer-');
           final savedPaths = <String>{};
@@ -1110,11 +1125,16 @@ class AuxTransferChannel {
           }
           final roots = savedPaths.toList();
           final expected = await inc.clipboardRevision;
-          final published = _stillReceiving(inc) &&
-              (await writeClipboard?.call(roots, expected) ?? false);
-          if (!_stillReceiving(inc) || inc.clipboardFiles && !published) {
-            await batchDir.delete(recursive: true);
-            return false;
+          final write = writeClipboard;
+          bool? published = false;
+          if (_stillReceiving(inc) && write != null) {
+            published = await write(roots, expected,
+              () => _stillReceiving(inc) && (!inc.clipboardFiles || inc.id == _latestIncomingClipboard));
+          }
+          if (!_stillReceiving(inc) || inc.clipboardFiles && published != true) {
+            if (published != true) await batchDir.delete(recursive: true);
+            inc.superseded = published == null;
+            return _stillReceiving(inc) && inc.superseded;
           }
           _filesReceivedCtrl.add(roots);
           _progressCtrl.add(
@@ -1393,6 +1413,7 @@ class AuxTransferChannel {
     int baseSeq,
     int sackMask, {
     required bool complete,
+    bool superseded = false,
   }) {
     final bd = ByteData(18)
       ..setUint8(0, _kindTransferAck)
@@ -1400,7 +1421,7 @@ class AuxTransferChannel {
       ..setUint32(5, baseSeq & 0xffffffff, Endian.little)
       ..setUint32(9, sackMask & 0xFFFFFFFF, Endian.little)
       ..setUint32(13, (sackMask >> 32) & 0xFFFFFFFF, Endian.little)
-      ..setUint8(17, complete ? 1 : 0);
+      ..setUint8(17, complete ? (superseded ? 3 : 1) : 0);
     _sendRaw(bd.buffer.asUint8List());
   }
 

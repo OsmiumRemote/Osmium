@@ -509,41 +509,41 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       let items: [NSPasteboardItem]
       switch args["value"] {
       case let formats as [String: String]:
-        guard let text = formats["text"], let html = formats["html"] else { result(false); return }
+        guard let text = formats["text"], let html = formats["html"] else { result(0); return }
         let item = NSPasteboardItem()
         guard item.setString(text, forType: .string),
-              item.setData(Data(html.utf8), forType: .html) else { result(false); return }
+              item.setData(Data(html.utf8), forType: .html) else { result(0); return }
         items = [item]
       case let text as String:
         let item = NSPasteboardItem()
-        guard item.setString(text, forType: .string) else { result(false); return }
+        guard item.setString(text, forType: .string) else { result(0); return }
         items = [item]
       case let bmp as FlutterStandardTypedData:
         guard bmp.data.count <= 64 * 1024 * 1024,
               let image = NSImage(data: bmp.data),
-              let tiff = image.tiffRepresentation else { result(false); return }
+              let tiff = image.tiffRepresentation else { result(0); return }
         let item = NSPasteboardItem()
-        guard item.setData(tiff, forType: .tiff) else { result(false); return }
+        guard item.setData(tiff, forType: .tiff) else { result(0); return }
         items = [item]
       case let paths as [String] where !paths.isEmpty:
         items = paths.compactMap { path in
           let item = NSPasteboardItem()
           return item.setString(URL(fileURLWithPath: path).absoluteString, forType: .fileURL) ? item : nil
         }
-        guard items.count == paths.count else { result(false); return }
+        guard items.count == paths.count else { result(0); return }
       default:
-        result(false)
+        result(0)
         return
       }
       guard items.allSatisfy({ $0.setData(Data([1]), forType: Self.remoteClipboardType) })
-      else { result(false); return }
+      else { result(0); return }
       let board = NSPasteboard.general
-      guard let expected = args["expectedRevision"] as? Int else { result(false); return }
-      if board.changeCount != expected { result(true); return }
+      guard let expected = args["expectedRevision"] as? Int else { result(0); return }
+      if board.changeCount != expected { result(2); return }
       board.clearContents()
       let written = board.writeObjects(items)
-      remoteClipboardRevision = board.changeCount
-      result(written)
+      if written { remoteClipboardRevision = board.changeCount }
+      result(written ? 1 : 0)
     case "launchApplication":
       guard let path = args["path"] as? String, path.hasPrefix("/"),
             path.lowercased().hasSuffix(".app") else { result(nil); return }

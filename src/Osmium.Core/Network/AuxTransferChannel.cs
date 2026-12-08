@@ -130,7 +130,7 @@ public sealed class AuxTransferChannel : IDisposable
     private uint _latestIncomingClipboard;
     private readonly ConcurrentDictionary<uint, IncomingTransfer> _incoming = new();
 
-    private readonly ConcurrentDictionary<uint, (long TotalChunks, long CompletedAtMs)> _recentlyCompletedIncoming =
+    private readonly ConcurrentDictionary<uint, (long TotalChunks, long CompletedAtMs, bool Superseded)> _recentlyCompletedIncoming =
         new();
 
     private readonly object _laneLock = new();
@@ -487,7 +487,7 @@ public sealed class AuxTransferChannel : IDisposable
                 prevIdToCancel = _activeWallpaperOutId;
                 _activeWallpaperOutId = id;
             }
-            else if (type is AuxTransferType.ClipboardText or AuxTransferType.ClipboardImage or AuxTransferType.ClipboardHtml)
+            else if (clipboardFiles || IsClipboardContent(type))
             {
                 prevIdToCancel = _activeClipboardOutId;
                 _activeClipboardOutId = id;
@@ -637,7 +637,13 @@ public sealed class AuxTransferChannel : IDisposable
                     while (tr.NextReadSeq < windowEnd && sentInTick < maxBurst)
                     {
                         long seq = tr.NextReadSeq;
-                        byte[]? chunk = ReadNextChunkFromStream(tr.SourceStream, ChunkPayloadSize);
+                        byte[]? chunk;
+                        try { chunk = ReadNextChunkFromStream(tr.SourceStream, ChunkPayloadSize); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            FailOutgoingLocked(tr, AuxTransferRejectReason.IoError, "File source could not be read");
+                            break;
+                        }
                         if (chunk == null || chunk.Length == 0)
                         {
                             FailOutgoingLocked(tr, AuxTransferRejectReason.IoError, "Unexpected end of stream");
@@ -846,7 +852,7 @@ public sealed class AuxTransferChannel : IDisposable
         if (_recentlyCompletedIncoming.TryGetValue(transferId, out var completed))
         {
             TransmitTransferStartAckPacket(transferId, accepted: true, AuxTransferRejectReason.None);
-            TransmitTransferAckPacket(transferId, completed.TotalChunks, 0, complete: true);
+            TransmitTransferAckPacket(transferId, completed.TotalChunks, 0, complete: true, superseded: completed.Superseded);
             return;
         }
 
@@ -956,7 +962,7 @@ public sealed class AuxTransferChannel : IDisposable
             return;
         }
 
-        if (IsClipboardContent(type))
+        if (clipboardFiles || IsClipboardContent(type))
         {
             uint previous;
             do
@@ -1040,7 +1046,7 @@ public sealed class AuxTransferChannel : IDisposable
 
         if (_recentlyCompletedIncoming.TryGetValue(transferId, out var done))
         {
-            TransmitTransferAckPacket(transferId, done.TotalChunks, 0, complete: true);
+            TransmitTransferAckPacket(transferId, done.TotalChunks, 0, complete: true, superseded: done.Superseded);
             return;
         }
 
@@ -1165,6 +1171,7 @@ public sealed class AuxTransferChannel : IDisposable
         uint wireBase = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(5, 4));
         ulong sackMask = BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(9, 8));
         bool complete = (data[17] & 0x01) != 0;
+        bool superseded = complete && (data[17] & 0x02) != 0;
 
         if (!_outgoing.TryGetValue(transferId, out var tr)) return;
 
@@ -1241,7 +1248,7 @@ public sealed class AuxTransferChannel : IDisposable
                     ItemCount: tr.ItemCount,
                     TransferredBytes: tr.TotalBytes,
                     TotalBytes: tr.TotalBytes,
-                    State: AuxTransferState.Completed));
+                    State: superseded ? AuxTransferState.Cancelled : AuxTransferState.Completed));
             }
         }
         else
@@ -1410,9 +1417,14 @@ public sealed class AuxTransferChannel : IDisposable
     private void DeliverClipboardFiles(IncomingTransfer inc, IReadOnlyList<string> roots)
     {
         bool published = false;
-        bool accepted = !_disposed && _incoming.ContainsKey(inc.TransferId) &&
-            _fileClipboard?.PublishReceivedFiles(roots, inc.ClipboardSequenceAtStart, out published) == true;
-        if (accepted) AcknowledgeIncoming(inc);
+        bool accepted;
+        lock (_clipboardWriteLock)
+        {
+            accepted = !_disposed && _incoming.ContainsKey(inc.TransferId) &&
+                (inc.TransferId != Volatile.Read(ref _latestIncomingClipboard) ||
+                 _fileClipboard?.PublishReceivedFiles(roots, inc.ClipboardSequenceAtStart, out published) == true);
+        }
+        if (accepted) AcknowledgeIncoming(inc, superseded: !published);
         else if (!_disposed) TransmitTransferCancelPacket(inc.TransferId, AuxTransferRejectReason.IoError);
         _incoming.TryRemove(inc.TransferId, out _);
         if (published)
@@ -1494,11 +1506,11 @@ public sealed class AuxTransferChannel : IDisposable
             TransmitTransferCancelPacket(inc.TransferId, AuxTransferRejectReason.IoError);
     }
 
-    private void AcknowledgeIncoming(IncomingTransfer inc)
+    private void AcknowledgeIncoming(IncomingTransfer inc, bool superseded = false)
     {
-        _recentlyCompletedIncoming[inc.TransferId] = (inc.TotalChunks, Environment.TickCount64);
+        _recentlyCompletedIncoming[inc.TransferId] = (inc.TotalChunks, Environment.TickCount64, superseded);
         for (int i = 0; i < 3; i++)
-            TransmitTransferAckPacket(inc.TransferId, inc.TotalChunks, 0, complete: true);
+            TransmitTransferAckPacket(inc.TransferId, inc.TotalChunks, 0, complete: true, superseded: superseded);
     }
 
     private void FailOutgoingLocked(OutgoingTransfer tr, AuxTransferRejectReason reason, string message)
@@ -1705,14 +1717,14 @@ public sealed class AuxTransferChannel : IDisposable
         return SafeSendRaw(buf, buf.Length);
     }
 
-    private void TransmitTransferAckPacket(uint transferId, long baseSeq, ulong sackMask, bool complete)
+    private void TransmitTransferAckPacket(uint transferId, long baseSeq, ulong sackMask, bool complete, bool superseded = false)
     {
         byte[] buf = new byte[18];
         buf[0] = KindTransferAck;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(1, 4), transferId);
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(5, 4), unchecked((uint)baseSeq));
         BinaryPrimitives.WriteUInt64LittleEndian(buf.AsSpan(9, 8), sackMask);
-        buf[17] = (byte)(complete ? 1 : 0);
+        buf[17] = (byte)(complete ? (superseded ? 3 : 1) : 0);
         SafeSendRaw(buf, buf.Length);
     }
 
@@ -2301,6 +2313,7 @@ public sealed class AuxTransferChannel : IDisposable
 
         private MemoryStream? _memoryDest;
         private FileBatchWriteSink? _fileSink;
+        private readonly string? _batchDirectory;
 
         public IncomingTransfer(
             uint transferId,
@@ -2329,6 +2342,7 @@ public sealed class AuxTransferChannel : IDisposable
                     : Path.Combine(WindowsClipboardHelper.StagingRootDir, stagingSubDir);
                 string batchDir = Path.Combine(directory,
                     $"{DateTime.UtcNow:yyyyMMdd_HHmmss}_{transferId}_{Guid.NewGuid().ToString("N")[..6]}");
+                _batchDirectory = batchDir;
                 _fileSink = new FileBatchWriteSink(batchDir, totalBytes);
             }
             else if (transferType != AuxTransferType.FileWorkspaceData)
@@ -2389,7 +2403,6 @@ public sealed class AuxTransferChannel : IDisposable
 
             if (_fileSink != null)
             {
-                string dir = _fileSink.BatchRootDir;
                 try
                 {
                     _fileSink.Dispose();
@@ -2399,16 +2412,15 @@ public sealed class AuxTransferChannel : IDisposable
                 }
 
                 _fileSink = null;
-                if (deleteStaging)
+            }
+            if (deleteStaging && _batchDirectory is { } dir)
+            {
+                try
                 {
-                    try
-                    {
-                        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-                    }
-                    catch
-                    {
-                    }
+                    if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
                 }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
         }
     }

@@ -23,13 +23,23 @@ class SessionClipboard {
   final bool Function() _canShare;
   final bool Function() _canWatch;
   static Future<void> _writes = Future.value();
+  static (int, Object)? _copyRoute;
+  final Object _owner = Object();
 
-  Future<bool> _writeIncoming(Object value, int? expected) {
+  bool _claim(int? revision) {
+    if (revision == null) return false;
+    final route = _copyRoute;
+    if (route == null || revision > route.$1) _copyRoute = (revision, _owner);
+    return _copyRoute == (revision, _owner);
+  }
+
+  Future<bool?> _writeIncoming(Object value, int? expected, bool Function() isCurrent) {
     if (expected == null) return Future.value(false);
-    final written = _writes.then((_) =>
-        _active && (value is List<String> ? _channel.canReceiveFile : _channel.canSendClipboard)
-            ? _platform.writeSessionClipboard(value, expectedRevision: expected)
-            : Future.value(false));
+    final written = _writes.then((_) async {
+      if (!isCurrent()) return null;
+      if (!_active || !(value is List<String> ? _channel.canReceiveFile : _channel.canSendClipboard)) return false;
+      return _platform.writeSessionClipboard(value, expectedRevision: expected);
+    });
     _writes = written.then<void>((_) {}, onError: (Object _) {});
     return written;
   }
@@ -80,7 +90,7 @@ class SessionClipboard {
       final generation = ++_generation;
       final paths = (snapshot['paths'] as List?)?.whereType<String>().toList();
       if (paths != null && paths.isNotEmpty && _channel.canSendFile) {
-        if (_active && _canWatch()) unawaited(_sendFiles(paths, generation));
+        if (_claim(revision)) unawaited(_sendFiles(paths, generation));
       } else {
         unawaited(_sendContent(snapshot, generation));
       }
@@ -134,6 +144,7 @@ class SessionClipboard {
     bool isCurrent() =>
         _active && _channel.canSendClipboard && generation == _generation;
     if (html is! String && text is! String && bmp is! Uint8List) return false;
+    if (!isCurrent() || !_claim(snapshot['revision'] as int?)) return false;
 
     Future<bool> send() {
       if (html is String && _channel.canSendClipboardHtml) {
