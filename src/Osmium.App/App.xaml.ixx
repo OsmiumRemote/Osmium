@@ -22,7 +22,7 @@ import Osmium.Core.OsmiumSettings;
 import Osmium.Core.ServerAnnouncement;
 import Osmium.Core.RemotePowerService;
 import Osmium.Core.TaskbarFlashController;
-import Osmium.UI.Shell.TrayIconController;
+import winrt.Osmium.UI.Shell;
 
 export namespace winrt::Osmium::implementation
 {
@@ -89,6 +89,7 @@ export namespace winrt::Osmium::implementation
         void OnAccountAuthenticated();
         void CloseRemoteSessionWindow() noexcept;
         void RequestExit();
+        void RemoveTrayIcon() noexcept;
         void RequestServiceAutoStart(bool enabled, ::Osmium::Core::SettingsService const& settings);
         void StartQrLogin();
         void CancelQrLogin();
@@ -192,7 +193,7 @@ export namespace winrt::Osmium::implementation
         std::unique_ptr<::Osmium::Core::DeviceWallpaperStore> wallpapers_;
         std::unique_ptr<::Osmium::Core::RemotePowerService> remotePower_;
         std::unique_ptr<::Osmium::Core::TaskbarFlashController> taskbarFlash_;
-        std::unique_ptr<::Osmium::UI::Shell::TrayIconController> trayIcon_;
+        winrt::Osmium::UI::Shell::NotifyIconXamlHostWindow trayIcon_{ nullptr };
         std::deque<::Osmium::Core::ServerAnnouncement> pendingAnnouncements_;
         std::set<std::wstring, std::less<>> queuedAnnouncementIds_;
         winrt::Osmium::UI::Xaml::View::Windows::MainWindow window_{ nullptr };

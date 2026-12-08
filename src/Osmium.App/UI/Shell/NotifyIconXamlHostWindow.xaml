@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Osmium.UI.Shell.NotifyIconXamlHostWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:essential="using:WinUI3Package">
+    <Page>
+        <Page.Resources>
+            <essential:TaskbarIcon
+                x:Name="TrayIcon"
+                LeftDoublePressed="OpenMainWindow"
+                LeftPressed="OpenMainWindow"
+                ToolTip="Osmium">
+                <MenuFlyout x:Name="TrayMenu" Opening="TrayMenu_Opening">
+                    <MenuFlyoutItem x:Name="OpenItem" Click="OpenItem_Click" />
+                    <MenuFlyoutSeparator />
+                    <ToggleMenuFlyoutItem x:Name="AutoStartItem" Click="AutoStartItem_Click" />
+                    <MenuFlyoutItem x:Name="DisconnectItem" Click="DisconnectItem_Click" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="ExitItem" Click="ExitItem_Click" />
+                </MenuFlyout>
+            </essential:TaskbarIcon>
+        </Page.Resources>
+    </Page>
+</Window>

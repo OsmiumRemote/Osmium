@@ -247,8 +247,16 @@
     <ClCompile Include="Core\QuickLaunchHostService.ixx" />
     <ClCompile Include="Core\QuickLaunchHostService.cpp" />
     <ClCompile Include="Core\QuickLaunchLocalCatalog.cpp" />
-    <ClCompile Include="UI\Shell\TrayIconController.ixx" />
-    <ClCompile Include="UI\Shell\TrayIconController.cpp" />
+    <Page Include="UI\Shell\NotifyIconXamlHostWindow.xaml" />
+    <Midl Include="UI\Shell\NotifyIconXamlHostWindow.idl">
+      <DependentUpon>UI\Shell\NotifyIconXamlHostWindow.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Shell\NotifyIconXamlHostWindow.xaml.h">
+      <DependentUpon>UI\Shell\NotifyIconXamlHostWindow.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Shell\NotifyIconXamlHostWindow.xaml.cpp">
+      <DependentUpon>UI\Shell\NotifyIconXamlHostWindow.xaml</DependentUpon>
+    </ClCompile>
     <ClCompile Include="UI\Shell\PopupCornerHelper.ixx" />
     <ClCompile Include="UI\Shell\PopupCornerHelper.cpp" />
     <ClCompile Include="UI\Shell\HeroCardShadowController.ixx" />

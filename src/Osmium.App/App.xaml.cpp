@@ -5,6 +5,7 @@
 #include <shellapi.h>
 
 #include "XamlWorkaround.h"
+#include "UI/Shell/NotifyIconXamlHostWindow.xaml.h"
 
 module Osmium.App;
 
@@ -55,7 +56,7 @@ import Osmium.Core.QrCodeBitmap;
 import Osmium.Update.UpdateDownloadClient;
 import Osmium.Update.ReleaseIndex;
 import Osmium.Update.Models;
-import Osmium.UI.Shell.TrayIconController;
+import winrt.Osmium.UI.Shell;
 import Osmium.AppRuntime;
 
 namespace winrt::Osmium::implementation
@@ -76,6 +77,7 @@ namespace winrt::Osmium::implementation
 
     App::~App()
     {
+        RemoveTrayIcon();
         if (quickLaunchHost_) quickLaunchHost_->Stop(); CloseRemoteSessionWindow();
     }
 
@@ -248,11 +250,16 @@ namespace winrt::Osmium::implementation
                                             }
                                         }
                                     });
-        ::Osmium::UI::Shell::TrayActions trayActions;
+        using winrt::Osmium::UI::Shell::NotifyIconXamlHostWindow;
+        using TrayHost = winrt::Osmium::UI::Shell::implementation::NotifyIconXamlHostWindow;
+        winrt::Osmium::UI::Shell::implementation::TrayActions trayActions;
         trayActions.OpenWindow = [weak = get_weak()]
             {
-                if (auto app = weak.get())
+                if (auto app = weak.get(); app && !app->exiting_)
                 {
+                    if (auto presenter = app->window_.AppWindow().Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>();
+                        presenter && presenter.State() == winrt::Microsoft::UI::Windowing::OverlappedPresenterState::Minimized)
+                        presenter.Restore();
                     app->window_.AppWindow().Show();
                     app->window_.Activate();
                 }
@@ -290,13 +297,14 @@ namespace winrt::Osmium::implementation
             };
         try
         {
-            trayIcon_ = std::make_unique<::Osmium::UI::Shell::TrayIconController>(
-                ::Osmium::Core::ExecutableDirectory() / L"osmium.ico", std::move(trayActions));
-            trayIcon_->Show();
+            trayIcon_ = NotifyIconXamlHostWindow{};
+            const auto iconPath = ::Osmium::Core::ExecutableDirectory() / L"osmium.ico";
+            winrt::get_self<TrayHost>(trayIcon_)->Configure(winrt::hstring(iconPath.native()), std::move(trayActions));
+            trayIcon_.Show();
         }
         catch (winrt::hresult_error const& error)
         {
-            trayIcon_.reset();
+            RemoveTrayIcon();
             const auto message = L"Osmium could not show the tray icon: " + std::wstring(error.message()) + L"\r\n";
             OutputDebugStringW(message.c_str());
         }
@@ -1399,7 +1407,7 @@ namespace winrt::Osmium::implementation
         }
         for (auto& worker : portMappingWorkers_) worker.request_stop();
         portMappingWorkers_.clear();
-        if (trayIcon_) trayIcon_->Remove();
+        RemoveTrayIcon();
         if (taskbarFlash_) taskbarFlash_->Clear();
         if (quickLaunchHost_) quickLaunchHost_->Stop();
         if (signaling_) signaling_->Stop();
@@ -1419,6 +1427,13 @@ namespace winrt::Osmium::implementation
         catch (...)
         {
         }
+    }
+
+    void App::RemoveTrayIcon() noexcept
+    {
+        if (!trayIcon_) return;
+        const auto tray = std::exchange(trayIcon_, nullptr);
+        winrt::get_self<winrt::Osmium::UI::Shell::implementation::NotifyIconXamlHostWindow>(tray)->Remove();
     }
 
     void App::RequestServiceAutoStart(bool enabled, ::Osmium::Core::SettingsService const& settings)
@@ -4033,7 +4048,7 @@ namespace winrt::Osmium::implementation
                                                                                                if (auto app = weak.get())
                                                                                                {
                                                                                                    app->remoteConnectViewModel_.Status(state);
-                                                                                                   if (app->trayIcon_) app->trayIcon_->SetTooltip(L"Osmium · " + state);
+                                                                                                   if (app->trayIcon_) app->trayIcon_.SetTooltip(L"Osmium · " + state);
                                                                                                    if (app->taskbarFlash_)
                                                                                                    {
                                                                                                        const auto hwnd = winrt::Microsoft::UI::GetWindowFromWindowId(app->window_.AppWindow().Id());
