@@ -444,6 +444,7 @@ class AuxTransferChannel {
     final config = _featureConfig;
     if (config != null) {
       config[12] = _localClipboardCapabilities;
+      ByteData.sublistView(config).setUint32(1, ++_configSeq, Endian.little);
       _sendFeatureConfig(DateTime.now().millisecondsSinceEpoch, 500);
     }
   }
@@ -477,7 +478,16 @@ class AuxTransferChannel {
   }
   ({int revision, _PreparedBatch batch})? _offeredFiles;
   int _fileOfferRevision = 0;
-  int _lastFileRequest = 0;
+  final Set<int> _fileRequests = {};
+  ({int revision, _PreparedBatch batch})? _previousOfferedFiles;
+  Timer? _previousOfferTimer;
+
+  void _retireOfferedFiles() {
+    if (_offeredFiles == null) return;
+    _previousOfferedFiles = _offeredFiles;
+    _previousOfferTimer?.cancel();
+    _previousOfferTimer = Timer(const Duration(seconds: 15), () => _previousOfferedFiles = null);
+  }
   bool get canReceiveFile =>
       _fileEnabled &&
       (_isHost
@@ -618,12 +628,14 @@ class AuxTransferChannel {
     final batch = await _prepareFiles(paths, current);
     if (batch == null || !current() || !canAutomaticallySendFile) return false;
     final revision = ++_fileOfferRevision;
+    _retireOfferedFiles();
     _offeredFiles = (revision: revision, batch: batch);
     return _sendFileControl(1, revision, 0, batch.manifest);
   }
 
   void withdrawClipboardFiles() {
     if (_offeredFiles == null) return;
+    _retireOfferedFiles();
     _offeredFiles = null;
     unawaited(_sendFileControl(2, ++_fileOfferRevision, 0));
   }
@@ -712,9 +724,9 @@ class AuxTransferChannel {
     final revision = header.getUint32(1, Endian.little);
     final request = header.getUint32(5, Endian.little);
     if (kind == 3 && request != 0 && packet.length == _fileControlHeader) {
-      if ((request - _lastFileRequest).toSigned(32) <= 0) return true;
-      _lastFileRequest = request;
-      final selection = _offeredFiles;
+      if (!_fileRequests.add(request)) return true;
+      if (_fileRequests.length > 64) _fileRequests.remove(_fileRequests.first);
+      final selection = _offeredFiles?.revision == revision ? _offeredFiles : _previousOfferedFiles;
       if (!canSendFile || selection == null || revision != selection.revision) {
         unawaited(_sendFileControl(4, revision, request));
       } else {
@@ -1786,6 +1798,7 @@ class AuxTransferChannel {
     _finishedPortPackets.clear();
     writeClipboard = null;
     readClipboardRevision = null;
+    _previousOfferTimer?.cancel();
     for (final download in _downloads.values.toList()) {
       unawaited(download.abort());
     }

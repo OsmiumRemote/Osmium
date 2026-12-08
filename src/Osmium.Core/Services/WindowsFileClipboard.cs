@@ -43,6 +43,8 @@ internal sealed class WindowsFileClipboard : IDisposable
     private VirtualOffer? _virtualOffer;
     private readonly object _gate = new();
     private Selection? _selection;
+    private Selection? _previousSelection;
+    private long _previousSelectionUntil;
     private bool _selectionSent;
     private uint _revision;
     private uint _remoteRevision;
@@ -50,6 +52,7 @@ internal sealed class WindowsFileClipboard : IDisposable
     private Paste? _paste;
     private uint _nextRequest;
     private uint _lastServedRequest;
+    private readonly Queue<uint> _servedDemandRequests = new();
     private bool _sending;
     private bool _swallowV;
     private volatile bool _disposed;
@@ -94,6 +97,7 @@ internal sealed class WindowsFileClipboard : IDisposable
             if (!keepSending()) return true;
 
             // Reading a delayed CF_HDROP can advance the Windows clipboard sequence.
+            RetireSelection();
             _selection = selection = new Selection(++_revision, readSequence, paths);
             _selectionSent = false;
         }
@@ -136,11 +140,19 @@ internal sealed class WindowsFileClipboard : IDisposable
         lock (_gate)
         {
             if (_disposed || _selection == null || isCurrent?.Invoke() == false) return;
+            RetireSelection();
             _selection = null;
             ++_revision;
             if (_channel.PeerCanReceiveDemandClipboard || !_channel.PeerUsesEagerFileClipboard)
                 Send(MessageKind.Withdraw, _revision);
         }
+    }
+
+    private void RetireSelection()
+    {
+        if (_selection is not { Batch: not null } previous) return;
+        _previousSelection = previous;
+        _previousSelectionUntil = Environment.TickCount64 + RequestStartTimeoutMs;
     }
 
     internal async Task<bool> HandleMessageAsync(byte[] message, uint? expectedSequence)
@@ -285,10 +297,22 @@ internal sealed class WindowsFileClipboard : IDisposable
         long limit;
         lock (_gate)
         {
-            if (_disposed || unchecked((int)(request - _lastServedRequest)) <= 0) return;
-            _lastServedRequest = request;
+            if (_disposed) return;
+            if (_channel.PeerSupportsDemandClipboard)
+            {
+                if (_servedDemandRequests.Contains(request)) return;
+                _servedDemandRequests.Enqueue(request);
+                if (_servedDemandRequests.Count > 64) _servedDemandRequests.Dequeue();
+            }
+            else
+            {
+                if (unchecked((int)(request - _lastServedRequest)) <= 0) return;
+                _lastServedRequest = request;
+            }
             limit = _outgoingLimit();
-            if (_selection is not { } current || current.Revision != revision || limit <= 0 ||
+            var current = _selection?.Revision == revision ? _selection :
+                Environment.TickCount64 <= _previousSelectionUntil ? _previousSelection : null;
+            if (current == null || current.Revision != revision || limit <= 0 ||
                 current.Batch == null && (_sending || _channel.HasActiveOutgoingFileTransfer))
             {
                 Send(MessageKind.Unavailable, revision, request);
