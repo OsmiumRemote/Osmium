@@ -4,6 +4,7 @@ import std;
 import Osmium.Core.Engine;
 import Osmium.Core.LoggingService;
 import Osmium.Core.SignalingClient;
+import Osmium.Core.RelaySendWindow;
 
 export namespace Osmium::Core
 {
@@ -12,11 +13,11 @@ export namespace Osmium::Core
         std::wstring Endpoint, Location, NodeLabel, Isp;
     };
 
-    class CloudRelayTransport final
+    class CloudRelayTransport final : public std::enable_shared_from_this<CloudRelayTransport>
     {
     public:
         CloudRelayTransport(Engine& engine, LoggingService& logging, Engine::Transport transport,
-            std::wstring endpointLabel = L"Relay");
+            std::wstring endpointLabel = L"Relay", int maxVideoQueueKb = 512, int maxSendWindowKb = 1024);
         ~CloudRelayTransport();
         CloudRelayTransport(CloudRelayTransport const&) = delete;
         CloudRelayTransport& operator=(CloudRelayTransport const&) = delete;
@@ -30,15 +31,26 @@ export namespace Osmium::Core
             std::stop_token cancellation = {});
         std::optional<RelayConnectionInfo> ConnectionInfo() const;
         std::wstring EndpointLabel() const;
+        bool IsConnected() const noexcept { return connected_ && peerReady_ && !closed_; }
+        std::int64_t LastReceiveTick() const noexcept { return lastReceiveTick_.load(std::memory_order_relaxed); }
         void Close() noexcept;
 
     private:
+        struct Packet
+        {
+            std::vector<std::uint8_t> Bytes;
+            int Group{};
+            std::uint64_t QueuedAt{};
+        };
+
         bool QueuePacket(std::span<std::uint8_t const> bytes, std::int32_t dropGroupId) noexcept;
-        bool ReceiveText(std::wstring& text, std::chrono::steady_clock::time_point deadline, std::stop_token cancellation);
+        bool BindNative();
         void SendLoop(std::stop_token stopToken);
         void ReceiveLoop(std::stop_token stopToken);
         void HandleText(std::wstring_view text);
+        void RecordReceivedBatch(std::size_t bytes);
         void Log(std::string message) noexcept;
+        void ClearQueues();
 
         Engine& engine_;
         LoggingService& logging_;
@@ -46,8 +58,18 @@ export namespace Osmium::Core
         std::wstring endpointLabel_;
         mutable std::mutex mutex_;
         std::condition_variable_any changed_;
-        std::deque<std::vector<std::uint8_t>> sendQueue_;
-        std::size_t queuedBytes_{};
+        std::deque<Packet> controlQueue_, audioQueue_, videoQueue_;
+        std::size_t controlBytes_{}, videoBytes_{};
+        std::size_t maxVideoBytes_{};
+        int droppedVideoGroup_{};
+        RelaySendWindow sendWindow_;
+        std::atomic_bool flowControl_{};
+        std::atomic<std::int64_t> pendingAckBytes_{};
+        std::int64_t receivedBytes_{}, lastAckBytes_{};
+        std::uint64_t lastAckTick_{};
+        std::atomic<std::int64_t> lastReceiveTick_{};
+        void* httpSession_{};
+        void* httpConnection_{};
         void* webSocket_{};
         std::optional<RelayConnectionInfo> connectionInfo_;
         std::optional<RelayFallbackRoute> route_;
@@ -55,7 +77,7 @@ export namespace Osmium::Core
         std::int32_t localRole_{};
         std::atomic_bool connected_{};
         std::atomic_bool peerReady_{};
-        std::atomic_bool closed_{};
+        std::atomic_bool closed_{true};
         std::jthread sender_;
         std::jthread receiver_;
     };

@@ -7,6 +7,14 @@ namespace Osmium::Core
     RelaySendWindow::RelaySendWindow(int maxBytes) noexcept
         : maxBytes_(std::clamp(maxBytes, 256 * 1024, 4096 * 1024)) { }
 
+    void RelaySendWindow::Reset() noexcept
+    {
+        sent_ = 0;
+        received_ = 0;
+        sampleBytes_ = sampleMs_ = 0;
+        limit_ = 256 * 1024;
+    }
+
     std::int64_t RelaySendWindow::InFlight() const noexcept
     {
         return std::max<std::int64_t>(0, sent_.load(std::memory_order_relaxed) - received_.load(std::memory_order_acquire));

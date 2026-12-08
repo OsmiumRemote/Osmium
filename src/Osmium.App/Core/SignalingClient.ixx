@@ -15,7 +15,8 @@ export namespace Osmium::Core
         std::wstring AudioRelayToken, AudioRelayPath{L"/relay-audio"}, FromDeviceId;
         std::optional<RelayNodeInfo> Node;
         int InitialBitrateKbps{};
-        bool Unavailable{}, Replacement{};
+        bool Unavailable{}, Replacement{}, Queued{};
+        int QueuePosition{}, QueueTotal{};
     };
 
     class SignalingClient final
@@ -36,11 +37,13 @@ export namespace Osmium::Core
             std::vector<std::wstring> wolBroadcasts = {}, bool wolReady = false);
         bool IsConnected() const noexcept;
         std::pair<std::wstring, std::uint16_t> StunEndpoint() const;
+        std::wstring ServerUrl() const;
         void SetMessageHandler(MessageHandler handler);
         void AddMessageHandler(MessageHandler handler);
         void SetRelayFallbackHandler(RelayFallbackHandler handler);
         void AddRelayFallbackHandler(RelayFallbackHandler handler);
         void SendRelayFallback(std::wstring_view sessionId, std::wstring_view channel = L"video");
+        void SendRelayRouteStatus(RelayFallbackRoute const& route, std::wstring_view status);
         bool VerifyRelayProof(RelayFallbackRoute const& route, std::wstring_view proof,
             std::stop_token cancellation = {}, std::chrono::milliseconds timeout = std::chrono::seconds(15));
         void SendConnectRequest(std::wstring_view sessionId, std::wstring_view targetDeviceId,

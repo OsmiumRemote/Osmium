@@ -187,6 +187,7 @@
     <ClCompile Include="Core\FileWorkspaceClient.cpp" />
     <ClCompile Include="Core\SshTerminalSession.ixx" />
     <ClCompile Include="Core\SshTerminalSession.cpp" />
+    <ClCompile Include="Core\DirectRelayRecovery.ixx" />
     <ClCompile Include="Core\CloudRelayTransport.ixx" />
     <ClCompile Include="Core\CloudRelayTransport.cpp" />
     <ClCompile Include="Core\AuxTransferTypes.ixx" />

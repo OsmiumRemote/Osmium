@@ -79,6 +79,7 @@ export namespace Osmium::Core
         void CompleteHostSession(std::shared_ptr<PendingHostSession> session,
             winrt::Windows::Data::Json::JsonObject const& authMessage);
         void CloseHostSession(std::wstring_view sessionId);
+        void FinishHostSession(std::shared_ptr<PendingHostSession> const& session);
         void HandleAuxData(std::span<std::uint8_t const> data) noexcept;
         void HandleRelayFallback(RelayFallbackRoute const& route);
         bool HandleReceivedAux(AuxTransferType type, std::filesystem::path const& payload,

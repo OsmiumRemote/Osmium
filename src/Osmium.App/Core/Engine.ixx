@@ -127,10 +127,46 @@ export namespace Osmium::Core
 
         void SetAuxDataHandler(AuxDataHandler handler) { std::scoped_lock lock(auxMutex_); auxDataHandler_ = std::move(handler); }
         using RelaySendHandler = std::function<std::int32_t(std::span<std::uint8_t const>, std::int32_t)>;
-        void SetRelaySendHandler(RelaySendHandler handler)
+        void SetRelaySendHandler(void const* owner, RelaySendHandler handler)
         {
             std::scoped_lock lock(relayMutex_);
+            relayOwner_ = owner;
             relaySendHandler_ = std::move(handler);
+        }
+
+        void ClearRelaySendHandler(void const* owner) noexcept
+        {
+            std::scoped_lock lock(relayMutex_);
+            if (relayOwner_ != owner) return;
+            relayOwner_ = nullptr;
+            relaySendHandler_ = {};
+        }
+
+        int TransportRoute(Transport const& transport) const
+        {
+            return transport.handle ? Export<decltype(&Osmium_GetTransportRoute)>("Osmium_GetTransportRoute")(transport.handle) : 0;
+        }
+
+        void ConfigureRelayUpgrade(Transport const& transport, bool enabled, std::wstring_view stunHost,
+            std::uint16_t stunPort, int initialDelayMs, int intervalMs) const
+        {
+            if (!transport.handle) return;
+            const auto host = winrt::to_string(stunHost);
+            Export<decltype(&Osmium_ConfigureTransportP2pUpgrade)>("Osmium_ConfigureTransportP2pUpgrade")(
+                transport.handle, enabled ? 1 : 0, host.empty() ? nullptr : host.c_str(), stunPort, initialDelayMs, intervalMs);
+        }
+
+        void ConfigurePunchHint(Transport const& transport, int delayMs, bool samePublicNetwork) const
+        {
+            if (transport.handle)
+                Export<decltype(&Osmium_SetTransportPunchHint)>("Osmium_SetTransportPunchHint")(
+                    transport.handle, std::clamp(delayMs, 0, 300), samePublicNetwork ? 1 : 0);
+        }
+
+        void SetTransportKcp(Transport const& transport, bool enabled) const
+        {
+            if (transport.handle)
+                Export<decltype(&Osmium_SetTransportKcpEnabled)>("Osmium_SetTransportKcpEnabled")(transport.handle, enabled ? 1 : 0);
         }
         bool EnableTransportRelay(Transport const& transport, std::span<std::uint8_t const, 16> sessionToken,
             std::int32_t localRole, std::wstring_view endpointLabel)
@@ -504,6 +540,7 @@ export namespace Osmium::Core
         std::mutex auxMutex_;
         AuxDataHandler auxDataHandler_;
         std::mutex relayMutex_;
+        void const* relayOwner_{};
         RelaySendHandler relaySendHandler_;
         inline static std::atomic<Engine*> active_{};
         decltype(&Osmium_Shutdown) shutdown_{};

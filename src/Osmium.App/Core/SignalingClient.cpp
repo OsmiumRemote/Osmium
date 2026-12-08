@@ -139,6 +139,12 @@ namespace Osmium::Core
         return {stunHost_, stunPort_};
     }
 
+    std::wstring SignalingClient::ServerUrl() const
+    {
+        std::lock_guard lock(mutex_);
+        return serverUrl_;
+    }
+
     void SignalingClient::SetMessageHandler(MessageHandler handler)
     {
         std::lock_guard lock(mutex_);
@@ -175,6 +181,19 @@ namespace Osmium::Core
         message.Insert(L"type", JsonValue::CreateString(L"relay_fallback"));
         message.Insert(L"sessionId", JsonValue::CreateString(sessionId));
         message.Insert(L"channel", JsonValue::CreateString(channel == L"audio" ? L"audio" : L"video"));
+        SendJson(message.Stringify().c_str());
+    }
+
+    void SignalingClient::SendRelayRouteStatus(RelayFallbackRoute const& route, std::wstring_view status)
+    {
+        if (route.RouteId.empty() || !connected_) return;
+        using namespace winrt::Windows::Data::Json;
+        JsonObject message;
+        message.Insert(L"type", JsonValue::CreateString(L"relay_route_status"));
+        message.Insert(L"sessionId", JsonValue::CreateString(route.SessionId));
+        message.Insert(L"channel", JsonValue::CreateString(route.Channel));
+        message.Insert(L"routeId", JsonValue::CreateString(route.RouteId));
+        message.Insert(L"status", JsonValue::CreateString(status));
         SendJson(message.Stringify().c_str());
     }
 
@@ -728,7 +747,7 @@ namespace Osmium::Core
                             Log("Registered with signaling server");
                             RestoreSessionState();
                         }
-                        else if (kind == L"relay_fallback")
+                        else if (kind == L"relay_fallback" || kind == L"relay_queue")
                         {
                             RelayFallbackRoute route;
                             route.RouteId = json.GetNamedString(L"routeId", L"");
@@ -741,6 +760,12 @@ namespace Osmium::Core
                             route.AudioRelayPath = json.GetNamedString(L"audioRelayPath", L"/relay-audio");
                             route.FromDeviceId = json.GetNamedString(L"fromDeviceId", L"");
                             route.Unavailable = json.GetNamedBoolean(L"unavailable", false);
+                            route.Queued = kind == L"relay_queue";
+                            if (route.Queued)
+                            {
+                                route.QueuePosition = static_cast<int>(json.GetNamedNumber(L"position", 0));
+                                route.QueueTotal = static_cast<int>(json.GetNamedNumber(L"total", 0));
+                            }
                             route.Replacement = json.GetNamedBoolean(L"replacement", false);
                             if (json.HasKey(L"bitrateKbps") &&
                                 json.GetNamedValue(L"bitrateKbps").ValueType() == winrt::Windows::Data::Json::JsonValueType::Number)

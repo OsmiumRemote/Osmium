@@ -15,7 +15,7 @@ import Osmium.Core.ClipboardService;
 import Osmium.Core.FileWorkspaceHost;
 import Osmium.Core.FileWorkspaceClient;
 import Osmium.Core.FileWorkspaceStorage;
-import Osmium.Core.CloudRelayTransport;
+import Osmium.Core.DirectRelayRecovery;
 
 namespace Osmium::Core
 {
@@ -109,7 +109,7 @@ namespace Osmium::Core
         std::shared_ptr<AuxTransferChannel> aux;
         std::shared_ptr<PortMappingBridge> portMapping;
         std::shared_ptr<FileWorkspaceClient> fileWorkspace;
-        std::shared_ptr<CloudRelayTransport> relay;
+        std::shared_ptr<DirectRelayRecovery> relay;
     };
 
     struct RemoteSessionCoordinator::PendingHostSession
@@ -129,11 +129,13 @@ namespace Osmium::Core
         bool encryptionEnabled{true};
         bool relayOnly{};
         bool viewOnly{};
-        void* nativeHost{};
+        bool setupInProgress{}; // protected by coordinator mutex
+        std::atomic_bool cancelled{};
+        std::atomic<void*> nativeHost{};
         std::shared_ptr<AuxTransferChannel> aux;
         std::shared_ptr<PortMappingBridge> portMapping;
         std::shared_ptr<FileWorkspaceHost> fileWorkspace;
-        std::shared_ptr<CloudRelayTransport> relay;
+        std::shared_ptr<DirectRelayRecovery> relay;
     };
 
     RemoteSessionCoordinator::RemoteSessionCoordinator(Engine& engine, SignalingClient& signaling,
@@ -149,12 +151,15 @@ namespace Osmium::Core
 
     RemoteSessionCoordinator::~RemoteSessionCoordinator()
     {
+        { std::lock_guard lock(mutex_); stopping_ = true; }
         try { StopClientSessions(); } catch (...) {}
+        try { StopHostSessions(); } catch (...) {}
         engine_.SetAuxDataHandler({});
         signaling_.SetRelayFallbackHandler({});
         std::vector<std::jthread> workers;
         std::shared_ptr<AuxTransferChannel> aux;
         std::shared_ptr<FileWorkspaceClient> workspace;
+        std::shared_ptr<PortMappingBridge> mapping;
         {
             std::lock_guard lock(mutex_);
             stopping_ = true;
@@ -162,18 +167,18 @@ namespace Osmium::Core
             workers.swap(workers_);
             aux = std::move(activeAux_);
             workspace = std::move(activeWorkspaceClient_);
-            if (activePortMapping_) activePortMapping_->Stop();
-            activePortMapping_.reset();
+            mapping = std::move(activePortMapping_);
         }
         engine_.StopClientSession();
         workers.clear();
+        if (mapping) mapping->Stop();
         if (aux) aux->Stop();
         if (workspace) workspace->Close();
         {
             std::lock_guard lock(mutex_);
             for (auto& [id, session] : sessions_)
             {
-                if (session->relay) session->relay->Close();
+                if (session->relay) session->relay->Stop();
                 if (session->fileWorkspace) session->fileWorkspace->Close();
                 if (session->portMapping) session->portMapping->Stop();
                 if (session->aux) session->aux->Stop();
@@ -182,7 +187,7 @@ namespace Osmium::Core
             sessions_.clear();
             for (auto& [id, session] : hostSessions_)
             {
-                if (session->relay) session->relay->Close();
+                if (session->relay) session->relay->Stop();
                 if (session->fileWorkspace) session->fileWorkspace->Close();
                 if (session->aux) session->aux->Stop();
                 if (session->portMapping) session->portMapping->Stop();
@@ -225,8 +230,10 @@ namespace Osmium::Core
                 stunHost = L"stun.l.google.com";
                 stunPort = 19302;
             }
-            session->transport = engine_.CreateTransport(stunHost, stunPort, relayOnly);
+            session->transport = engine_.CreateTransport(stunHost, stunPort, relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
             if (!session->transport.handle) return {false, session->id, L"Could not create a local transport"};
+            session->relay = std::make_shared<DirectRelayRecovery>(engine_, signaling_, logging_, session->transport,
+                session->id, session->token, 1, preferences);
             const auto candidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
             {
                 std::lock_guard lock(mutex_);
@@ -270,9 +277,10 @@ namespace Osmium::Core
             if (!workerOwnsTransport) sessions_.erase(found);
         }
         if (embedded) embedded->RequestStop();
+        if (session->relay) session->relay->Cancel();
         if (!workerOwnsTransport)
         {
-            if (session->relay) session->relay->Close();
+            if (session->relay) session->relay->Stop();
             engine_.DestroyTransport(session->transport);
         }
         try { signaling_.SendSessionEnd(session->id, session->targetDeviceId, L"CONNECTION_ENDED", L"client", false); } catch (...) {}
@@ -364,10 +372,18 @@ namespace Osmium::Core
     void RemoteSessionCoordinator::HandleIncomingConnect(winrt::Windows::Data::Json::JsonObject const& message)
     {
         LocalProfile profile;
-        { std::lock_guard lock(profileMutex_); profile = profile_; }
+        OsmiumSettings preferences;
+        { std::lock_guard lock(profileMutex_); profile = profile_; preferences = appSettings_; }
         const auto id = JsonString(message, L"sessionId");
         const auto clientId = JsonString(message, L"clientDeviceId");
         if (id.empty() || clientId.empty()) return;
+        bool busy{};
+        { std::lock_guard lock(mutex_); busy = stopping_ || !sessions_.empty() || !hostSessions_.empty(); }
+        if (busy)
+        {
+            signaling_.SendConnectRejected(id, clientId, L"HOST_BUSY", L"Another remote session is active");
+            return;
+        }
         if (!profile.allowRemoteControl)
         {
             signaling_.SendConnectRejected(id, clientId, L"REMOTE_DISABLED", L"Host disabled remote control");
@@ -392,8 +408,19 @@ namespace Osmium::Core
             session->token = FromHex(id);
             session->clientPublicKey = Base64UrlDecode(winrt::to_string(JsonString(message, L"clientPublicKey")));
             session->publicKey = session->keyPair.PublicKeySubjectPublicKeyInfo();
-            session->relayOnly = JsonBool(message, L"relayOnly", false);
+            session->relayOnly = JsonBool(message, L"relayOnly", false) || preferences.ConnectionMode == RemoteConnectionMode::RelayOnly;
+            if (session->relayOnly && preferences.ConnectionMode != RemoteConnectionMode::Auto &&
+                preferences.ConnectionMode != RemoteConnectionMode::RelayOnly)
+            {
+                signaling_.SendConnectRejected(id, clientId, L"RELAY_DISABLED", L"Host does not permit relay connections");
+                return;
+            }
             session->encryptionEnabled = JsonBool(message, L"enableEncryption", true);
+            if (preferences.EnableEncryption && !session->encryptionEnabled)
+            {
+                signaling_.SendConnectRejected(id, clientId, L"ENCRYPTION_REQUIRED", L"Host requires encryption");
+                return;
+            }
             session->viewOnly = JsonBool(message, L"viewOnlyRequested", false);
             const bool sameAccount = JsonBool(message, L"sameAccountVerified", false);
             auto temporaryCode = sameAccount ? JsonString(message, L"sameAccountAuthSecret") : std::wstring{};
@@ -410,11 +437,13 @@ namespace Osmium::Core
 
             auto [stunHost, stunPort] = signaling_.StunEndpoint();
             if (stunHost.empty()) { stunHost = L"stun.l.google.com"; stunPort = 19302; }
-            session->transport = engine_.CreateTransport(stunHost, stunPort, session->relayOnly);
+            session->transport = engine_.CreateTransport(stunHost, stunPort, session->relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
             if (!session->transport.handle) throw std::runtime_error("Host could not create UDP transport");
+            session->relay = std::make_shared<DirectRelayRecovery>(engine_, signaling_, logging_, session->transport,
+                session->id, session->token, 2, preferences);
             {
                 std::lock_guard lock(mutex_);
-                if (hostSessions_.contains(id))
+                if (stopping_ || !sessions_.empty() || !hostSessions_.empty())
                 {
                     engine_.DestroyTransport(session->transport);
                     return;
@@ -439,12 +468,15 @@ namespace Osmium::Core
         {
             std::lock_guard lock(mutex_);
             const auto found = hostSessions_.find(id);
-            if (stopping_ || found == hostSessions_.end() || found->second->nativeHost) return;
+            if (stopping_ || found == hostSessions_.end() || found->second->setupInProgress || found->second->cancelled || found->second->nativeHost.load()) return;
             session = found->second;
-            workers_.emplace_back([this, session, message](std::stop_token)
+            session->setupInProgress = true;
+            workers_.emplace_back([this, session, message](std::stop_token stop)
             {
+                std::stop_callback cancel(stop, [session] { session->relay->Cancel(); });
                 winrt::init_apartment(winrt::apartment_type::multi_threaded);
                 CompleteHostSession(session, message);
+                winrt::uninit_apartment();
             });
         }
     }
@@ -453,16 +485,19 @@ namespace Osmium::Core
         winrt::Windows::Data::Json::JsonObject const& authMessage)
     {
         LocalProfile profile;
-        { std::lock_guard lock(profileMutex_); profile = profile_; }
+        OsmiumSettings preferences;
+        { std::lock_guard lock(profileMutex_); profile = profile_; preferences = appSettings_; }
         try
         {
+            if (session->cancelled) throw std::runtime_error("Host session cancelled");
             const auto receivedTag = Base64UrlDecode(winrt::to_string(JsonString(authMessage, L"authTag")));
             const bool boundAuth = JsonBool(authMessage, L"boundAuth", false);
             auto expectedTemporary = session->temporaryTag;
             auto expectedFixed = session->fixedTag;
+            if (boundAuth || session->encryptionEnabled)
+                session->sessionKey = session->keyPair.DeriveSessionKey(session->clientPublicKey, session->token);
             if (boundAuth)
             {
-                session->sessionKey = session->keyPair.DeriveSessionKey(session->clientPublicKey, session->token);
                 expectedTemporary = BindSignalingAuthTag(session->sessionKey, expectedTemporary);
                 if (session->hasFixedCode) expectedFixed = BindSignalingAuthTag(session->sessionKey, expectedFixed);
             }
@@ -472,39 +507,39 @@ namespace Osmium::Core
             {
                 signaling_.SendConnectRejected(session->id, session->clientDeviceId,
                     L"INVALID_ACCESS_CODE", L"Invalid remote access code");
-                CloseHostSession(session->id);
+                FinishHostSession(session);
                 return;
             }
-            session->encryptionEnabled = session->encryptionEnabled && boundAuth;
             const auto hostCandidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
             signaling_.SendConnectAuthVerified(session->id, session->clientDeviceId,
                 AppVersionInfo::Current(), hostCandidates);
             const auto clientCandidates = authMessage.HasKey(L"candidates")
                 ? std::wstring(authMessage.GetNamedValue(L"candidates").Stringify()) : L"[]";
-            if (!engine_.ConnectPeer(session->transport, session->token, 2, clientCandidates, 15000))
-                throw std::runtime_error("Could not establish direct client transport");
             if (!engine_.SetTransportEncryption(session->transport, session->encryptionEnabled,
                 session->encryptionEnabled ? std::span<std::uint8_t const>(session->sessionKey) :
                     std::span<std::uint8_t const>{}))
                 throw std::runtime_error("Could not enable host transport encryption");
+            if (!session->relay->Establish(clientCandidates, session->relayOnly) || session->cancelled)
+                throw std::runtime_error("Could not establish host transport");
             OsmiumClientConfig negotiated{};
             if (!engine_.WaitHostClientAuth(session->transport, expectedTemporary, expectedFixed,
                 session->hasFixedCode, 15000, negotiated))
             {
                 signaling_.SendConnectRejected(session->id, session->clientDeviceId,
                     L"INVALID_ACCESS_CODE", L"Tunnel access code verification failed");
-                CloseHostSession(session->id);
+                FinishHostSession(session);
                 return;
             }
+            if (session->cancelled) throw std::runtime_error("Host session cancelled");
             session->sessionKey.clear();
             session->nativeHost = engine_.StartHostSession(session->transport, profile, negotiated, session->viewOnly);
             if (!session->nativeHost) throw std::runtime_error("Could not start native host session");
-            session->aux = std::make_shared<AuxTransferChannel>(false, [this, host = session->nativeHost](std::span<std::byte const> bytes)
+            session->aux = std::make_shared<AuxTransferChannel>(false, [this, host = session->nativeHost.load()](std::span<std::byte const> bytes)
             {
                 return engine_.SendHostAuxData(host, std::span<std::uint8_t const>(
                     reinterpret_cast<std::uint8_t const*>(bytes.data()), bytes.size()));
             });
-            session->aux->SetHostFileTransferPolicy(appSettings_.HostAllowFileTransfer);
+            session->aux->SetHostFileTransferPolicy(preferences.HostAllowFileTransfer);
             PortMappingApprovalHandler approvePort;
             LocalProfile portMappingProfile;
             {
@@ -596,20 +631,30 @@ namespace Osmium::Core
                 activeAux_ = session->aux;
                 activePortMapping_ = session->portMapping;
             }
-            session->aux->SendFeatureConfig({appSettings_.EnableSharedClipboard,
-                appSettings_.EnableFileTransfer,
-                appSettings_.FileTransferDirection,
-                appSettings_.FileTransferMaxSizeMb, appSettings_.SharedClipboardMaxSizeMb});
+            session->aux->SendFeatureConfig({preferences.EnableSharedClipboard,
+                preferences.EnableFileTransfer,
+                preferences.FileTransferDirection,
+                preferences.FileTransferMaxSizeMb, preferences.SharedClipboardMaxSizeMb});
             engine_.SetHostPrivacyScreen(session->nativeHost, profile, dataDirectory_);
             signaling_.SendSessionConfirm(session->id);
+            session->relay->Start();
             SetState(L"Hosting an authenticated remote session");
+            {
+                std::lock_guard lock(mutex_);
+                if (!session->cancelled) { session->setupInProgress = false; return; }
+            }
+            FinishHostSession(session);
         }
         catch (std::exception const& error)
         {
             logging_.Warn(std::string("Host session setup failed: ") + error.what());
-            signaling_.SendConnectRejected(session->id, session->clientDeviceId,
-                L"TRANSPORT_ERROR", L"Host could not establish the session");
-            CloseHostSession(session->id);
+            try { signaling_.SendConnectRejected(session->id, session->clientDeviceId,
+                L"TRANSPORT_ERROR", L"Host could not establish the session"); } catch (...) {}
+            FinishHostSession(session);
+        }
+        catch (...)
+        {
+            FinishHostSession(session);
         }
     }
 
@@ -621,10 +666,19 @@ namespace Osmium::Core
             const auto found = hostSessions_.find(id);
             if (found == hostSessions_.end()) return;
             session = found->second;
-            hostSessions_.erase(found);
+            if (session->cancelled.exchange(true)) return;
+            session->relay->Cancel();
+            if (session->setupInProgress) return;
+            session->setupInProgress = true;
         }
-        signaling_.SendSessionEnd(session->id, session->clientDeviceId, L"HOST_SESSION_CLOSED", L"host", false);
-        if (session->relay) session->relay->Close();
+        FinishHostSession(session);
+    }
+
+    void RemoteSessionCoordinator::FinishHostSession(std::shared_ptr<PendingHostSession> const& session)
+    {
+        session->cancelled = true;
+        try { signaling_.SendSessionEnd(session->id, session->clientDeviceId, L"HOST_SESSION_CLOSED", L"host", false); } catch (...) {}
+        if (session->relay) session->relay->Stop();
         if (session->fileWorkspace) session->fileWorkspace->Close();
         if (session->aux) session->aux->Stop();
         if (session->portMapping) session->portMapping->Stop();
@@ -636,6 +690,7 @@ namespace Osmium::Core
         engine_.StopHostSession(session->nativeHost);
         session->nativeHost = nullptr;
         engine_.DestroyTransport(session->transport);
+        { std::lock_guard lock(mutex_); hostSessions_.erase(session->id); }
         SetState(L"Remote session ended");
     }
 
@@ -778,6 +833,8 @@ namespace Osmium::Core
             if (nonce.size() != 16 || hostKey.empty()) throw std::invalid_argument("Malformed connect challenge");
             session->boundAuth = JsonBool(message, L"boundAuth", false);
             session->relayOnly = session->relayOnly || JsonBool(message, L"relayOnly", false);
+            if (session->encryptionEnabled && !JsonBool(message, L"enableEncryption", true))
+                throw std::runtime_error("Peer declined required encryption");
             session->encryptionEnabled = JsonBool(message, L"enableEncryption", true);
             const auto sameAccountSecret = JsonString(message, L"sameAccountAuthSecret");
             const auto authCode = account_.IsLoggedIn() && !sameAccountSecret.empty() ? sameAccountSecret : session->accessCode;
@@ -799,16 +856,36 @@ namespace Osmium::Core
         }
     }
 
+    void RemoteSessionCoordinator::HandleRelayFallback(RelayFallbackRoute const& route)
+    {
+        std::shared_ptr<DirectRelayRecovery> relay;
+        {
+            std::lock_guard lock(mutex_);
+            if (auto it = sessions_.find(route.SessionId); it != sessions_.end()) relay = it->second->relay;
+            else if (auto host = hostSessions_.find(route.SessionId); host != hostSessions_.end()) relay = host->second->relay;
+        }
+        if (relay) relay->Offer(route);
+    }
+
     void RemoteSessionCoordinator::HandleBridgeReady(winrt::Windows::Data::Json::JsonObject const& message)
     {
         const auto id = JsonString(message, L"sessionId");
         std::shared_ptr<PendingSession> session;
         const auto candidates = message.HasKey(L"candidates")
             ? std::wstring(message.GetNamedValue(L"candidates").Stringify()) : L"[]";
+        RelayFallbackRoute route;
+        route.SessionId = id;
+        route.RelayToken = JsonString(message, L"relayToken");
+        route.RelayPath = JsonString(message, L"relayPath");
+        if (!route.RelayToken.empty()) HandleRelayFallback(route);
         {
             std::lock_guard lock(mutex_);
             const auto found = sessions_.find(id);
+            const auto delay = static_cast<int>(std::clamp(message.GetNamedNumber(L"punchDelayMs", 0), 0.0, 300.0));
+            if (auto host = hostSessions_.find(id); host != hostSessions_.end())
+                host->second->relay->BridgeHints(delay, JsonBool(message, L"samePublicNetwork", false), JsonBool(message, L"kcpEnabled", false));
             if (stopping_ || found == sessions_.end() || found->second->bridgeStarted || found->second->cancelled) return;
+            found->second->relay->BridgeHints(delay, JsonBool(message, L"samePublicNetwork", false), JsonBool(message, L"kcpEnabled", false));
             session = found->second;
             session->bridgeStarted = true;
             workers_.emplace_back([this, session, candidates](std::stop_token stop)
@@ -825,18 +902,19 @@ namespace Osmium::Core
         std::wstring candidates, std::stop_token stop)
     {
         std::shared_ptr<EmbeddedClientSession> embedded;
+        std::stop_callback cancel(stop, [session] { session->relay->Cancel(); });
         try
         {
             if (stop.stop_requested() || session->cancelled) throw std::runtime_error("Connection cancelled");
-            if (!engine_.ConnectPeer(session->transport, session->token, 1, candidates, 15000))
-            {
-                SetState(L"Direct peer transport could not be established");
-            }
-            else if (!engine_.SetTransportEncryption(session->transport, session->encryptionEnabled,
+            if (!engine_.SetTransportEncryption(session->transport, session->encryptionEnabled,
                 session->encryptionEnabled ? std::span<std::uint8_t const>(session->sessionKey) :
                     std::span<std::uint8_t const>{}))
             {
                 SetState(L"Transport encryption setup failed");
+            }
+            else if (!session->relay->Establish(candidates, session->relayOnly) || session->cancelled)
+            {
+                SetState(L"Peer transport could not be established");
             }
             else
             {
@@ -995,22 +1073,7 @@ namespace Osmium::Core
                         preferences.FileTransferDirection, preferences.FileTransferMaxSizeMb,
                         preferences.SharedClipboardMaxSizeMb});
                     SetState(L"Opening remote desktop");
-                    std::jthread relayRecovery([this, session](std::stop_token stop)
-                    {
-                        std::uint64_t nextRequest{};
-                        while (!stop.stop_requested())
-                        {
-                            const auto state = engine_.DirectRecoveryState(session->transport);
-                            if (state == 0) return;
-                            const auto now = GetTickCount64();
-                            if (state == 2 && now >= nextRequest)
-                            {
-                                nextRequest = now + 6000;
-                                signaling_.SendRelayFallback(session->id, L"video");
-                            }
-                            std::this_thread::sleep_for(std::chrono::milliseconds(200));
-                        }
-                    });
+                    session->relay->Start();
                     if (embedded)
                     {
                         if (embedded->StopRequested() || !launchWindow(session->id)) embedded->RequestStop();
@@ -1025,8 +1088,7 @@ namespace Osmium::Core
                     {
                         engine_.RunClientSession(session->transport, profile);
                     }
-                    relayRecovery.request_stop();
-                    if (relayRecovery.joinable()) relayRecovery.join();
+                    session->relay->Stop();
                     if (session->aux) session->aux->Stop();
                     if (session->portMapping) session->portMapping->Stop();
                     if (session->fileWorkspace) session->fileWorkspace->Close();
@@ -1045,6 +1107,10 @@ namespace Osmium::Core
             logging_.Warn(std::string("Remote transport failed: ") + error.what());
             SetState(L"Remote session failed");
         }
+        catch (...)
+        {
+            SetState(L"Remote session failed");
+        }
         if (embedded)
         {
             embedded->RequestStop();
@@ -1054,7 +1120,7 @@ namespace Osmium::Core
         if (session->aux) session->aux->Stop();
         if (session->portMapping) session->portMapping->Stop();
         if (session->fileWorkspace) session->fileWorkspace->Close();
-        if (session->relay) session->relay->Close();
+        if (session->relay) session->relay->Stop();
         if (!session->cancelled.exchange(true))
         {
             try { signaling_.SendSessionEnd(session->id, session->targetDeviceId, L"CONNECTION_ENDED", L"client", false); } catch (...) {}
