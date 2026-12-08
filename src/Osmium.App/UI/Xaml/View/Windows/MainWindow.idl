@@ -6,6 +6,8 @@ import "ViewModels/SettingsViewModel.idl";
 import "ViewModels/AccountViewModel.idl";
 import "ViewModels/FileTransferViewModel.idl";
 import "ViewModels/TouchLayoutsViewModel.idl";
+import "UI/Xaml/View/Pages/PeerDevicePage.idl";
+import "ViewModels/RemoteDeviceEntry.idl";
 
 namespace Osmium.UI.Xaml.View.Windows
 {
@@ -16,6 +18,10 @@ namespace Osmium.UI.Xaml.View.Windows
         String SelectedSection { get; };
         Microsoft.UI.Xaml.Visibility SectionVisibility(String section, String selectedSection);
         void NavigateTo(String section);
+        void UpdatePeerNavigation(Windows.Foundation.Collections.IVectorView<Osmium.ViewModels.RemoteDeviceEntry> devices, String localDeviceId);
+        String SelectedPeerDeviceId { get; };
+        Osmium.UI.Xaml.View.Pages.PeerDevicePage PeerDetails { get; };
+        event Windows.Foundation.EventHandler<Object> PeerDeviceSelected;
         Windows.Foundation.IAsyncOperation<Boolean> ShowAnnouncementAsync(String title, String message, Boolean important);
         Windows.Foundation.IAsyncOperation<Boolean> ConfirmRemoteSessionAsync(String message);
         Windows.Foundation.IAsyncOperation<Boolean> ConfirmPortMappingAsync(String message);

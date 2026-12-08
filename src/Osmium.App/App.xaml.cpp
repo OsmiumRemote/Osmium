@@ -128,6 +128,14 @@ namespace winrt::Osmium::implementation
                                                });
         portMappingViewModel_ = window_.PortMappingViewModel();
         remoteConnectViewModel_ = window_.RemoteConnectViewModel();
+        window_.PeerDeviceSelected([weak = get_weak()](auto const&, auto const&)
+        {
+            if (auto self = weak.get()) self->RefreshPeerDetails();
+        });
+        window_.PeerDetails().ActionRequested([weak = get_weak()](auto const&, auto const& args)
+        {
+            if (auto self = weak.get()) self->HandlePeerAction(winrt::unbox_value<hstring>(args));
+        });
         quickLaunchViewModel_ = window_.QuickLaunchViewModel();
         quickLaunchViewModel_.ActionRequested([weak = get_weak()](auto const&, auto const& args)
                                               {
@@ -179,6 +187,7 @@ namespace winrt::Osmium::implementation
             if (auto self = weak.get())
             {
                 self->RefreshConnectCooldown();
+                self->RefreshPeerActions();
                 if (self->pendingQuickLaunch_ && std::chrono::steady_clock::now() >= self->pendingQuickLaunch_->Deadline)
                     self->CancelQuickLaunch(L"Quick-launch request timed out.");
             }
@@ -1949,12 +1958,120 @@ namespace winrt::Osmium::implementation
         }
         remoteConnectViewModel_.SelectedAccountDevice(nullptr);
         entries.ReplaceAll(next);
+        window_.UpdatePeerNavigation(entries.GetView(), deviceId_);
+        RefreshPeerDetails();
         if (selected)
         {
             remoteConnectViewModel_.SelectedAccountDevice(selected);
             remoteConnectViewModel_.TargetDeviceId(targetId);
             remoteConnectViewModel_.AccessCode(accessCode);
             remoteConnectViewModel_.RenameName(previous.Name() == renameName ? selected.Name() : renameName);
+        }
+    }
+
+    std::optional<::Osmium::Core::AccountDevice> App::SelectedPeerDevice() const
+    {
+        if (!account_ || !account_->IsLoggedIn() || quickLaunchSigningOut_ || !window_) return std::nullopt;
+        const auto id = window_.SelectedPeerDeviceId();
+        if (id.empty() || id == deviceId_) return std::nullopt;
+        const auto devices = account_->Devices();
+        const auto found = std::ranges::find_if(devices, [&](auto const& device) { return device.deviceId == std::wstring_view(id); });
+        if (found == devices.end()) return std::nullopt;
+        return *found;
+    }
+
+    void App::RefreshPeerDetails()
+    {
+        auto device = SelectedPeerDevice();
+        if (!device) return;
+        using ::Osmium::Core::LocalizationService;
+        const std::wstring controller = device->controllerUserId == account_->UserId() && !device->controllerDeviceName.empty() ?
+            device->controllerDeviceName : !device->controllerUserName.empty() ? device->controllerUserName :
+            !device->controllerDeviceName.empty() ? device->controllerDeviceName : LocalizationService::GetString(L"Acc_DefaultUser");
+        const std::array sessionArgs{controller, device->hostDisplayName.empty() ? device->deviceName : device->hostDisplayName};
+        const auto sessionTitle = LocalizationService::Format(L"Session_WhoControllingWhomFmt", sessionArgs);
+        std::wstring lastActive = L"-";
+        if (device->lastActiveAt > 0)
+        {
+            try
+            {
+                const auto time = std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{device->lastActiveAt}};
+                lastActive = std::format(L"{:%Y-%m-%d %H:%M}", std::chrono::floor<std::chrono::minutes>(std::chrono::current_zone()->to_local(time)));
+            }
+            catch (...) {}
+        }
+        std::wstring wallpaperPath;
+        try
+        {
+            EnsureWallpaperStore();
+            wallpaperPath = wallpapers_->GetWallpaperPath(device->deviceId).native();
+        }
+        catch (...) {}
+        window_.PeerDetails().SetDevice(::Osmium::Core::DeviceIdentity::FormatDeviceId(device->deviceId), device->deviceName, device->osVersion,
+            device->lastIp, lastActive, device->online, device->isBeingControlled, sessionTitle,
+            ::Osmium::Core::DeviceIdentity::FormatDeviceId(device->controllerDeviceId), wallpaperPath);
+        RefreshPeerActions();
+    }
+
+    void App::RefreshPeerActions()
+    {
+        if (!window_ || window_.SelectedPeerDeviceId().empty()) return;
+        const auto device = SelectedPeerDevice();
+        if (!device)
+        {
+            window_.PeerDetails().SetActions(false, false, false, false, 0, L"");
+            return;
+        }
+        const bool authorized = account_->IsLoggedIn() && !account_->IsLocked();
+        const int cooldown = remoteConnectViewModel_.ConnectCooldownSeconds();
+        const bool computer = device->IsComputerDevice();
+        const bool connect = authorized && computer && device->online && device->allowRemote && remoteSessions_ &&
+            cooldown == 0 && !remoteConnectViewModel_.IsConnecting() && !remoteSessions_->IsControllingDevice(device->deviceId);
+        const bool disconnect = authorized && remoteSessions_ && device->isBeingControlled;
+        const bool blacklist = disconnect && computer && !device->controllerUserId.empty() && device->controllerUserId != account_->UserId();
+        std::wstring duration;
+        if (device->isBeingControlled && device->sessionStartedAt > 0)
+        {
+            const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            const auto seconds = std::max<int64_t>(0, (now - device->sessionStartedAt) / 1000);
+            duration = seconds >= 3600 ? std::format(L"{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60) :
+                std::format(L"{:02}:{:02}", seconds / 60, seconds % 60);
+        }
+        window_.PeerDetails().SetActions(computer, connect, disconnect, blacklist, cooldown, duration);
+    }
+
+    void App::HandlePeerAction(hstring const& action)
+    {
+        const auto device = SelectedPeerDevice();
+        if (!device) return;
+        if (action == L"CopyId")
+        {
+            if (!::Osmium::Core::ClipboardService::WriteText(::Osmium::Core::DeviceIdentity::FormatDeviceId(device->deviceId)))
+                ShowErrorDialog(L"Could not copy the device ID.");
+        }
+        else if (action == L"Refresh") RefreshAccountDevices();
+        else if (action == L"ManageDevices") window_.NavigateTo(L"Account");
+        else if (action == L"Connect" || action == L"ViewOnly")
+        {
+            RefreshConnectCooldown();
+            if (!account_->IsLoggedIn() || account_->IsLocked() || !device->SupportsRemoteHost() || !device->online || !device->allowRemote ||
+                !remoteSessions_ || remoteConnectViewModel_.IsConnecting() || remoteConnectViewModel_.ConnectCooldownSeconds() > 0 ||
+                remoteSessions_->IsControllingDevice(device->deviceId)) return;
+            remoteConnectViewModel_.TargetDeviceId(device->deviceId);
+            remoteConnectViewModel_.AccessCode(L"");
+            remoteConnectViewModel_.ViewOnly(action == L"ViewOnly");
+            remoteConnectViewModel_.RelayOnly(false);
+            window_.NavigateTo(L"RemoteConnect");
+            ConnectSelectedDevice();
+        }
+        else if (action == L"Disconnect" || action == L"Blacklist")
+        {
+            if (!remoteSessions_ || !device->isBeingControlled || account_->IsLocked()) return;
+            if (action == L"Blacklist" && (!device->IsComputerDevice() || device->controllerUserId.empty() || device->controllerUserId == account_->UserId())) return;
+            const bool sent = action == L"Disconnect" ? remoteSessions_->ForceDisconnectAccountDevice(device->deviceId) :
+                remoteSessions_->BlacklistControllerOnDevice(device->deviceId);
+            if (!sent) ShowErrorDialog(L"Could not send the device request.");
+            else RefreshAccountDevices();
         }
     }
 
@@ -1983,6 +2100,7 @@ namespace winrt::Osmium::implementation
         const auto revision = ++deviceListRevision_;
         const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         accountViewModel_.AccountStatus(L"Loading account devices…");
+        if (!window_.SelectedPeerDeviceId().empty()) window_.PeerDetails().SetStatus(L"Loading account devices…");
         std::thread([weak = get_weak(), dispatcher, revision]
                     {
                         int errorCode = ::Osmium::Core::OsmiumErrorCode::NetworkError;
@@ -2009,6 +2127,7 @@ namespace winrt::Osmium::implementation
                                                                           app->remoteConnectViewModel_.Status(L"Loaded " + std::to_wstring(devices.size()) + L" account devices");
                                                                       }
                                                                       else app->remoteConnectViewModel_.Status(L"Could not load devices (" + std::to_wstring(errorCode) + L")");
+                                                                      if (!app->window_.SelectedPeerDeviceId().empty()) app->window_.PeerDetails().SetStatus(errorCode == 0 ? hstring{} : hstring(L"Could not load devices (" + std::to_wstring(errorCode) + L")"));
                                                                   }
                                                               });
                     }).detach();

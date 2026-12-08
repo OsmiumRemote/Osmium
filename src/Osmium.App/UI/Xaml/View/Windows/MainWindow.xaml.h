@@ -3,6 +3,7 @@
 import std;
 import winrt_base;
 import winrt.Windows.Foundation;
+import winrt.Windows.Foundation.Collections;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.UI.Xaml.Data;
@@ -19,6 +20,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         hstring SelectedSection() const { return selectedSection_; }
         Microsoft::UI::Xaml::Visibility SectionVisibility(hstring const& section, hstring const& selectedSection) const noexcept;
         void NavigateTo(hstring const& section);
+        void UpdatePeerNavigation(Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::RemoteDeviceEntry> const& devices, hstring const& localDeviceId);
+        hstring SelectedPeerDeviceId() const { return selectedPeerDeviceId_; }
+        winrt::Osmium::UI::Xaml::View::Pages::PeerDevicePage PeerDetails();
+        event_token PeerDeviceSelected(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler);
+        void PeerDeviceSelected(event_token const& token) noexcept;
         winrt::Windows::Foundation::IAsyncOperation<bool> ShowAnnouncementAsync(hstring title, hstring message, bool important);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmRemoteSessionAsync(hstring const& message);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmPortMappingAsync(hstring const& message);
@@ -50,6 +56,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool chromeInitialized_{};
         winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> userInteraction_;
         hstring selectedSection_{L"Overview"};
+        hstring selectedPeerDeviceId_;
+        std::map<hstring, Microsoft::UI::Xaml::Controls::NavigationViewItem> peerItems_;
+        winrt::event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> peerDeviceSelected_;
         bool initialized_{};
         winrt::Osmium::UI::Xaml::View::Pages::GamepadMapperPage gamepadPage_{nullptr};
         winrt::event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;

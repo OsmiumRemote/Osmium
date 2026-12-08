@@ -111,6 +111,10 @@ export namespace winrt::Osmium::implementation
         void FetchStartupAnnouncements();
         void RefreshOAuthProviders();
         void ApplyAccountDeviceList(std::vector<::Osmium::Core::AccountDevice> const& devices);
+        std::optional<::Osmium::Core::AccountDevice> SelectedPeerDevice() const;
+        void RefreshPeerDetails();
+        void RefreshPeerActions();
+        void HandlePeerAction(hstring const& action);
         void HandleAccountDeviceSync(winrt::Windows::Data::Json::JsonObject const& message);
         void RefreshAccountDevices();
         void UpdateAccountProfile();

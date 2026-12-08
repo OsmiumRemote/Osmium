@@ -1,0 +1,12 @@
+namespace Osmium.UI.Xaml.View.Pages
+{
+    [default_interface]
+    runtimeclass PeerDevicePage : Microsoft.UI.Xaml.Controls.Page
+    {
+        PeerDevicePage();
+        void SetDevice(String deviceId, String name, String os, String ip, String lastActive, Boolean online, Boolean streaming, String sessionTitle, String sessionDetail, String wallpaperPath);
+        void SetActions(Boolean computer, Boolean connect, Boolean disconnect, Boolean blacklist, Int32 cooldownSeconds, String duration);
+        void SetStatus(String message);
+        event Windows.Foundation.EventHandler<Object> ActionRequested;
+    }
+}

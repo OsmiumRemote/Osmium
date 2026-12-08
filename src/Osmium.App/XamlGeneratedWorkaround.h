@@ -66,6 +66,7 @@ import winrt.Osmium.ViewModels;
 #include "UI/Xaml/View/Pages/GamepadMapperPage.xaml.h"
 #include "UI/Xaml/View/Pages/PortMappingPage.xaml.h"
 #include "UI/Xaml/View/Pages/QuickLaunchPage.xaml.h"
+#include "UI/Xaml/View/Pages/PeerDevicePage.xaml.h"
 #include "UI/Xaml/View/Pages/RemoteConnectPage.xaml.h"
 #include "UI/Xaml/View/Pages/RemoteHomePage.xaml.h"
 #include "UI/Xaml/View/Pages/SettingsPage.xaml.h"

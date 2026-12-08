@@ -352,6 +352,16 @@
     <ClCompile Include="UI\Xaml\View\Pages\RemoteConnectPage.xaml.cpp">
       <DependentUpon>UI\Xaml\View\Pages\RemoteConnectPage.xaml</DependentUpon>
     </ClCompile>
+    <Page Include="UI\Xaml\View\Pages\PeerDevicePage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\PeerDevicePage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\PeerDevicePage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\PeerDevicePage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
+    </ClCompile>
     <Page Include="UI\Xaml\View\Pages\QuickLaunchPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\QuickLaunchPage.idl">
       <DependentUpon>UI\Xaml\View\Pages\QuickLaunchPage.xaml</DependentUpon>

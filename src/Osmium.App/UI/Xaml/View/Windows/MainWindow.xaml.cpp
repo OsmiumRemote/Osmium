@@ -226,13 +226,70 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
     }
 
+    winrt::Osmium::UI::Xaml::View::Pages::PeerDevicePage MainWindow::PeerDetails()
+    {
+        return PeerDetailsPage();
+    }
+
+    event_token MainWindow::PeerDeviceSelected(EventHandler<IInspectable> const& handler)
+    {
+        return peerDeviceSelected_.add(handler);
+    }
+
+    void MainWindow::PeerDeviceSelected(event_token const& token) noexcept
+    {
+        peerDeviceSelected_.remove(token);
+    }
+
+    void MainWindow::UpdatePeerNavigation(Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::RemoteDeviceEntry> const& devices, hstring const& localDeviceId)
+    {
+        auto items = NavigationRoot().MenuItems();
+        std::set<hstring> ids;
+        for (auto const& device : devices)
+        {
+            if (!device || device.DeviceId().empty() || device.DeviceId() == localDeviceId) continue;
+            const auto id = device.DeviceId();
+            if (!ids.insert(id).second) continue;
+            auto it = peerItems_.find(id);
+            if (it == peerItems_.end())
+            {
+                NavigationViewItem item;
+                item.Tag(box_value(hstring(L"PeerDevice:") + id));
+                item.Icon(SymbolIcon{Symbol::Contact});
+                item.Content(box_value(device.Name()));
+                item.Opacity(device.Online() ? 1.0 : 0.55);
+                items.InsertAt(static_cast<uint32_t>(peerItems_.size() + 1), item);
+                peerItems_.emplace(id, item);
+            }
+            else
+            {
+                it->second.Content(box_value(device.Name()));
+                it->second.Opacity(device.Online() ? 1.0 : 0.55);
+            }
+        }
+        for (auto it = peerItems_.begin(); it != peerItems_.end();)
+        {
+            if (ids.contains(it->first)) { ++it; continue; }
+            if (selectedPeerDeviceId_ == it->first) NavigateTo(L"Overview");
+            uint32_t index{};
+            if (items.IndexOf(it->second, index)) items.RemoveAt(index);
+            it = peerItems_.erase(it);
+        }
+    }
+
     void MainWindow::Navigation_SelectionChanged(NavigationView const&, NavigationViewSelectionChangedEventArgs const& args)
     {
         if (!initialized_) return;
         auto item = args.SelectedItem().try_as<NavigationViewItem>();
         if (!item) return;
         auto section = unbox_value_or<hstring>(item.Tag(), L"");
-        if (section.empty() || section == selectedSection_) return;
+        if (section.empty()) return;
+        constexpr std::wstring_view peerPrefix = L"PeerDevice:";
+        const bool peer = std::wstring_view(section).starts_with(peerPrefix);
+        const auto peerId = peer ? hstring(std::wstring_view(section).substr(peerPrefix.size())) : hstring{};
+        if (peer) section = L"PeerDevice";
+        if (section == selectedSection_ && peerId == selectedPeerDeviceId_) return;
+        selectedPeerDeviceId_ = peerId;
 
         if (section == L"Gamepad")
         {
@@ -253,6 +310,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
         selectedSection_ = section;
         propertyChanged_(*this, PropertyChangedEventArgs{ L"SelectedSection" });
+        if (peer) peerDeviceSelected_(*this, box_value(peerId));
         if (section == L"Settings") settingsOpened_(*this, nullptr);
     }
 }

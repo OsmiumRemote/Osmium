@@ -99,6 +99,7 @@
             </NavigationView.FooterMenuItems>
             <Grid>
                 <pages:RemoteHomePage x:Name="OverviewPage" Visibility="{x:Bind SectionVisibility('Overview', SelectedSection), Mode=OneWay}" />
+                <pages:PeerDevicePage x:Name="PeerDetailsPage" Margin="24,12" Visibility="{x:Bind SectionVisibility('PeerDevice', SelectedSection), Mode=OneWay}" />
                 <pages:RemoteConnectPage x:Name="RemoteConnectPage" Visibility="{x:Bind SectionVisibility('RemoteConnect', SelectedSection), Mode=OneWay}" />
                 <pages:QuickLaunchPage x:Name="QuickLaunchPage" Visibility="{x:Bind SectionVisibility('QuickLaunch', SelectedSection), Mode=OneWay}" />
                 <pages:PortMappingPage x:Name="PortMappingPage" Visibility="{x:Bind SectionVisibility('PortMapping', SelectedSection), Mode=OneWay}" />
