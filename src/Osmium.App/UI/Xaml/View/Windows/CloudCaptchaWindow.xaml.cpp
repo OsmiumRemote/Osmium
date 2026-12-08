@@ -1,4 +1,9 @@
-import std;
+#include "XamlWorkaround.h"
+#include "UI/Xaml/View/Windows/CloudCaptchaWindow.xaml.h"
+#if __has_include("UI/Xaml/View/Windows/CloudCaptchaWindow.g.cpp")
+#include "UI/Xaml/View/Windows/CloudCaptchaWindow.g.cpp"
+#endif
+
 import winrtplus.Microsoft.UI.Interop;
 import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Windowing;
@@ -8,11 +13,6 @@ import Osmium.Core.Engine;
 import Osmium.Core.ImmersiveWindowService;
 import Osmium.Core.LocalizationService;
 import Osmium.Core.WindowManagerService;
-
-#include "UI/Xaml/View/Windows/CloudCaptchaWindow.xaml.h"
-#if __has_include("UI/Xaml/View/Windows/CloudCaptchaWindow.g.cpp")
-#include "UI/Xaml/View/Windows/CloudCaptchaWindow.g.cpp"
-#endif
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 {

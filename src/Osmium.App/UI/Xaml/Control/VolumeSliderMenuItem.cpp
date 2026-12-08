@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "UI/Xaml/Control/VolumeSliderMenuItem.h"
 #if __has_include("UI/Xaml/Control/VolumeSliderMenuItem.g.cpp")
 #include "UI/Xaml/Control/VolumeSliderMenuItem.g.cpp"

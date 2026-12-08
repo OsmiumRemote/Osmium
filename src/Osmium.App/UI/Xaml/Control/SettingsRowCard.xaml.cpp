@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "UI/Xaml/Control/SettingsRowCard.xaml.h"
 #if __has_include("UI/Xaml/Control/SettingsRowCard.g.cpp")
 #include "UI/Xaml/Control/SettingsRowCard.g.cpp"

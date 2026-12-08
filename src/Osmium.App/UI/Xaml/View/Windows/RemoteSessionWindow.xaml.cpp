@@ -1,3 +1,9 @@
+#include "XamlWorkaround.h"
+#include "UI/Xaml/View/Windows/RemoteSessionWindow.xaml.h"
+#if __has_include("UI/Xaml/View/Windows/RemoteSessionWindow.g.cpp")
+#include "UI/Xaml/View/Windows/RemoteSessionWindow.g.cpp"
+#endif
+
 import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Input;
 import winrt.Microsoft.UI.Windowing;
@@ -13,10 +19,6 @@ import Osmium.Core.ClipboardService;
 import Osmium.Core.SettingsService;
 import Osmium.Core.WindowManagerService;
 import Osmium.Core.LocalizationService;
-#include "UI/Xaml/View/Windows/RemoteSessionWindow.xaml.h"
-#if __has_include("UI/Xaml/View/Windows/RemoteSessionWindow.g.cpp")
-#include "UI/Xaml/View/Windows/RemoteSessionWindow.g.cpp"
-#endif
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 {

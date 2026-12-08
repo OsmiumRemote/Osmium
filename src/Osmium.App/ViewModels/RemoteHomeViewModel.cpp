@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "ViewModels/RemoteHomeViewModel.h"
 #if __has_include("ViewModels/RemoteHomeViewModel.g.cpp")
 #include "ViewModels/RemoteHomeViewModel.g.cpp"

@@ -466,12 +466,7 @@
     </ResourceCompile>
     <Manifest Include="app.manifest" />
   </ItemGroup>
-  <ItemGroup>
-    <ClCompile Update="UI\Xaml\**\*.cpp;ViewModels\*.cpp">
-      <PreprocessorDefinitions>WINRT_IMPORT_MODULE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-    </ClCompile>
-  </ItemGroup>
-  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+<Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <PropertyGroup>
     <VcpkgRoot Condition="'$(VcpkgRoot)' == ''">$(VCPKG_ROOT)</VcpkgRoot>
   </PropertyGroup>

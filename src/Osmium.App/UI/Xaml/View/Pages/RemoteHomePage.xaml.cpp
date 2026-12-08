@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "UI/Xaml/View/Pages/RemoteHomePage.xaml.h"
 #if __has_include("UI/Xaml/View/Pages/RemoteHomePage.g.cpp")
 #include "UI/Xaml/View/Pages/RemoteHomePage.g.cpp"

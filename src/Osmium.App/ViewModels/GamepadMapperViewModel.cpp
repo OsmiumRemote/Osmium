@@ -1,14 +1,14 @@
-import std;
+#include "XamlWorkaround.h"
+#include "ViewModels/GamepadMapperViewModel.h"
+#if __has_include("ViewModels/GamepadMapperViewModel.g.cpp")
+#include "ViewModels/GamepadMapperViewModel.g.cpp"
+#endif
+
 import winrt.Windows.UI;
 import winrt.Microsoft.UI.Xaml.Media;
 import Osmium.Core.Engine;
 import Osmium.Core.LocalizationService;
 import Osmium.Core.SettingsService;
-
-#include "ViewModels/GamepadMapperViewModel.h"
-#if __has_include("ViewModels/GamepadMapperViewModel.g.cpp")
-#include "ViewModels/GamepadMapperViewModel.g.cpp"
-#endif
 
 namespace winrt::Osmium::ViewModels::implementation
 {

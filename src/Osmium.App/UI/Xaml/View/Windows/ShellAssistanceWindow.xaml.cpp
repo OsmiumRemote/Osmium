@@ -1,8 +1,12 @@
+#include "XamlWorkaround.h"
 #include <windows.h>
 #include <wincrypt.h>
 #include <shlobj.h>
+#include "UI/Xaml/View/Windows/ShellAssistanceWindow.xaml.h"
+#if __has_include("UI/Xaml/View/Windows/ShellAssistanceWindow.g.cpp")
+#include "UI/Xaml/View/Windows/ShellAssistanceWindow.g.cpp"
+#endif
 
-import std;
 import winrt_base;
 import winrt.Windows.Data.Json;
 import winrt.Microsoft.UI.Dispatching;
@@ -12,11 +16,6 @@ import winrt.Microsoft.Web.WebView2.Core;
 import Osmium.Core.SshTerminalSession;
 import Osmium.Core.ClipboardService;
 import Osmium.Core.ShellCredentialStore;
-
-#include "UI/Xaml/View/Windows/ShellAssistanceWindow.xaml.h"
-#if __has_include("UI/Xaml/View/Windows/ShellAssistanceWindow.g.cpp")
-#include "UI/Xaml/View/Windows/ShellAssistanceWindow.g.cpp"
-#endif
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 {

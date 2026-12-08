@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "ViewModels/PortMappingViewModel.h"
 #if __has_include("ViewModels/PortMappingViewModel.g.cpp")
 #include "ViewModels/PortMappingViewModel.g.cpp"

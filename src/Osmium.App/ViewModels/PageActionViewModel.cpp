@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "ViewModels/PageActionViewModel.h"
 #if __has_include("ViewModels/PageActionViewModel.g.cpp")
 #include "ViewModels/PageActionViewModel.g.cpp"

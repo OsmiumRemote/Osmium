@@ -1,4 +1,4 @@
-import std;
+#include "XamlWorkaround.h"
 #include "UI/Xaml/Control/TogglePasswordBox.xaml.h"
 #if __has_include("UI/Xaml/Control/TogglePasswordBox.g.cpp")
 #include "UI/Xaml/Control/TogglePasswordBox.g.cpp"

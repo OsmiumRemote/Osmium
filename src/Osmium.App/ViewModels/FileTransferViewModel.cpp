@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "ViewModels/FileTransferViewModel.h"
 #if __has_include("ViewModels/FileTransferViewModel.g.cpp")
 #include "ViewModels/FileTransferViewModel.g.cpp"

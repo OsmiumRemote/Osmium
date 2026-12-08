@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "UI/Xaml/View/Pages/SettingsPage.xaml.h"
 #if __has_include("UI/Xaml/View/Pages/SettingsPage.g.cpp")
 #include "UI/Xaml/View/Pages/SettingsPage.g.cpp"

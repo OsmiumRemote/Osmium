@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "UI/Xaml/Control/CursorLockGrid.h"
 #if __has_include("UI/Xaml/Control/CursorLockGrid.g.cpp")
 #include "UI/Xaml/Control/CursorLockGrid.g.cpp"

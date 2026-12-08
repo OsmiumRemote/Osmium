@@ -1,4 +1,4 @@
-import std;
+#include "XamlWorkaround.h"
 #include "ViewModels/RemoteSessionViewModel.h"
 #if __has_include("ViewModels/RemoteSessionViewModel.g.cpp")
 #include "ViewModels/RemoteSessionViewModel.g.cpp"

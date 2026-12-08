@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "ViewModels/TouchLayoutsViewModel.h"
 #if __has_include("ViewModels/TouchLayoutsViewModel.g.cpp")
 #include "ViewModels/TouchLayoutsViewModel.g.cpp"

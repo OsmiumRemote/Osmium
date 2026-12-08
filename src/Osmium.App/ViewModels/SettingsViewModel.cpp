@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "ViewModels/SettingsViewModel.h"
 #if __has_include("ViewModels/SettingsViewModel.g.cpp")
 #include "ViewModels/SettingsViewModel.g.cpp"

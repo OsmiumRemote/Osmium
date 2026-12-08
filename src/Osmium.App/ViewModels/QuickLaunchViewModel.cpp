@@ -1,3 +1,4 @@
+#include "XamlWorkaround.h"
 #include "ViewModels/QuickLaunchViewModel.h"
 #if __has_include("ViewModels/QuickLaunchViewModel.g.cpp")
 #include "ViewModels/QuickLaunchViewModel.g.cpp"

@@ -1,13 +1,15 @@
+#include "XamlWorkaround.h"
+#include "UI/Xaml/View/Windows/MainWindow.xaml.h"
+#if __has_include("UI/Xaml/View/Windows/MainWindow.g.cpp")
+#include "UI/Xaml/View/Windows/MainWindow.g.cpp"
+#endif
+
 import winrt.Microsoft.UI.Xaml.Media;
 import winrt.Microsoft.UI.Windowing;
 import winrt.Microsoft.UI;
 import winrtplus.Microsoft.UI.Interop;
 import Osmium.Core.ImmersiveWindowService;
 import Osmium.UI.Shell.PopupCornerHelper;
-#include "UI/Xaml/View/Windows/MainWindow.xaml.h"
-#if __has_include("UI/Xaml/View/Windows/MainWindow.g.cpp")
-#include "UI/Xaml/View/Windows/MainWindow.g.cpp"
-#endif
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 {
