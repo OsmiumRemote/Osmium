@@ -1,4 +1,4 @@
-#include "XamlWorkaround.h"
+﻿#include "XamlWorkaround.h"
 #include "UI/Xaml/View/Windows/RemoteSessionWindow.xaml.h"
 #if __has_include("UI/Xaml/View/Windows/RemoteSessionWindow.g.cpp")
 #include "UI/Xaml/View/Windows/RemoteSessionWindow.g.cpp"
@@ -7,7 +7,9 @@
 import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Input;
 import winrt.Microsoft.UI.Windowing;
+import winrtplus.Microsoft.UI.Interop;
 import winrt.Microsoft.UI.Xaml.Automation;
+import winrt.Windows.Foundation;
 import winrt.Windows.Graphics;
 import winrt.Windows.System;
 import winrt.Windows.UI.Core;
@@ -20,12 +22,13 @@ import Osmium.Core.SettingsService;
 import Osmium.Core.WindowManagerService;
 import Osmium.Core.LocalizationService;
 
+using namespace winrt::Microsoft::UI::Xaml;
+using namespace winrt::Microsoft::UI::Xaml::Controls;
+using namespace winrt::Microsoft::UI::Xaml::Input;
+using namespace winrt::Windows::Foundation;
+
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 {
-    using namespace Microsoft::UI::Xaml;
-    using namespace Microsoft::UI::Xaml::Controls;
-    using namespace Microsoft::UI::Xaml::Input;
-    using namespace Windows::Foundation;
     using Microsoft::UI::Input::PointerUpdateKind;
     namespace Core = ::Osmium::Core;
 
@@ -33,17 +36,17 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         std::pair<int, int> ScaledVideoSize(int width, int height, double scale)
         {
-            return {std::max(2, static_cast<int>(std::nearbyint(width * scale)) & ~1),
-                std::max(2, static_cast<int>(std::nearbyint(height * scale)) & ~1)};
+            return { std::max(2, static_cast<int>(std::nearbyint(width * scale)) & ~1),
+                std::max(2, static_cast<int>(std::nearbyint(height * scale)) & ~1) };
         }
 
         std::pair<int, int> FitVideoSize(int nativeWidth, int nativeHeight, int limitWidth, int limitHeight)
         {
-            if (limitWidth <= 0 || limitHeight <= 0) return {nativeWidth, nativeHeight};
+            if (limitWidth <= 0 || limitHeight <= 0) return { nativeWidth, nativeHeight };
             if (nativeWidth != nativeHeight && (limitWidth < limitHeight) != (nativeWidth < nativeHeight))
                 std::swap(limitWidth, limitHeight);
-            return ScaledVideoSize(nativeWidth, nativeHeight, std::min({1.0,
-                static_cast<double>(limitWidth) / nativeWidth, static_cast<double>(limitHeight) / nativeHeight}));
+            return ScaledVideoSize(nativeWidth, nativeHeight, std::min({ 1.0,
+                static_cast<double>(limitWidth) / nativeWidth, static_cast<double>(limitHeight) / nativeHeight }));
         }
 
         int TagValue(IInspectable const& sender)
@@ -55,17 +58,17 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         {
             switch (kind)
             {
-            case PointerUpdateKind::LeftButtonPressed: return {1, true};
-            case PointerUpdateKind::MiddleButtonPressed: return {2, true};
-            case PointerUpdateKind::RightButtonPressed: return {3, true};
-            case PointerUpdateKind::XButton1Pressed: return {4, true};
-            case PointerUpdateKind::XButton2Pressed: return {5, true};
-            case PointerUpdateKind::LeftButtonReleased: return {1, false};
-            case PointerUpdateKind::MiddleButtonReleased: return {2, false};
-            case PointerUpdateKind::RightButtonReleased: return {3, false};
-            case PointerUpdateKind::XButton1Released: return {4, false};
-            case PointerUpdateKind::XButton2Released: return {5, false};
-            default: return {};
+                case PointerUpdateKind::LeftButtonPressed: return { static_cast<std::uint8_t>(1), true };
+                case PointerUpdateKind::MiddleButtonPressed: return { static_cast<std::uint8_t>(2), true };
+                case PointerUpdateKind::RightButtonPressed: return { static_cast<std::uint8_t>(3), true };
+                case PointerUpdateKind::XButton1Pressed: return { static_cast<std::uint8_t>(4), true };
+                case PointerUpdateKind::XButton2Pressed: return { static_cast<std::uint8_t>(5), true };
+                case PointerUpdateKind::LeftButtonReleased: return { static_cast<std::uint8_t>(1), false };
+                case PointerUpdateKind::MiddleButtonReleased: return { static_cast<std::uint8_t>(2), false };
+                case PointerUpdateKind::RightButtonReleased: return { static_cast<std::uint8_t>(3), false };
+                case PointerUpdateKind::XButton1Released: return { static_cast<std::uint8_t>(4), false };
+                case PointerUpdateKind::XButton2Released: return { static_cast<std::uint8_t>(5), false };
+                default: return {};
             }
         }
 
@@ -73,11 +76,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         {
             switch (route)
             {
-            case 1: return L"Direct LAN";
-            case 2: return L"Public IPv6";
-            case 3: return L"Direct P2P";
-            case 4: return L"Cloud relay";
-            default: return L"Connecting";
+                case 1: return L"Direct LAN";
+                case 2: return L"Public IPv6";
+                case 3: return L"Direct P2P";
+                case 4: return L"Cloud relay";
+                default: return L"Connecting";
             }
         }
     }
@@ -88,53 +91,62 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         using Core::LocalizationService;
         const auto showBar = hstring(LocalizationService::GetString(L"Session_FullscreenBarShow"));
         const auto hideBar = hstring(LocalizationService::GetString(L"Session_FullscreenBarHide"));
-        ToolTipService::SetToolTip(FullscreenRevealButton(), box_value(showBar));
-        ToolTipService::SetToolTip(FullscreenCollapseButton(), box_value(hideBar));
-        Automation::AutomationProperties::SetName(FullscreenRevealButton(), showBar);
-        Automation::AutomationProperties::SetName(FullscreenCollapseButton(), hideBar);
+        winrt::Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(FullscreenRevealButton(), box_value(showBar));
+        winrt::Microsoft::UI::Xaml::Controls::ToolTipService::SetToolTip(FullscreenCollapseButton(), box_value(hideBar));
+        winrt::Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(FullscreenRevealButton(), showBar);
+        winrt::Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(FullscreenCollapseButton(), hideBar);
         FullscreenCornerMenu().Text(LocalizationService::GetString(L"Session_FullscreenBarCorner"));
         FullscreenLeftItem().Text(LocalizationService::GetString(L"Session_FullscreenBarLeft"));
         FullscreenRightItem().Text(LocalizationService::GetString(L"Session_FullscreenBarRight"));
         FullscreenMenuItem().Text(LocalizationService::GetString(L"Session_FullscreenEnter"));
         Closed([weak = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weak.get()) self->Stop();
-        });
+               {
+                   if (auto self = weak.get()) self->Stop();
+               });
         Activated([weak = get_weak()](auto const&, WindowActivatedEventArgs const& args)
-        {
-            if (auto self = weak.get())
-            {
-                self->focused_ = args.WindowActivationState() != WindowActivationState::Deactivated;
-                if (!self->focused_) self->ReleaseInput();
-            }
-        });
+                  {
+                      if (auto self = weak.get())
+                      {
+                          self->focused_ = args.WindowActivationState() != WindowActivationState::Deactivated;
+                          if (!self->focused_) self->ReleaseInput();
+                      }
+                  });
         AppWindow().Changed([weak = get_weak()](auto const&, Microsoft::UI::Windowing::AppWindowChangedEventArgs const& args)
-        {
-            if (auto self = weak.get(); self && self->trackingWindowPlacement_ &&
-                (args.DidSizeChange() || args.DidPresenterChange()))
-                self->CaptureWindowPlacement();
-        });
+                            {
+                                if (auto self = weak.get(); self && self->trackingWindowPlacement_ &&
+                                    (args.DidSizeChange() || args.DidPresenterChange()))
+                                    self->CaptureWindowPlacement();
+                            });
         VideoPanel().CompositionScaleChanged([weak = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weak.get()) self->Resize();
-        });
+                                             {
+                                                 if (auto self = weak.get()) self->Resize();
+                                             });
         timer_ = DispatcherQueue().CreateTimer();
         timer_.Interval(std::chrono::milliseconds(100));
         timer_.Tick([weak = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weak.get())
-            {
-                try { self->Tick(); }
-                catch (...) { self->Close(); }
-            }
-        });
+                    {
+                        if (auto self = weak.get())
+                        {
+                            try
+                            {
+                                self->Tick();
+                            }
+                            catch (...)
+                            {
+                                self->Close();
+                            }
+                        }
+                    });
     }
 
     bool RemoteSessionWindow::AttachSession(hstring const& id)
     {
         if (session_ || closed_) return false;
         session_ = Core::EmbeddedClientSession::Find(id);
-        if (!session_ || session_->StopRequested()) { session_.reset(); return false; }
+        if (!session_ || session_->StopRequested())
+        {
+            session_.reset(); return false;
+        }
         profile_ = session_->Profile();
         const auto& preferences = session_->Preferences();
         fpsPreference_ = preferences.Fps;
@@ -228,10 +240,28 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (closed_) return;
         closed_ = true;
-        try { if (timer_) timer_.Stop(); } catch (...) {}
-        try { ReleaseInput(); } catch (...) {}
+        try
+        {
+            if (timer_) timer_.Stop();
+        }
+        catch (...)
+        {
+        }
+        try
+        {
+            ReleaseInput();
+        }
+        catch (...)
+        {
+        }
         mouseCapture_.Release();
-        try { InputSurface().CustomCursor(nullptr); } catch (...) {}
+        try
+        {
+            InputSurface().CustomCursor(nullptr);
+        }
+        catch (...)
+        {
+        }
         cursorCache_.clear();
         blankCursor_ = nullptr;
         if (started_) SaveProfile();
@@ -306,16 +336,19 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - startTime_).count();
         const auto& stats = snapshot.stats;
         viewModel_.StatsText(hstring(std::format(L"{}  {}x{}  {:.1f} FPS\n{} ms RTT  {:.2f} Mbps  {:.2f}% loss\nDecode {:.2f} ms  Dropped {}  {:02}:{:02}:{:02}",
-            FormatRoute(stats.transportRoute), stats.videoWidth, stats.videoHeight, stats.fps,
-            stats.rttMs, stats.bitrateMbps, stats.packetLossPercent, stats.decodeLatencyMs, stats.droppedFrames,
-            seconds / 3600, seconds / 60 % 60, seconds % 60)));
+                                                 FormatRoute(stats.transportRoute), stats.videoWidth, stats.videoHeight, stats.fps,
+                                                 stats.rttMs, stats.bitrateMbps, stats.packetLossPercent, stats.decodeLatencyMs, stats.droppedFrames,
+                                                 seconds / 3600, seconds / 60 % 60, seconds % 60)));
         UpdateAuxFeatures(snapshot);
         UpdateMouseCapture();
         ApplyRemoteCursor();
         session_->Invoke<decltype(&Osmium_ClientPollInput)>("Osmium_ClientPollInput", CanInput() && HasInputFocus() ? 1 : 0);
     }
 
-    void RemoteSessionWindow::Video_SizeChanged(IInspectable const&, SizeChangedEventArgs const&) { Resize(); }
+    void RemoteSessionWindow::Video_SizeChanged(IInspectable const&, SizeChangedEventArgs const&)
+    {
+        Resize();
+    }
 
     void RemoteSessionWindow::Resize()
     {
@@ -340,7 +373,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ControllerMouseItem().IsChecked(profile_.mouseMode == 0);
         VirtualMouseItem().IsChecked(profile_.mouseMode == 1);
         SmartMouseItem().IsChecked(profile_.mouseMode == 2);
-        const std::array items{FitItem(), StretchItem(), OriginalItem(), FillItem(), ExpandItem(), TileItem()};
+        const std::array items{ FitItem(), StretchItem(), OriginalItem(), FillItem(), ExpandItem(), TileItem() };
         for (std::size_t i = 0; i < items.size(); ++i) items[i].IsChecked(displayMode_ == static_cast<int>(i));
         PhysicalItem().IsChecked(keyboardMapping_ == 0);
         LayoutItem().IsChecked(keyboardMapping_ == 1);
@@ -384,8 +417,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         const int maxBitrate = session_->Preferences().UnlockBitrate ? 500000 : 150000;
         profile_.bitrateKbps = std::clamp(profile_.bitrateKbps, 500, maxBitrate);
         session_->Invoke<decltype(&Osmium_ClientUpdateVideoParams)>("Osmium_ClientUpdateVideoParams",
-            useNative ? 0 : effectiveWidth, useNative ? 0 : effectiveHeight, profile_.fps, profile_.bitrateKbps,
-            profile_.enableHdr ? 1 : 0, profile_.enableYuv444 ? 1 : 0);
+                                                                    useNative ? 0 : effectiveWidth, useNative ? 0 : effectiveHeight, profile_.fps, profile_.bitrateKbps,
+                                                                    profile_.enableHdr ? 1 : 0, profile_.enableYuv444 ? 1 : 0);
     }
 
     void RemoteSessionWindow::VideoOptions_Click(IInspectable const&, RoutedEventArgs const&)
@@ -418,30 +451,33 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
         auto const w = nativeWidth_;
         auto const h = nativeHeight_;
-        const std::array nativeArgs{std::to_wstring(w), std::to_wstring(h)};
+        const std::array nativeArgs{ std::to_wstring(w), std::to_wstring(h) };
         NativeResolutionItem().Text(nativeResolutionKnown_ ? LocalizationService::Format(L"Session_NativeResFmt", nativeArgs)
-            : LocalizationService::GetString(L"Session_NativeResUnknown"));
-        std::vector<ScaleOption> choices{{std::wstring(LocalizationService::Format(L"Session_ScaleNativeFmt", nativeArgs)), 100, w, h}};
+                                    : LocalizationService::GetString(L"Session_NativeResUnknown"));
+        std::vector<ScaleOption> choices{ { std::wstring(LocalizationService::Format(L"Session_ScaleNativeFmt", nativeArgs)), 100, w, h } };
         for (int percent : {85, 75, 60, 50, 35})
         {
             auto const [sw, sh] = ScaledVideoSize(w, h, percent / 100.0);
             if (sw >= w || sh >= h) continue;
-            const std::array args{std::to_wstring(percent), std::to_wstring(sw), std::to_wstring(sh)};
-            choices.push_back({std::wstring(LocalizationService::Format(L"Session_ScalePercentFmt", args)), percent, sw, sh});
+            const std::array args{ std::to_wstring(percent), std::to_wstring(sw), std::to_wstring(sh) };
+            choices.push_back({ std::wstring(LocalizationService::Format(L"Session_ScalePercentFmt", args)), percent, sw, sh });
         }
 
         auto addBox = [&](int rw, int rh, int fw, int fh)
-        {
-            const std::array args{std::to_wstring(rw), std::to_wstring(rh), std::to_wstring(fw), std::to_wstring(fh)};
-            choices.push_back({std::wstring(LocalizationService::Format(L"Session_ScaleBoxFmt", args)), 0, fw, fh});
-        };
+            {
+                const std::array args{ std::to_wstring(rw), std::to_wstring(rh), std::to_wstring(fw), std::to_wstring(fh) };
+                choices.push_back({ std::wstring(LocalizationService::Format(L"Session_ScaleBoxFmt", args)), 0, fw, fh });
+            };
 
-        constexpr std::array<std::pair<int, int>, 4> presets{{{2560, 1440}, {1920, 1080}, {1600, 900}, {1280, 720}}};
+        constexpr std::array<std::pair<int, int>, 4> presets{ { { 2560, 1440 },{ 1920, 1080 },{ 1600, 900 },{ 1280, 720 } } };
         for (auto [rw, rh] : presets)
         {
             if (w < h) std::swap(rw, rh);
             auto const [fw, fh] = FitVideoSize(w, h, rw, rh);
-            if (fw < w && fh < h && !std::ranges::any_of(choices, [&](auto const& option) { return option.width == fw && option.height == fh; }))
+            if (fw < w && fh < h && !std::ranges::any_of(choices, [&](auto const& option)
+                                                         {
+                                                             return option.width == fw && option.height == fh;
+                                                         }))
                 addBox(rw, rh, fw, fh);
         }
 
@@ -450,9 +486,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         {
             auto const [fw, fh] = FitVideoSize(w, h, profile_.targetWidth, profile_.targetHeight);
             const auto match = std::ranges::find_if(choices, [&](auto const& option)
-            {
-                return std::abs(option.width - fw) <= 8 && std::abs(option.height - fh) <= 8;
-            });
+                                                    {
+                                                        return std::abs(option.width - fw) <= 8 && std::abs(option.height - fh) <= 8;
+                                                    });
             if (match != choices.end()) selected = static_cast<std::size_t>(std::distance(choices.begin(), match));
             else if (fw < w || fh < h)
             {
@@ -476,16 +512,16 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             item.Text(option.label);
             item.IsChecked(index == selected);
             item.Click([weak = get_weak(), percent = option.percent, width = option.width, height = option.height](auto const&, auto const&)
-            {
-                if (auto self = weak.get())
-                {
-                    self->scalePercent_ = percent > 0 ? percent : 100;
-                    self->profile_.targetWidth = percent == 100 ? 0 : width;
-                    self->profile_.targetHeight = percent == 100 ? 0 : height;
-                    self->SaveProfile(false, true);
-                    self->ApplyVideoOptions();
-                }
-            });
+                       {
+                           if (auto self = weak.get())
+                           {
+                               self->scalePercent_ = percent > 0 ? percent : 100;
+                               self->profile_.targetWidth = percent == 100 ? 0 : width;
+                               self->profile_.targetHeight = percent == 100 ? 0 : height;
+                               self->SaveProfile(false, true);
+                               self->ApplyVideoOptions();
+                           }
+                       });
             menu.Items().Append(item);
         }
     }
@@ -496,7 +532,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         using Core::LocalizationService;
         auto menu = FrameRateMenu();
         menu.Items().Clear();
-        std::vector<int> choices{OsmiumSettings::FollowHostFps, OsmiumSettings::LocalDisplayFps};
+        std::vector<int> choices{ OsmiumSettings::FollowHostFps, OsmiumSettings::LocalDisplayFps };
         choices.insert(choices.end(), OsmiumSettings::StreamFpsPresets.begin(), OsmiumSettings::StreamFpsPresets.end());
         if (fpsPreference_ > 0 && std::ranges::find(choices, fpsPreference_) == choices.end())
             choices.push_back(fpsPreference_);
@@ -513,13 +549,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                 item.Text(LocalizationService::GetString(L"Set_FpsLocalDisplay"));
             else
             {
-                const std::array arguments{std::to_wstring(fps)};
+                const std::array arguments{ std::to_wstring(fps) };
                 item.Text(LocalizationService::Format(L"Settings_FrameRateFmt", arguments));
             }
             item.Click([weak = get_weak()](IInspectable const& sender, RoutedEventArgs const& args)
-            {
-                if (auto self = weak.get()) self->Fps_Click(sender, args);
-            });
+                       {
+                           if (auto self = weak.get()) self->Fps_Click(sender, args);
+                       });
             menu.Items().Append(item);
         }
     }
@@ -581,8 +617,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (!session_ || !started_ || closed_) return;
         session_->Invoke<decltype(&Osmium_ClientSetVirtualAudio)>("Osmium_ClientSetVirtualAudio",
-            profile_.enableVirtualSpeaker ? 1 : 0, profile_.enableVirtualMic ? 1 : 0,
-            profile_.localMicDeviceId.empty() ? nullptr : profile_.localMicDeviceId.c_str());
+                                                                  profile_.enableVirtualSpeaker ? 1 : 0, profile_.enableVirtualMic ? 1 : 0,
+                                                                  profile_.localMicDeviceId.empty() ? nullptr : profile_.localMicDeviceId.c_str());
     }
 
     void RemoteSessionWindow::RefreshLocalMicMenu()
@@ -605,15 +641,18 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
         VirtualMicItem().IsEnabled(true);
         const auto deviceId = [](OsmiumAudioDeviceInfo const& device)
-        {
-            return std::string(device.id, std::find(std::begin(device.id), std::end(device.id), '\0'));
-        };
+            {
+                return std::string(device.id, std::find(std::begin(device.id), std::end(device.id), '\0'));
+            };
         auto selected = std::ranges::find_if(devices, [&](auto const& device)
-        {
-            return deviceId(device) == profile_.localMicDeviceId;
-        });
+                                             {
+                                                 return deviceId(device) == profile_.localMicDeviceId;
+                                             });
         if (selected == devices.end())
-            selected = std::ranges::find_if(devices, [](auto const& device) { return device.isDefault != 0; });
+            selected = std::ranges::find_if(devices, [](auto const& device)
+                                            {
+                                                return device.isDefault != 0;
+                                            });
         if (selected == devices.end()) selected = devices.begin();
         const auto selectedId = deviceId(*selected);
         const bool changed = profile_.localMicDeviceId != selectedId;
@@ -626,7 +665,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             RadioMenuFlyoutItem item;
             if (device.isDefault)
             {
-                const std::array arguments{std::wstring(name)};
+                const std::array arguments{ std::wstring(name) };
                 item.Text(Core::LocalizationService::Format(L"Session_MicDefaultFmt", arguments));
             }
             else
@@ -637,14 +676,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             item.Tag(box_value(to_hstring(id)));
             item.IsChecked(id == selectedId);
             item.Click([weak = get_weak()](IInspectable const& sender, RoutedEventArgs const&)
-            {
-                if (auto self = weak.get(); self && self->session_ && !self->closed_)
-                {
-                    self->profile_.localMicDeviceId = to_string(unbox_value<hstring>(sender.as<RadioMenuFlyoutItem>().Tag()));
-                    self->SaveProfile(true);
-                    if (self->profile_.enableVirtualMic) self->ApplyVirtualAudio();
-                }
-            });
+                       {
+                           if (auto self = weak.get(); self && self->session_ && !self->closed_)
+                           {
+                               self->profile_.localMicDeviceId = to_string(unbox_value<hstring>(sender.as<RadioMenuFlyoutItem>().Tag()));
+                               self->SaveProfile(true);
+                               if (self->profile_.enableVirtualMic) self->ApplyVirtualAudio();
+                           }
+                       });
             menu.Items().Append(item);
         }
 
@@ -688,15 +727,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (placement.Width < 360 || placement.Height < 320) return false;
         const auto window = AppWindow();
-        const auto display = Microsoft::UI::Windowing::DisplayArea::GetFromWindowId(window.Id(),
-            Microsoft::UI::Windowing::DisplayAreaFallback::Primary);
+        const auto display = winrt::Microsoft::UI::Windowing::DisplayArea::GetFromWindowId(window.Id(),
+                                                                                           winrt::Microsoft::UI::Windowing::DisplayAreaFallback::Primary);
         if (!display) return false;
         const auto area = display.WorkArea();
         const auto scale = Core::WindowDpiScale(window);
         const auto width = static_cast<int>(std::min(static_cast<double>(area.Width), std::nearbyint(placement.Width * scale)));
         const auto height = static_cast<int>(std::min(static_cast<double>(area.Height), std::nearbyint(placement.Height * scale)));
         if (width <= 0 || height <= 0) return false;
-        window.Resize(Windows::Graphics::SizeInt32{width, height});
+        window.Resize(winrt::Windows::Graphics::SizeInt32{ width, height });
         if (recenter) Core::CenterWindowOnScreen(window, width, height);
         return true;
     }
@@ -719,7 +758,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         const auto width = static_cast<int>(std::nearbyint(size.Width / scale));
         const auto height = static_cast<int>(std::nearbyint(size.Height / scale));
         if (width >= 360 && height >= 320)
-            lastWindowPlacement_ = Core::RemoteSessionWindowSize{width, height, false};
+            lastWindowPlacement_ = Core::RemoteSessionWindowSize{ width, height, false };
     }
 
     void RemoteSessionWindow::Fullscreen_Click(IInspectable const&, RoutedEventArgs const&)
@@ -808,7 +847,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             settings.FullscreenBarOnLeft = fullscreenBarOnLeft_;
             service.SaveSettings(settings);
         }
-        catch (...) {}
+        catch (...)
+        {
+        }
         UpdateFullscreenBarCorner();
         CollapseFullscreenBar();
     }
@@ -828,7 +869,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ScheduleFullscreenBarHide();
     }
 
-    void RemoteSessionWindow::Disconnect_Click(IInspectable const&, RoutedEventArgs const&) { Close(); }
+    void RemoteSessionWindow::Disconnect_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        Close();
+    }
 
     fire_and_forget RemoteSessionWindow::SendText_Click(IInspectable const&, RoutedEventArgs const&)
     {
@@ -836,21 +880,23 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (!session_ || session_->ViewOnly()) co_return;
         try
         {
-        TextBox input;
-        input.AcceptsReturn(true);
-        input.TextWrapping(TextWrapping::Wrap);
-        ContentDialog dialog;
-        dialog.XamlRoot(Root().XamlRoot());
-        dialog.Title(box_value(L"Send keyboard text"));
-        dialog.Content(input);
-        dialog.PrimaryButtonText(L"Send");
-        dialog.CloseButtonText(L"Cancel");
-        if (co_await dialog.ShowAsync() != ContentDialogResult::Primary || !session_ || closed_) co_return;
-        const auto text = to_string(input.Text());
-        if (!text.empty()) session_->Invoke<decltype(&Osmium_ClientSendUnicodeText)>("Osmium_ClientSendUnicodeText",
-            reinterpret_cast<uint8_t const*>(text.data()), static_cast<int>(text.size()));
+            TextBox input;
+            input.AcceptsReturn(true);
+            input.TextWrapping(TextWrapping::Wrap);
+            ContentDialog dialog;
+            dialog.XamlRoot(Root().XamlRoot());
+            dialog.Title(box_value(L"Send keyboard text"));
+            dialog.Content(input);
+            dialog.PrimaryButtonText(L"Send");
+            dialog.CloseButtonText(L"Cancel");
+            if (co_await dialog.ShowAsync() != ContentDialogResult::Primary || !session_ || closed_) co_return;
+            const auto text = to_string(input.Text());
+            if (!text.empty()) session_->Invoke<decltype(&Osmium_ClientSendUnicodeText)>("Osmium_ClientSendUnicodeText",
+                                                                                         reinterpret_cast<uint8_t const*>(text.data()), static_cast<int>(text.size()));
         }
-        catch (...) {}
+        catch (...)
+        {
+        }
     }
 
     void RemoteSessionWindow::ForwardPointer(PointerRoutedEventArgs const& args)
@@ -863,8 +909,17 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         auto v = (point.Position().Y - top) / std::max(1.0, height);
         float x = static_cast<float>(displayMode_ == 5 ? u - std::floor(u) : std::clamp(u, 0.0, 1.0));
         float y = static_cast<float>(displayMode_ == 5 ? v - std::floor(v) : std::clamp(v, 0.0, 1.0));
-        switch (quarterTurns_) { case 1: { const auto old = x; x = y; y = 1 - old; break; } case 2: x = 1 - x; y = 1 - y; break;
-            case 3: { const auto old = x; x = 1 - y; y = old; break; } }
+        switch (quarterTurns_)
+        {
+            case 1:
+            {
+                const auto old = x; x = y; y = 1 - old; break;
+            } case 2: x = 1 - x; y = 1 - y; break;
+            case 3:
+            {
+                const auto old = x; x = 1 - y; y = old; break;
+            }
+        }
         session_->Invoke<decltype(&Osmium_ClientSendMouseMove)>("Osmium_ClientSendMouseMove", 1, x, y);
         auto [button, down] = ButtonEdge(point.Properties().PointerUpdateKind());
         if (button)
@@ -879,7 +934,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (!CanInput()) return;
         InputSurface().Focus(FocusState::Programmatic);
-        if (mouseCapture_.Active()) { args.Handled(true); return; }
+        if (mouseCapture_.Active())
+        {
+            args.Handled(true); return;
+        }
         const auto point = args.GetCurrentPoint(InputSurface());
         using winrt::Windows::UI::Core::CoreVirtualKeyStates;
         const auto ctrl = Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(winrt::Windows::System::VirtualKey::Control);
@@ -896,15 +954,24 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::Input_PointerReleased(IInspectable const&, PointerRoutedEventArgs const& args)
     {
-        if (mouseCapture_.Active()) { args.Handled(true); return; }
-        if (panning_) { panning_ = false; args.Handled(true); }
+        if (mouseCapture_.Active())
+        {
+            args.Handled(true); return;
+        }
+        if (panning_)
+        {
+            panning_ = false; args.Handled(true);
+        }
         else ForwardPointer(args);
         InputSurface().ReleasePointerCapture(args.Pointer());
     }
 
     void RemoteSessionWindow::Input_PointerMoved(IInspectable const&, PointerRoutedEventArgs const& args)
     {
-        if (mouseCapture_.Active()) { args.Handled(true); return; }
+        if (mouseCapture_.Active())
+        {
+            args.Handled(true); return;
+        }
         if (ContinuePan(args.GetCurrentPoint(InputSurface()).Position())) args.Handled(true);
         else ForwardPointer(args);
     }
@@ -912,24 +979,36 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::Input_PointerWheelChanged(IInspectable const&, PointerRoutedEventArgs const& args)
     {
         if (!CanInput()) return;
-        if (mouseCapture_.Active()) { args.Handled(true); return; }
+        if (mouseCapture_.Active())
+        {
+            args.Handled(true); return;
+        }
         auto properties = args.GetCurrentPoint(InputSurface()).Properties();
         const auto delta = properties.MouseWheelDelta();
         auto x = properties.IsHorizontalMouseWheel() ? delta : 0;
         auto y = properties.IsHorizontalMouseWheel() ? 0 : delta;
         if (profile_.reverseScrollDirection) y = -y;
         session_->Invoke<decltype(&Osmium_ClientSendMouseWheel)>("Osmium_ClientSendMouseWheel",
-            static_cast<int16_t>(std::clamp(x, -32768, 32767)), static_cast<int16_t>(std::clamp(y, -32768, 32767)));
+                                                                 static_cast<int16_t>(std::clamp(x, -32768, 32767)), static_cast<int16_t>(std::clamp(y, -32768, 32767)));
         args.Handled(true);
     }
 
-    void RemoteSessionWindow::Input_PointerCaptureLost(IInspectable const&, PointerRoutedEventArgs const&) { if (!mouseCapture_.Active()) ReleaseInput(); }
-    void RemoteSessionWindow::Input_LostFocus(IInspectable const&, RoutedEventArgs const&) { ReleaseInput(); }
+    void RemoteSessionWindow::Input_PointerCaptureLost(IInspectable const&, PointerRoutedEventArgs const&)
+    {
+        if (!mouseCapture_.Active()) ReleaseInput();
+    }
+    void RemoteSessionWindow::Input_LostFocus(IInspectable const&, RoutedEventArgs const&)
+    {
+        ReleaseInput();
+    }
 
     void RemoteSessionWindow::ForwardKey(KeyRoutedEventArgs const& args, bool down)
     {
         const auto key = static_cast<std::uint16_t>(args.Key());
-        if (HandleShortcut(key, down)) { args.Handled(true); return; }
+        if (HandleShortcut(key, down))
+        {
+            args.Handled(true); return;
+        }
         if (!CanInput() || !HasInputFocus()) return;
         const auto status = args.KeyStatus();
         auto vk = key;
@@ -944,10 +1023,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         auto found = pressedKeys_.find(id);
         if (!down && found == pressedKeys_.end()) return;
         if (down && found != pressedKeys_.end() && ((vk >= 0xA0 && vk <= 0xA5) || vk == 0x14 || vk == 0x90 || vk == 0x91))
-        { args.Handled(true); return; }
+        {
+            args.Handled(true); return;
+        }
         const int edge = down ? (found == pressedKeys_.end() ? 1 : 3) : 2;
         if (down) pressedKeys_.try_emplace(id, scan, vk);
-        else { scan = found->second.first; vk = found->second.second; pressedKeys_.erase(found); }
+        else
+        {
+            scan = found->second.first; vk = found->second.second; pressedKeys_.erase(found);
+        }
         if (physicalKeyboard_)
             session_->Invoke<decltype(&Osmium_ClientSendKeyboardKey)>("Osmium_ClientSendKeyboardKey", scan, vk, edge, keyboardMapping_);
         else
@@ -961,8 +1045,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         args.Handled(true);
     }
 
-    void RemoteSessionWindow::Input_KeyDown(IInspectable const&, KeyRoutedEventArgs const& args) { ForwardKey(args, true); }
-    void RemoteSessionWindow::Input_KeyUp(IInspectable const&, KeyRoutedEventArgs const& args) { ForwardKey(args, false); }
+    void RemoteSessionWindow::Input_KeyDown(IInspectable const&, KeyRoutedEventArgs const& args)
+    {
+        ForwardKey(args, true);
+    }
+    void RemoteSessionWindow::Input_KeyUp(IInspectable const&, KeyRoutedEventArgs const& args)
+    {
+        ForwardKey(args, false);
+    }
 
     void RemoteSessionWindow::ReleaseInput()
     {
@@ -1009,7 +1099,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             settings.PreferredMouseMode = static_cast<Core::RemoteMouseMode>(profile_.mouseMode);
             service.SaveSettings(settings);
         }
-        catch (...) {}
+        catch (...)
+        {
+        }
     }
 
     void RemoteSessionWindow::ApplyHostStatus(Core::HostSessionStatus status)
@@ -1040,7 +1132,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if ((wasAllowed && !hostStatus_.InputAllowed) || (!wasSecure && hostStatus_.RequiresSecureDesktopInput())) ReleaseInput();
         viewModel_.InputEnabled(hostStatus_.InputAllowed && !session_->ViewOnly());
         viewModel_.SecureDesktopText(hostStatus_.ScreenLocked ? L"Host locked" :
-            hostStatus_.SecureDesktopActive ? L"Secure desktop" : L"");
+                                     hostStatus_.SecureDesktopActive ? L"Secure desktop" : L"");
         if (actionChanged)
         {
             const auto& action = hostStatus_.LastAction;
@@ -1087,7 +1179,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         viewModel_.DisplaySwitchEnabled(!hostStatus_.Displays.empty() && !hostStatus_.ExtendedDisplay && pendingDisplayIndex_ < 0);
         viewModel_.DriverManagementAllowed(hostStatus_.AllowDriverManagement && hostStatus_.InputAllowed);
         viewModel_.HostPrivacyAllowed(hostStatus_.AllowPrivacyScreen &&
-            (!hostStatus_.RequiresSecureDesktopInput() || hostStatus_.PrivacyScreenActive));
+                                      (!hostStatus_.RequiresSecureDesktopInput() || hostStatus_.PrivacyScreenActive));
         viewModel_.HostPrivacyActive(hostStatus_.PrivacyScreenActive);
     }
 
@@ -1124,42 +1216,48 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             item.GroupName(L"HostDisplay");
             item.IsChecked(display.Index == (pendingDisplayIndex_ >= 0 ? pendingDisplayIndex_ : hostStatus_.ActiveDisplayIndex));
             item.Click([weak = get_weak(), index = display.Index](auto const&, auto const&)
-            {
-                if (auto self = weak.get()) self->SwitchDisplay(index);
-            });
+                       {
+                           if (auto self = weak.get()) self->SwitchDisplay(index);
+                       });
             displayItems.Append(item);
         }
         const auto build = [this](MenuFlyoutSubItem const& menu, std::span<int const> options, int selected, int setting, auto const& label)
-        {
-            menu.Items().Clear();
-            menu.IsEnabled(!options.empty());
-            if (!systemDisplay_) return;
-            const auto token = systemDisplay_->Token;
-            const auto index = systemDisplay_->Index;
-            for (int option : options)
             {
-                RadioMenuFlyoutItem item;
-                item.Text(label(option));
-                item.GroupName(L"HostDisplaySetting" + to_hstring(setting));
-                item.IsChecked(option == selected);
-                item.Click([weak = get_weak(), token, index, setting, option, selected](auto const& sender, auto const&)
+                menu.Items().Clear();
+                menu.IsEnabled(!options.empty());
+                if (!systemDisplay_) return;
+                const auto token = systemDisplay_->Token;
+                const auto index = systemDisplay_->Index;
+                for (int option : options)
                 {
-                    if (auto radio = sender.template try_as<RadioMenuFlyoutItem>()) radio.IsChecked(option == selected);
-                    if (auto self = weak.get()) self->SetHostDisplaySetting(setting, option, token, index);
-                });
-                menu.Items().Append(item);
-            }
-        };
+                    RadioMenuFlyoutItem item;
+                    item.Text(label(option));
+                    item.GroupName(L"HostDisplaySetting" + to_hstring(setting));
+                    item.IsChecked(option == selected);
+                    item.Click([weak = get_weak(), token, index, setting, option, selected](auto const& sender, auto const&)
+                               {
+                                   if (auto radio = sender.template try_as<RadioMenuFlyoutItem>()) radio.IsChecked(option == selected);
+                                   if (auto self = weak.get()) self->SetHostDisplaySetting(setting, option, token, index);
+                               });
+                    menu.Items().Append(item);
+                }
+            };
         if (systemDisplay_)
         {
             const auto& display = *systemDisplay_;
-            build(HostScaleMenu(), display.Scales, display.Scale, 1, [](int n) { return to_hstring(n) + L"%"; });
-            build(HostRefreshMenu(), display.RefreshRates, display.RefreshRate, 2, [](int n) { return to_hstring(n) + L" Hz"; });
+            build(HostScaleMenu(), display.Scales, display.Scale, 1, [](int n)
+                  {
+                      return to_hstring(n) + L"%";
+                  });
+            build(HostRefreshMenu(), display.RefreshRates, display.RefreshRate, 2, [](int n)
+                  {
+                      return to_hstring(n) + L" Hz";
+                  });
             build(HostOrientationMenu(), display.Orientations, display.Orientation, 4, [](int n)
-            {
-                constexpr std::array labels{L"Landscape", L"Portrait", L"Landscape (flipped)", L"Portrait (flipped)"};
-                return hstring(labels[static_cast<std::size_t>(std::clamp(n, 0, 3))]);
-            });
+                  {
+                      constexpr std::array labels{ L"Landscape", L"Portrait", L"Landscape (flipped)", L"Portrait (flipped)" };
+                      return hstring(labels[static_cast<std::size_t>(std::clamp(n, 0, 3))]);
+                  });
             HostHdrItem().IsEnabled(display.HdrSupported);
             HostHdrItem().IsChecked(display.HdrEnabled);
         }
@@ -1201,17 +1299,17 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         const double sw = std::max(1.0, InputSurface().ActualWidth()), sh = std::max(1.0, InputSurface().ActualHeight());
         const auto srcW = videoWidth_ > 0 ? videoWidth_ : hostStatus_.StreamWidth;
         const auto srcH = videoHeight_ > 0 ? videoHeight_ : hostStatus_.StreamHeight;
-        if (srcW <= 0 || srcH <= 0 || displayMode_ == 1) return {0, 0, static_cast<float>(sw), static_cast<float>(sh)};
+        if (srcW <= 0 || srcH <= 0 || displayMode_ == 1) return { 0, 0, static_cast<float>(sw), static_cast<float>(sh) };
         const double scale = std::max(0.1f, VideoPanel().CompositionScaleX());
         const double vw = (quarterTurns_ % 2 ? srcH : srcW) / scale, vh = (quarterTurns_ % 2 ? srcW : srcH) / scale;
-        if (displayMode_ == 5) return {0, 0, static_cast<float>(vw), static_cast<float>(vh)};
+        if (displayMode_ == 5) return { 0, 0, static_cast<float>(vw), static_cast<float>(vh) };
         const auto fit = std::min(sw / vw, sh / vh);
         const auto zoom = displayMode_ == 2 ? 1.0 : displayMode_ == 3 ? std::max(sw / vw, sh / vh) :
             displayMode_ == 4 ? std::max(1.0, fit) : fit;
         const auto w = vw * zoom, h = vh * zoom;
-        return {static_cast<float>((sw - w - panX_ * std::max(0.0, w - sw)) * 0.5),
+        return { static_cast<float>((sw - w - panX_ * std::max(0.0, w - sw)) * 0.5),
             static_cast<float>((sh - h - panY_ * std::max(0.0, h - sh)) * 0.5),
-            static_cast<float>(w), static_cast<float>(h)};
+            static_cast<float>(w), static_cast<float>(h) };
     }
 
     bool RemoteSessionWindow::BeginPan(Point point)
@@ -1280,7 +1378,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                     const auto state = progress.State == State::Completed ? L"Completed" : progress.State == State::Failed ? L"Failed" :
                         progress.State == State::Rejected ? L"Rejected" : progress.State == State::Cancelled ? L"Cancelled" : L"Transferring";
                     viewModel_.TransferStatus(hstring(std::format(L"{}: {} — {} ({:.0f}%)", progress.IsOutgoing ? L"Sending" : L"Receiving",
-                        progress.SummaryName, state, progress.State == State::Completed ? 100.0 : percent)));
+                                                                  progress.SummaryName, state, progress.State == State::Completed ? 100.0 : percent)));
                     transferExpires_ = std::chrono::steady_clock::now() +
                         ((progress.State == State::Started || progress.State == State::Progress) ? std::chrono::seconds(30) : std::chrono::seconds(5));
                 }
@@ -1320,10 +1418,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ReleaseInput();
         switch (key)
         {
-        case 'M': ToggleCapture_Click(nullptr, nullptr); break;
-        case 'Q': DispatcherQueue().TryEnqueue([weak = get_weak()] { if (auto self = weak.get()) self->Close(); }); break;
-        case 'F': Fullscreen_Click(nullptr, nullptr); break;
-        case 'O': viewModel_.ShowStats(!viewModel_.ShowStats()); break;
+            case 'M': ToggleCapture_Click(nullptr, nullptr); break;
+            case 'Q': DispatcherQueue().TryEnqueue([weak = get_weak()]
+                                                   {
+                                                       if (auto self = weak.get()) self->Close();
+                                                   }); break;
+            case 'F': Fullscreen_Click(nullptr, nullptr); break;
+            case 'O': viewModel_.ShowStats(!viewModel_.ShowStats()); break;
         }
         return true;
     }
@@ -1349,7 +1450,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (profile_.mouseMode == 0) return;
         if (mouseCapture_.Active() || !capturePaused_) ReleaseMouseCapture(true);
-        else { capturePaused_ = false; UpdateMouseCapture(); }
+        else
+        {
+            capturePaused_ = false; UpdateMouseCapture();
+        }
     }
 
     void RemoteSessionWindow::Input_PointerEntered(IInspectable const&, PointerRoutedEventArgs const& args)
@@ -1380,7 +1484,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (!root) return;
         const auto scale = root.RasterizationScale();
         if (scale <= 0 || InputSurface().ActualWidth() < 16 || InputSurface().ActualHeight() < 16) return;
-        const auto topLeft = InputSurface().TransformToVisual(nullptr).TransformPoint({0, 0});
+        const auto topLeft = InputSurface().TransformToVisual(nullptr).TransformPoint({ 0, 0 });
         const auto point = Core::SessionMouseCapture::CursorInClient(hwnd);
         if (!point) return;
         const double x = point->first / scale - topLeft.X, y = point->second / scale - topLeft.Y;
@@ -1417,17 +1521,23 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         auto x = *hostStatus_.SmartMouse->X, y = *hostStatus_.SmartMouse->Y;
         switch (quarterTurns_)
         {
-        case 1: { auto old = x; x = 1 - y; y = old; break; }
-        case 2: x = 1 - x; y = 1 - y; break;
-        case 3: { auto old = x; x = y; y = 1 - old; break; }
+            case 1:
+            {
+                auto old = x; x = 1 - y; y = old; break;
+            }
+            case 2: x = 1 - x; y = 1 - y; break;
+            case 3:
+            {
+                auto old = x; x = y; y = 1 - old; break;
+            }
         }
         const auto viewport = VideoViewport();
         const double localX = viewport.X + x * viewport.Width, localY = viewport.Y + y * viewport.Height;
         if (localX < 0 || localY < 0 || localX >= InputSurface().ActualWidth() || localY >= InputSurface().ActualHeight()) return;
-        const auto origin = InputSurface().TransformToVisual(nullptr).TransformPoint({0, 0});
+        const auto origin = InputSurface().TransformToVisual(nullptr).TransformPoint({ 0, 0 });
         const auto scale = root.RasterizationScale();
         Core::SessionMouseCapture::MoveCursorInClient(winrt::Microsoft::UI::GetWindowFromWindowId(AppWindow().Id()),
-            static_cast<int>(std::lround((origin.X + localX) * scale)), static_cast<int>(std::lround((origin.Y + localY) * scale)));
+                                                      static_cast<int>(std::lround((origin.X + localX) * scale)), static_cast<int>(std::lround((origin.Y + localY) * scale)));
     }
 
     void RemoteSessionWindow::ApplyRemoteCursor()
@@ -1436,11 +1546,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         using namespace Microsoft::UI::Input;
         const bool captured = mouseCapture_.Active();
         const bool hide = captured || (!capturePaused_ && focused_ && !menuOpen_ && firstFrame_ && !linkInterrupted_ && profile_.mouseMode == 2 && hostStatus_.SmartMouse &&
-            hostStatus_.SmartMouse->DisplayIndex == hostStatus_.ActiveDisplayIndex &&
-            hostStatus_.SmartMouse->Visibility == 2 && std::chrono::steady_clock::now() - smartMouseReceived_ < std::chrono::milliseconds(3500));
+                                       hostStatus_.SmartMouse->DisplayIndex == hostStatus_.ActiveDisplayIndex &&
+                                       hostStatus_.SmartMouse->Visibility == 2 && std::chrono::steady_clock::now() - smartMouseReceived_ < std::chrono::milliseconds(3500));
         const int shape = hide ? -3 : cursorShape_;
         viewModel_.MouseStatus(captured ? L"Mouse captured · Ctrl+Alt+Shift+M" : capturePaused_ ? L"Mouse capture paused" :
-            profile_.mouseMode == 0 ? L"Controller mouse" : profile_.mouseMode == 1 ? L"Virtual mouse" : L"Smart mouse");
+                               profile_.mouseMode == 0 ? L"Controller mouse" : profile_.mouseMode == 1 ? L"Virtual mouse" : L"Smart mouse");
         if (appliedCursorShape_ == shape) return;
         appliedCursorShape_ = shape;
         try
@@ -1462,25 +1572,28 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                 auto systemShape = InputSystemCursorShape::Arrow;
                 switch (shape)
                 {
-                case 32513: systemShape = InputSystemCursorShape::IBeam; break;
-                case 32514: systemShape = InputSystemCursorShape::Wait; break;
-                case 32515: systemShape = InputSystemCursorShape::Cross; break;
-                case 32516: systemShape = InputSystemCursorShape::UpArrow; break;
-                case 32642: systemShape = InputSystemCursorShape::SizeNorthwestSoutheast; break;
-                case 32643: systemShape = InputSystemCursorShape::SizeNortheastSouthwest; break;
-                case 32644: systemShape = InputSystemCursorShape::SizeWestEast; break;
-                case 32645: systemShape = InputSystemCursorShape::SizeNorthSouth; break;
-                case 32646: systemShape = InputSystemCursorShape::SizeAll; break;
-                case 32648: systemShape = InputSystemCursorShape::UniversalNo; break;
-                case 32649: systemShape = InputSystemCursorShape::Hand; break;
-                case 32650: systemShape = InputSystemCursorShape::AppStarting; break;
-                case 32651: systemShape = InputSystemCursorShape::Help; break;
+                    case 32513: systemShape = InputSystemCursorShape::IBeam; break;
+                    case 32514: systemShape = InputSystemCursorShape::Wait; break;
+                    case 32515: systemShape = InputSystemCursorShape::Cross; break;
+                    case 32516: systemShape = InputSystemCursorShape::UpArrow; break;
+                    case 32642: systemShape = InputSystemCursorShape::SizeNorthwestSoutheast; break;
+                    case 32643: systemShape = InputSystemCursorShape::SizeNortheastSouthwest; break;
+                    case 32644: systemShape = InputSystemCursorShape::SizeWestEast; break;
+                    case 32645: systemShape = InputSystemCursorShape::SizeNorthSouth; break;
+                    case 32646: systemShape = InputSystemCursorShape::SizeAll; break;
+                    case 32648: systemShape = InputSystemCursorShape::UniversalNo; break;
+                    case 32649: systemShape = InputSystemCursorShape::Hand; break;
+                    case 32650: systemShape = InputSystemCursorShape::AppStarting; break;
+                    case 32651: systemShape = InputSystemCursorShape::Help; break;
                 }
                 it = cursorCache_.emplace(shape, InputSystemCursor::Create(systemShape)).first;
             }
             InputSurface().CustomCursor(it->second);
         }
-        catch (...) { InputSurface().CustomCursor(nullptr); }
+        catch (...)
+        {
+            InputSurface().CustomCursor(nullptr);
+        }
     }
 
 }

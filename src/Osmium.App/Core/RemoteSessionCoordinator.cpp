@@ -1,4 +1,4 @@
-module;
+﻿module;
 
 #include <windows.h>
 #include <bcrypt.h>
@@ -26,7 +26,7 @@ namespace Osmium::Core
         {
             std::array<std::uint8_t, 16> token{};
             if (BCryptGenRandom(nullptr, token.data(), static_cast<ULONG>(token.size()),
-                BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0) winrt::throw_last_error();
+                                BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0) winrt::throw_last_error();
             return token;
         }
 
@@ -47,12 +47,12 @@ namespace Osmium::Core
         {
             if (text.size() != 32) throw std::invalid_argument("Invalid session token");
             auto digit = [](wchar_t value)
-            {
-                if (value >= L'0' && value <= L'9') return static_cast<int>(value - L'0');
-                if (value >= L'A' && value <= L'F') return static_cast<int>(value - L'A' + 10);
-                if (value >= L'a' && value <= L'f') return static_cast<int>(value - L'a' + 10);
-                return -1;
-            };
+                {
+                    if (value >= L'0' && value <= L'9') return static_cast<int>(value - L'0');
+                    if (value >= L'A' && value <= L'F') return static_cast<int>(value - L'A' + 10);
+                    if (value >= L'a' && value <= L'f') return static_cast<int>(value - L'a' + 10);
+                    return -1;
+                };
             std::vector<std::uint8_t> result(16);
             for (std::size_t i = 0; i < result.size(); ++i)
             {
@@ -100,7 +100,7 @@ namespace Osmium::Core
         std::vector<std::uint8_t> publicKey;
         std::vector<std::uint8_t> sessionKey;
         std::array<std::uint8_t, 32> authTag{};
-        bool encryptionEnabled{true};
+        bool encryptionEnabled{ true };
         bool boundAuth{};
         bool relayOnly{};
         bool viewOnly{};
@@ -127,7 +127,7 @@ namespace Osmium::Core
         std::vector<std::uint8_t> sessionKey;
         Engine::Transport transport;
         bool hasFixedCode{};
-        bool encryptionEnabled{true};
+        bool encryptionEnabled{ true };
         bool relayOnly{};
         bool viewOnly{};
         bool setupInProgress{}; // protected by coordinator mutex
@@ -140,21 +140,43 @@ namespace Osmium::Core
     };
 
     RemoteSessionCoordinator::RemoteSessionCoordinator(Engine& engine, SignalingClient& signaling,
-        AccountService& account, SettingsService const& settings, LoggingService& logging)
+                                                       AccountService& account, SettingsService const& settings, LoggingService& logging)
         : engine_(engine), signaling_(signaling), account_(account), profile_(settings.ReadLocalProfile()),
-          appSettings_(settings.ReadSettings()), dataDirectory_(settings.DataDirectory()), logging_(logging)
+        appSettings_(settings.ReadSettings()), dataDirectory_(settings.DataDirectory()), logging_(logging)
     {
-        engine_.SetAuxDataHandler([this](std::span<std::uint8_t const> data) { HandleAuxData(data); });
-        signaling_.SetRelayFallbackHandler([this](RelayFallbackRoute const& route) { HandleRelayFallback(route); });
+        engine_.SetAuxDataHandler([this](std::span<std::uint8_t const> data)
+                                  {
+                                      HandleAuxData(data);
+                                  });
+        signaling_.SetRelayFallbackHandler([this](RelayFallbackRoute const& route)
+                                           {
+                                               HandleRelayFallback(route);
+                                           });
         signaling_.AddMessageHandler([this](winrt::Windows::Data::Json::JsonObject const& message)
-            { OnMessage(message); });
+                                     {
+                                         OnMessage(message);
+                                     });
     }
 
     RemoteSessionCoordinator::~RemoteSessionCoordinator()
     {
-        { std::lock_guard lock(mutex_); stopping_ = true; }
-        try { StopClientSessions(); } catch (...) {}
-        try { StopHostSessions(); } catch (...) {}
+        {
+            std::lock_guard lock(mutex_); stopping_ = true;
+        }
+        try
+        {
+            StopClientSessions();
+        }
+        catch (...)
+        {
+        }
+        try
+        {
+            StopHostSessions();
+        }
+        catch (...)
+        {
+        }
         engine_.SetAuxDataHandler({});
         signaling_.SetRelayFallbackHandler({});
         std::vector<std::jthread> workers;
@@ -200,23 +222,25 @@ namespace Osmium::Core
     }
 
     RemoteConnectResult RemoteSessionCoordinator::Connect(std::wstring_view targetDeviceId,
-        std::wstring_view accessCode, bool viewOnly, bool relayOnly)
+                                                          std::wstring_view accessCode, bool viewOnly, bool relayOnly)
     {
-        if (!signaling_.IsConnected()) return {false, {}, L"Signaling is not connected"};
+        if (!signaling_.IsConnected()) return { false,{}, L"Signaling is not connected" };
         if (const auto remaining = RemainingConnectCooldownMs(); remaining > 0)
-            return {false, {}, L"Connection cooldown: " + std::to_wstring((static_cast<std::int64_t>(remaining) + 999) / 1000) + L" s"};
+            return { false,{}, L"Connection cooldown: " + std::to_wstring((static_cast<std::int64_t>(remaining) + 999) / 1000) + L" s" };
         const auto target = DeviceIdentity::NormalizeDeviceId(targetDeviceId);
-        if (target.size() < 6 || target.size() > 12) return {false, {}, L"Invalid device ID"};
-        if (accessCode.empty() && !account_.IsLoggedIn()) return {false, {}, L"Enter an access code"};
+        if (target.size() < 6 || target.size() > 12) return { false,{}, L"Invalid device ID" };
+        if (accessCode.empty() && !account_.IsLoggedIn()) return { false,{}, L"Enter an access code" };
         try
         {
             OsmiumSettings preferences;
-            { std::lock_guard lock(profileMutex_); preferences = appSettings_; }
+            {
+                std::lock_guard lock(profileMutex_); preferences = appSettings_;
+            }
             relayOnly = relayOnly || preferences.ConnectionMode == RemoteConnectionMode::RelayOnly;
             {
                 std::lock_guard lock(mutex_);
                 if (stopping_ || !sessions_.empty() || !hostSessions_.empty())
-                    return {false, {}, L"Another remote session is active"};
+                    return { false,{}, L"Another remote session is active" };
             }
             auto session = std::make_shared<PendingSession>();
             session->token = CreateSessionToken();
@@ -234,33 +258,33 @@ namespace Osmium::Core
                 stunPort = 19302;
             }
             session->transport = engine_.CreateTransport(stunHost, stunPort, relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
-            if (!session->transport.handle) return {false, session->id, L"Could not create a local transport"};
+            if (!session->transport.handle) return { false, session->id, L"Could not create a local transport" };
             session->relay = std::make_shared<DirectRelayRecovery>(engine_, signaling_, logging_, session->transport,
-                session->id, session->token, 1, preferences);
+                                                                   session->id, session->token, 1, preferences);
             const auto candidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
             {
                 std::lock_guard lock(mutex_);
                 if (stopping_ || !sessions_.empty() || !hostSessions_.empty())
                 {
                     engine_.DestroyTransport(session->transport);
-                    return {false, {}, L"Another remote session is active"};
+                    return { false,{}, L"Another remote session is active" };
                 }
                 sessions_[session->id] = session;
             }
             signaling_.SendConnectRequest(session->id, target, winrt::to_hstring(Base64Encode(session->publicKey)),
-                candidates, preferences.EnableEncryption, account_.IsLoggedIn(), viewOnly, relayOnly);
+                                          candidates, preferences.EnableEncryption, account_.IsLoggedIn(), viewOnly, relayOnly);
             SetState(L"Connection request sent");
-            return {true, session->id, L"Connection request sent"};
+            return { true, session->id, L"Connection request sent" };
         }
         catch (winrt::hresult_error const& error)
         {
             logging_.Warn("Could not start a remote session: " + winrt::to_string(error.message()));
-            return {false, {}, L"Could not start a remote session"};
+            return { false,{}, L"Could not start a remote session" };
         }
         catch (std::exception const& error)
         {
             logging_.Warn(std::string("Could not start remote session: ") + error.what());
-            return {false, {}, L"Could not start a remote session"};
+            return { false,{}, L"Could not start a remote session" };
         }
     }
 
@@ -286,7 +310,13 @@ namespace Osmium::Core
             if (session->relay) session->relay->Stop();
             engine_.DestroyTransport(session->transport);
         }
-        try { signaling_.SendSessionEnd(session->id, session->targetDeviceId, L"CONNECTION_ENDED", L"client", false); } catch (...) {}
+        try
+        {
+            signaling_.SendSessionEnd(session->id, session->targetDeviceId, L"CONNECTION_ENDED", L"client", false);
+        }
+        catch (...)
+        {
+        }
         SetState(L"Connection cancelled");
         if (!workerOwnsTransport) NotifyClientFinished(session->id);
     }
@@ -306,7 +336,9 @@ namespace Osmium::Core
     void RemoteSessionCoordinator::NotifyClientFinished(std::wstring const& id)
     {
         std::function<void(std::wstring const&)> handler;
-        { std::lock_guard lock(mutex_); handler = clientFinishedHandler_; }
+        {
+            std::lock_guard lock(mutex_); handler = clientFinishedHandler_;
+        }
         if (handler) handler(id);
     }
 
@@ -352,7 +384,9 @@ namespace Osmium::Core
             appSettings_ = settings;
         }
         std::shared_ptr<AuxTransferChannel> channel;
-        { std::lock_guard lock(mutex_); channel = activeAux_; }
+        {
+            std::lock_guard lock(mutex_); channel = activeAux_;
+        }
         if (!channel) return;
         auto state = channel->ReadFeatures();
         auto config = state.Local;
@@ -394,19 +428,21 @@ namespace Osmium::Core
 
     void RemoteSessionCoordinator::OnMessage(winrt::Windows::Data::Json::JsonObject const& message)
     {
-        { std::lock_guard lock(mutex_); if (stopping_) return; }
+        {
+            std::lock_guard lock(mutex_); if (stopping_) return;
+        }
         const auto type = JsonString(message, L"type");
         if (type == L"registered" || type == L"connect_cooldown" || type == L"connect_reject" || type == L"session_end")
         {
             using namespace winrt::Windows::Data::Json;
             const auto readRemaining = [&](wchar_t const* name) -> std::optional<double>
-            {
-                if (!message.HasKey(name)) return std::nullopt;
-                const auto value = message.GetNamedValue(name);
-                if (value.ValueType() != JsonValueType::Number) return std::nullopt;
-                const auto number = value.GetNumber();
-                return std::isfinite(number) ? std::optional<double>{number} : std::nullopt;
-            };
+                {
+                    if (!message.HasKey(name)) return std::nullopt;
+                    const auto value = message.GetNamedValue(name);
+                    if (value.ValueType() != JsonValueType::Number) return std::nullopt;
+                    const auto number = value.GetNumber();
+                    return std::isfinite(number) ? std::optional<double>{number} : std::nullopt;
+                };
             const auto remaining = type == L"registered" ? readRemaining(L"cooldownRemainingMs").value_or(0)
                 : readRemaining(L"remainingMs").value_or(readRemaining(L"cooldownMs").value_or(0));
             auto reason = type == L"registered" ? std::wstring(L"REGISTERED") : JsonString(message, L"reason");
@@ -435,12 +471,16 @@ namespace Osmium::Core
     {
         LocalProfile profile;
         OsmiumSettings preferences;
-        { std::lock_guard lock(profileMutex_); profile = profile_; preferences = appSettings_; }
+        {
+            std::lock_guard lock(profileMutex_); profile = profile_; preferences = appSettings_;
+        }
         const auto id = JsonString(message, L"sessionId");
         const auto clientId = JsonString(message, L"clientDeviceId");
         if (id.empty() || clientId.empty()) return;
         bool busy{};
-        { std::lock_guard lock(mutex_); busy = stopping_ || !sessions_.empty() || !hostSessions_.empty(); }
+        {
+            std::lock_guard lock(mutex_); busy = stopping_ || !sessions_.empty() || !hostSessions_.empty();
+        }
         if (busy)
         {
             signaling_.SendConnectRejected(id, clientId, L"HOST_BUSY", L"Another remote session is active");
@@ -454,7 +494,9 @@ namespace Osmium::Core
         if (profile.requireApprovalDialog)
         {
             ApprovalHandler approval;
-            { std::lock_guard lock(mutex_); approval = approvalHandler_; }
+            {
+                std::lock_guard lock(mutex_); approval = approvalHandler_;
+            }
             const auto clientName = JsonString(message, L"clientName");
             if (!approval || !approval(clientName, clientId))
             {
@@ -490,19 +532,22 @@ namespace Osmium::Core
             if (temporaryCode.empty()) throw std::invalid_argument("Host has no temporary access code");
             session->hasFixedCode = profile.useFixedAccessCode && !profile.fixedAccessCode.empty();
             if (BCryptGenRandom(nullptr, session->nonce.data(), static_cast<ULONG>(session->nonce.size()),
-                BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0) winrt::throw_last_error();
+                                BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0) winrt::throw_last_error();
             session->temporaryTag = ComputeAccessAuthTag(temporaryCode, session->token, session->nonce,
-                session->clientPublicKey, session->publicKey);
+                                                         session->clientPublicKey, session->publicKey);
             if (session->hasFixedCode)
                 session->fixedTag = ComputeAccessAuthTag(profile.fixedAccessCode, session->token,
-                    session->nonce, session->clientPublicKey, session->publicKey);
+                                                         session->nonce, session->clientPublicKey, session->publicKey);
 
             auto [stunHost, stunPort] = signaling_.StunEndpoint();
-            if (stunHost.empty()) { stunHost = L"stun.l.google.com"; stunPort = 19302; }
+            if (stunHost.empty())
+            {
+                stunHost = L"stun.l.google.com"; stunPort = 19302;
+            }
             session->transport = engine_.CreateTransport(stunHost, stunPort, session->relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
             if (!session->transport.handle) throw std::runtime_error("Host could not create UDP transport");
             session->relay = std::make_shared<DirectRelayRecovery>(engine_, signaling_, logging_, session->transport,
-                session->id, session->token, 2, preferences);
+                                                                   session->id, session->token, 2, preferences);
             {
                 std::lock_guard lock(mutex_);
                 if (stopping_ || !sessions_.empty() || !hostSessions_.empty())
@@ -513,7 +558,7 @@ namespace Osmium::Core
                 hostSessions_[id] = session;
             }
             signaling_.SendConnectChallenge(id, clientId, winrt::to_hstring(Base64Encode(session->publicKey)),
-                winrt::to_hstring(Base64Encode(session->nonce)), session->encryptionEnabled, session->relayOnly);
+                                            winrt::to_hstring(Base64Encode(session->nonce)), session->encryptionEnabled, session->relayOnly);
             SetState(L"Sent access-code challenge to " + clientId);
         }
         catch (std::exception const& error)
@@ -534,21 +579,26 @@ namespace Osmium::Core
             session = found->second;
             session->setupInProgress = true;
             workers_.emplace_back([this, session, message](std::stop_token stop)
-            {
-                std::stop_callback cancel(stop, [session] { session->relay->Cancel(); });
-                winrt::init_apartment(winrt::apartment_type::multi_threaded);
-                CompleteHostSession(session, message);
-                winrt::uninit_apartment();
-            });
+                                  {
+                                      std::stop_callback cancel(stop, [session]
+                                                                {
+                                                                    session->relay->Cancel();
+                                                                });
+                                      winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                                      CompleteHostSession(session, message);
+                                      winrt::uninit_apartment();
+                                  });
         }
     }
 
     void RemoteSessionCoordinator::CompleteHostSession(std::shared_ptr<PendingHostSession> session,
-        winrt::Windows::Data::Json::JsonObject const& authMessage)
+                                                       winrt::Windows::Data::Json::JsonObject const& authMessage)
     {
         LocalProfile profile;
         OsmiumSettings preferences;
-        { std::lock_guard lock(profileMutex_); profile = profile_; preferences = appSettings_; }
+        {
+            std::lock_guard lock(profileMutex_); profile = profile_; preferences = appSettings_;
+        }
         try
         {
             if (session->cancelled) throw std::runtime_error("Host session cancelled");
@@ -568,27 +618,27 @@ namespace Osmium::Core
             if (!valid)
             {
                 signaling_.SendConnectRejected(session->id, session->clientDeviceId,
-                    L"INVALID_ACCESS_CODE", L"Invalid remote access code");
+                                               L"INVALID_ACCESS_CODE", L"Invalid remote access code");
                 FinishHostSession(session);
                 return;
             }
             const auto hostCandidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
             signaling_.SendConnectAuthVerified(session->id, session->clientDeviceId,
-                AppVersionInfo::Current(), hostCandidates);
+                                               AppVersionInfo::Current(), hostCandidates);
             const auto clientCandidates = authMessage.HasKey(L"candidates")
                 ? std::wstring(authMessage.GetNamedValue(L"candidates").Stringify()) : L"[]";
             if (!engine_.SetTransportEncryption(session->transport, session->encryptionEnabled,
-                session->encryptionEnabled ? std::span<std::uint8_t const>(session->sessionKey) :
-                    std::span<std::uint8_t const>{}))
+                                                session->encryptionEnabled ? std::span<std::uint8_t const>(session->sessionKey) :
+                                                std::span<std::uint8_t const>{}))
                 throw std::runtime_error("Could not enable host transport encryption");
             if (!session->relay->Establish(clientCandidates, session->relayOnly) || session->cancelled)
                 throw std::runtime_error("Could not establish host transport");
             OsmiumClientConfig negotiated{};
             if (!engine_.WaitHostClientAuth(session->transport, expectedTemporary, expectedFixed,
-                session->hasFixedCode, 15000, negotiated))
+                                            session->hasFixedCode, 15000, negotiated))
             {
                 signaling_.SendConnectRejected(session->id, session->clientDeviceId,
-                    L"INVALID_ACCESS_CODE", L"Tunnel access code verification failed");
+                                               L"INVALID_ACCESS_CODE", L"Tunnel access code verification failed");
                 FinishHostSession(session);
                 return;
             }
@@ -597,10 +647,10 @@ namespace Osmium::Core
             session->nativeHost = engine_.StartHostSession(session->transport, profile, negotiated, session->viewOnly);
             if (!session->nativeHost) throw std::runtime_error("Could not start native host session");
             session->aux = std::make_shared<AuxTransferChannel>(false, [this, host = session->nativeHost.load()](std::span<std::byte const> bytes)
-            {
-                return engine_.SendHostAuxData(host, std::span<std::uint8_t const>(
-                    reinterpret_cast<std::uint8_t const*>(bytes.data()), bytes.size()));
-            });
+                                                                {
+                                                                    return engine_.SendHostAuxData(host, std::span<std::uint8_t const>(
+                                                                        reinterpret_cast<std::uint8_t const*>(bytes.data()), bytes.size()));
+                                                                });
             session->aux->SetHostFileTransferPolicy(preferences.HostAllowFileTransfer);
             PortMappingApprovalHandler approvePort;
             LocalProfile portMappingProfile;
@@ -608,110 +658,145 @@ namespace Osmium::Core
                 std::lock_guard lock(mutex_);
                 approvePort = portMappingApprovalHandler_;
             }
-            { std::lock_guard lock(profileMutex_); portMappingProfile = profile_; }
+            {
+                std::lock_guard lock(profileMutex_); portMappingProfile = profile_;
+            }
             if (!portMappingProfile.allowRemoteControl)
-                approvePort = [](std::wstring_view, int, std::stop_token) { return false; };
+                approvePort = [](std::wstring_view, int, std::stop_token)
+                {
+                    return false;
+                };
             std::weak_ptr<AuxTransferChannel> weakAux = session->aux;
             session->portMapping = std::make_shared<PortMappingBridge>(true,
-                [weakAux](std::span<std::byte const> packet)
-                {
-                    if (auto channel = weakAux.lock()) { channel->SendPortPacket(packet); return true; }
-                    return false;
-                }, std::move(approvePort));
+                                                                       [weakAux](std::span<std::byte const> packet)
+                                                                       {
+                                                                           if (auto channel = weakAux.lock())
+                                                                           {
+                                                                               channel->SendPortPacket(packet); return true;
+                                                                           }
+                                                                           return false;
+                                                                       }, std::move(approvePort));
             std::weak_ptr<AuxTransferChannel> workspaceAux = session->aux;
             session->fileWorkspace = std::make_shared<FileWorkspaceHost>(DefaultReceivedFilesDirectory(),
-                [workspaceAux](std::span<std::byte const> packet)
-                {
-                    if (auto channel = workspaceAux.lock()) { channel->SendWorkspaceControl(packet); return true; }
-                    return false;
-                },
-                [workspaceAux](std::filesystem::path const& path, std::int64_t size,
-                    std::uint32_t grant, std::wstring_view name)
-                {
-                    if (auto channel = workspaceAux.lock())
-                    {
-                        channel->SendStream(AuxTransferType::FileWorkspaceData, path, size, 1, std::wstring(name), grant);
-                        return true;
-                    }
-                    return false;
-                },
-                [workspaceAux](std::uint32_t transfer)
-                {
-                    if (auto channel = workspaceAux.lock()) channel->Cancel(transfer, AuxTransferRejectReason::Cancelled);
-                },
-                [workspaceAux](std::uint32_t transfer, std::stop_token cancellation)
-                {
-                    if (auto channel = workspaceAux.lock())
-                        return channel->WaitForTransfer(transfer, cancellation, std::chrono::minutes(30));
-                    return false;
-                },
-                [workspaceAux]
-                {
-                    if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanSendFiles();
-                    return false;
-                },
-                [workspaceAux]
-                {
-                    if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanReceiveFiles();
-                    return false;
-                });
+                                                                         [workspaceAux](std::span<std::byte const> packet)
+                                                                         {
+                                                                             if (auto channel = workspaceAux.lock())
+                                                                             {
+                                                                                 channel->SendWorkspaceControl(packet); return true;
+                                                                             }
+                                                                             return false;
+                                                                         },
+                                                                         [workspaceAux](std::filesystem::path const& path, std::int64_t size,
+                                                                                        std::uint32_t grant, std::wstring_view name)
+                                                                         {
+                                                                             if (auto channel = workspaceAux.lock())
+                                                                             {
+                                                                                 channel->SendStream(AuxTransferType::FileWorkspaceData, path, size, 1, std::wstring(name), grant);
+                                                                                 return true;
+                                                                             }
+                                                                             return false;
+                                                                         },
+                                                                         [workspaceAux](std::uint32_t transfer)
+                                                                         {
+                                                                             if (auto channel = workspaceAux.lock()) channel->Cancel(transfer, AuxTransferRejectReason::Cancelled);
+                                                                         },
+                                                                         [workspaceAux](std::uint32_t transfer, std::stop_token cancellation)
+                                                                         {
+                                                                             if (auto channel = workspaceAux.lock())
+                                                                                 return channel->WaitForTransfer(transfer, cancellation, std::chrono::minutes(30));
+                                                                             return false;
+                                                                         },
+                                                                         [workspaceAux]
+                                                                         {
+                                                                             if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanSendFiles();
+                                                                             return false;
+                                                                         },
+                                                                         [workspaceAux]
+                                                                         {
+                                                                             if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanReceiveFiles();
+                                                                             return false;
+                                                                         });
             std::weak_ptr<PortMappingBridge> weakPort = session->portMapping;
             std::weak_ptr<FileWorkspaceHost> weakWorkspace = session->fileWorkspace;
             session->aux->SetIncomingFileStartedHandler([weakWorkspace](std::uint32_t grant, std::int64_t size)
-            {
-                if (auto workspace = weakWorkspace.lock()) return workspace->OpenIncomingFile(grant, size);
-                return false;
-            });
+                                                        {
+                                                            if (auto workspace = weakWorkspace.lock()) return workspace->OpenIncomingFile(grant, size);
+                                                            return false;
+                                                        });
             session->aux->SetSmallPacketReceivedHandler([weakPort, weakWorkspace](AuxTransferType type, std::vector<std::byte> packet)
-            {
-                if (type == AuxTransferType::PortMapping) { if (auto bridge = weakPort.lock()) { bridge->HandlePacket(packet); return true; } }
-                if (type == AuxTransferType::FileWorkspaceControl) { if (auto workspace = weakWorkspace.lock()) { workspace->HandleControl(packet); return true; } }
-                return false;
-            });
+                                                        {
+                                                            if (type == AuxTransferType::PortMapping)
+                                                            {
+                                                                if (auto bridge = weakPort.lock())
+                                                                {
+                                                                    bridge->HandlePacket(packet); return true;
+                                                                }
+                                                            }
+                                                            if (type == AuxTransferType::FileWorkspaceControl)
+                                                            {
+                                                                if (auto workspace = weakWorkspace.lock())
+                                                                {
+                                                                    workspace->HandleControl(packet); return true;
+                                                                }
+                                                            }
+                                                            return false;
+                                                        });
             session->aux->SetReceivedHandler([this, weakWorkspace](AuxTransferType type, std::filesystem::path const& payload,
-                std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant)
-            {
-                if (type == AuxTransferType::FileWorkspaceData)
-                {
-                    try
-                    {
-                        if (auto workspace = weakWorkspace.lock())
-                        {
-                            const auto size = static_cast<std::int64_t>(std::filesystem::file_size(payload));
-                            if (!workspace->HandleIncomingFile(workspaceGrant, payload, size))
-                                logging_.Warn("File workspace upload could not be committed");
-                            else return true;
-                        }
-                    }
-                    catch (...) { logging_.Warn("File workspace upload could not be committed"); }
-                    return false;
-                }
-                return HandleReceivedAux(type, payload, summary, itemCount, workspaceGrant);
-            });
+                                                                   std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant)
+                                             {
+                                                 if (type == AuxTransferType::FileWorkspaceData)
+                                                 {
+                                                     try
+                                                     {
+                                                         if (auto workspace = weakWorkspace.lock())
+                                                         {
+                                                             const auto size = static_cast<std::int64_t>(std::filesystem::file_size(payload));
+                                                             if (!workspace->HandleIncomingFile(workspaceGrant, payload, size))
+                                                                 logging_.Warn("File workspace upload could not be committed");
+                                                             else return true;
+                                                         }
+                                                     }
+                                                     catch (...)
+                                                     {
+                                                         logging_.Warn("File workspace upload could not be committed");
+                                                     }
+                                                     return false;
+                                                 }
+                                                 return HandleReceivedAux(type, payload, summary, itemCount, workspaceGrant);
+                                             });
             {
                 std::lock_guard lock(mutex_);
                 activeAux_ = session->aux;
                 activePortMapping_ = session->portMapping;
             }
-            session->aux->SendFeatureConfig({preferences.EnableSharedClipboard,
+            session->aux->SendFeatureConfig({ preferences.EnableSharedClipboard,
                 preferences.EnableFileTransfer && preferences.HostAllowFileTransfer,
                 preferences.FileTransferDirection,
-                preferences.FileTransferMaxSizeMb, preferences.SharedClipboardMaxSizeMb});
+                preferences.FileTransferMaxSizeMb, preferences.SharedClipboardMaxSizeMb });
             engine_.SetHostPrivacyScreen(session->nativeHost, profile, dataDirectory_);
             signaling_.SendSessionConfirm(session->id);
             session->relay->Start();
             SetState(L"Hosting an authenticated remote session");
             {
                 std::lock_guard lock(mutex_);
-                if (!session->cancelled) { session->setupInProgress = false; return; }
+                if (!session->cancelled)
+                {
+                    session->setupInProgress = false; return;
+                }
             }
             FinishHostSession(session);
         }
         catch (std::exception const& error)
         {
             logging_.Warn(std::string("Host session setup failed: ") + error.what());
-            try { signaling_.SendConnectRejected(session->id, session->clientDeviceId,
-                L"TRANSPORT_ERROR", L"Host could not establish the session"); } catch (...) {}
+            try
+            {
+                signaling_.SendConnectRejected(session->id, session->clientDeviceId,
+                                               L"TRANSPORT_ERROR", L"Host could not establish the session");
+            }
+            catch (...)
+            {
+            }
             FinishHostSession(session);
         }
         catch (...)
@@ -739,7 +824,13 @@ namespace Osmium::Core
     void RemoteSessionCoordinator::FinishHostSession(std::shared_ptr<PendingHostSession> const& session)
     {
         session->cancelled = true;
-        try { signaling_.SendSessionEnd(session->id, session->clientDeviceId, L"HOST_SESSION_CLOSED", L"host", false); } catch (...) {}
+        try
+        {
+            signaling_.SendSessionEnd(session->id, session->clientDeviceId, L"HOST_SESSION_CLOSED", L"host", false);
+        }
+        catch (...)
+        {
+        }
         if (session->relay) session->relay->Stop();
         if (session->fileWorkspace) session->fileWorkspace->Close();
         if (session->aux) session->aux->Stop();
@@ -752,7 +843,9 @@ namespace Osmium::Core
         engine_.StopHostSession(session->nativeHost);
         session->nativeHost = nullptr;
         engine_.DestroyTransport(session->transport);
-        { std::lock_guard lock(mutex_); hostSessions_.erase(session->id); }
+        {
+            std::lock_guard lock(mutex_); hostSessions_.erase(session->id);
+        }
         SetState(L"Remote session ended");
     }
 
@@ -776,9 +869,9 @@ namespace Osmium::Core
         const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
         std::lock_guard lock(mutex_);
         return std::any_of(sessions_.begin(), sessions_.end(), [&](auto const& entry)
-        {
-            return entry.second && !entry.second->cancelled.load() && entry.second->targetDeviceId == target;
-        });
+                           {
+                               return entry.second && !entry.second->cancelled.load() && entry.second->targetDeviceId == target;
+                           });
     }
 
     bool RemoteSessionCoordinator::ForceDisconnectAccountDevice(std::wstring_view deviceId)
@@ -786,7 +879,9 @@ namespace Osmium::Core
         const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
         if (target.empty() || !account_.IsLoggedIn() || !signaling_.SendAccountForceDisconnect(target)) return false;
         bool localDevice{};
-        { std::lock_guard lock(profileMutex_); localDevice = DeviceIdentity::NormalizeDeviceId(profile_.deviceId) == target; }
+        {
+            std::lock_guard lock(profileMutex_); localDevice = DeviceIdentity::NormalizeDeviceId(profile_.deviceId) == target;
+        }
         if (localDevice) StopHostSessions();
         return true;
     }
@@ -796,7 +891,9 @@ namespace Osmium::Core
         const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
         if (target.empty() || !account_.IsLoggedIn() || !signaling_.SendAccountBlacklistUser(target)) return false;
         bool localDevice{};
-        { std::lock_guard lock(profileMutex_); localDevice = DeviceIdentity::NormalizeDeviceId(profile_.deviceId) == target; }
+        {
+            std::lock_guard lock(profileMutex_); localDevice = DeviceIdentity::NormalizeDeviceId(profile_.deviceId) == target;
+        }
         if (localDevice) StopHostSessions();
         return true;
     }
@@ -806,7 +903,7 @@ namespace Osmium::Core
         const auto now = GetTickCount64();
         const auto until = connectCooldownUntil_.load();
         return until > now ? static_cast<int>(std::min<std::uint64_t>(until - now,
-            static_cast<std::uint64_t>(std::numeric_limits<int>::max()))) : 0;
+                                                                      static_cast<std::uint64_t>(std::numeric_limits<int>::max()))) : 0;
     }
 
     void RemoteSessionCoordinator::StopHostSessionById(std::wstring_view sessionId)
@@ -818,7 +915,10 @@ namespace Osmium::Core
     {
         std::lock_guard lock(mutex_);
         return std::any_of(hostSessions_.begin(), hostSessions_.end(),
-            [](auto const& entry) { return entry.second && entry.second->nativeHost != nullptr; });
+                           [](auto const& entry)
+                           {
+                               return entry.second && entry.second->nativeHost != nullptr;
+                           });
     }
 
     void RemoteSessionCoordinator::StopHostSessions()
@@ -835,8 +935,10 @@ namespace Osmium::Core
     std::optional<AuxFeatureState> RemoteSessionCoordinator::ReadAuxFeatures() const
     {
         std::shared_ptr<AuxTransferChannel> channel;
-        { std::lock_guard lock(mutex_); channel = activeAux_; }
-        return channel ? std::optional{channel->ReadFeatures()} : std::nullopt;
+        {
+            std::lock_guard lock(mutex_); channel = activeAux_;
+        }
+        return channel ? std::optional{ channel->ReadFeatures() } : std::nullopt;
     }
 
     bool RemoteSessionCoordinator::SendClipboardText(std::wstring_view text)
@@ -847,7 +949,9 @@ namespace Osmium::Core
             std::lock_guard lock(mutex_);
             channel = activeAux_;
         }
-        { std::lock_guard lock(profileMutex_); limit = static_cast<std::int64_t>(appSettings_.SharedClipboardMaxSizeMb) * 1024 * 1024; }
+        {
+            std::lock_guard lock(profileMutex_); limit = static_cast<std::int64_t>(appSettings_.SharedClipboardMaxSizeMb) * 1024 * 1024;
+        }
         return channel && channel->SendClipboardText(text, limit);
     }
 
@@ -859,7 +963,9 @@ namespace Osmium::Core
             std::lock_guard lock(mutex_);
             channel = activeAux_;
         }
-        { std::lock_guard lock(profileMutex_); limit = static_cast<std::int64_t>(appSettings_.SharedClipboardMaxSizeMb) * 1024 * 1024; }
+        {
+            std::lock_guard lock(profileMutex_); limit = static_cast<std::int64_t>(appSettings_.SharedClipboardMaxSizeMb) * 1024 * 1024;
+        }
         return channel && channel->SendClipboardImageDib(dib, limit);
     }
 
@@ -875,7 +981,10 @@ namespace Osmium::Core
         const auto features = channel->ReadFeatures();
         if (!features.CanSendFiles()) return false;
         limit = static_cast<std::int64_t>(features.Local.MaxFileTransferMb) * 1024 * 1024;
-        try { channel->SendFileBatch(files, limit); return true; }
+        try
+        {
+            channel->SendFileBatch(files, limit); return true;
+        }
         catch (std::exception const& error)
         {
             logging_.Warn(std::string("Could not stage shared files: ") + error.what());
@@ -889,10 +998,12 @@ namespace Osmium::Core
     }
 
     PortMappingError RemoteSessionCoordinator::StartPortMapping(PortMappingRule rule, std::uint16_t* boundPort,
-        std::stop_token cancellation)
+                                                                std::stop_token cancellation)
     {
         std::shared_ptr<PortMappingBridge> bridge;
-        { std::lock_guard lock(mutex_); bridge = activePortMapping_; }
+        {
+            std::lock_guard lock(mutex_); bridge = activePortMapping_;
+        }
         if (!bridge) return PortMappingError::SessionEnded;
         return bridge->StartMapping(rule, boundPort, cancellation);
     }
@@ -900,15 +1011,19 @@ namespace Osmium::Core
     void RemoteSessionCoordinator::StopPortMapping(winrt::guid const& ruleId) noexcept
     {
         std::shared_ptr<PortMappingBridge> bridge;
-        { std::lock_guard lock(mutex_); bridge = activePortMapping_; }
+        {
+            std::lock_guard lock(mutex_); bridge = activePortMapping_;
+        }
         if (bridge) bridge->StopMapping(ruleId);
     }
 
     WorkspaceFolderPage RemoteSessionCoordinator::ListWorkspace(std::wstring_view path, int offset,
-        std::stop_token cancellation)
+                                                                std::stop_token cancellation)
     {
         std::shared_ptr<FileWorkspaceClient> client;
-        { std::lock_guard lock(mutex_); client = activeWorkspaceClient_; }
+        {
+            std::lock_guard lock(mutex_); client = activeWorkspaceClient_;
+        }
         if (!client) throw FileWorkspaceException("session");
         return client->ListRemote(path, offset, cancellation);
     }
@@ -916,27 +1031,33 @@ namespace Osmium::Core
     void RemoteSessionCoordinator::CreateWorkspaceFolderRemote(std::wstring_view path, std::stop_token cancellation)
     {
         std::shared_ptr<FileWorkspaceClient> client;
-        { std::lock_guard lock(mutex_); client = activeWorkspaceClient_; }
+        {
+            std::lock_guard lock(mutex_); client = activeWorkspaceClient_;
+        }
         if (!client) throw FileWorkspaceException("session");
         client->CreateRemoteFolder(path, cancellation);
     }
 
     std::wstring RemoteSessionCoordinator::UploadWorkspaceFile(std::filesystem::path const& source,
-        std::wstring_view target, std::int64_t size, std::function<void(std::int64_t)> progress, std::stop_token cancellation)
+                                                               std::wstring_view target, std::int64_t size, std::function<void(std::int64_t)> progress, std::stop_token cancellation)
     {
         std::shared_ptr<FileWorkspaceClient> client;
-        { std::lock_guard lock(mutex_); client = activeWorkspaceClient_; }
+        {
+            std::lock_guard lock(mutex_); client = activeWorkspaceClient_;
+        }
         if (!client) throw FileWorkspaceException("session");
         return client->Upload(source, target, size, std::move(progress), cancellation);
     }
 
     std::filesystem::path RemoteSessionCoordinator::DownloadWorkspaceFile(std::wstring_view source,
-        std::filesystem::path const& destinationFolder, std::int64_t size,
-        std::function<void(std::int64_t)> progress, std::stop_token cancellation,
-        std::optional<std::wstring_view> destinationName)
+                                                                          std::filesystem::path const& destinationFolder, std::int64_t size,
+                                                                          std::function<void(std::int64_t)> progress, std::stop_token cancellation,
+                                                                          std::optional<std::wstring_view> destinationName)
     {
         std::shared_ptr<FileWorkspaceClient> client;
-        { std::lock_guard lock(mutex_); client = activeWorkspaceClient_; }
+        {
+            std::lock_guard lock(mutex_); client = activeWorkspaceClient_;
+        }
         if (!client) throw FileWorkspaceException("session");
         return client->Download(source, destinationFolder, size, std::move(progress), cancellation, destinationName);
     }
@@ -969,7 +1090,7 @@ namespace Osmium::Core
             const auto candidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
             const winrt::Windows::Data::Json::JsonArray emptyCandidates;
             signaling_.SendConnectAuth(session->id, session->targetDeviceId, winrt::to_hstring(Base64Encode(session->authTag)),
-                session->relayOnly ? emptyCandidates : candidates, emptyCandidates);
+                                       session->relayOnly ? emptyCandidates : candidates, emptyCandidates);
             SetState(L"Access code verified; waiting for the transport bridge");
         }
         catch (std::exception const& error)
@@ -1014,26 +1135,29 @@ namespace Osmium::Core
             session = found->second;
             session->bridgeStarted = true;
             workers_.emplace_back([this, session, candidates](std::stop_token stop)
-            {
-                winrt::init_apartment(winrt::apartment_type::multi_threaded);
-                CompleteBridge(session, candidates, stop);
-                winrt::uninit_apartment();
-            });
+                                  {
+                                      winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                                      CompleteBridge(session, candidates, stop);
+                                      winrt::uninit_apartment();
+                                  });
         }
         SetState(L"Connecting to the host transport");
     }
 
     void RemoteSessionCoordinator::CompleteBridge(std::shared_ptr<PendingSession> session,
-        std::wstring candidates, std::stop_token stop)
+                                                  std::wstring candidates, std::stop_token stop)
     {
         std::shared_ptr<EmbeddedClientSession> embedded;
-        std::stop_callback cancel(stop, [session] { session->relay->Cancel(); });
+        std::stop_callback cancel(stop, [session]
+                                  {
+                                      session->relay->Cancel();
+                                  });
         try
         {
             if (stop.stop_requested() || session->cancelled) throw std::runtime_error("Connection cancelled");
             if (!engine_.SetTransportEncryption(session->transport, session->encryptionEnabled,
-                session->encryptionEnabled ? std::span<std::uint8_t const>(session->sessionKey) :
-                    std::span<std::uint8_t const>{}))
+                                                session->encryptionEnabled ? std::span<std::uint8_t const>(session->sessionKey) :
+                                                std::span<std::uint8_t const>{}))
             {
                 SetState(L"Transport encryption setup failed");
             }
@@ -1045,14 +1169,16 @@ namespace Osmium::Core
             {
                 Engine::ClientProfile profile;
                 OsmiumSettings preferences;
-                { std::lock_guard lock(profileMutex_); preferences = appSettings_; }
+                {
+                    std::lock_guard lock(profileMutex_); preferences = appSettings_;
+                }
                 const bool customResolution = preferences.TargetWidth > 0 && preferences.TargetHeight > 0;
                 profile.targetWidth = customResolution ? preferences.TargetWidth : 0;
                 profile.targetHeight = customResolution ? preferences.TargetHeight : 0;
                 profile.fps = OsmiumSettings::ResolveStreamFps(preferences.Fps);
                 profile.bitrateKbps = preferences.AutoAdjustBitrate
                     ? OsmiumSettings::GetDefaultBitrateKbps(profile.targetWidth, profile.targetHeight, profile.fps,
-                        preferences.EnableYuv444)
+                                                            preferences.EnableYuv444)
                     : preferences.BitrateKbps;
                 profile.windowMode = static_cast<int>(preferences.WindowMode);
                 profile.codecPreference = static_cast<int>(preferences.VideoCodec);
@@ -1079,13 +1205,13 @@ namespace Osmium::Core
                     saved != preferences.RemoteSessionProfiles.end())
                 {
                     const auto& perDevice = saved->second;
-                    const bool customResolution = perDevice.TargetWidth > 0 && perDevice.TargetHeight > 0;
-                    profile.targetWidth = customResolution ? perDevice.TargetWidth : 0;
-                    profile.targetHeight = customResolution ? perDevice.TargetHeight : 0;
+                    const bool perDeviceResolution = perDevice.TargetWidth > 0 && perDevice.TargetHeight > 0;
+                    profile.targetWidth = perDeviceResolution ? perDevice.TargetWidth : 0;
+                    profile.targetHeight = perDeviceResolution ? perDevice.TargetHeight : 0;
                     if (perDevice.Fps != 0) profile.fps = OsmiumSettings::ResolveStreamFps(perDevice.Fps);
                     if (perDevice.AutoAdjustBitrate)
                         profile.bitrateKbps = OsmiumSettings::GetDefaultBitrateKbps(profile.targetWidth,
-                            profile.targetHeight, profile.fps, perDevice.EnableYuv444);
+                                                                                    profile.targetHeight, profile.fps, perDevice.EnableYuv444);
                     else if (perDevice.BitrateKbps > 0) profile.bitrateKbps = perDevice.BitrateKbps;
                     profile.enableHdr = perDevice.EnableHdr;
                     profile.enableYuv444 = perDevice.EnableYuv444;
@@ -1109,7 +1235,7 @@ namespace Osmium::Core
                     if (launchWindow)
                     {
                         embedded = std::make_shared<EmbeddedClientSession>(engine_, session->id, session->targetDeviceId,
-                            session->transport, profile, preferences, session->viewOnly);
+                                                                           session->transport, profile, preferences, session->viewOnly);
                         if (!embedded->Register()) throw std::runtime_error("Another embedded session is active");
                         {
                             std::lock_guard lock(mutex_);
@@ -1119,123 +1245,143 @@ namespace Osmium::Core
                     }
                     std::weak_ptr<EmbeddedClientSession> weakEmbedded = embedded;
                     session->aux = std::make_shared<AuxTransferChannel>(true, [this, weakEmbedded, useEmbedded = static_cast<bool>(embedded)](std::span<std::byte const> bytes)
-                    {
-                        const auto data = std::span<std::uint8_t const>(reinterpret_cast<std::uint8_t const*>(bytes.data()), bytes.size());
-                        if (useEmbedded)
-                        {
-                            if (auto client = weakEmbedded.lock()) return client->SendAux(data);
-                            return false;
-                        }
-                        return engine_.SendClientSessionAuxData(data);
-                    });
+                                                                        {
+                                                                            const auto data = std::span<std::uint8_t const>(reinterpret_cast<std::uint8_t const*>(bytes.data()), bytes.size());
+                                                                            if (useEmbedded)
+                                                                            {
+                                                                                if (auto client = weakEmbedded.lock()) return client->SendAux(data);
+                                                                                return false;
+                                                                            }
+                                                                            return engine_.SendClientSessionAuxData(data);
+                                                                        });
                     std::weak_ptr<AuxTransferChannel> weakAux = session->aux;
                     session->portMapping = std::make_shared<PortMappingBridge>(false,
-                        [weakAux](std::span<std::byte const> packet)
-                        {
-                            if (auto channel = weakAux.lock()) { channel->SendPortPacket(packet); return true; }
-                            return false;
-                        });
+                                                                               [weakAux](std::span<std::byte const> packet)
+                                                                               {
+                                                                                   if (auto channel = weakAux.lock())
+                                                                                   {
+                                                                                       channel->SendPortPacket(packet); return true;
+                                                                                   }
+                                                                                   return false;
+                                                                               });
                     std::weak_ptr<PortMappingBridge> weakPort = session->portMapping;
                     std::weak_ptr<AuxTransferChannel> workspaceAux = session->aux;
                     if (embedded) embedded->AttachAux(session->aux);
                     session->fileWorkspace = std::make_shared<FileWorkspaceClient>(
                         [workspaceAux](std::span<std::byte const> packet)
                         {
-                            if (auto channel = workspaceAux.lock()) { channel->SendWorkspaceControl(packet); return true; }
+                            if (auto channel = workspaceAux.lock())
+                            {
+                                channel->SendWorkspaceControl(packet); return true;
+                            }
                             return false;
                         },
                         [workspaceAux](std::filesystem::path const& path, std::int64_t size, std::uint32_t grant,
-                            std::function<void(std::int64_t)> const& progress, std::stop_token cancellation)
+                                       std::function<void(std::int64_t)> const& progress, std::stop_token cancellation)
                         {
                             if (auto channel = workspaceAux.lock())
                             {
                                 const auto transfer = channel->SendStream(AuxTransferType::FileWorkspaceData, path,
-                                    size, 1, path.filename().native(), grant, progress);
+                                                                          size, 1, path.filename().native(), grant, progress);
                                 const bool completed = channel->WaitForTransfer(transfer, cancellation, std::chrono::minutes(30));
                                 if (!completed) channel->Cancel(transfer, AuxTransferRejectReason::Cancelled);
                                 return completed;
                             }
                             return false;
                         }, [workspaceAux]
-                        {
-                            if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanSendFiles();
-                            return false;
-                        }, [workspaceAux]
-                        {
-                            if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanReceiveFiles();
-                            return false;
-                        });
-                    std::weak_ptr<FileWorkspaceClient> weakWorkspace = session->fileWorkspace;
-                    session->aux->SetIncomingFileStartedHandler([weakWorkspace](std::uint32_t grant, std::int64_t size)
-                    {
-                        if (auto workspace = weakWorkspace.lock()) return workspace->OpenIncomingFile(grant, size);
-                        return false;
-                    });
-                    session->aux->SetReceivedHandler([this, weakWorkspace](AuxTransferType type,
-                        std::filesystem::path const& payload, std::wstring_view summary, std::int32_t itemCount,
-                        std::uint32_t workspaceGrant)
-                    {
-                        if (type == AuxTransferType::FileWorkspaceData)
-                        {
-                            try
                             {
-                                if (auto workspace = weakWorkspace.lock())
-                                    return workspace->HandleIncomingFile(workspaceGrant, payload,
-                                        static_cast<std::int64_t>(std::filesystem::file_size(payload)));
+                                if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanSendFiles();
+                                return false;
+                            }, [workspaceAux]
+                                {
+                                    if (auto channel = workspaceAux.lock()) return channel->ReadFeatures().CanReceiveFiles();
+                                    return false;
+                                });
+                            std::weak_ptr<FileWorkspaceClient> weakWorkspace = session->fileWorkspace;
+                            session->aux->SetIncomingFileStartedHandler([weakWorkspace](std::uint32_t grant, std::int64_t size)
+                                                                        {
+                                                                            if (auto workspace = weakWorkspace.lock()) return workspace->OpenIncomingFile(grant, size);
+                                                                            return false;
+                                                                        });
+                            session->aux->SetReceivedHandler([this, weakWorkspace](AuxTransferType type,
+                                                                                   std::filesystem::path const& payload, std::wstring_view summary, std::int32_t itemCount,
+                                                                                   std::uint32_t workspaceGrant)
+                                                             {
+                                                                 if (type == AuxTransferType::FileWorkspaceData)
+                                                                 {
+                                                                     try
+                                                                     {
+                                                                         if (auto workspace = weakWorkspace.lock())
+                                                                             return workspace->HandleIncomingFile(workspaceGrant, payload,
+                                                                                                                  static_cast<std::int64_t>(std::filesystem::file_size(payload)));
+                                                                     }
+                                                                     catch (...)
+                                                                     {
+                                                                     }
+                                                                     return false;
+                                                                 }
+                                                                 return HandleReceivedAux(type, payload, summary, itemCount, workspaceGrant);
+                                                             });
+                            session->aux->SetSmallPacketReceivedHandler([weakPort, weakWorkspace](AuxTransferType type, std::vector<std::byte> packet)
+                                                                        {
+                                                                            if (type == AuxTransferType::PortMapping)
+                                                                            {
+                                                                                if (auto bridge = weakPort.lock())
+                                                                                {
+                                                                                    bridge->HandlePacket(packet); return true;
+                                                                                }
+                                                                            }
+                                                                            if (type == AuxTransferType::FileWorkspaceControl)
+                                                                            {
+                                                                                if (auto workspace = weakWorkspace.lock())
+                                                                                {
+                                                                                    workspace->HandleControlPacket(packet); return true;
+                                                                                }
+                                                                            }
+                                                                            return false;
+                                                                        });
+                            {
+                                std::lock_guard lock(mutex_);
+                                activeAux_ = session->aux;
+                                activePortMapping_ = session->portMapping;
+                                activeWorkspaceClient_ = session->fileWorkspace;
                             }
-                            catch (...) { }
-                            return false;
-                        }
-                        return HandleReceivedAux(type, payload, summary, itemCount, workspaceGrant);
-                    });
-                    session->aux->SetSmallPacketReceivedHandler([weakPort, weakWorkspace](AuxTransferType type, std::vector<std::byte> packet)
-                    {
-                        if (type == AuxTransferType::PortMapping) { if (auto bridge = weakPort.lock()) { bridge->HandlePacket(packet); return true; } }
-                        if (type == AuxTransferType::FileWorkspaceControl) { if (auto workspace = weakWorkspace.lock()) { workspace->HandleControlPacket(packet); return true; } }
-                        return false;
-                    });
-                    {
-                        std::lock_guard lock(mutex_);
-                        activeAux_ = session->aux;
-                        activePortMapping_ = session->portMapping;
-                        activeWorkspaceClient_ = session->fileWorkspace;
-                    }
-                    AuxFeatureConfig features{preferences.EnableSharedClipboard, preferences.EnableFileTransfer,
-                        preferences.FileTransferDirection, preferences.FileTransferMaxSizeMb, preferences.SharedClipboardMaxSizeMb};
-                    if (const auto saved = preferences.RemoteSessionProfiles.find(session->targetDeviceId);
-                        saved != preferences.RemoteSessionProfiles.end())
-                    {
-                        features.SharedClipboardEnabled = saved->second.SharedClipboard;
-                        features.FileTransferEnabled = saved->second.FileTransfer;
-                    }
-                    session->aux->SendFeatureConfig(features);
-                    SetState(L"Opening remote desktop");
-                    session->relay->Start();
-                    if (embedded)
-                    {
-                        if (embedded->StopRequested() || !launchWindow(session->id)) embedded->RequestStop();
-                        if (!embedded->WaitUntilFinished(stop))
-                        {
-                            embedded->RequestStop();
-                            embedded->WaitUntilFinished();
-                        }
-                        embedded->Unregister();
-                    }
-                    else if (!stop.stop_requested() && !session->cancelled)
-                    {
-                        engine_.RunClientSession(session->transport, profile);
-                    }
-                    session->relay->Stop();
-                    if (session->aux) session->aux->Stop();
-                    if (session->portMapping) session->portMapping->Stop();
-                    if (session->fileWorkspace) session->fileWorkspace->Close();
-                    {
-                        std::lock_guard lock(mutex_);
-                        if (activeAux_ == session->aux) activeAux_.reset();
-                        if (activePortMapping_ == session->portMapping) activePortMapping_.reset();
-                        if (activeWorkspaceClient_ == session->fileWorkspace) activeWorkspaceClient_.reset();
-                    }
-                    SetState(L"Remote desktop session ended");
+                            AuxFeatureConfig features{ preferences.EnableSharedClipboard, preferences.EnableFileTransfer,
+                                preferences.FileTransferDirection, preferences.FileTransferMaxSizeMb, preferences.SharedClipboardMaxSizeMb };
+                            if (const auto saved = preferences.RemoteSessionProfiles.find(session->targetDeviceId);
+                                saved != preferences.RemoteSessionProfiles.end())
+                            {
+                                features.SharedClipboardEnabled = saved->second.SharedClipboard;
+                                features.FileTransferEnabled = saved->second.FileTransfer;
+                            }
+                            session->aux->SendFeatureConfig(features);
+                            SetState(L"Opening remote desktop");
+                            session->relay->Start();
+                            if (embedded)
+                            {
+                                if (embedded->StopRequested() || !launchWindow(session->id)) embedded->RequestStop();
+                                if (!embedded->WaitUntilFinished(stop))
+                                {
+                                    embedded->RequestStop();
+                                    embedded->WaitUntilFinished();
+                                }
+                                embedded->Unregister();
+                            }
+                            else if (!stop.stop_requested() && !session->cancelled)
+                            {
+                                engine_.RunClientSession(session->transport, profile);
+                            }
+                            session->relay->Stop();
+                            if (session->aux) session->aux->Stop();
+                            if (session->portMapping) session->portMapping->Stop();
+                            if (session->fileWorkspace) session->fileWorkspace->Close();
+                            {
+                                std::lock_guard lock(mutex_);
+                                if (activeAux_ == session->aux) activeAux_.reset();
+                                if (activePortMapping_ == session->portMapping) activePortMapping_.reset();
+                                if (activeWorkspaceClient_ == session->fileWorkspace) activeWorkspaceClient_.reset();
+                            }
+                            SetState(L"Remote desktop session ended");
                 }
             }
         }
@@ -1260,7 +1406,13 @@ namespace Osmium::Core
         if (session->relay) session->relay->Stop();
         if (!session->cancelled.exchange(true))
         {
-            try { signaling_.SendSessionEnd(session->id, session->targetDeviceId, L"CONNECTION_ENDED", L"client", false); } catch (...) {}
+            try
+            {
+                signaling_.SendSessionEnd(session->id, session->targetDeviceId, L"CONNECTION_ENDED", L"client", false);
+            }
+            catch (...)
+            {
+            }
         }
         {
             std::lock_guard lock(mutex_);
@@ -1286,18 +1438,23 @@ namespace Osmium::Core
             channel->HandleIncomingPacket(std::span<std::byte const>(
                 reinterpret_cast<std::byte const*>(data.data()), data.size()));
         }
-        catch (...) { logging_.Warn("Auxiliary packet handling failed"); }
+        catch (...)
+        {
+            logging_.Warn("Auxiliary packet handling failed");
+        }
     }
 
     bool RemoteSessionCoordinator::HandleReceivedAux(AuxTransferType type, std::filesystem::path const& payload,
-        std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant)
+                                                     std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant)
     {
         try
         {
             OsmiumSettings settings;
-            { std::lock_guard lock(profileMutex_); settings = appSettings_; }
+            {
+                std::lock_guard lock(profileMutex_); settings = appSettings_;
+            }
             auto delivered = DeliverAuxTransfer(type, payload, DefaultReceivedFilesDirectory(),
-                static_cast<std::int64_t>(settings.SharedClipboardMaxSizeMb) * 1024 * 1024);
+                                                static_cast<std::int64_t>(settings.SharedClipboardMaxSizeMb) * 1024 * 1024);
             if (delivered.ClipboardText)
             {
                 std::uint32_t sequence{};

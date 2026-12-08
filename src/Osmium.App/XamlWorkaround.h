@@ -46,3 +46,8 @@ import winrt.Microsoft.UI.Xaml.Interop;
 import winrt.Microsoft.UI.Xaml.Markup;
 import winrt.Microsoft.UI.Xaml.Shapes;
 import winrt.Microsoft.UI.Xaml.XamlTypeInfo;
+import winrt.WinUI3Package;
+import winrt.Osmium.UI.Xaml.Control;
+import winrt.Osmium.UI.Xaml.View.Pages;
+import winrt.Osmium.UI.Xaml.View.Windows;
+import winrt.Osmium.ViewModels;

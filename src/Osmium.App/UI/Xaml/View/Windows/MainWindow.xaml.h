@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 import std;
 import winrt_base;
@@ -19,14 +19,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         hstring SelectedSection() const { return selectedSection_; }
         Microsoft::UI::Xaml::Visibility SectionVisibility(hstring const& section, hstring const& selectedSection) const noexcept;
         void NavigateTo(hstring const& section);
-        Windows::Foundation::IAsyncAction ShowAnnouncementAsync(hstring const& title, hstring const& message, bool important);
-        Windows::Foundation::IAsyncOperation<bool> ConfirmRemoteSessionAsync(hstring const& message);
-        Windows::Foundation::IAsyncOperation<bool> ConfirmPortMappingAsync(hstring const& message);
-        Windows::Foundation::IAsyncAction ShowErrorAsync(hstring const& message);
+        winrt::Windows::Foundation::IAsyncAction ShowAnnouncementAsync(hstring const& title, hstring const& message, bool important);
+        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmRemoteSessionAsync(hstring const& message);
+        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmPortMappingAsync(hstring const& message);
+        winrt::Windows::Foundation::IAsyncAction ShowErrorAsync(hstring const& message);
         void ApplyTheme(Microsoft::UI::Xaml::ElementTheme theme);
         void InitializeChrome();
-        void Root_PointerPressed(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
-        event_token UserInteraction(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler);
+        void Root_PointerPressed(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
+        event_token UserInteraction(winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable> const& handler);
         void UserInteraction(event_token const& token) noexcept;
         winrt::Osmium::ViewModels::RemoteHomeViewModel OverviewViewModel();
         winrt::Osmium::ViewModels::RemoteConnectViewModel RemoteConnectViewModel();
@@ -48,13 +48,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         Microsoft::UI::Xaml::Controls::ContentDialog PrepareDialog(hstring const& key, hstring const& message);
         void UpdateChrome();
         bool chromeInitialized_{};
-        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> userInteraction_;
+        winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> userInteraction_;
         hstring selectedSection_{L"Overview"};
         bool initialized_{};
         winrt::Osmium::UI::Xaml::View::Pages::GamepadMapperPage gamepadPage_{nullptr};
-        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;
-        event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> gamepadSettingsChanged_;
-        event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> settingsOpened_;
+        winrt::event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;
+        winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> gamepadSettingsChanged_;
+        winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> settingsOpened_;
     };
 }
 

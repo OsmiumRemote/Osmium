@@ -1,4 +1,4 @@
-#include "XamlWorkaround.h"
+﻿#include "XamlWorkaround.h"
 #include "UI/Xaml/View/Windows/MainWindow.xaml.h"
 #if __has_include("UI/Xaml/View/Windows/MainWindow.g.cpp")
 #include "UI/Xaml/View/Windows/MainWindow.g.cpp"
@@ -13,6 +13,7 @@ import Osmium.UI.Shell.PopupCornerHelper;
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 {
+    using namespace winrt;
     using namespace Microsoft::UI::Xaml;
     using namespace Microsoft::UI::Xaml::Controls;
     using namespace Microsoft::UI::Xaml::Data;
@@ -52,7 +53,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         return dialog;
     }
 
-    Windows::Foundation::IAsyncAction MainWindow::ShowAnnouncementAsync(hstring const& title, hstring const& message, bool important)
+    winrt::Windows::Foundation::IAsyncAction MainWindow::ShowAnnouncementAsync(hstring const& title, hstring const& message, bool important)
     {
         auto lifetime = get_strong();
         auto dialog = PrepareDialog(L"announcementDialog", message);
@@ -61,7 +62,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         co_await dialog.ShowAsync();
     }
 
-    Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmRemoteSessionAsync(hstring const& message)
+    winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmRemoteSessionAsync(hstring const& message)
     {
         auto lifetime = get_strong();
         AppWindow().Show();
@@ -70,7 +71,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
     }
 
-    Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmPortMappingAsync(hstring const& message)
+    winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmPortMappingAsync(hstring const& message)
     {
         auto lifetime = get_strong();
         AppWindow().Show();
@@ -79,7 +80,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
     }
 
-    Windows::Foundation::IAsyncAction MainWindow::ShowErrorAsync(hstring const& message)
+    winrt::Windows::Foundation::IAsyncAction MainWindow::ShowErrorAsync(hstring const& message)
     {
         auto lifetime = get_strong();
         auto dialog = PrepareDialog(L"errorDialog", message);
@@ -98,9 +99,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         UpdateChrome();
         ::Osmium::UI::Shell::AttachPopupCornerBehavior(*this);
         Root().ActualThemeChanged([weak = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weak.get()) self->UpdateChrome();
-        });
+                                  {
+                                      if (auto self = weak.get()) self->UpdateChrome();
+                                  });
     }
 
     void MainWindow::UpdateChrome()
@@ -117,8 +118,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         userInteraction_(*this, nullptr);
     }
 
-    event_token MainWindow::UserInteraction(EventHandler<IInspectable> const& handler) { return userInteraction_.add(handler); }
-    void MainWindow::UserInteraction(event_token const& token) noexcept { userInteraction_.remove(token); }
+    event_token MainWindow::UserInteraction(EventHandler<IInspectable> const& handler)
+    {
+        return userInteraction_.add(handler);
+    }
+    void MainWindow::UserInteraction(event_token const& token) noexcept
+    {
+        userInteraction_.remove(token);
+    }
 
     Visibility MainWindow::SectionVisibility(hstring const& section, hstring const& selectedSection) const noexcept
     {
@@ -130,24 +137,63 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         return OverviewPage().ViewModel();
     }
 
-    winrt::Osmium::ViewModels::RemoteConnectViewModel MainWindow::RemoteConnectViewModel() { return RemoteConnectPage().ViewModel(); }
-    winrt::Osmium::ViewModels::QuickLaunchViewModel MainWindow::QuickLaunchViewModel() { return QuickLaunchPage().ViewModel(); }
-    winrt::Osmium::ViewModels::AccountViewModel MainWindow::AccountViewModel() { return AccountPage().ViewModel(); }
-    winrt::Osmium::ViewModels::SettingsViewModel MainWindow::SettingsViewModel() { return SettingsPage().ViewModel(); }
-    winrt::Osmium::ViewModels::FileTransferViewModel MainWindow::FileTransferViewModel() { return FileTransferPage().ViewModel(); }
-    winrt::Osmium::ViewModels::TouchLayoutsViewModel MainWindow::TouchLayoutsViewModel() { return TouchLayoutsPage().ViewModel(); }
-    winrt::Osmium::ViewModels::PortMappingViewModel MainWindow::PortMappingViewModel() { return PortMappingPage().ViewModel(); }
+    winrt::Osmium::ViewModels::RemoteConnectViewModel MainWindow::RemoteConnectViewModel()
+    {
+        return RemoteConnectPage().ViewModel();
+    }
+    winrt::Osmium::ViewModels::QuickLaunchViewModel MainWindow::QuickLaunchViewModel()
+    {
+        return QuickLaunchPage().ViewModel();
+    }
+    winrt::Osmium::ViewModels::AccountViewModel MainWindow::AccountViewModel()
+    {
+        return AccountPage().ViewModel();
+    }
+    winrt::Osmium::ViewModels::SettingsViewModel MainWindow::SettingsViewModel()
+    {
+        return SettingsPage().ViewModel();
+    }
+    winrt::Osmium::ViewModels::FileTransferViewModel MainWindow::FileTransferViewModel()
+    {
+        return FileTransferPage().ViewModel();
+    }
+    winrt::Osmium::ViewModels::TouchLayoutsViewModel MainWindow::TouchLayoutsViewModel()
+    {
+        return TouchLayoutsPage().ViewModel();
+    }
+    winrt::Osmium::ViewModels::PortMappingViewModel MainWindow::PortMappingViewModel()
+    {
+        return PortMappingPage().ViewModel();
+    }
 
-    event_token MainWindow::PropertyChanged(PropertyChangedEventHandler const& handler) { return propertyChanged_.add(handler); }
-    void MainWindow::PropertyChanged(event_token const& token) noexcept { propertyChanged_.remove(token); }
-    event_token MainWindow::GamepadSettingsChanged(EventHandler<IInspectable> const& handler) { return gamepadSettingsChanged_.add(handler); }
-    void MainWindow::GamepadSettingsChanged(event_token const& token) noexcept { gamepadSettingsChanged_.remove(token); }
-    event_token MainWindow::SettingsOpened(EventHandler<IInspectable> const& handler) { return settingsOpened_.add(handler); }
-    void MainWindow::SettingsOpened(event_token const& token) noexcept { settingsOpened_.remove(token); }
+    event_token MainWindow::PropertyChanged(PropertyChangedEventHandler const& handler)
+    {
+        return propertyChanged_.add(handler);
+    }
+    void MainWindow::PropertyChanged(event_token const& token) noexcept
+    {
+        propertyChanged_.remove(token);
+    }
+    event_token MainWindow::GamepadSettingsChanged(EventHandler<IInspectable> const& handler)
+    {
+        return gamepadSettingsChanged_.add(handler);
+    }
+    void MainWindow::GamepadSettingsChanged(event_token const& token) noexcept
+    {
+        gamepadSettingsChanged_.remove(token);
+    }
+    event_token MainWindow::SettingsOpened(EventHandler<IInspectable> const& handler)
+    {
+        return settingsOpened_.add(handler);
+    }
+    void MainWindow::SettingsOpened(event_token const& token) noexcept
+    {
+        settingsOpened_.remove(token);
+    }
 
     void MainWindow::NavigateTo(hstring const& section)
     {
-        for (auto const& items : {NavigationRoot().MenuItems(), NavigationRoot().FooterMenuItems()})
+        for (auto const& items : { NavigationRoot().MenuItems(), NavigationRoot().FooterMenuItems() })
         {
             for (auto const& entry : items)
             {
@@ -174,9 +220,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             {
                 gamepadPage_ = winrt::Osmium::UI::Xaml::View::Pages::GamepadMapperPage{};
                 gamepadPage_.ViewModel().BehaviorChanged([weak = get_weak()](auto const&, auto const&)
-                {
-                    if (auto self = weak.get()) self->gamepadSettingsChanged_(*self, nullptr);
-                });
+                                                         {
+                                                             if (auto self = weak.get()) self->gamepadSettingsChanged_(*self, nullptr);
+                                                         });
             }
             PageFrame().Content(gamepadPage_);
         }
@@ -186,7 +232,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
 
         selectedSection_ = section;
-        propertyChanged_(*this, PropertyChangedEventArgs{L"SelectedSection"});
+        propertyChanged_(*this, PropertyChangedEventArgs{ L"SelectedSection" });
         if (section == L"Settings") settingsOpened_(*this, nullptr);
     }
 }

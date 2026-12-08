@@ -1,4 +1,4 @@
-#include "XamlWorkaround.h"
+﻿#include "XamlWorkaround.h"
 #include "UI/Xaml/Control/TogglePasswordBox.xaml.h"
 #if __has_include("UI/Xaml/Control/TogglePasswordBox.g.cpp")
 #include "UI/Xaml/Control/TogglePasswordBox.g.cpp"
@@ -19,7 +19,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
     {
         static auto const property = DependencyProperty::Register(
             L"Password", winrt::xaml_typename<winrt::hstring>(), winrt::xaml_typename<class_type>(),
-            PropertyMetadata{winrt::box_value(winrt::hstring{}), PropertyChangedCallback{&TogglePasswordBox::OnPasswordPropertyChanged}});
+            PropertyMetadata{ winrt::box_value(winrt::hstring{}), PropertyChangedCallback{ &TogglePasswordBox::OnPasswordPropertyChanged } });
         return property;
     }
 
@@ -58,7 +58,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
     {
         static auto const property = DependencyProperty::Register(
             L"Header", winrt::xaml_typename<winrt::hstring>(), winrt::xaml_typename<class_type>(),
-            PropertyMetadata{winrt::box_value(winrt::hstring{})});
+            PropertyMetadata{ winrt::box_value(winrt::hstring{}) });
         return property;
     }
 
@@ -87,7 +87,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
     {
         static auto const property = DependencyProperty::Register(
             L"AllowReveal", winrt::xaml_typename<bool>(), winrt::xaml_typename<class_type>(),
-            PropertyMetadata{winrt::box_value(true), PropertyChangedCallback{&TogglePasswordBox::OnRevealPropertyChanged}});
+            PropertyMetadata{ winrt::box_value(true), PropertyChangedCallback{ &TogglePasswordBox::OnRevealPropertyChanged } });
         return property;
     }
 
@@ -95,7 +95,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
     {
         static auto const property = DependencyProperty::Register(
             L"IsPasswordRevealed", winrt::xaml_typename<bool>(), winrt::xaml_typename<class_type>(),
-            PropertyMetadata{winrt::box_value(false), PropertyChangedCallback{&TogglePasswordBox::OnRevealPropertyChanged}});
+            PropertyMetadata{ winrt::box_value(false), PropertyChangedCallback{ &TogglePasswordBox::OnRevealPropertyChanged } });
         return property;
     }
 
@@ -125,7 +125,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
             box.IsPasswordRevealed(false);
     }
 
-    bool TogglePasswordBox::FocusPassword(FocusState value)
+    bool TogglePasswordBox::FocusPassword(winrt::Microsoft::UI::Xaml::FocusState value)
     {
         auto box = InnerPasswordBox();
         return box && box.Focus(value);
@@ -153,7 +153,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
 
     Thickness TogglePasswordBox::RevealPadding(bool allowReveal)
     {
-        return allowReveal ? Thickness{11, 5, 36, 6} : Thickness{11, 5, 11, 6};
+        return allowReveal ? Thickness{ 11, 5, 36, 6 } : Thickness{ 11, 5, 11, 6 };
     }
 
     PasswordRevealMode TogglePasswordBox::RevealMode(bool allowReveal, bool revealed)
