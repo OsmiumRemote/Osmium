@@ -6,8 +6,7 @@
     xmlns:vm="using:Osmium.ViewModels">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24,16,24,24" Spacing="16">
-            <TextBlock Style="{StaticResource OsmiumPageTitleStyle}"
-                       Text="{x:Bind Localization.Text('Assist_PageTitle', Localization.Language), Mode=OneWay}" />
+            <TextBlock x:Uid="Xaml_Assist_PageTitle_Text" Style="{StaticResource OsmiumPageTitleStyle}" />
 
             <Border Padding="22,18" Style="{StaticResource OsmiumCardContainerStyle}">
                 <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="14">
@@ -24,13 +23,10 @@
                         </VisualStateGroup>
                     </VisualStateManager.VisualStateGroups>
                     <StackPanel Orientation="Horizontal" Spacing="16" Grid.ColumnSpan="3">
-                        <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"
-                                   Text="{x:Bind Localization.Text('Assist_ThisDevice', Localization.Language), Mode=OneWay}" />
+                        <TextBlock x:Uid="Xaml_Assist_ThisDevice_Text" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" />
                         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                            <TextBlock VerticalAlignment="Center" FontSize="13"
-                                       Text="{x:Bind Localization.Text('Assist_AllowRemote', Localization.Language), Mode=OneWay}" />
-                            <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
-                                          AutomationProperties.Name="{x:Bind Localization.Text('Assist_AllowRemote', Localization.Language), Mode=OneWay}"
+                            <TextBlock x:Uid="Xaml_Assist_AllowRemote_Text" VerticalAlignment="Center" FontSize="13" />
+                            <ToggleSwitch x:Uid="Xaml_Assist_AllowRemote_Name" Style="{StaticResource OsmiumCompactToggleStyle}"
                                           IsOn="{x:Bind ViewModel.LocalDevice.AllowRemoteControl, Mode=OneWay}"
                                           Toggled="AllowRemote_Toggled"
                                           IsEnabled="{x:Bind CanChangeHost(ViewModel.LocalDevice.IsHosting), Mode=OneWay}" />
@@ -38,35 +34,30 @@
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" VerticalAlignment="Bottom" Spacing="5">
-                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind Localization.Text('Assist_MyDeviceId', Localization.Language), Mode=OneWay}" />
+                        <TextBlock x:Uid="Xaml_Assist_MyDeviceId_Text" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBlock FontSize="26" FontWeight="SemiBold" IsTextSelectionEnabled="True"
                                    Text="{x:Bind ViewModel.LocalDevice.DeviceId, Mode=OneWay}" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8" VerticalAlignment="Bottom">
-                        <ComboBox x:Name="VerificationBox" MinWidth="170" HorizontalAlignment="Stretch"
-                                  AutomationProperties.Name="{x:Bind Localization.Text('Assist_VerifyMethod', Localization.Language), Mode=OneWay}"
+                        <ComboBox x:Uid="Xaml_Assist_VerifyMethod_Name" x:Name="VerificationBox" MinWidth="170" HorizontalAlignment="Stretch"
                                   SelectedIndex="{x:Bind ViewModel.LocalDevice.VerificationMethod, Mode=OneWay}"
                                   SelectionChanged="Verification_SelectionChanged"
                                   IsEnabled="{x:Bind CanChangeHost(ViewModel.LocalDevice.IsHosting), Mode=OneWay}">
-                            <ComboBoxItem Content="{x:Bind Localization.Text('Assist_OptTemp', Localization.Language), Mode=OneWay}" />
-                            <ComboBoxItem Content="{x:Bind Localization.Text('Assist_OptTempConfirm', Localization.Language), Mode=OneWay}" />
-                            <ComboBoxItem Content="{x:Bind Localization.Text('Assist_OptFixed', Localization.Language), Mode=OneWay}" />
+                            <ComboBoxItem x:Uid="Xaml_Assist_OptTemp_Content" />
+                            <ComboBoxItem x:Uid="Xaml_Assist_OptTempConfirm_Content" />
+                            <ComboBoxItem x:Uid="Xaml_Assist_OptFixed_Content" />
                         </ComboBox>
                         <Border Background="{ThemeResource OsmiumSubtlePillBrush}" CornerRadius="6" Padding="10,4">
                             <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                <TextBlock VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                           Text="{x:Bind Localization.Text('Assist_CodePrefix', Localization.Language), Mode=OneWay}" />
+                                <TextBlock x:Uid="Xaml_Assist_CodePrefix_Text" VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <TextBlock VerticalAlignment="Center" MinWidth="60" FontSize="15" FontWeight="SemiBold"
                                            Text="{x:Bind ViewModel.LocalDevice.DisplayedAccessCode, Mode=OneWay}" />
-                                <Button Background="Transparent" BorderThickness="0" Padding="4"
-                                        AutomationProperties.Name="{x:Bind Localization.Text('Assist_ToggleLocalCode', Localization.Language), Mode=OneWay}"
+                                <Button x:Uid="Xaml_Assist_ToggleLocalCode_Name" Background="Transparent" BorderThickness="0" Padding="4"
                                         Click="ToggleLocalCode_Click" IsEnabled="{x:Bind ViewModel.LocalDevice.CanShareCredentials, Mode=OneWay}">
                                     <FontIcon Glyph="&#xE5F6;" FontFamily="{StaticResource FluentIconsFont}" FontSize="16" />
                                 </Button>
-                                <Button Background="Transparent" BorderThickness="0" Padding="4"
-                                        AutomationProperties.Name="{x:Bind Localization.Text('Gamepad_RefreshBtn', Localization.Language), Mode=OneWay}"
+                                <Button x:Uid="Xaml_Gamepad_RefreshBtn_Name" Background="Transparent" BorderThickness="0" Padding="4"
                                         Click="LocalDeviceAction_Click" Tag="RegenerateCode"
                                         IsEnabled="{x:Bind ViewModel.LocalDevice.CanShareCredentials, Mode=OneWay}">
                                     <FontIcon Glyph="&#xF13E;" FontFamily="{StaticResource FluentIconsFont}" FontSize="16" />
@@ -75,8 +66,7 @@
                         </Border>
                     </StackPanel>
 
-                    <Button x:Name="CopyShareButton" Grid.Row="2" Grid.ColumnSpan="3" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                            Content="{x:Bind Localization.Text('Assist_CopyShare', Localization.Language), Mode=OneWay}"
+                    <Button x:Uid="Xaml_Assist_CopyShare_Content" x:Name="CopyShareButton" Grid.Row="2" Grid.ColumnSpan="3" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                             Click="LocalDeviceAction_Click" Tag="CopyShare"
                             IsEnabled="{x:Bind ViewModel.LocalDevice.CanShareCredentials, Mode=OneWay}" />
                 </Grid>
@@ -84,29 +74,22 @@
 
             <Border Padding="22,18" Style="{StaticResource OsmiumCardContainerStyle}">
                 <StackPanel Spacing="14">
-                    <TextBlock FontSize="15" FontWeight="SemiBold"
-                               Text="{x:Bind Localization.Text('Assist_PartnerHeader', Localization.Language), Mode=OneWay}" />
+                    <TextBlock x:Uid="Xaml_Assist_PartnerHeader_Text" FontSize="15" FontWeight="SemiBold" />
                     <Grid ColumnDefinitions="1.15*,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
-                        <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind Localization.Text('Assist_PartnerId', Localization.Language), Mode=OneWay}" />
-                        <TextBlock Grid.Column="1" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind Localization.Text('Assist_PartnerCode', Localization.Language), Mode=OneWay}" />
-                        <controls:VerticallyAlignedTextBox Grid.Row="1" MinHeight="38" MaxLength="24" KeyDown="ConnectInput_KeyDown"
-                            Text="{x:Bind ViewModel.TargetDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            PlaceholderText="{x:Bind Localization.Text('Assist_PartnerIdPlaceholder', Localization.Language), Mode=OneWay}"
-                            AutomationProperties.Name="{x:Bind Localization.Text('Assist_PartnerId', Localization.Language), Mode=OneWay}" />
-                        <controls:TogglePasswordBox x:Name="TargetAccessCodeBox" Grid.Row="1" Grid.Column="1" MinHeight="38" KeyDown="ConnectInput_KeyDown"
-                            Password="{x:Bind ViewModel.AccessCode, Mode=TwoWay}"
-                            PlaceholderText="{x:Bind Localization.Text('Assist_PartnerCodePlaceholder', Localization.Language), Mode=OneWay}"
-                            AutomationProperties.Name="{x:Bind Localization.Text('Assist_PartnerCode', Localization.Language), Mode=OneWay}" />
+                        <TextBlock x:Uid="Xaml_Assist_PartnerId_Text" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Uid="Xaml_Assist_PartnerCode_Text" Grid.Column="1" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <controls:VerticallyAlignedTextBox x:Uid="Xaml_Assist_PartnerId_Name_Assist_PartnerIdPlaceholder_PlaceholderText" Grid.Row="1" MinHeight="38" MaxLength="24" KeyDown="ConnectInput_KeyDown"
+                            Text="{x:Bind ViewModel.TargetDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <controls:TogglePasswordBox x:Uid="Xaml_Assist_PartnerCode_Name_Assist_PartnerCodePlaceholder_PlaceholderText" x:Name="TargetAccessCodeBox" Grid.Row="1" Grid.Column="1" MinHeight="38" KeyDown="ConnectInput_KeyDown"
+                            Password="{x:Bind ViewModel.AccessCode, Mode=TwoWay}" />
                         <Button Grid.Row="1" Grid.Column="2" Height="38" MinWidth="106" Style="{StaticResource AccentButtonStyle}"
                                 Content="{x:Bind ViewModel.ConnectButtonText, Mode=OneWay}"
                                 Click="{x:Bind ViewModel.RequestConnect}" IsEnabled="{x:Bind ViewModel.CanConnect, Mode=OneWay}" />
                     </Grid>
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                        <CheckBox Content="{x:Bind Localization.Text('Peer_ViewOnlyAction', Localization.Language), Mode=OneWay}"
+                        <CheckBox x:Uid="Xaml_Peer_ViewOnlyAction_Content"
                                   IsChecked="{x:Bind ViewModel.ViewOnly, Mode=TwoWay}" />
-                        <CheckBox Content="{x:Bind Localization.Text('Set_RelayOnly', Localization.Language), Mode=OneWay}"
+                        <CheckBox x:Uid="Xaml_Set_RelayOnly_Content"
                                   IsChecked="{x:Bind ViewModel.RelayOnly, Mode=TwoWay}" />
                     </StackPanel>
                     <Border Padding="14,10" Background="{ThemeResource OsmiumCardSubtleBrush}"
@@ -115,21 +98,18 @@
                             <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsConnecting, Mode=OneWay}" />
                             <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                                        Text="{x:Bind ViewModel.Status, Mode=OneWay}" />
-                            <Button Grid.Column="2" Content="{x:Bind Localization.Text('Assist_EndSession', Localization.Language), Mode=OneWay}"
+                            <Button x:Uid="Xaml_Assist_EndSession_Content" Grid.Column="2"
                                     Click="{x:Bind ViewModel.RequestCancel}" IsEnabled="{x:Bind ViewModel.IsConnecting, Mode=OneWay}" />
                         </Grid>
                     </Border>
 
                     <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"
-                                   Text="{x:Bind Localization.Text('Assist_RecentTitle', Localization.Language), Mode=OneWay}" />
-                        <Button Grid.Column="1" Background="Transparent" BorderThickness="0"
-                                Content="{x:Bind Localization.Text('Assist_ClearHistory', Localization.Language), Mode=OneWay}"
+                        <TextBlock x:Uid="Xaml_Assist_RecentTitle_Text" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" />
+                        <Button x:Uid="Xaml_Assist_ClearHistory_Content" Grid.Column="1" Background="Transparent" BorderThickness="0"
                                 Click="{x:Bind ViewModel.RequestClearRecent}" />
                     </Grid>
-                    <TextBlock x:Name="NoRecentText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               Text="{x:Bind Localization.Text('Assist_NoRecent', Localization.Language), Mode=OneWay}" />
+                    <TextBlock x:Uid="Xaml_Assist_NoRecent_Text" x:Name="NoRecentText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <GridView MaxHeight="180" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RecentSession_ItemClick"
                               ItemsSource="{x:Bind ViewModel.RecentSessions}" SelectedItem="{x:Bind ViewModel.SelectedRecentSession, Mode=TwoWay}">
                         <GridView.ItemsPanel>
@@ -162,9 +142,8 @@
                         </GridView.ItemTemplate>
                     </GridView>
                     <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind SelectionVisibility(ViewModel.HasRecentSelection), Mode=OneWay}">
-                        <TextBox MinWidth="180" MaxLength="64" Text="{x:Bind ViewModel.RenameName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 PlaceholderText="{x:Bind Localization.Text('Assist_RecentRemark', Localization.Language), Mode=OneWay}" />
-                        <Button Content="{x:Bind Localization.Text('Acc_SaveBtn', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestRenameRecent}" />
+                        <TextBox x:Uid="Xaml_Assist_RecentRemark_PlaceholderText" MinWidth="180" MaxLength="64" Text="{x:Bind ViewModel.RenameName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button x:Uid="Xaml_Acc_SaveBtn_Content" Click="{x:Bind ViewModel.RequestRenameRecent}" />
                     </StackPanel>
                 </StackPanel>
             </Border>

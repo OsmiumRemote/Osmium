@@ -13,20 +13,19 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24" Spacing="12">
-            <TextBlock FontSize="22" Text="{x:Bind Localization.Text('Nav_TouchLayouts', Localization.Language), Mode=OneWay}" />
-            <ComboBox
-                Header="{x:Bind Localization.Text('Ui_Layout_collection', Localization.Language), Mode=OneWay}"
+            <TextBlock x:Uid="Xaml_Nav_TouchLayouts_Text" FontSize="22" />
+            <ComboBox x:Uid="Xaml_Layout_collection_Header"
                 SelectedIndex="{x:Bind ViewModel.TouchLayoutModeIndex, Mode=TwoWay}">
-                <ComboBoxItem Content="{x:Bind Localization.Text('Layouts_My', Localization.Language), Mode=OneWay}" />
-                <ComboBoxItem Content="{x:Bind Localization.Text('Layouts_Inbox', Localization.Language), Mode=OneWay}" />
-                <ComboBoxItem Content="{x:Bind Localization.Text('Layouts_Market', Localization.Language), Mode=OneWay}" />
+                <ComboBoxItem x:Uid="Xaml_Layouts_My_Content" />
+                <ComboBoxItem x:Uid="Xaml_Layouts_Inbox_Content" />
+                <ComboBoxItem x:Uid="Xaml_Layouts_Market_Content" />
             </ComboBox>
-            <controls:VerticallyAlignedTextBox Header="{x:Bind Localization.Text('Ui_Search_marketplace', Localization.Language), Mode=OneWay}" Text="{x:Bind ViewModel.TouchLayoutSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox x:Uid="Xaml_Search_marketplace_Header" Text="{x:Bind ViewModel.TouchLayoutSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="refreshTouchLayoutsButton" Content="{x:Bind Localization.Text('Ui_Load_layouts', Localization.Language), Mode=OneWay}"  Tag="RefreshTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="previousTouchLayoutsButton" Content="{x:Bind Localization.Text('Acc_PreviousPage', Localization.Language), Mode=OneWay}"  Tag="PreviousTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="nextTouchLayoutsButton" Content="{x:Bind Localization.Text('Acc_NextPage', Localization.Language), Mode=OneWay}"  Tag="NextTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Name="importTouchLayoutButton" Content="{x:Bind Localization.Text('Ui_Add_selected_layout', Localization.Language), Mode=OneWay}"  Tag="ImportSelectedTouchLayout" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Uid="Xaml_Load_layouts_Content" x:Name="refreshTouchLayoutsButton"  Tag="RefreshTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Uid="Xaml_Acc_PreviousPage_Content" x:Name="previousTouchLayoutsButton"  Tag="PreviousTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Uid="Xaml_Acc_NextPage_Content" x:Name="nextTouchLayoutsButton"  Tag="NextTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Uid="Xaml_Add_selected_layout_Content" x:Name="importTouchLayoutButton"  Tag="ImportSelectedTouchLayout" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <ListView
                 ItemsSource="{x:Bind ViewModel.Layouts}"

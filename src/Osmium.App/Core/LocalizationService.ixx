@@ -8,8 +8,7 @@ export namespace Osmium::Core
     class LocalizationService final
     {
     public:
-        static void Initialize(std::wstring_view preferredLanguage) noexcept;
-        static void ApplyLanguage(std::wstring_view preferredLanguage) noexcept;
+        static void InitializeUiLanguage(std::wstring_view preferredLanguage) noexcept;
         static std::wstring ActiveLanguage();
         static std::wstring ResolveLanguage(std::wstring_view preferredLanguage);
         static std::wstring GetString(std::wstring_view key) noexcept;

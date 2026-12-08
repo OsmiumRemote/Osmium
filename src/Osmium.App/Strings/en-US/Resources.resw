@@ -278,6 +278,10 @@
   <data name="Settings_CustomResLabel" xml:space="preserve"><value>Custom Resolution</value></data>
   <data name="Settings_CustomFpsLabel" xml:space="preserve"><value>Custom Frame Rate</value></data>
   <data name="Settings_LangRestartNotice" xml:space="preserve"><value>Language saved, restarting Osmium to apply changes...</value></data>
+  <data name="Settings_LanguageRestartPrompt" xml:space="preserve"><value>Restart Osmium to apply the selected language.</value></data>
+  <data name="Settings_LanguageRestartButton" xml:space="preserve"><value>Restart</value></data>
+  <data name="Settings_LanguageRestartActiveSession" xml:space="preserve"><value>End the current remote session before restarting Osmium.</value></data>
+  <data name="Settings_LanguageRestartFailed" xml:space="preserve"><value>Could not restart Osmium. Close and reopen the app to apply the language.</value></data>
   <data name="Settings_LangRestartPendingTitle" xml:space="preserve"><value>Restart After Remote Session</value></data>
   <data name="Settings_LangRestartPendingMsg" xml:space="preserve"><value>A remote session is currently active. Your language choice has been saved and Osmium will exit and restart automatically after the remote session ends.</value></data>
   <data name="Gamepad_HeaderTitle" xml:space="preserve"><value>Gamepad Mapper</value></data>
@@ -1308,6 +1312,12 @@
   <data name="FileTransfer_NewRemoteFolder" xml:space="preserve"><value>New remote folder</value></data>
   <data name="FileTransfer_PreviousPage" xml:space="preserve"><value>Previous page</value></data>
   <data name="FileTransfer_NextPage" xml:space="preserve"><value>Next page</value></data>
+  <data name="FileTransfer_RemotePageFmt" xml:space="preserve"><value>Page {0}</value></data>
+  <data name="FileTransfer_RemoteLoading" xml:space="preserve"><value>Loading remote folder…</value></data>
+  <data name="FileTransfer_RemoteReadFailed" xml:space="preserve"><value>Unable to read the remote folder.</value></data>
+  <data name="FileTransfer_RemoteFolderLoaded" xml:space="preserve"><value>Remote folder loaded.</value></data>
+  <data name="Xaml_FileTransfer_PreviousPage_Content.Content" xml:space="preserve"><value>Previous page</value></data>
+  <data name="Xaml_FileTransfer_NextPage_Content.Content" xml:space="preserve"><value>Next page</value></data>
   <data name="FileTransfer_ConcurrentFiles" xml:space="preserve"><value>Concurrent files</value></data>
   <data name="FileTransfer_LocalTab" xml:space="preserve"><value>Local</value></data>
   <data name="FileTransfer_RemoteTab" xml:space="preserve"><value>Remote</value></data>
@@ -1516,178 +1526,347 @@
   <data name="Host_DisplayBehaviorOnly" xml:space="preserve"><value>Use only this display</value></data>
   <data name="Peer_DeviceDetails" xml:space="preserve"><value>Device details</value></data>
   <data name="Nav_TouchLayouts" xml:space="preserve"><value>Touch layouts</value></data>
-  <data name="Ui_Access_codes" xml:space="preserve"><value>Access codes</value></data>
-  <data name="Ui_Account_history" xml:space="preserve"><value>Account history</value></data>
-  <data name="Ui_Account_password" xml:space="preserve"><value>Account password</value></data>
-  <data name="Ui_Account_password_for_2FA" xml:space="preserve"><value>Account password for 2FA</value></data>
-  <data name="Ui_Account_security" xml:space="preserve"><value>Account security</value></data>
-  <data name="Ui_Account_username" xml:space="preserve"><value>Account username</value></data>
-  <data name="Ui_Account_verification_code" xml:space="preserve"><value>Account verification code</value></data>
-  <data name="Ui_Add_selected_layout" xml:space="preserve"><value>Add selected layout</value></data>
-  <data name="Ui_After_each_session" xml:space="preserve"><value>After each session</value></data>
-  <data name="Ui_Allow_host_file_transfer" xml:space="preserve"><value>Allow host file transfer</value></data>
-  <data name="Ui_Allow_port_mapping" xml:space="preserve"><value>Allow port mapping</value></data>
-  <data name="Ui_Allow_privacy_screen" xml:space="preserve"><value>Allow privacy screen</value></data>
-  <data name="Ui_Allow_remote_control" xml:space="preserve"><value>Allow remote control</value></data>
-  <data name="Ui_Allow_remote_quick_launch" xml:space="preserve"><value>Allow remote quick launch</value></data>
-  <data name="Ui_Allow_remote_shutdown_and_restart" xml:space="preserve"><value>Allow remote shutdown and restart</value></data>
-  <data name="Ui_Allow_virtual_keyboard_input" xml:space="preserve"><value>Allow virtual keyboard input</value></data>
-  <data name="Ui_Application_name" xml:space="preserve"><value>Application name</value></data>
-  <data name="Ui_Authenticator_code" xml:space="preserve"><value>Authenticator code</value></data>
-  <data name="Ui_Bind_provider" xml:space="preserve"><value>Bind provider</value></data>
-  <data name="Ui_Blocked_accounts" xml:space="preserve"><value>Blocked accounts</value></data>
-  <data name="Ui_Browse" xml:space="preserve"><value>Browse</value></data>
-  <data name="Ui_Cached_wallpaper" xml:space="preserve"><value>Cached wallpaper</value></data>
-  <data name="Ui_Cancel_QR_sign_in" xml:space="preserve"><value>Cancel QR sign-in</value></data>
-  <data name="Ui_Cancel_transfers" xml:space="preserve"><value>Cancel transfers</value></data>
-  <data name="Ui_Choose_privacy_wallpaper" xml:space="preserve"><value>Choose privacy wallpaper</value></data>
-  <data name="Ui_Clipboard_and_file_transfer" xml:space="preserve"><value>Clipboard and file transfer</value></data>
-  <data name="Ui_Clipboard_and_files" xml:space="preserve"><value>Clipboard and files</value></data>
-  <data name="Ui_Confirm_2FA_setup" xml:space="preserve"><value>Confirm 2FA setup</value></data>
-  <data name="Ui_Confirm_account_email" xml:space="preserve"><value>Confirm account email</value></data>
-  <data name="Ui_Confirm_email_address" xml:space="preserve"><value>Confirm email address</value></data>
-  <data name="Ui_Copy_session_statistics" xml:space="preserve"><value>Copy session statistics</value></data>
-  <data name="Ui_Create_login_key" xml:space="preserve"><value>Create login key</value></data>
-  <data name="Ui_Create_remote_folder" xml:space="preserve"><value>Create remote folder</value></data>
-  <data name="Ui_Create_sign_in_QR_code" xml:space="preserve"><value>Create sign-in QR code</value></data>
-  <data name="Ui_Credential_master_password" xml:space="preserve"><value>Credential master password</value></data>
-  <data name="Ui_Current_password" xml:space="preserve"><value>Current password</value></data>
-  <data name="Ui_Decline" xml:space="preserve"><value>Decline</value></data>
-  <data name="Ui_Delete_cached_wallpaper" xml:space="preserve"><value>Delete cached wallpaper</value></data>
-  <data name="Ui_Delete_saved" xml:space="preserve"><value>Delete saved</value></data>
-  <data name="Ui_Delete_selected_app" xml:space="preserve"><value>Delete selected app</value></data>
-  <data name="Ui_Delete_selected_key" xml:space="preserve"><value>Delete selected key</value></data>
-  <data name="Ui_Device_ID_empty_for_this_device" xml:space="preserve"><value>Device ID (empty for this device)</value></data>
-  <data name="Ui_Display_mode" xml:space="preserve"><value>Display mode</value></data>
-  <data name="Ui_Download_portable_package" xml:space="preserve"><value>Download portable package</value></data>
-  <data name="Ui_Email_change_code" xml:space="preserve"><value>Email change code</value></data>
-  <data name="Ui_Encrypt_remote_sessions" xml:space="preserve"><value>Encrypt remote sessions</value></data>
-  <data name="Ui_Expand" xml:space="preserve"><value>Expand</value></data>
-  <data name="Ui_Fill" xml:space="preserve"><value>Fill</value></data>
-  <data name="Ui_Find_recovery_options" xml:space="preserve"><value>Find recovery options</value></data>
-  <data name="Ui_Fit" xml:space="preserve"><value>Fit</value></data>
-  <data name="Ui_Fixed_access_code" xml:space="preserve"><value>Fixed access code</value></data>
-  <data name="Ui_Folder_or_executable_path" xml:space="preserve"><value>Folder or executable path</value></data>
-  <data name="Ui_Generate_a_new_temporary_code" xml:space="preserve"><value>Generate a new temporary code</value></data>
-  <data name="Ui_Host_display_settings" xml:space="preserve"><value>Host display settings</value></data>
-  <data name="Ui_Incoming_remote_session" xml:space="preserve"><value>Incoming remote session</value></data>
-  <data name="Ui_Install_host_drivers" xml:space="preserve"><value>Install host drivers</value></data>
-  <data name="Ui_Install_service" xml:space="preserve"><value>Install service</value></data>
-  <data name="Ui_Keep_remote_hosting_available_without_the_desktop_app" xml:space="preserve"><value>Keep remote hosting available without the desktop app</value></data>
-  <data name="Ui_Keyboard_layout" xml:space="preserve"><value>Keyboard layout</value></data>
-  <data name="Ui_Launch" xml:space="preserve"><value>Launch</value></data>
-  <data name="Ui_Launch_selected_app" xml:space="preserve"><value>Launch selected app</value></data>
-  <data name="Ui_Layout_collection" xml:space="preserve"><value>Layout collection</value></data>
-  <data name="Ui_List_folder" xml:space="preserve"><value>List folder</value></data>
-  <data name="Ui_Load_credential" xml:space="preserve"><value>Load credential</value></data>
-  <data name="Ui_Load_layouts" xml:space="preserve"><value>Load layouts</value></data>
-  <data name="Ui_Local_file_to_upload" xml:space="preserve"><value>Local file to upload</value></data>
-  <data name="Ui_MAC_address" xml:space="preserve"><value>MAC address</value></data>
-  <data name="Ui_Mapping_name" xml:space="preserve"><value>Mapping name</value></data>
-  <data name="Ui_Maximum_host_FPS" xml:space="preserve"><value>Maximum host FPS</value></data>
-  <data name="Ui_Maximum_host_bitrate_Kbps" xml:space="preserve"><value>Maximum host bitrate (Kbps)</value></data>
-  <data name="Ui_Maximum_host_height" xml:space="preserve"><value>Maximum host height</value></data>
-  <data name="Ui_Maximum_host_width" xml:space="preserve"><value>Maximum host width</value></data>
-  <data name="Ui_Mouse" xml:space="preserve"><value>Mouse</value></data>
-  <data name="Ui_Mute_output" xml:space="preserve"><value>Mute output</value></data>
-  <data name="Ui_New_account_email" xml:space="preserve"><value>New account email</value></data>
-  <data name="Ui_New_account_password" xml:space="preserve"><value>New account password</value></data>
-  <data name="Ui_New_account_username" xml:space="preserve"><value>New account username</value></data>
-  <data name="Ui_New_folder_name" xml:space="preserve"><value>New folder name</value></data>
-  <data name="Ui_New_key_name" xml:space="preserve"><value>New key name</value></data>
-  <data name="Ui_OAuth_providers" xml:space="preserve"><value>OAuth providers</value></data>
-  <data name="Ui_Open_or_download_selected" xml:space="preserve"><value>Open or download selected</value></data>
-  <data name="Ui_Open_selection" xml:space="preserve"><value>Open selection</value></data>
-  <data name="Ui_Optional_broadcast_address" xml:space="preserve"><value>Optional broadcast address</value></data>
-  <data name="Ui_Orientation" xml:space="preserve"><value>Orientation</value></data>
-  <data name="Ui_Original" xml:space="preserve"><value>Original</value></data>
-  <data name="Ui_Osmium_Remote" xml:space="preserve"><value>Osmium Remote</value></data>
-  <data name="Ui_Parent" xml:space="preserve"><value>Parent</value></data>
-  <data name="Ui_Password_set_code" xml:space="preserve"><value>Password set code</value></data>
-  <data name="Ui_Performance_overlay" xml:space="preserve"><value>Performance overlay</value></data>
-  <data name="Ui_Physical_keys" xml:space="preserve"><value>Physical keys</value></data>
-  <data name="Ui_Prefer_virtual_keyboard" xml:space="preserve"><value>Prefer virtual keyboard</value></data>
-  <data name="Ui_Primary_email" xml:space="preserve"><value>Primary email</value></data>
-  <data name="Ui_Privacy_screen" xml:space="preserve"><value>Privacy screen</value></data>
-  <data name="Ui_Privacy_wallpaper" xml:space="preserve"><value>Privacy wallpaper</value></data>
-  <data name="Ui_Private_key" xml:space="preserve"><value>Private key</value></data>
-  <data name="Ui_Private_key_PEM" xml:space="preserve"><value>Private key (PEM)</value></data>
-  <data name="Ui_Private_key_passphrase" xml:space="preserve"><value>Private-key passphrase</value></data>
-  <data name="Ui_Punch_only" xml:space="preserve"><value>Punch only</value></data>
-  <data name="Ui_QR_sign_in" xml:space="preserve"><value>QR sign-in</value></data>
-  <data name="Ui_Recovery_code" xml:space="preserve"><value>Recovery code</value></data>
-  <data name="Ui_Recovery_email_code" xml:space="preserve"><value>Recovery email code</value></data>
-  <data name="Ui_Refresh_account_history" xml:space="preserve"><value>Refresh account history</value></data>
-  <data name="Ui_Refresh_account_status" xml:space="preserve"><value>Refresh account status</value></data>
-  <data name="Ui_Refresh_blocked_accounts" xml:space="preserve"><value>Refresh blocked accounts</value></data>
-  <data name="Ui_Refresh_rate" xml:space="preserve"><value>Refresh rate</value></data>
-  <data name="Ui_Relay_only" xml:space="preserve"><value>Relay only</value></data>
-  <data name="Ui_Release_resume_cursor_capture_Ctrl_Alt_Shift_M" xml:space="preserve"><value>Release / resume cursor capture (Ctrl+Alt+Shift+M)</value></data>
-  <data name="Ui_Remote_displays" xml:space="preserve"><value>Remote displays</value></data>
-  <data name="Ui_Remote_file_workspace" xml:space="preserve"><value>Remote file workspace</value></data>
-  <data name="Ui_Remote_folder_path" xml:space="preserve"><value>Remote folder path</value></data>
-  <data name="Ui_Remote_target_address" xml:space="preserve"><value>Remote target address</value></data>
-  <data name="Ui_Remote_target_port" xml:space="preserve"><value>Remote target port</value></data>
-  <data name="Ui_Require_approval_for_incoming_sessions" xml:space="preserve"><value>Require approval for incoming sessions</value></data>
-  <data name="Ui_Reset_privacy_wallpaper" xml:space="preserve"><value>Reset privacy wallpaper</value></data>
-  <data name="Ui_Rotate_left" xml:space="preserve"><value>Rotate left</value></data>
-  <data name="Ui_Rotate_right" xml:space="preserve"><value>Rotate right</value></data>
-  <data name="Ui_Rotation" xml:space="preserve"><value>Rotation</value></data>
-  <data name="Ui_SSH_password_or_key_passphrase" xml:space="preserve"><value>SSH password or key passphrase</value></data>
-  <data name="Ui_Save_account_profile" xml:space="preserve"><value>Save account profile</value></data>
-  <data name="Ui_Save_credential" xml:space="preserve"><value>Save credential</value></data>
-  <data name="Ui_Save_credentials" xml:space="preserve"><value>Save credentials</value></data>
-  <data name="Ui_Save_credentials_locally" xml:space="preserve"><value>Save credentials locally</value></data>
-  <data name="Ui_Save_validated_application" xml:space="preserve"><value>Save validated application</value></data>
-  <data name="Ui_Saved_quick_launch_apps" xml:space="preserve"><value>Saved quick-launch apps</value></data>
-  <data name="Ui_Scale" xml:space="preserve"><value>Scale</value></data>
-  <data name="Ui_Search_marketplace" xml:space="preserve"><value>Search marketplace</value></data>
-  <data name="Ui_Secure_Shell" xml:space="preserve"><value>Secure Shell</value></data>
-  <data name="Ui_Send_Wake_on_LAN_packet" xml:space="preserve"><value>Send Wake-on-LAN packet</value></data>
-  <data name="Ui_Send_email_change_code" xml:space="preserve"><value>Send email change code</value></data>
-  <data name="Ui_Send_key_creation_code" xml:space="preserve"><value>Send key creation code</value></data>
-  <data name="Ui_Send_lock_code" xml:space="preserve"><value>Send lock code</value></data>
-  <data name="Ui_Send_password_code" xml:space="preserve"><value>Send password code</value></data>
-  <data name="Ui_Send_password_reset_code" xml:space="preserve"><value>Send password reset code</value></data>
-  <data name="Ui_Send_recovery_email_code" xml:space="preserve"><value>Send recovery email code</value></data>
-  <data name="Ui_Send_recovery_login_code" xml:space="preserve"><value>Send recovery login code</value></data>
-  <data name="Ui_Send_registration_code" xml:space="preserve"><value>Send registration code</value></data>
-  <data name="Ui_Session" xml:space="preserve"><value>Session</value></data>
-  <data name="Ui_Set_recovery_email" xml:space="preserve"><value>Set recovery email</value></data>
-  <data name="Ui_Set_up_2FA" xml:space="preserve"><value>Set up 2FA</value></data>
-  <data name="Ui_Share_clipboard" xml:space="preserve"><value>Share clipboard</value></data>
-  <data name="Ui_Shared_clipboard" xml:space="preserve"><value>Shared clipboard</value></data>
-  <data name="Ui_Show_cached_wallpaper" xml:space="preserve"><value>Show cached wallpaper</value></data>
-  <data name="Ui_Sign_in_with_Google" xml:space="preserve"><value>Sign in with Google</value></data>
-  <data name="Ui_Sign_in_with_QQ" xml:space="preserve"><value>Sign in with QQ</value></data>
-  <data name="Ui_Sign_in_with_WeChat" xml:space="preserve"><value>Sign in with WeChat</value></data>
-  <data name="Ui_Sign_in_with_recovery_code" xml:space="preserve"><value>Sign in with recovery code</value></data>
-  <data name="Ui_Start_Osmium_when_I_sign_in" xml:space="preserve"><value>Start Osmium when I sign in</value></data>
-  <data name="Ui_Start_SSH_tunnel" xml:space="preserve"><value>Start SSH tunnel</value></data>
-  <data name="Ui_Start_mapping" xml:space="preserve"><value>Start mapping</value></data>
-  <data name="Ui_Stop_selected_mapping" xml:space="preserve"><value>Stop selected mapping</value></data>
-  <data name="Ui_Storage_passphrase" xml:space="preserve"><value>Storage passphrase</value></data>
-  <data name="Ui_Stretch" xml:space="preserve"><value>Stretch</value></data>
-  <data name="Ui_Synchronize_clipboard_images" xml:space="preserve"><value>Synchronize clipboard images</value></data>
-  <data name="Ui_System" xml:space="preserve"><value>System</value></data>
-  <data name="Ui_Temporary_access_code_refresh" xml:space="preserve"><value>Temporary access code refresh</value></data>
-  <data name="Ui_Tile" xml:space="preserve"><value>Tile</value></data>
-  <data name="Ui_Tools" xml:space="preserve"><value>Tools</value></data>
-  <data name="Ui_Trusted_host_fingerprint" xml:space="preserve"><value>Trusted host fingerprint</value></data>
-  <data name="Ui_Two_factor_authentication_code" xml:space="preserve"><value>Two-factor authentication code</value></data>
-  <data name="Ui_Unbind_provider" xml:space="preserve"><value>Unbind provider</value></data>
-  <data name="Ui_Unblock_selected_account" xml:space="preserve"><value>Unblock selected account</value></data>
-  <data name="Ui_Uninstall_host_drivers" xml:space="preserve"><value>Uninstall host drivers</value></data>
-  <data name="Ui_Unlock_saved" xml:space="preserve"><value>Unlock saved</value></data>
-  <data name="Ui_Updates" xml:space="preserve"><value>Updates</value></data>
-  <data name="Ui_Upload_file_to_this_folder" xml:space="preserve"><value>Upload file to this folder</value></data>
-  <data name="Ui_Use_a_privacy_wallpaper" xml:space="preserve"><value>Use a privacy wallpaper</value></data>
-  <data name="Ui_Use_fixed_access_code" xml:space="preserve"><value>Use fixed access code</value></data>
-  <data name="Ui_Use_selected_remote_device" xml:space="preserve"><value>Use selected remote device</value></data>
-  <data name="Ui_Verify_2FA_code" xml:space="preserve"><value>Verify 2FA code</value></data>
-  <data name="Ui_Vertical_synchronization" xml:space="preserve"><value>Vertical synchronization</value></data>
-  <data name="Ui_Virtual_mouse" xml:space="preserve"><value>Virtual mouse</value></data>
-  <data name="Ui_Wake_on_LAN" xml:space="preserve"><value>Wake-on-LAN</value></data>
-  <data name="Ui_Wallpaper_device_ID" xml:space="preserve"><value>Wallpaper device ID</value></data>
-  <data name="Ui_Windows_system_service" xml:space="preserve"><value>Windows system service</value></data>
+  <data name="Xaml_About_RowCheckUpdate_Content.Content" xml:space="preserve"><value>Check for updates</value></data>
+  <data name="Xaml_Acc_ChangeEmailBtn_Content.Content" xml:space="preserve"><value>Change Email</value></data>
+  <data name="Xaml_Acc_LockBtn_Content.Content" xml:space="preserve"><value>Lock Account</value></data>
+  <data name="Xaml_Acc_LoginKeyInputLabel_Header.Header" xml:space="preserve"><value>Login Key</value></data>
+  <data name="Xaml_Acc_LogoutBtn_Content.Content" xml:space="preserve"><value>Sign Out</value></data>
+  <data name="Xaml_Acc_ModeLoginKey_Content.Content" xml:space="preserve"><value>Sign in with Login Key</value></data>
+  <data name="Xaml_Acc_ModeLogin_Content.Content" xml:space="preserve"><value>Sign In</value></data>
+  <data name="Xaml_Acc_ModeRegister_Content.Content" xml:space="preserve"><value>Create Account</value></data>
+  <data name="Xaml_Acc_ModeReset_Content.Content" xml:space="preserve"><value>Reset Password</value></data>
+  <data name="Xaml_Acc_NextPage_Content.Content" xml:space="preserve"><value>Next page</value></data>
+  <data name="Xaml_Acc_OAuthGoogleBtn_Content.Content" xml:space="preserve"><value>Google</value></data>
+  <data name="Xaml_Acc_OAuthQqBtn_Content.Content" xml:space="preserve"><value>QQ</value></data>
+  <data name="Xaml_Acc_OAuthWechatBtn_Content.Content" xml:space="preserve"><value>WeChat</value></data>
+  <data name="Xaml_Acc_PreviousPage_Content.Content" xml:space="preserve"><value>Previous page</value></data>
+  <data name="Xaml_Acc_RecoveryEmailRemoveTitle_Content.Content" xml:space="preserve"><value>Remove Recovery Email</value></data>
+  <data name="Xaml_Acc_RecoveryTitle_Text.Text" xml:space="preserve"><value>Account Recovery</value></data>
+  <data name="Xaml_Acc_RemoveDeviceBtn_Content.Content" xml:space="preserve"><value>Remove Device</value></data>
+  <data name="Xaml_Acc_RemoveTwoFaBtn_Content.Content" xml:space="preserve"><value>Remove 2FA</value></data>
+  <data name="Xaml_Acc_RowLoginKeys_Text.Text" xml:space="preserve"><value>Login Keys</value></data>
+  <data name="Xaml_Acc_RowOtp_Header.Header" xml:space="preserve"><value>Email Verification Code</value></data>
+  <data name="Xaml_Acc_RowPassword_Header.Header" xml:space="preserve"><value>Password</value></data>
+  <data name="Xaml_Acc_RowRecoveryEmail_Content.Content" xml:space="preserve"><value>Recovery Email</value></data>
+  <data name="Xaml_Acc_RowRecoveryEmail_Header.Header" xml:space="preserve"><value>Recovery Email</value></data>
+  <data name="Xaml_Acc_RowUsername_Header.Header" xml:space="preserve"><value>Username</value></data>
+  <data name="Xaml_Acc_SaveBtn_Content.Content" xml:space="preserve"><value>Save</value></data>
+  <data name="Xaml_Acc_StepAccount_Header.Header" xml:space="preserve"><value>Account Email</value></data>
+  <data name="Xaml_Acc_StepNewPassword_Header.Header" xml:space="preserve"><value>New Password</value></data>
+  <data name="Xaml_Acc_StepSetPassword_Content.Content" xml:space="preserve"><value>Set Password</value></data>
+  <data name="Xaml_Acc_TabDevices_Content.Content" xml:space="preserve"><value>Logged-in Devices</value></data>
+  <data name="Xaml_Acc_TabDevices_Text.Text" xml:space="preserve"><value>Logged-in Devices</value></data>
+  <data name="Xaml_Acc_TabHistory_Content.Content" xml:space="preserve"><value>Login history (past year)</value></data>
+  <data name="Xaml_Acc_TabProfile_Content.Content" xml:space="preserve"><value>Profile &amp; Security</value></data>
+  <data name="Xaml_Acc_TwoFaLoginTitle_Text.Text" xml:space="preserve"><value>Two-Factor Authentication</value></data>
+  <data name="Xaml_Acc_UnlockBtn_Content.Content" xml:space="preserve"><value>Unlock Account</value></data>
+  <data name="Xaml_Access_codes_Text.Text" xml:space="preserve"><value>Access codes</value></data>
+  <data name="Xaml_Account_history_Text.Text" xml:space="preserve"><value>Account history</value></data>
+  <data name="Xaml_Account_password_Header.Header" xml:space="preserve"><value>Account password</value></data>
+  <data name="Xaml_Account_password_for_2FA_Header.Header" xml:space="preserve"><value>Account password for 2FA</value></data>
+  <data name="Xaml_Account_security_Text.Text" xml:space="preserve"><value>Account security</value></data>
+  <data name="Xaml_Account_username_Header.Header" xml:space="preserve"><value>Account username</value></data>
+  <data name="Xaml_Account_verification_code_Header.Header" xml:space="preserve"><value>Account verification code</value></data>
+  <data name="Xaml_Add_selected_layout_Content.Content" xml:space="preserve"><value>Add selected layout</value></data>
+  <data name="Xaml_Adv_ResetBtn_Text.Text" xml:space="preserve"><value>Reset</value></data>
+  <data name="Xaml_After_each_session_Content.Content" xml:space="preserve"><value>After each session</value></data>
+  <data name="Xaml_Allow_host_file_transfer_Title.Title" xml:space="preserve"><value>Allow host file transfer</value></data>
+  <data name="Xaml_Allow_privacy_screen_Title.Title" xml:space="preserve"><value>Allow privacy screen</value></data>
+  <data name="Xaml_Allow_remote_control_Title.Title" xml:space="preserve"><value>Allow remote control</value></data>
+  <data name="Xaml_Allow_remote_quick_launch_Title.Title" xml:space="preserve"><value>Allow remote quick launch</value></data>
+  <data name="Xaml_Allow_remote_shutdown_and_restart_Title.Title" xml:space="preserve"><value>Allow remote shutdown and restart</value></data>
+  <data name="Xaml_Allow_virtual_keyboard_input_Title.Title" xml:space="preserve"><value>Allow virtual keyboard input</value></data>
+  <data name="Xaml_Application_name_Header.Header" xml:space="preserve"><value>Application name</value></data>
+  <data name="Xaml_Assist_AllowRemote_Name.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Allow Remote Assist</value></data>
+  <data name="Xaml_Assist_AllowRemote_Text.Text" xml:space="preserve"><value>Allow Remote Assist</value></data>
+  <data name="Xaml_Assist_ClearHistory_Content.Content" xml:space="preserve"><value>Clear</value></data>
+  <data name="Xaml_Assist_CodePrefix_Text.Text" xml:space="preserve"><value>Code: </value></data>
+  <data name="Xaml_Assist_ConnectBtn_Content.Content" xml:space="preserve"><value>Connect</value></data>
+  <data name="Xaml_Assist_CopyShare_Content.Content" xml:space="preserve"><value>Copy &amp; Share</value></data>
+  <data name="Xaml_Assist_EndSession_Content.Content" xml:space="preserve"><value>End Session</value></data>
+  <data name="Xaml_Assist_MyDeviceId_Header.Header" xml:space="preserve"><value>Device ID</value></data>
+  <data name="Xaml_Assist_MyDeviceId_Text.Text" xml:space="preserve"><value>Device ID</value></data>
+  <data name="Xaml_Assist_NoRecent_Text.Text" xml:space="preserve"><value>No recent connections</value></data>
+  <data name="Xaml_Assist_OpenSsh_Content.Content" xml:space="preserve"><value>Open SSH assistance</value></data>
+  <data name="Xaml_Assist_OptFixed_Content.Content" xml:space="preserve"><value>Fixed Safety Code</value></data>
+  <data name="Xaml_Assist_OptTempConfirm_Content.Content" xml:space="preserve"><value>Code + Local Confirm</value></data>
+  <data name="Xaml_Assist_OptTemp_Content.Content" xml:space="preserve"><value>Temporary Code Direct</value></data>
+  <data name="Xaml_Assist_PageTitle_Text.Text" xml:space="preserve"><value>Remote Assist</value></data>
+  <data name="Xaml_Assist_PartnerCode_Name_Assist_PartnerCodePlaceholder_PlaceholderText.PlaceholderText" xml:space="preserve"><value>Enter Access Code</value></data>
+  <data name="Xaml_Assist_PartnerCode_Name_Assist_PartnerCodePlaceholder_PlaceholderText.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Access Code</value></data>
+  <data name="Xaml_Assist_PartnerCode_Text.Text" xml:space="preserve"><value>Access Code</value></data>
+  <data name="Xaml_Assist_PartnerHeader_Text.Text" xml:space="preserve"><value>Control Partner Device</value></data>
+  <data name="Xaml_Assist_PartnerId_Header.Header" xml:space="preserve"><value>Partner Device ID</value></data>
+  <data name="Xaml_Assist_PartnerId_Name_Assist_PartnerIdPlaceholder_PlaceholderText.PlaceholderText" xml:space="preserve"><value>Enter Device ID</value></data>
+  <data name="Xaml_Assist_PartnerId_Name_Assist_PartnerIdPlaceholder_PlaceholderText.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Partner Device ID</value></data>
+  <data name="Xaml_Assist_PartnerId_Text.Text" xml:space="preserve"><value>Partner Device ID</value></data>
+  <data name="Xaml_Assist_RecentRemark_PlaceholderText.PlaceholderText" xml:space="preserve"><value>Edit device label</value></data>
+  <data name="Xaml_Assist_RecentTitle_Text.Text" xml:space="preserve"><value>Recent Connections</value></data>
+  <data name="Xaml_Assist_ThisDevice_Content.Content" xml:space="preserve"><value>This Device</value></data>
+  <data name="Xaml_Assist_ThisDevice_Name.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>This Device</value></data>
+  <data name="Xaml_Assist_ThisDevice_Text.Text" xml:space="preserve"><value>This Device</value></data>
+  <data name="Xaml_Assist_ToggleLocalCode_Name.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Show or hide the access code</value></data>
+  <data name="Xaml_Assist_VerifyMethod_Name.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Verification:</value></data>
+  <data name="Xaml_Authenticator_code_Header.Header" xml:space="preserve"><value>Authenticator code</value></data>
+  <data name="Xaml_Bind_provider_Content.Content" xml:space="preserve"><value>Bind provider</value></data>
+  <data name="Xaml_Blocked_accounts_Text.Text" xml:space="preserve"><value>Blocked accounts</value></data>
+  <data name="Xaml_Browse_Content.Content" xml:space="preserve"><value>Browse</value></data>
+  <data name="Xaml_Cached_wallpaper_Text.Text" xml:space="preserve"><value>Cached wallpaper</value></data>
+  <data name="Xaml_Cancel_QR_sign_in_Content.Content" xml:space="preserve"><value>Cancel QR sign-in</value></data>
+  <data name="Xaml_Cancel_transfers_Content.Content" xml:space="preserve"><value>Cancel transfers</value></data>
+  <data name="Xaml_Choose_privacy_wallpaper_Content.Content" xml:space="preserve"><value>Choose privacy wallpaper</value></data>
+  <data name="Xaml_Clipboard_and_file_transfer_Text.Text" xml:space="preserve"><value>Clipboard and file transfer</value></data>
+  <data name="Xaml_Clipboard_and_files_Text.Text" xml:space="preserve"><value>Clipboard and files</value></data>
+  <data name="Xaml_Confirm_2FA_setup_Content.Content" xml:space="preserve"><value>Confirm 2FA setup</value></data>
+  <data name="Xaml_Confirm_account_email_Header.Header" xml:space="preserve"><value>Confirm account email</value></data>
+  <data name="Xaml_Confirm_email_address_Header.Header" xml:space="preserve"><value>Confirm email address</value></data>
+  <data name="Xaml_Copy_session_statistics_Text.Text" xml:space="preserve"><value>Copy session statistics</value></data>
+  <data name="Xaml_Create_login_key_Content.Content" xml:space="preserve"><value>Create login key</value></data>
+  <data name="Xaml_Create_remote_folder_Content.Content" xml:space="preserve"><value>Create remote folder</value></data>
+  <data name="Xaml_Create_sign_in_QR_code_Content.Content" xml:space="preserve"><value>Create sign-in QR code</value></data>
+  <data name="Xaml_Credential_master_password_Header.Header" xml:space="preserve"><value>Credential master password</value></data>
+  <data name="Xaml_Current_password_Header.Header" xml:space="preserve"><value>Current password</value></data>
+  <data name="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Allow_port_mapping_Title.CloseButtonText" xml:space="preserve"><value>Decline</value></data>
+  <data name="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Allow_port_mapping_Title.PrimaryButtonText" xml:space="preserve"><value>Allow</value></data>
+  <data name="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Allow_port_mapping_Title.Title" xml:space="preserve"><value>Allow port mapping</value></data>
+  <data name="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Incoming_remote_session_Title.CloseButtonText" xml:space="preserve"><value>Decline</value></data>
+  <data name="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Incoming_remote_session_Title.PrimaryButtonText" xml:space="preserve"><value>Allow</value></data>
+  <data name="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Incoming_remote_session_Title.Title" xml:space="preserve"><value>Incoming remote session</value></data>
+  <data name="Xaml_Delete_cached_wallpaper_Content.Content" xml:space="preserve"><value>Delete cached wallpaper</value></data>
+  <data name="Xaml_Delete_saved_Content.Content" xml:space="preserve"><value>Delete saved</value></data>
+  <data name="Xaml_Delete_selected_app_Content.Content" xml:space="preserve"><value>Delete selected app</value></data>
+  <data name="Xaml_Delete_selected_key_Content.Content" xml:space="preserve"><value>Delete selected key</value></data>
+  <data name="Xaml_Device_ID_empty_for_this_device_Header.Header" xml:space="preserve"><value>Device ID (empty for this device)</value></data>
+  <data name="Xaml_Dialog_Cancel_Content.Content" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Xaml_Dialog_Close_CloseButtonText.CloseButtonText" xml:space="preserve"><value>Close</value></data>
+  <data name="Xaml_Display_mode_Text.Text" xml:space="preserve"><value>Display mode</value></data>
+  <data name="Xaml_Dock_CapturePolicy_Text.Text" xml:space="preserve"><value>Capture Policy</value></data>
+  <data name="Xaml_Dock_RemoteAssist_Text.Text" xml:space="preserve"><value>Remote Assist</value></data>
+  <data name="Xaml_Download_portable_package_Content.Content" xml:space="preserve"><value>Download portable package</value></data>
+  <data name="Xaml_Email_change_code_Header.Header" xml:space="preserve"><value>Email change code</value></data>
+  <data name="Xaml_Encrypt_remote_sessions_Title.Title" xml:space="preserve"><value>Encrypt remote sessions</value></data>
+  <data name="Xaml_Expand_Text.Text" xml:space="preserve"><value>Expand</value></data>
+  <data name="Xaml_FileTransfer_ChooseFiles_Content.Content" xml:space="preserve"><value>Choose files</value></data>
+  <data name="Xaml_FileTransfer_ChooseOneFile_Content.Content" xml:space="preserve"><value>Choose one file</value></data>
+  <data name="Xaml_FileTransfer_ClearFinished_Content.Content" xml:space="preserve"><value>Clear finished transfers</value></data>
+  <data name="Xaml_FileTransfer_ClearSelection_Content.Content" xml:space="preserve"><value>Clear selection</value></data>
+  <data name="Xaml_FileTransfer_LocalComputer_Text.Text" xml:space="preserve"><value>This computer</value></data>
+  <data name="Xaml_FileTransfer_Queue_Text.Text" xml:space="preserve"><value>Transfer queue</value></data>
+  <data name="Xaml_FileTransfer_RemoteParent_Content.Content" xml:space="preserve"><value>Remote parent folder</value></data>
+  <data name="Xaml_FileTransfer_Title_Content.Content" xml:space="preserve"><value>File transfer</value></data>
+  <data name="Xaml_FileTransfer_Title_Text.Text" xml:space="preserve"><value>File transfer</value></data>
+  <data name="Xaml_FileTransfer_UploadSelected_Content.Content" xml:space="preserve"><value>Upload selected</value></data>
+  <data name="Xaml_Fill_Text.Text" xml:space="preserve"><value>Fill</value></data>
+  <data name="Xaml_Find_recovery_options_Content.Content" xml:space="preserve"><value>Find recovery options</value></data>
+  <data name="Xaml_Fit_Text.Text" xml:space="preserve"><value>Fit</value></data>
+  <data name="Xaml_Fixed_access_code_Header.Header" xml:space="preserve"><value>Fixed access code</value></data>
+  <data name="Xaml_Folder_or_executable_path_Header.Header" xml:space="preserve"><value>Folder or executable path</value></data>
+  <data name="Xaml_Gamepad_RefreshBtn_Content.Content" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Xaml_Gamepad_RefreshBtn_Name.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Xaml_Gamepad_RefreshBtn_Text.Text" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Xaml_Generate_a_new_temporary_code_Content.Content" xml:space="preserve"><value>Generate a new temporary code</value></data>
+  <data name="Xaml_Home_DisconnectBtn_Content.Content" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="Xaml_Home_DisconnectBtn_Text.Text" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="Xaml_Home_HostControllingOverlay_Text.Text" xml:space="preserve"><value>Being Controlled</value></data>
+  <data name="Xaml_Home_MenuGoAssist_Text.Text" xml:space="preserve"><value>Open Remote Assist</value></data>
+  <data name="Xaml_Host_PolicyManual_Content.Content" xml:space="preserve"><value>Manual Only</value></data>
+  <data name="Xaml_Host_PolicyOnStartup_Content.Content" xml:space="preserve"><value>On App Startup</value></data>
+  <data name="Xaml_Host_SystemServiceUninstallBtn_Content.Content" xml:space="preserve"><value>Uninstall Service</value></data>
+  <data name="Xaml_Host_display_settings_Text.Text" xml:space="preserve"><value>Host display settings</value></data>
+  <data name="Xaml_Install_host_drivers_Text.Text" xml:space="preserve"><value>Install host drivers</value></data>
+  <data name="Xaml_Install_service_Content.Content" xml:space="preserve"><value>Install service</value></data>
+  <data name="Xaml_Keep_remote_hosting_available_without_the_desktop_app_Title.Title" xml:space="preserve"><value>Keep remote hosting available without the desktop app</value></data>
+  <data name="Xaml_Keyboard_layout_Text.Text" xml:space="preserve"><value>Keyboard layout</value></data>
+  <data name="Xaml_Launch_Content.Content" xml:space="preserve"><value>Launch</value></data>
+  <data name="Xaml_Launch_selected_app_Content.Content" xml:space="preserve"><value>Launch selected app</value></data>
+  <data name="Xaml_Layout_collection_Header.Header" xml:space="preserve"><value>Layout collection</value></data>
+  <data name="Xaml_Layouts_Inbox_Content.Content" xml:space="preserve"><value>Inbox</value></data>
+  <data name="Xaml_Layouts_Market_Content.Content" xml:space="preserve"><value>Marketplace</value></data>
+  <data name="Xaml_Layouts_My_Content.Content" xml:space="preserve"><value>My layouts</value></data>
+  <data name="Xaml_List_folder_Content.Content" xml:space="preserve"><value>List folder</value></data>
+  <data name="Xaml_Load_credential_Content.Content" xml:space="preserve"><value>Load credential</value></data>
+  <data name="Xaml_Load_layouts_Content.Content" xml:space="preserve"><value>Load layouts</value></data>
+  <data name="Xaml_Local_file_to_upload_Header.Header" xml:space="preserve"><value>Local file to upload</value></data>
+  <data name="Xaml_MAC_address_Header.Header" xml:space="preserve"><value>MAC address</value></data>
+  <data name="Xaml_Mapping_name_Header.Header" xml:space="preserve"><value>Mapping name</value></data>
+  <data name="Xaml_Maximum_host_FPS_Header.Header" xml:space="preserve"><value>Maximum host FPS</value></data>
+  <data name="Xaml_Maximum_host_bitrate_Kbps_Header.Header" xml:space="preserve"><value>Maximum host bitrate (Kbps)</value></data>
+  <data name="Xaml_Maximum_host_height_Header.Header" xml:space="preserve"><value>Maximum host height</value></data>
+  <data name="Xaml_Maximum_host_width_Header.Header" xml:space="preserve"><value>Maximum host width</value></data>
+  <data name="Xaml_Mouse_Text.Text" xml:space="preserve"><value>Mouse</value></data>
+  <data name="Xaml_Mute_output_Text.Text" xml:space="preserve"><value>Mute output</value></data>
+  <data name="Xaml_Nav_Account_Content.Content" xml:space="preserve"><value>Account</value></data>
+  <data name="Xaml_Nav_Account_Text.Text" xml:space="preserve"><value>Account</value></data>
+  <data name="Xaml_Nav_ConnectWorkspace_Content.Content" xml:space="preserve"><value>Start Assist</value></data>
+  <data name="Xaml_Nav_GamepadMapper_Content.Content" xml:space="preserve"><value>Gamepad Mapper</value></data>
+  <data name="Xaml_Nav_GamepadMapper_Text.Text" xml:space="preserve"><value>Gamepad Mapper</value></data>
+  <data name="Xaml_Nav_PortMapping_Content.Content" xml:space="preserve"><value>Port Mapping</value></data>
+  <data name="Xaml_Nav_PortMapping_Text.Text" xml:space="preserve"><value>Port Mapping</value></data>
+  <data name="Xaml_Nav_QuickLaunch_Content.Content" xml:space="preserve"><value>Quick Launch</value></data>
+  <data name="Xaml_Nav_QuickLaunch_Text.Text" xml:space="preserve"><value>Quick Launch</value></data>
+  <data name="Xaml_Nav_SectionThisDevice_Content.Content" xml:space="preserve"><value>My Device</value></data>
+  <data name="Xaml_Nav_Settings_Content.Content" xml:space="preserve"><value>Settings</value></data>
+  <data name="Xaml_Nav_Settings_Name.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Settings</value></data>
+  <data name="Xaml_Nav_Settings_Text.Text" xml:space="preserve"><value>Settings</value></data>
+  <data name="Xaml_Nav_TouchLayouts_Content.Content" xml:space="preserve"><value>Touch layouts</value></data>
+  <data name="Xaml_Nav_TouchLayouts_Text.Text" xml:space="preserve"><value>Touch layouts</value></data>
+  <data name="Xaml_New_account_email_Header.Header" xml:space="preserve"><value>New account email</value></data>
+  <data name="Xaml_New_account_password_Header.Header" xml:space="preserve"><value>New account password</value></data>
+  <data name="Xaml_New_account_username_Header.Header" xml:space="preserve"><value>New account username</value></data>
+  <data name="Xaml_New_folder_name_Header.Header" xml:space="preserve"><value>New folder name</value></data>
+  <data name="Xaml_New_key_name_Header.Header" xml:space="preserve"><value>New key name</value></data>
+  <data name="Xaml_OAuth_providers_Text.Text" xml:space="preserve"><value>OAuth providers</value></data>
+  <data name="Xaml_Open_or_download_selected_Content.Content" xml:space="preserve"><value>Open or download selected</value></data>
+  <data name="Xaml_Open_selection_Content.Content" xml:space="preserve"><value>Open selection</value></data>
+  <data name="Xaml_Optional_broadcast_address_Header.Header" xml:space="preserve"><value>Optional broadcast address</value></data>
+  <data name="Xaml_Orientation_Text.Text" xml:space="preserve"><value>Orientation</value></data>
+  <data name="Xaml_Original_Text.Text" xml:space="preserve"><value>Original</value></data>
+  <data name="Xaml_Osmium_Remote_Title.Title" xml:space="preserve"><value>Osmium Remote</value></data>
+  <data name="Xaml_Parent_Content.Content" xml:space="preserve"><value>Parent</value></data>
+  <data name="Xaml_Password_set_code_Header.Header" xml:space="preserve"><value>Password set code</value></data>
+  <data name="Xaml_Peer_CopyIdAction_Content.Content" xml:space="preserve"><value>Copy Device ID</value></data>
+  <data name="Xaml_Peer_ViewOnlyAction_Content.Content" xml:space="preserve"><value>View Only</value></data>
+  <data name="Xaml_Performance_overlay_Text.Text" xml:space="preserve"><value>Performance overlay</value></data>
+  <data name="Xaml_Physical_keys_Text.Text" xml:space="preserve"><value>Physical keys</value></data>
+  <data name="Xaml_PortMapping_LocalPort_Header.Header" xml:space="preserve"><value>Local port</value></data>
+  <data name="Xaml_Power_ActionRestart_Content.Content" xml:space="preserve"><value>Restart</value></data>
+  <data name="Xaml_Power_ActionShutdown_Content.Content" xml:space="preserve"><value>Shut Down</value></data>
+  <data name="Xaml_Power_ActionWake_Content.Content" xml:space="preserve"><value>Wake Up (WoL)</value></data>
+  <data name="Xaml_Prefer_virtual_keyboard_Text.Text" xml:space="preserve"><value>Prefer virtual keyboard</value></data>
+  <data name="Xaml_Primary_email_Content.Content" xml:space="preserve"><value>Primary email</value></data>
+  <data name="Xaml_Privacy_screen_Text.Text" xml:space="preserve"><value>Privacy screen</value></data>
+  <data name="Xaml_Privacy_wallpaper_Title.Title" xml:space="preserve"><value>Privacy wallpaper</value></data>
+  <data name="Xaml_Private_key_Header.Header" xml:space="preserve"><value>Private key</value></data>
+  <data name="Xaml_Private_key_PEM_Header.Header" xml:space="preserve"><value>Private key (PEM)</value></data>
+  <data name="Xaml_Private_key_passphrase_Header.Header" xml:space="preserve"><value>Private-key passphrase</value></data>
+  <data name="Xaml_Punch_only_Content.Content" xml:space="preserve"><value>Punch only</value></data>
+  <data name="Xaml_QL_AddAppBtn_Header.Header" xml:space="preserve"><value>Add App</value></data>
+  <data name="Xaml_QL_DrivesBtn_Content.Content" xml:space="preserve"><value>Drives</value></data>
+  <data name="Xaml_QL_ValidateBtn_Content.Content" xml:space="preserve"><value>Validate</value></data>
+  <data name="Xaml_QR_sign_in_Text.Text" xml:space="preserve"><value>QR sign-in</value></data>
+  <data name="Xaml_Recovery_code_Header.Header" xml:space="preserve"><value>Recovery code</value></data>
+  <data name="Xaml_Recovery_email_code_Header.Header" xml:space="preserve"><value>Recovery email code</value></data>
+  <data name="Xaml_Refresh_account_history_Content.Content" xml:space="preserve"><value>Refresh account history</value></data>
+  <data name="Xaml_Refresh_account_status_Content.Content" xml:space="preserve"><value>Refresh account status</value></data>
+  <data name="Xaml_Refresh_blocked_accounts_Content.Content" xml:space="preserve"><value>Refresh blocked accounts</value></data>
+  <data name="Xaml_Refresh_rate_Text.Text" xml:space="preserve"><value>Refresh rate</value></data>
+  <data name="Xaml_Relay_only_Content.Content" xml:space="preserve"><value>Relay only</value></data>
+  <data name="Xaml_Release_resume_cursor_capture_Ctrl_Alt_Shift_M_Text.Text" xml:space="preserve"><value>Release / resume cursor capture (Ctrl+Alt+Shift+M)</value></data>
+  <data name="Xaml_Remote_displays_Text.Text" xml:space="preserve"><value>Remote displays</value></data>
+  <data name="Xaml_Remote_file_workspace_Text.Text" xml:space="preserve"><value>Remote file workspace</value></data>
+  <data name="Xaml_Remote_folder_path_Header.Header" xml:space="preserve"><value>Remote folder path</value></data>
+  <data name="Xaml_Remote_target_address_Header.Header" xml:space="preserve"><value>Remote target address</value></data>
+  <data name="Xaml_Remote_target_port_Header.Header" xml:space="preserve"><value>Remote target port</value></data>
+  <data name="Xaml_Require_approval_for_incoming_sessions_Title.Title" xml:space="preserve"><value>Require approval for incoming sessions</value></data>
+  <data name="Xaml_Reset_privacy_wallpaper_Content.Content" xml:space="preserve"><value>Reset privacy wallpaper</value></data>
+  <data name="Xaml_Rotate_left_Text.Text" xml:space="preserve"><value>Rotate left</value></data>
+  <data name="Xaml_Rotate_right_Text.Text" xml:space="preserve"><value>Rotate right</value></data>
+  <data name="Xaml_Rotation_Text.Text" xml:space="preserve"><value>Rotation</value></data>
+  <data name="Xaml_SSH_password_or_key_passphrase_Header.Header" xml:space="preserve"><value>SSH password or key passphrase</value></data>
+  <data name="Xaml_Save_account_profile_Content.Content" xml:space="preserve"><value>Save account profile</value></data>
+  <data name="Xaml_Save_credential_Content.Content" xml:space="preserve"><value>Save credential</value></data>
+  <data name="Xaml_Save_credentials_Content.Content" xml:space="preserve"><value>Save credentials</value></data>
+  <data name="Xaml_Save_credentials_locally_Content.Content" xml:space="preserve"><value>Save credentials locally</value></data>
+  <data name="Xaml_Save_validated_application_Content.Content" xml:space="preserve"><value>Save validated application</value></data>
+  <data name="Xaml_Saved_quick_launch_apps_Text.Text" xml:space="preserve"><value>Saved quick-launch apps</value></data>
+  <data name="Xaml_Scale_Text.Text" xml:space="preserve"><value>Scale</value></data>
+  <data name="Xaml_Search_marketplace_Header.Header" xml:space="preserve"><value>Search marketplace</value></data>
+  <data name="Xaml_Secure_Shell_Text.Text" xml:space="preserve"><value>Secure Shell</value></data>
+  <data name="Xaml_Secure_Shell_Title.Title" xml:space="preserve"><value>Secure Shell</value></data>
+  <data name="Xaml_Send_Wake_on_LAN_packet_Content.Content" xml:space="preserve"><value>Send Wake-on-LAN packet</value></data>
+  <data name="Xaml_Send_email_change_code_Content.Content" xml:space="preserve"><value>Send email change code</value></data>
+  <data name="Xaml_Send_key_creation_code_Content.Content" xml:space="preserve"><value>Send key creation code</value></data>
+  <data name="Xaml_Send_lock_code_Content.Content" xml:space="preserve"><value>Send lock code</value></data>
+  <data name="Xaml_Send_password_code_Content.Content" xml:space="preserve"><value>Send password code</value></data>
+  <data name="Xaml_Send_password_reset_code_Content.Content" xml:space="preserve"><value>Send password reset code</value></data>
+  <data name="Xaml_Send_recovery_email_code_Content.Content" xml:space="preserve"><value>Send recovery email code</value></data>
+  <data name="Xaml_Send_recovery_login_code_Content.Content" xml:space="preserve"><value>Send recovery login code</value></data>
+  <data name="Xaml_Send_registration_code_Content.Content" xml:space="preserve"><value>Send registration code</value></data>
+  <data name="Xaml_Session_Content.Content" xml:space="preserve"><value>Session</value></data>
+  <data name="Xaml_Session_CtrlAltDel_Text.Text" xml:space="preserve"><value>Ctrl+Alt+Del</value></data>
+  <data name="Xaml_Session_HostDisplayHdr_Text.Text" xml:space="preserve"><value>System HDR</value></data>
+  <data name="Xaml_Session_KeyboardSendText_Text.Text" xml:space="preserve"><value>Send text</value></data>
+  <data name="Xaml_Session_LocalMicHeader_Text.Text" xml:space="preserve"><value>Local Capture Microphone</value></data>
+  <data name="Xaml_Session_MenuAudio_Text.Text" xml:space="preserve"><value>Audio</value></data>
+  <data name="Xaml_Session_MenuFps_Text.Text" xml:space="preserve"><value>Frame Rate</value></data>
+  <data name="Xaml_Session_MenuKeyboard_Text.Text" xml:space="preserve"><value>Keyboard</value></data>
+  <data name="Xaml_Session_MenuQuality_Text.Text" xml:space="preserve"><value>Quality</value></data>
+  <data name="Xaml_Session_MouseController_Text.Text" xml:space="preserve"><value>Controller Mouse</value></data>
+  <data name="Xaml_Session_MouseSmart_Text.Text" xml:space="preserve"><value>Smart Mouse</value></data>
+  <data name="Xaml_Session_OutputVolume_Text.Text" xml:space="preserve"><value>Output volume</value></data>
+  <data name="Xaml_Session_TaskManagerBtn_Text.Text" xml:space="preserve"><value>Task Manager</value></data>
+  <data name="Xaml_Session_VirtualMic_Text.Text" xml:space="preserve"><value>Virtual Microphone</value></data>
+  <data name="Xaml_Session_VirtualSpeaker_Text.Text" xml:space="preserve"><value>Virtual Speaker</value></data>
+  <data name="Xaml_Set_ClearLogsBtn_Content.Content" xml:space="preserve"><value>Clear Logs</value></data>
+  <data name="Xaml_Set_CloseToTray_Title.Title" xml:space="preserve"><value>Hide to System Tray on Close</value></data>
+  <data name="Xaml_Set_ConnModeAuto_Content.Content" xml:space="preserve"><value>Automatic</value></data>
+  <data name="Xaml_Set_ConnModeDirect_Content.Content" xml:space="preserve"><value>Direct only</value></data>
+  <data name="Xaml_Set_ConnectionMode_Title.Title" xml:space="preserve"><value>Connection method</value></data>
+  <data name="Xaml_Set_DeviceRenameBtn_Content.Content" xml:space="preserve"><value>Rename</value></data>
+  <data name="Xaml_Set_DeviceRenameHeader_Header.Header" xml:space="preserve"><value>Custom Device Name</value></data>
+  <data name="Xaml_Set_HideToTrayOnMinimize_Title.Title" xml:space="preserve"><value>Hide Directly to System Tray on Minimize</value></data>
+  <data name="Xaml_Set_LangAuto_Content.Content" xml:space="preserve"><value>System Default</value></data>
+  <data name="Xaml_Set_LangEn_Content.Content" xml:space="preserve"><value>English</value></data>
+  <data name="Xaml_Set_LangZh_Content.Content" xml:space="preserve"><value>简体中文</value></data>
+  <data name="Xaml_Set_Language_Title.Title" xml:space="preserve"><value>Language</value></data>
+  <data name="Xaml_Set_RelayOnly_Content.Content" xml:space="preserve"><value>Cloud relay only</value></data>
+  <data name="Xaml_Set_ResTitle_Text.Text" xml:space="preserve"><value>Resolution</value></data>
+  <data name="Xaml_Set_SecLocalLogs_Text.Text" xml:space="preserve"><value>Local Logs</value></data>
+  <data name="Xaml_Set_ThemeDark_Content.Content" xml:space="preserve"><value>Dark</value></data>
+  <data name="Xaml_Set_ThemeLight_Content.Content" xml:space="preserve"><value>Light</value></data>
+  <data name="Xaml_Set_Theme_Title.Title" xml:space="preserve"><value>Appearance</value></data>
+  <data name="Xaml_Set_UiFullscreen_Text.Text" xml:space="preserve"><value>Fullscreen</value></data>
+  <data name="Xaml_Set_recovery_email_Content.Content" xml:space="preserve"><value>Set recovery email</value></data>
+  <data name="Xaml_Set_up_2FA_Content.Content" xml:space="preserve"><value>Set up 2FA</value></data>
+  <data name="Xaml_Settings_LanguageRestartButton_Content.Content" xml:space="preserve"><value>Restart</value></data>
+  <data name="Xaml_Settings_LanguageRestartPrompt_Message.Message" xml:space="preserve"><value>Restart Osmium to apply the selected language.</value></data>
+  <data name="Xaml_Share_clipboard_Title.Title" xml:space="preserve"><value>Share clipboard</value></data>
+  <data name="Xaml_Shared_clipboard_Text.Text" xml:space="preserve"><value>Shared clipboard</value></data>
+  <data name="Xaml_Shell_Credentials_Text.Text" xml:space="preserve"><value>Shell credentials</value></data>
+  <data name="Xaml_Shell_Username_Header.Header" xml:space="preserve"><value>SSH username</value></data>
+  <data name="Xaml_Show_cached_wallpaper_Content.Content" xml:space="preserve"><value>Show cached wallpaper</value></data>
+  <data name="Xaml_Sign_in_with_Google_Content.Content" xml:space="preserve"><value>Sign in with Google</value></data>
+  <data name="Xaml_Sign_in_with_QQ_Content.Content" xml:space="preserve"><value>Sign in with QQ</value></data>
+  <data name="Xaml_Sign_in_with_WeChat_Content.Content" xml:space="preserve"><value>Sign in with WeChat</value></data>
+  <data name="Xaml_Sign_in_with_recovery_code_Content.Content" xml:space="preserve"><value>Sign in with recovery code</value></data>
+  <data name="Xaml_Start_Osmium_when_I_sign_in_Title.Title" xml:space="preserve"><value>Start Osmium when I sign in</value></data>
+  <data name="Xaml_Start_SSH_tunnel_Content.Content" xml:space="preserve"><value>Start SSH tunnel</value></data>
+  <data name="Xaml_Start_mapping_Content.Content" xml:space="preserve"><value>Start mapping</value></data>
+  <data name="Xaml_Status_Offline_Text.Text" xml:space="preserve"><value>Offline</value></data>
+  <data name="Xaml_Status_Online_Text.Text" xml:space="preserve"><value>Online</value></data>
+  <data name="Xaml_Status_Streaming_Text.Text" xml:space="preserve"><value>Streaming</value></data>
+  <data name="Xaml_Stop_selected_mapping_Content.Content" xml:space="preserve"><value>Stop selected mapping</value></data>
+  <data name="Xaml_Storage_passphrase_Header.Header" xml:space="preserve"><value>Storage passphrase</value></data>
+  <data name="Xaml_Stretch_Text.Text" xml:space="preserve"><value>Stretch</value></data>
+  <data name="Xaml_Synchronize_clipboard_images_Title.Title" xml:space="preserve"><value>Synchronize clipboard images</value></data>
+  <data name="Xaml_System_Content.Content" xml:space="preserve"><value>System</value></data>
+  <data name="Xaml_Tab_About_Content.Content" xml:space="preserve"><value>About</value></data>
+  <data name="Xaml_Tab_Advanced_Content.Content" xml:space="preserve"><value>Advanced</value></data>
+  <data name="Xaml_Tab_CaptureSecurity_Content.Content" xml:space="preserve"><value>Capture &amp; Security</value></data>
+  <data name="Xaml_Tab_Devices_Content.Content" xml:space="preserve"><value>Devices</value></data>
+  <data name="Xaml_Tab_General_Content.Content" xml:space="preserve"><value>General</value></data>
+  <data name="Xaml_Tab_Network_Content.Content" xml:space="preserve"><value>Network</value></data>
+  <data name="Xaml_Tab_RemotePower_Content.Content" xml:space="preserve"><value>Remote Power</value></data>
+  <data name="Xaml_Tab_Video_Content.Content" xml:space="preserve"><value>Video</value></data>
+  <data name="Xaml_Temporary_access_code_refresh_Header.Header" xml:space="preserve"><value>Temporary access code refresh</value></data>
+  <data name="Xaml_Tile_Text.Text" xml:space="preserve"><value>Tile</value></data>
+  <data name="Xaml_Tools_Text.Text" xml:space="preserve"><value>Tools</value></data>
+  <data name="Xaml_Trusted_host_fingerprint_Header.Header" xml:space="preserve"><value>Trusted host fingerprint</value></data>
+  <data name="Xaml_Two_factor_authentication_code_Header.Header" xml:space="preserve"><value>Two-factor authentication code</value></data>
+  <data name="Xaml_Unbind_provider_Content.Content" xml:space="preserve"><value>Unbind provider</value></data>
+  <data name="Xaml_Unblock_selected_account_Content.Content" xml:space="preserve"><value>Unblock selected account</value></data>
+  <data name="Xaml_Uninstall_host_drivers_Text.Text" xml:space="preserve"><value>Uninstall host drivers</value></data>
+  <data name="Xaml_Unlock_saved_Content.Content" xml:space="preserve"><value>Unlock saved</value></data>
+  <data name="Xaml_Update_DownloadInstaller_Content.Content" xml:space="preserve"><value>Download installer</value></data>
+  <data name="Xaml_Updates_Text.Text" xml:space="preserve"><value>Updates</value></data>
+  <data name="Xaml_Upload_file_to_this_folder_Content.Content" xml:space="preserve"><value>Upload file to this folder</value></data>
+  <data name="Xaml_Use_a_privacy_wallpaper_Title.Title" xml:space="preserve"><value>Use a privacy wallpaper</value></data>
+  <data name="Xaml_Use_fixed_access_code_Content.Content" xml:space="preserve"><value>Use fixed access code</value></data>
+  <data name="Xaml_Use_selected_remote_device_Content.Content" xml:space="preserve"><value>Use selected remote device</value></data>
+  <data name="Xaml_Verify_2FA_code_Content.Content" xml:space="preserve"><value>Verify 2FA code</value></data>
+  <data name="Xaml_Vertical_synchronization_Text.Text" xml:space="preserve"><value>Vertical synchronization</value></data>
+  <data name="Xaml_Virtual_mouse_Text.Text" xml:space="preserve"><value>Virtual mouse</value></data>
+  <data name="Xaml_Wake_on_LAN_Text.Text" xml:space="preserve"><value>Wake-on-LAN</value></data>
+  <data name="Xaml_Wallpaper_device_ID_Header.Header" xml:space="preserve"><value>Wallpaper device ID</value></data>
+  <data name="Xaml_Windows_system_service_Title.Title" xml:space="preserve"><value>Windows system service</value></data>
 </root>

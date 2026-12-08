@@ -17,10 +17,6 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     struct MainWindow : MainWindowT<MainWindow>
     {
         MainWindow();
-        winrt::Osmium::ViewModels::UiLocalization Localization() const
-        {
-            return winrt::Osmium::ViewModels::UiLocalization::Current();
-        }
         hstring SelectedSection() const { return m_selectedSection; }
         Microsoft::UI::Xaml::Visibility SectionVisibility(hstring const& section, hstring const& selectedSection) const noexcept;
         void NavigateTo(hstring const& section);

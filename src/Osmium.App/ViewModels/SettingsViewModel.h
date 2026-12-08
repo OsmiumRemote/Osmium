@@ -15,6 +15,8 @@ namespace winrt::Osmium::ViewModels::implementation
         void SystemServiceStatus(hstring const& value);
         int32_t LanguageIndex() const { return m_languageIndex; }
         void LanguageIndex(int32_t value);
+        bool LanguageRestartRequired() const noexcept { return m_languageRestartRequired; }
+        void LanguageRestartRequired(bool value);
         int32_t ThemeIndex() const { return m_themeIndex; }
         void ThemeIndex(int32_t value);
         int32_t ConnectionModeIndex() const { return m_connectionModeIndex; }
@@ -120,6 +122,7 @@ namespace winrt::Osmium::ViewModels::implementation
     private:
         hstring m_systemServiceStatus{};
         int32_t m_languageIndex{};
+        bool m_languageRestartRequired{};
         int32_t m_themeIndex{};
         int32_t m_connectionModeIndex{};
         bool m_allowRemoteControl{};

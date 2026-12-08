@@ -907,6 +907,7 @@ namespace winrt::Osmium::implementation
         else if (action == L"ChoosePrivacyWallpaper") ChoosePrivacyWallpaper();
         else if (action == L"ResetPrivacyWallpaper") ResetPrivacyWallpaper();
         else if (action == L"SavePreferences") SavePreferences();
+        else if (action == L"RestartForLanguage") RestartForLanguage();
         else if (action == L"ShowCachedWallpaper") ShowCachedWallpaper();
         else if (action == L"DeleteCachedWallpaper") DeleteCachedWallpaper();
         else if (action == L"SaveShellCredential") SaveShellCredential();
@@ -1047,15 +1048,36 @@ namespace winrt::Osmium::implementation
                     }).detach();
     }
 
-    void App::ApplyUiLanguage(std::wstring_view language)
+    void App::RefreshLocalizedState()
     {
         using ::Osmium::Core::LocalizationService;
-        LocalizationService::ApplyLanguage(language);
-        winrt::Osmium::ViewModels::UiLocalization::Current().Language(LocalizationService::ActiveLanguage());
+        m_settingsViewModel.LanguageRestartRequired(
+            LocalizationService::ResolveLanguage(m_settingsModel.Language) != LocalizationService::ActiveLanguage());
         m_remoteConnectViewModel.DeviceDetailsButtonText(LocalizationService::GetString(L"Peer_DeviceDetails"));
         m_settingsViewModel.ShowSameAccountDevicesLabel(LocalizationService::GetString(L"Set_ShowSidebarDevices"));
         m_settingsViewModel.ShowLocalDeviceLabel(LocalizationService::GetString(L"Set_ShowLocalDevice"));
         RefreshConnectCooldown(true);
+    }
+
+    void App::RestartForLanguage()
+    {
+        if (m_exiting || !m_settingsViewModel.LanguageRestartRequired()) return;
+        using ::Osmium::Core::LocalizationService;
+        if (m_remoteConnectViewModel.IsConnecting() || (m_remoteSessions && m_remoteSessions->HasActiveSessions()))
+        {
+            ShowErrorDialog(hstring{ LocalizationService::GetString(L"Settings_LanguageRestartActiveSession") });
+            return;
+        }
+        try
+        {
+            // A successful restart does not return.
+            winrt::Microsoft::Windows::AppLifecycle::AppInstance::Restart(L"");
+            ShowErrorDialog(hstring{ LocalizationService::GetString(L"Settings_LanguageRestartFailed") });
+        }
+        catch (winrt::hresult_error const& error)
+        {
+            ShowErrorDialog(error.message());
+        }
     }
 
     void App::RefreshConnectCooldown(bool refreshLabel)
@@ -4068,7 +4090,7 @@ namespace winrt::Osmium::implementation
             settings.SavePreferences(language, theme);
             m_settingsModel = settings.ReadSettings();
             m_settingsModel.Language = std::wstring(language);
-            ApplyUiLanguage(m_settingsModel.Language);
+            RefreshLocalizedState();
             m_settingsModel.UiTheme = m_settingsViewModel.ThemeIndex() == 1 ? ::Osmium::Core::AppThemePreference::Dark :
                 m_settingsViewModel.ThemeIndex() == 2 ? ::Osmium::Core::AppThemePreference::System : ::Osmium::Core::AppThemePreference::Light;
             m_settingsModel.ConnectionMode = static_cast<::Osmium::Core::RemoteConnectionMode>(std::clamp(m_settingsViewModel.ConnectionModeIndex(), 0, 3));
@@ -4121,7 +4143,7 @@ namespace winrt::Osmium::implementation
                 RequestServiceAutoStart(m_settingsViewModel.ServiceAutoStart(), settings);
             m_window.ApplyTheme(theme == L"Dark" ? winrt::Microsoft::UI::Xaml::ElementTheme::Dark :
                                theme == L"Light" ? winrt::Microsoft::UI::Xaml::ElementTheme::Light : winrt::Microsoft::UI::Xaml::ElementTheme::Default);
-            m_window.NavigateTo(L"Overview");
+            if (!m_settingsViewModel.LanguageRestartRequired()) m_window.NavigateTo(L"Overview");
             m_overviewViewModel.Status(L"Settings saved");
         }
         catch (winrt::hresult_error const& error)
@@ -4146,7 +4168,7 @@ namespace winrt::Osmium::implementation
             const auto profile = settings.ReadLocalProfile();
             m_settingsModel = settings.ReadSettings();
             RefreshRecentSessions();
-            ApplyUiLanguage(m_settingsModel.Language);
+            RefreshLocalizedState();
             InitializeAccount();
             RefreshOAuthProviders();
             StartLtokenRefresh();

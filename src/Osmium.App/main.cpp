@@ -10,6 +10,7 @@ import winrt.Microsoft.Windows.AppLifecycle;
 import winrt.Windows.ApplicationModel.Activation;
 import Osmium.App;
 import Osmium.Core.Engine;
+import Osmium.Core.LocalizationService;
 import Osmium.Core.AppVersionInfo;
 import Osmium.Core.ServiceAutoStart;
 import Osmium.Core.SettingsService;
@@ -296,6 +297,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                 Sleep(600);
             }
         }
+        const Osmium::Core::SettingsService settings(Osmium::Core::ExecutableDirectory());
+        Osmium::Core::LocalizationService::InitializeUiLanguage(settings.ReadSettings().Language);
         winrt::Microsoft::UI::Xaml::Application::Start([launchAtStartup](auto&&)
                                                        {
                                                            winrt::make<winrt::Osmium::implementation::App>(launchAtStartup);

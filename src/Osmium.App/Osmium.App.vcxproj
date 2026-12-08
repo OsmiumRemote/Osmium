@@ -10,6 +10,7 @@
     <ProjectGuid>{be9108a6-feab-48de-89ed-c36518b7daac}</ProjectGuid>
     <ProjectName>Osmium</ProjectName>
     <RootNamespace>Osmium</RootNamespace>
+    <DefaultLanguage>en-US</DefaultLanguage>
     <!--
       $(TargetName) should be same as $(RootNamespace) so that the produced binaries (.exe/.pri/etc.)
       have a name that matches the .winmd
@@ -108,9 +109,6 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="XamlGeneratedWorkaround.h" />
-    <Midl Include="ViewModels\UiLocalization.idl" />
-    <ClInclude Include="ViewModels\UiLocalization.h" />
-    <ClCompile Include="ViewModels\UiLocalization.cpp" />
     <ApplicationDefinition Include="App.xaml" />
     <ClCompile Include="App.xaml.ixx">
       <DependentUpon>App.xaml</DependentUpon>

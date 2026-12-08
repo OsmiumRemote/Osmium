@@ -22,10 +22,6 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     struct RemoteSessionWindow : RemoteSessionWindowT<RemoteSessionWindow>
     {
         RemoteSessionWindow();
-        winrt::Osmium::ViewModels::UiLocalization Localization() const
-        {
-            return winrt::Osmium::ViewModels::UiLocalization::Current();
-        }
         bool AttachSession(hstring const& sessionId);
         winrt::Osmium::ViewModels::RemoteSessionViewModel ViewModel() const
         {

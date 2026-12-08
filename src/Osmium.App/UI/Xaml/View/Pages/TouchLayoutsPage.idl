@@ -1,4 +1,3 @@
-import "ViewModels/UiLocalization.idl";
 import "ViewModels/TouchLayoutsViewModel.idl";
 
 namespace Osmium.UI.Xaml.View.Pages
@@ -7,7 +6,6 @@ namespace Osmium.UI.Xaml.View.Pages
     runtimeclass TouchLayoutsPage : Microsoft.UI.Xaml.Controls.Page
     {
         TouchLayoutsPage();
-        Osmium.ViewModels.UiLocalization Localization { get; };
         Osmium.ViewModels.TouchLayoutsViewModel ViewModel { get; };
     }
 }

@@ -12,9 +12,8 @@
     <Border Padding="22,18" Style="{StaticResource OsmiumCardContainerStyle}">
         <StackPanel Spacing="10">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
-                           Text="{x:Bind Localization.Text('Acc_TabDevices', Localization.Language), Mode=OneWay}" />
-                <Button Grid.Column="1" Content="{x:Bind Localization.Text('Gamepad_RefreshBtn', Localization.Language), Mode=OneWay}"
+                <TextBlock x:Uid="Xaml_Acc_TabDevices_Text" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button x:Uid="Xaml_Gamepad_RefreshBtn_Content" Grid.Column="1"
                         Click="{x:Bind ViewModel.RequestRefresh}" />
                 <Button Grid.Column="2" Content="{x:Bind ViewModel.DeviceDetailsButtonText, Mode=OneWay}"
                         Click="{x:Bind ViewModel.RequestDeviceDetails}" IsEnabled="{x:Bind ViewModel.HasAccountSelection, Mode=OneWay}" />
@@ -22,15 +21,15 @@
             <ListView MaxHeight="180" SelectionMode="Single" ItemsSource="{x:Bind ViewModel.AccountDevices}"
                       ItemTemplate="{StaticResource DeviceTemplate}" SelectedItem="{x:Bind ViewModel.SelectedAccountDevice, Mode=TwoWay}" />
             <StackPanel Spacing="8" Visibility="{x:Bind SelectionVisibility(ViewModel.HasAccountSelection), Mode=OneWay}">
-                <TextBox MaxLength="64" Header="{x:Bind Localization.Text('Set_DeviceRenameHeader', Localization.Language), Mode=OneWay}"
+                <TextBox x:Uid="Xaml_Set_DeviceRenameHeader_Header" MaxLength="64"
                          Text="{x:Bind ViewModel.RenameName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Content="{x:Bind Localization.Text('Set_DeviceRenameBtn', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestRename}" />
-                    <Button Content="{x:Bind Localization.Text('Acc_RemoveDeviceBtn', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestRemove}" />
-                    <Button Content="{x:Bind Localization.Text('Power_ActionWake', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestWake}" />
-                    <Button Content="{x:Bind Localization.Text('Power_ActionShutdown', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestShutdown}" />
-                    <Button Content="{x:Bind Localization.Text('Power_ActionRestart', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestRestart}" />
-                    <Button Content="{x:Bind Localization.Text('Assist_OpenSsh', Localization.Language), Mode=OneWay}" Click="{x:Bind ViewModel.RequestShell}" />
+                    <Button x:Uid="Xaml_Set_DeviceRenameBtn_Content" Click="{x:Bind ViewModel.RequestRename}" />
+                    <Button x:Uid="Xaml_Acc_RemoveDeviceBtn_Content" Click="{x:Bind ViewModel.RequestRemove}" />
+                    <Button x:Uid="Xaml_Power_ActionWake_Content" Click="{x:Bind ViewModel.RequestWake}" />
+                    <Button x:Uid="Xaml_Power_ActionShutdown_Content" Click="{x:Bind ViewModel.RequestShutdown}" />
+                    <Button x:Uid="Xaml_Power_ActionRestart_Content" Click="{x:Bind ViewModel.RequestRestart}" />
+                    <Button x:Uid="Xaml_Assist_OpenSsh_Content" Click="{x:Bind ViewModel.RequestShell}" />
                 </StackPanel>
             </StackPanel>
         </StackPanel>

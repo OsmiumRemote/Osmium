@@ -25,60 +25,96 @@ namespace winrt::Osmium::implementation
         ++m_workspaceBrowseRevision;
         m_workspaceListingSession.clear();
         m_workspaceListedPath.clear();
+        m_workspacePageOffsets.clear();
+        m_workspaceNextOffset.reset();
         m_workspaceEntryTypes.clear();
         m_fileTransferViewModel.SelectedWorkspaceEntries(nullptr);
         m_fileTransferViewModel.WorkspaceEntries().Clear();
+        UpdateWorkspacePaging();
     }
 
-    winrt::fire_and_forget App::RefreshWorkspace()
+    void App::UpdateWorkspacePaging()
     {
+        if (m_workspacePageOffsets.empty())
+        {
+            m_fileTransferViewModel.UpdateRemotePaging(L"", false, false);
+            return;
+        }
+        const std::array arguments{ std::to_wstring(m_workspacePageOffsets.size()) };
+        const auto label = ::Osmium::Core::LocalizationService::Format(L"FileTransfer_RemotePageFmt", arguments);
+        m_fileTransferViewModel.UpdateRemotePaging(label, m_workspacePageOffsets.size() > 1, m_workspaceNextOffset.has_value());
+    }
+
+    void App::ChangeWorkspacePage(bool next)
+    {
+        if (next ? !m_fileTransferViewModel.CanGoToNextRemotePage() : !m_fileTransferViewModel.CanGoToPreviousRemotePage()) return;
+        auto offsets = m_workspacePageOffsets;
+        if (next) offsets.push_back(*m_workspaceNextOffset);
+        else offsets.pop_back();
+        RefreshWorkspace(std::move(offsets));
+    }
+
+    winrt::fire_and_forget App::RefreshWorkspace(std::vector<int> offsets)
+    {
+        using ::Osmium::Core::LocalizationService;
         auto lifetime = get_strong();
-        ResetWorkspaceListing();
         const auto sessionId = m_remoteSessions ? m_remoteSessions->WorkspaceSessionId() : std::wstring{};
         if (sessionId.empty())
         {
-            m_fileTransferViewModel.WorkspaceStatus(L"Connect to a device first.");
+            ResetWorkspaceListing();
+            m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_ConnectFirst"));
             co_return;
         }
 
-        const auto revision = m_workspaceBrowseRevision;
         const auto path = std::wstring(m_fileTransferViewModel.WorkspaceRemotePath());
-        m_fileTransferViewModel.WorkspaceStatus(L"Loading remote folder…");
+        if (offsets.empty() || sessionId != m_workspaceListingSession || path != m_workspaceListedPath)
+        {
+            ResetWorkspaceListing();
+            offsets = { 0 };
+        }
+        const auto revision = ++m_workspaceBrowseRevision;
+        m_fileTransferViewModel.UpdateRemotePaging(m_fileTransferViewModel.RemotePageLabel(), false, false);
+        m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_RemoteLoading"));
         const winrt::apartment_context uiThread;
         co_await winrt::resume_background();
 
         std::optional<::Osmium::Core::WorkspaceFolderPage> page;
-        hstring error;
         try
         {
-            page = m_remoteSessions->ListWorkspace(sessionId, path);
-        }
-        catch (std::exception const& exception)
-        {
-            error = winrt::to_hstring(exception.what());
+            page = m_remoteSessions->ListWorkspace(sessionId, path, offsets.back());
         }
         catch (...)
         {
-            error = L"Unable to read the remote folder.";
         }
 
         co_await uiThread;
-        if (m_exiting || revision != m_workspaceBrowseRevision ||
-            std::wstring_view(m_fileTransferViewModel.WorkspaceRemotePath()) != path) co_return;
+        if (m_exiting || revision != m_workspaceBrowseRevision) co_return;
         if (m_remoteSessions->WorkspaceSessionId() != sessionId)
         {
-            m_fileTransferViewModel.WorkspaceStatus(L"Remote session ended.");
+            ResetWorkspaceListing();
+            m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_DirectDisconnected"));
+            co_return;
+        }
+        if (std::wstring_view(m_fileTransferViewModel.WorkspaceRemotePath()) != path)
+        {
+            ResetWorkspaceListing();
+            m_fileTransferViewModel.WorkspaceStatus(L"");
             co_return;
         }
         if (!page)
         {
-            m_fileTransferViewModel.WorkspaceStatus(error);
+            UpdateWorkspacePaging();
+            m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_RemoteReadFailed"));
             co_return;
         }
 
         m_workspaceListingSession = sessionId;
         m_workspaceListedPath = page->Path;
+        m_workspaceNextOffset = page->Next && *page->Next > offsets.back() ? page->Next : std::nullopt;
+        m_workspacePageOffsets = std::move(offsets);
         m_fileTransferViewModel.WorkspaceRemotePath(page->Path);
+        m_fileTransferViewModel.SelectedWorkspaceEntries(nullptr);
+        m_workspaceEntryTypes.clear();
         std::vector<winrt::Osmium::ViewModels::ListEntry> entries;
         entries.reserve(page->Entries.size());
         for (auto const& entry : page->Entries)
@@ -87,8 +123,9 @@ namespace winrt::Osmium::implementation
             entries.emplace_back(hstring{ entry.Name }, hstring{ (entry.Directory ? L"📁 " : L"📄 ") + entry.Name });
         }
         m_fileTransferViewModel.WorkspaceEntries().ReplaceAll(entries);
-        m_fileTransferViewModel.WorkspaceStatus(page->CanUpload || page->CanDownload
-            ? L"Remote folder loaded." : L"File transfer is disabled for this session.");
+        UpdateWorkspacePaging();
+        m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(page->CanUpload || page->CanDownload
+            ? L"FileTransfer_RemoteFolderLoaded" : L"FileTransfer_TransferDenied"));
     }
 
     void App::OpenWorkspaceSelection()
@@ -310,6 +347,8 @@ namespace winrt::Osmium::implementation
     void App::HandleFileTransferAction(winrt::hstring const& action)
     {
         if (action == L"RefreshWorkspace") RefreshWorkspace();
+        else if (action == L"PreviousWorkspacePage") ChangeWorkspacePage(false);
+        else if (action == L"NextWorkspacePage") ChangeWorkspacePage(true);
         else if (action == L"ParentWorkspace") OpenWorkspaceParent();
         else if (action == L"ChooseWorkspaceFile") ChooseWorkspaceFile();
         else if (action == L"ChooseWorkspaceFiles") ChooseWorkspaceFiles();

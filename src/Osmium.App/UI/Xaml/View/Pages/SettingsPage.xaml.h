@@ -10,10 +10,6 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct SettingsPage : SettingsPageT<SettingsPage>
     {
         SettingsPage();
-        winrt::Osmium::ViewModels::UiLocalization Localization() const
-        {
-            return winrt::Osmium::ViewModels::UiLocalization::Current();
-        }
         void SettingsNavigation_SelectionChanged(Microsoft::UI::Xaml::Controls::NavigationView const&,
             Microsoft::UI::Xaml::Controls::NavigationViewSelectionChangedEventArgs const& args);
         winrt::Osmium::ViewModels::SettingsViewModel ViewModel() const { return m_viewModel; }

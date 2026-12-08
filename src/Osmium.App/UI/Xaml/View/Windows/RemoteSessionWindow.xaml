@@ -1,9 +1,8 @@
-<Window
+<Window x:Uid="Xaml_Osmium_Remote_Title"
     x:Class="Osmium.UI.Xaml.View.Windows.RemoteSessionWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Osmium.UI.Xaml.Control"
-    Title="{x:Bind Localization.Text('Ui_Osmium_Remote', Localization.Language), Mode=OneWay}">
+    xmlns:controls="using:Osmium.UI.Xaml.Control">
     <Grid x:Name="Root" RowDefinitions="Auto,*" Background="Black" RequestedTheme="Dark"
           Loaded="Root_Loaded">
         <Grid Grid.Row="1">
@@ -47,81 +46,81 @@
                 <Button x:Name="FullscreenCollapseButton" Width="34" Height="36" Padding="0" Visibility="Collapsed" Click="FullscreenCollapse_Click">
                     <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE70E;" FontSize="12" />
                 </Button>
-                <Button x:Name="SessionMenuButton" Content="{x:Bind Localization.Text('Ui_Session', Localization.Language), Mode=OneWay}">
+                <Button x:Uid="Xaml_Session_Content" x:Name="SessionMenuButton">
                     <Button.Flyout>
                         <MenuFlyout Opening="SessionMenu_Opening" Closed="SessionMenu_Closed">
-                            <MenuFlyoutSubItem x:Name="DisplaySelectionMenu" Text="{x:Bind Localization.Text('Ui_Remote_displays', Localization.Language), Mode=OneWay}" IsEnabled="{x:Bind ViewModel.DisplaySwitchEnabled, Mode=OneWay}" />
-                            <MenuFlyoutSubItem Text="{x:Bind Localization.Text('Ui_Host_display_settings', Localization.Language), Mode=OneWay}" IsEnabled="{x:Bind ViewModel.HostDisplayControlsEnabled, Mode=OneWay}">
-                                <MenuFlyoutSubItem x:Name="HostScaleMenu" Text="{x:Bind Localization.Text('Ui_Scale', Localization.Language), Mode=OneWay}" />
-                                <MenuFlyoutSubItem x:Name="HostRefreshMenu" Text="{x:Bind Localization.Text('Ui_Refresh_rate', Localization.Language), Mode=OneWay}" />
-                                <MenuFlyoutSubItem x:Name="HostOrientationMenu" Text="{x:Bind Localization.Text('Ui_Orientation', Localization.Language), Mode=OneWay}" />
-                                <ToggleMenuFlyoutItem x:Name="HostHdrItem" Text="{x:Bind Localization.Text('Session_HostDisplayHdr', Localization.Language), Mode=OneWay}" Click="HostHdr_Click" />
+                            <MenuFlyoutSubItem x:Uid="Xaml_Remote_displays_Text" x:Name="DisplaySelectionMenu" IsEnabled="{x:Bind ViewModel.DisplaySwitchEnabled, Mode=OneWay}" />
+                            <MenuFlyoutSubItem x:Uid="Xaml_Host_display_settings_Text" IsEnabled="{x:Bind ViewModel.HostDisplayControlsEnabled, Mode=OneWay}">
+                                <MenuFlyoutSubItem x:Uid="Xaml_Scale_Text" x:Name="HostScaleMenu" />
+                                <MenuFlyoutSubItem x:Uid="Xaml_Refresh_rate_Text" x:Name="HostRefreshMenu" />
+                                <MenuFlyoutSubItem x:Uid="Xaml_Orientation_Text" x:Name="HostOrientationMenu" />
+                                <ToggleMenuFlyoutItem x:Uid="Xaml_Session_HostDisplayHdr_Text" x:Name="HostHdrItem" Click="HostHdr_Click" />
                             </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem Text="{x:Bind Localization.Text('Ui_Display_mode', Localization.Language), Mode=OneWay}">
-                                <RadioMenuFlyoutItem x:Name="FitItem" Text="{x:Bind Localization.Text('Ui_Fit', Localization.Language), Mode=OneWay}" Tag="0" GroupName="Aspect" Click="DisplayMode_Click" />
-                                <RadioMenuFlyoutItem x:Name="StretchItem" Text="{x:Bind Localization.Text('Ui_Stretch', Localization.Language), Mode=OneWay}" Tag="1" GroupName="Aspect" Click="DisplayMode_Click" />
-                                <RadioMenuFlyoutItem x:Name="OriginalItem" Text="{x:Bind Localization.Text('Ui_Original', Localization.Language), Mode=OneWay}" Tag="2" GroupName="Aspect" Click="DisplayMode_Click" />
-                                <RadioMenuFlyoutItem x:Name="FillItem" Text="{x:Bind Localization.Text('Ui_Fill', Localization.Language), Mode=OneWay}" Tag="3" GroupName="Aspect" Click="DisplayMode_Click" />
-                                <RadioMenuFlyoutItem x:Name="ExpandItem" Text="{x:Bind Localization.Text('Ui_Expand', Localization.Language), Mode=OneWay}" Tag="4" GroupName="Aspect" Click="DisplayMode_Click" />
-                                <RadioMenuFlyoutItem x:Name="TileItem" Text="{x:Bind Localization.Text('Ui_Tile', Localization.Language), Mode=OneWay}" Tag="5" GroupName="Aspect" Click="DisplayMode_Click" />
+                            <MenuFlyoutSubItem x:Uid="Xaml_Display_mode_Text">
+                                <RadioMenuFlyoutItem x:Uid="Xaml_Fit_Text" x:Name="FitItem" Tag="0" GroupName="Aspect" Click="DisplayMode_Click" />
+                                <RadioMenuFlyoutItem x:Uid="Xaml_Stretch_Text" x:Name="StretchItem" Tag="1" GroupName="Aspect" Click="DisplayMode_Click" />
+                                <RadioMenuFlyoutItem x:Uid="Xaml_Original_Text" x:Name="OriginalItem" Tag="2" GroupName="Aspect" Click="DisplayMode_Click" />
+                                <RadioMenuFlyoutItem x:Uid="Xaml_Fill_Text" x:Name="FillItem" Tag="3" GroupName="Aspect" Click="DisplayMode_Click" />
+                                <RadioMenuFlyoutItem x:Uid="Xaml_Expand_Text" x:Name="ExpandItem" Tag="4" GroupName="Aspect" Click="DisplayMode_Click" />
+                                <RadioMenuFlyoutItem x:Uid="Xaml_Tile_Text" x:Name="TileItem" Tag="5" GroupName="Aspect" Click="DisplayMode_Click" />
                             </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem Text="{x:Bind Localization.Text('Ui_Rotation', Localization.Language), Mode=OneWay}">
-                                <MenuFlyoutItem Text="{x:Bind Localization.Text('Ui_Rotate_left', Localization.Language), Mode=OneWay}" Tag="-1" Click="Rotate_Click" />
-                                <MenuFlyoutItem Text="{x:Bind Localization.Text('Ui_Rotate_right', Localization.Language), Mode=OneWay}" Tag="1" Click="Rotate_Click" />
-                                <MenuFlyoutItem Text="{x:Bind Localization.Text('Adv_ResetBtn', Localization.Language), Mode=OneWay}" Tag="0" Click="Rotate_Click" />
+                            <MenuFlyoutSubItem x:Uid="Xaml_Rotation_Text">
+                                <MenuFlyoutItem x:Uid="Xaml_Rotate_left_Text" Tag="-1" Click="Rotate_Click" />
+                                <MenuFlyoutItem x:Uid="Xaml_Rotate_right_Text" Tag="1" Click="Rotate_Click" />
+                                <MenuFlyoutItem x:Uid="Xaml_Adv_ResetBtn_Text" Tag="0" Click="Rotate_Click" />
                             </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem Text="{x:Bind Localization.Text('Session_MenuQuality', Localization.Language), Mode=OneWay}">
-                                <ToggleMenuFlyoutItem x:Name="VsyncItem" Text="{x:Bind Localization.Text('Ui_Vertical_synchronization', Localization.Language), Mode=OneWay}" Click="Vsync_Click" />
+                            <MenuFlyoutSubItem x:Uid="Xaml_Session_MenuQuality_Text">
+                                <ToggleMenuFlyoutItem x:Uid="Xaml_Vertical_synchronization_Text" x:Name="VsyncItem" Click="Vsync_Click" />
                                 <ToggleMenuFlyoutItem x:Name="HdrItem" Text="HDR" Click="VideoOptions_Click" />
                                 <ToggleMenuFlyoutItem x:Name="YuvItem" Text="YUV 4:4:4" Click="VideoOptions_Click" />
                                 <MenuFlyoutItem x:Name="NativeResolutionItem" IsEnabled="False" />
-                                <MenuFlyoutSubItem x:Name="ResolutionMenu" Text="{x:Bind Localization.Text('Set_ResTitle', Localization.Language), Mode=OneWay}" />
-                                <MenuFlyoutSubItem x:Name="FrameRateMenu" Text="{x:Bind Localization.Text('Session_MenuFps', Localization.Language), Mode=OneWay}" />
+                                <MenuFlyoutSubItem x:Uid="Xaml_Set_ResTitle_Text" x:Name="ResolutionMenu" />
+                                <MenuFlyoutSubItem x:Uid="Xaml_Session_MenuFps_Text" x:Name="FrameRateMenu" />
                             </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem Text="{x:Bind Localization.Text('Session_MenuAudio', Localization.Language), Mode=OneWay}">
-                                <controls:VolumeSliderMenuItem Text="{x:Bind Localization.Text('Session_OutputVolume', Localization.Language), Mode=OneWay}" Volume="{x:Bind ViewModel.Volume, Mode=OneWay}"
+                            <MenuFlyoutSubItem x:Uid="Xaml_Session_MenuAudio_Text">
+                                <controls:VolumeSliderMenuItem x:Uid="Xaml_Session_OutputVolume_Text" Volume="{x:Bind ViewModel.Volume, Mode=OneWay}"
                                     ValueLabel="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" VolumeChanged="Volume_Changed" />
-                                <ToggleMenuFlyoutItem Text="{x:Bind Localization.Text('Ui_Mute_output', Localization.Language), Mode=OneWay}" IsChecked="{x:Bind ViewModel.Muted, Mode=TwoWay}" Click="Mute_Click" />
-                                <ToggleMenuFlyoutItem x:Name="VirtualSpeakerItem" Text="{x:Bind Localization.Text('Session_VirtualSpeaker', Localization.Language), Mode=OneWay}" Click="VirtualAudio_Click" />
-                                <ToggleMenuFlyoutItem x:Name="VirtualMicItem" Text="{x:Bind Localization.Text('Session_VirtualMic', Localization.Language), Mode=OneWay}" Click="VirtualAudio_Click" />
-                                <MenuFlyoutSubItem x:Name="LocalMicMenu" Text="{x:Bind Localization.Text('Session_LocalMicHeader', Localization.Language), Mode=OneWay}" />
+                                <ToggleMenuFlyoutItem x:Uid="Xaml_Mute_output_Text" IsChecked="{x:Bind ViewModel.Muted, Mode=TwoWay}" Click="Mute_Click" />
+                                <ToggleMenuFlyoutItem x:Uid="Xaml_Session_VirtualSpeaker_Text" x:Name="VirtualSpeakerItem" Click="VirtualAudio_Click" />
+                                <ToggleMenuFlyoutItem x:Uid="Xaml_Session_VirtualMic_Text" x:Name="VirtualMicItem" Click="VirtualAudio_Click" />
+                                <MenuFlyoutSubItem x:Uid="Xaml_Session_LocalMicHeader_Text" x:Name="LocalMicMenu" />
                             </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem Text="{x:Bind Localization.Text('Ui_Mouse', Localization.Language), Mode=OneWay}" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
-                                <RadioMenuFlyoutItem x:Name="ControllerMouseItem" Text="{x:Bind Localization.Text('Session_MouseController', Localization.Language), Mode=OneWay}" Tag="0" GroupName="MouseMode" Click="MouseMode_Click" />
-                                <RadioMenuFlyoutItem x:Name="VirtualMouseItem" Text="{x:Bind Localization.Text('Ui_Virtual_mouse', Localization.Language), Mode=OneWay}" Tag="1" GroupName="MouseMode" Click="MouseMode_Click" />
-                                <RadioMenuFlyoutItem x:Name="SmartMouseItem" Text="{x:Bind Localization.Text('Session_MouseSmart', Localization.Language), Mode=OneWay}" Tag="2" GroupName="MouseMode" Click="MouseMode_Click" />
-                                <MenuFlyoutItem Text="{x:Bind Localization.Text('Ui_Release_resume_cursor_capture_Ctrl_Alt_Shift_M', Localization.Language), Mode=OneWay}" Click="ToggleCapture_Click" />
+                            <MenuFlyoutSubItem x:Uid="Xaml_Mouse_Text" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
+                                <RadioMenuFlyoutItem x:Uid="Xaml_Session_MouseController_Text" x:Name="ControllerMouseItem" Tag="0" GroupName="MouseMode" Click="MouseMode_Click" />
+                                <RadioMenuFlyoutItem x:Uid="Xaml_Virtual_mouse_Text" x:Name="VirtualMouseItem" Tag="1" GroupName="MouseMode" Click="MouseMode_Click" />
+                                <RadioMenuFlyoutItem x:Uid="Xaml_Session_MouseSmart_Text" x:Name="SmartMouseItem" Tag="2" GroupName="MouseMode" Click="MouseMode_Click" />
+                                <MenuFlyoutItem x:Uid="Xaml_Release_resume_cursor_capture_Ctrl_Alt_Shift_M_Text" Click="ToggleCapture_Click" />
                             </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem Text="{x:Bind Localization.Text('Session_MenuKeyboard', Localization.Language), Mode=OneWay}" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
-                                <RadioMenuFlyoutItem x:Name="PhysicalItem" Text="{x:Bind Localization.Text('Ui_Physical_keys', Localization.Language), Mode=OneWay}" Tag="0" GroupName="Keyboard" Click="KeyboardMapping_Click" />
-                                <RadioMenuFlyoutItem x:Name="LayoutItem" Text="{x:Bind Localization.Text('Ui_Keyboard_layout', Localization.Language), Mode=OneWay}" Tag="1" GroupName="Keyboard" Click="KeyboardMapping_Click" />
-                                <ToggleMenuFlyoutItem x:Name="VirtualKeyboardItem" Text="{x:Bind Localization.Text('Ui_Prefer_virtual_keyboard', Localization.Language), Mode=OneWay}" Click="VirtualKeyboard_Click" />
-                                <MenuFlyoutItem Text="{x:Bind Localization.Text('Session_KeyboardSendText', Localization.Language), Mode=OneWay}" Click="SendText_Click" />
+                            <MenuFlyoutSubItem x:Uid="Xaml_Session_MenuKeyboard_Text" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
+                                <RadioMenuFlyoutItem x:Uid="Xaml_Physical_keys_Text" x:Name="PhysicalItem" Tag="0" GroupName="Keyboard" Click="KeyboardMapping_Click" />
+                                <RadioMenuFlyoutItem x:Uid="Xaml_Keyboard_layout_Text" x:Name="LayoutItem" Tag="1" GroupName="Keyboard" Click="KeyboardMapping_Click" />
+                                <ToggleMenuFlyoutItem x:Uid="Xaml_Prefer_virtual_keyboard_Text" x:Name="VirtualKeyboardItem" Click="VirtualKeyboard_Click" />
+                                <MenuFlyoutItem x:Uid="Xaml_Session_KeyboardSendText_Text" Click="SendText_Click" />
                             </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem Text="{x:Bind Localization.Text('Ui_Tools', Localization.Language), Mode=OneWay}" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
-                                <MenuFlyoutItem Text="{x:Bind Localization.Text('Session_CtrlAltDel', Localization.Language), Mode=OneWay}" Tag="1" Click="SystemAction_Click" />
-                                <MenuFlyoutItem Text="{x:Bind Localization.Text('Session_TaskManagerBtn', Localization.Language), Mode=OneWay}" Tag="2" Click="SystemAction_Click" />
-                                <MenuFlyoutItem Text="{x:Bind Localization.Text('Ui_Install_host_drivers', Localization.Language), Mode=OneWay}" Tag="4" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
-                                <MenuFlyoutItem Text="{x:Bind Localization.Text('Ui_Uninstall_host_drivers', Localization.Language), Mode=OneWay}" Tag="5" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
-                                <ToggleMenuFlyoutItem Text="{x:Bind Localization.Text('Ui_Privacy_screen', Localization.Language), Mode=OneWay}" IsEnabled="{x:Bind ViewModel.HostPrivacyAllowed, Mode=OneWay}" IsChecked="{x:Bind ViewModel.HostPrivacyActive, Mode=OneWay}" Click="PrivacyScreen_Click" />
+                            <MenuFlyoutSubItem x:Uid="Xaml_Tools_Text" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
+                                <MenuFlyoutItem x:Uid="Xaml_Session_CtrlAltDel_Text" Tag="1" Click="SystemAction_Click" />
+                                <MenuFlyoutItem x:Uid="Xaml_Session_TaskManagerBtn_Text" Tag="2" Click="SystemAction_Click" />
+                                <MenuFlyoutItem x:Uid="Xaml_Install_host_drivers_Text" Tag="4" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
+                                <MenuFlyoutItem x:Uid="Xaml_Uninstall_host_drivers_Text" Tag="5" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
+                                <ToggleMenuFlyoutItem x:Uid="Xaml_Privacy_screen_Text" IsEnabled="{x:Bind ViewModel.HostPrivacyAllowed, Mode=OneWay}" IsChecked="{x:Bind ViewModel.HostPrivacyActive, Mode=OneWay}" Click="PrivacyScreen_Click" />
                             </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem Text="{x:Bind Localization.Text('Ui_Clipboard_and_files', Localization.Language), Mode=OneWay}">
-                                <ToggleMenuFlyoutItem x:Name="SharedClipboardItem" Text="{x:Bind Localization.Text('Ui_Shared_clipboard', Localization.Language), Mode=OneWay}" IsChecked="{x:Bind ViewModel.SharedClipboard, Mode=OneWay}" Click="AuxFeatures_Click" />
-                                <ToggleMenuFlyoutItem x:Name="FileTransferItem" Text="{x:Bind Localization.Text('FileTransfer_Title', Localization.Language), Mode=OneWay}" IsChecked="{x:Bind ViewModel.FileTransfer, Mode=OneWay}" Click="AuxFeatures_Click" />
+                            <MenuFlyoutSubItem x:Uid="Xaml_Clipboard_and_files_Text">
+                                <ToggleMenuFlyoutItem x:Uid="Xaml_Shared_clipboard_Text" x:Name="SharedClipboardItem" IsChecked="{x:Bind ViewModel.SharedClipboard, Mode=OneWay}" Click="AuxFeatures_Click" />
+                                <ToggleMenuFlyoutItem x:Uid="Xaml_FileTransfer_Title_Text" x:Name="FileTransferItem" IsChecked="{x:Bind ViewModel.FileTransfer, Mode=OneWay}" Click="AuxFeatures_Click" />
                             </MenuFlyoutSubItem>
-                            <ToggleMenuFlyoutItem Text="{x:Bind Localization.Text('Ui_Performance_overlay', Localization.Language), Mode=OneWay}" IsChecked="{x:Bind ViewModel.ShowStats, Mode=TwoWay}" />
-                            <MenuFlyoutItem Text="{x:Bind Localization.Text('Ui_Copy_session_statistics', Localization.Language), Mode=OneWay}" Click="CopyStats_Click" />
+                            <ToggleMenuFlyoutItem x:Uid="Xaml_Performance_overlay_Text" IsChecked="{x:Bind ViewModel.ShowStats, Mode=TwoWay}" />
+                            <MenuFlyoutItem x:Uid="Xaml_Copy_session_statistics_Text" Click="CopyStats_Click" />
                             <MenuFlyoutSubItem x:Name="FullscreenCornerMenu" Visibility="Collapsed">
                                 <RadioMenuFlyoutItem x:Name="FullscreenLeftItem" Tag="Left" GroupName="FullscreenBarCorner" Click="FullscreenCorner_Click" />
                                 <RadioMenuFlyoutItem x:Name="FullscreenRightItem" Tag="Right" GroupName="FullscreenBarCorner" Click="FullscreenCorner_Click" />
                             </MenuFlyoutSubItem>
-                            <MenuFlyoutItem x:Name="FullscreenMenuItem" Text="{x:Bind Localization.Text('Set_UiFullscreen', Localization.Language), Mode=OneWay}" Click="Fullscreen_Click" />
+                            <MenuFlyoutItem x:Uid="Xaml_Set_UiFullscreen_Text" x:Name="FullscreenMenuItem" Click="Fullscreen_Click" />
                             <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="{x:Bind Localization.Text('Home_DisconnectBtn', Localization.Language), Mode=OneWay}" Click="Disconnect_Click" />
+                            <MenuFlyoutItem x:Uid="Xaml_Home_DisconnectBtn_Text" Click="Disconnect_Click" />
                         </MenuFlyout>
                     </Button.Flyout>
                 </Button>
-                <Button Content="{x:Bind Localization.Text('Home_DisconnectBtn', Localization.Language), Mode=OneWay}" Click="Disconnect_Click" />
+                <Button x:Uid="Xaml_Home_DisconnectBtn_Content" Click="Disconnect_Click" />
             </StackPanel>
         </Grid>
         <Button x:Name="FullscreenRevealButton" Grid.Row="1" Width="34" Height="26" Padding="0"

@@ -26,6 +26,10 @@ namespace winrt::Osmium::ViewModels::implementation
         void WorkspaceStatus(hstring const& value);
         hstring FileTransferQueueStatus() const { return m_fileTransferQueueStatus; }
         void FileTransferQueueStatus(hstring const& value);
+        hstring RemotePageLabel() const { return m_remotePageLabel; }
+        bool CanGoToPreviousRemotePage() const noexcept { return m_canGoPrevious; }
+        bool CanGoToNextRemotePage() const noexcept { return m_canGoNext; }
+        void UpdateRemotePaging(hstring const& pageLabel, bool canGoPrevious, bool canGoNext);
         Entries WorkspaceEntries() const { return m_workspaceEntries; }
         Entry SelectedWorkspaceEntries() const { return m_selectedWorkspaceEntries; }
         void SelectedWorkspaceEntries(Entry const& value);
@@ -49,6 +53,9 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring m_workspaceUploadPath{};
         hstring m_workspaceStatus{};
         hstring m_fileTransferQueueStatus{};
+        hstring m_remotePageLabel;
+        bool m_canGoPrevious{};
+        bool m_canGoNext{};
         winrt::Osmium::ViewModels::PageActionViewModel m_actions;
         Entries m_workspaceEntries{single_threaded_observable_vector<Entry>()};
         Entry m_selectedWorkspaceEntries{nullptr};

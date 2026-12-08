@@ -1,4 +1,3 @@
-import "ViewModels/UiLocalization.idl";
 import "ViewModels/RemoteConnectViewModel.idl";
 
 namespace Osmium.UI.Xaml.View.Pages
@@ -7,7 +6,6 @@ namespace Osmium.UI.Xaml.View.Pages
     runtimeclass RemoteConnectPage : Microsoft.UI.Xaml.Controls.Page
     {
         RemoteConnectPage();
-        Osmium.ViewModels.UiLocalization Localization { get; };
         Osmium.ViewModels.RemoteConnectViewModel ViewModel { get; };
         Microsoft.UI.Xaml.Visibility SelectionVisibility(Boolean hasSelection);
         Boolean CanChangeHost(Boolean hosting);

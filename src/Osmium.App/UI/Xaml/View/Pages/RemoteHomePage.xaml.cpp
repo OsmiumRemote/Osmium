@@ -36,19 +36,19 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         });
     }
 
-    hstring RemoteHomePage::InputLabel(bool enabled, hstring const& language) const
+    hstring RemoteHomePage::InputLabel(bool enabled) const
     {
-        return Localization().Text(enabled ? L"Dock_InteractiveOn" : L"Dock_ViewOnlyOn", language);
+        return hstring{ ::Osmium::Core::LocalizationService::GetString(enabled ? L"Dock_InteractiveOn" : L"Dock_ViewOnlyOn") };
     }
 
-    hstring RemoteHomePage::AudioLabel(bool enabled, hstring const& language) const
+    hstring RemoteHomePage::AudioLabel(bool enabled) const
     {
-        return Localization().Text(enabled ? L"Dock_AudioOn" : L"Dock_AudioMuted", language);
+        return hstring{ ::Osmium::Core::LocalizationService::GetString(enabled ? L"Dock_AudioOn" : L"Dock_AudioMuted") };
     }
 
-    hstring RemoteHomePage::RemoteAccessLabel(bool enabled, hstring const& language) const
+    hstring RemoteHomePage::RemoteAccessLabel(bool enabled) const
     {
-        return Localization().Text(enabled ? L"Home_MenuDisableRemote" : L"Home_MenuEnableRemote", language);
+        return hstring{ ::Osmium::Core::LocalizationService::GetString(enabled ? L"Home_MenuDisableRemote" : L"Home_MenuEnableRemote") };
     }
 
     Visibility RemoteHomePage::BadgeVisibility(int32_t state, bool connected, bool hosting) const noexcept

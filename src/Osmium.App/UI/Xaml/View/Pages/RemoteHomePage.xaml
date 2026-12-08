@@ -12,37 +12,33 @@
                 <Grid VerticalAlignment="Center">
                     <Border CornerRadius="11" Padding="10,3" Background="{ThemeResource OsmiumBadgeNeutralBg}"
                             Visibility="{x:Bind BadgeVisibility(0, ViewModel.IsConnected, ViewModel.IsHosting), Mode=OneWay}">
-                        <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource OsmiumBadgeNeutralFg}"
-                                   Text="{x:Bind Localization.Text('Status_Offline', Localization.Language), Mode=OneWay}" />
+                        <TextBlock x:Uid="Xaml_Status_Offline_Text" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource OsmiumBadgeNeutralFg}" />
                     </Border>
                     <Border CornerRadius="11" Padding="10,3" Background="{ThemeResource OsmiumBadgeSuccessBg}"
                             Visibility="{x:Bind BadgeVisibility(1, ViewModel.IsConnected, ViewModel.IsHosting), Mode=OneWay}">
-                        <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource OsmiumBadgeSuccessFg}"
-                                   Text="{x:Bind Localization.Text('Status_Online', Localization.Language), Mode=OneWay}" />
+                        <TextBlock x:Uid="Xaml_Status_Online_Text" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource OsmiumBadgeSuccessFg}" />
                     </Border>
                     <Border CornerRadius="11" Padding="10,3" Background="{ThemeResource OsmiumBadgeDangerBg}"
                             Visibility="{x:Bind BadgeVisibility(2, ViewModel.IsConnected, ViewModel.IsHosting), Mode=OneWay}">
-                        <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource OsmiumBadgeDangerFg}"
-                                   Text="{x:Bind Localization.Text('Status_Streaming', Localization.Language), Mode=OneWay}" />
+                        <TextBlock x:Uid="Xaml_Status_Streaming_Text" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource OsmiumBadgeDangerFg}" />
                     </Border>
                 </Grid>
 
                 <TextBlock x:Name="deviceTitle_" Grid.Column="1" VerticalAlignment="Center" FontSize="22" FontWeight="SemiBold"
                            TextTrimming="CharacterEllipsis" Text="{x:Bind ViewModel.DeviceName, Mode=OneWay}" />
-                <Button Grid.Column="2" VerticalAlignment="Center" Padding="6,4" Background="Transparent" BorderThickness="0"
-                        AutomationProperties.Name="{x:Bind Localization.Text('Assist_ThisDevice', Localization.Language), Mode=OneWay}">
+                <Button x:Uid="Xaml_Assist_ThisDevice_Name" Grid.Column="2" VerticalAlignment="Center" Padding="6,4" Background="Transparent" BorderThickness="0">
                     <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF588;" FontSize="18" />
                     <Button.Flyout>
                         <MenuFlyout>
-                            <MenuFlyoutItem Text="{x:Bind Localization.Text('Home_MenuGoAssist', Localization.Language), Mode=OneWay}"
+                            <MenuFlyoutItem x:Uid="Xaml_Home_MenuGoAssist_Text"
                                             Click="HostAction_Click" Tag="RemoteConnect" />
-                            <MenuFlyoutItem Text="{x:Bind Localization.Text('Dock_CapturePolicy', Localization.Language), Mode=OneWay}"
+                            <MenuFlyoutItem x:Uid="Xaml_Dock_CapturePolicy_Text"
                                             Click="HostAction_Click" Tag="Settings" />
                             <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="{x:Bind RemoteAccessLabel(ViewModel.AllowRemoteControl, Localization.Language), Mode=OneWay}"
+                            <MenuFlyoutItem Text="{x:Bind RemoteAccessLabel(ViewModel.AllowRemoteControl), Mode=OneWay}"
                                             Click="HostAction_Click" Tag="ToggleAllowRemote"
                                             IsEnabled="{x:Bind CanChangeHost(ViewModel.IsHosting), Mode=OneWay}" />
-                            <MenuFlyoutItem Text="{x:Bind Localization.Text('Gamepad_RefreshBtn', Localization.Language), Mode=OneWay}"
+                            <MenuFlyoutItem x:Uid="Xaml_Gamepad_RefreshBtn_Text"
                                             Click="{x:Bind ViewModel.RequestRefresh}" />
                         </MenuFlyout>
                     </Button.Flyout>
@@ -52,9 +48,8 @@
             <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="16,10"
                     Visibility="{x:Bind HostingVisibility(ViewModel.IsHosting), Mode=OneWay}">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap"
-                               Text="{x:Bind Localization.Text('Home_HostControllingOverlay', Localization.Language), Mode=OneWay}" />
-                    <Button Grid.Column="1" Content="{x:Bind Localization.Text('Home_DisconnectBtn', Localization.Language), Mode=OneWay}"
+                    <TextBlock x:Uid="Xaml_Home_HostControllingOverlay_Text" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <Button x:Uid="Xaml_Home_DisconnectBtn_Content" Grid.Column="1"
                             Click="HostAction_Click" Tag="DisconnectHost" />
                 </Grid>
             </Border>
@@ -68,9 +63,8 @@
                             <Image x:Name="HeroWallpaper" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
                             <Border Visibility="{x:Bind HostingVisibility(ViewModel.IsHosting), Mode=OneWay}"
                                     Background="#59000000" IsHitTestVisible="False">
-                                <TextBlock Foreground="White" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="16"
-                                           Text="{x:Bind Localization.Text('Home_HostControllingOverlay', Localization.Language), Mode=OneWay}" />
+                                <TextBlock x:Uid="Xaml_Home_HostControllingOverlay_Text" Foreground="White" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="16" />
                             </Border>
                         </Grid>
                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*,Auto,*,Auto,*,Auto,52">
@@ -79,7 +73,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="7">
                                     <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xE48D;" />
                                     <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                               Text="{x:Bind InputLabel(ViewModel.HostInputEnabled, Localization.Language), Mode=OneWay}" />
+                                               Text="{x:Bind InputLabel(ViewModel.HostInputEnabled), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
                             <Border Grid.Column="1" Style="{StaticResource OsmiumVerticalDividerStyle}" />
@@ -88,34 +82,31 @@
                                 <StackPanel Orientation="Horizontal" Spacing="7">
                                     <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xEB43;" />
                                     <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                               Text="{x:Bind AudioLabel(ViewModel.HostAudioEnabled, Localization.Language), Mode=OneWay}" />
+                                               Text="{x:Bind AudioLabel(ViewModel.HostAudioEnabled), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
                             <Border Grid.Column="3" Style="{StaticResource OsmiumVerticalDividerStyle}" />
                             <Button Grid.Column="4" Style="{StaticResource OsmiumHeroDockButtonStyle}" Tag="Settings" Click="HostAction_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="7">
                                     <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xF84D;" />
-                                    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                               Text="{x:Bind Localization.Text('Dock_CapturePolicy', Localization.Language), Mode=OneWay}" />
+                                    <TextBlock x:Uid="Xaml_Dock_CapturePolicy_Text" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Button>
                             <Border Grid.Column="5" Style="{StaticResource OsmiumVerticalDividerStyle}" />
                             <Button Grid.Column="6" Style="{StaticResource OsmiumHeroDockButtonStyle}" Tag="RemoteConnect" Click="HostAction_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="7">
                                     <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xEABB;" />
-                                    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                               Text="{x:Bind Localization.Text('Dock_RemoteAssist', Localization.Language), Mode=OneWay}" />
+                                    <TextBlock x:Uid="Xaml_Dock_RemoteAssist_Text" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Button>
                             <Border Grid.Column="7" Style="{StaticResource OsmiumVerticalDividerStyle}" />
-                            <Button Grid.Column="8" Style="{StaticResource OsmiumHeroDockButtonStyle}"
-                                    AutomationProperties.Name="{x:Bind Localization.Text('Nav_Settings', Localization.Language), Mode=OneWay}">
+                            <Button x:Uid="Xaml_Nav_Settings_Name" Grid.Column="8" Style="{StaticResource OsmiumHeroDockButtonStyle}">
                                 <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xF134;" />
                                 <Button.Flyout>
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                        <MenuFlyoutItem Text="{x:Bind Localization.Text('Nav_GamepadMapper', Localization.Language), Mode=OneWay}"
+                                        <MenuFlyoutItem x:Uid="Xaml_Nav_GamepadMapper_Text"
                                                         Tag="Gamepad" Click="HostAction_Click" />
-                                        <MenuFlyoutItem Text="{x:Bind Localization.Text('Nav_Settings', Localization.Language), Mode=OneWay}"
+                                        <MenuFlyoutItem x:Uid="Xaml_Nav_Settings_Text"
                                                         Tag="Settings" Click="HostAction_Click" />
                                     </MenuFlyout>
                                 </Button.Flyout>
@@ -129,19 +120,17 @@
                 <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                         <StackPanel Spacing="5">
-                            <TextBlock FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       Text="{x:Bind Localization.Text('Assist_MyDeviceId', Localization.Language), Mode=OneWay}" />
+                            <TextBlock x:Uid="Xaml_Assist_MyDeviceId_Text" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock FontSize="21" FontWeight="SemiBold" IsTextSelectionEnabled="True"
                                        Text="{x:Bind ViewModel.DeviceId, Mode=OneWay}" />
                         </StackPanel>
-                        <Button Grid.Column="1" Content="{x:Bind Localization.Text('Peer_CopyIdAction', Localization.Language), Mode=OneWay}"
+                        <Button x:Uid="Xaml_Peer_CopyIdAction_Content" Grid.Column="1"
                                 Click="{x:Bind ViewModel.RequestCopyId}" Visibility="{x:Bind ViewModel.CopyIdVisibility, Mode=OneWay}" />
                     </Grid>
                     <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <controls:VerticallyAlignedTextBox MaxLength="64" Text="{x:Bind ViewModel.DeviceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            Header="{x:Bind Localization.Text('Set_DeviceRenameHeader', Localization.Language), Mode=OneWay}" />
-                        <Button Grid.Column="1" VerticalAlignment="Bottom" Content="{x:Bind Localization.Text('Acc_SaveBtn', Localization.Language), Mode=OneWay}"
+                        <controls:VerticallyAlignedTextBox x:Uid="Xaml_Set_DeviceRenameHeader_Header" MaxLength="64" Text="{x:Bind ViewModel.DeviceName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button x:Uid="Xaml_Acc_SaveBtn_Content" Grid.Column="1" VerticalAlignment="Bottom"
                                 Click="{x:Bind ViewModel.RequestSave}" />
                     </Grid>
                     <TextBlock x:Name="profile_" Text="{x:Bind ViewModel.ProfileText, Mode=OneWay}" TextWrapping="Wrap"

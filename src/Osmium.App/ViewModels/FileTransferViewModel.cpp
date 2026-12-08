@@ -47,4 +47,18 @@ namespace winrt::Osmium::ViewModels::implementation
         m_selectedWorkspaceEntries = value;
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"SelectedWorkspaceEntries"});
     }
+
+    void FileTransferViewModel::UpdateRemotePaging(hstring const& pageLabel, bool canGoPrevious, bool canGoNext)
+    {
+        using Microsoft::UI::Xaml::Data::PropertyChangedEventArgs;
+        if (m_remotePageLabel != pageLabel)
+        {
+            m_remotePageLabel = pageLabel;
+            m_propertyChanged(*this, PropertyChangedEventArgs{ L"RemotePageLabel" });
+        }
+        if (std::exchange(m_canGoPrevious, canGoPrevious) != canGoPrevious)
+            m_propertyChanged(*this, PropertyChangedEventArgs{ L"CanGoToPreviousRemotePage" });
+        if (std::exchange(m_canGoNext, canGoNext) != canGoNext)
+            m_propertyChanged(*this, PropertyChangedEventArgs{ L"CanGoToNextRemotePage" });
+    }
 }

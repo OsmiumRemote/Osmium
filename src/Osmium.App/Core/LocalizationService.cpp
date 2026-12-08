@@ -4,6 +4,7 @@ module Osmium.Core.LocalizationService;
 
 import std;
 import winrt.Microsoft.Windows.ApplicationModel.Resources;
+import winrt.Microsoft.Windows.Globalization;
 import winrt.Microsoft.UI.Xaml.Controls;
 
 namespace Osmium::Core
@@ -17,9 +18,7 @@ namespace Osmium::Core
 
         std::wstring SystemLanguage()
         {
-            std::array<wchar_t, LOCALE_NAME_MAX_LENGTH> locale{};
-            if (!GetUserDefaultLocaleName(locale.data(), static_cast<int>(locale.size()))) return L"en-US";
-            return std::wstring_view(locale.data()).starts_with(L"zh") ? L"zh-CN" : L"en-US";
+            return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE ? L"zh-CN" : L"en-US";
         }
     }
 
@@ -30,22 +29,21 @@ namespace Osmium::Core
         return SystemLanguage();
     }
 
-    void LocalizationService::Initialize(std::wstring_view preferredLanguage) noexcept
+    void LocalizationService::InitializeUiLanguage(std::wstring_view preferredLanguage) noexcept
     {
+        std::lock_guard lock(resourceMutex);
         try
         {
-            std::lock_guard lock(resourceMutex);
-            if (!resourceManager) resourceManager = winrt::Microsoft::Windows::ApplicationModel::Resources::ResourceManager{};
-            if (!resourceContext) resourceContext = resourceManager.CreateResourceContext();
-            activeLanguage = ResolveLanguage(preferredLanguage);
-            resourceContext.QualifierValues().Insert(L"Language", activeLanguage);
+            auto language = ResolveLanguage(preferredLanguage);
+            winrt::Microsoft::Windows::Globalization::ApplicationLanguages::PrimaryLanguageOverride(language);
+            activeLanguage = std::move(language);
         }
-        catch (...) { resourceManager = nullptr; resourceContext = nullptr; activeLanguage = SystemLanguage(); }
-    }
-
-    void LocalizationService::ApplyLanguage(std::wstring_view preferredLanguage) noexcept
-    {
-        Initialize(preferredLanguage);
+        catch (...)
+        {
+            activeLanguage = SystemLanguage();
+            OutputDebugStringW(L"Osmium could not apply the preferred application language.\r\n");
+        }
+        resourceContext = nullptr;
     }
 
     std::wstring LocalizationService::ActiveLanguage()

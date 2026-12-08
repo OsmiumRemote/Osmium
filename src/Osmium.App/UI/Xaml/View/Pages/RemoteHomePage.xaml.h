@@ -13,14 +13,10 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct RemoteHomePage : RemoteHomePageT<RemoteHomePage>
     {
         RemoteHomePage();
-        winrt::Osmium::ViewModels::UiLocalization Localization() const
-        {
-            return winrt::Osmium::ViewModels::UiLocalization::Current();
-        }
         winrt::Osmium::ViewModels::RemoteHomeViewModel ViewModel() const { return m_viewModel; }
-        hstring InputLabel(bool enabled, hstring const& language) const;
-        hstring AudioLabel(bool enabled, hstring const& language) const;
-        hstring RemoteAccessLabel(bool enabled, hstring const& language) const;
+        hstring InputLabel(bool enabled) const;
+        hstring AudioLabel(bool enabled) const;
+        hstring RemoteAccessLabel(bool enabled) const;
         Microsoft::UI::Xaml::Visibility BadgeVisibility(int32_t state, bool connected, bool hosting) const noexcept;
         Microsoft::UI::Xaml::Visibility HostingVisibility(bool hosting) const noexcept;
         bool CanChangeHost(bool hosting) const noexcept { return !hosting; }

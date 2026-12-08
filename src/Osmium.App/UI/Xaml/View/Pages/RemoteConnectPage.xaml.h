@@ -11,10 +11,6 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct RemoteConnectPage : RemoteConnectPageT<RemoteConnectPage>
     {
         RemoteConnectPage();
-        winrt::Osmium::ViewModels::UiLocalization Localization() const
-        {
-            return winrt::Osmium::ViewModels::UiLocalization::Current();
-        }
         Microsoft::UI::Xaml::Visibility SelectionVisibility(bool hasSelection) const noexcept;
         bool CanChangeHost(bool hosting) const noexcept { return !hosting; }
         void ConnectInput_KeyDown(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args);

@@ -1,4 +1,3 @@
-import "ViewModels/UiLocalization.idl";
 import "ViewModels/PortMappingViewModel.idl";
 import "ViewModels/RemoteConnectViewModel.idl";
 
@@ -8,7 +7,6 @@ namespace Osmium.UI.Xaml.View.Pages
     runtimeclass PortMappingPage : Microsoft.UI.Xaml.Controls.Page
     {
         PortMappingPage();
-        Osmium.ViewModels.UiLocalization Localization { get; };
         Osmium.ViewModels.PortMappingViewModel ViewModel { get; };
         Osmium.ViewModels.RemoteConnectViewModel DeviceSelection;
     }

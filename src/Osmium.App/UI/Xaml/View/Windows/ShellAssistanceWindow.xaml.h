@@ -1,7 +1,5 @@
 #pragma once
 
-import winrt.Osmium.ViewModels;
-
 import std;
 import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Dispatching;
@@ -17,10 +15,6 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     struct ShellAssistanceWindow : ShellAssistanceWindowT<ShellAssistanceWindow>
     {
         ShellAssistanceWindow();
-        winrt::Osmium::ViewModels::UiLocalization Localization() const
-        {
-            return winrt::Osmium::ViewModels::UiLocalization::Current();
-        }
         ~ShellAssistanceWindow();
         void SetTunnel(std::int32_t localPort, winrt::hstring const& deviceId);
         void UnlockCredentialButton_Click(winrt::Windows::Foundation::IInspectable const&, winrt::Microsoft::UI::Xaml::RoutedEventArgs const&);

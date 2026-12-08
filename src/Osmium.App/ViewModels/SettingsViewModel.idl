@@ -8,6 +8,7 @@ namespace Osmium.ViewModels
         SettingsViewModel();
         String SystemServiceStatus;
         Int32 LanguageIndex;
+        Boolean LanguageRestartRequired;
         Int32 ThemeIndex;
         Int32 ConnectionModeIndex;
         Boolean AllowRemoteControl;

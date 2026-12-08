@@ -1,4 +1,3 @@
-import "ViewModels/UiLocalization.idl";
 import "ViewModels/RemoteHomeViewModel.idl";
 import "ViewModels/PortMappingViewModel.idl";
 import "ViewModels/RemoteConnectViewModel.idl";
@@ -16,7 +15,6 @@ namespace Osmium.UI.Xaml.View.Windows
     runtimeclass MainWindow : Microsoft.UI.Xaml.Window, Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         MainWindow();
-        Osmium.ViewModels.UiLocalization Localization { get; };
         String SelectedSection { get; };
         Microsoft.UI.Xaml.Visibility SectionVisibility(String section, String selectedSection);
         void NavigateTo(String section);

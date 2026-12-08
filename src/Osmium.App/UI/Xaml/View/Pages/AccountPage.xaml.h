@@ -10,10 +10,6 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct AccountPage : AccountPageT<AccountPage>
     {
         AccountPage();
-        winrt::Osmium::ViewModels::UiLocalization Localization() const
-        {
-            return winrt::Osmium::ViewModels::UiLocalization::Current();
-        }
         winrt::Osmium::ViewModels::AccountViewModel ViewModel() const { return m_viewModel; }
         void SetDeviceListModel(winrt::Osmium::ViewModels::RemoteConnectViewModel const& model);
         Microsoft::UI::Xaml::Visibility AccountVisibility(bool signedIn) const noexcept;

@@ -20,6 +20,13 @@ namespace winrt::Osmium::ViewModels::implementation
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"LanguageIndex"});
     }
 
+    void SettingsViewModel::LanguageRestartRequired(bool value)
+    {
+        if (m_languageRestartRequired == value) return;
+        m_languageRestartRequired = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{ L"LanguageRestartRequired" });
+    }
+
     void SettingsViewModel::ThemeIndex(int32_t value)
     {
         if (m_themeIndex == value) return;

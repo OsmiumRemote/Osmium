@@ -12,9 +12,13 @@ namespace Osmium.ViewModels
         String WorkspaceUploadPath;
         String WorkspaceStatus;
         String FileTransferQueueStatus;
+        String RemotePageLabel { get; };
+        Boolean CanGoToPreviousRemotePage { get; };
+        Boolean CanGoToNextRemotePage { get; };
         Windows.Foundation.Collections.IObservableVector<ListEntry> WorkspaceEntries { get; };
         Windows.Foundation.Collections.IObservableVector<String> WorkspaceUploadFiles { get; };
         ListEntry SelectedWorkspaceEntries;
+        void UpdateRemotePaging(String pageLabel, Boolean canGoPrevious, Boolean canGoNext);
         Windows.Foundation.Collections.IObservableVector<String> TransferQueue { get; };
         void RequestAction(Object sender, Microsoft.UI.Xaml.RoutedEventArgs args);
         event Windows.Foundation.EventHandler<Object> ActionRequested;

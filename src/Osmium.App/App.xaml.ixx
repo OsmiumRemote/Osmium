@@ -45,8 +45,10 @@ export namespace winrt::Osmium::implementation
         void OpenShellAssistance();
         void StopSelectedPortMapping();
         static std::wstring WorkspaceChildPath(std::wstring_view parent, std::wstring_view child);
-        winrt::fire_and_forget RefreshWorkspace();
+        winrt::fire_and_forget RefreshWorkspace(std::vector<int> offsets = {});
         void ResetWorkspaceListing();
+        void UpdateWorkspacePaging();
+        void ChangeWorkspacePage(bool next);
         void OpenWorkspaceParent();
         winrt::fire_and_forget ChooseWorkspaceFile();
         winrt::fire_and_forget ChooseWorkspaceFiles();
@@ -89,7 +91,8 @@ export namespace winrt::Osmium::implementation
         void HandleQuickLaunchAction(winrt::hstring const& action);
         void CheckForUpdates();
         void RefreshConnectCooldown(bool refreshLabel = false);
-        void ApplyUiLanguage(std::wstring_view language);
+        void RefreshLocalizedState();
+        void RestartForLanguage();
         void ConnectSelectedDevice();
         void CancelClientConnect();
         void RefreshRecentSessions();
@@ -256,6 +259,8 @@ export namespace winrt::Osmium::implementation
         std::unordered_map<std::wstring, std::pair<bool, std::int64_t>> m_workspaceEntryTypes;
         std::wstring m_workspaceListingSession;
         std::wstring m_workspaceListedPath;
+        std::vector<int> m_workspacePageOffsets;
+        std::optional<int> m_workspaceNextOffset;
         uint64_t m_workspaceBrowseRevision{};
         std::vector<std::jthread> m_portMappingWorkers;
         std::vector<std::pair<winrt::guid, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow>> m_shellWindows;

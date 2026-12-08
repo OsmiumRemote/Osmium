@@ -1,11 +1,9 @@
-import "ViewModels/UiLocalization.idl";
 namespace Osmium.UI.Xaml.View.Windows
 {
     [default_interface]
     runtimeclass ShellAssistanceWindow : Microsoft.UI.Xaml.Window
     {
         ShellAssistanceWindow();
-        Osmium.ViewModels.UiLocalization Localization { get; };
         void SetTunnel(Int32 localPort, String deviceId);
     }
 }

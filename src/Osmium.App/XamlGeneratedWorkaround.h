@@ -54,8 +54,6 @@ import winrt.Osmium.UI.Xaml.View.Pages;
 import winrt.Osmium.UI.Xaml.View.Windows;
 import winrt.Osmium.ViewModels;
 
-#include "ViewModels/UiLocalization.h"
-
 #include "UI/Shell/NotifyIconXamlHostWindow.xaml.h"
 #include "UI/Xaml/Control/AccountDevicesPane.xaml.h"
 #include "UI/Xaml/Control/CursorLockGrid.h"
