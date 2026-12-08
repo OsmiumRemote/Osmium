@@ -1,0 +1,12 @@
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass RemoteDeviceEntry
+    {
+        RemoteDeviceEntry(String deviceId, String displayText, String name, Boolean online);
+        String DeviceId { get; };
+        String DisplayText { get; };
+        String Name { get; };
+        Boolean Online { get; };
+    }
+}

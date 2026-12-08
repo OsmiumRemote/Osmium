@@ -134,6 +134,7 @@ namespace
             panel_ = root;
             overviewViewModel_ = window_.OverviewViewModel();
             portMappingViewModel_ = window_.PortMappingViewModel();
+            remoteConnectViewModel_ = window_.RemoteConnectViewModel();
 
             accountEmail_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"accountEmail_");
             recoveryChannel_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.AccountPageRoot(), L"recoveryChannel_");
@@ -158,8 +159,6 @@ namespace
             qrStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.AccountPageRoot(), L"qrStatus_");
             qrImage_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::Image>(window_.AccountPageRoot(), L"qrImage_");
             accountUsername_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"accountUsername_");
-            accountDevices_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.RemoteConnectPageRoot(), L"accountDevices_");
-            recentSessions_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.RemoteConnectPageRoot(), L"recentSessions_");
             quickLaunchAppDeviceId_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.QuickLaunchPageRoot(), L"quickLaunchAppDeviceId_");
             quickLaunchAppName_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.QuickLaunchPageRoot(), L"quickLaunchAppName_");
             quickLaunchAppPath_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.QuickLaunchPageRoot(), L"quickLaunchAppPath_");
@@ -170,8 +169,6 @@ namespace
             loginHistory_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.AccountPageRoot(), L"loginHistory_");
             remoteHistory_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.AccountPageRoot(), L"remoteHistory_");
             accountHistoryStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.AccountPageRoot(), L"accountHistoryStatus_");
-            connectAccessCode_ = FindControl<winrt::Osmium::UI::Xaml::Control::TogglePasswordBox>(window_.RemoteConnectPageRoot(), L"connectAccessCode_");
-            renameDeviceName_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.RemoteConnectPageRoot(), L"renameDeviceName_");
 
             language_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.SettingsPageRoot(), L"language_");
             theme_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.SettingsPageRoot(), L"theme_");
@@ -335,10 +332,6 @@ namespace
                                                                                                                        self->fileWorkspaceQueue_->ClearFinished(); self->RefreshFileWorkspaceQueue();
                                                                                                                    }
                                                                                                                });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.RemoteConnectPageRoot(), L"connectRecentSessionButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                 {
-                                                                                                                     if (auto self = weak.get()) self->ConnectSelectedDevice();
-                                                                                                                 });
             FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"checkUpdateButton").Click([weak = get_weak()](auto&&, auto&&)
                                                                                                         {
                                                                                                             if (auto self = weak.get()) self->CheckForUpdates();
@@ -431,10 +424,6 @@ namespace
                                                                                                                {
                                                                                                                    if (auto app = weak.get()) app->UpdateAccountProfile();
                                                                                                                });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.RemoteConnectPageRoot(), L"refreshDevicesButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                           {
-                                                                                                               if (auto self = weak.get()) self->RefreshAccountDevices();
-                                                                                                           });
             FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.QuickLaunchPageRoot(), L"refreshQuickLaunchAppsButton").Click([weak = get_weak()](auto&&, auto&&)
                                                                                                                    {
                                                                                                                        if (auto self = weak.get()) self->RefreshQuickLaunchApps();
@@ -475,22 +464,6 @@ namespace
                                                                                                               {
                                                                                                                   if (auto self = weak.get()) self->ImportSelectedTouchLayout();
                                                                                                               });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.RemoteConnectPageRoot(), L"connectDeviceButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                          {
-                                                                                                              if (auto app = weak.get()) app->ConnectSelectedDevice();
-                                                                                                          });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.RemoteConnectPageRoot(), L"openShellAssistanceButton").Click([weak = get_weak()](auto&&, auto&&)
-            {
-                if (auto app = weak.get()) app->OpenShellAssistance();
-            });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.RemoteConnectPageRoot(), L"renameDeviceButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                         {
-                                                                                                             if (auto self = weak.get()) self->RenameAccountDevice();
-                                                                                                         });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.RemoteConnectPageRoot(), L"removeDeviceButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                         {
-                                                                                                             if (auto self = weak.get()) self->RemoveAccountDevice();
-                                                                                                         });
 
             FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"regenerateAccessCodeButton").Click([weak = get_weak()](auto&&, auto&&)
                                                                                                                  {
@@ -603,33 +576,31 @@ namespace
                                        {
                                            if (auto self = weak.get()) self->SignInWithOAuth(provider);
                                        });
-            const std::array<std::wstring, 3> powerActions{ L"wake", L"shutdown", L"restart" };
-            const std::array<winrt::Microsoft::UI::Xaml::Controls::Button, 3> powerButtons{ FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.RemoteConnectPageRoot(), L"wakeSelectedDeviceButton"), FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.RemoteConnectPageRoot(), L"shutdownSelectedDeviceButton"), FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.RemoteConnectPageRoot(), L"restartSelectedDeviceButton") };
-            for (std::size_t i = 0; i < powerButtons.size(); ++i)
-                powerButtons[i].Click([weak = get_weak(), action = powerActions[i]](auto&&, auto&&)
-                                      {
-                                          if (auto self = weak.get()) self->SendRemotePower(action);
-                                      });
-            accountDevices_.SelectionChanged([weak = get_weak()](auto&& sender, auto&&)
-                                             {
-                                                 if (auto self = weak.get())
-                                                 {
-                                                     auto item = sender.as<winrt::Microsoft::UI::Xaml::Controls::ListView>().SelectedItem();
-                                                     self->selectedAccountDevice_ = item ? winrt::unbox_value<winrt::hstring>(item.as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>().Tag()) : winrt::hstring{};
-                                                     self->portMappingViewModel_.TargetDeviceId(self->selectedAccountDevice_);
-                                                 }
-                                             });
-            recentSessions_.SelectionChanged([weak = get_weak()](auto&& sender, auto&&)
-                                             {
-                                                 if (auto self = weak.get())
-                                                 {
-                                                     const auto item = sender.as<winrt::Microsoft::UI::Xaml::Controls::ListView>().SelectedItem();
-                                                     self->selectedAccountDevice_ = item ? winrt::unbox_value<winrt::hstring>(
-                                                         item.as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>().Tag()) : winrt::hstring{};
-                                                     self->portMappingViewModel_.TargetDeviceId(self->selectedAccountDevice_);
-                                                     if (self->connectAccessCode_) self->connectAccessCode_.Password(L"");
-                                                 }
-                                             });
+            remoteConnectViewModel_.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
+            {
+                if (args.PropertyName() != L"SelectedDeviceId") return;
+                if (auto self = weak.get())
+                {
+                    self->selectedAccountDevice_ = self->remoteConnectViewModel_.SelectedDeviceId();
+                    self->portMappingViewModel_.TargetDeviceId(self->selectedAccountDevice_);
+                }
+            });
+            remoteConnectViewModel_.ActionRequested([weak = get_weak()](auto const&, auto const& argument)
+            {
+                auto self = weak.get();
+                if (!self) return;
+                const auto action = winrt::unbox_value<winrt::hstring>(argument);
+                if (action == L"Connect") self->ConnectSelectedDevice();
+                else if (action == L"Cancel") self->CancelClientConnect();
+                else if (action == L"Refresh") self->RefreshAccountDevices();
+                else if (action == L"Shell") self->OpenShellAssistance();
+                else if (action == L"Rename") self->RenameAccountDevice();
+                else if (action == L"Remove") self->RemoveAccountDevice();
+                else if (action == L"Wake") self->SendRemotePower(L"wake");
+                else if (action == L"Shutdown") self->SendRemotePower(L"shutdown");
+                else if (action == L"Restart") self->SendRemotePower(L"restart");
+                else if (action == L"RenameRecent" || action == L"RemoveRecent" || action == L"ClearRecent") self->ModifyRecentSessions(action);
+            });
             window_.AppWindow().Closing([weak = get_weak()](auto&&,
                                                             winrt::Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args)
                                         {
@@ -1354,22 +1325,126 @@ namespace
 
         void ConnectSelectedDevice()
         {
-            if (!remoteSessions_ || selectedAccountDevice_.empty())
+            if (remoteConnectViewModel_.IsConnecting()) return;
+            if (!remoteSessions_)
             {
-                accountStatus_.Text(L"Sign in and select an online device first.");
+                remoteConnectViewModel_.Status(L"The signaling service is not ready.");
                 return;
             }
-            const std::wstring target(selectedAccountDevice_);
-            const std::wstring code(connectAccessCode_.Password());
+            const auto target = Osmium::Core::DeviceIdentity::NormalizeDeviceId(remoteConnectViewModel_.TargetDeviceId());
+            if (target.empty())
+            {
+                remoteConnectViewModel_.Status(L"Enter a valid device ID.");
+                return;
+            }
+            const std::wstring code(remoteConnectViewModel_.AccessCode());
+            const bool viewOnly = remoteConnectViewModel_.ViewOnly(), relayOnly = remoteConnectViewModel_.RelayOnly();
+            remoteConnectViewModel_.IsConnecting(true);
+            remoteConnectViewModel_.Status(L"Preparing remote connection...");
+            connectCancelRequested_ = false;
+            activeConnectSessionId_.clear();
+            const auto dispatcher = window_.DispatcherQueue();
+            if (connectWorker_.joinable()) connectWorker_.join();
+            connectWorker_ = std::jthread([weak = get_weak(), dispatcher, target, code, viewOnly, relayOnly](std::stop_token stop)
+            {
+                Osmium::Core::RemoteConnectResult result;
+                try
+                {
+                    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                    if (auto app = weak.get(); app && !stop.stop_requested())
+                    {
+                        result = app->remoteSessions_->Connect(target, code, viewOnly, relayOnly);
+                        if (stop.stop_requested() && result.accepted) app->remoteSessions_->Cancel(result.sessionId);
+                    }
+                    winrt::uninit_apartment();
+                }
+                catch (...) { result.message = L"Could not start the remote connection."; }
+                dispatcher.TryEnqueue([weak, result = std::move(result)]
+                {
+                    auto app = weak.get();
+                    if (!app || app->exiting_) return;
+                    app->activeConnectSessionId_ = result.sessionId;
+                    if (!result.accepted || !app->remoteSessions_->HasClientSession(result.sessionId))
+                    {
+                        app->activeConnectSessionId_.clear();
+                        app->remoteConnectViewModel_.IsConnecting(false);
+                        app->remoteConnectViewModel_.Status(result.accepted ? app->remoteSessions_->LastState() : result.message);
+                        return;
+                    }
+                    if (app->connectCancelRequested_) app->remoteSessions_->Cancel(result.sessionId);
+                    else app->remoteConnectViewModel_.Status(app->remoteSessions_->LastState());
+                });
+            });
+        }
+
+        void CancelClientConnect()
+        {
+            connectCancelRequested_ = true;
+            remoteConnectViewModel_.Status(L"Cancelling connection...");
+            if (remoteSessions_ && !activeConnectSessionId_.empty()) remoteSessions_->Cancel(activeConnectSessionId_);
+            else connectWorker_.request_stop();
+            CloseRemoteSessionWindow();
+        }
+
+        void RefreshRecentSessions()
+        {
+            auto entries = remoteConnectViewModel_.RecentSessions();
+            entries.Clear();
+            for (auto const& session : settingsModel_.RecentSessions)
+                entries.Append(winrt::Osmium::ViewModels::RemoteDeviceEntry(session.DeviceId,
+                    session.DisplayName() + L" · " + session.FormattedId(), session.Remark.value_or(L""), false));
+        }
+
+        void RememberRemoteSession(std::wstring const& id)
+        {
             try
             {
-                const auto result = remoteSessions_->Connect(target, code);
-                accountStatus_.Text(result.message);
+                const Osmium::Core::SettingsService service(Osmium::Core::ExecutableDirectory());
+                auto preferences = service.ReadSettings();
+                auto& sessions = preferences.RecentSessions;
+                auto it = std::ranges::find(sessions, id, &Osmium::Core::RecentSessionRecord::DeviceId);
+                Osmium::Core::RecentSessionRecord entry;
+                if (it != sessions.end()) { entry = std::move(*it); sessions.erase(it); }
+                entry.DeviceId = id;
+                entry.LastConnectedAt = winrt::clock::now();
+                for (auto const& device : remoteConnectViewModel_.AccountDevices())
+                    if (device.DeviceId() == id) { entry.Alias = device.Name(); break; }
+                sessions.insert(sessions.begin(), std::move(entry));
+                if (sessions.size() > 50) sessions.resize(50);
+                service.SaveSettings(preferences);
+                settingsModel_.RecentSessions = std::move(sessions);
+                RefreshRecentSessions();
             }
-            catch (std::exception const& error)
+            catch (...) {}
+        }
+
+        void ModifyRecentSessions(winrt::hstring const& action)
+        {
+            try
             {
-                accountStatus_.Text(winrt::to_hstring(error.what()));
+                const Osmium::Core::SettingsService service(Osmium::Core::ExecutableDirectory());
+                auto preferences = service.ReadSettings();
+                auto& sessions = preferences.RecentSessions;
+                if (action == L"ClearRecent") sessions.clear();
+                else
+                {
+                    auto selected = remoteConnectViewModel_.SelectedRecentSession();
+                    if (!selected) return;
+                    const std::wstring id(selected.DeviceId());
+                    auto it = std::ranges::find(sessions, id, &Osmium::Core::RecentSessionRecord::DeviceId);
+                    if (it == sessions.end()) return;
+                    if (action == L"RemoveRecent") sessions.erase(it);
+                    else
+                    {
+                        const std::wstring remark(remoteConnectViewModel_.RenameName());
+                        it->Remark = remark.empty() ? std::nullopt : std::optional<std::wstring>(remark);
+                    }
+                }
+                service.SaveSettings(preferences);
+                settingsModel_.RecentSessions = std::move(sessions);
+                RefreshRecentSessions();
             }
+            catch (...) { remoteConnectViewModel_.Status(L"Could not save recent sessions."); }
         }
 
         void OnAccountAuthenticated()
@@ -1397,6 +1472,8 @@ namespace
         {
             if (exiting_) return;
             exiting_ = true;
+            connectWorker_.request_stop();
+            if (connectWorker_.joinable()) connectWorker_.join();
             CloseRemoteSessionWindow();
             if (remoteSessions_) remoteSessions_->StopClientSessions();
             if (captchaPresenter_) captchaPresenter_->CloseAll();
@@ -2051,20 +2128,18 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->accountDevices_.Items().Clear();
+                                                                          auto entries = app->remoteConnectViewModel_.AccountDevices();
+                                                                          entries.Clear();
                                                                           for (auto const& device : devices)
                                                                           {
-                                                                              winrt::Microsoft::UI::Xaml::Controls::ListViewItem item;
-                                                                              item.Tag(winrt::box_value(device.deviceId));
                                                                               std::wstring text = device.deviceName + L" · " +
                                                                                   Osmium::Core::DeviceIdentity::FormatDeviceId(device.deviceId) + L" · " + device.osVersion;
                                                                               text += device.online ? L" · Online" : L" · Offline";
-                                                                              item.Content(winrt::box_value(text));
-                                                                              app->accountDevices_.Items().Append(item);
+                                                                              entries.Append(winrt::Osmium::ViewModels::RemoteDeviceEntry(device.deviceId, text, device.deviceName, device.online));
                                                                           }
-                                                                          app->accountStatus_.Text(errorCode == 0 ?
-                                                                                                   L"Loaded " + std::to_wstring(devices.size()) + L" account devices" :
-                                                                                                   L"Could not load devices (" + std::to_wstring(errorCode) + L")");
+                                                                          app->remoteConnectViewModel_.Status(errorCode == 0 ?
+                                                                              L"Loaded " + std::to_wstring(devices.size()) + L" account devices" :
+                                                                              L"Could not load devices (" + std::to_wstring(errorCode) + L")");
                                                                       }
                                                                   });
                         }).detach();
@@ -2594,7 +2669,7 @@ namespace
 
         void RenameAccountDevice()
         {
-            const std::wstring customName(renameDeviceName_.Text());
+            const std::wstring customName(remoteConnectViewModel_.RenameName());
             RunDeviceMutation(L"Renaming device…", [customName](Osmium::Core::AccountService& account,
                                                                 std::wstring const& deviceId)
                               {
@@ -3962,14 +4037,7 @@ namespace
                 if (!logging_) logging_ = std::make_unique<Osmium::Core::LoggingService>(settings.DataDirectory());
                 const auto profile = settings.ReadLocalProfile();
                 settingsModel_ = settings.ReadSettings();
-                recentSessions_.Items().Clear();
-                for (auto const& session : settingsModel_.RecentSessions)
-                {
-                    winrt::Microsoft::UI::Xaml::Controls::ListViewItem item;
-                    item.Content(winrt::box_value(session.DisplayName() + L" · " + session.FormattedId()));
-                    item.Tag(winrt::box_value(session.DeviceId));
-                    recentSessions_.Items().Append(item);
-                }
+                RefreshRecentSessions();
                 Osmium::Core::LocalizationService::Initialize(settingsModel_.Language);
                 InitializeAccount();
                 RefreshOAuthProviders();
@@ -4069,11 +4137,23 @@ namespace
                                     }
                                 });
                                 window.Activate();
+                                app->RememberRemoteSession(session->DeviceId());
                             }
                             catch (...)
                             {
                                 session->RequestStop();
                                 app->CloseRemoteSessionWindow();
+                            }
+                        });
+                    });
+                    remoteSessions_->SetClientFinishedHandler([weak = get_weak(), dispatcher](std::wstring const& id)
+                    {
+                        if (dispatcher) dispatcher.TryEnqueue([weak, id]
+                        {
+                            if (auto app = weak.get(); app && app->activeConnectSessionId_ == id)
+                            {
+                                app->activeConnectSessionId_.clear();
+                                app->remoteConnectViewModel_.IsConnecting(false);
                             }
                         });
                     });
@@ -4083,7 +4163,7 @@ namespace
                                                                                                {
                                                                                                    if (auto app = weak.get())
                                                                                                    {
-                                                                                                       app->accountStatus_.Text(state);
+                                                                                                       app->remoteConnectViewModel_.Status(state);
                                                                                                        if (app->trayIcon_) app->trayIcon_->SetTooltip(L"Osmium · " + state);
                                                                                                        if (app->taskbarFlash_)
                                                                                                        {
@@ -4285,6 +4365,10 @@ namespace
         winrt::Microsoft::UI::Xaml::FrameworkElement panel_{ nullptr };
         winrt::Osmium::ViewModels::RemoteHomeViewModel overviewViewModel_{nullptr};
         winrt::Osmium::ViewModels::PortMappingViewModel portMappingViewModel_{nullptr};
+        winrt::Osmium::ViewModels::RemoteConnectViewModel remoteConnectViewModel_{nullptr};
+        std::jthread connectWorker_;
+        std::wstring activeConnectSessionId_;
+        bool connectCancelRequested_{};
 
         winrt::Microsoft::UI::Xaml::Controls::TextBox accountEmail_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ComboBox recoveryChannel_{ nullptr };
@@ -4310,8 +4394,6 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::Image qrImage_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox accountUsername_{ nullptr };
         std::vector<winrt::Microsoft::UI::Xaml::Controls::Button> oauthButtons_;
-        winrt::Microsoft::UI::Xaml::Controls::ListView accountDevices_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ListView recentSessions_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox quickLaunchAppDeviceId_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox quickLaunchAppName_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox quickLaunchAppPath_{ nullptr };
@@ -4328,8 +4410,6 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::TextBlock touchLayoutStatus_{ nullptr };
         std::optional<std::wstring> touchLayoutCursor_, touchLayoutNext_;
         std::vector<std::optional<std::wstring>> touchLayoutHistory_;
-        winrt::Osmium::UI::Xaml::Control::TogglePasswordBox connectAccessCode_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox renameDeviceName_{ nullptr };
         struct ActiveQuickLaunchProcess final
         {
             HANDLE Process{};

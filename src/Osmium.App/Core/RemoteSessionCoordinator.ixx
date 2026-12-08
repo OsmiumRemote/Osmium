@@ -66,6 +66,8 @@ export namespace Osmium::Core
         void SetStateHandler(std::function<void(std::wstring const&)> handler);
         void SetClientWindowHandler(std::function<bool(std::wstring const&)> handler);
         void StopClientSessions();
+        bool HasClientSession(std::wstring_view id) const;
+        void SetClientFinishedHandler(std::function<void(std::wstring const&)> handler);
 
     private:
         struct PendingSession;
@@ -85,6 +87,7 @@ export namespace Osmium::Core
         bool HandleReceivedAux(AuxTransferType type, std::filesystem::path const& payload,
             std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant);
         void SetState(std::wstring state);
+        void NotifyClientFinished(std::wstring const& id);
 
         Engine& engine_;
         SignalingClient& signaling_;
@@ -101,6 +104,7 @@ export namespace Osmium::Core
         std::wstring lastState_;
         std::function<void(std::wstring const&)> stateHandler_;
         std::function<bool(std::wstring const&)> clientWindowHandler_;
+        std::function<void(std::wstring const&)> clientFinishedHandler_;
         ApprovalHandler approvalHandler_;
         PortMappingApprovalHandler portMappingApprovalHandler_;
         std::shared_ptr<AuxTransferChannel> activeAux_;

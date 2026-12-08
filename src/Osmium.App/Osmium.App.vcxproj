@@ -287,6 +287,12 @@
     <Midl Include="ViewModels\PortMappingEntry.idl" />
     <ClInclude Include="ViewModels\PortMappingEntry.h" />
     <ClCompile Include="ViewModels\PortMappingEntry.cpp" />
+    <Midl Include="ViewModels\RemoteDeviceEntry.idl" />
+    <ClInclude Include="ViewModels\RemoteDeviceEntry.h" />
+    <ClCompile Include="ViewModels\RemoteDeviceEntry.cpp" />
+    <Midl Include="ViewModels\RemoteConnectViewModel.idl" />
+    <ClInclude Include="ViewModels\RemoteConnectViewModel.h" />
+    <ClCompile Include="ViewModels\RemoteConnectViewModel.cpp" />
     <Midl Include="ViewModels\PortMappingViewModel.idl" />
     <ClInclude Include="ViewModels\PortMappingViewModel.h" />
     <ClCompile Include="ViewModels\PortMappingViewModel.cpp" />

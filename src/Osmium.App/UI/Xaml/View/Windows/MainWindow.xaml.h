@@ -20,7 +20,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void NavigateTo(hstring const& section);
         winrt::Osmium::ViewModels::RemoteHomeViewModel OverviewViewModel();
         Microsoft::UI::Xaml::FrameworkElement OverviewPageRoot();
-        Microsoft::UI::Xaml::FrameworkElement RemoteConnectPageRoot();
+        winrt::Osmium::ViewModels::RemoteConnectViewModel RemoteConnectViewModel();
         Microsoft::UI::Xaml::FrameworkElement QuickLaunchPageRoot();
         winrt::Osmium::ViewModels::PortMappingViewModel PortMappingViewModel();
         Microsoft::UI::Xaml::FrameworkElement FileTransferPageRoot();

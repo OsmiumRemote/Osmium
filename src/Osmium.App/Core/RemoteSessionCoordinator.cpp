@@ -285,6 +285,26 @@ namespace Osmium::Core
         }
         try { signaling_.SendSessionEnd(session->id, session->targetDeviceId, L"CONNECTION_ENDED", L"client", false); } catch (...) {}
         SetState(L"Connection cancelled");
+        if (!workerOwnsTransport) NotifyClientFinished(session->id);
+    }
+
+    bool RemoteSessionCoordinator::HasClientSession(std::wstring_view id) const
+    {
+        std::lock_guard lock(mutex_);
+        return sessions_.contains(id);
+    }
+
+    void RemoteSessionCoordinator::SetClientFinishedHandler(std::function<void(std::wstring const&)> handler)
+    {
+        std::lock_guard lock(mutex_);
+        clientFinishedHandler_ = std::move(handler);
+    }
+
+    void RemoteSessionCoordinator::NotifyClientFinished(std::wstring const& id)
+    {
+        std::function<void(std::wstring const&)> handler;
+        { std::lock_guard lock(mutex_); handler = clientFinishedHandler_; }
+        if (handler) handler(id);
     }
 
     void RemoteSessionCoordinator::SetClientWindowHandler(std::function<bool(std::wstring const&)> handler)
@@ -1133,6 +1153,7 @@ namespace Osmium::Core
             engine_.DestroyTransport(session->transport);
             sessions_.erase(session->id);
         }
+        NotifyClientFinished(session->id);
     }
 
     void RemoteSessionCoordinator::HandleAuxData(std::span<std::uint8_t const> data) noexcept

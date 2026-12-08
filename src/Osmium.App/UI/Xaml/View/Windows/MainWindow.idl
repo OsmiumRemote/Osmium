@@ -1,5 +1,6 @@
 import "ViewModels/RemoteHomeViewModel.idl";
 import "ViewModels/PortMappingViewModel.idl";
+import "ViewModels/RemoteConnectViewModel.idl";
 
 namespace Osmium.UI.Xaml.View.Windows
 {
@@ -12,7 +13,7 @@ namespace Osmium.UI.Xaml.View.Windows
         void NavigateTo(String section);
         Osmium.ViewModels.RemoteHomeViewModel OverviewViewModel { get; };
         Microsoft.UI.Xaml.FrameworkElement OverviewPageRoot { get; };
-        Microsoft.UI.Xaml.FrameworkElement RemoteConnectPageRoot { get; };
+        Osmium.ViewModels.RemoteConnectViewModel RemoteConnectViewModel { get; };
         Microsoft.UI.Xaml.FrameworkElement QuickLaunchPageRoot { get; };
         Osmium.ViewModels.PortMappingViewModel PortMappingViewModel { get; };
         Microsoft.UI.Xaml.FrameworkElement FileTransferPageRoot { get; };
