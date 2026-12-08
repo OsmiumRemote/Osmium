@@ -304,8 +304,7 @@ if ($Clean) {
         Fail "The app output directory is outside the project bin directory."
     }
     foreach ($p in @($nativeBinDir, $appOutDir,
-            (Join-Path $repoRoot "src\Osmium.App\obj"),
-            (Join-Path $repoRoot "src\Osmium.Core\obj"))) {
+            (Join-Path $repoRoot "src\Osmium.App\obj"))) {
         if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
     }
     Write-Ok "Build output removed"

@@ -54,9 +54,6 @@ jobs:
           if [ -f "Osmium.Installer/setup.iss" ]; then
             version=$(tr -d '\r' < Osmium.Installer/setup.iss | grep -E '^#define[[:space:]]+AppVersion[[:space:]]+"' | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' || true)
           fi
-          if [ -z "$version" ] && [ -f "src/Osmium.App/Osmium.App.csproj" ]; then
-            version=$(tr -d '\r' < src/Osmium.App/Osmium.App.csproj | grep -E '<Version>[^<]+</Version>' | head -n 1 | sed -E 's/.*<Version>([^<]+)<\/Version>.*/\1/' || true)
-          fi
           if [ -z "$version" ]; then
             version="1.1.2"
           fi
