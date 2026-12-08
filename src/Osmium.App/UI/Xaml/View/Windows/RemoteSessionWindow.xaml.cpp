@@ -1,5 +1,6 @@
-﻿#include "XamlWorkaround.h"
+#include "XamlWorkaround.h"
 #include "UI/Xaml/View/Windows/RemoteSessionWindow.xaml.h"
+#include "Generated Files/UI/Xaml/View/Windows/RemoteSessionWindow.xaml.g.hpp"
 #if __has_include("UI/Xaml/View/Windows/RemoteSessionWindow.g.cpp")
 #include "UI/Xaml/View/Windows/RemoteSessionWindow.g.cpp"
 #endif

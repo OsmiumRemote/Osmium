@@ -87,7 +87,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>advapi32.lib;crypt32.lib;bcrypt.lib;dwmapi.lib;version.lib;winhttp.lib;ws2_32.lib;shell32.lib;ole32.lib;uuid.lib;user32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>advapi32.lib;crypt32.lib;bcrypt.lib;dwmapi.lib;gdi32.lib;version.lib;winhttp.lib;ws2_32.lib;shell32.lib;ole32.lib;uuid.lib;user32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>

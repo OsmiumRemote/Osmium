@@ -1,8 +1,9 @@
-﻿#include "XamlWorkaround.h"
+#include "XamlWorkaround.h"
 #include <windows.h>
 #include <wincrypt.h>
 #include <shlobj.h>
 #include "UI/Xaml/View/Windows/ShellAssistanceWindow.xaml.h"
+#include "Generated Files/UI/Xaml/View/Windows/ShellAssistanceWindow.xaml.g.hpp"
 #if __has_include("UI/Xaml/View/Windows/ShellAssistanceWindow.g.cpp")
 #include "UI/Xaml/View/Windows/ShellAssistanceWindow.g.cpp"
 #endif

@@ -1,5 +1,6 @@
 #include "XamlWorkaround.h"
 #include "UI/Xaml/View/Windows/CloudCaptchaWindow.xaml.h"
+#include "Generated Files/UI/Xaml/View/Windows/CloudCaptchaWindow.xaml.g.hpp"
 #if __has_include("UI/Xaml/View/Windows/CloudCaptchaWindow.g.cpp")
 #include "UI/Xaml/View/Windows/CloudCaptchaWindow.g.cpp"
 #endif

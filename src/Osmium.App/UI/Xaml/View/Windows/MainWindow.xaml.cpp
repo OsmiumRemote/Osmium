@@ -1,5 +1,6 @@
-﻿#include "XamlWorkaround.h"
+#include "XamlWorkaround.h"
 #include "UI/Xaml/View/Windows/MainWindow.xaml.h"
+#include "Generated Files/UI/Xaml/View/Windows/MainWindow.xaml.g.hpp"
 #if __has_include("UI/Xaml/View/Windows/MainWindow.g.cpp")
 #include "UI/Xaml/View/Windows/MainWindow.g.cpp"
 #endif

@@ -1,5 +1,6 @@
 #include "XamlWorkaround.h"
 #include "UI/Xaml/Control/OsmiumLogoControl.xaml.h"
+#include "Generated Files/UI/Xaml/Control/OsmiumLogoControl.xaml.g.hpp"
 #if __has_include("UI/Xaml/Control/OsmiumLogoControl.g.cpp")
 #include "UI/Xaml/Control/OsmiumLogoControl.g.cpp"
 #endif
