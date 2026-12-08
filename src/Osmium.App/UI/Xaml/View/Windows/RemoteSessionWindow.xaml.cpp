@@ -29,6 +29,21 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     namespace
     {
+        std::pair<int, int> ScaledVideoSize(int width, int height, double scale)
+        {
+            return {std::max(2, static_cast<int>(std::nearbyint(width * scale)) & ~1),
+                std::max(2, static_cast<int>(std::nearbyint(height * scale)) & ~1)};
+        }
+
+        std::pair<int, int> FitVideoSize(int nativeWidth, int nativeHeight, int limitWidth, int limitHeight)
+        {
+            if (limitWidth <= 0 || limitHeight <= 0) return {nativeWidth, nativeHeight};
+            if (nativeWidth != nativeHeight && (limitWidth < limitHeight) != (nativeWidth < nativeHeight))
+                std::swap(limitWidth, limitHeight);
+            return ScaledVideoSize(nativeWidth, nativeHeight, std::min({1.0,
+                static_cast<double>(limitWidth) / nativeWidth, static_cast<double>(limitHeight) / nativeHeight}));
+        }
+
         int TagValue(IInspectable const& sender)
         {
             return std::stoi(std::wstring(unbox_value<hstring>(sender.as<FrameworkElement>().Tag())));
@@ -121,6 +136,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         profile_ = session_->Profile();
         const auto& preferences = session_->Preferences();
         fpsPreference_ = preferences.Fps;
+        scalePercent_ = std::clamp(preferences.ClientScalePercent, 25, 100);
         autoAdjustBitrate_ = preferences.AutoAdjustBitrate;
         preferredBitrateKbps_ = preferences.BitrateKbps;
         fullscreenBarOnLeft_ = preferences.FullscreenBarOnLeft;
@@ -137,6 +153,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         displayMode_ = static_cast<int>(preferences.DisplayMode);
         if (auto found = preferences.RemoteSessionProfiles.find(session_->DeviceId()); found != preferences.RemoteSessionProfiles.end())
         {
+            scalePercent_ = std::clamp(found->second.ScalePercent, 25, 100);
             hasFpsOverride_ = found->second.Fps != 0;
             if (hasFpsOverride_) fpsPreference_ = found->second.Fps;
             autoAdjustBitrate_ = found->second.AutoAdjustBitrate;
@@ -243,6 +260,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (fpsPreference_ == Core::OsmiumSettings::LocalDisplayFps && std::chrono::steady_clock::now() >= localRefreshUntil_)
             UpdateEffectiveFps();
         firstFrame_ = snapshot.firstFrame;
+        if (hostStatus_.NativeWidth <= 0 || hostStatus_.NativeHeight <= 0)
+            UpdateNativeResolution(snapshot.stats.nativeWidth, snapshot.stats.nativeHeight);
         const bool interrupted = snapshot.stats.linkSilentMs > 2500;
         if (!linkInterrupted_ && interrupted) ReleaseInput();
         linkInterrupted_ = interrupted;
@@ -315,6 +334,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         RefreshHostMenus();
         RefreshLocalMicMenu();
         RefreshFrameRateMenu();
+        RefreshResolutionMenu();
         ControllerMouseItem().IsChecked(profile_.mouseMode == 0);
         VirtualMouseItem().IsChecked(profile_.mouseMode == 1);
         SmartMouseItem().IsChecked(profile_.mouseMode == 2);
@@ -353,14 +373,16 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::ApplyVideoOptions()
     {
         if (!session_ || !started_ || closed_) return;
+        const bool useNative = profile_.targetWidth <= 0 || profile_.targetHeight <= 0;
+        const auto [effectiveWidth, effectiveHeight] = FitVideoSize(nativeWidth_, nativeHeight_, profile_.targetWidth, profile_.targetHeight);
         if (autoAdjustBitrate_)
-            profile_.bitrateKbps = Core::OsmiumSettings::GetDefaultBitrateKbps(profile_.targetWidth, profile_.targetHeight, profile_.fps, profile_.enableYuv444);
+            profile_.bitrateKbps = Core::OsmiumSettings::GetDefaultBitrateKbps(effectiveWidth, effectiveHeight, profile_.fps, profile_.enableYuv444);
         else if (preferredBitrateKbps_ > 0)
             profile_.bitrateKbps = preferredBitrateKbps_;
         const int maxBitrate = session_->Preferences().UnlockBitrate ? 500000 : 150000;
         profile_.bitrateKbps = std::clamp(profile_.bitrateKbps, 500, maxBitrate);
         session_->Invoke<decltype(&Osmium_ClientUpdateVideoParams)>("Osmium_ClientUpdateVideoParams",
-            profile_.targetWidth, profile_.targetHeight, profile_.fps, profile_.bitrateKbps,
+            useNative ? 0 : effectiveWidth, useNative ? 0 : effectiveHeight, profile_.fps, profile_.bitrateKbps,
             profile_.enableHdr ? 1 : 0, profile_.enableYuv444 ? 1 : 0);
     }
 
@@ -369,6 +391,101 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         profile_.enableHdr = HdrItem().IsChecked();
         profile_.enableYuv444 = YuvItem().IsChecked();
         ApplyVideoOptions();
+    }
+
+    void RemoteSessionWindow::UpdateNativeResolution(int width, int height)
+    {
+        if (width <= 0 || height <= 0) return;
+        if (nativeResolutionKnown_ && nativeWidth_ == width && nativeHeight_ == height) return;
+        nativeWidth_ = width;
+        nativeHeight_ = height;
+        nativeResolutionKnown_ = true;
+        ApplyVideoOptions();
+    }
+
+    void RemoteSessionWindow::RefreshResolutionMenu()
+    {
+        using Core::LocalizationService;
+        struct ScaleOption
+        {
+            std::wstring label;
+            int percent;
+            int width;
+            int height;
+        };
+
+        auto const w = nativeWidth_;
+        auto const h = nativeHeight_;
+        const std::array nativeArgs{std::to_wstring(w), std::to_wstring(h)};
+        NativeResolutionItem().Text(nativeResolutionKnown_ ? LocalizationService::Format(L"Session_NativeResFmt", nativeArgs)
+            : LocalizationService::GetString(L"Session_NativeResUnknown"));
+        std::vector<ScaleOption> choices{{std::wstring(LocalizationService::Format(L"Session_ScaleNativeFmt", nativeArgs)), 100, w, h}};
+        for (int percent : {85, 75, 60, 50, 35})
+        {
+            auto const [sw, sh] = ScaledVideoSize(w, h, percent / 100.0);
+            if (sw >= w || sh >= h) continue;
+            const std::array args{std::to_wstring(percent), std::to_wstring(sw), std::to_wstring(sh)};
+            choices.push_back({std::wstring(LocalizationService::Format(L"Session_ScalePercentFmt", args)), percent, sw, sh});
+        }
+
+        auto addBox = [&](int rw, int rh, int fw, int fh)
+        {
+            const std::array args{std::to_wstring(rw), std::to_wstring(rh), std::to_wstring(fw), std::to_wstring(fh)};
+            choices.push_back({std::wstring(LocalizationService::Format(L"Session_ScaleBoxFmt", args)), 0, fw, fh});
+        };
+
+        constexpr std::array<std::pair<int, int>, 4> presets{{{2560, 1440}, {1920, 1080}, {1600, 900}, {1280, 720}}};
+        for (auto [rw, rh] : presets)
+        {
+            if (w < h) std::swap(rw, rh);
+            auto const [fw, fh] = FitVideoSize(w, h, rw, rh);
+            if (fw < w && fh < h && !std::ranges::any_of(choices, [&](auto const& option) { return option.width == fw && option.height == fh; }))
+                addBox(rw, rh, fw, fh);
+        }
+
+        std::size_t selected{};
+        if (profile_.targetWidth > 0 && profile_.targetHeight > 0)
+        {
+            auto const [fw, fh] = FitVideoSize(w, h, profile_.targetWidth, profile_.targetHeight);
+            const auto match = std::ranges::find_if(choices, [&](auto const& option)
+            {
+                return std::abs(option.width - fw) <= 8 && std::abs(option.height - fh) <= 8;
+            });
+            if (match != choices.end()) selected = static_cast<std::size_t>(std::distance(choices.begin(), match));
+            else if (fw < w || fh < h)
+            {
+                selected = choices.size();
+                addBox(profile_.targetWidth, profile_.targetHeight, fw, fh);
+            }
+        }
+        else
+        {
+            const auto match = std::ranges::find(choices, scalePercent_, &ScaleOption::percent);
+            if (match != choices.end()) selected = static_cast<std::size_t>(std::distance(choices.begin(), match));
+        }
+
+        auto menu = ResolutionMenu();
+        menu.Items().Clear();
+        for (std::size_t index = 0; index < choices.size(); ++index)
+        {
+            auto const& option = choices[index];
+            RadioMenuFlyoutItem item;
+            item.GroupName(L"ResolutionScale");
+            item.Text(option.label);
+            item.IsChecked(index == selected);
+            item.Click([weak = get_weak(), percent = option.percent, width = option.width, height = option.height](auto const&, auto const&)
+            {
+                if (auto self = weak.get())
+                {
+                    self->scalePercent_ = percent > 0 ? percent : 100;
+                    self->profile_.targetWidth = percent == 100 ? 0 : width;
+                    self->profile_.targetHeight = percent == 100 ? 0 : height;
+                    self->SaveProfile(false, true);
+                    self->ApplyVideoOptions();
+                }
+            });
+            menu.Items().Append(item);
+        }
     }
 
     void RemoteSessionWindow::RefreshFrameRateMenu()
@@ -855,7 +972,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         session_->Invoke<decltype(&Osmium_ClientResetKeyboard)>("Osmium_ClientResetKeyboard");
     }
 
-    void RemoteSessionWindow::SaveProfile(bool rememberLocalMic) noexcept
+    void RemoteSessionWindow::SaveProfile(bool rememberLocalMic, bool rememberScale) noexcept
     {
         try
         {
@@ -868,6 +985,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             auto& saved = settings.RemoteSessionProfiles[session_->DeviceId()];
             saved.TargetWidth = profile_.targetWidth;
             saved.TargetHeight = profile_.targetHeight;
+            saved.ScalePercent = scalePercent_;
+            if (rememberScale) settings.ClientScalePercent = scalePercent_;
             saved.Fps = hasFpsOverride_ ? fpsPreference_ : 0;
             saved.AutoAdjustBitrate = autoAdjustBitrate_;
             saved.BitrateKbps = preferredBitrateKbps_;
@@ -905,6 +1024,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
         hostStatus_ = std::move(status);
         hostStatusReceived_ = true;
+        UpdateNativeResolution(hostStatus_.NativeWidth, hostStatus_.NativeHeight);
         UpdateEffectiveFps();
         if (pendingDisplayIndex_ >= 0 && pendingDisplayIndex_ == hostStatus_.ActiveDisplayIndex)
             pendingDisplayIndex_ = -1;

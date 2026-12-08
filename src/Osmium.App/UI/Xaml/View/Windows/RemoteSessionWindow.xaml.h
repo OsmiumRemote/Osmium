@@ -79,6 +79,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void RefreshLocalMicMenu();
         void ApplyVideoOptions();
         void RefreshFrameRateMenu();
+        void RefreshResolutionMenu();
+        void UpdateNativeResolution(int width, int height);
         void UpdateEffectiveFps();
         void ReleaseInput();
         void UpdateMouseCapture();
@@ -91,7 +93,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool HasInputFocus();
         void ForwardPointer(Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
         void ForwardKey(Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const&, bool down);
-        void SaveProfile(bool rememberLocalMic = false) noexcept;
+        void SaveProfile(bool rememberLocalMic = false, bool rememberScale = false) noexcept;
         void ApplyHostStatus(::Osmium::Core::HostSessionStatus status);
         void RefreshHostMenus();
         void UpdateHostControlState();
@@ -136,6 +138,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         int videoHeight_{};
         int previousVolume_{100};
         int fpsPreference_{60};
+        int scalePercent_{100};
+        int nativeWidth_{1920};
+        int nativeHeight_{1080};
+        bool nativeResolutionKnown_{};
         bool hasFpsOverride_{};
         bool autoAdjustBitrate_{};
         int preferredBitrateKbps_{};

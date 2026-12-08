@@ -984,8 +984,9 @@ namespace Osmium::Core
                 Engine::ClientProfile profile;
                 OsmiumSettings preferences;
                 { std::lock_guard lock(profileMutex_); preferences = appSettings_; }
-                profile.targetWidth = preferences.TargetWidth > 0 ? preferences.TargetWidth : 1920;
-                profile.targetHeight = preferences.TargetHeight > 0 ? preferences.TargetHeight : 1080;
+                const bool customResolution = preferences.TargetWidth > 0 && preferences.TargetHeight > 0;
+                profile.targetWidth = customResolution ? preferences.TargetWidth : 0;
+                profile.targetHeight = customResolution ? preferences.TargetHeight : 0;
                 profile.fps = OsmiumSettings::ResolveStreamFps(preferences.Fps);
                 profile.bitrateKbps = preferences.AutoAdjustBitrate
                     ? OsmiumSettings::GetDefaultBitrateKbps(profile.targetWidth, profile.targetHeight, profile.fps,
@@ -1016,8 +1017,9 @@ namespace Osmium::Core
                     saved != preferences.RemoteSessionProfiles.end())
                 {
                     const auto& perDevice = saved->second;
-                    if (perDevice.TargetWidth > 0) profile.targetWidth = perDevice.TargetWidth;
-                    if (perDevice.TargetHeight > 0) profile.targetHeight = perDevice.TargetHeight;
+                    const bool customResolution = perDevice.TargetWidth > 0 && perDevice.TargetHeight > 0;
+                    profile.targetWidth = customResolution ? perDevice.TargetWidth : 0;
+                    profile.targetHeight = customResolution ? perDevice.TargetHeight : 0;
                     if (perDevice.Fps != 0) profile.fps = OsmiumSettings::ResolveStreamFps(perDevice.Fps);
                     if (perDevice.AutoAdjustBitrate)
                         profile.bitrateKbps = OsmiumSettings::GetDefaultBitrateKbps(profile.targetWidth,

@@ -74,6 +74,8 @@
                                 <ToggleMenuFlyoutItem x:Name="VsyncItem" Text="Vertical synchronization" Click="Vsync_Click" />
                                 <ToggleMenuFlyoutItem x:Name="HdrItem" Text="HDR" Click="VideoOptions_Click" />
                                 <ToggleMenuFlyoutItem x:Name="YuvItem" Text="YUV 4:4:4" Click="VideoOptions_Click" />
+                                <MenuFlyoutItem x:Name="NativeResolutionItem" IsEnabled="False" />
+                                <MenuFlyoutSubItem x:Name="ResolutionMenu" Text="Resolution" />
                                 <MenuFlyoutSubItem x:Name="FrameRateMenu" Text="Frame rate" />
                             </MenuFlyoutSubItem>
                             <MenuFlyoutSubItem Text="Audio">
