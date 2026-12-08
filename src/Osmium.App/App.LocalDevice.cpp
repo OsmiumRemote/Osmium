@@ -211,7 +211,7 @@ namespace winrt::Osmium::implementation
         const bool busy = (m_remoteSessions && m_remoteSessions->HasActiveSessions()) || ::Osmium::Core::IsServiceHostStreaming();
         m_overviewViewModel.UpdateHomeActions(m_homeServiceReady, m_serviceInstallerBusy || busy, account,
             account && !m_account->IsLocked() && !busy && !m_homeRenameBusy && !m_deviceId.empty(),
-            m_settingsModel.RequireApprovalDialog, m_signaling && !busy && !m_homeReconnectBusy && !m_remoteConnectViewModel.IsConnecting());
+            m_settingsModel.RequireApprovalDialog, m_signaling && !busy && !m_remoteConnectViewModel.IsConnecting());
     }
 
     winrt::fire_and_forget App::RenameLocalAccountDevice()
@@ -251,6 +251,10 @@ namespace winrt::Osmium::implementation
             panel.Spacing(10);
             panel.Children().Append(name);
             panel.Children().Append(hint);
+            TextBlock error;
+            error.TextWrapping(TextWrapping::Wrap);
+            error.Visibility(Visibility::Collapsed);
+            panel.Children().Append(error);
             ContentDialog dialog;
             dialog.XamlRoot(root);
             dialog.RequestedTheme(m_window.Content().as<FrameworkElement>().ActualTheme());
@@ -260,37 +264,22 @@ namespace winrt::Osmium::implementation
             if (!custom.empty()) dialog.SecondaryButtonText(LocalizationService::GetString(L"Set_DeviceClearRenameBtn"));
             dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
             dialog.DefaultButton(ContentDialogButton::Primary);
-            const auto choice = co_await dialog.ShowAsync();
-            const auto current = [&]
+            dialog.PrimaryButtonClick([weak = get_weak(), id, name, error, userId](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
             {
-                return !m_exiting && !m_quickLaunchSigningOut && m_account->IsLoggedIn() && !m_account->IsLocked() &&
-                    m_account->UserId() == userId && m_deviceId == id &&
-                    (!m_remoteSessions || !m_remoteSessions->HasActiveSessions()) && !::Osmium::Core::IsServiceHostStreaming();
-            };
-            if ((choice == ContentDialogResult::Primary || choice == ContentDialogResult::Secondary) && current())
+                if (auto app = weak.get()) app->SubmitDeviceRename(hstring(id), name.Text(), userId, true, args, error);
+                else args.Cancel(true);
+            });
+            dialog.SecondaryButtonClick([weak = get_weak(), id, error, userId](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
             {
-                const std::wstring next = choice == ContentDialogResult::Secondary ? std::wstring{} : std::wstring(name.Text());
-                const winrt::apartment_context uiThread;
-                int error = ::Osmium::Core::OsmiumErrorCode::NetworkError;
-                bool ok{};
-                co_await winrt::resume_background();
-                try
-                {
-                    const auto result = m_account->RenameDevice(id, next);
-                    ok = result.ok;
-                    error = result.code;
-                }
-                catch (...) {}
-                co_await uiThread;
-                if (current())
-                {
-                    if (ok)
-                    {
-                        ApplyAccountDeviceList(m_account->Devices());
-                        RefreshAccountDevices();
-                    }
-                    else ShowErrorDialog(AccountError(error, LocalizationService::GetString(L"Set_DeviceRenameTitle") + L": "));
-                }
+                if (auto app = weak.get()) app->SubmitDeviceRename(hstring(id), L"", userId, true, args, error);
+                else args.Cancel(true);
+            });
+            const auto result = co_await dialog.ShowAsync();
+            if (result != ContentDialogResult::None && !m_exiting && m_account->IsLoggedIn() &&
+                !m_account->IsLocked() && !m_quickLaunchSigningOut && m_account->UserId() == userId)
+            {
+                ApplyAccountDeviceList(m_account->Devices());
+                RefreshAccountDevices();
             }
         }
         catch (...) { if (!m_exiting) ShowErrorDialog(LocalizationService::GetString(L"Home_RenameFailed")); }
@@ -302,16 +291,8 @@ namespace winrt::Osmium::implementation
     {
         RefreshHomeActions();
         if (!m_overviewViewModel.CanReconnect()) return;
-        m_homeReconnectBusy = true;
-        RefreshHomeActions();
-        try
-        {
-            const ::Osmium::Core::SettingsService service(::Osmium::Core::ExecutableDirectory());
-            m_signaling->Start(service, m_account ? m_account->CurrentLtoken() : std::wstring{});
-        }
-        catch (...) { ShowErrorDialog(::Osmium::Core::LocalizationService::GetString(L"Home_ReconnectFailed")); }
-        m_homeReconnectBusy = false;
-        RefreshHomeActions();
+        // The signaling worker owns the socket and reconnect loop. Do not join it from the UI.
+        m_signaling->RequestReconnect();
     }
 
     void App::UpdateLocalDeviceCard(::Osmium::Core::LocalProfile const& profile)

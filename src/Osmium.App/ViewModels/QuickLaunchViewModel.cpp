@@ -121,16 +121,7 @@ namespace winrt::Osmium::ViewModels::implementation
         {
             m_allSavedApps.push_back(app);
             if (ids.emplace(std::wstring(app.DeviceId())).second)
-                filters.emplace_back(app.DeviceId(), app.DisplayText());
-        }
-        // Use a computer label, not the app-specific title. Saved entries encode the label before the separator.
-        for (auto& filter : filters)
-        {
-            if (filter.Id().empty()) continue;
-            const auto label = std::wstring(filter.DisplayText());
-            const auto separator = label.find(L" · ");
-            if (separator != std::wstring::npos)
-                filter = Filter(filter.Id(), hstring(label.substr(0, separator)));
+                filters.emplace_back(app.DeviceId(), app.DeviceLabel().empty() ? app.DeviceId() : app.DeviceLabel());
         }
         m_updatingFilters = true;
         m_deviceFilters.ReplaceAll(filters);

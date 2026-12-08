@@ -1965,7 +1965,7 @@ namespace winrt::Osmium::implementation
         }
     }
 
-    winrt::fire_and_forget App::SubmitPeerRename(hstring deviceId, hstring name, Microsoft::UI::Xaml::Controls::ContentDialogButtonClickEventArgs args, Microsoft::UI::Xaml::Controls::TextBlock errorText)
+    winrt::fire_and_forget App::SubmitDeviceRename(hstring deviceId, hstring name, std::wstring userId, bool local, Microsoft::UI::Xaml::Controls::ContentDialogButtonClickEventArgs args, Microsoft::UI::Xaml::Controls::TextBlock errorText)
     {
         auto lifetime = get_strong();
         auto deferral = args.GetDeferral();
@@ -1973,8 +1973,14 @@ namespace winrt::Osmium::implementation
         const winrt::apartment_context uiThread;
         bool ok = false;
         int code = ::Osmium::Core::OsmiumErrorCode::AccountAuthRequired;
-        if (!m_exiting && m_account && m_account->IsLoggedIn() && !m_account->IsLocked() &&
-            (!m_remoteSessions || !m_remoteSessions->IsHostStreaming()) && m_window.SelectedPeerDeviceId() == deviceId)
+        const auto current = [&]
+        {
+            return !m_exiting && !m_quickLaunchSigningOut && m_account && m_account->IsLoggedIn() &&
+                !m_account->IsLocked() && m_account->UserId() == userId &&
+                (!m_remoteSessions || !m_remoteSessions->HasActiveSessions()) && !::Osmium::Core::IsServiceHostStreaming() &&
+                (local ? m_deviceId == deviceId : m_window.SelectedPeerDeviceId() == deviceId);
+        };
+        if (current())
         {
             co_await winrt::resume_background();
             try
@@ -1989,10 +1995,11 @@ namespace winrt::Osmium::implementation
         }
         try
         {
+            ok = ok && current();
             args.Cancel(!ok);
             if (!ok)
             {
-                errorText.Text(AccountError(code, ::Osmium::Core::LocalizationService::GetString(L"Set_DeviceRenameTitle") + L": "));
+                errorText.Text(AccountError(code == 0 ? ::Osmium::Core::OsmiumErrorCode::AccountAuthRequired : code, ::Osmium::Core::LocalizationService::GetString(L"Set_DeviceRenameTitle") + L": "));
                 errorText.Visibility(Microsoft::UI::Xaml::Visibility::Visible);
             }
         }
@@ -2079,14 +2086,15 @@ namespace winrt::Osmium::implementation
                 if (!device->customName.empty()) dialog.SecondaryButtonText(LocalizationService::GetString(L"Set_DeviceClearRenameBtn"));
                 dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
                 dialog.DefaultButton(ContentDialogButton::Primary);
-                dialog.PrimaryButtonClick([weak = get_weak(), id, nameBox, error](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
+                const auto renameUser = m_account->UserId();
+                dialog.PrimaryButtonClick([weak = get_weak(), id, nameBox, error, renameUser](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
                 {
-                    if (auto app = weak.get()) app->SubmitPeerRename(id, nameBox.Text(), args, error);
+                    if (auto app = weak.get()) app->SubmitDeviceRename(id, nameBox.Text(), renameUser, false, args, error);
                     else args.Cancel(true);
                 });
-                dialog.SecondaryButtonClick([weak = get_weak(), id, error](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
+                dialog.SecondaryButtonClick([weak = get_weak(), id, error, renameUser](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
                 {
-                    if (auto app = weak.get()) app->SubmitPeerRename(id, L"", args, error);
+                    if (auto app = weak.get()) app->SubmitDeviceRename(id, L"", renameUser, false, args, error);
                     else args.Cancel(true);
                 });
                 const auto result = co_await dialog.ShowAsync();
@@ -2501,7 +2509,9 @@ namespace winrt::Osmium::implementation
                             const auto device = std::ranges::find_if(devices, [&](auto const& value) { return value.deviceId == deviceId; });
                             if (device != devices.end() && !device->deviceName.empty()) label = device->deviceName;
                             if (deviceId == std::wstring_view(app->m_deviceId)) label += L" (" + LocalizationService::GetString(L"QL_ThisPcTag") + L")";
-                            entries.emplace_back(entry.Id, deviceId, entry.Name, entry.ExePath, label + L" · " + entry.Name, false);
+                            QuickLaunchEntry row(entry.Id, deviceId, entry.Name, entry.ExePath, label + L" · " + entry.Name, false);
+                            row.DeviceLabel(label);
+                            entries.push_back(std::move(row));
                         }
                         app->m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>(std::move(entries)).GetView());
                         app->m_quickLaunchViewModel.SavedStatus(apps.empty() ? LocalizationService::GetString(L"QL_EmptyTitle") : std::wstring{});

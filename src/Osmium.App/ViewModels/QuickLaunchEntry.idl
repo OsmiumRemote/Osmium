@@ -9,6 +9,7 @@ namespace Osmium.ViewModels
         String Name { get; };
         String Path { get; };
         String DisplayText { get; };
+        String DeviceLabel;
         Boolean IsDirectory { get; };
     }
 }

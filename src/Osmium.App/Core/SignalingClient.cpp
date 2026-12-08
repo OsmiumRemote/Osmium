@@ -133,6 +133,11 @@ namespace Osmium::Core
         connected_ = false;
     }
 
+    void SignalingClient::RequestReconnect() noexcept
+    {
+        ++m_reconnectGeneration;
+    }
+
     bool SignalingClient::IsConnected() const noexcept { return connected_; }
 
     std::pair<std::wstring, std::uint16_t> SignalingClient::StunEndpoint() const
@@ -681,6 +686,7 @@ namespace Osmium::Core
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
         while (!stopToken.stop_requested())
         {
+            const auto generation = m_reconnectGeneration.load();
             try
             {
                 UrlParts url;
@@ -738,12 +744,13 @@ namespace Osmium::Core
                 });
                 std::array<char, 16 * 1024> buffer{};
                 std::string message;
-                while (!stopToken.stop_requested())
+                while (!stopToken.stop_requested() && generation == m_reconnectGeneration.load())
                 {
                     DWORD received = 0;
                     WINHTTP_WEB_SOCKET_BUFFER_TYPE type{};
                     const auto status = WinHttpWebSocketReceive(webSocket.get(), buffer.data(),
                         static_cast<DWORD>(buffer.size()), &received, &type);
+                    if (generation != m_reconnectGeneration.load()) break;
                     if (status == ERROR_WINHTTP_TIMEOUT) continue;
                     if (status != NO_ERROR || type == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) break;
                     if (type != WINHTTP_WEB_SOCKET_UTF8_FRAGMENT_BUFFER_TYPE &&
@@ -897,7 +904,7 @@ namespace Osmium::Core
                 }
                 Log(std::string("Signaling reconnect: ") + error.what());
             }
-            for (int i = 0; i < 20 && !stopToken.stop_requested(); ++i)
+            for (int i = 0; i < 20 && !stopToken.stop_requested() && generation == m_reconnectGeneration.load(); ++i)
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
     }

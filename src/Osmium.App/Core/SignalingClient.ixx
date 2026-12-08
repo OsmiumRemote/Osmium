@@ -31,6 +31,7 @@ export namespace Osmium::Core
 
         void Start(SettingsService const& settings, std::wstring_view ltoken);
         void Stop();
+        void RequestReconnect() noexcept;
         void UpdateAuthToken(std::wstring_view ltoken);
         void UpdateStatus(bool allowRemote, bool allowRemotePower, bool allowQuickLaunch,
             std::wstring_view deviceName, std::vector<std::wstring> wolMacs = {},
@@ -112,6 +113,7 @@ export namespace Osmium::Core
         std::mutex socketMutex_;
         void* socket_{};
         std::atomic_bool connected_{};
+        std::atomic_uint64_t m_reconnectGeneration{};
         std::uint64_t instanceId_{};
         std::vector<MessageHandler> messageHandlers_;
         std::vector<RelayFallbackHandler> relayFallbackHandlers_;

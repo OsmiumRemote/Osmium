@@ -151,7 +151,7 @@ export namespace winrt::Osmium::implementation
         void HandlePeerAction(hstring const& action);
         winrt::fire_and_forget RunPeerManagement(hstring action);
         winrt::fire_and_forget RequestPeerRemoteUpdate();
-        winrt::fire_and_forget SubmitPeerRename(hstring deviceId, hstring name, Microsoft::UI::Xaml::Controls::ContentDialogButtonClickEventArgs args, Microsoft::UI::Xaml::Controls::TextBlock errorText);
+        winrt::fire_and_forget SubmitDeviceRename(hstring deviceId, hstring name, std::wstring userId, bool local, Microsoft::UI::Xaml::Controls::ContentDialogButtonClickEventArgs args, Microsoft::UI::Xaml::Controls::TextBlock errorText);
         void HandleAccountDeviceSync(winrt::Windows::Data::Json::JsonObject const& message);
         void RefreshAccountDevices();
         void UpdateAccountProfile();
@@ -261,7 +261,6 @@ export namespace winrt::Osmium::implementation
         bool m_serviceInstallerBusy{};
         bool m_homeRenameBusy{};
         bool m_homeHostActionBusy{};
-        bool m_homeReconnectBusy{};
         bool m_homeServiceReady{};
         std::chrono::steady_clock::time_point m_homeNextServiceCheck{};
         bool m_peerManagementBusy{};

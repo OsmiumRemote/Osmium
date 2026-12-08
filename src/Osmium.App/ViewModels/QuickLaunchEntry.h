@@ -14,9 +14,11 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring Name() const { return m_name; }
         hstring Path() const { return m_path; }
         hstring DisplayText() const { return m_displayText; }
+        hstring DeviceLabel() const { return m_deviceLabel; }
+        void DeviceLabel(hstring const& value) { m_deviceLabel = value; }
         bool IsDirectory() const noexcept { return m_directory; }
     private:
-        hstring m_id, m_deviceId, m_name, m_path, m_displayText;
+        hstring m_id, m_deviceId, m_name, m_path, m_displayText, m_deviceLabel;
         bool m_directory{};
     };
 }
