@@ -1418,11 +1418,13 @@ public sealed class AuxTransferChannel : IDisposable
     {
         bool published = false;
         bool accepted;
+        lock (inc.Sync)
         lock (_clipboardWriteLock)
         {
             accepted = !_disposed && _incoming.ContainsKey(inc.TransferId) &&
                 (inc.TransferId != Volatile.Read(ref _latestIncomingClipboard) ||
                  _fileClipboard?.PublishReceivedFiles(roots, inc.ClipboardSequenceAtStart, out published) == true);
+            if (published) inc.RetainPublishedFiles();
         }
         if (accepted) AcknowledgeIncoming(inc, superseded: !published);
         else if (!_disposed) TransmitTransferCancelPacket(inc.TransferId, AuxTransferRejectReason.IoError);
@@ -2313,7 +2315,8 @@ public sealed class AuxTransferChannel : IDisposable
 
         private MemoryStream? _memoryDest;
         private FileBatchWriteSink? _fileSink;
-        private readonly string? _batchDirectory;
+        private string? _batchDirectory;
+        public void RetainPublishedFiles() => _batchDirectory = null;
 
         public IncomingTransfer(
             uint transferId,
