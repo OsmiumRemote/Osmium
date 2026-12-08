@@ -11,6 +11,8 @@ import winrt_base;
 import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Windowing;
 import winrt.Microsoft.UI.Xaml;
+import winrt.Windows.Foundation;
+import winrt.Windows.UI;
 
 namespace Osmium::Core
 {
@@ -22,6 +24,11 @@ namespace Osmium::Core
         std::unordered_map<HWND, bool> BlockedWindowCommands;
         std::unordered_map<HWND, WNDPROC> PreviousBridgeProcedures;
         LRESULT CALLBACK BridgeWindowProcedure(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
+
+        winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color> NullableColor(winrt::Windows::UI::Color color)
+        {
+            return winrt::box_value(color).as<winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>>();
+        }
 
         void AttachBridgeProcedure(HWND bridge)
         {
@@ -266,19 +273,19 @@ namespace Osmium::Core
                 titleBar.ButtonInactiveBackgroundColor(transparent);
                 if (darkTheme)
                 {
-                    titleBar.ButtonForegroundColor({255, 240, 244, 248});
-                    titleBar.ButtonHoverForegroundColor({255, 255, 255, 255});
-                    titleBar.ButtonHoverBackgroundColor({24, 255, 255, 255});
-                    titleBar.ButtonPressedBackgroundColor({36, 255, 255, 255});
-                    titleBar.ButtonInactiveForegroundColor({140, 240, 244, 248});
+                    titleBar.ButtonForegroundColor(NullableColor({255, 240, 244, 248}));
+                    titleBar.ButtonHoverForegroundColor(NullableColor({255, 255, 255, 255}));
+                    titleBar.ButtonHoverBackgroundColor(NullableColor({24, 255, 255, 255}));
+                    titleBar.ButtonPressedBackgroundColor(NullableColor({36, 255, 255, 255}));
+                    titleBar.ButtonInactiveForegroundColor(NullableColor({140, 240, 244, 248}));
                 }
                 else
                 {
-                    titleBar.ButtonForegroundColor({255, 32, 36, 44});
-                    titleBar.ButtonHoverForegroundColor({255, 0, 0, 0});
-                    titleBar.ButtonHoverBackgroundColor({14, 0, 0, 0});
-                    titleBar.ButtonPressedBackgroundColor({24, 0, 0, 0});
-                    titleBar.ButtonInactiveForegroundColor({140, 32, 36, 44});
+                    titleBar.ButtonForegroundColor(NullableColor({255, 32, 36, 44}));
+                    titleBar.ButtonHoverForegroundColor(NullableColor({255, 0, 0, 0}));
+                    titleBar.ButtonHoverBackgroundColor(NullableColor({14, 0, 0, 0}));
+                    titleBar.ButtonPressedBackgroundColor(NullableColor({24, 0, 0, 0}));
+                    titleBar.ButtonInactiveForegroundColor(NullableColor({140, 32, 36, 44}));
                 }
             }
         }

@@ -1,6 +1,7 @@
 module;
 #include <windows.h>
 #include <shellapi.h>
+#include <shlobj.h>
 
 module Osmium.Core.ClipboardService;
 import std;

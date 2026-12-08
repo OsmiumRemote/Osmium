@@ -107,7 +107,8 @@ namespace Osmium::Core
             {
                 if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) throw FileWorkspaceException("manifest");
                 const auto object = value.GetObject();
-                const auto relative = object.GetNamedString(L"rel", L"");
+                const auto relativeValue = object.GetNamedString(L"rel", L"");
+                const std::wstring relative(relativeValue.c_str(), relativeValue.size());
                 const auto size = ReadManifestInteger(object, L"size");
                 const auto directory = object.GetNamedBoolean(L"dir", false);
                 const auto parts = SplitWorkspacePath(relative, false);

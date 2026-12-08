@@ -2,6 +2,7 @@ module;
 
 #include <windows.h>
 #include <roapi.h>
+#include <winstring.h>
 
 module Osmium.Core.Win32CursorHelper;
 

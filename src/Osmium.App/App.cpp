@@ -16,7 +16,7 @@ import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Windowing;
 import winrt.Microsoft.UI;
-import winrt.Microsoft.Windows.Storage.Pickers;
+import winrt.Windows.Storage.Pickers;
 import winrt.Windows.Foundation;
 import winrt.Windows.Foundation.Collections;
 import Osmium.Core.Engine;
@@ -247,7 +247,7 @@ namespace
                                             {
                                                 if (sender.IsVisible())
                                                 {
-                                                    if (auto presenter = sender.Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>();
+                                                if (auto presenter = sender.Presenter().template try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>();
                                                         presenter && presenter.State() == winrt::Microsoft::UI::Windowing::OverlappedPresenterState::Minimized)
                                                         sender.Hide();
                                                 }
@@ -1539,7 +1539,7 @@ namespace
             settingsViewModel_.SystemServiceStatus(install ? L"Installing the Windows service…" : L"Removing the Windows service…");
             std::thread([weak = get_weak(), dispatcher, install]
                         {
-                            const bool success = Osmium::Core::SystemServiceControl::RunElevatedCommand(
+                            const bool success = Osmium::Core::RunElevatedCommand(
                                 install ? L"--install-service" : L"--uninstall-service");
                             if (dispatcher) dispatcher.TryEnqueue([weak, install, success]
                                                                   {
@@ -3488,8 +3488,7 @@ namespace
             auto self = get_strong();
             try
             {
-                auto picker = winrt::Microsoft::Windows::Storage::Pickers::FileOpenPicker::CreateForWindowId(
-                    self->window_.AppWindow().Id());
+                auto picker = winrt::Windows::Storage::Pickers::FileOpenPicker{ self->window_.AppWindow().Id() };
                 picker.FileTypeFilter().Append(L".jpg");
                 picker.FileTypeFilter().Append(L".jpeg");
                 picker.FileTypeFilter().Append(L".png");
@@ -4168,6 +4167,6 @@ namespace Osmium::App
 {
     void Start()
     {
-        winrt::make<winrt::Osmium::implementation::App>();
+        winrt::make<::App>();
     }
 }

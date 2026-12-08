@@ -92,10 +92,10 @@ namespace Osmium::Core
             const auto* hash = libssh2_hostkey_hash(session, LIBSSH2_HOSTKEY_HASH_SHA256);
             if (!hash) throw std::runtime_error("SSH server did not provide a host key");
             DWORD length{};
-            if (!CryptBinaryToStringA(hash, 32, CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, nullptr, &length))
+            if (!CryptBinaryToStringA(reinterpret_cast<BYTE const*>(hash), 32, CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, nullptr, &length))
                 throw std::runtime_error("Could not format the SSH host key");
             std::string encoded(length, '\0');
-            if (!CryptBinaryToStringA(hash, 32, CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, encoded.data(), &length))
+            if (!CryptBinaryToStringA(reinterpret_cast<BYTE const*>(hash), 32, CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, encoded.data(), &length))
                 throw std::runtime_error("Could not format the SSH host key");
             if (length && encoded[length - 1] == '\0') encoded.resize(length - 1);
             while (!encoded.empty() && encoded.back() == '=') encoded.pop_back();
