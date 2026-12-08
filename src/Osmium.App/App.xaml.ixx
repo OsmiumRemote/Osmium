@@ -57,13 +57,19 @@ export namespace winrt::Osmium::implementation
         void UpdateWorkspacePaging();
         void ChangeWorkspacePage(bool next);
         void OpenWorkspaceParent();
+        winrt::fire_and_forget ReadLocalWorkspace(std::filesystem::path path);
+        winrt::fire_and_forget ChooseLocalWorkspaceFolder();
+        void RefreshLocalWorkspaceAccess();
+        void OpenLocalWorkspaceSelection();
+        void UploadLocalWorkspaceSelection();
+        void DownloadWorkspaceSelection();
         winrt::fire_and_forget ChooseWorkspaceFile();
         winrt::fire_and_forget ChooseWorkspaceFiles();
         void OpenWorkspaceSelection();
         winrt::fire_and_forget CreateWorkspaceFolder();
         void UploadWorkspaceFile();
         void UploadChosenWorkspaceFiles();
-        void QueueWorkspaceUpload(std::span<std::filesystem::path const> sources);
+        winrt::fire_and_forget QueueWorkspaceUpload(std::vector<std::filesystem::path> sources);
         void RefreshFileWorkspaceQueue();
         void SaveFileTransferParallelism();
         enum class QuickLaunchOperation
@@ -269,6 +275,11 @@ export namespace winrt::Osmium::implementation
         std::wstring m_workspaceTargetName;
         std::wstring m_workspaceObservedSession;
         bool m_workspaceLoading{}, m_workspaceAttempted{}, m_workspaceCanUpload{}, m_workspaceCanDownload{};
+        std::filesystem::path m_localWorkspacePath;
+        std::unordered_map<std::wstring, bool> m_localWorkspaceEntryTypes;
+        hstring m_localWorkspaceStatus;
+        uint64_t m_localWorkspaceReadRevision{};
+        bool m_localWorkspaceInitialized{}, m_localWorkspaceReading{}, m_workspacePreparingUploads{};
         std::wstring m_workspaceListingSession;
         std::wstring m_workspaceListedPath;
         std::vector<int> m_workspacePageOffsets;

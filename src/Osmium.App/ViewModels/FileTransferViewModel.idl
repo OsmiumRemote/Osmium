@@ -1,4 +1,4 @@
-import "ViewModels/ListEntry.idl";
+import "ViewModels/FileTransferEntryRow.idl";
 import "ViewModels/FileTransferJobRow.idl";
 import "ViewModels/PageActionViewModel.idl";
 
@@ -24,9 +24,19 @@ namespace Osmium.ViewModels
         String RemotePageLabel { get; };
         Boolean CanGoToPreviousRemotePage { get; };
         Boolean CanGoToNextRemotePage { get; };
-        Windows.Foundation.Collections.IObservableVector<ListEntry> WorkspaceEntries { get; };
+        Windows.Foundation.Collections.IObservableVector<FileTransferEntryRow> WorkspaceEntries { get; };
+        Windows.Foundation.Collections.IObservableVector<FileTransferEntryRow> LocalEntries { get; };
+        Windows.Foundation.Collections.IObservableVector<String> SelectedLocalNames { get; };
+        Windows.Foundation.Collections.IObservableVector<String> SelectedRemoteNames { get; };
+        String LocalPath { get; };
+        String LocalStatus { get; };
+        Boolean CanOpenLocal { get; };
+        Boolean CanGoLocalParent { get; };
+        Boolean CanUploadLocalSelection { get; };
+        Boolean CanDownloadSelection { get; };
+        void UpdateLocalAccess(String path, String status, Boolean canOpen, Boolean canParent, Boolean canUploadSelection, Boolean canDownloadSelection);
         Windows.Foundation.Collections.IObservableVector<String> WorkspaceUploadFiles { get; };
-        ListEntry SelectedWorkspaceEntries;
+        FileTransferEntryRow SelectedWorkspaceEntries;
         void UpdateRemotePaging(String pageLabel, Boolean canGoPrevious, Boolean canGoNext);
         Windows.Foundation.Collections.IObservableVector<FileTransferJobRow> TransferQueue { get; };
         Int32 ParallelismIndex;
@@ -36,6 +46,7 @@ namespace Osmium.ViewModels
         Boolean CanClearFinished { get; };
         void UpdateBatch(Double percent, String percentText, Boolean canCancel, Boolean canClear);
         void RequestAction(Object sender, Microsoft.UI.Xaml.RoutedEventArgs args);
+        void RequestNamedAction(String action);
         event Windows.Foundation.EventHandler<Object> ActionRequested;
     }
 }

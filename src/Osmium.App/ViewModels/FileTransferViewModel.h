@@ -11,7 +11,7 @@ namespace winrt::Osmium::ViewModels::implementation
 {
     struct FileTransferViewModel : FileTransferViewModelT<FileTransferViewModel>
     {
-        using Entry = winrt::Osmium::ViewModels::ListEntry;
+        using Entry = winrt::Osmium::ViewModels::FileTransferEntryRow;
         using Entries = Windows::Foundation::Collections::IObservableVector<Entry>;
         using Strings = Windows::Foundation::Collections::IObservableVector<hstring>;
 
@@ -39,6 +39,16 @@ namespace winrt::Osmium::ViewModels::implementation
         bool CanGoToNextRemotePage() const noexcept { return m_canGoNext; }
         void UpdateRemotePaging(hstring const& pageLabel, bool canGoPrevious, bool canGoNext);
         Entries WorkspaceEntries() const { return m_workspaceEntries; }
+        Entries LocalEntries() const { return m_localEntries; }
+        Strings SelectedLocalNames() const { return m_selectedLocalNames; }
+        Strings SelectedRemoteNames() const { return m_selectedRemoteNames; }
+        hstring LocalPath() const { return m_localPath; }
+        hstring LocalStatus() const { return m_localStatus; }
+        bool CanOpenLocal() const noexcept { return m_canOpenLocal; }
+        bool CanGoLocalParent() const noexcept { return m_canGoLocalParent; }
+        bool CanUploadLocalSelection() const noexcept { return m_canUploadLocalSelection; }
+        bool CanDownloadSelection() const noexcept { return m_canDownloadSelection; }
+        void UpdateLocalAccess(hstring const& path, hstring const& status, bool canOpen, bool canParent, bool canUploadSelection, bool canDownloadSelection);
         Entry SelectedWorkspaceEntries() const { return m_selectedWorkspaceEntries; }
         void SelectedWorkspaceEntries(Entry const& value);
         using JobRows = Windows::Foundation::Collections::IObservableVector<winrt::Osmium::ViewModels::FileTransferJobRow>;
@@ -55,6 +65,7 @@ namespace winrt::Osmium::ViewModels::implementation
         {
             m_actions.RequestAction(sender, args);
         }
+        void RequestNamedAction(hstring const& action) { m_actions.RequestNamedAction(action); }
         event_token ActionRequested(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler)
         {
             return m_actions.ActionRequested(handler);
@@ -78,6 +89,11 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_canGoNext{};
         winrt::Osmium::ViewModels::PageActionViewModel m_actions;
         Entries m_workspaceEntries{single_threaded_observable_vector<Entry>()};
+        Entries m_localEntries{single_threaded_observable_vector<Entry>()};
+        Strings m_selectedLocalNames{single_threaded_observable_vector<hstring>()};
+        Strings m_selectedRemoteNames{single_threaded_observable_vector<hstring>()};
+        hstring m_localPath, m_localStatus;
+        bool m_canOpenLocal{}, m_canGoLocalParent{}, m_canUploadLocalSelection{}, m_canDownloadSelection{};
         Entry m_selectedWorkspaceEntries{nullptr};
         JobRows m_transferQueue{single_threaded_observable_vector<winrt::Osmium::ViewModels::FileTransferJobRow>()};
         int32_t m_parallelismIndex{2};

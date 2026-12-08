@@ -1879,4 +1879,11 @@
   <data name="FileTransfer_Connected" xml:space="preserve"><value>直连文件传输可用</value></data>
   <data name="FileTransfer_WaitingForPermission" xml:space="preserve"><value>正在等待文件传输授权…</value></data>
   <data name="FileTransfer_InvalidFolderName" xml:space="preserve"><value>请输入有效的文件夹名称。</value></data>
+  <data name="Xaml_FileTransfer_LocalTab_Content.Content" xml:space="preserve"><value>本机</value></data>
+  <data name="Xaml_FileTransfer_RemoteTab_Content.Content" xml:space="preserve"><value>远端</value></data>
+  <data name="Xaml_FileTransfer_LocalParent_Label.Label" xml:space="preserve"><value>上级目录</value></data>
+  <data name="Xaml_FileTransfer_ChooseLocalFolder_Label.Label" xml:space="preserve"><value>选择目录</value></data>
+  <data name="Xaml_FileTransfer_RefreshLocal_Label.Label" xml:space="preserve"><value>刷新</value></data>
+  <data name="Xaml_FileTransfer_OpenFolder_Content.Content" xml:space="preserve"><value>打开文件夹</value></data>
+  <data name="Xaml_FileTransfer_DownloadSelected_Content.Content" xml:space="preserve"><value>下载所选</value></data>
 </root>

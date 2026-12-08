@@ -14,8 +14,13 @@ namespace winrt::Osmium::ViewModels::implementation
         if (auto button = sender.try_as<Button>())
         {
             const auto action = unbox_value_or<hstring>(button.Tag(), L"");
-            if (!action.empty()) m_actionRequested(*this, box_value(action));
+            RequestNamedAction(action);
         }
+    }
+
+    void PageActionViewModel::RequestNamedAction(hstring const& action)
+    {
+        if (!action.empty()) m_actionRequested(*this, box_value(action));
     }
 
     event_token PageActionViewModel::ActionRequested(EventHandler<IInspectable> const& handler)

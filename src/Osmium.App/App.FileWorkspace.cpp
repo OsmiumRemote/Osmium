@@ -1,11 +1,14 @@
 module;
 
+#include <windows.h>
+#include <shlobj.h>
 #include "XamlWorkaround.h"
 
 module Osmium.App;
 
 import winrt.Microsoft.Windows.Storage.Pickers;
 import Osmium.Core.AuxTransferDelivery;
+import Osmium.Core.AuxTransferTypes;
 import Osmium.Core.FileWorkspaceQueue;
 import Osmium.Core.FileWorkspaceStorage;
 import Osmium.Core.LocalizationService;
@@ -25,6 +28,31 @@ namespace winrt::Osmium::implementation
         return std::wstring(parent) + L"/" + std::wstring(child);
     }
 
+    namespace
+    {
+        std::wstring TransferSize(std::int64_t size);
+
+        winrt::Osmium::ViewModels::FileTransferEntryRow MakeWorkspaceEntry(::Osmium::Core::WorkspaceEntry const& entry)
+        {
+            std::wstring modified = L"—";
+            try
+            {
+                const auto time = std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{entry.Modified}};
+                modified = std::format(L"{:%Y-%m-%d %H:%M}", std::chrono::floor<std::chrono::minutes>(std::chrono::current_zone()->to_local(time)));
+            }
+            catch (...) {}
+            return {hstring(entry.Name), entry.Directory, hstring(entry.Directory ? L"—" : TransferSize(entry.Size)), hstring(modified)};
+        }
+
+        std::filesystem::path KnownLocalFolder(REFKNOWNFOLDERID id)
+        {
+            PWSTR raw{};
+            const auto result = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, nullptr, &raw);
+            const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> folder(raw, CoTaskMemFree);
+            return SUCCEEDED(result) && folder ? std::filesystem::path(folder.get()) : std::filesystem::path{};
+        }
+    }
+
     void App::ResetWorkspaceListing()
     {
         ++m_workspaceBrowseRevision;
@@ -37,6 +65,7 @@ namespace winrt::Osmium::implementation
         m_workspaceNextOffset.reset();
         m_workspaceEntryTypes.clear();
         m_fileTransferViewModel.SelectedWorkspaceEntries(nullptr);
+        m_fileTransferViewModel.SelectedRemoteNames().Clear();
         m_fileTransferViewModel.WorkspaceEntries().Clear();
         UpdateWorkspacePaging();
     }
@@ -154,18 +183,31 @@ namespace winrt::Osmium::implementation
             if (m_workspaceLoading || !m_workspaceListingSession.empty()) ResetWorkspaceListing();
         }
         const bool canBrowse = ready && !m_workspaceLoading;
-        const bool canUpload = canBrowse && CanUploadWorkspace(sessionId);
+        const bool canUpload = canBrowse && !m_workspacePreparingUploads && CanUploadWorkspace(sessionId);
         const auto selection = m_fileTransferViewModel.SelectedWorkspaceEntries();
         bool canOpen{};
         if (canBrowse && selection && sessionId == m_workspaceListingSession &&
             std::wstring_view(m_fileTransferViewModel.WorkspaceRemotePath()) == m_workspaceListedPath)
         {
-            const auto found = m_workspaceEntryTypes.find(std::wstring(selection.Id()));
+            const auto found = m_workspaceEntryTypes.find(std::wstring(selection.Name()));
             canOpen = found != m_workspaceEntryTypes.end() && (found->second.first || CanDownloadWorkspace(sessionId));
         }
 
         m_fileTransferViewModel.UpdateWorkspaceAccess(label, LocalizationService::GetString(status), targeted, canEnable, canBrowse, canUpload, canOpen);
         UpdateWorkspacePaging();
+        if (m_window.SelectedSection() == L"FileTransfer" && !m_localWorkspaceInitialized)
+        {
+            m_localWorkspaceInitialized = true;
+            try
+            {
+                auto path = KnownLocalFolder(FOLDERID_Desktop);
+                if (path.empty() || !std::filesystem::is_directory(path)) path = KnownLocalFolder(FOLDERID_Profile);
+                if (!path.empty()) ReadLocalWorkspace(std::move(path));
+                else m_localWorkspaceStatus = LocalizationService::GetString(L"FileTransfer_LocalReadFailed");
+            }
+            catch (...) { m_localWorkspaceStatus = LocalizationService::GetString(L"FileTransfer_LocalReadFailed"); }
+        }
+        RefreshLocalWorkspaceAccess();
         if (ready && !m_workspaceAttempted && !m_workspaceLoading && m_window.SelectedSection() == L"FileTransfer")
         {
             m_workspaceAttempted = true;
@@ -272,13 +314,14 @@ namespace winrt::Osmium::implementation
         m_workspacePageOffsets = std::move(offsets);
         m_fileTransferViewModel.WorkspaceRemotePath(page->Path);
         m_fileTransferViewModel.SelectedWorkspaceEntries(nullptr);
+        m_fileTransferViewModel.SelectedRemoteNames().Clear();
         m_workspaceEntryTypes.clear();
-        std::vector<winrt::Osmium::ViewModels::ListEntry> entries;
+        std::vector<winrt::Osmium::ViewModels::FileTransferEntryRow> entries;
         entries.reserve(page->Entries.size());
         for (auto const& entry : page->Entries)
         {
             m_workspaceEntryTypes[entry.Name] = { entry.Directory, entry.Size };
-            entries.emplace_back(hstring{ entry.Name }, hstring{ (entry.Directory ? L"📁 " : L"📄 ") + entry.Name });
+            entries.push_back(MakeWorkspaceEntry(entry));
         }
         m_fileTransferViewModel.WorkspaceEntries().ReplaceAll(entries);
         RefreshWorkspaceConnection();
@@ -289,43 +332,151 @@ namespace winrt::Osmium::implementation
     void App::OpenWorkspaceSelection()
     {
         const auto item = m_fileTransferViewModel.SelectedWorkspaceEntries();
-        if (!item) return;
         const auto sessionId = CurrentWorkspaceSessionId();
-        if (!CanBrowseWorkspace(sessionId) || m_workspaceLoading || sessionId != m_workspaceListingSession ||
-            std::wstring_view(m_fileTransferViewModel.WorkspaceRemotePath()) != m_workspaceListedPath)
-        {
-            ResetWorkspaceListing();
-            m_fileTransferViewModel.WorkspaceStatus(::Osmium::Core::LocalizationService::GetString(L"FileTransfer_ChooseDestination"));
-            return;
-        }
+        if (!item || !CanBrowseWorkspace(sessionId) || m_workspaceLoading || sessionId != m_workspaceListingSession ||
+            std::wstring_view(m_fileTransferViewModel.WorkspaceRemotePath()) != m_workspaceListedPath) return;
 
-        const auto name = std::wstring(item.Id());
+        const auto name = std::wstring(item.Name());
         const auto found = m_workspaceEntryTypes.find(name);
         if (found == m_workspaceEntryTypes.end()) return;
         if (found->second.first)
         {
             m_fileTransferViewModel.WorkspaceRemotePath(WorkspaceChildPath(m_workspaceListedPath, name));
             RefreshWorkspace();
-            return;
         }
-        if (!CanDownloadWorkspace(sessionId)) return;
+        else DownloadWorkspaceSelection();
+    }
+
+    void App::DownloadWorkspaceSelection()
+    {
+        using ::Osmium::Core::LocalizationService;
+        const auto sessionId = CurrentWorkspaceSessionId();
+        if (!CanDownloadWorkspace(sessionId) || m_localWorkspaceReading || m_localWorkspacePath.empty()) return;
+        std::vector<::Osmium::Core::WorkspaceEntry> entries;
+        for (auto const& selected : m_fileTransferViewModel.SelectedRemoteNames())
+        {
+            const auto name = std::wstring(selected);
+            const auto found = m_workspaceEntryTypes.find(name);
+            if (found != m_workspaceEntryTypes.end() && !found->second.first)
+                entries.push_back({name, false, found->second.second, 0});
+        }
+        if (entries.empty()) return;
         try
         {
-            const auto destination = ::Osmium::Core::DefaultReceivedFilesDirectory();
-            std::filesystem::create_directories(destination);
-            const std::array entries{ ::Osmium::Core::WorkspaceEntry{ name, false, found->second.second, 0 } };
-            auto jobs = ::Osmium::Core::BuildWorkspaceDownloadPlan(entries, m_workspaceListedPath, destination,
+            auto jobs = ::Osmium::Core::BuildWorkspaceDownloadPlan(entries, m_workspaceListedPath, m_localWorkspacePath,
                 static_cast<std::int64_t>(m_settingsModel.FileTransferMaxSizeMb) * 1024 * 1024);
             if (!m_fileWorkspaceQueue) throw std::runtime_error("File transfer queue is unavailable");
             for (auto& job : jobs) job.SessionId = sessionId;
             m_fileWorkspaceQueue->Enqueue(jobs);
-            m_fileTransferViewModel.WorkspaceStatus(L"Queued download: " + name);
+            m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_Queued"));
             RefreshFileWorkspaceQueue();
         }
-        catch (std::exception const& error)
+        catch (...)
         {
-            m_fileTransferViewModel.WorkspaceStatus(winrt::to_hstring(error.what()));
+            m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_DestinationUnavailable"));
         }
+    }
+
+    void App::RefreshLocalWorkspaceAccess()
+    {
+        auto const selection = m_fileTransferViewModel.SelectedLocalNames();
+        bool canOpen{};
+        if (!m_localWorkspaceReading && selection.Size() == 1)
+        {
+            const auto found = m_localWorkspaceEntryTypes.find(std::wstring(selection.GetAt(0)));
+            canOpen = found != m_localWorkspaceEntryTypes.end() && found->second;
+        }
+        bool canDownload{};
+        if (!m_localWorkspaceReading && !m_localWorkspacePath.empty() && CanDownloadWorkspace(CurrentWorkspaceSessionId()))
+        {
+            for (auto const& name : m_fileTransferViewModel.SelectedRemoteNames())
+            {
+                const auto found = m_workspaceEntryTypes.find(std::wstring(name));
+                if (found != m_workspaceEntryTypes.end() && !found->second.first) { canDownload = true; break; }
+            }
+        }
+        const auto parent = m_localWorkspacePath.parent_path();
+        m_fileTransferViewModel.UpdateLocalAccess(m_localWorkspacePath.native(), m_localWorkspaceStatus, canOpen,
+            !m_localWorkspaceReading && !parent.empty() && parent != m_localWorkspacePath,
+            !m_localWorkspaceReading && !m_workspacePreparingUploads && m_fileTransferViewModel.CanUpload() && selection.Size() > 0, canDownload);
+    }
+
+    winrt::fire_and_forget App::ReadLocalWorkspace(std::filesystem::path path)
+    {
+        using ::Osmium::Core::LocalizationService;
+        auto lifetime = get_strong();
+        if (path.empty() || m_exiting) co_return;
+        const auto revision = ++m_localWorkspaceReadRevision;
+        m_localWorkspaceReading = true;
+        m_localWorkspaceStatus = LocalizationService::GetString(L"FileTransfer_ReadingLocalFolder");
+        RefreshLocalWorkspaceAccess();
+        const winrt::apartment_context uiThread;
+        co_await winrt::resume_background();
+        std::optional<std::vector<::Osmium::Core::WorkspaceEntry>> entries;
+        try { entries = ::Osmium::Core::ReadWorkspaceDirectory(path); }
+        catch (...) {}
+        co_await uiThread;
+        if (m_exiting || revision != m_localWorkspaceReadRevision) co_return;
+        m_localWorkspaceReading = false;
+        if (!entries)
+        {
+            m_localWorkspaceStatus = LocalizationService::GetString(L"FileTransfer_LocalReadFailed");
+            RefreshLocalWorkspaceAccess();
+            co_return;
+        }
+        m_localWorkspacePath = std::move(path);
+        m_localWorkspaceEntryTypes.clear();
+        m_fileTransferViewModel.SelectedLocalNames().Clear();
+        std::vector<winrt::Osmium::ViewModels::FileTransferEntryRow> rows;
+        rows.reserve(entries->size());
+        for (auto const& entry : *entries)
+        {
+            m_localWorkspaceEntryTypes[entry.Name] = entry.Directory;
+            rows.push_back(MakeWorkspaceEntry(entry));
+        }
+        m_fileTransferViewModel.LocalEntries().ReplaceAll(rows);
+        m_localWorkspaceStatus = rows.empty() ? hstring(LocalizationService::GetString(L"FileTransfer_EmptyFolder")) : hstring{};
+        RefreshLocalWorkspaceAccess();
+    }
+
+    winrt::fire_and_forget App::ChooseLocalWorkspaceFolder()
+    {
+        auto lifetime = get_strong();
+        try
+        {
+            winrt::Microsoft::Windows::Storage::Pickers::FolderPicker picker{m_window.AppWindow().Id()};
+            const auto selected = co_await picker.PickSingleFolderAsync();
+            if (selected && !m_exiting) ReadLocalWorkspace(std::filesystem::path(selected.Path().c_str()));
+        }
+        catch (...)
+        {
+            if (!m_exiting)
+            {
+                m_localWorkspaceStatus = ::Osmium::Core::LocalizationService::GetString(L"FileTransfer_FolderPickerFailed");
+                RefreshLocalWorkspaceAccess();
+            }
+        }
+    }
+
+    void App::OpenLocalWorkspaceSelection()
+    {
+        const auto selection = m_fileTransferViewModel.SelectedLocalNames();
+        if (m_localWorkspaceReading || selection.Size() != 1) return;
+        const auto name = std::wstring(selection.GetAt(0));
+        const auto found = m_localWorkspaceEntryTypes.find(name);
+        if (found != m_localWorkspaceEntryTypes.end() && found->second) ReadLocalWorkspace(m_localWorkspacePath / name);
+    }
+
+    void App::UploadLocalWorkspaceSelection()
+    {
+        if (m_localWorkspaceReading || m_localWorkspacePath.empty()) return;
+        std::vector<std::filesystem::path> sources;
+        for (auto const& selected : m_fileTransferViewModel.SelectedLocalNames())
+        {
+            const auto name = std::wstring(selected);
+            if (m_localWorkspaceEntryTypes.contains(name)) sources.emplace_back(m_localWorkspacePath / name);
+        }
+        QueueWorkspaceUpload(std::move(sources));
     }
 
     winrt::fire_and_forget App::CreateWorkspaceFolder()
@@ -375,6 +526,7 @@ namespace winrt::Osmium::implementation
 
     void App::OpenWorkspaceParent()
     {
+        if (m_workspaceLoading || !CanBrowseWorkspace(CurrentWorkspaceSessionId())) return;
         auto path = std::wstring(m_fileTransferViewModel.WorkspaceRemotePath());
         const auto end = path.find_last_not_of(L"/\\");
         const auto separator = end == std::wstring::npos ? std::wstring::npos : path.find_last_of(L"/\\", end);
@@ -420,46 +572,59 @@ namespace winrt::Osmium::implementation
 
     void App::UploadWorkspaceFile()
     {
-        const std::array sources{ std::filesystem::path(m_fileTransferViewModel.WorkspaceUploadPath().c_str()) };
-        QueueWorkspaceUpload(sources);
+        QueueWorkspaceUpload({std::filesystem::path(m_fileTransferViewModel.WorkspaceUploadPath().c_str())});
     }
 
     void App::UploadChosenWorkspaceFiles()
     {
         std::vector<std::filesystem::path> sources;
         for (auto const& path : m_fileTransferViewModel.WorkspaceUploadFiles()) sources.emplace_back(path.c_str());
-        QueueWorkspaceUpload(sources);
+        QueueWorkspaceUpload(std::move(sources));
     }
 
-    void App::QueueWorkspaceUpload(std::span<std::filesystem::path const> sources)
+    winrt::fire_and_forget App::QueueWorkspaceUpload(std::vector<std::filesystem::path> sources)
     {
         using ::Osmium::Core::LocalizationService;
+        auto lifetime = get_strong();
         const auto sessionId = CurrentWorkspaceSessionId();
+        if (m_workspacePreparingUploads) co_return;
         if (!CanUploadWorkspace(sessionId))
         {
             m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_ChooseDestination"));
-            return;
+            co_return;
         }
         if (sources.empty() || sources.front().empty())
         {
             m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_NoTransferableFiles"));
-            return;
+            co_return;
         }
 
-        try
+        const auto path = m_workspaceListedPath;
+        const auto revision = m_workspaceBrowseRevision;
+        const auto maximum = static_cast<std::int64_t>(m_settingsModel.FileTransferMaxSizeMb) * 1024 * 1024;
+        m_workspacePreparingUploads = true;
+        m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_ReadingUploadFiles"));
+        RefreshWorkspaceConnection();
+        const winrt::apartment_context uiThread;
+        co_await winrt::resume_background();
+        std::vector<::Osmium::Core::FileJobInput> jobs;
+        try { jobs = ::Osmium::Core::BuildWorkspaceUploadPlan(sources, path, maximum); }
+        catch (...) {}
+        co_await uiThread;
+        m_workspacePreparingUploads = false;
+        if (m_exiting) co_return;
+        RefreshWorkspaceConnection();
+        if (revision != m_workspaceBrowseRevision || CurrentWorkspaceSessionId() != sessionId || path != m_workspaceListedPath || !CanUploadWorkspace(sessionId))
+            co_return;
+        if (jobs.empty() || !m_fileWorkspaceQueue)
         {
-            auto jobs = ::Osmium::Core::BuildWorkspaceUploadPlan(sources, m_workspaceListedPath,
-                static_cast<std::int64_t>(m_settingsModel.FileTransferMaxSizeMb) * 1024 * 1024);
-            if (!m_fileWorkspaceQueue) throw std::runtime_error("File transfer queue is unavailable");
-            for (auto& job : jobs) job.SessionId = sessionId;
-            m_fileWorkspaceQueue->Enqueue(jobs);
-            m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_Queued"));
-            RefreshFileWorkspaceQueue();
+            m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_SelectedFilesReadFailed"));
+            co_return;
         }
-        catch (std::exception const& error)
-        {
-            m_fileTransferViewModel.WorkspaceStatus(winrt::to_hstring(error.what()));
-        }
+        for (auto& job : jobs) job.SessionId = sessionId;
+        m_fileWorkspaceQueue->Enqueue(jobs);
+        m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_Queued"));
+        RefreshFileWorkspaceQueue();
     }
 
     namespace
@@ -648,6 +813,16 @@ namespace winrt::Osmium::implementation
         else if (action == L"ChooseWorkspaceFile") ChooseWorkspaceFile();
         else if (action == L"ChooseWorkspaceFiles") ChooseWorkspaceFiles();
         else if (action == L"OpenWorkspaceSelection") OpenWorkspaceSelection();
+        else if (action == L"DownloadWorkspaceSelection") DownloadWorkspaceSelection();
+        else if (action == L"ChooseLocalWorkspaceFolder") ChooseLocalWorkspaceFolder();
+        else if (action == L"OpenLocalWorkspaceSelection") OpenLocalWorkspaceSelection();
+        else if (action == L"ParentLocalWorkspace" && !m_localWorkspaceReading)
+        {
+            const auto parent = m_localWorkspacePath.parent_path();
+            if (!parent.empty() && parent != m_localWorkspacePath) ReadLocalWorkspace(parent);
+        }
+        else if (action == L"RefreshLocalWorkspace" && !m_localWorkspaceReading) ReadLocalWorkspace(m_localWorkspacePath);
+        else if (action == L"UploadLocalWorkspaceSelection") UploadLocalWorkspaceSelection();
         else if (action == L"CreateWorkspaceFolder") CreateWorkspaceFolder();
         else if (action == L"UploadWorkspaceFile") UploadWorkspaceFile();
         else if (action == L"UploadChosenWorkspaceFiles") UploadChosenWorkspaceFiles();

@@ -60,6 +60,23 @@ namespace winrt::Osmium::ViewModels::implementation
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"FileTransferQueueStatus"});
     }
 
+    void FileTransferViewModel::UpdateLocalAccess(hstring const& path, hstring const& status, bool canOpen, bool canParent, bool canUploadSelection, bool canDownloadSelection)
+    {
+        using Microsoft::UI::Xaml::Data::PropertyChangedEventArgs;
+        const auto set = [this](auto& field, auto const& value, wchar_t const* name)
+        {
+            if (field == value) return;
+            field = value;
+            m_propertyChanged(*this, PropertyChangedEventArgs{name});
+        };
+        set(m_localPath, path, L"LocalPath");
+        set(m_localStatus, status, L"LocalStatus");
+        set(m_canOpenLocal, canOpen, L"CanOpenLocal");
+        set(m_canGoLocalParent, canParent, L"CanGoLocalParent");
+        set(m_canUploadLocalSelection, canUploadSelection, L"CanUploadLocalSelection");
+        set(m_canDownloadSelection, canDownloadSelection, L"CanDownloadSelection");
+    }
+
     void FileTransferViewModel::SelectedWorkspaceEntries(Entry const& value)
     {
         if (m_selectedWorkspaceEntries == value) return;

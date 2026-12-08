@@ -1080,6 +1080,11 @@ namespace Osmium::Core
         const auto session = sessions_.find(sessionId);
         if (session == sessions_.end() || session->second->cancelled)
             throw FileWorkspaceException("session");
+        if (session->second->embedded)
+        {
+            const auto route = session->second->embedded->ReadSnapshot().stats.transportRoute;
+            if (route < 1 || route > 3) throw FileWorkspaceException("direct");
+        }
         return activeWorkspaceClient_;
     }
 

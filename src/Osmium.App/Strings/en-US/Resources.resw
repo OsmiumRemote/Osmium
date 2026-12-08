@@ -1879,4 +1879,11 @@
   <data name="FileTransfer_Connected" xml:space="preserve"><value>Direct file transfer available</value></data>
   <data name="FileTransfer_WaitingForPermission" xml:space="preserve"><value>Waiting for file transfer permission…</value></data>
   <data name="FileTransfer_InvalidFolderName" xml:space="preserve"><value>Enter a valid folder name.</value></data>
+  <data name="Xaml_FileTransfer_LocalTab_Content.Content" xml:space="preserve"><value>Local</value></data>
+  <data name="Xaml_FileTransfer_RemoteTab_Content.Content" xml:space="preserve"><value>Remote</value></data>
+  <data name="Xaml_FileTransfer_LocalParent_Label.Label" xml:space="preserve"><value>Parent</value></data>
+  <data name="Xaml_FileTransfer_ChooseLocalFolder_Label.Label" xml:space="preserve"><value>Choose folder</value></data>
+  <data name="Xaml_FileTransfer_RefreshLocal_Label.Label" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Xaml_FileTransfer_OpenFolder_Content.Content" xml:space="preserve"><value>Open folder</value></data>
+  <data name="Xaml_FileTransfer_DownloadSelected_Content.Content" xml:space="preserve"><value>Download selected</value></data>
 </root>

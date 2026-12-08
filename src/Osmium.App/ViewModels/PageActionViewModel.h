@@ -12,6 +12,7 @@ namespace winrt::Osmium::ViewModels::implementation
     {
         PageActionViewModel() = default;
         void RequestAction(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args);
+        void RequestNamedAction(hstring const& action);
         event_token ActionRequested(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler);
         void ActionRequested(event_token const& token) noexcept;
 

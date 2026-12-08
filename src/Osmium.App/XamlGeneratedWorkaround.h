@@ -63,6 +63,7 @@ import winrt.Osmium.ViewModels;
 #include "UI/Xaml/Control/VerticallyAlignedTextBox.h"
 #include "UI/Xaml/Control/VolumeSliderMenuItem.h"
 #include "UI/Xaml/View/Pages/AccountPage.xaml.h"
+#include "ViewModels/FileTransferEntryRow.h"
 #include "ViewModels/FileTransferJobRow.h"
 #include "UI/Xaml/View/Pages/FileTransferPage.xaml.h"
 #include "UI/Xaml/View/Pages/GamepadMapperPage.xaml.h"
