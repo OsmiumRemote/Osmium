@@ -1,6 +1,6 @@
 #pragma once
 
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;

@@ -11,7 +11,7 @@ module;
 module Osmium.Update.ReleaseIndex;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Data.Json;
 import Osmium.Update.Models;
 import Osmium.Update.PathPolicy;

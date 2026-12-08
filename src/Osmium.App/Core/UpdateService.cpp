@@ -6,7 +6,7 @@ module;
 module Osmium.Update.UpdateService;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Data.Json;
 import Osmium.Core.AppVersionInfo;
 

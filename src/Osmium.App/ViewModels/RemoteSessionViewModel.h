@@ -1,6 +1,6 @@
 #pragma once
 
-import winrt.base;
+import winrt_base;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Data;
 #include "ViewModels/RemoteSessionViewModel.g.h"

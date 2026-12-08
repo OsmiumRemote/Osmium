@@ -135,7 +135,7 @@ namespace Osmium::Core
         if (data.size() < static_cast<std::size_t>(outWidth) * outHeight * 4) return {};
         auto output = InMemoryRandomAccessStream();
         BitmapPropertySet properties;
-        properties.Insert(L"ImageQuality", winrt::Windows::Foundation::PropertyValue::CreateSingle(quality));
+        properties.Insert(L"ImageQuality", BitmapTypedValue(winrt::box_value(quality), winrt::Windows::Foundation::PropertyType::Single));
         auto encoder = BitmapEncoder::CreateAsync(BitmapEncoder::JpegEncoderId(), output, properties).get();
         encoder.SetPixelData(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied, outWidth, outHeight, 96, 96, data);
         encoder.FlushAsync().get();

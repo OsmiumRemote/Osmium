@@ -5,7 +5,7 @@ module;
 export module Osmium.Core.Engine;
 
 import std;
-import winrt.base;
+import winrt_base;
 import Osmium.Core.NativeEngineApi;
 import Osmium.Core.SettingsService;
 import Osmium.Core.WindowsWallpaper;
@@ -301,7 +301,7 @@ export namespace Osmium::Core
                     host.c_str(), stunPort, &handle, candidates.data(), static_cast<int>(candidates.size()));
             }
             if (!created || !handle) return {};
-            return {handle, winrt::to_hstring(std::string_view(candidates.data()))};
+            return {handle, std::wstring(winrt::to_hstring(std::string_view(candidates.data())))};
         }
 
         bool ConnectPeer(Transport const& transport, std::span<std::uint8_t const> sessionToken,

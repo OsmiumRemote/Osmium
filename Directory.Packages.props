@@ -1,4 +1,4 @@
-﻿<Project>
+<Project>
   <PropertyGroup>
     <!-- Enable central package management, https://learn.microsoft.com/en-us/nuget/consume-packages/Central-Package-Management -->
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
@@ -14,5 +14,6 @@
     <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageVersion Include="WinUIEssential.WinUI3" Version="1.9.7" />
+    <PackageVersion Include="YexuanXiao.CppWinRTPlus.Ext" Version="0.9.0.5" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup Label="Globals">
     <CppWinRTOptimized>true</CppWinRTOptimized>
@@ -20,9 +20,6 @@
     <OsmiumGitCommitHash Condition="'$(OsmiumGitCommitHash)' == ''">unknown</OsmiumGitCommitHash>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
     <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
-    <AppContainerApplication>false</AppContainerApplication>
-    <AppxPackage>false</AppxPackage>
-    <ApplicationTypeRevision>10.0</ApplicationTypeRevision>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <WindowsAppSdkAutoInitialize>true</WindowsAppSdkAutoInitialize>
@@ -32,6 +29,11 @@
     <MinimumVisualStudioVersion>18.11</MinimumVisualStudioVersion>
     <EnableNativePackageReferenceSupport>true</EnableNativePackageReferenceSupport>
     <UseWinUI>true</UseWinUI>
+    <ApplicationType>Windows Store</ApplicationType>
+    <ApplicationTypeRevision>10.0</ApplicationTypeRevision>
+    <AppContainerApplication>false</AppContainerApplication>
+    <AppxPackage>false</AppxPackage>
+    <VcpkgEnabled>true</VcpkgEnabled>
     <VcpkgEnableManifest>true</VcpkgEnableManifest>
     <VcpkgTriplet Condition="'$(Platform)' == 'x64'">x64-windows-custom</VcpkgTriplet>
     <VcpkgTriplet Condition="'$(Platform)' == 'ARM64'">arm64-windows-custom</VcpkgTriplet>
@@ -72,12 +74,16 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <LanguageStandard>stdcpp23</LanguageStandard>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
       <BuildStlModules>true</BuildStlModules>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <DebugInformationFormat>OldStyle</DebugInformationFormat>
+      <AdditionalOptions>%(AdditionalOptions) /bigobj</AdditionalOptions>
       <WarningLevel>Level4</WarningLevel>
       <ExceptionHandling>Sync</ExceptionHandling>
-      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;OSMIUM_VERSION=L"$(OsmiumVersion)";OSMIUM_GIT_BRANCH=L"$(OsmiumGitBranch)";OSMIUM_GIT_COMMIT_HASH=L"$(OsmiumGitCommitHash)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;DISABLE_XAML_GENERATED_MAIN;WINRT_ENABLE_LEGACY_COM;OSMIUM_VERSION=L"$(OsmiumVersion)";OSMIUM_GIT_BRANCH=L"$(OsmiumGitBranch)";OSMIUM_GIT_COMMIT_HASH=L"$(OsmiumGitCommitHash)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -90,9 +96,7 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" />
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="WinUIEssential.WinUI3" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\Osmium.Updater\Osmium.Updater.vcxproj" />
+    <PackageReference Include="YexuanXiao.CppWinRTPlus.Ext" />
   </ItemGroup>
   <ItemGroup>
     <PRIResource Include="Strings\en-US\Resources.resw">
@@ -103,6 +107,7 @@
     </PRIResource>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="XamlGeneratedWorkaround.h" />
     <ClCompile Include="App.ixx" />
     <ClCompile Include="App.cpp" />
     <ClCompile Include="main.cpp" />
@@ -447,10 +452,24 @@
     <Manifest Include="app.manifest" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <PropertyGroup>
+    <VcpkgRoot Condition="'$(VcpkgRoot)' == ''">$(VCPKG_ROOT)</VcpkgRoot>
+  </PropertyGroup>
+  <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets"
+          Condition="'$(VcpkgPropsImported)' != 'true' and '$(VcpkgRoot)' != '' and Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets')" />
   <Target Name="StageOsmiumEngine" AfterTargets="Build" Condition="Exists('$(OsmiumEngineBinDir)\OsmiumEngine.dll')">
     <ItemGroup>
       <OsmiumEngineFile Include="$(OsmiumEngineBinDir)\OsmiumEngine.dll;$(OsmiumEngineBinDir)\SDL3.dll;$(OsmiumEngineBinDir)\avcodec-*.dll;$(OsmiumEngineBinDir)\avutil-*.dll;$(OsmiumEngineBinDir)\swscale-*.dll;$(OsmiumEngineBinDir)\swresample-*.dll;$(OsmiumEngineBinDir)\gamecontrollerdb.txt" />
     </ItemGroup>
     <Copy SourceFiles="@(OsmiumEngineFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="InjectModuleImportsIntoXamlGenerated" AfterTargets="ComputeXamlGeneratedCompileInputs" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <ClCompile Update="@(ClCompile)" Condition="'%(Filename)' == 'XamlTypeInfo.g' or '%(Filename)' == 'XamlTypeInfo.Impl.g' or '%(Filename)' == 'XamlMetaDataProvider' or '%(Filename)' == 'XamlLibMetadataProvider.g'">
+        <PrecompiledHeader>NotUsing</PrecompiledHeader>
+        <!-- windows.h must precede the generated-code workaround because the XamlCompiler WinMain depends on it. -->
+        <ForcedIncludeFiles>windows.h;$(MSBuildProjectDirectory)\XamlGeneratedWorkaround.h</ForcedIncludeFiles>
+      </ClCompile>
+    </ItemGroup>
   </Target>
 </Project>

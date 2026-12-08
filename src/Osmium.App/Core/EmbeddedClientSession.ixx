@@ -1,7 +1,7 @@
 export module Osmium.Core.EmbeddedClientSession;
 
 import std;
-import winrt.base;
+import winrt_base;
 import Osmium.Core.Engine;
 import Osmium.Core.NativeEngineApi;
 import Osmium.Core.OsmiumSettings;

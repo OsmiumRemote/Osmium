@@ -1,5 +1,7 @@
 module;
 
+#undef GetObject
+
 module Osmium.Core.AccountModels;
 
 import std;

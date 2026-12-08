@@ -1,4 +1,4 @@
-﻿module Osmium.UI.Shell.TrayIconController;
+module Osmium.UI.Shell.TrayIconController;
 
 import std;
 import winrt.Microsoft.UI.Xaml;
@@ -21,7 +21,7 @@ namespace Osmium::UI::Shell
             icon.IconFile(iconPath.native());
 
             winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem open;
-            open.Text(LocalizationService::GetString(L"Tray_OpenMain"));
+            open.Text(Core::LocalizationService::GetString(L"Tray_OpenMain"));
             open.Click([this](auto&&, auto&&)
                        {
                            if (actions.OpenWindow) actions.OpenWindow();
@@ -29,7 +29,7 @@ namespace Osmium::UI::Shell
             menu.Items().Append(open);
             menu.Items().Append(winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutSeparator{});
 
-            autoStart.Text(LocalizationService::GetString(L"Tray_AutoStart"));
+            autoStart.Text(Core::LocalizationService::GetString(L"Tray_AutoStart"));
             autoStart.Click([this](auto&& sender, auto&&)
                             {
                                 if (actions.SetAutoStart) actions.SetAutoStart(sender.as<winrt::Microsoft::UI::Xaml::Controls::ToggleMenuFlyoutItem>().IsChecked());
@@ -37,7 +37,7 @@ namespace Osmium::UI::Shell
             menu.Items().Append(autoStart);
 
             winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem disconnect;
-            disconnect.Text(LocalizationService::GetString(L"Tray_DisconnectHost"));
+            disconnect.Text(Core::LocalizationService::GetString(L"Tray_DisconnectHost"));
             disconnect.Click([this](auto&&, auto&&)
                              {
                                  if (actions.Disconnect) actions.Disconnect();
@@ -46,7 +46,7 @@ namespace Osmium::UI::Shell
             menu.Items().Append(winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutSeparator{});
 
             winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem exit;
-            exit.Text(LocalizationService::GetString(L"Tray_Exit"));
+            exit.Text(Core::LocalizationService::GetString(L"Tray_Exit"));
             exit.Click([this](auto&&, auto&&)
                        {
                            if (actions.Exit) actions.Exit();
@@ -54,12 +54,12 @@ namespace Osmium::UI::Shell
             menu.Items().Append(exit);
             menu.Opening([this](auto&&, auto&&)
                          {
-                             if (menu.Items().Size() >= 5)
+                             if (menu.Items().Size() >= 6)
                              {
-                                 menu.Items().GetAt(0).as<winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem>().Text(LocalizationService::GetString(L"Tray_OpenMain"));
-                                 autoStart.Text(LocalizationService::GetString(L"Tray_AutoStart"));
-                                 menu.Items().GetAt(3).as<winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem>().Text(LocalizationService::GetString(L"Tray_DisconnectHost"));
-                                 menu.Items().GetAt(5).as<winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem>().Text(LocalizationService::GetString(L"Tray_Exit"));
+                                 menu.Items().GetAt(0).as<winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem>().Text(Core::LocalizationService::GetString(L"Tray_OpenMain"));
+                                 autoStart.Text(Core::LocalizationService::GetString(L"Tray_AutoStart"));
+                                 menu.Items().GetAt(3).as<winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem>().Text(Core::LocalizationService::GetString(L"Tray_DisconnectHost"));
+                                 menu.Items().GetAt(5).as<winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutItem>().Text(Core::LocalizationService::GetString(L"Tray_Exit"));
                              }
                              if (actions.GetAutoStart) autoStart.IsChecked(actions.GetAutoStart());
                          });
@@ -73,7 +73,7 @@ namespace Osmium::UI::Shell
                                    {
                                        if (actions.OpenWindow) actions.OpenWindow();
                                    });
-            page.Resources().Insert(L"OsmiumTrayIcon", icon);
+            page.Resources().Insert(winrt::box_value(L"OsmiumTrayIcon"), icon);
             host.Content(page);
             host.AppWindow().Hide();
         }

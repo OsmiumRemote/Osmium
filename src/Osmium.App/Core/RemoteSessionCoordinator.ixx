@@ -14,6 +14,7 @@ import Osmium.Core.AuxTransferChannel;
 import Osmium.Core.AuxTransferDelivery;
 import Osmium.Core.AuxTransferTypes;
 import Osmium.Core.PortMappingBridge;
+import Osmium.Core.PortMappingTypes;
 import Osmium.Core.FileWorkspaceClient;
 import Osmium.Core.FileWorkspaceStorage;
 import Osmium.Core.CloudRelayTransport;

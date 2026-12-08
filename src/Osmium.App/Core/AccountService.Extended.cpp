@@ -1,6 +1,8 @@
 module;
 #include <windows.h>
 
+#undef GetObject
+
 module Osmium.Core.AccountService;
 
 import std;
@@ -16,7 +18,7 @@ namespace Osmium::Core
 
         void PutString(JsonObject& object, wchar_t const* name, std::wstring_view value)
         {
-            object.Insert(name, JsonValue::CreateString(value));
+            object.Insert(name, JsonValue::CreateStringValue(value));
         }
 
         std::wstring Trim(std::wstring_view value)
@@ -80,8 +82,8 @@ namespace Osmium::Core
         std::optional<std::wstring_view> avatarData)
     {
         JsonObject body;
-        body.Insert(L"username", username ? JsonValue::CreateString(Trim(*username)) : JsonValue::CreateNullValue());
-        body.Insert(L"avatar_data", avatarData ? JsonValue::CreateString(*avatarData) : JsonValue::CreateNullValue());
+        body.Insert(L"username", username ? JsonValue::CreateStringValue(Trim(*username)) : JsonValue::CreateNullValue());
+        body.Insert(L"avatar_data", avatarData ? JsonValue::CreateStringValue(*avatarData) : JsonValue::CreateNullValue());
         auto result = SendAuthenticatedRequest(L"POST", L"/api/account/profile", body);
         if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
         {
@@ -132,7 +134,7 @@ namespace Osmium::Core
         PutString(body, L"device_id", DeviceIdentity::NormalizeDeviceId(deviceId));
         PutString(body, L"name", Trim(name));
         PutString(body, L"exe_path", Trim(executablePath));
-        body.Insert(L"icon_data", iconData && !Trim(*iconData).empty() ? JsonValue::CreateString(Trim(*iconData)) : JsonValue::CreateNullValue());
+        body.Insert(L"icon_data", iconData && !Trim(*iconData).empty() ? JsonValue::CreateStringValue(Trim(*iconData)) : JsonValue::CreateNullValue());
         return SendAuthenticatedRequest(L"POST", L"/api/account/quick-launch/apps", body);
     }
 

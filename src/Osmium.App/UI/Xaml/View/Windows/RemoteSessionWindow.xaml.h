@@ -1,7 +1,7 @@
 #pragma once
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml;

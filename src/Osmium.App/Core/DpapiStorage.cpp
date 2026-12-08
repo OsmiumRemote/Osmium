@@ -2,7 +2,7 @@ module;
 #include <windows.h>
 #include <wincrypt.h>
 module Osmium.Core.DpapiStorage;
-import winrt.base;
+import winrt_base;
 import std;
 
 namespace Osmium::Core

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <ItemGroup Label="ProjectConfigurations">
         <ProjectConfiguration Include="Debug|Win32">
@@ -224,7 +224,7 @@
             <BufferSecurityCheck>false</BufferSecurityCheck>
             <EnableEnhancedInstructionSet>StreamingSIMDExtensions</EnableEnhancedInstructionSet>
             <WarningLevel>Level4</WarningLevel>
-            <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+            <DebugInformationFormat>OldStyle</DebugInformationFormat>
             <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
             <PrecompiledHeader>Use</PrecompiledHeader>
             <PrecompiledHeaderFile>SDL_internal.h</PrecompiledHeaderFile>
@@ -258,7 +258,7 @@
             <PreprocessorDefinitions>DLL_EXPORT;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
             <BufferSecurityCheck>false</BufferSecurityCheck>
             <WarningLevel>Level4</WarningLevel>
-            <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+            <DebugInformationFormat>OldStyle</DebugInformationFormat>
             <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
             <PrecompiledHeader>Use</PrecompiledHeader>
             <PrecompiledHeaderFile>SDL_internal.h</PrecompiledHeaderFile>
@@ -325,7 +325,7 @@
             <PreprocessorDefinitions>DLL_EXPORT;NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
             <BufferSecurityCheck>false</BufferSecurityCheck>
             <WarningLevel>Level4</WarningLevel>
-            <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+            <DebugInformationFormat>OldStyle</DebugInformationFormat>
             <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
             <PrecompiledHeader>Use</PrecompiledHeader>
             <PrecompiledHeaderFile>SDL_internal.h</PrecompiledHeaderFile>

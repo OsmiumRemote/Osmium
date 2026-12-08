@@ -1,11 +1,11 @@
-﻿module;
+module;
 
 #include <windows.h>
 
 module Osmium.UI.Shell.PopupCornerHelper;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
@@ -51,7 +51,7 @@ namespace Osmium::UI::Shell
         {
             const winrt::Microsoft::UI::Xaml::CornerRadius corner{ PopupRadius };
             if (auto border = child.try_as<winrt::Microsoft::UI::Xaml::Controls::Border>()) border.CornerRadius(corner);
-            if (auto menu = child.try_as<winrt::Microsoft::UI::Xaml::Controls::Primitives::MenuFlyoutPresenter>()) menu.CornerRadius(corner);
+            if (auto menu = child.try_as<winrt::Microsoft::UI::Xaml::Controls::MenuFlyoutPresenter>()) menu.CornerRadius(corner);
             if (auto flyout = child.try_as<winrt::Microsoft::UI::Xaml::Controls::Primitives::FlyoutPresenter>()) flyout.CornerRadius(corner);
 
             std::vector<winrt::Microsoft::UI::Xaml::DependencyObject> pending{ child };

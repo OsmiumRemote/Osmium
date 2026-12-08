@@ -26,7 +26,7 @@ export namespace Osmium::Core
         std::wstring DeviceId;
         std::wstring Alias;
         std::optional<std::wstring> Remark;
-        winrt::Windows::Foundation::DateTime LastConnectedAt{ std::chrono::system_clock::now() };
+        winrt::Windows::Foundation::DateTime LastConnectedAt{ winrt::clock::now() };
         std::wstring FormattedId() const { return DeviceIdentity::FormatDeviceId(DeviceId); }
         std::wstring DisplayName() const;
     };

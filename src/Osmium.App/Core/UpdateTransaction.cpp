@@ -1,4 +1,5 @@
 module;
+#include <objbase.h>
 
 #include <windows.h>
 #include <winver.h>
@@ -8,7 +9,7 @@ module;
 module Osmium.Update.Transaction;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Data.Json;
 import Osmium.Update.Models;
 import Osmium.Update.PathPolicy;
@@ -156,7 +157,7 @@ namespace Osmium::Update
             for (auto const& operation : operations)
             {
                 winrt::Windows::Data::Json::JsonObject item;
-                item.Insert(L"path", winrt::Windows::Data::Json::JsonValue::CreateString(operation.Path));
+                item.Insert(L"path", winrt::Windows::Data::Json::JsonValue::CreateStringValue(operation.Path));
                 item.Insert(L"present", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(operation.Present));
                 array.Append(item);
             }

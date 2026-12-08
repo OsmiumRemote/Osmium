@@ -4,7 +4,7 @@ module;
 module Osmium.Core.FileWorkspaceHost;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Data.Json;
 import Osmium.Core.FileWorkspaceStorage;
 
@@ -74,14 +74,14 @@ namespace Osmium::Core
         using namespace winrt::Windows::Data::Json;
         JsonObject reply;
         reply.Insert(L"id", JsonValue::CreateNumberValue(id));
-        reply.Insert(L"op", JsonValue::CreateString(L"reply"));
-        reply.Insert(L"path", JsonValue::CreateString(path));
-        if (!error.empty()) reply.Insert(L"error", JsonValue::CreateString(error));
+        reply.Insert(L"op", JsonValue::CreateStringValue(L"reply"));
+        reply.Insert(L"path", JsonValue::CreateStringValue(path));
+        if (!error.empty()) reply.Insert(L"error", JsonValue::CreateStringValue(error));
         JsonArray values;
         for (auto const& entry : entries)
         {
             JsonObject item;
-            item.Insert(L"name", JsonValue::CreateString(entry.Name));
+            item.Insert(L"name", JsonValue::CreateStringValue(entry.Name));
             item.Insert(L"directory", JsonValue::CreateBooleanValue(entry.Directory));
             item.Insert(L"size", JsonValue::CreateNumberValue(static_cast<double>(entry.Size)));
             item.Insert(L"modified", JsonValue::CreateNumberValue(static_cast<double>(entry.Modified)));

@@ -1,4 +1,5 @@
 module;
+#include <objbase.h>
 #include <windows.h>
 
 module Osmium.Core.FileWorkspaceStorage;

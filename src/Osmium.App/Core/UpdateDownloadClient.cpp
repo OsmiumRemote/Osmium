@@ -10,7 +10,7 @@ module;
 module Osmium.Update.UpdateDownloadClient;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Data.Json;
 import Osmium.Update.Models;
 import Osmium.Update.ReleaseIndex;

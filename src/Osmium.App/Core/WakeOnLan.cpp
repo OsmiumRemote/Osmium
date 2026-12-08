@@ -119,7 +119,7 @@ namespace Osmium::Core
             for (ULONG index = 0; index < adapter->PhysicalAddressLength; ++index)
             {
                 if (index) mac += L":";
-                swprintf_s(byteText, L"%02X", adapter->PhysicalAddress[index]);
+                std::swprintf(byteText, std::size(byteText), L"%02X", static_cast<unsigned>(adapter->PhysicalAddress[index]));
                 mac += byteText;
             }
             profile.macAddresses.push_back(std::move(mac));

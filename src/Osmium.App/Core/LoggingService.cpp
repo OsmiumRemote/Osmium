@@ -1,3 +1,6 @@
+module;
+#include <time.h>
+
 module Osmium.Core.LoggingService;
 
 import std;
@@ -122,6 +125,6 @@ namespace Osmium::Core
         }
         std::sort(files.begin(), files.end(), [](auto const& left, auto const& right)
             { return left.last_write_time() > right.last_write_time(); });
-        for (std::size_t i = 9; i < files.size(); ++i) files[i].remove(error);
+        for (std::size_t i = 9; i < files.size(); ++i) std::filesystem::remove(files[i].path(), error);
     }
 }

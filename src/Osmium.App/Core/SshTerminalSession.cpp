@@ -7,7 +7,7 @@ module;
 module Osmium.Core.SshTerminalSession;
 
 import std;
-import winrt.base;
+import winrt_base;
 
 namespace Osmium::Core
 {

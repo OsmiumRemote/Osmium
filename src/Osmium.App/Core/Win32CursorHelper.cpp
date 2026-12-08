@@ -6,7 +6,7 @@ module;
 module Osmium.Core.Win32CursorHelper;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Microsoft.UI.Input;
 
 namespace Osmium::Core
@@ -28,10 +28,10 @@ namespace Osmium::Core
             HCURSOR result = nullptr;
             BITMAP sourceBitmap{};
             BITMAP sourceMask{};
+            int width{}, maskHeight{}, colorHeight{};
             if (!dc || !sourceInfo.hbmMask || !GetObjectW(sourceInfo.hbmMask, sizeof(sourceMask), &sourceMask)) goto cleanup;
-            int width = sourceMask.bmWidth;
-            int maskHeight = std::abs(sourceMask.bmHeight);
-            int colorHeight = 0;
+            width = sourceMask.bmWidth;
+            maskHeight = std::abs(sourceMask.bmHeight);
             if (sourceInfo.hbmColor)
             {
                 if (!GetObjectW(sourceInfo.hbmColor, sizeof(sourceBitmap), &sourceBitmap)) goto cleanup;

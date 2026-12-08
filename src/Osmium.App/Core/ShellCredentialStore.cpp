@@ -5,7 +5,7 @@ module;
 
 module Osmium.Core.ShellCredentialStore;
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Data.Json;
 
 namespace Osmium::Core
@@ -52,11 +52,11 @@ namespace Osmium::Core
         {
             using namespace winrt::Windows::Data::Json;
             JsonObject value;
-            value.Insert(L"Username", JsonValue::CreateString(credential.username));
-            value.Insert(L"Secret", JsonValue::CreateString(credential.secret));
-            if (credential.privateKey.empty()) value.Insert(L"PrivateKey", JsonValue::CreateNull());
-            else value.Insert(L"PrivateKey", JsonValue::CreateString(credential.privateKey));
-            value.Insert(L"HostKey", JsonValue::CreateString(credential.hostKey));
+            value.Insert(L"Username", JsonValue::CreateStringValue(credential.username));
+            value.Insert(L"Secret", JsonValue::CreateStringValue(credential.secret));
+            if (credential.privateKey.empty()) value.Insert(L"PrivateKey", JsonValue::CreateNullValue());
+            else value.Insert(L"PrivateKey", JsonValue::CreateStringValue(credential.privateKey));
+            value.Insert(L"HostKey", JsonValue::CreateStringValue(credential.hostKey));
             const auto bytes = Utf8(value.Stringify().c_str());
             return {bytes.begin(), bytes.end()};
         }

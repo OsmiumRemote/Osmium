@@ -1,11 +1,11 @@
-﻿module;
+module;
 
 #include <windows.h>
 
 module Osmium.UI.Shell.TrimmedToolTipController;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 

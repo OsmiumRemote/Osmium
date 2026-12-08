@@ -16,7 +16,7 @@ namespace Osmium::Core
     bool LocalProxyPolicy::IsBypassed(winrt::Windows::Foundation::Uri const& destination) noexcept
     {
         if (Bypass()) return true;
-        auto host = destination.HostName();
+        auto host = destination.Host();
         std::wstring value(host);
         std::transform(value.begin(), value.end(), value.begin(), [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
         if (value == L"localhost" || value == L"::1" || value.ends_with(L".local")) return true;

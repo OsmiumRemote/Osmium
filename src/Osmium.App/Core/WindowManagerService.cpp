@@ -3,6 +3,7 @@ module;
 module Osmium.Core.WindowManagerService;
 
 import std;
+import winrtplus.Microsoft.UI.Interop;
 import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Windowing;
 import winrt.Microsoft.UI.Xaml;

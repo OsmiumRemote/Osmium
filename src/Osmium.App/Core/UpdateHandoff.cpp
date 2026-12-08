@@ -59,13 +59,13 @@ namespace Osmium::Update
         RequirePlainPath(state);
         std::filesystem::create_directories(state);
         winrt::Windows::Data::Json::JsonObject envelope;
-        envelope.Insert(L"keyId", winrt::Windows::Data::Json::JsonValue::CreateString(update.Envelope.KeyId));
-        envelope.Insert(L"payload", winrt::Windows::Data::Json::JsonValue::CreateString(update.Envelope.Payload));
-        envelope.Insert(L"signature", winrt::Windows::Data::Json::JsonValue::CreateString(update.Envelope.Signature));
+        envelope.Insert(L"keyId", winrt::Windows::Data::Json::JsonValue::CreateStringValue(update.Envelope.KeyId));
+        envelope.Insert(L"payload", winrt::Windows::Data::Json::JsonValue::CreateStringValue(update.Envelope.Payload));
+        envelope.Insert(L"signature", winrt::Windows::Data::Json::JsonValue::CreateStringValue(update.Envelope.Signature));
         winrt::Windows::Data::Json::JsonObject root;
-        root.Insert(L"origin", winrt::Windows::Data::Json::JsonValue::CreateString(update.Origin));
+        root.Insert(L"origin", winrt::Windows::Data::Json::JsonValue::CreateStringValue(update.Origin));
         root.Insert(L"envelope", envelope);
         const auto bytes = winrt::to_string(root.Stringify());
-        DpapiStorage::WriteBytesAtomic(PendingPath(state), std::as_bytes(std::span(bytes.data(), bytes.size())));
+        Core::DpapiStorage::WriteBytesAtomic(PendingPath(state), std::as_bytes(std::span(bytes.data(), bytes.size())));
     }
 }

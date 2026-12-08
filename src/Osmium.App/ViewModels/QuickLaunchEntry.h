@@ -1,6 +1,6 @@
 #pragma once
 
-import winrt.base;
+import winrt_base;
 #include "ViewModels/QuickLaunchEntry.g.h"
 
 namespace winrt::Osmium::ViewModels::implementation

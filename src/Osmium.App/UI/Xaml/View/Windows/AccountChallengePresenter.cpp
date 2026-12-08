@@ -1,7 +1,7 @@
 module Osmium.UI.Xaml.View.Windows.AccountChallengePresenter;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Foundation;
 import winrt.Windows.Data.Json;
 import winrt.Microsoft.UI.Dispatching;

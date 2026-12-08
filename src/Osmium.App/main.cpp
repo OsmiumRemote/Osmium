@@ -1,10 +1,10 @@
-﻿#include <windows.h>
+#include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <objbase.h>
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.Windows.AppLifecycle;
 import winrt.Windows.ApplicationModel.Activation;

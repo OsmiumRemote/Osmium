@@ -5,7 +5,7 @@ module;
 module Osmium.Core.FileWorkspaceQueue;
 
 import std;
-import winrt.base;
+import winrt_base;
 import Osmium.Core.FileWorkspacePaths;
 
 namespace Osmium::Core

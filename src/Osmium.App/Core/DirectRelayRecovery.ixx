@@ -1,7 +1,7 @@
 export module Osmium.Core.DirectRelayRecovery;
 
 import std;
-import winrt.base;
+import winrt_base;
 import Osmium.Core.Engine;
 import Osmium.Core.SignalingClient;
 import Osmium.Core.CloudRelayTransport;

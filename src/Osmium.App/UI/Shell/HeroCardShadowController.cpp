@@ -1,10 +1,11 @@
-﻿module;
+module;
 
 #include <windows.h>
 
 module Osmium.UI.Shell.HeroCardShadowController;
 
 import std;
+import winrt_numerics;
 import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Composition;
 import winrt.Microsoft.UI.Xaml;
@@ -18,9 +19,9 @@ namespace Osmium::UI::Shell
         if (!host || width <= 0 || height <= 0) return;
         try
         {
-            const winrt::Windows::Foundation::Numerics::Vector2 size{ static_cast<float>(width), static_cast<float>(height) };
-            const winrt::Windows::Foundation::Numerics::Vector2 radius{ cornerRadius, cornerRadius };
-            if (m_host != host || !rootVisual_)
+            const winrt::Windows::Foundation::Numerics::float2 size{ static_cast<float>(width), static_cast<float>(height) };
+            const winrt::Windows::Foundation::Numerics::float2 radius{ cornerRadius, cornerRadius };
+            if (host_ != host || !rootVisual_)
             {
                 const auto hostVisual = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(host);
                 const auto compositor = hostVisual.Compositor();
@@ -61,7 +62,7 @@ namespace Osmium::UI::Shell
                 rootVisual_.Children().InsertAtBottom(ambientVisual_);
                 rootVisual_.Children().InsertAtTop(contactVisual_);
                 winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::SetElementChildVisual(host, rootVisual_);
-                m_host = host;
+                host_ = host;
             }
             else
             {

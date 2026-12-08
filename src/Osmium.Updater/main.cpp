@@ -1,9 +1,9 @@
-﻿#include <windows.h>
+#include <windows.h>
 #include <shellapi.h>
 #include <sddl.h>
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Osmium.Updater.UI;
@@ -348,7 +348,7 @@ namespace
         return 0;
     }
 
-    struct UpdaterApp final : winrt::Microsoft::UI::Xaml::ApplicationT<UpdaterApp>
+    struct UpdaterApp : winrt::Microsoft::UI::Xaml::ApplicationT<UpdaterApp>
     {
         void OnLaunched(winrt::Microsoft::UI::Xaml::LaunchActivatedEventArgs const&)
         {

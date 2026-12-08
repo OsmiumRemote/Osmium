@@ -1,4 +1,5 @@
 module;
+#include <shlobj.h>
 
 #include <windows.h>
 #include <shellapi.h>
@@ -7,7 +8,7 @@ module;
 
 module Osmium.Core.ServiceAutoStart;
 import std;
-import winrt.base;
+import winrt_base;
 import Osmium.Core.DpapiStorage;
 
 namespace Osmium::Core

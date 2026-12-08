@@ -4,10 +4,14 @@ module;
 #include <shellapi.h>
 #undef GetCurrentTime
 
+#undef GetObject
+
 module Osmium.App;
 
 import std;
-import winrt.base;
+import winrtplus.Microsoft.UI.Interop;
+import winrt.Windows.Data.Json;
+import winrt_base;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.UI.Xaml.Controls.Primitives;
@@ -254,7 +258,7 @@ namespace
 
         void OnLaunched(winrt::Microsoft::UI::Xaml::LaunchActivatedEventArgs const&)
         {
-            Osmium::Core::StartupService::SyncExecutablePathIfEnabled();
+            Osmium::Core::SyncExecutablePathIfEnabled();
             active_ = this;
             winrt::Microsoft::UI::Xaml::ResourceDictionary resources;
             resources.Source(winrt::Windows::Foundation::Uri(L"ms-appx:///Styles/AppResources.xaml"));
@@ -387,13 +391,13 @@ namespace
                 {
                     if (auto app = weak.get())
                     {
-                        if (Osmium::Core::StartupService::SetAutoStartEnabled(enabled))
+                        if (Osmium::Core::SetAutoStartEnabled(enabled))
                             app->autoStart_.IsChecked(enabled);
                     }
                 };
             trayActions.GetAutoStart = []
                 {
-                    return Osmium::Core::StartupService::IsAutoStartEnabled();
+                    return Osmium::Core::IsAutoStartEnabled();
                 };
             trayActions.Disconnect = [weak = get_weak()]
                 {
@@ -511,12 +515,14 @@ namespace
                 return;
             }
             Osmium::Core::PortMappingRule rule;
-            if (FAILED(CoCreateGuid(&rule.Id)))
+            GUID mappingId{};
+            if (FAILED(CoCreateGuid(&mappingId)))
             {
                 portMappingViewModel_.Status(L"Could not create a mapping identifier.");
                 return;
             }
             rule.DeviceId = std::wstring(selectedAccountDevice_);
+            rule.Id = mappingId;
             rule.Name = shell ? L"SSH" : std::wstring(portMappingViewModel_.MappingName());
             rule.TargetAddress = shell ? L"127.0.0.1" : std::wstring(portMappingViewModel_.TargetAddress());
             if (shell)
@@ -596,7 +602,7 @@ namespace
                 portMappingViewModel_.Status(L"Sign in and select an online device first.");
                 return;
             }
-            winrt::guid ruleId{};
+            GUID ruleId{};
             if (FAILED(CoCreateGuid(&ruleId))) { portMappingViewModel_.Status(L"Could not create an SSH tunnel identifier."); return; }
             Osmium::Core::PortMappingRule rule;
             rule.Id = ruleId;
@@ -3605,7 +3611,7 @@ namespace
                 const Osmium::Core::SettingsService settings(Osmium::Core::ExecutableDirectory());
                 const auto path = settings.DataDirectory() / std::wstring(Osmium::Core::WindowsWallpaper::PrivacyWallpaperFileName);
                 Osmium::Core::DpapiStorage::WriteBytesAtomic(path, std::as_bytes(std::span(jpeg)));
-                Osmium::Core::ServiceAutoStart::SyncProfileFileToService(path, L"privacy-wallpaper.jpg");
+                Osmium::Core::SyncProfileFileToService(path, L"privacy-wallpaper.jpg");
                 self->settingsModel_.HostUsePrivacyWallpaper = true;
                 settings.SaveSettings(self->settingsModel_);
                 self->hostUsePrivacyWallpaper_.IsChecked(true);
@@ -3828,7 +3834,7 @@ namespace
                 const winrt::hstring policy = refreshPolicy_.SelectedIndex() == 0 ? L"ManualOnly" :
                     refreshPolicy_.SelectedIndex() == 2 ? L"OnAppStartup" : L"AfterEachSession";
                 settings.SaveAccessCodeSettings(fixedAccessCode_.Text(), useFixedAccessCode_.IsChecked().Value(), policy);
-                Osmium::Core::StartupService::SetAutoStartEnabled(autoStart_.IsChecked().Value());
+                Osmium::Core::SetAutoStartEnabled(autoStart_.IsChecked().Value());
                 if (remoteSessions_) remoteSessions_->UpdateProfile(settings.ReadLocalProfile());
                 if (remoteSessions_) remoteSessions_->UpdateSettings(settingsModel_);
                 if (signaling_)
@@ -3960,8 +3966,9 @@ namespace
                             destination(localPath.wstring());
                             return localPath.wstring();
                         }, std::clamp(settingsModel_.ParallelFileTransfers, 1, Osmium::Core::FileWorkspaceQueue::MaxParallelFiles));
-                    const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-                    remoteSessions_->SetClientWindowHandler([weak = get_weak(), dispatcher](std::wstring const& id)
+                    
+                    const auto sessionDispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+                    remoteSessions_->SetClientWindowHandler([weak = get_weak(), dispatcher = sessionDispatcher](std::wstring const& id)
                     {
                         return dispatcher && dispatcher.TryEnqueue([weak, id]
                         {
@@ -4102,7 +4109,7 @@ namespace
                 settingsModel_ = settings.ReadSettings();
                 if (remotePower_) remotePower_->UpdateSettings(settingsModel_);
                 if (remoteSessions_) remoteSessions_->UpdateSettings(settingsModel_);
-                autoStart_.IsChecked(Osmium::Core::StartupService::IsAutoStartEnabled());
+                autoStart_.IsChecked(Osmium::Core::IsAutoStartEnabled());
                 serviceAutoStart_.IsChecked(Osmium::Core::IsServiceAutoStartEnabled());
                 closeToTray_.IsChecked(settingsModel_.CloseToTray);
                 hideToTrayOnMinimize_.IsChecked(settingsModel_.HideToTrayOnMinimize);
@@ -4369,6 +4376,6 @@ namespace Osmium::App
 {
     void Start()
     {
-        winrt::make<App>();
+        winrt::make<winrt::Osmium::implementation::App>();
     }
 }

@@ -34,7 +34,7 @@ namespace Osmium::Core
             }
         winrt::Microsoft::UI::Xaml::Media::Imaging::WriteableBitmap bitmap(width, width);
         auto buffer = bitmap.PixelBuffer();
-        auto access = reinterpret_cast<IBufferByteAccess*>(winrt::get_abi(buffer));
+        auto access = buffer.as<::Windows::Storage::Streams::IBufferByteAccess>();
         BYTE* destination{};
         winrt::check_hresult(access->Buffer(&destination));
         std::memcpy(destination, pixels.data(), pixels.size());

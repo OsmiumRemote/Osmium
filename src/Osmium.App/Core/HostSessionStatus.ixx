@@ -1,7 +1,7 @@
 export module Osmium.Core.HostSessionStatus;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Data.Json;
 
 export namespace Osmium::Core

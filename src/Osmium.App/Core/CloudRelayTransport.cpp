@@ -5,7 +5,7 @@ module;
 module Osmium.Core.CloudRelayTransport;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Data.Json;
 
 namespace Osmium::Core

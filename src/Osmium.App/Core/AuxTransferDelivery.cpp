@@ -4,10 +4,12 @@ module;
 #include <objbase.h>
 #include <zlib.h>
 
+#undef GetObject
+
 module Osmium.Core.AuxTransferDelivery;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Data.Json;
 import Osmium.Core.AuxTransferTypes;
 import Osmium.Core.FileWorkspacePaths;

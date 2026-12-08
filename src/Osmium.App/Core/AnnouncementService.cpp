@@ -20,7 +20,7 @@ namespace Osmium::Core
         const auto response = client.SendAnonymous(L"GET", L"/api/announcements/active");
         if (response.statusCode < 200 || response.statusCode >= 300 || response.body.empty()) return {};
         winrt::Windows::Data::Json::JsonObject root{nullptr};
-        if (!winrt::Windows::Data::Json::JsonObject::TryParse(winrt::to_hstring(response.body), root) || !root) return {};
+        if (!winrt::Windows::Data::Json::JsonObject::TryParse(winrt::hstring(response.body), root) || !root) return {};
         if (!root.HasKey(L"ok") || root.GetNamedValue(L"ok").ValueType() !=
             winrt::Windows::Data::Json::JsonValueType::Boolean || !root.GetNamedBoolean(L"ok") || !root.HasKey(L"data")) return {};
         const auto dataValue = root.GetNamedValue(L"data");

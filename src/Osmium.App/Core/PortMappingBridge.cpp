@@ -5,7 +5,8 @@ module;
 module Osmium.Core.PortMappingBridge;
 
 import std;
-import winrt.base;
+import Osmium.Core.AuxTransferTypes;
+import winrt_base;
 import Osmium.Core.PortMappingProtocol;
 import Osmium.Core.PortMappingTypes;
 
@@ -371,7 +372,7 @@ namespace Osmium::Core
                 AddWorker([this, packetId = packet.Id, address = std::move(address), port, shell](std::stop_token stop)
                 {
                     bool allowed{};
-                    try { allowed = shell ? (ApproveShell && ApproveShell(stop)) : (Approve && Approve(address, port, stop)); }
+                    try { allowed = shell ? (ApproveShell && ApproveShell(address, port, stop)) : (Approve && Approve(address, port, stop)); }
                     catch (...) { allowed = false; }
                     {
                         std::scoped_lock lock(Mutex);

@@ -1,7 +1,7 @@
 export module Osmium.Core.SettingsService;
 
 import std;
-import winrt.base;
+import winrt_base;
 import Osmium.Core.OsmiumSettings;
 
 export namespace Osmium::Core

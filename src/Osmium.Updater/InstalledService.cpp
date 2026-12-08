@@ -1,4 +1,4 @@
-﻿module;
+module;
 
 #include <windows.h>
 #include <winsvc.h>
@@ -6,7 +6,7 @@
 module Osmium.Updater.InstalledService;
 
 import std;
-import winrt.base;
+import winrt_base;
 import Osmium.Update.WindowsLocation;
 
 namespace Osmium::Updater

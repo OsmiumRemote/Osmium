@@ -1,4 +1,4 @@
-﻿module;
+module;
 
 #include <windows.h>
 #include <winhttp.h>
@@ -6,6 +6,8 @@
 module Osmium.Core.SignalingClient;
 
 import std;
+import Osmium.Core.AppVersionInfo;
+import Osmium.Core.WakeOnLan;
 import winrt.Windows.Data.Json;
 import Osmium.Core.DeviceIdentity;
 
@@ -178,9 +180,9 @@ namespace Osmium::Core
         if (sessionId.empty() || !connected_) return;
         using namespace winrt::Windows::Data::Json;
         JsonObject message;
-        message.Insert(L"type", JsonValue::CreateString(L"relay_fallback"));
-        message.Insert(L"sessionId", JsonValue::CreateString(sessionId));
-        message.Insert(L"channel", JsonValue::CreateString(channel == L"audio" ? L"audio" : L"video"));
+        message.Insert(L"type", JsonValue::CreateStringValue(L"relay_fallback"));
+        message.Insert(L"sessionId", JsonValue::CreateStringValue(sessionId));
+        message.Insert(L"channel", JsonValue::CreateStringValue(channel == L"audio" ? L"audio" : L"video"));
         SendJson(message.Stringify().c_str());
     }
 
@@ -189,11 +191,11 @@ namespace Osmium::Core
         if (route.RouteId.empty() || !connected_) return;
         using namespace winrt::Windows::Data::Json;
         JsonObject message;
-        message.Insert(L"type", JsonValue::CreateString(L"relay_route_status"));
-        message.Insert(L"sessionId", JsonValue::CreateString(route.SessionId));
-        message.Insert(L"channel", JsonValue::CreateString(route.Channel));
-        message.Insert(L"routeId", JsonValue::CreateString(route.RouteId));
-        message.Insert(L"status", JsonValue::CreateString(status));
+        message.Insert(L"type", JsonValue::CreateStringValue(L"relay_route_status"));
+        message.Insert(L"sessionId", JsonValue::CreateStringValue(route.SessionId));
+        message.Insert(L"channel", JsonValue::CreateStringValue(route.Channel));
+        message.Insert(L"routeId", JsonValue::CreateStringValue(route.RouteId));
+        message.Insert(L"status", JsonValue::CreateStringValue(status));
         SendJson(message.Stringify().c_str());
     }
 
@@ -212,11 +214,11 @@ namespace Osmium::Core
         }
         using namespace winrt::Windows::Data::Json;
         JsonObject request;
-        request.Insert(L"type", JsonValue::CreateString(L"relay_auth_verify"));
-        request.Insert(L"sessionId", JsonValue::CreateString(route.SessionId));
-        request.Insert(L"channel", JsonValue::CreateString(route.Channel));
-        request.Insert(L"routeId", JsonValue::CreateString(route.RouteId));
-        request.Insert(L"proof", JsonValue::CreateString(proof));
+        request.Insert(L"type", JsonValue::CreateStringValue(L"relay_auth_verify"));
+        request.Insert(L"sessionId", JsonValue::CreateStringValue(route.SessionId));
+        request.Insert(L"channel", JsonValue::CreateStringValue(route.Channel));
+        request.Insert(L"routeId", JsonValue::CreateStringValue(route.RouteId));
+        request.Insert(L"proof", JsonValue::CreateStringValue(proof));
         if (!SendJson(request.Stringify().c_str()))
         {
             std::scoped_lock lock(mutex_);
@@ -242,15 +244,15 @@ namespace Osmium::Core
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject request;
-        request.Insert(L"type", JsonValue::CreateString(L"connect_request"));
-        request.Insert(L"sessionId", JsonValue::CreateString(sessionId));
-        request.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
-        request.Insert(L"clientName", JsonValue::CreateString(deviceName_));
-        request.Insert(L"clientPublicKey", JsonValue::CreateString(clientPublicKey));
+        request.Insert(L"type", JsonValue::CreateStringValue(L"connect_request"));
+        request.Insert(L"sessionId", JsonValue::CreateStringValue(sessionId));
+        request.Insert(L"targetDeviceId", JsonValue::CreateStringValue(targetDeviceId));
+        request.Insert(L"clientName", JsonValue::CreateStringValue(deviceName_));
+        request.Insert(L"clientPublicKey", JsonValue::CreateStringValue(clientPublicKey));
         request.Insert(L"localCandidates", candidates);
         request.Insert(L"boundAuth", JsonValue::CreateBooleanValue(true));
         request.Insert(L"enableEncryption", JsonValue::CreateBooleanValue(enableEncryption));
-        request.Insert(L"ltoken", JsonValue::CreateString(ltoken_));
+        request.Insert(L"ltoken", JsonValue::CreateStringValue(ltoken_));
         request.Insert(L"sameAccountConnect", JsonValue::CreateBooleanValue(sameAccountConnect));
         request.Insert(L"viewOnly", JsonValue::CreateBooleanValue(viewOnly));
         request.Insert(L"relayOnly", JsonValue::CreateBooleanValue(relayOnly));
@@ -263,17 +265,17 @@ namespace Osmium::Core
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject request;
-        request.Insert(L"type", JsonValue::CreateString(L"connect_auth"));
-        request.Insert(L"sessionId", JsonValue::CreateString(sessionId));
-        request.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
-        request.Insert(L"authTag", JsonValue::CreateString(authTagBase64));
+        request.Insert(L"type", JsonValue::CreateStringValue(L"connect_auth"));
+        request.Insert(L"sessionId", JsonValue::CreateStringValue(sessionId));
+        request.Insert(L"targetDeviceId", JsonValue::CreateStringValue(targetDeviceId));
+        request.Insert(L"authTag", JsonValue::CreateStringValue(authTagBase64));
         request.Insert(L"candidates", candidates);
         request.Insert(L"audioCandidates", audioCandidates);
         auto caps = winrt::Windows::Data::Json::JsonArray{};
         for (auto const capability : {L"kcp-v1", L"audio-sep-v2", L"community-relay-v2",
              L"community-relay-queue", L"community-relay-recovery", L"community-relay-quality-v1",
              L"community-relay-path-v1", L"community-relay-overlap-v1"})
-            caps.Append(JsonValue::CreateString(capability));
+            caps.Append(JsonValue::CreateStringValue(capability));
         request.Insert(L"transportCaps", caps);
         SendJson(request.Stringify().c_str());
     }
@@ -283,11 +285,11 @@ namespace Osmium::Core
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject request;
-        request.Insert(L"type", JsonValue::CreateString(L"connect_reject"));
-        request.Insert(L"sessionId", JsonValue::CreateString(sessionId));
-        request.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
-        request.Insert(L"code", JsonValue::CreateString(code));
-        request.Insert(L"message", JsonValue::CreateString(messageText));
+        request.Insert(L"type", JsonValue::CreateStringValue(L"connect_reject"));
+        request.Insert(L"sessionId", JsonValue::CreateStringValue(sessionId));
+        request.Insert(L"targetDeviceId", JsonValue::CreateStringValue(targetDeviceId));
+        request.Insert(L"code", JsonValue::CreateStringValue(code));
+        request.Insert(L"message", JsonValue::CreateStringValue(messageText));
         SendJson(request.Stringify().c_str());
     }
 
@@ -297,11 +299,11 @@ namespace Osmium::Core
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject request;
-        request.Insert(L"type", JsonValue::CreateString(L"connect_challenge"));
-        request.Insert(L"sessionId", JsonValue::CreateString(sessionId));
-        request.Insert(L"targetClientDeviceId", JsonValue::CreateString(targetClientDeviceId));
-        request.Insert(L"hostPublicKey", JsonValue::CreateString(hostPublicKey));
-        request.Insert(L"hostChallengeNonce", JsonValue::CreateString(nonce));
+        request.Insert(L"type", JsonValue::CreateStringValue(L"connect_challenge"));
+        request.Insert(L"sessionId", JsonValue::CreateStringValue(sessionId));
+        request.Insert(L"targetClientDeviceId", JsonValue::CreateStringValue(targetClientDeviceId));
+        request.Insert(L"hostPublicKey", JsonValue::CreateStringValue(hostPublicKey));
+        request.Insert(L"hostChallengeNonce", JsonValue::CreateStringValue(nonce));
         request.Insert(L"boundAuth", JsonValue::CreateBooleanValue(true));
         request.Insert(L"enableEncryption", JsonValue::CreateBooleanValue(enableEncryption));
         request.Insert(L"webrtcSupported", JsonValue::CreateBooleanValue(false));
@@ -315,10 +317,10 @@ namespace Osmium::Core
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject request;
-        request.Insert(L"type", JsonValue::CreateString(L"connect_auth_verified"));
-        request.Insert(L"sessionId", JsonValue::CreateString(sessionId));
-        request.Insert(L"targetClientDeviceId", JsonValue::CreateString(targetClientDeviceId));
-        request.Insert(L"hostVersion", JsonValue::CreateString(hostVersion));
+        request.Insert(L"type", JsonValue::CreateStringValue(L"connect_auth_verified"));
+        request.Insert(L"sessionId", JsonValue::CreateStringValue(sessionId));
+        request.Insert(L"targetClientDeviceId", JsonValue::CreateStringValue(targetClientDeviceId));
+        request.Insert(L"hostVersion", JsonValue::CreateStringValue(hostVersion));
         request.Insert(L"candidates", candidates);
         request.Insert(L"audioCandidates", JsonArray{});
         SendJson(request.Stringify().c_str());
@@ -333,8 +335,8 @@ namespace Osmium::Core
             liveSessions_[std::wstring(sessionId)] = {serverUrl_, deviceId_};
         }
         winrt::Windows::Data::Json::JsonObject request;
-        request.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateString(L"session_confirm"));
-        request.Insert(L"sessionId", winrt::Windows::Data::Json::JsonValue::CreateString(sessionId));
+        request.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"session_confirm"));
+        request.Insert(L"sessionId", winrt::Windows::Data::Json::JsonValue::CreateStringValue(sessionId));
         SendJson(request.Stringify().c_str());
     }
 
@@ -372,8 +374,8 @@ namespace Osmium::Core
         if (connected_)
         {
             winrt::Windows::Data::Json::JsonObject message;
-            message.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateString(L"auth_update"));
-            message.Insert(L"ltoken", winrt::Windows::Data::Json::JsonValue::CreateString(ltoken));
+            message.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"auth_update"));
+            message.Insert(L"ltoken", winrt::Windows::Data::Json::JsonValue::CreateStringValue(ltoken));
             SendJson(message.Stringify().c_str());
         }
     }
@@ -383,10 +385,10 @@ namespace Osmium::Core
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject message;
-        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_browse_req"));
-        message.Insert(L"requestId", JsonValue::CreateString(requestId));
-        message.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
-        message.Insert(L"path", JsonValue::CreateString(path));
+        message.Insert(L"type", JsonValue::CreateStringValue(L"quick_launch_browse_req"));
+        message.Insert(L"requestId", JsonValue::CreateStringValue(requestId));
+        message.Insert(L"targetDeviceId", JsonValue::CreateStringValue(targetDeviceId));
+        message.Insert(L"path", JsonValue::CreateStringValue(path));
         SendJson(message.Stringify().c_str());
     }
 
@@ -395,10 +397,10 @@ namespace Osmium::Core
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject message;
-        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_validate_req"));
-        message.Insert(L"requestId", JsonValue::CreateString(requestId));
-        message.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
-        message.Insert(L"path", JsonValue::CreateString(path));
+        message.Insert(L"type", JsonValue::CreateStringValue(L"quick_launch_validate_req"));
+        message.Insert(L"requestId", JsonValue::CreateStringValue(requestId));
+        message.Insert(L"targetDeviceId", JsonValue::CreateStringValue(targetDeviceId));
+        message.Insert(L"path", JsonValue::CreateStringValue(path));
         SendJson(message.Stringify().c_str());
     }
 
@@ -413,22 +415,22 @@ namespace Osmium::Core
             for (auto const& entry : entries)
             {
                 JsonObject item;
-                item.Insert(L"name", JsonValue::CreateString(entry.Name));
-                item.Insert(L"path", JsonValue::CreateString(entry.Path));
+                item.Insert(L"name", JsonValue::CreateStringValue(entry.Name));
+                item.Insert(L"path", JsonValue::CreateStringValue(entry.Path));
                 array.Append(item);
             }
         };
         appendEntries(directories, result.Directories);
         appendEntries(executables, result.Executables);
         JsonObject message;
-        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_browse_res"));
-        message.Insert(L"requestId", JsonValue::CreateString(result.RequestId));
-        message.Insert(L"requesterDeviceId", JsonValue::CreateString(requesterDeviceId));
+        message.Insert(L"type", JsonValue::CreateStringValue(L"quick_launch_browse_res"));
+        message.Insert(L"requestId", JsonValue::CreateStringValue(result.RequestId));
+        message.Insert(L"requesterDeviceId", JsonValue::CreateStringValue(requesterDeviceId));
         message.Insert(L"ok", JsonValue::CreateBooleanValue(result.Ok));
         message.Insert(L"code", JsonValue::CreateNumberValue(result.Code));
-        message.Insert(L"reason", JsonValue::CreateString(result.Reason));
-        message.Insert(L"currentPath", JsonValue::CreateString(result.CurrentPath));
-        message.Insert(L"parentPath", JsonValue::CreateString(result.ParentPath));
+        message.Insert(L"reason", JsonValue::CreateStringValue(result.Reason));
+        message.Insert(L"currentPath", JsonValue::CreateStringValue(result.CurrentPath));
+        message.Insert(L"parentPath", JsonValue::CreateStringValue(result.ParentPath));
         message.Insert(L"directories", directories);
         message.Insert(L"executables", executables);
         SendJson(message.Stringify().c_str());
@@ -442,22 +444,22 @@ namespace Osmium::Core
         for (auto const& entry : result.Candidates)
         {
             JsonObject item;
-            item.Insert(L"name", JsonValue::CreateString(entry.Name));
-            item.Insert(L"path", JsonValue::CreateString(entry.Path));
+            item.Insert(L"name", JsonValue::CreateStringValue(entry.Name));
+            item.Insert(L"path", JsonValue::CreateStringValue(entry.Path));
             candidates.Append(item);
         }
         JsonObject message;
-        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_validate_res"));
-        message.Insert(L"requestId", JsonValue::CreateString(result.RequestId));
-        message.Insert(L"requesterDeviceId", JsonValue::CreateString(requesterDeviceId));
+        message.Insert(L"type", JsonValue::CreateStringValue(L"quick_launch_validate_res"));
+        message.Insert(L"requestId", JsonValue::CreateStringValue(result.RequestId));
+        message.Insert(L"requesterDeviceId", JsonValue::CreateStringValue(requesterDeviceId));
         message.Insert(L"ok", JsonValue::CreateBooleanValue(result.Ok));
         message.Insert(L"code", JsonValue::CreateNumberValue(result.Code));
-        message.Insert(L"reason", JsonValue::CreateString(result.Reason));
+        message.Insert(L"reason", JsonValue::CreateStringValue(result.Reason));
         message.Insert(L"needsExeSelection", JsonValue::CreateBooleanValue(result.NeedsExeSelection));
-        message.Insert(L"directoryPath", JsonValue::CreateString(result.DirectoryPath));
-        message.Insert(L"resolvedExePath", JsonValue::CreateString(result.ResolvedExePath));
-        message.Insert(L"suggestedName", JsonValue::CreateString(result.SuggestedName));
-        message.Insert(L"iconData", result.IconData ? JsonValue::CreateString(*result.IconData) : JsonValue::CreateNullValue());
+        message.Insert(L"directoryPath", JsonValue::CreateStringValue(result.DirectoryPath));
+        message.Insert(L"resolvedExePath", JsonValue::CreateStringValue(result.ResolvedExePath));
+        message.Insert(L"suggestedName", JsonValue::CreateStringValue(result.SuggestedName));
+        message.Insert(L"iconData", result.IconData ? JsonValue::CreateStringValue(*result.IconData) : JsonValue::CreateNullValue());
         message.Insert(L"candidates", candidates);
         SendJson(message.Stringify().c_str());
     }
@@ -467,12 +469,12 @@ namespace Osmium::Core
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject message;
-        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_start_req"));
-        message.Insert(L"requestId", JsonValue::CreateString(requestId));
-        message.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
-        message.Insert(L"appId", JsonValue::CreateString(appId));
-        message.Insert(L"exePath", JsonValue::CreateString(exePath));
-        message.Insert(L"appName", JsonValue::CreateString(appName));
+        message.Insert(L"type", JsonValue::CreateStringValue(L"quick_launch_start_req"));
+        message.Insert(L"requestId", JsonValue::CreateStringValue(requestId));
+        message.Insert(L"targetDeviceId", JsonValue::CreateStringValue(targetDeviceId));
+        message.Insert(L"appId", JsonValue::CreateStringValue(appId));
+        message.Insert(L"exePath", JsonValue::CreateStringValue(exePath));
+        message.Insert(L"appName", JsonValue::CreateStringValue(appName));
         SendJson(message.Stringify().c_str());
     }
 
@@ -481,13 +483,13 @@ namespace Osmium::Core
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject message;
-        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_start_res"));
-        message.Insert(L"requestId", JsonValue::CreateString(result.RequestId));
-        message.Insert(L"requesterDeviceId", JsonValue::CreateString(requesterDeviceId));
-        message.Insert(L"status", JsonValue::CreateString(result.Status));
+        message.Insert(L"type", JsonValue::CreateStringValue(L"quick_launch_start_res"));
+        message.Insert(L"requestId", JsonValue::CreateStringValue(result.RequestId));
+        message.Insert(L"requesterDeviceId", JsonValue::CreateStringValue(requesterDeviceId));
+        message.Insert(L"status", JsonValue::CreateStringValue(result.Status));
         message.Insert(L"ok", JsonValue::CreateBooleanValue(result.Ok));
         message.Insert(L"code", JsonValue::CreateNumberValue(result.Code));
-        message.Insert(L"reason", JsonValue::CreateString(result.Reason));
+        message.Insert(L"reason", JsonValue::CreateStringValue(result.Reason));
         message.Insert(L"pid", JsonValue::CreateNumberValue(result.ProcessId));
         SendJson(message.Stringify().c_str());
     }
@@ -496,9 +498,9 @@ namespace Osmium::Core
     {
         using namespace winrt::Windows::Data::Json;
         JsonObject message;
-        message.Insert(L"type", JsonValue::CreateString(L"quick_launch_cancel"));
-        message.Insert(L"requestId", JsonValue::CreateString(requestId));
-        message.Insert(L"targetDeviceId", JsonValue::CreateString(targetDeviceId));
+        message.Insert(L"type", JsonValue::CreateStringValue(L"quick_launch_cancel"));
+        message.Insert(L"requestId", JsonValue::CreateStringValue(requestId));
+        message.Insert(L"targetDeviceId", JsonValue::CreateStringValue(targetDeviceId));
         SendJson(message.Stringify().c_str());
     }
 
@@ -519,16 +521,16 @@ namespace Osmium::Core
         if (connected_)
         {
             winrt::Windows::Data::Json::JsonObject message;
-            message.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateString(L"update_status"));
+            message.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"update_status"));
             message.Insert(L"allowRemote", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowRemote_));
             message.Insert(L"allowQuickLaunch", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowQuickLaunch_));
-            message.Insert(L"deviceName", winrt::Windows::Data::Json::JsonValue::CreateString(deviceName_));
+            message.Insert(L"deviceName", winrt::Windows::Data::Json::JsonValue::CreateStringValue(deviceName_));
             winrt::Windows::Data::Json::JsonObject power;
             power.Insert(L"allowRemotePower", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowRemotePower_));
             winrt::Windows::Data::Json::JsonArray macs;
-            if (allowRemotePower_) for (auto const& mac : wolMacs_) macs.Append(winrt::Windows::Data::Json::JsonValue::CreateString(mac));
+            if (allowRemotePower_) for (auto const& mac : wolMacs_) macs.Append(winrt::Windows::Data::Json::JsonValue::CreateStringValue(mac));
             winrt::Windows::Data::Json::JsonArray broadcasts;
-            if (allowRemotePower_) for (auto const& address : wolBroadcasts_) broadcasts.Append(winrt::Windows::Data::Json::JsonValue::CreateString(address));
+            if (allowRemotePower_) for (auto const& address : wolBroadcasts_) broadcasts.Append(winrt::Windows::Data::Json::JsonValue::CreateStringValue(address));
             power.Insert(L"wolMacs", macs);
             power.Insert(L"wolBroadcasts", broadcasts);
             power.Insert(L"wolReady", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowRemotePower_ && wolReady_));
@@ -542,24 +544,24 @@ namespace Osmium::Core
         std::lock_guard lock(mutex_);
         using namespace winrt::Windows::Data::Json;
         JsonObject message;
-        message.Insert(L"type", JsonValue::CreateString(L"register"));
-        message.Insert(L"deviceId", JsonValue::CreateString(deviceId_));
-        message.Insert(L"deviceSecret", JsonValue::CreateString(deviceSecret_));
-        message.Insert(L"fallbackDeviceSecret", JsonValue::CreateString(fallbackDeviceSecret_));
-        message.Insert(L"instanceId", JsonValue::CreateString(std::to_wstring(instanceId_)));
+        message.Insert(L"type", JsonValue::CreateStringValue(L"register"));
+        message.Insert(L"deviceId", JsonValue::CreateStringValue(deviceId_));
+        message.Insert(L"deviceSecret", JsonValue::CreateStringValue(deviceSecret_));
+        message.Insert(L"fallbackDeviceSecret", JsonValue::CreateStringValue(fallbackDeviceSecret_));
+        message.Insert(L"instanceId", JsonValue::CreateStringValue(std::to_wstring(instanceId_)));
         message.Insert(L"supportsDeviceIdReassign", JsonValue::CreateBooleanValue(true));
-        message.Insert(L"deviceName", JsonValue::CreateString(deviceName_));
+        message.Insert(L"deviceName", JsonValue::CreateStringValue(deviceName_));
         message.Insert(L"allowRemote", JsonValue::CreateBooleanValue(allowRemote_));
         message.Insert(L"allowQuickLaunch", JsonValue::CreateBooleanValue(allowQuickLaunch_));
-        message.Insert(L"clientVersion", JsonValue::CreateString(AppVersionInfo::Current()));
-        message.Insert(L"osVersion", JsonValue::CreateString(L"Windows"));
-        message.Insert(L"ltoken", JsonValue::CreateString(ltoken_));
+        message.Insert(L"clientVersion", JsonValue::CreateStringValue(AppVersionInfo::Current()));
+        message.Insert(L"osVersion", JsonValue::CreateStringValue(L"Windows"));
+        message.Insert(L"ltoken", JsonValue::CreateStringValue(ltoken_));
         JsonObject power;
         power.Insert(L"allowRemotePower", JsonValue::CreateBooleanValue(allowRemotePower_));
         JsonArray macs;
-        if (allowRemotePower_) for (auto const& mac : wolMacs_) macs.Append(JsonValue::CreateString(mac));
+        if (allowRemotePower_) for (auto const& mac : wolMacs_) macs.Append(JsonValue::CreateStringValue(mac));
         JsonArray broadcasts;
-        if (allowRemotePower_) for (auto const& address : wolBroadcasts_) broadcasts.Append(JsonValue::CreateString(address));
+        if (allowRemotePower_) for (auto const& address : wolBroadcasts_) broadcasts.Append(JsonValue::CreateStringValue(address));
         power.Insert(L"wolMacs", macs);
         power.Insert(L"wolBroadcasts", broadcasts);
         power.Insert(L"wolReady", JsonValue::CreateBooleanValue(allowRemotePower_ && wolReady_));
@@ -607,11 +609,11 @@ namespace Osmium::Core
         }
         using namespace winrt::Windows::Data::Json;
         JsonObject message;
-        message.Insert(L"type", JsonValue::CreateString(L"session_end"));
-        message.Insert(L"sessionId", JsonValue::CreateString(notice.SessionId));
-        message.Insert(L"targetDeviceId", JsonValue::CreateString(notice.TargetDeviceId));
-        message.Insert(L"reason", JsonValue::CreateString(notice.Reason));
-        message.Insert(L"role", notice.HasRole ? JsonValue::CreateString(notice.Role) : JsonValue::CreateNullValue());
+        message.Insert(L"type", JsonValue::CreateStringValue(L"session_end"));
+        message.Insert(L"sessionId", JsonValue::CreateStringValue(notice.SessionId));
+        message.Insert(L"targetDeviceId", JsonValue::CreateStringValue(notice.TargetDeviceId));
+        message.Insert(L"reason", JsonValue::CreateStringValue(notice.Reason));
+        message.Insert(L"role", notice.HasRole ? JsonValue::CreateStringValue(notice.Role) : JsonValue::CreateNullValue());
         message.Insert(L"failed", JsonValue::CreateBooleanValue(notice.Failed));
         message.Insert(L"ack", JsonValue::CreateBooleanValue(supportsSessionEndAck_));
         if (SendJson(message.Stringify().c_str()) && !supportsSessionEndAck_)
@@ -642,12 +644,11 @@ namespace Osmium::Core
         FlushSessionEnds();
         if (!connected_) return;
         const auto ids = GetLiveSessionIds();
-        if (ids.empty()) return;
         using namespace winrt::Windows::Data::Json;
         JsonObject message;
         JsonArray sessions;
-        for (auto const& id : ids) sessions.Append(JsonValue::CreateString(id));
-        message.Insert(L"type", JsonValue::CreateString(L"ping"));
+        for (auto const& id : ids) sessions.Append(JsonValue::CreateStringValue(id));
+        message.Insert(L"type", JsonValue::CreateStringValue(L"ping"));
         message.Insert(L"sessionIds", sessions);
         SendJson(message.Stringify().c_str());
     }
@@ -703,17 +704,15 @@ namespace Osmium::Core
                     throw std::system_error(GetLastError(), std::system_category());
                 (void)sent;
                 Log("Signaling WebSocket connected; register message sent");
-                std::jthread heartbeat([this, socket = webSocket.get()](std::stop_token heartbeatStop)
+                std::jthread heartbeat([this](std::stop_token heartbeatStop)
                 {
                     while (!heartbeatStop.stop_requested())
                     {
                         for (int step = 0; step < 150 && !heartbeatStop.stop_requested(); ++step)
                             std::this_thread::sleep_for(std::chrono::milliseconds(100));
                         if (heartbeatStop.stop_requested()) break;
-                        std::lock_guard lock(socketMutex_);
-                        if (socket_ != socket) break;
-                        if (WinHttpWebSocketSend(socket, WINHTTP_WEB_SOCKET_PING_BUFFER_TYPE, nullptr, 0) != NO_ERROR)
-                            break;
+                        if (!connected_) continue;
+                        RestoreSessionState();
                     }
                 });
                 std::array<char, 16 * 1024> buffer{};
@@ -726,7 +725,8 @@ namespace Osmium::Core
                         static_cast<DWORD>(buffer.size()), &received, &type);
                     if (status == ERROR_WINHTTP_TIMEOUT) continue;
                     if (status != NO_ERROR || type == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE) break;
-                    if (type == WINHTTP_WEB_SOCKET_PING_BUFFER_TYPE || type == WINHTTP_WEB_SOCKET_PONG_BUFFER_TYPE) continue;
+                    if (type != WINHTTP_WEB_SOCKET_UTF8_FRAGMENT_BUFFER_TYPE &&
+                        type != WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE) continue;
                     message.append(buffer.data(), received);
                     if (type != WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE) continue;
                     try

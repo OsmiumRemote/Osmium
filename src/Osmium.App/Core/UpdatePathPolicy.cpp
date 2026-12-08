@@ -5,7 +5,7 @@ module;
 module Osmium.Update.PathPolicy;
 
 import std;
-import winrt.base;
+import winrt_base;
 
 namespace Osmium::Update
 {

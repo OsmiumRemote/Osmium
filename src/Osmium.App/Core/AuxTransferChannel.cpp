@@ -6,7 +6,7 @@ module;
 module Osmium.Core.AuxTransferChannel;
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Data.Json;
 import Osmium.Core.AuxTransferTypes;
 import Osmium.Core.OsmiumSettings;
@@ -371,7 +371,7 @@ namespace Osmium::Core
         auto appendItem = [&items](std::wstring const& relative, std::uint64_t size, bool directory)
         {
             winrt::Windows::Data::Json::JsonObject item;
-            item.Insert(L"rel", JsonValue::CreateString(relative));
+            item.Insert(L"rel", JsonValue::CreateStringValue(relative));
             item.Insert(L"size", JsonValue::CreateNumberValue(static_cast<double>(size)));
             item.Insert(L"dir", JsonValue::CreateBooleanValue(directory));
             items.Append(item);
@@ -385,7 +385,7 @@ namespace Osmium::Core
                 throw std::runtime_error("File batch source is unavailable or unsafe");
             auto rootName = uniqueRoot(source.filename().native());
             if (!IsPortableWorkspaceName(rootName)) throw std::runtime_error("File batch contains an invalid name");
-            roots.Append(JsonValue::CreateString(rootName));
+            roots.Append(JsonValue::CreateStringValue(rootName));
             ++rootCount;
             if (firstName.empty()) firstName = rootName;
             if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0)

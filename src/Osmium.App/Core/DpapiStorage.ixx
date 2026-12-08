@@ -1,7 +1,7 @@
-﻿export module Osmium.Core.DpapiStorage;
+export module Osmium.Core.DpapiStorage;
 
 import std;
-import winrt.base;
+import winrt_base;
 
 export namespace Osmium::Core
 {

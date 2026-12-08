@@ -4,6 +4,8 @@ module;
 #include <shlobj.h>
 #include <objbase.h>
 
+#undef GetObject
+
 module Osmium.Core.SettingsService;
 import std;
 import winrt.Windows.Data.Json;
@@ -94,7 +96,7 @@ namespace Osmium::Core
             if (!encrypted) winrt::throw_last_error();
             std::string bytes(reinterpret_cast<char const*>(encrypted->data()), encrypted->size());
             WriteFileAtomically(path, bytes);
-            if (!serviceHostMode && ServiceAutoStart::IsServiceAutoStartEnabled())
+            if (!serviceHostMode && IsServiceAutoStartEnabled())
             {
                 constexpr std::string_view serviceEntropy = "Osmium.Device.ServiceIdentity.v1";
                 const auto serviceEntropyBytes = std::as_bytes(std::span(serviceEntropy.data(), serviceEntropy.size()));
@@ -103,7 +105,7 @@ namespace Osmium::Core
                 if (serviceCipher)
                 {
                     DpapiStorage::WriteBytesAtomic(path.parent_path() / L"osmium_identity.svc.dat", *serviceCipher);
-                    ServiceAutoStart::WriteServiceIdentityBytes(*serviceCipher);
+                    WriteServiceIdentityBytes(*serviceCipher);
                 }
             }
         }
@@ -137,11 +139,11 @@ namespace Osmium::Core
             return value.ValueType() == stringType ? value.GetString() : winrt::hstring{};
         }
 
-        bool ReadBoolean(JsonObject const& object, winrt::hstring const& key)
+        bool ReadBoolean(JsonObject const& object, winrt::hstring const& key, bool fallback = false)
         {
-            if (!object || !object.HasKey(key)) return false;
+            if (!object || !object.HasKey(key)) return fallback;
             const auto value = object.GetNamedValue(key);
-            return value.ValueType() == winrt::Windows::Data::Json::JsonValueType::Boolean && value.GetBoolean();
+            return value.ValueType() == winrt::Windows::Data::Json::JsonValueType::Boolean ? value.GetBoolean() : fallback;
         }
 
         long long ReadInteger(JsonObject const& object, winrt::hstring const& key, long long fallback)
@@ -254,13 +256,13 @@ namespace Osmium::Core
             model.temporaryAccessCode = DeviceIdentity::GenerateAccessCode();
         const wchar_t* refreshPolicy = model.refreshPolicy == AccessCodeRefreshPolicy::ManualOnly ? L"ManualOnly" :
             model.refreshPolicy == AccessCodeRefreshPolicy::OnAppStartup ? L"OnAppStartup" : L"AfterEachSession";
-        identity.Insert(L"deviceId", winrt::Windows::Data::Json::JsonValue::CreateString(model.deviceId));
-        identity.Insert(L"deviceSecret", winrt::Windows::Data::Json::JsonValue::CreateString(model.deviceSecret));
-        identity.Insert(L"deviceName", winrt::Windows::Data::Json::JsonValue::CreateString(model.deviceName));
-        identity.Insert(L"temporaryAccessCode", winrt::Windows::Data::Json::JsonValue::CreateString(model.temporaryAccessCode));
-        identity.Insert(L"fixedAccessCode", winrt::Windows::Data::Json::JsonValue::CreateString(model.fixedAccessCode));
+        identity.Insert(L"deviceId", winrt::Windows::Data::Json::JsonValue::CreateStringValue(model.deviceId));
+        identity.Insert(L"deviceSecret", winrt::Windows::Data::Json::JsonValue::CreateStringValue(model.deviceSecret));
+        identity.Insert(L"deviceName", winrt::Windows::Data::Json::JsonValue::CreateStringValue(model.deviceName));
+        identity.Insert(L"temporaryAccessCode", winrt::Windows::Data::Json::JsonValue::CreateStringValue(model.temporaryAccessCode));
+        identity.Insert(L"fixedAccessCode", winrt::Windows::Data::Json::JsonValue::CreateStringValue(model.fixedAccessCode));
         identity.Insert(L"useFixedAccessCode", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(model.useFixedAccessCode));
-        identity.Insert(L"refreshPolicy", winrt::Windows::Data::Json::JsonValue::CreateString(refreshPolicy));
+        identity.Insert(L"refreshPolicy", winrt::Windows::Data::Json::JsonValue::CreateStringValue(refreshPolicy));
         SaveIdentity(identity, path, serviceHostMode_);
         DeleteFileW((dataDirectory_ / L"identity.json").c_str());
     }
@@ -506,7 +508,7 @@ namespace Osmium::Core
 #define WIDEN(value) WIDEN_IMPL(value)
 #define WRITE_BOOL(name) json.Insert(JsonFieldKey(WIDEN(#name)), JsonValue::CreateBooleanValue(settings.name))
 #define WRITE_INT(name) WriteNumber(json, JsonFieldKey(WIDEN(#name)), settings.name)
-#define WRITE_STRING(name) json.Insert(JsonFieldKey(WIDEN(#name)), JsonValue::CreateString(settings.name))
+#define WRITE_STRING(name) json.Insert(JsonFieldKey(WIDEN(#name)), JsonValue::CreateStringValue(settings.name))
         WRITE_BOOL(ConservativeNatPunch); WRITE_BOOL(BypassLocalProxy); WRITE_BOOL(EnableEncryption);
         WRITE_BOOL(AllowRemoteControl); WRITE_BOOL(RequireApprovalDialog); WRITE_BOOL(FullscreenBarOnLeft);
         WRITE_INT(ClientOutputVolume); WRITE_INT(HostDisplayIndex); WRITE_INT(HostMaxWidth); WRITE_INT(HostMaxHeight);
@@ -539,26 +541,26 @@ namespace Osmium::Core
         WRITE_BOOL(ShowSameAccountDevicesInSidebar); WRITE_BOOL(ShowLocalDeviceInSidebar);
         WRITE_INT(ParallelFileTransfers); WRITE_INT(StunPortOverride);
         WRITE_STRING(Language);
-        json.Insert(L"signalingServerOverride", JsonValue::CreateString(settings.SignalingServerOverride));
-        if (settings.LastAnnouncedUpdateVersion) json.Insert(L"lastAnnouncedUpdateVersion", JsonValue::CreateString(*settings.LastAnnouncedUpdateVersion));
+        json.Insert(L"signalingServerOverride", JsonValue::CreateStringValue(settings.SignalingServerOverride));
+        if (settings.LastAnnouncedUpdateVersion) json.Insert(L"lastAnnouncedUpdateVersion", JsonValue::CreateStringValue(*settings.LastAnnouncedUpdateVersion));
         JsonArray dismissed;
-        for (auto const& id : settings.DismissedAnnouncementIds) dismissed.Append(JsonValue::CreateString(id));
+        for (auto const& id : settings.DismissedAnnouncementIds) dismissed.Append(JsonValue::CreateStringValue(id));
         json.Insert(L"dismissedAnnouncementIds", dismissed);
         JsonArray rules;
         for (auto const& rule : settings.PortMappingRules)
         {
             JsonObject item;
-            item.Insert(L"id", JsonValue::CreateString(GuidString(rule.Id)));
-            item.Insert(L"deviceId", JsonValue::CreateString(rule.DeviceId));
-            item.Insert(L"name", JsonValue::CreateString(rule.Name));
+            item.Insert(L"id", JsonValue::CreateStringValue(GuidString(rule.Id)));
+            item.Insert(L"deviceId", JsonValue::CreateStringValue(rule.DeviceId));
+            item.Insert(L"name", JsonValue::CreateStringValue(rule.Name));
             item.Insert(L"localPort", JsonValue::CreateNumberValue(rule.LocalPort));
-            item.Insert(L"targetAddress", JsonValue::CreateString(rule.TargetAddress));
+            item.Insert(L"targetAddress", JsonValue::CreateStringValue(rule.TargetAddress));
             item.Insert(L"targetPort", JsonValue::CreateNumberValue(rule.TargetPort));
             rules.Append(item);
         }
         json.Insert(L"portMappingRules", rules);
         JsonArray hiddenDevices;
-        for (auto const& id : settings.HiddenSidebarDeviceIds) hiddenDevices.Append(JsonValue::CreateString(id));
+        for (auto const& id : settings.HiddenSidebarDeviceIds) hiddenDevices.Append(JsonValue::CreateStringValue(id));
         json.Insert(L"hiddenSidebarDeviceIds", hiddenDevices);
         JsonObject profiles;
         for (auto const& [deviceId, profile] : settings.RemoteSessionProfiles)
@@ -571,11 +573,11 @@ namespace Osmium::Core
             item.Insert(L"enableHdr", JsonValue::CreateBooleanValue(profile.EnableHdr));
             item.Insert(L"enableYuv444", JsonValue::CreateBooleanValue(profile.EnableYuv444));
             item.Insert(L"enableVsync", JsonValue::CreateBooleanValue(profile.EnableVsync));
-            item.Insert(L"keyboardMapping", JsonValue::CreateString(profile.KeyboardMapping == RemoteKeyboardMapping::Layout ? L"Layout" : L"Physical"));
+            item.Insert(L"keyboardMapping", JsonValue::CreateStringValue(profile.KeyboardMapping == RemoteKeyboardMapping::Layout ? L"Layout" : L"Physical"));
             item.Insert(L"preferVirtualKeyboard", JsonValue::CreateBooleanValue(profile.PreferVirtualKeyboard));
             item.Insert(L"virtualSpeaker", JsonValue::CreateBooleanValue(profile.VirtualSpeaker));
             item.Insert(L"virtualMic", JsonValue::CreateBooleanValue(profile.VirtualMic));
-            item.Insert(L"localMicDeviceId", JsonValue::CreateString(profile.LocalMicDeviceId));
+            item.Insert(L"localMicDeviceId", JsonValue::CreateStringValue(profile.LocalMicDeviceId));
             item.Insert(L"sharedClipboard", JsonValue::CreateBooleanValue(profile.SharedClipboard));
             item.Insert(L"fileTransfer", JsonValue::CreateBooleanValue(profile.FileTransfer));
             WriteNumber(item, L"displayIndex", profile.DisplayIndex);
@@ -585,7 +587,7 @@ namespace Osmium::Core
             {
                 const wchar_t* value = *profile.MouseMode == RemoteMouseMode::ControllerMouse ? L"ControllerMouse" :
                     *profile.MouseMode == RemoteMouseMode::VirtualMouse ? L"VirtualMouse" : L"SmartMode";
-                item.Insert(L"mouseMode", JsonValue::CreateString(value));
+                item.Insert(L"mouseMode", JsonValue::CreateStringValue(value));
             }
             else item.Insert(L"mouseMode", JsonValue::CreateNullValue());
             profiles.Insert(deviceId, item);
@@ -600,34 +602,34 @@ namespace Osmium::Core
             windowSizes.Insert(deviceId, item);
         }
         json.Insert(L"remoteSessionWindowSizes", windowSizes);
-        json.Insert(L"connectionMode", JsonValue::CreateString(WriteEnum(settings.ConnectionMode,
+        json.Insert(L"connectionMode", JsonValue::CreateStringValue(WriteEnum(settings.ConnectionMode,
             {{L"Auto", RemoteConnectionMode::Auto}, {L"PunchOnly", RemoteConnectionMode::PunchOnly}, {L"DirectOnly", RemoteConnectionMode::DirectOnly}, {L"RelayOnly", RemoteConnectionMode::RelayOnly}})));
         json.Insert(L"relayOnly", JsonValue::CreateBooleanValue(settings.RelayOnly()));
-        json.Insert(L"displayMode", JsonValue::CreateString(WriteEnum(settings.DisplayMode,
+        json.Insert(L"displayMode", JsonValue::CreateStringValue(WriteEnum(settings.DisplayMode,
             {{L"Fit", RemoteDisplayMode::Fit}, {L"Stretch", RemoteDisplayMode::Stretch}, {L"Original", RemoteDisplayMode::Original}, {L"Fill", RemoteDisplayMode::Fill}, {L"Expand", RemoteDisplayMode::Expand}, {L"Tile", RemoteDisplayMode::Tile}})));
-        json.Insert(L"hostCodec", JsonValue::CreateString(WriteEnum(settings.HostCodec,
+        json.Insert(L"hostCodec", JsonValue::CreateStringValue(WriteEnum(settings.HostCodec,
             {{L"Auto", VideoCodecPreference::Auto}, {L"H264", VideoCodecPreference::H264}, {L"Hevc", VideoCodecPreference::Hevc}, {L"Av1", VideoCodecPreference::Av1}})));
-        json.Insert(L"hostEncoderMode", JsonValue::CreateString(WriteEnum(settings.HostEncoderMode,
+        json.Insert(L"hostEncoderMode", JsonValue::CreateStringValue(WriteEnum(settings.HostEncoderMode,
             {{L"Auto", HardwarePreference::Auto}, {L"ForceHardware", HardwarePreference::ForceHardware}, {L"ForceSoftware", HardwarePreference::ForceSoftware}})));
-        json.Insert(L"windowMode", JsonValue::CreateString(WriteEnum(settings.WindowMode,
+        json.Insert(L"windowMode", JsonValue::CreateStringValue(WriteEnum(settings.WindowMode,
             {{L"Fullscreen", StreamWindowMode::Fullscreen}, {L"BorderlessWindowed", StreamWindowMode::BorderlessWindowed}, {L"Windowed", StreamWindowMode::Windowed}})));
-        json.Insert(L"videoCodec", JsonValue::CreateString(WriteEnum(settings.VideoCodec,
+        json.Insert(L"videoCodec", JsonValue::CreateStringValue(WriteEnum(settings.VideoCodec,
             {{L"Auto", VideoCodecPreference::Auto}, {L"H264", VideoCodecPreference::H264}, {L"Hevc", VideoCodecPreference::Hevc}, {L"Av1", VideoCodecPreference::Av1}})));
-        json.Insert(L"videoDecoderMode", JsonValue::CreateString(WriteEnum(settings.VideoDecoderMode,
+        json.Insert(L"videoDecoderMode", JsonValue::CreateStringValue(WriteEnum(settings.VideoDecoderMode,
             {{L"Auto", HardwarePreference::Auto}, {L"ForceHardware", HardwarePreference::ForceHardware}, {L"ForceSoftware", HardwarePreference::ForceSoftware}})));
-        json.Insert(L"osdDetailLevel", JsonValue::CreateString(WriteEnum(settings.OsdDetailLevel,
+        json.Insert(L"osdDetailLevel", JsonValue::CreateStringValue(WriteEnum(settings.OsdDetailLevel,
             {{L"Compact", OsdDetailLevel::Compact}, {L"Standard", OsdDetailLevel::Standard}, {L"Detailed", OsdDetailLevel::Detailed}})));
-        json.Insert(L"audioChannels", JsonValue::CreateString(WriteEnum(settings.AudioChannels,
+        json.Insert(L"audioChannels", JsonValue::CreateStringValue(WriteEnum(settings.AudioChannels,
             {{L"Stereo", AudioChannelConfig::Stereo}, {L"Surround51", AudioChannelConfig::Surround51}, {L"Surround71", AudioChannelConfig::Surround71}})));
-        json.Insert(L"preferredMouseMode", JsonValue::CreateString(WriteEnum(settings.PreferredMouseMode,
+        json.Insert(L"preferredMouseMode", JsonValue::CreateStringValue(WriteEnum(settings.PreferredMouseMode,
             {{L"ControllerMouse", RemoteMouseMode::ControllerMouse}, {L"VirtualMouse", RemoteMouseMode::VirtualMouse}, {L"SmartMode", RemoteMouseMode::SmartMode}})));
-        json.Insert(L"captureSysKeys", JsonValue::CreateString(WriteEnum(settings.CaptureSysKeys,
+        json.Insert(L"captureSysKeys", JsonValue::CreateStringValue(WriteEnum(settings.CaptureSysKeys,
             {{L"Off", CaptureSysKeysMode::Off}, {L"FullscreenOnly", CaptureSysKeysMode::FullscreenOnly}, {L"Always", CaptureSysKeysMode::Always}})));
-        json.Insert(L"uiDisplayMode", JsonValue::CreateString(WriteEnum(settings.UiDisplayMode,
+        json.Insert(L"uiDisplayMode", JsonValue::CreateStringValue(WriteEnum(settings.UiDisplayMode,
             {{L"Windowed", UiWindowDisplayMode::Windowed}, {L"Maximized", UiWindowDisplayMode::Maximized}, {L"Fullscreen", UiWindowDisplayMode::Fullscreen}})));
-        json.Insert(L"uiTheme", JsonValue::CreateString(WriteEnum(settings.UiTheme,
+        json.Insert(L"uiTheme", JsonValue::CreateStringValue(WriteEnum(settings.UiTheme,
             {{L"Light", AppThemePreference::Light}, {L"Dark", AppThemePreference::Dark}, {L"System", AppThemePreference::System}})));
-        json.Insert(L"fileTransferDirection", JsonValue::CreateString(WriteEnum(settings.FileTransferDirection,
+        json.Insert(L"fileTransferDirection", JsonValue::CreateStringValue(WriteEnum(settings.FileTransferDirection,
             {{L"Bidirectional", FileTransferDirection::Bidirectional}, {L"ControllerToHostOnly", FileTransferDirection::ControllerToHostOnly}, {L"HostToControllerOnly", FileTransferDirection::HostToControllerOnly}})));
 #undef WRITE_BOOL
 #undef WRITE_INT
@@ -635,7 +637,7 @@ namespace Osmium::Core
 #undef WIDEN
 #undef WIDEN_IMPL
         WriteFileAtomically(dataDirectory_ / L"settings.json", Serialize(json));
-        if (!serviceHostMode_) ServiceAutoStart::SyncProfileFileToService(dataDirectory_ / L"settings.json", L"settings.json");
+        if (!serviceHostMode_) SyncProfileFileToService(dataDirectory_ / L"settings.json", L"settings.json");
     }
 
     void SettingsService::SaveDeviceName(winrt::hstring const& deviceName) const
@@ -644,7 +646,7 @@ namespace Osmium::Core
         auto identity = ReadEncryptedIdentity(IdentityFilePath());
         if (!identity) identity = Parse(ReadFile(dataDirectory_ / L"identity.json"));
         if (!identity) identity = JsonObject{};
-        identity.Insert(L"deviceName", winrt::Windows::Data::Json::JsonValue::CreateString(deviceName));
+        identity.Insert(L"deviceName", winrt::Windows::Data::Json::JsonValue::CreateStringValue(deviceName));
         SaveIdentity(identity, IdentityFilePath(), serviceHostMode_);
     }
 
@@ -654,10 +656,10 @@ namespace Osmium::Core
         if (theme != L"Light" && theme != L"Dark" && theme != L"System") winrt::throw_hresult(E_INVALIDARG);
         auto settings = Parse(ReadFile(dataDirectory_ / L"settings.json"));
         if (!settings) settings = JsonObject{};
-        settings.Insert(L"language", winrt::Windows::Data::Json::JsonValue::CreateString(language));
-        settings.Insert(L"uiTheme", winrt::Windows::Data::Json::JsonValue::CreateString(theme));
+        settings.Insert(L"language", winrt::Windows::Data::Json::JsonValue::CreateStringValue(language));
+        settings.Insert(L"uiTheme", winrt::Windows::Data::Json::JsonValue::CreateStringValue(theme));
         WriteFileAtomically(dataDirectory_ / L"settings.json", Serialize(settings));
-        if (!serviceHostMode_) ServiceAutoStart::SyncProfileFileToService(dataDirectory_ / L"settings.json", L"settings.json");
+        if (!serviceHostMode_) SyncProfileFileToService(dataDirectory_ / L"settings.json", L"settings.json");
     }
 
     void SettingsService::SaveAccessCodeSettings(winrt::hstring const& fixedCode, bool useFixedCode,
@@ -669,9 +671,9 @@ namespace Osmium::Core
         auto identity = ReadEncryptedIdentity(IdentityFilePath());
         if (!identity) identity = Parse(ReadFile(dataDirectory_ / L"identity.json"));
         if (!identity) identity = JsonObject{};
-        identity.Insert(L"fixedAccessCode", winrt::Windows::Data::Json::JsonValue::CreateString(fixedCode));
+        identity.Insert(L"fixedAccessCode", winrt::Windows::Data::Json::JsonValue::CreateStringValue(fixedCode));
         identity.Insert(L"useFixedAccessCode", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(useFixedCode));
-        identity.Insert(L"refreshPolicy", winrt::Windows::Data::Json::JsonValue::CreateString(refreshPolicy));
+        identity.Insert(L"refreshPolicy", winrt::Windows::Data::Json::JsonValue::CreateStringValue(refreshPolicy));
         SaveIdentity(identity, IdentityFilePath(), serviceHostMode_);
     }
 
@@ -680,7 +682,7 @@ namespace Osmium::Core
         auto identity = ReadEncryptedIdentity(IdentityFilePath());
         if (!identity) identity = Parse(ReadFile(dataDirectory_ / L"identity.json"));
         if (!identity) identity = JsonObject{};
-        identity.Insert(L"temporaryAccessCode", winrt::Windows::Data::Json::JsonValue::CreateString(DeviceIdentity::GenerateAccessCode()));
+        identity.Insert(L"temporaryAccessCode", winrt::Windows::Data::Json::JsonValue::CreateStringValue(DeviceIdentity::GenerateAccessCode()));
         SaveIdentity(identity, IdentityFilePath(), serviceHostMode_);
     }
 }

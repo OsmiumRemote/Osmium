@@ -3,7 +3,7 @@
 #include <shlobj.h>
 
 import std;
-import winrt.base;
+import winrt_base;
 import winrt.Windows.Data.Json;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml;
@@ -179,8 +179,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                     {
                         if (!self->TerminalView().CoreWebView2()) return;
                         winrt::Windows::Data::Json::JsonObject message;
-                        message.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateString(L"output"));
-                        message.Insert(L"text", winrt::Windows::Data::Json::JsonValue::CreateString(winrt::to_hstring(encoded)));
+                        message.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"output"));
+                        message.Insert(L"text", winrt::Windows::Data::Json::JsonValue::CreateStringValue(winrt::to_hstring(encoded)));
                         self->TerminalView().CoreWebView2().PostWebMessageAsJson(message.Stringify());
                     }
                 });
@@ -275,10 +275,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             if (type == L"ready")
             {
                 winrt::Windows::Data::Json::JsonObject localization;
-                localization.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateString(L"localization"));
-                localization.Insert(L"title", winrt::Windows::Data::Json::JsonValue::CreateString(Title()));
-                localization.Insert(L"label", winrt::Windows::Data::Json::JsonValue::CreateString(L"SSH terminal"));
-                localization.Insert(L"language", winrt::Windows::Data::Json::JsonValue::CreateString(L"en"));
+                localization.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"localization"));
+                localization.Insert(L"title", winrt::Windows::Data::Json::JsonValue::CreateStringValue(Title()));
+                localization.Insert(L"label", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"SSH terminal"));
+                localization.Insert(L"language", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"en"));
                 sender.PostWebMessageAsJson(localization.Stringify());
             }
             else if (type == L"input" || type == L"binary")
@@ -315,9 +315,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             else if (type == L"paste")
             {
                 winrt::Windows::Data::Json::JsonObject response;
-                response.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateString(L"paste"));
+                response.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"paste"));
                 const auto text = ::Osmium::Core::ClipboardService::ReadText().value_or(L"");
-                response.Insert(L"text", winrt::Windows::Data::Json::JsonValue::CreateString(text.substr(0, 131072)));
+                response.Insert(L"text", winrt::Windows::Data::Json::JsonValue::CreateStringValue(text.substr(0, 131072)));
                 sender.PostWebMessageAsJson(response.Stringify());
             }
         }

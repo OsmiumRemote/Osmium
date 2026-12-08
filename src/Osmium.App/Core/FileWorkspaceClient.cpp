@@ -1,10 +1,12 @@
 module;
 #include <windows.h>
 
+#undef GetObject
+
 module Osmium.Core.FileWorkspaceClient;
 
 import std;
-import winrt.base;
+import winrt_base;
 import Osmium.Core.FileWorkspaceStorage;
 
 namespace Osmium::Core
@@ -102,7 +104,7 @@ namespace Osmium::Core
             using namespace winrt::Windows::Data::Json;
             JsonObject cancel;
             cancel.Insert(L"id", JsonValue::CreateNumberValue(id));
-            cancel.Insert(L"op", JsonValue::CreateString(L"cancel"));
+            cancel.Insert(L"op", JsonValue::CreateStringValue(L"cancel"));
             sendControl_(EncodeJson(cancel));
         }
         catch (...) { }
@@ -114,8 +116,8 @@ namespace Osmium::Core
         if (offset < 0) throw FileWorkspaceException("target");
         const auto id = AllocateId();
         winrt::Windows::Data::Json::JsonObject request;
-        request.Insert(L"op", winrt::Windows::Data::Json::JsonValue::CreateString(L"list"));
-        request.Insert(L"path", winrt::Windows::Data::Json::JsonValue::CreateString(path));
+        request.Insert(L"op", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"list"));
+        request.Insert(L"path", winrt::Windows::Data::Json::JsonValue::CreateStringValue(path));
         request.Insert(L"offset", winrt::Windows::Data::Json::JsonValue::CreateNumberValue(offset));
         const auto reply = Request(id, std::move(request), cancellation);
         WorkspaceFolderPage page;
@@ -142,8 +144,8 @@ namespace Osmium::Core
         if (!canSend_()) throw FileWorkspaceException("denied");
         const auto id = AllocateId();
         winrt::Windows::Data::Json::JsonObject request;
-        request.Insert(L"op", winrt::Windows::Data::Json::JsonValue::CreateString(L"mkdir"));
-        request.Insert(L"path", winrt::Windows::Data::Json::JsonValue::CreateString(path));
+        request.Insert(L"op", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"mkdir"));
+        request.Insert(L"path", winrt::Windows::Data::Json::JsonValue::CreateStringValue(path));
         Request(id, std::move(request), cancellation);
     }
 
@@ -154,8 +156,8 @@ namespace Osmium::Core
         if (std::filesystem::file_size(source) != static_cast<std::uint64_t>(size)) throw FileWorkspaceException("changed");
         const auto id = AllocateId();
         winrt::Windows::Data::Json::JsonObject request;
-        request.Insert(L"op", winrt::Windows::Data::Json::JsonValue::CreateString(L"upload"));
-        request.Insert(L"path", winrt::Windows::Data::Json::JsonValue::CreateString(target));
+        request.Insert(L"op", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"upload"));
+        request.Insert(L"path", winrt::Windows::Data::Json::JsonValue::CreateStringValue(target));
         request.Insert(L"size", winrt::Windows::Data::Json::JsonValue::CreateNumberValue(static_cast<double>(size)));
         const auto reply = Request(id, std::move(request), cancellation);
         const auto destination = ReadString(reply, L"path");
@@ -186,8 +188,8 @@ namespace Osmium::Core
                 throw FileWorkspaceException("busy");
         }
         winrt::Windows::Data::Json::JsonObject request;
-        request.Insert(L"op", winrt::Windows::Data::Json::JsonValue::CreateString(L"download"));
-        request.Insert(L"path", winrt::Windows::Data::Json::JsonValue::CreateString(source));
+        request.Insert(L"op", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"download"));
+        request.Insert(L"path", winrt::Windows::Data::Json::JsonValue::CreateStringValue(source));
         request.Insert(L"size", winrt::Windows::Data::Json::JsonValue::CreateNumberValue(static_cast<double>(size)));
         try
         {

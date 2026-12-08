@@ -6,7 +6,8 @@ module;
 module Osmium.Core.RemoteSessionCoordinator;
 
 import std;
-import winrt.base;
+import Osmium.Core.AppVersionInfo;
+import winrt_base;
 import winrt.Windows.Data.Json;
 import Osmium.Core.DeviceIdentity;
 import Osmium.Core.OsmiumSettings;
@@ -244,7 +245,7 @@ namespace Osmium::Core
                 }
                 sessions_[session->id] = session;
             }
-            signaling_.SendConnectRequest(session->id, target, Base64Encode(session->publicKey),
+            signaling_.SendConnectRequest(session->id, target, winrt::to_hstring(Base64Encode(session->publicKey)),
                 candidates, preferences.EnableEncryption, account_.IsLoggedIn(), viewOnly, relayOnly);
             SetState(L"Connection request sent");
             return {true, session->id, L"Connection request sent"};
@@ -487,8 +488,8 @@ namespace Osmium::Core
                 }
                 hostSessions_[id] = session;
             }
-            signaling_.SendConnectChallenge(id, clientId, Base64Encode(session->publicKey),
-                Base64Encode(session->nonce), session->encryptionEnabled, session->relayOnly);
+            signaling_.SendConnectChallenge(id, clientId, winrt::to_hstring(Base64Encode(session->publicKey)),
+                winrt::to_hstring(Base64Encode(session->nonce)), session->encryptionEnabled, session->relayOnly);
             SetState(L"Sent access-code challenge to " + clientId);
         }
         catch (std::exception const& error)
@@ -905,7 +906,7 @@ namespace Osmium::Core
             if (session->boundAuth) session->authTag = BindSignalingAuthTag(session->sessionKey, session->authTag);
             const auto candidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
             const winrt::Windows::Data::Json::JsonArray emptyCandidates;
-            signaling_.SendConnectAuth(session->id, session->targetDeviceId, Base64Encode(session->authTag),
+            signaling_.SendConnectAuth(session->id, session->targetDeviceId, winrt::to_hstring(Base64Encode(session->authTag)),
                 session->relayOnly ? emptyCandidates : candidates, emptyCandidates);
             SetState(L"Access code verified; waiting for the transport bridge");
         }

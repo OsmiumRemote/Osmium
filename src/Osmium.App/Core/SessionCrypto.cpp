@@ -6,7 +6,7 @@ module;
 
 module Osmium.Core.SessionCrypto;
 import std;
-import winrt.base;
+import winrt_base;
 
 namespace Osmium::Core
 {

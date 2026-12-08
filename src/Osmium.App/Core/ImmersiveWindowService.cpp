@@ -6,7 +6,8 @@ module;
 module Osmium.Core.ImmersiveWindowService;
 
 import std;
-import winrt.base;
+import winrtplus.Microsoft.UI.Interop;
+import winrt_base;
 import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Windowing;
 import winrt.Microsoft.UI.Xaml;

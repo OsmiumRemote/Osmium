@@ -3,7 +3,7 @@ module;
 module Osmium.Core.FileWorkspacePaths;
 
 import std;
-import winrt.base;
+import winrt_base;
 
 namespace Osmium::Core
 {
@@ -104,7 +104,7 @@ namespace Osmium::Core
             if (!IsPortableWorkspaceName(name) || attributes == INVALID_FILE_ATTRIBUTES ||
                 (attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE))) continue;
             const bool directory = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-            const auto modified = std::filesystem::file_time_type::clock::to_sys(item.last_write_time());
+            const auto modified = std::chrono::clock_cast<std::chrono::system_clock>(item.last_write_time());
             const auto modifiedMs = std::chrono::duration_cast<std::chrono::milliseconds>(modified.time_since_epoch()).count();
             const auto size = directory ? 0 : static_cast<std::int64_t>(item.file_size());
             result.push_back({name, directory, size, modifiedMs});
