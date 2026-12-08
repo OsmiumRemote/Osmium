@@ -68,23 +68,33 @@ class AuxTransferProgressEvent {
       totalBytes <= 0 ? 0.0 : (transferredBytes / totalBytes).clamp(0.0, 1.0);
 }
 
+Uint8List _batchHeader(Uint8List manifest) {
+  final header = Uint8List(4 + manifest.length);
+  ByteData.sublistView(header).setUint32(0, manifest.length, Endian.little);
+  header.setAll(4, manifest);
+  return header;
+}
+
 class ClipboardFileManifest {
-  ClipboardFileManifest._(this.bytes, this.entries, this.length);
+  ClipboardFileManifest._(this.bytes, this.entries, this.roots, this.length);
 
   final Uint8List bytes;
   final Map<String, (int size, bool dir)> entries;
+  final List<String> roots;
   final int length;
 
-  static ClipboardFileManifest? parse(Uint8List bytes) {
+  static ClipboardFileManifest? parse(Uint8List bytes, {bool legacy = false}) {
     try {
       final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-      final roots = (json['roots'] as List).cast<String>();
+      final roots = legacy ? <String>[] : (json['roots'] as List).cast<String>();
       final entries = <String, (int, bool)>{};
       var length = 4 + bytes.length;
-      for (final value in (json['items'] as List).cast<Map<String, dynamic>>()) {
-        final path = value['rel'] as String;
+      final items = json['items'] ?? (legacy ? json['entries'] : null);
+      for (final value in (items as List).cast<Map<String, dynamic>>()) {
+        final name = (value['rel'] ?? (legacy ? value['relativePath'] : null)) as String;
+        final path = legacy ? name.replaceAll('\\', '/') : name;
         final size = value['size'] as int;
-        final directory = value['dir'] == true;
+        final directory = (value['dir'] ?? (legacy ? value['isDirectory'] : null)) == true;
         if (size < 0 || directory && size != 0 || entries.containsKey(path) ||
             path.contains('\0') || path.contains(':') || path.contains('\\') ||
             path.split('/').any((p) => p.isEmpty || p == '.' || p == '..')) return null;
@@ -92,14 +102,20 @@ class ClipboardFileManifest {
         length += size;
         if (length < 0 || length > 8192 * 1024 * 1024) return null;
       }
+      if (entries.isEmpty) return null;
+      if (legacy) {
+        roots.addAll(entries.keys.map((path) => path.split('/').first).toSet());
+        return ClipboardFileManifest._(bytes, entries, roots, length);
+      }
       final rootSet = roots.toSet();
-      if (entries.isEmpty || entries.length > 10000 || rootSet.length != roots.length) return null;
+      if (rootSet.length != roots.length || entries.length > 10000 ||
+          entries.keys.map((p) => p.toLowerCase()).toSet().length != entries.length) return null;
       for (final path in entries.keys) {
         final slash = path.lastIndexOf('/');
         if (slash < 0 ? !rootSet.remove(path) : entries[path.substring(0, slash)]?.$2 != true) return null;
       }
-      if (rootSet.isNotEmpty || entries.keys.map((p) => p.toLowerCase()).toSet().length != entries.length) return null;
-      return ClipboardFileManifest._(bytes, entries, length);
+      if (rootSet.isNotEmpty) return null;
+      return ClipboardFileManifest._(bytes, entries, roots, length);
     } on Object {
       return null; // Untrusted offer metadata.
     }
@@ -117,9 +133,7 @@ class ClipboardFileDownload implements AuxWorkspaceFile {
       for (final entry in manifest.entries.entries)
         if (!entry.value.$2 && entry.value.$1 > 0) (entry.key, entry.value.$1),
     ];
-    _header = Uint8List(4 + manifest.bytes.length);
-    ByteData.sublistView(_header).setUint32(0, manifest.bytes.length, Endian.little);
-    _header.setAll(4, manifest.bytes);
+    _header = _batchHeader(manifest.bytes);
   }
 
   final ClipboardFileManifest manifest;
@@ -175,7 +189,9 @@ class ClipboardFileDownload implements AuxWorkspaceFile {
   }
 
   @override
-  Future<void> commit() async {
+  Future<void> commit() => _io = _commit();
+
+  Future<void> _commit() async {
     if (_cancelled || _headerOffset != _header.length || _fileIndex != _items.length) {
       throw const FileSystemException('Incomplete clipboard file batch');
     }
@@ -190,9 +206,9 @@ class ClipboardFileDownload implements AuxWorkspaceFile {
       }
     }
     if (_cancelled) throw const FileSystemException('Clipboard paste was canceled');
-    final publishing = _publish();
-    _io = publishing.then<void>((_) {});
-    if (!await publishing) throw const FileSystemException('Could not finish Finder clipboard paste');
+    if (!await _publish()) {
+      throw const FileSystemException('Could not publish received files');
+    }
     if (!_finished.isCompleted) _finished.complete(true);
   }
 
@@ -202,8 +218,13 @@ class ClipboardFileDownload implements AuxWorkspaceFile {
     _cancelled = true;
     try { await _io; } on Exception { }
     if (_finished.isCompleted) return;
-    await _file?.close();
-    _finished.complete(false);
+    try {
+      await _file?.close();
+    } on FileSystemException {
+      // The transfer has already failed.
+    } finally {
+      _finished.complete(false);
+    }
   }
 }
 
@@ -225,14 +246,10 @@ class _PreparedBatch {
 }
 
 class _BatchReader {
-  _BatchReader(this.batch) {
-    prefix = Uint8List(4 + batch.manifest.length);
-    ByteData.sublistView(prefix).setUint32(0, batch.manifest.length, Endian.little);
-    prefix.setAll(4, batch.manifest);
-  }
+  _BatchReader(this.batch) : prefix = _batchHeader(batch.manifest);
 
   final _PreparedBatch batch;
-  late final Uint8List prefix;
+  final Uint8List prefix;
   int prefixOffset = 0;
   int fileIndex = 0;
   int remaining = 0;
@@ -280,6 +297,12 @@ class _BatchReader {
   }
 }
 
+typedef _ChunkSource = ({
+  int length,
+  Uint8List Function(int) read,
+  void Function() close,
+});
+
 class _OutgoingTransfer {
   _OutgoingTransfer({
     required this.id,
@@ -290,10 +313,8 @@ class _OutgoingTransfer {
     required this.totalChunks,
     this.completion,
     this.source,
-    this.fileBytes = 0,
     this.grant = 0,
     this.keepSending,
-    this.batchReader,
     this.clipboardRequest = 0,
   }) : createdMs = DateTime.now().millisecondsSinceEpoch,
        lastActivityMs = DateTime.now().millisecondsSinceEpoch;
@@ -305,15 +326,13 @@ class _OutgoingTransfer {
   final String summaryName;
   final int totalChunks;
   final Completer<bool>? completion;
-  final RandomAccessFile? source;
-  final int fileBytes;
+  final _ChunkSource? source;
   final int grant;
   final bool Function()? keepSending;
-  final _BatchReader? batchReader;
   final int clipboardRequest;
   final workspaceChunks = <int, Uint8List>{};
-  bool get streaming => source != null || batchReader != null;
-  int get totalBytes => streaming ? fileBytes : payload.length;
+  bool get streaming => source != null;
+  int get totalBytes => source?.length ?? payload.length;
 
   bool startAccepted = false;
   int baseSeq = 0;
@@ -455,8 +474,7 @@ class AuxTransferChannel {
     if (!canReceiveFile) return false;
     final request = ++_nextClipboardRequest;
     _downloads[request] = download;
-    _progressCtrl.add(AuxTransferProgressEvent(isOutgoing: false, type: AuxTransferType.fileBatch,
-        summaryName: '准备粘贴', transferredBytes: 0, totalBytes: download.length, completed: false));
+    _fileProgress(false, '准备粘贴', download.length);
     unawaited(_sendFileControl(3, revision, request).then((sent) {
       if (!sent) unawaited(download.abort());
     }));
@@ -466,9 +484,7 @@ class AuxTransferChannel {
     try {
       final success = await download.result;
       if (!success && !_disposed) {
-        _progressCtrl.add(AuxTransferProgressEvent(isOutgoing: false, type: AuxTransferType.fileBatch,
-            summaryName: '文件粘贴', transferredBytes: 0, totalBytes: download.length, completed: false,
-            failed: true, message: '无法完成文件粘贴'));
+        _fileProgress(false, '文件粘贴', download.length, error: '无法完成文件粘贴');
       }
       return success;
     } finally {
@@ -518,6 +534,15 @@ class AuxTransferChannel {
   Stream<List<String>> get filesReceivedStream => _filesReceivedCtrl.stream;
   Stream<Uint8List> get desktopWallpaperStream => _desktopWallpaperCtrl.stream;
   Stream<AuxTransferProgressEvent> get progressStream => _progressCtrl.stream;
+
+  void _fileProgress(bool outgoing, String name, int total,
+      {int transferred = 0, bool completed = false, String error = ''}) {
+    _progressCtrl.add(AuxTransferProgressEvent(
+      isOutgoing: outgoing, type: AuxTransferType.fileBatch, summaryName: name,
+      transferredBytes: transferred, totalBytes: total, completed: completed,
+      failed: error.isNotEmpty, message: error,
+    ));
+  }
 
   void sendFeatureConfig({
     required bool sharedClipboard,
@@ -699,8 +724,10 @@ class AuxTransferChannel {
   Future<bool> _sendPreparedFiles(_PreparedBatch batch, int request) {
     if (!canSendFile) return Future.value(false);
     final completion = Completer<bool>();
+    final reader = _BatchReader(batch);
     _startOutgoing(AuxTransferType.fileBatch, Uint8List(0), batch.roots.length,
-        batch.summary, completion, () => canSendFile, _BatchReader(batch), request);
+        batch.summary, completion, () => canSendFile,
+        (length: batch.length, read: reader.read, close: reader.close), request);
     return completion.future;
   }
 
@@ -787,33 +814,17 @@ class AuxTransferChannel {
       await source.close();
       return false;
     }
-    final id = _nextId;
-    _nextId += 2;
     final completion = Completer<bool>();
-    final tr = _OutgoingTransfer(
-      id: id,
-      type: AuxTransferType.workspaceData,
-      payload: Uint8List(0),
-      itemCount: 1,
-      summaryName: '',
-      totalChunks: _chunkCount(size),
-      completion: completion,
-      source: source,
-      fileBytes: size,
-      grant: grant,
-      keepSending: keepSending,
-    );
-    _outgoing[id] = tr;
-    _sendTransferStart(tr);
-    tr.lastStartSendMs = DateTime.now().millisecondsSinceEpoch;
+    _startOutgoing(AuxTransferType.workspaceData, Uint8List(0), 1, '',
+        completion, keepSending,
+        (length: size, read: source.readSync, close: source.closeSync), 0, grant);
     return completion.future;
   }
 
   void _closeOutgoing(_OutgoingTransfer tr, bool success) {
     _outgoing.remove(tr.id);
     try {
-      tr.source?.closeSync();
-      tr.batchReader?.close();
+      tr.source?.close();
     } on FileSystemException {
       // The receive-side commit determines success.
     }
@@ -842,8 +853,9 @@ class AuxTransferChannel {
     String summary, [
     Completer<bool>? completion,
     bool Function()? keepSending,
-    _BatchReader? batchReader,
+    _ChunkSource? source,
     int clipboardRequest = 0,
+    int grant = 0,
   ]) {
     final id = _nextId;
     _nextId += 2; // Odd IDs for client/controller
@@ -855,9 +867,8 @@ class AuxTransferChannel {
         }
       }
     }
-    final totalChunks = batchReader != null ? _chunkCount(batchReader.batch.length) : payload.isEmpty
-        ? 1
-        : ((payload.length + _chunkSize - 1) ~/ _chunkSize);
+    final totalChunks = source != null ? _chunkCount(source.length) :
+        (payload.isEmpty ? 1 : _chunkCount(payload.length));
     final tr = _OutgoingTransfer(
       id: id,
       type: type,
@@ -867,8 +878,8 @@ class AuxTransferChannel {
       totalChunks: totalChunks,
       completion: completion,
       keepSending: keepSending,
-      batchReader: batchReader,
-      fileBytes: batchReader?.batch.length ?? 0,
+      source: source,
+      grant: grant,
       clipboardRequest: clipboardRequest,
     );
     _outgoing[id] = tr;
@@ -876,16 +887,7 @@ class AuxTransferChannel {
     tr.lastStartSendMs = DateTime.now().millisecondsSinceEpoch;
 
     if (type == AuxTransferType.fileBatch) {
-      _progressCtrl.add(
-        AuxTransferProgressEvent(
-          isOutgoing: true,
-          type: type,
-          summaryName: summary,
-          transferredBytes: 0,
-          totalBytes: tr.totalBytes,
-          completed: false,
-        ),
-      );
+      _fileProgress(true, summary, tr.totalBytes);
     }
   }
 
@@ -950,18 +952,7 @@ class AuxTransferChannel {
           if (outgoing != null) _closeOutgoing(outgoing, false);
           _abortIncoming(id);
           if (outgoing != null && outgoing.type == AuxTransferType.fileBatch) {
-            _progressCtrl.add(
-              AuxTransferProgressEvent(
-                isOutgoing: true,
-                type: outgoing.type,
-                summaryName: outgoing.summaryName,
-                transferredBytes: 0,
-                totalBytes: outgoing.payload.length,
-                completed: false,
-                failed: true,
-                message: '接收端未能保存文件',
-              ),
-            );
+            _fileProgress(true, outgoing.summaryName, outgoing.totalBytes, error: '接收端未能保存文件');
           }
         }
         break;
@@ -1100,18 +1091,7 @@ class AuxTransferChannel {
     if (!accepted) {
       _closeOutgoing(tr, false);
       if (tr.type == AuxTransferType.fileBatch) {
-        _progressCtrl.add(
-          AuxTransferProgressEvent(
-            isOutgoing: true,
-            type: tr.type,
-            summaryName: tr.summaryName,
-            transferredBytes: 0,
-            totalBytes: tr.payload.length,
-            completed: false,
-            failed: true,
-            message: '主机拒绝接收',
-          ),
-        );
+        _fileProgress(true, tr.summaryName, tr.totalBytes, error: '主机拒绝接收');
       }
       return;
     }
@@ -1198,16 +1178,14 @@ class AuxTransferChannel {
         }
         final batch = bytes.takeBytes();
         await inc.workspace!.write(batch);
-        if (inc.workspace is ClipboardFileDownload && inc.type == AuxTransferType.fileBatch) {
-          _progressCtrl.add(AuxTransferProgressEvent(isOutgoing: false, type: inc.type,
-              summaryName: inc.summaryName, transferredBytes: inc.receivedBytes + batch.length,
-              totalBytes: inc.totalBytes, completed: inc.receivedBytes + batch.length >= inc.totalBytes));
-        }
         if (!_stillReceiving(inc)) return;
         while (inc.baseSeq < end) {
           inc.outOfOrder.remove(inc.baseSeq++);
         }
         inc.receivedBytes += batch.length;
+        if (inc.type == AuxTransferType.fileBatch) {
+          _fileProgress(false, inc.summaryName, inc.totalBytes, transferred: inc.receivedBytes);
+        }
         if (inc.baseSeq == inc.totalChunks) {
           inc.ackDirty = false;
           await _completeIncoming(inc);
@@ -1283,33 +1261,14 @@ class AuxTransferChannel {
             tr.baseSeq >= tr.totalChunks)) {
       _closeOutgoing(tr, true);
       if (tr.type == AuxTransferType.fileBatch && !superseded) {
-        _progressCtrl.add(
-          AuxTransferProgressEvent(
-            isOutgoing: true,
-            type: tr.type,
-            summaryName: tr.summaryName,
-            transferredBytes: tr.payload.length,
-            totalBytes: tr.payload.length,
-            completed: true,
-          ),
-        );
+        _fileProgress(true, tr.summaryName, tr.totalBytes, transferred: tr.totalBytes, completed: true);
       }
-    } else if (tr.streaming) {
-      _scheduleWorkspacePump();
-    } else if (tr.type == AuxTransferType.fileBatch) {
-      _progressCtrl.add(
-        AuxTransferProgressEvent(
-          isOutgoing: true,
-          type: tr.type,
-          summaryName: tr.summaryName,
-          transferredBytes: (tr.baseSeq * _chunkSize).clamp(
-            0,
-            tr.payload.length,
-          ),
-          totalBytes: tr.payload.length,
-          completed: false,
-        ),
-      );
+    } else {
+      if (tr.streaming) _scheduleWorkspacePump();
+      if (tr.type == AuxTransferType.fileBatch) {
+        _fileProgress(true, tr.summaryName, tr.totalBytes,
+            transferred: (tr.baseSeq * _chunkSize).clamp(0, tr.totalBytes));
+      }
     }
   }
 
@@ -1331,6 +1290,9 @@ class AuxTransferChannel {
     }
     finished[inc.id] = (inc.totalChunks, DateTime.now().millisecondsSinceEpoch, inc.superseded);
     _sendTransferAck(inc.id, inc.totalChunks, 0, complete: true, superseded: inc.superseded);
+    if (inc.type == AuxTransferType.fileBatch && !inc.superseded) {
+      _fileProgress(false, inc.summaryName, inc.totalBytes, transferred: inc.totalBytes, completed: true);
+    }
   }
 
   bool _stillReceiving(_IncomingTransfer inc) =>
@@ -1396,100 +1358,48 @@ class AuxTransferChannel {
         _desktopWallpaperCtrl.add(bytes);
         return true;
       }
-    } else if (inc.type == AuxTransferType.fileBatch && bytes.length >= 4) {
-      try {
-        final manifestLen = ByteData.sublistView(bytes)
-            .getUint32(0, Endian.little);
-        if (4 + manifestLen <= bytes.length) {
-          final manifest = jsonDecode(
-            utf8.decode(bytes.sublist(4, 4 + manifestLen)),
-          ) as Map<String, dynamic>;
-          final entries = (manifest['items'] ?? manifest['entries']) as List;
-          final files = <(String, int, int, bool)>[];
-          final names = <String>{};
-          var offset = 4 + manifestLen;
-          for (final item in entries.cast<Map<String, dynamic>>()) {
-            final path = _safeRelativePath(
-              (item['rel'] ?? item['relativePath']) as String,
-            );
-            final size = item['size'] as int;
-            final isDir = (item['dir'] ?? item['isDirectory']) == true;
-            if (size < 0 ||
-                size > bytes.length - offset ||
-                (isDir && size != 0) ||
-                !names.add(path)) {
-              throw const FormatException('Invalid file batch');
-            }
-            files.add((path, offset, offset + size, isDir));
-            offset += size;
-          }
-          if (offset != bytes.length ||
-              files.isEmpty ||
-              !_stillReceiving(inc)) {
-            return false;
-          }
-          final dir = await getApplicationDocumentsDirectory();
-          if (!_stillReceiving(inc)) return false;
-          final outDir = Directory('${dir.path}/OsmiumReceived');
-          await outDir.create(recursive: true);
-          final batchDir = await outDir.createTemp('Transfer-');
-          final savedPaths = <String>{};
-          try {
-            for (final (path, start, end, isDir) in files) {
-              if (!_stillReceiving(inc)) break;
-              final output = '${batchDir.path}/$path';
-              if (isDir) {
-                await Directory(output).create(recursive: true);
-              } else {
-                final file = File(output);
-                await file.parent.create(recursive: true);
-                await file.create(exclusive: true);
-                await file.writeAsBytes(
-                  Uint8List.sublistView(bytes, start, end),
-                );
-              }
-              savedPaths.add('${batchDir.path}/${path.split('/').first}');
-            }
-          } catch (_) {
-            await batchDir.delete(recursive: true);
-            rethrow;
-          }
-          if (!_stillReceiving(inc)) {
-            await batchDir.delete(recursive: true);
-            return false;
-          }
-          final roots = savedPaths.toList();
-          final expected = await inc.clipboardRevision;
-          final write = writeClipboard;
-          bool? published = false;
-          if (_stillReceiving(inc) && write != null) {
-            published = await write(roots, expected,
-              () => _stillReceiving(inc));
-          }
-          if (!_stillReceiving(inc)) {
-            if (published != true) await batchDir.delete(recursive: true);
-            return false;
-          }
-          _filesReceivedCtrl.add(roots);
-          _progressCtrl.add(
-            AuxTransferProgressEvent(
-              isOutgoing: false,
-              type: AuxTransferType.fileBatch,
-              summaryName: inc.summaryName,
-              transferredBytes: inc.totalBytes,
-              totalBytes: inc.totalBytes,
-              completed: true,
-            ),
-          );
-          return true;
-        }
-      } on Exception {
-        return false;
-      } on TypeError {
-        return false;
-      }
+    } else if (inc.type == AuxTransferType.fileBatch) {
+      return _saveReceivedFiles(inc, bytes);
     }
     return false;
+  }
+
+  Future<bool> _saveReceivedFiles(_IncomingTransfer inc, Uint8List bytes) async {
+    if (bytes.length < 4 || bytes.length != inc.totalBytes) return false;
+    final length = ByteData.sublistView(bytes).getUint32(0, Endian.little);
+    if (length > _maxFileManifest || length > bytes.length - 4) return false;
+    final manifest = ClipboardFileManifest.parse(Uint8List.sublistView(bytes, 4, length + 4), legacy: true);
+    if (manifest == null || manifest.length != bytes.length || !_stillReceiving(inc)) return false;
+
+    Directory? staging;
+    ClipboardFileDownload? download;
+    var retained = false;
+    try {
+      final documents = await getApplicationDocumentsDirectory();
+      if (!_stillReceiving(inc)) return false;
+      final target = await Directory('${documents.path}/OsmiumReceived').create(recursive: true);
+      final directory = staging = await target.createTemp('Transfer-');
+      download = ClipboardFileDownload(manifest, directory, () async {
+        final roots = manifest.roots.map((root) => '${directory.path}/$root').toList();
+        final expected = await inc.clipboardRevision;
+        if (!_stillReceiving(inc)) return false;
+        final published = await writeClipboard?.call(roots, expected, () => _stillReceiving(inc));
+        final current = _stillReceiving(inc);
+        retained = published == true || current;
+        if (current) _filesReceivedCtrl.add(roots);
+        return retained;
+      });
+      await download.write(bytes);
+      await download.commit();
+      return _stillReceiving(inc);
+    } on Exception {
+      await download?.abort();
+      return false;
+    } finally {
+      if (!retained && staging != null) {
+        try { await staging.delete(recursive: true); } on FileSystemException { }
+      }
+    }
   }
 
   static String _safeRelativePath(String value) {
@@ -1583,18 +1493,7 @@ class AuxTransferChannel {
         if (tr.streaming) _sendCancel(id);
       }
       if (tr?.type != AuxTransferType.fileBatch) continue;
-      _progressCtrl.add(
-        AuxTransferProgressEvent(
-          isOutgoing: true,
-          type: tr!.type,
-          summaryName: tr.summaryName,
-          transferredBytes: 0,
-          totalBytes: tr.payload.length,
-          completed: false,
-          failed: true,
-          message: '传输超时',
-        ),
-      );
+      _fileProgress(true, tr!.summaryName, tr.totalBytes, error: '传输超时');
     }
 
     _scheduleWorkspacePump();
@@ -1667,7 +1566,7 @@ class AuxTransferChannel {
       final seq = tr.nextSendSeq;
       tr.workspaceChunks.putIfAbsent(seq, () {
         final length = (tr.totalBytes - seq * _chunkSize).clamp(0, _chunkSize);
-        final bytes = tr.batchReader?.read(length) ?? tr.source!.readSync(length);
+        final bytes = tr.source!.read(length);
         if (bytes.length != length)
           throw const FileSystemException('Source changed');
         return bytes;
