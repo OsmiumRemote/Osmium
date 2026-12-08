@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <ItemGroup Label="ProjectConfigurations">
         <ProjectConfiguration Include="Debug|x64">
@@ -28,7 +28,6 @@
         <PreferredToolArchitecture>x64</PreferredToolArchitecture>
         <MinimumVisualStudioVersion>18.7</MinimumVisualStudioVersion>
         <EnableNativePackageReferenceSupport>true</EnableNativePackageReferenceSupport>
-        <OsmiumWdkPackageVersion>10.0.28000.3231</OsmiumWdkPackageVersion>
     </PropertyGroup>
 
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props"/>
@@ -174,8 +173,8 @@
 
     <ItemGroup>
         <!-- Both architectures share NuGet restore assets. Select the WDK content explicitly for each platform. -->
-        <PackageReference Include="Microsoft.Windows.WDK.x64" Version="$(OsmiumWdkPackageVersion)" GeneratePathProperty="true"/>
-        <PackageReference Include="Microsoft.Windows.WDK.ARM64" Version="$(OsmiumWdkPackageVersion)" GeneratePathProperty="true"/>
+        <PackageReference Include="Microsoft.Windows.WDK.x64" GeneratePathProperty="true"/>
+        <PackageReference Include="Microsoft.Windows.WDK.ARM64" GeneratePathProperty="true"/>
     </ItemGroup>
 
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets"/>
