@@ -33,6 +33,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         });
         ApplyLocalization();
         SetActions(false, false, false, false, 0, L"");
+        SetManagementActions(false, false, false, false, false, false, false);
     }
 
     void PeerDevicePage::ApplyLocalization()
@@ -41,6 +42,11 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         MenuViewOnlyItem().Text(LocalizationService::GetString(L"Peer_ViewOnlyAction"));
         MenuCopyIdItem().Text(LocalizationService::GetString(L"Peer_CopyIdAction"));
         MenuRefreshItem().Text(LocalizationService::GetString(L"Gamepad_RefreshBtn"));
+        MenuRenameItem().Text(LocalizationService::GetString(L"Set_DeviceRenameTitle"));
+        FlyoutRenameDevice().Text(MenuRenameItem().Text());
+        DockWakeLabel().Text(LocalizationService::GetString(L"Power_ActionWake"));
+        DockRestartLabel().Text(LocalizationService::GetString(L"Power_ActionRestart"));
+        DockShutdownLabel().Text(LocalizationService::GetString(L"Power_ActionShutdown"));
         FlyoutCopyId().Text(MenuCopyIdItem().Text());
         FlyoutRefresh().Text(MenuRefreshItem().Text());
         FlyoutManageDevices().Text(LocalizationService::GetString(L"Acc_TabDevices"));
@@ -152,6 +158,34 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         else DockConnectLabel().Text(LocalizationService::GetString(L"Peer_ConnectAction"));
         PeerControllingDurationText().Text(duration);
     }
+
+    void PeerDevicePage::SetManagementActions(bool rename, bool showWake, bool showOnlinePower, bool canWake, bool canOnlinePower, bool profileComplete, bool hasMacs)
+    {
+        MenuRenameItem().IsEnabled(rename);
+        FlyoutRenameDevice().IsEnabled(rename);
+        const auto setPower = [](bool show, bool enabled, ColumnDefinition const& column, Button const& button, Border const& divider)
+        {
+            column.Width(GridLength{show ? 1.0 : 0.0, show ? GridUnitType::Star : GridUnitType::Pixel});
+            button.Visibility(show ? Visibility::Visible : Visibility::Collapsed);
+            divider.Visibility(button.Visibility());
+            button.IsEnabled(enabled);
+        };
+        setPower(showWake, canWake, ColDockWake(), DockWakeBtn(), DockWakeDivider());
+        setPower(showOnlinePower, canOnlinePower, ColDockRestart(), DockRestartBtn(), DockRestartDivider());
+        setPower(showOnlinePower, canOnlinePower, ColDockShutdown(), DockShutdownBtn(), DockShutdownDivider());
+        IInspectable profileTip{nullptr};
+        if (!profileComplete) profileTip = box_value(hstring(LocalizationService::GetString(L"Power_ProfileIncompleteHint")));
+        IInspectable wakeTip = profileTip;
+        if (profileComplete && !hasMacs) wakeTip = box_value(hstring(LocalizationService::GetString(L"Power_TargetNoMacHint")));
+        ToolTipService::SetToolTip(DockWakeBtn(), wakeTip);
+        ToolTipService::SetToolTip(DockRestartBtn(), profileTip);
+        ToolTipService::SetToolTip(DockShutdownBtn(), profileTip);
+    }
+
+    void PeerDevicePage::RenamePeerDevice_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Rename"); }
+    void PeerDevicePage::PowerWake_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Wake"); }
+    void PeerDevicePage::PowerRestart_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Restart"); }
+    void PeerDevicePage::PowerShutdown_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Shutdown"); }
 
     void PeerDevicePage::SetStatus(hstring const& message) { ActionStatus().Text(message); }
     void PeerDevicePage::Request(hstring const& action) { actionRequested_(*this, box_value(action)); }

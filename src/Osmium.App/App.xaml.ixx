@@ -115,6 +115,8 @@ export namespace winrt::Osmium::implementation
         void RefreshPeerDetails();
         void RefreshPeerActions();
         void HandlePeerAction(hstring const& action);
+        winrt::fire_and_forget RunPeerManagement(hstring action);
+        winrt::fire_and_forget SubmitPeerRename(hstring deviceId, hstring name, Microsoft::UI::Xaml::Controls::ContentDialogButtonClickEventArgs args, Microsoft::UI::Xaml::Controls::TextBlock errorText);
         void HandleAccountDeviceSync(winrt::Windows::Data::Json::JsonObject const& message);
         void RefreshAccountDevices();
         void UpdateAccountProfile();
@@ -215,6 +217,7 @@ export namespace winrt::Osmium::implementation
         std::vector<std::optional<std::wstring>> touchLayoutHistory_;
         std::unique_ptr<::Osmium::Core::QuickLaunchHostService> quickLaunchHost_;
         bool quickLaunchSigningOut_{};
+        bool peerManagementBusy_{};
         std::uint64_t deviceListRevision_{};
         winrt::hstring selectedAccountDevice_;
         winrt::Osmium::ViewModels::QuickLaunchViewModel quickLaunchViewModel_{ nullptr };

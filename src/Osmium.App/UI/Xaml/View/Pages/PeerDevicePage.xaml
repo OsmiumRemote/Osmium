@@ -46,6 +46,7 @@
                             <MenuFlyoutItem x:Name="MenuConnectItem" Click="ConnectInteractive_Click" />
                             <MenuFlyoutItem x:Name="MenuViewOnlyItem" Click="ConnectViewOnly_Click" />
                             <MenuFlyoutSeparator />
+                            <MenuFlyoutItem x:Name="MenuRenameItem" Click="RenamePeerDevice_Click" />
                             <MenuFlyoutItem x:Name="MenuCopyIdItem" Click="CopyDeviceId_Click" />
                             <MenuFlyoutItem x:Name="MenuRefreshItem" Click="RefreshDevice_Click" />
                         </MenuFlyout>
@@ -237,6 +238,59 @@
                                 </StackPanel>
                             </Button>
 
+                            <Border x:Name="DockWakeDivider" Grid.Column="5"
+                                    Style="{StaticResource OsmiumVerticalDividerStyle}"
+                                    Visibility="Collapsed" />
+
+                            <Button x:Name="DockWakeBtn"
+                                    Grid.Column="6"
+                                    Style="{StaticResource OsmiumHeroDockButtonStyle}"
+                                    Visibility="Collapsed"
+                                    Click="PowerWake_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xF60E;" />
+                                    <TextBlock x:Name="DockWakeLabel" FontSize="13" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+
+                            <Border x:Name="DockRestartDivider" Grid.Column="7"
+                                    Style="{StaticResource OsmiumVerticalDividerStyle}"
+                                    Visibility="Collapsed" />
+
+                            <Button x:Name="DockRestartBtn"
+                                    Grid.Column="8"
+                                    Style="{StaticResource OsmiumHeroDockButtonStyle}"
+                                    Visibility="Collapsed"
+                                    Click="PowerRestart_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xF13E;" />
+                                    <TextBlock x:Name="DockRestartLabel" FontSize="13" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+
+                            <Border x:Name="DockShutdownDivider" Grid.Column="9"
+                                    Style="{StaticResource OsmiumVerticalDividerStyle}"
+                                    Visibility="Collapsed" />
+
+                            <Button x:Name="DockShutdownBtn"
+                                    Grid.Column="10"
+                                    Style="{StaticResource OsmiumHeroDockButtonStyle}"
+                                    Visibility="Collapsed"
+                                    Click="PowerShutdown_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}"
+                                              Glyph="&#xF60E;"
+                                              Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                                    <TextBlock x:Name="DockShutdownLabel"
+                                               FontSize="13"
+                                               Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+
                             <Border Grid.Column="11" Style="{StaticResource OsmiumVerticalDividerStyle}" />
 
                             <Button x:Name="DockDisconnectBtn"
@@ -268,6 +322,7 @@
                                 <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xF134;" />
                                 <Button.Flyout>
                                     <MenuFlyout x:Name="DockMoreFlyout" Placement="BottomEdgeAlignedRight">
+                                        <MenuFlyoutItem x:Name="FlyoutRenameDevice" Click="RenamePeerDevice_Click" />
                                         <MenuFlyoutItem x:Name="FlyoutCopyId" Click="CopyDeviceId_Click" />
                                         <MenuFlyoutItem x:Name="FlyoutRefresh" Click="RefreshDevice_Click" />
                                         <MenuFlyoutSeparator />

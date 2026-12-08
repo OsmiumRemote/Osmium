@@ -2020,12 +2020,13 @@ namespace winrt::Osmium::implementation
         if (!device)
         {
             window_.PeerDetails().SetActions(false, false, false, false, 0, L"");
+            window_.PeerDetails().SetManagementActions(false, false, false, false, false, false, false);
             return;
         }
         const bool authorized = account_->IsLoggedIn() && !account_->IsLocked();
         const int cooldown = remoteConnectViewModel_.ConnectCooldownSeconds();
         const bool computer = device->IsComputerDevice();
-        const bool connect = authorized && computer && device->online && device->allowRemote && remoteSessions_ &&
+        const bool connect = authorized && device->SupportsRemoteHost() && device->online && device->allowRemote && remoteSessions_ &&
             cooldown == 0 && !remoteConnectViewModel_.IsConnecting() && !remoteSessions_->IsControllingDevice(device->deviceId);
         const bool disconnect = authorized && remoteSessions_ && device->isBeingControlled;
         const bool blacklist = disconnect && computer && !device->controllerUserId.empty() && device->controllerUserId != account_->UserId();
@@ -2037,7 +2038,15 @@ namespace winrt::Osmium::implementation
             duration = seconds >= 3600 ? std::format(L"{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60) :
                 std::format(L"{:02}:{:02}", seconds / 60, seconds % 60);
         }
-        window_.PeerDetails().SetActions(computer, connect, disconnect, blacklist, cooldown, duration);
+        auto page = window_.PeerDetails();
+        page.SetActions(computer, connect, disconnect, blacklist, cooldown, duration);
+        const bool canManage = authorized && !peerManagementBusy_ && (!remoteSessions_ || !remoteSessions_->IsHostStreaming());
+        const bool power = computer && device->allowRemotePower;
+        const bool profileComplete = account_->IsProfileComplete();
+        const bool canPower = power && canManage && profileComplete;
+        const bool hasMacs = !device->wolMacs.empty();
+        page.SetManagementActions(canManage, power && !device->online, power && device->online,
+            canPower && !device->online && hasMacs, canPower && device->online, profileComplete, hasMacs);
     }
 
     void App::HandlePeerAction(hstring const& action)
@@ -2051,6 +2060,7 @@ namespace winrt::Osmium::implementation
         }
         else if (action == L"Refresh") RefreshAccountDevices();
         else if (action == L"ManageDevices") window_.NavigateTo(L"Account");
+        else if (action == L"Rename" || action == L"Wake" || action == L"Restart" || action == L"Shutdown") RunPeerManagement(action);
         else if (action == L"Connect" || action == L"ViewOnly")
         {
             RefreshConnectCooldown();
@@ -2072,6 +2082,218 @@ namespace winrt::Osmium::implementation
                 remoteSessions_->BlacklistControllerOnDevice(device->deviceId);
             if (!sent) ShowErrorDialog(L"Could not send the device request.");
             else RefreshAccountDevices();
+        }
+    }
+
+    winrt::fire_and_forget App::SubmitPeerRename(hstring deviceId, hstring name, Microsoft::UI::Xaml::Controls::ContentDialogButtonClickEventArgs args, Microsoft::UI::Xaml::Controls::TextBlock errorText)
+    {
+        auto lifetime = get_strong();
+        auto deferral = args.GetDeferral();
+        args.Cancel(true);
+        const winrt::apartment_context uiThread;
+        bool ok = false;
+        int code = ::Osmium::Core::OsmiumErrorCode::AccountAuthRequired;
+        if (!exiting_ && account_ && account_->IsLoggedIn() && !account_->IsLocked() &&
+            (!remoteSessions_ || !remoteSessions_->IsHostStreaming()) && window_.SelectedPeerDeviceId() == deviceId)
+        {
+            co_await winrt::resume_background();
+            try
+            {
+                const WorkerApartment apartment;
+                const auto result = account_->RenameDevice(deviceId, name);
+                ok = result.ok;
+                code = result.code;
+            }
+            catch (...) { code = ::Osmium::Core::OsmiumErrorCode::NetworkError; }
+            co_await uiThread;
+        }
+        try
+        {
+            args.Cancel(!ok);
+            if (!ok)
+            {
+                errorText.Text(AccountError(code, ::Osmium::Core::LocalizationService::GetString(L"Set_DeviceRenameTitle") + L": "));
+                errorText.Visibility(Microsoft::UI::Xaml::Visibility::Visible);
+            }
+        }
+        catch (...) {}
+        deferral.Complete();
+    }
+
+    winrt::fire_and_forget App::RunPeerManagement(hstring action)
+    {
+        auto lifetime = get_strong();
+        const auto device = SelectedPeerDevice();
+        if (!device || peerManagementBusy_ || !account_->IsLoggedIn() || account_->IsLocked() ||
+            (remoteSessions_ && remoteSessions_->IsHostStreaming())) co_return;
+        using namespace Microsoft::UI::Xaml;
+        using namespace Microsoft::UI::Xaml::Controls;
+        using ::Osmium::Core::LocalizationService;
+        auto page = window_.PeerDetails();
+        auto root = page.XamlRoot();
+        if (!root) co_return;
+
+        const bool rename = action == L"Rename";
+        const bool wake = action == L"Wake";
+        if (!rename && (!device->IsComputerDevice() || !device->allowRemotePower || !account_->IsProfileComplete() ||
+            (wake ? device->online || device->wolMacs.empty() : !device->online))) co_return;
+
+        peerManagementBusy_ = true;
+        struct ResetBusy
+        {
+            bool& busy;
+            ~ResetBusy() { busy = false; }
+        } resetBusy{peerManagementBusy_};
+
+        const auto id = hstring(device->deviceId);
+        const auto name = device->deviceName.empty() ? ::Osmium::Core::DeviceIdentity::FormatDeviceId(device->deviceId) : device->deviceName;
+        const winrt::apartment_context uiThread;
+        auto showMessage = [root, page](hstring const& title, hstring const& message) -> ContentDialog
+        {
+            TextBlock body;
+            body.Text(message);
+            body.TextWrapping(TextWrapping::Wrap);
+            body.MaxWidth(420);
+            ContentDialog dialog;
+            dialog.XamlRoot(root);
+            dialog.RequestedTheme(page.ActualTheme());
+            dialog.Title(box_value(title));
+            dialog.Content(body);
+            dialog.CloseButtonText(LocalizationService::GetString(L"Assist_OkBtn"));
+            dialog.DefaultButton(ContentDialogButton::Close);
+            return dialog;
+        };
+
+        try
+        {
+            RefreshPeerActions();
+            if (rename)
+            {
+                const auto originalName = device->rawDeviceName.empty() ? device->deviceName : device->rawDeviceName;
+                TextBox nameBox;
+                nameBox.Header(box_value(hstring(LocalizationService::GetString(L"Set_DeviceRenameHeader"))));
+                nameBox.PlaceholderText(originalName);
+                nameBox.Text(device->customName);
+                nameBox.MaxLength(24);
+                nameBox.CornerRadius(CornerRadius{6, 6, 6, 6});
+                TextBlock hint;
+                const std::array hintArgs{originalName};
+                hint.Text(LocalizationService::Format(L"Set_DeviceRenameHintFmt", hintArgs));
+                hint.TextWrapping(TextWrapping::Wrap);
+                TextBlock error;
+                error.TextWrapping(TextWrapping::Wrap);
+                error.Visibility(Visibility::Collapsed);
+                StackPanel panel;
+                panel.Spacing(10);
+                panel.MinWidth(340);
+                panel.MaxWidth(400);
+                panel.Children().Append(nameBox);
+                panel.Children().Append(hint);
+                panel.Children().Append(error);
+                ContentDialog dialog;
+                dialog.XamlRoot(root);
+                dialog.RequestedTheme(page.ActualTheme());
+                dialog.Title(box_value(hstring(LocalizationService::GetString(L"Set_DeviceRenameTitle"))));
+                dialog.Content(panel);
+                dialog.PrimaryButtonText(LocalizationService::GetString(L"Acc_SaveBtn"));
+                if (!device->customName.empty()) dialog.SecondaryButtonText(LocalizationService::GetString(L"Set_DeviceClearRenameBtn"));
+                dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
+                dialog.DefaultButton(ContentDialogButton::Primary);
+                dialog.PrimaryButtonClick([weak = get_weak(), id, nameBox, error](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
+                {
+                    if (auto app = weak.get()) app->SubmitPeerRename(id, nameBox.Text(), args, error);
+                    else args.Cancel(true);
+                });
+                dialog.SecondaryButtonClick([weak = get_weak(), id, error](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
+                {
+                    if (auto app = weak.get()) app->SubmitPeerRename(id, L"", args, error);
+                    else args.Cancel(true);
+                });
+                const auto result = co_await dialog.ShowAsync();
+                if (result != ContentDialogResult::None && !exiting_) RefreshAccountDevices();
+                co_return;
+            }
+
+            const bool restart = action == L"Restart";
+            if (!wake)
+            {
+                const std::array args{name};
+                auto confirmation = showMessage(
+                    LocalizationService::GetString(restart ? L"Power_ConfirmRestartTitle" : L"Power_ConfirmShutdownTitle"),
+                    LocalizationService::Format(restart ? L"Power_ConfirmRestartBodyFmt" : L"Power_ConfirmShutdownBodyFmt", args));
+                confirmation.PrimaryButtonText(LocalizationService::GetString(restart ? L"Power_ActionRestart" : L"Power_ActionShutdown"));
+                confirmation.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
+                if (co_await confirmation.ShowAsync() != ContentDialogResult::Primary) co_return;
+            }
+            const auto current = SelectedPeerDevice();
+            if (exiting_ || !current || current->deviceId != device->deviceId || !account_->IsLoggedIn() || account_->IsLocked() ||
+                !account_->IsProfileComplete() || !current->allowRemotePower ||
+                (remoteSessions_ && remoteSessions_->IsHostStreaming()) ||
+                (wake ? current->online || current->wolMacs.empty() : !current->online)) co_return;
+
+            ::Osmium::Core::RemotePowerResult result{};
+            result.errorCode = ::Osmium::Core::OsmiumErrorCode::NetworkError;
+            co_await winrt::resume_background();
+            try
+            {
+                const WorkerApartment apartment;
+                result = account_->SendRemotePower(id, wake ? L"wake" : restart ? L"restart" : L"shutdown");
+            }
+            catch (...) {}
+            co_await uiThread;
+            if (exiting_) co_return;
+            std::wstring message;
+            if (!result.ok)
+            {
+                using Error = ::Osmium::Core::OsmiumErrorCode;
+                switch (result.errorCode)
+                {
+                case Error::DeviceOffline: message = LocalizationService::GetString(L"Power_ErrDeviceOffline"); break;
+                case Error::SelfConnect: message = LocalizationService::GetString(L"Power_ErrSelfTarget"); break;
+                case Error::PowerDisabled: message = LocalizationService::GetString(L"Power_ErrDisabled"); break;
+                case Error::PowerUnsupported: message = LocalizationService::GetString(L"Power_ErrUnsupported"); break;
+                case Error::PowerCooldown: message = LocalizationService::GetString(L"Power_ErrCooldown"); break;
+                default: message = AccountError(result.errorCode, LocalizationService::GetString(L"Power_DockLabel") + L": "); break;
+                }
+            }
+            else if (wake)
+            {
+                if (result.alreadyOnline)
+                {
+                    const std::array args{name};
+                    message = LocalizationService::Format(L"Power_WakeAlreadyOnlineFmt", args);
+                }
+                else if (result.relayedCount > 0)
+                {
+                    const std::array args{name, std::to_wstring(result.relayedCount)};
+                    message = LocalizationService::Format(L"Power_WakeSentWithRelayFmt", args);
+                }
+                else
+                {
+                    const std::array args{name};
+                    message = LocalizationService::Format(L"Power_WakeSentLanOnlyFmt", args);
+                }
+            }
+            else
+            {
+                const std::array args{name, std::to_wstring(std::max(1, result.delaySeconds))};
+                message = LocalizationService::Format(restart ? L"Power_RestartSentFmt" : L"Power_ShutdownSentFmt", args);
+            }
+            auto resultDialog = showMessage(LocalizationService::GetString(L"Power_DockLabel"), message);
+            co_await resultDialog.ShowAsync();
+            if (!exiting_) RefreshAccountDevices();
+        }
+        catch (winrt::hresult_error const& error)
+        {
+            if (!exiting_ && window_.SelectedPeerDeviceId() == id) page.SetStatus(error.message());
+        }
+        catch (std::exception const& error)
+        {
+            if (!exiting_ && window_.SelectedPeerDeviceId() == id) page.SetStatus(winrt::to_hstring(error.what()));
+        }
+        catch (...)
+        {
+            if (!exiting_ && window_.SelectedPeerDeviceId() == id) page.SetStatus(LocalizationService::GetString(L"Power_DockLabel"));
         }
     }
 
