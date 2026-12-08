@@ -1,5 +1,4 @@
 import "ViewModels/PortMappingViewModel.idl";
-import "ViewModels/RemoteConnectViewModel.idl";
 
 namespace Osmium.UI.Xaml.View.Pages
 {
@@ -8,6 +7,5 @@ namespace Osmium.UI.Xaml.View.Pages
     {
         PortMappingPage();
         Osmium.ViewModels.PortMappingViewModel ViewModel { get; };
-        Osmium.ViewModels.RemoteConnectViewModel DeviceSelection;
     }
 }

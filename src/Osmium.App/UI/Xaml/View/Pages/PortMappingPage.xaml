@@ -2,47 +2,42 @@
     x:Class="Osmium.UI.Xaml.View.Pages.PortMappingPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Osmium.UI.Xaml.Control"
     xmlns:vm="using:Osmium.ViewModels">
-
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24,16,24,24" Spacing="16">
             <TextBlock x:Uid="Xaml_Nav_PortMapping_Text" Style="{StaticResource OsmiumPageTitleStyle}" />
             <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
                 <StackPanel Spacing="10">
                     <ComboBox x:Uid="Xaml_Assist_PartnerId_Header"
-                              ItemsSource="{x:Bind DeviceSelection.AccountDevices}"
-                              SelectedItem="{x:Bind DeviceSelection.SelectedAccountDevice, Mode=TwoWay}"
-                              DisplayMemberPath="Name" />
-                    <TextBlock Text="{x:Bind ViewModel.TargetDeviceId, Mode=OneWay}" TextWrapping="Wrap" />
-                    <controls:VerticallyAlignedTextBox x:Uid="Xaml_Mapping_name_Header" Text="{x:Bind ViewModel.MappingName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <controls:VerticallyAlignedTextBox x:Uid="Xaml_PortMapping_LocalPort_Header"
-                        Text="{x:Bind ViewModel.LocalPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        InputScope="Number" />
-                    <controls:VerticallyAlignedTextBox x:Uid="Xaml_Remote_target_address_Header" Text="{x:Bind ViewModel.TargetAddress, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <controls:VerticallyAlignedTextBox x:Uid="Xaml_Remote_target_port_Header"
-                        Text="{x:Bind ViewModel.TargetPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        InputScope="Number" />
+                              ItemsSource="{x:Bind ViewModel.Devices}"
+                              SelectedItem="{x:Bind ViewModel.SelectedDevice, Mode=TwoWay}"
+                              DisplayMemberPath="Name" HorizontalAlignment="Stretch" />
+                    <TextBlock Text="{x:Bind ViewModel.ConnectionStatus, Mode=OneWay}" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="Xaml_Start_mapping_Content" Click="{x:Bind ViewModel.RequestStart}" />
-                        <Button x:Uid="Xaml_Start_SSH_tunnel_Content" Click="{x:Bind ViewModel.RequestShell}" />
-                        <Button x:Uid="Xaml_Stop_selected_mapping_Content" Click="{x:Bind ViewModel.RequestStop}" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_PortMapping_ConnectDevice" Click="{x:Bind ViewModel.RequestConnect}" Visibility="{x:Bind ViewModel.ConnectVisibility, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_PortMapping_AddRule" Click="{x:Bind ViewModel.RequestAdd}" IsEnabled="{x:Bind ViewModel.CanAdd, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_Start_SSH_tunnel_Content" Click="{x:Bind ViewModel.RequestShell}" IsEnabled="{x:Bind ViewModel.IsConnected, Mode=OneWay}" />
                     </StackPanel>
                 </StackPanel>
             </Border>
             <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
                 <StackPanel Spacing="10">
-                    <ListView
-                        ItemsSource="{x:Bind ViewModel.Mappings, Mode=OneWay}"
-                        SelectedItem="{x:Bind ViewModel.SelectedMapping, Mode=TwoWay}"
-                        Height="120"
-                        SelectionMode="Single">
+                    <ListView ItemsSource="{x:Bind ViewModel.Mappings}" SelectedItem="{x:Bind ViewModel.SelectedMapping, Mode=TwoWay}" SelectionMode="Single" MinHeight="100">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:PortMappingEntry">
-                                <TextBlock Text="{x:Bind DisplayText}" TextWrapping="Wrap" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <TextBlock Text="{x:Bind DisplayText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind Status}" VerticalAlignment="Center" />
+                                </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Uid="Xaml_Start_mapping_Content" Click="{x:Bind ViewModel.RequestEnable}" IsEnabled="{x:Bind ViewModel.CanEnable, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_Stop_selected_mapping_Content" Click="{x:Bind ViewModel.RequestDisable}" IsEnabled="{x:Bind ViewModel.CanDisable, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_PortMapping_Edit" Click="{x:Bind ViewModel.RequestEdit}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_PortMapping_Delete" Click="{x:Bind ViewModel.RequestDelete}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+                    </StackPanel>
                     <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>

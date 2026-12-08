@@ -1912,4 +1912,9 @@
   <data name="Xaml_QL_LoggedOutDesc_Text.Text" xml:space="preserve"><value>登录后可在同账号电脑间添加并同步快捷启动应用。</value></data>
   <data name="Xaml_QL_GoLogin_Content.Content" xml:space="preserve"><value>登录</value></data>
   <data name="Xaml_QL_Filter_Header.Header" xml:space="preserve"><value>电脑筛选</value></data>
+  <data name="Xaml_PortMapping_ConnectDevice.Content" xml:space="preserve"><value>连接设备</value></data>
+  <data name="Xaml_PortMapping_AddRule.Content" xml:space="preserve"><value>添加规则</value></data>
+  <data name="Xaml_PortMapping_Edit.Content" xml:space="preserve"><value>编辑</value></data>
+  <data name="Xaml_PortMapping_Delete.Content" xml:space="preserve"><value>删除</value></data>
+  <data name="PortMapping_ErrorSave" xml:space="preserve"><value>无法保存端口映射规则。</value></data>
 </root>

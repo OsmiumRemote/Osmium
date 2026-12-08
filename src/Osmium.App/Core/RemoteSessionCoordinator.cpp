@@ -1082,6 +1082,14 @@ namespace Osmium::Core
         return session->second->targetDeviceId;
     }
 
+    int RemoteSessionCoordinator::PortMappingRoute() const
+    {
+        std::lock_guard lock(mutex_);
+        const auto session = sessions_.find(m_activeWorkspaceSessionId);
+        if (stopping_ || session == sessions_.end() || session->second->cancelled || !session->second->portMapping) return 0;
+        return session->second->embedded ? session->second->embedded->ReadSnapshot().stats.transportRoute : engine_.TransportRoute(session->second->transport);
+    }
+
     PortMappingError RemoteSessionCoordinator::StartPortMapping(PortMappingRule rule, std::uint16_t* boundPort,
                                                                 std::stop_token cancellation)
     {

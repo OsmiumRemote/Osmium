@@ -84,6 +84,7 @@ export namespace Osmium::Core
             std::stop_token cancellation = {});
         void StopPortMapping(winrt::guid const& ruleId) noexcept;
         std::wstring PortMappingDeviceId() const;
+        int PortMappingRoute() const;
         bool IsPortMappingActive(PortMappingRule const& rule) const;
         bool IsPortMappingPending(PortMappingRule const& rule) const;
         std::wstring LastState() const;

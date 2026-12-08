@@ -26,7 +26,6 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         InitializeComponent();
         AccountPage().SetDeviceListModel(RemoteConnectPage().ViewModel());
-        PortMappingPage().DeviceSelection(RemoteConnectPage().ViewModel());
 
         try
         {

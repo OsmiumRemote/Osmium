@@ -1,4 +1,5 @@
 import "ViewModels/PortMappingEntry.idl";
+import "ViewModels/RemoteDeviceEntry.idl";
 
 namespace Osmium.ViewModels
 {
@@ -6,22 +7,27 @@ namespace Osmium.ViewModels
     runtimeclass PortMappingViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         PortMappingViewModel();
-        String MappingName;
-        String LocalPort;
-        String TargetAddress;
-        String TargetPort;
         String Status;
-        String TargetDeviceId;
+        String ConnectionStatus { get; };
+        String TargetDeviceId { get; };
+        Boolean IsConnected { get; };
+        Boolean CanAdd { get; };
+        Boolean CanEdit { get; };
+        Boolean CanEnable { get; };
+        Boolean CanDisable { get; };
+        Microsoft.UI.Xaml.Visibility ConnectVisibility { get; };
+        Windows.Foundation.Collections.IObservableVector<RemoteDeviceEntry> Devices { get; };
+        RemoteDeviceEntry SelectedDevice;
         Windows.Foundation.Collections.IObservableVector<PortMappingEntry> Mappings { get; };
         PortMappingEntry SelectedMapping;
-        Boolean HasSelection { get; };
-        void AddMapping(Guid id, String displayText);
-        void RemoveMapping(Guid id);
-        void RequestStart();
+        void UpdateConnection(Boolean connected, String status);
+        void RequestAdd();
+        void RequestEdit();
+        void RequestDelete();
+        void RequestEnable();
+        void RequestDisable();
+        void RequestConnect();
         void RequestShell();
-        void RequestStop();
-        event Windows.Foundation.EventHandler<Object> StartRequested;
-        event Windows.Foundation.EventHandler<Object> ShellRequested;
-        event Windows.Foundation.EventHandler<Object> StopRequested;
+        event Windows.Foundation.EventHandler<String> ActionRequested;
     }
 }

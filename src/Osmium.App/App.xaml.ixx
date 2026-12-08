@@ -41,9 +41,12 @@ export namespace winrt::Osmium::implementation
         static std::wstring AccountError(int code, std::wstring_view prefix);
         void InitializeAccount();
         void SynchronizeClipboard();
-        void StartPortMapping(bool shell);
-        void OpenShellAssistance();
-        void StopSelectedPortMapping();
+        void RefreshPortMappings();
+        void HandlePortMappingAction(std::wstring_view action);
+        winrt::fire_and_forget EditPortMapping(bool edit);
+        void StartSavedPortMapping(::Osmium::Core::PortMappingRule rule);
+        void OpenShellAssistance(std::wstring target = {});
+        bool SavePortMappingRules(std::vector<::Osmium::Core::PortMappingRule> rules);
         static std::wstring WorkspaceChildPath(std::wstring_view parent, std::wstring_view child);
         winrt::fire_and_forget RefreshWorkspace(std::vector<int> offsets = {});
         void ResetWorkspaceListing();
@@ -301,6 +304,9 @@ export namespace winrt::Osmium::implementation
         uint64_t m_workspaceBrowseRevision{};
         std::set<int64_t> m_workspaceSeenCompletedJobs;
         std::vector<std::jthread> m_portMappingWorkers;
+        std::vector<std::pair<winrt::guid, std::stop_source>> m_pendingPortMappings;
+        bool m_portMappingRefreshing{};
+        bool m_portMappingEditing{};
         std::vector<std::pair<winrt::guid, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow>> m_shellWindows;
         bool m_identityInitialized{};
         bool m_ltokenRefreshStarted{};

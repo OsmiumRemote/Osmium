@@ -1912,4 +1912,9 @@
   <data name="Xaml_QL_LoggedOutDesc_Text.Text" xml:space="preserve"><value>Sign in to add and synchronize Quick Launch apps across your computers.</value></data>
   <data name="Xaml_QL_GoLogin_Content.Content" xml:space="preserve"><value>Sign in</value></data>
   <data name="Xaml_QL_Filter_Header.Header" xml:space="preserve"><value>Computer filter</value></data>
+  <data name="Xaml_PortMapping_ConnectDevice.Content" xml:space="preserve"><value>Connect device</value></data>
+  <data name="Xaml_PortMapping_AddRule.Content" xml:space="preserve"><value>Add rule</value></data>
+  <data name="Xaml_PortMapping_Edit.Content" xml:space="preserve"><value>Edit</value></data>
+  <data name="Xaml_PortMapping_Delete.Content" xml:space="preserve"><value>Delete</value></data>
+  <data name="PortMapping_ErrorSave" xml:space="preserve"><value>Unable to save port mapping rules.</value></data>
 </root>

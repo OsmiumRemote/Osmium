@@ -14,32 +14,11 @@ namespace winrt::Osmium::ViewModels::implementation
         m_propertyChanged(*this, PropertyChangedEventArgs{name});
     }
 
-    void PortMappingViewModel::MappingName(hstring const& value)
+    void PortMappingViewModel::NotifyRuleActions()
     {
-        if (m_mappingName == value) return;
-        m_mappingName = value;
-        Notify(L"MappingName");
-    }
-
-    void PortMappingViewModel::LocalPort(hstring const& value)
-    {
-        if (m_localPort == value) return;
-        m_localPort = value;
-        Notify(L"LocalPort");
-    }
-
-    void PortMappingViewModel::TargetAddress(hstring const& value)
-    {
-        if (m_targetAddress == value) return;
-        m_targetAddress = value;
-        Notify(L"TargetAddress");
-    }
-
-    void PortMappingViewModel::TargetPort(hstring const& value)
-    {
-        if (m_targetPort == value) return;
-        m_targetPort = value;
-        Notify(L"TargetPort");
+        Notify(L"CanEdit");
+        Notify(L"CanEnable");
+        Notify(L"CanDisable");
     }
 
     void PortMappingViewModel::Status(hstring const& value)
@@ -49,11 +28,14 @@ namespace winrt::Osmium::ViewModels::implementation
         Notify(L"Status");
     }
 
-    void PortMappingViewModel::TargetDeviceId(hstring const& value)
+    void PortMappingViewModel::SelectedDevice(winrt::Osmium::ViewModels::RemoteDeviceEntry const& value)
     {
-        if (m_targetDeviceId == value) return;
-        m_targetDeviceId = value;
+        if (m_selectedDevice == value) return;
+        m_selectedDevice = value;
+        SelectedMapping(nullptr);
+        Notify(L"SelectedDevice");
         Notify(L"TargetDeviceId");
+        Notify(L"CanAdd");
     }
 
     void PortMappingViewModel::SelectedMapping(winrt::Osmium::ViewModels::PortMappingEntry const& value)
@@ -61,52 +43,25 @@ namespace winrt::Osmium::ViewModels::implementation
         if (m_selectedMapping == value) return;
         m_selectedMapping = value;
         Notify(L"SelectedMapping");
-        Notify(L"HasSelection");
+        NotifyRuleActions();
     }
 
-    void PortMappingViewModel::AddMapping(guid const& id, hstring const& displayText)
+    void PortMappingViewModel::UpdateConnection(bool connected, hstring const& status)
     {
-        for (auto const& entry : m_mappings)
-            if (entry.Id() == id) return;
-        m_mappings.Append(winrt::Osmium::ViewModels::PortMappingEntry(id, displayText));
-    }
-
-    void PortMappingViewModel::RemoveMapping(guid const& id)
-    {
-        for (uint32_t index = 0; index < m_mappings.Size(); ++index)
+        if (m_connectionStatus != status)
         {
-            if (m_mappings.GetAt(index).Id() != id) continue;
-            if (m_selectedMapping && m_selectedMapping.Id() == id) SelectedMapping(nullptr);
-            m_mappings.RemoveAt(index);
-            return;
+            m_connectionStatus = status;
+            Notify(L"ConnectionStatus");
         }
+        if (m_connected == connected) return;
+        m_connected = connected;
+        Notify(L"IsConnected");
+        Notify(L"ConnectVisibility");
+        NotifyRuleActions();
     }
 
-    void PortMappingViewModel::RequestStart()
-    {
-        m_startRequested(*this, nullptr);
-    }
-
-    event_token PortMappingViewModel::StartRequested(EventHandler<IInspectable> const& handler) { return m_startRequested.add(handler); }
-    void PortMappingViewModel::StartRequested(event_token const& token) noexcept { m_startRequested.remove(token); }
-
-    void PortMappingViewModel::RequestShell()
-    {
-        m_shellRequested(*this, nullptr);
-    }
-
-    event_token PortMappingViewModel::ShellRequested(EventHandler<IInspectable> const& handler) { return m_shellRequested.add(handler); }
-    void PortMappingViewModel::ShellRequested(event_token const& token) noexcept { m_shellRequested.remove(token); }
-
-    void PortMappingViewModel::RequestStop()
-    {
-        if (!m_selectedMapping) return;
-        m_stopRequested(*this, nullptr);
-    }
-
-    event_token PortMappingViewModel::StopRequested(EventHandler<IInspectable> const& handler) { return m_stopRequested.add(handler); }
-    void PortMappingViewModel::StopRequested(event_token const& token) noexcept { m_stopRequested.remove(token); }
-
+    event_token PortMappingViewModel::ActionRequested(EventHandler<hstring> const& handler) { return m_actionRequested.add(handler); }
+    void PortMappingViewModel::ActionRequested(event_token const& token) noexcept { m_actionRequested.remove(token); }
     event_token PortMappingViewModel::PropertyChanged(PropertyChangedEventHandler const& handler) { return m_propertyChanged.add(handler); }
     void PortMappingViewModel::PropertyChanged(event_token const& token) noexcept { m_propertyChanged.remove(token); }
 }

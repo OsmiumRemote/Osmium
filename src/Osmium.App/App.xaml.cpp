@@ -28,6 +28,7 @@ import Osmium.Core.QuickLaunchHostService;
 import Osmium.Core.ClipboardService;
 import Osmium.Core.PortMappingMessages;
 import Osmium.Core.PortMappingTypes;
+import Osmium.Core.PortMappingProtocol;
 import Osmium.Core.AuxTransferDelivery;
 import Osmium.Core.FileWorkspaceStorage;
 import Osmium.Core.FileWorkspaceQueue;
@@ -227,6 +228,7 @@ namespace winrt::Osmium::implementation
             {
                 self->RefreshConnectCooldown();
                 self->RefreshFileWorkspaceQueue();
+                self->RefreshPortMappings();
                 self->m_overviewViewModel.UpdateHostState(self->m_signaling && self->m_signaling->IsConnected(),
                     (self->m_remoteSessions && self->m_remoteSessions->IsHostStreaming()) || ::Osmium::Core::IsServiceHostStreaming());
                 self->RefreshHomeActions();
@@ -239,18 +241,19 @@ namespace winrt::Osmium::implementation
             }
         });
         m_uiStateTimer.Start();
-        m_portMappingViewModel.StartRequested([weak = get_weak()](auto const&, auto const&)
-                                             {
-                                                 if (auto self = weak.get()) self->StartPortMapping(false);
-                                             });
-        m_portMappingViewModel.ShellRequested([weak = get_weak()](auto const&, auto const&)
-                                             {
-                                                 if (auto self = weak.get()) self->StartPortMapping(true);
-                                             });
-        m_portMappingViewModel.StopRequested([weak = get_weak()](auto const&, auto const&)
-                                            {
-                                                if (auto self = weak.get()) self->StopSelectedPortMapping();
-                                            });
+        m_portMappingViewModel.ActionRequested([weak = get_weak()](auto const&, hstring const& action)
+        {
+            if (auto self = weak.get()) self->HandlePortMappingAction(action);
+        });
+        m_portMappingViewModel.PropertyChanged([weak = get_weak()](auto const&, auto const& args)
+        {
+            if (args.PropertyName() != L"TargetDeviceId") return;
+            if (auto self = weak.get(); self && !self->m_portMappingRefreshing)
+            {
+                self->m_portMappingViewModel.Status(L"");
+                self->RefreshPortMappings();
+            }
+        });
 
         m_remoteConnectViewModel.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
                                                 {
@@ -258,7 +261,6 @@ namespace winrt::Osmium::implementation
                                                     if (auto self = weak.get())
                                                     {
                                                         self->m_selectedAccountDevice = self->m_remoteConnectViewModel.SelectedDeviceId();
-                                                        self->m_portMappingViewModel.TargetDeviceId(self->m_selectedAccountDevice);
                                                     }
                                                 });
         m_remoteConnectViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& argument)
@@ -449,97 +451,308 @@ namespace winrt::Osmium::implementation
         if (sent) m_lastClipboardSequence = sequence;
     }
 
-    void App::StartPortMapping(bool shell)
+    void App::RefreshPortMappings()
     {
-        if (!m_remoteSessions || m_selectedAccountDevice.empty())
+        if (!m_portMappingViewModel || m_portMappingRefreshing || m_exiting) return;
+        m_portMappingRefreshing = true;
+        struct ResetFlag { bool& Flag; ~ResetFlag() { Flag = false; } } reset{m_portMappingRefreshing};
+        using ::Osmium::Core::DeviceIdentity;
+        using ::Osmium::Core::LocalizationService;
+        using winrt::Osmium::ViewModels::RemoteDeviceEntry;
+        using winrt::Osmium::ViewModels::PortMappingEntry;
+        auto vm = m_portMappingViewModel;
+        const auto connected = m_remoteSessions ? m_remoteSessions->PortMappingDeviceId() : std::wstring{};
+        std::map<std::wstring, std::wstring> names;
+        if (!connected.empty()) names.emplace(connected, DeviceIdentity::FormatDeviceId(connected));
+        for (auto const& rule : m_settingsModel.PortMappingRules)
         {
-            m_portMappingViewModel.Status(L"Sign in and select an online device first.");
+            const auto id = DeviceIdentity::NormalizeDeviceId(rule.DeviceId);
+            if (!id.empty()) names.try_emplace(id, DeviceIdentity::FormatDeviceId(id));
+        }
+        for (auto const& device : m_remoteConnectViewModel.AccountDevices())
+            if (auto it = names.find(DeviceIdentity::NormalizeDeviceId(device.DeviceId())); it != names.end() && !device.Name().empty())
+                it->second = device.Name();
+        for (auto const& device : m_remoteConnectViewModel.RecentSessions())
+            if (auto it = names.find(DeviceIdentity::NormalizeDeviceId(device.DeviceId())); it != names.end() && !device.Name().empty())
+                it->second = device.Name();
+        auto devices = vm.Devices();
+        std::vector<RemoteDeviceEntry> nextDevices;
+        for (auto const& [id, name] : names)
+            nextDevices.emplace_back(hstring(id), hstring(name), hstring(name), id == connected);
+        std::ranges::sort(nextDevices, [](auto const& left, auto const& right) { return left.Name() < right.Name(); });
+        const auto previousDevice = vm.TargetDeviceId();
+        bool deviceChanged = devices.Size() != nextDevices.size();
+        for (uint32_t i = 0; !deviceChanged && i < devices.Size(); ++i)
+        {
+            const auto old = devices.GetAt(i);
+            const auto& next = nextDevices[i];
+            deviceChanged = old.DeviceId() != next.DeviceId() || old.Name() != next.Name() || old.Online() != next.Online();
+        }
+        const auto previousRule = vm.SelectedMapping();
+        if (deviceChanged)
+        {
+            devices.ReplaceAll(nextDevices);
+            const auto desired = previousDevice.empty() ? hstring(connected) : previousDevice;
+            const auto found = std::ranges::find_if(nextDevices, [&](auto const& device) { return device.DeviceId() == desired; });
+            vm.SelectedDevice(found != nextDevices.end() ? *found : nextDevices.empty() ? RemoteDeviceEntry{nullptr} : nextDevices.front());
+        }
+        const auto target = std::wstring(vm.TargetDeviceId());
+        const bool ready = !connected.empty() && connected == target;
+        const auto route = ready ? m_remoteSessions->PortMappingRoute() : 0;
+        vm.UpdateConnection(ready, LocalizationService::GetString(!ready ? L"PortMapping_ConnectFirst" :
+            route == 4 ? L"PortMapping_ConnectedRelay" : route >= 1 && route <= 3 ? L"PortMapping_ConnectedDirect" : L"PortMapping_ConnectFirst"));
+        std::vector<PortMappingEntry> nextRules;
+        for (auto const& rule : m_settingsModel.PortMappingRules)
+        {
+            if (target.empty() || DeviceIdentity::NormalizeDeviceId(rule.DeviceId) != target) continue;
+            const bool pending = std::ranges::any_of(m_pendingPortMappings, [&](auto const& job) { return job.first == rule.Id; }) ||
+                (ready && m_remoteSessions->IsPortMappingPending(rule));
+            const bool active = ready && m_remoteSessions->IsPortMappingActive(rule);
+            const auto address = rule.TargetAddress.find(L':') != std::wstring::npos ? L"[" + rule.TargetAddress + L"]" : rule.TargetAddress;
+            auto display = rule.Name + L"  127.0.0.1:" + std::to_wstring(rule.LocalPort) + L" → " + address + L":" + std::to_wstring(rule.TargetPort);
+            auto status = LocalizationService::GetString(pending ? L"PortMapping_AwaitingApproval" : active ? L"PortMapping_Active" : L"PortMapping_Off");
+            nextRules.emplace_back(rule.Id, hstring(display), hstring(status), active, pending);
+        }
+        auto rules = vm.Mappings();
+        bool changed = rules.Size() != nextRules.size();
+        for (uint32_t i = 0; !changed && i < rules.Size(); ++i)
+        {
+            const auto old = rules.GetAt(i);
+            const auto& next = nextRules[i];
+            changed = old.Id() != next.Id() || old.DisplayText() != next.DisplayText() || old.Status() != next.Status() ||
+                old.Active() != next.Active() || old.Pending() != next.Pending();
+        }
+        if (changed)
+        {
+            rules.ReplaceAll(nextRules);
+            const auto found = std::ranges::find_if(nextRules, [&](auto const& entry) { return previousRule && entry.Id() == previousRule.Id(); });
+            vm.SelectedMapping(found != nextRules.end() ? *found : PortMappingEntry{nullptr});
+        }
+    }
+
+    bool App::SavePortMappingRules(std::vector<::Osmium::Core::PortMappingRule> rules)
+    {
+        auto previous = std::move(m_settingsModel.PortMappingRules);
+        m_settingsModel.PortMappingRules = std::move(rules);
+        try
+        {
+            const ::Osmium::Core::SettingsService settings(::Osmium::Core::ExecutableDirectory());
+            settings.SaveSettings(m_settingsModel);
+            return true;
+        }
+        catch (...)
+        {
+            m_settingsModel.PortMappingRules = std::move(previous);
+            m_portMappingViewModel.Status(::Osmium::Core::LocalizationService::GetString(L"PortMapping_ErrorSave"));
+            return false;
+        }
+    }
+
+    void App::HandlePortMappingAction(std::wstring_view action)
+    {
+        if (m_exiting || m_portMappingEditing) return;
+        if (action == L"Connect")
+        {
+            m_remoteConnectViewModel.TargetDeviceId(m_portMappingViewModel.TargetDeviceId());
+            m_window.NavigateTo(L"RemoteConnect");
             return;
         }
-        ::Osmium::Core::PortMappingRule rule;
-        GUID mappingId{};
-        if (FAILED(CoCreateGuid(&mappingId)))
+        if (action == L"Shell")
         {
-            m_portMappingViewModel.Status(L"Could not create a mapping identifier.");
+            const auto target = m_portMappingViewModel.TargetDeviceId();
+            if (!target.empty()) OpenShellAssistance(std::wstring(target));
             return;
         }
-        rule.DeviceId = std::wstring(m_selectedAccountDevice);
-        rule.Id = mappingId;
-        rule.Name = shell ? L"SSH" : std::wstring(m_portMappingViewModel.MappingName());
-        rule.TargetAddress = shell ? L"127.0.0.1" : std::wstring(m_portMappingViewModel.TargetAddress());
-        if (shell)
+        if (action == L"Add" || action == L"Edit")
         {
-            rule.LocalPort = 0; rule.TargetPort = 22;
+            EditPortMapping(action == L"Edit");
+            return;
+        }
+        const auto selected = m_portMappingViewModel.SelectedMapping();
+        if (!selected) return;
+        const auto id = selected.Id();
+        auto& rules = m_settingsModel.PortMappingRules;
+        const auto found = std::ranges::find_if(rules, [&](auto const& rule) { return rule.Id == id; });
+        if (found == rules.end()) return;
+        if (action == L"Enable") StartSavedPortMapping(*found);
+        else if (action == L"Disable")
+        {
+            if (auto job = std::ranges::find_if(m_pendingPortMappings, [&](auto const& entry) { return entry.first == id; }); job != m_pendingPortMappings.end())
+                job->second.request_stop();
+            else if (m_remoteSessions) m_remoteSessions->StopPortMapping(id);
+            m_portMappingViewModel.Status(L"");
+        }
+        else if (action == L"Delete" && !selected.Pending())
+        {
+            auto next = rules;
+            std::erase_if(next, [&](auto const& rule) { return rule.Id == id; });
+            if (SavePortMappingRules(std::move(next)) && m_remoteSessions) m_remoteSessions->StopPortMapping(id);
+        }
+        RefreshPortMappings();
+    }
+
+    winrt::fire_and_forget App::EditPortMapping(bool edit)
+    {
+        auto lifetime = get_strong();
+        using namespace Microsoft::UI::Xaml;
+        using namespace Microsoft::UI::Xaml::Controls;
+        using ::Osmium::Core::LocalizationService;
+        using ::Osmium::Core::PortMappingRule;
+        const auto target = std::wstring(m_portMappingViewModel.TargetDeviceId());
+        if (target.empty() || m_portMappingEditing) co_return;
+        const auto selected = m_portMappingViewModel.SelectedMapping();
+        PortMappingRule rule;
+        rule.DeviceId = target;
+        rule.TargetAddress = L"127.0.0.1";
+        if (edit)
+        {
+            if (!selected || selected.Pending()) co_return;
+            const auto found = std::ranges::find_if(m_settingsModel.PortMappingRules, [&](auto const& item) { return item.Id == selected.Id(); });
+            if (found == m_settingsModel.PortMappingRules.end()) co_return;
+            rule = *found;
         }
         else
         {
-            const auto parsePort = [](std::wstring_view text) -> std::optional<int>
-                {
-                    if (text.empty()) return std::nullopt;
-                    int value{};
-                    for (auto ch : text)
-                    {
-                        if (ch < L'0' || ch > L'9') return std::nullopt;
-                        value = value * 10 + static_cast<int>(ch - L'0');
-                        if (value > 65535) return std::nullopt;
-                    }
-                    if (value == 0) return std::nullopt;
-                    return value;
-                };
-            auto localPort = parsePort(m_portMappingViewModel.LocalPort());
-            auto targetPort = parsePort(m_portMappingViewModel.TargetPort());
-            if (!localPort || !targetPort)
-            {
-                m_portMappingViewModel.Status(L"Enter valid local and target ports (1–65535).");
-                return;
-            }
-            rule.LocalPort = *localPort;
-            rule.TargetPort = *targetPort;
+            GUID id{};
+            if (FAILED(CoCreateGuid(&id))) co_return;
+            rule.Id = id;
         }
-        if (!shell) m_settingsModel.PortMappingRules.push_back(rule);
+        m_portMappingEditing = true;
+        struct ResetFlag { bool& Flag; ~ResetFlag() { Flag = false; } } reset{m_portMappingEditing};
         try
         {
-            if (!shell)
+            const auto root = m_window.Content().as<FrameworkElement>().XamlRoot();
+            if (!root) co_return;
+            TextBox name, local, address, port;
+            name.Header(box_value(hstring(LocalizationService::GetString(L"PortMapping_Name"))));
+            name.Text(rule.Name);
+            name.MaxLength(80);
+            local.Header(box_value(hstring(LocalizationService::GetString(L"PortMapping_LocalPort"))));
+            if (edit) local.Text(std::to_wstring(rule.LocalPort));
+            address.Header(box_value(hstring(LocalizationService::GetString(L"PortMapping_TargetAddress"))));
+            address.Text(rule.TargetAddress);
+            port.Header(box_value(hstring(LocalizationService::GetString(L"PortMapping_TargetPort"))));
+            if (edit) port.Text(std::to_wstring(rule.TargetPort));
+            TextBlock message;
+            message.TextWrapping(TextWrapping::Wrap);
+            StackPanel fields;
+            fields.Spacing(10);
+            fields.MinWidth(300);
+            fields.Children().Append(name);
+            fields.Children().Append(local);
+            fields.Children().Append(address);
+            fields.Children().Append(port);
+            fields.Children().Append(message);
+            ContentDialog dialog;
+            dialog.XamlRoot(root);
+            dialog.RequestedTheme(m_window.Content().as<FrameworkElement>().ActualTheme());
+            dialog.Title(box_value(hstring(LocalizationService::GetString(edit ? L"PortMapping_EditMapping" : L"PortMapping_AddMapping"))));
+            dialog.Content(fields);
+            dialog.PrimaryButtonText(LocalizationService::GetString(L"PortMapping_Save"));
+            dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
+            dialog.DefaultButton(ContentDialogButton::Primary);
+            auto saved = std::make_shared<std::optional<PortMappingRule>>();
+            dialog.PrimaryButtonClick([rule, name, local, address, port, message, saved](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
             {
-                const ::Osmium::Core::SettingsService settings(::Osmium::Core::ExecutableDirectory());
-                settings.SaveSettings(m_settingsModel);
+                const auto trim = [](std::wstring_view value)
+                {
+                    const auto first = value.find_first_not_of(L" \t\r\n");
+                    return first == std::wstring_view::npos ? std::wstring{} : std::wstring(value.substr(first, value.find_last_not_of(L" \t\r\n") - first + 1));
+                };
+                const auto parsePort = [&](std::wstring_view value) -> int
+                {
+                    int result{};
+                    for (const auto ch : trim(value))
+                    {
+                        if (ch < L'0' || ch > L'9') return 0;
+                        result = result * 10 + ch - L'0';
+                        if (result > 65535) return 0;
+                    }
+                    return result;
+                };
+                auto candidate = rule;
+                candidate.Name = trim(name.Text());
+                candidate.LocalPort = parsePort(local.Text());
+                candidate.TargetAddress = trim(address.Text());
+                candidate.TargetPort = parsePort(port.Text());
+                if (candidate.Name.empty() || !candidate.LocalPort || !candidate.TargetPort || !::Osmium::Core::IsValidPortMappingAddress(candidate.TargetAddress))
+                {
+                    args.Cancel(true);
+                    message.Text(LocalizationService::GetString(L"PortMapping_InvalidRule"));
+                    return;
+                }
+                *saved = std::move(candidate);
+            });
+            if (co_await dialog.ShowAsync() != ContentDialogResult::Primary || !*saved || m_exiting) co_return;
+            auto next = m_settingsModel.PortMappingRules;
+            if (edit)
+            {
+                const auto found = std::ranges::find_if(next, [&](auto const& item) { return item.Id == rule.Id; });
+                if (found == next.end()) co_return;
+                *found = **saved;
             }
+            else next.push_back(**saved);
+            if (!SavePortMappingRules(std::move(next))) co_return;
+            if (edit && m_remoteSessions) m_remoteSessions->StopPortMapping(rule.Id);
+            if (!edit && m_remoteSessions && m_remoteSessions->PortMappingDeviceId() == target) StartSavedPortMapping(**saved);
+            RefreshPortMappings();
+        }
+        catch (winrt::hresult_error const& error)
+        {
+            if (!m_exiting) m_portMappingViewModel.Status(error.message());
         }
         catch (std::exception const& error)
         {
-            m_portMappingViewModel.Status(L"Could not save the mapping: " + winrt::to_hstring(error.what()));
-            return;
+            if (!m_exiting) m_portMappingViewModel.Status(winrt::to_hstring(error.what()));
         }
-        m_portMappingViewModel.Status(L"Waiting for the remote device to approve the mapping…");
-        const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        m_portMappingWorkers.emplace_back([weak = get_weak(), dispatcher, rule = std::move(rule)](std::stop_token stop)
-                                         {
-                                             auto strong = weak.get();
-                                             if (!strong || !strong->m_remoteSessions) return;
-                                             auto* app = strong.get();
-                                             strong = nullptr;
-                                             std::uint16_t localPort{};
-                                             const auto error = app->m_remoteSessions->StartPortMapping(rule, &localPort, stop);
-                                             if (!dispatcher) return;
-                                             dispatcher.TryEnqueue([weak, rule, localPort, error]
-                                                                   {
-                                                                       auto self = weak.get();
-                                                                       if (!self) return;
-                                                                       if (error != ::Osmium::Core::PortMappingError::None)
-                                                                       {
-                                                                           self->m_portMappingViewModel.Status(::Osmium::Core::PortMappingErrorMessage(error));
-                                                                           return;
-                                                                       }
-                                                                       self->m_portMappingViewModel.AddMapping(rule.Id, winrt::hstring(rule.Name + L"  127.0.0.1:" + std::to_wstring(localPort) +
-                                                                                                                                      L" → " + rule.TargetAddress + L":" + std::to_wstring(rule.TargetPort)));
-                                                                       self->m_portMappingViewModel.Status(L"Port mapping is active.");
-                                                                   });
-                                         });
     }
 
-    void App::OpenShellAssistance()
+    void App::StartSavedPortMapping(::Osmium::Core::PortMappingRule rule)
     {
-        if (!m_remoteSessions || m_selectedAccountDevice.empty())
+        using ::Osmium::Core::PortMappingError;
+        if (!m_remoteSessions || m_remoteSessions->PortMappingDeviceId() != ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(rule.DeviceId))
+        {
+            m_portMappingViewModel.Status(::Osmium::Core::LocalizationService::GetString(L"PortMapping_ConnectFirst"));
+            return;
+        }
+        if (m_remoteSessions->IsPortMappingActive(rule) || std::ranges::any_of(m_pendingPortMappings, [&](auto const& job) { return job.first == rule.Id; })) return;
+        std::stop_source cancellation;
+        m_pendingPortMappings.emplace_back(rule.Id, cancellation);
+        m_portMappingViewModel.Status(L"");
+        const auto dispatcher = m_window.DispatcherQueue();
+        auto* coordinator = m_remoteSessions.get();
+        m_portMappingWorkers.emplace_back([weak = get_weak(), dispatcher, coordinator, rule = std::move(rule), cancellation](std::stop_token stop) mutable
+        {
+            std::stop_callback onStop(stop, [&] { cancellation.request_stop(); });
+            auto error = PortMappingError::MappingClosed;
+            try
+            {
+                if (!cancellation.stop_requested()) error = coordinator->StartPortMapping(rule, nullptr, cancellation.get_token());
+                if (cancellation.stop_requested() && error == PortMappingError::None)
+                {
+                    coordinator->StopPortMapping(rule.Id);
+                    error = PortMappingError::MappingClosed;
+                }
+            }
+            catch (...) { error = PortMappingError::MappingUnavailable; }
+            dispatcher.TryEnqueue([weak, id = rule.Id, deviceId = rule.DeviceId, error, cancellation]
+            {
+                if (auto self = weak.get(); self && !self->m_exiting)
+                {
+                    std::erase_if(self->m_pendingPortMappings, [&](auto const& job) { return job.first == id; });
+                    if (!cancellation.stop_requested() && ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(deviceId) == self->m_portMappingViewModel.TargetDeviceId())
+                        self->m_portMappingViewModel.Status(::Osmium::Core::PortMappingErrorMessage(error));
+                    self->RefreshPortMappings();
+                }
+            });
+        });
+        RefreshPortMappings();
+    }
+
+    void App::OpenShellAssistance(std::wstring target)
+    {
+        if (target.empty()) target = m_selectedAccountDevice;
+        if (!m_remoteSessions || target.empty())
         {
             m_portMappingViewModel.Status(L"Sign in and select an online device first.");
             return;
@@ -551,7 +764,7 @@ namespace winrt::Osmium::implementation
         }
         ::Osmium::Core::PortMappingRule rule;
         rule.Id = ruleId;
-        rule.DeviceId = std::wstring(m_selectedAccountDevice);
+        rule.DeviceId = std::move(target);
         rule.Name = L"SSH assistance";
         rule.LocalPort = 0;
         rule.TargetAddress = L"127.0.0.1";
@@ -593,16 +806,6 @@ namespace winrt::Osmium::implementation
                                                                        window.Activate();
                                                                    });
                                          });
-    }
-
-    void App::StopSelectedPortMapping()
-    {
-        auto selected = m_portMappingViewModel.SelectedMapping();
-        if (!selected) return;
-        const auto id = selected.Id();
-        if (m_remoteSessions) m_remoteSessions->StopPortMapping(id);
-        m_portMappingViewModel.RemoveMapping(id);
-        m_portMappingViewModel.Status(L"Port mapping stopped.");
     }
 
     std::wstring App::QuickLaunchTarget() const
