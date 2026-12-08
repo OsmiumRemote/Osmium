@@ -6,6 +6,7 @@
 export module Osmium.App;
 
 import winrt.Windows.Data.Json;
+import winrt.Microsoft.Windows.AppLifecycle;
 import Osmium.Core.Engine;
 import Osmium.Core.AccountService;
 import Osmium.Core.AccountModels;
@@ -29,6 +30,7 @@ export namespace winrt::Osmium::implementation
     struct App : AppT<App>
     {
         static inline App* active_{};
+        explicit App(bool launchAtStartup);
         ~App();
         static void LogNative(char const* message);
         void BindViewModels();
@@ -89,6 +91,7 @@ export namespace winrt::Osmium::implementation
         void OnAccountAuthenticated();
         void CloseRemoteSessionWindow() noexcept;
         void RequestExit();
+        void ShowMainWindow();
         void RemoveTrayIcon() noexcept;
         void RequestServiceAutoStart(bool enabled, ::Osmium::Core::SettingsService const& settings);
         void StartQrLogin();
@@ -100,7 +103,7 @@ export namespace winrt::Osmium::implementation
         void UpdateQuickLaunchPolicy();
         void HandleQuickLaunchMessage(winrt::Windows::Data::Json::JsonObject const& message);
         void ShowNextAnnouncement();
-        winrt::fire_and_forget ShowAnnouncementDialog(::Osmium::Core::ServerAnnouncement announcement);
+        void CloseAnnouncementWindow() noexcept;
         winrt::fire_and_forget ShowIncomingSessionApproval(std::wstring deviceName, std::wstring deviceId,
                                                            std::shared_ptr<std::promise<bool>> result);
         winrt::fire_and_forget ShowPortMappingApproval(std::wstring address, int port,
@@ -205,7 +208,9 @@ export namespace winrt::Osmium::implementation
         winrt::Osmium::UI::Shell::NotifyIconXamlHostWindow trayIcon_{ nullptr };
         std::deque<::Osmium::Core::ServerAnnouncement> pendingAnnouncements_;
         std::set<std::wstring, std::less<>> queuedAnnouncementIds_;
+        winrt::Osmium::UI::Xaml::View::Windows::ServerAnnouncementWindow announcementWindow_{ nullptr };
         winrt::Osmium::UI::Xaml::View::Windows::MainWindow window_{ nullptr };
+        winrt::Microsoft::Windows::AppLifecycle::AppInstance::Activated_revoker activationRevoker_;
         winrt::Osmium::ViewModels::RemoteHomeViewModel m_overviewViewModel{ nullptr };
         winrt::Osmium::ViewModels::AccountViewModel accountViewModel_{ nullptr };
         winrt::Osmium::ViewModels::SettingsViewModel settingsViewModel_{ nullptr };
@@ -245,8 +250,8 @@ export namespace winrt::Osmium::implementation
         bool identityInitialized_{};
         bool ltokenRefreshStarted_{};
         bool oauthLookupStarted_{};
-        bool announcementDialogActive_{};
         bool checkingForUpdates_{};
         bool exiting_{};
+        bool launchAtStartup_{};
     };
 }

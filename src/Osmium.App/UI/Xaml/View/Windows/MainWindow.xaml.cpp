@@ -65,22 +65,6 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         co_return dialog;
     }
 
-    winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ShowAnnouncementAsync(hstring title, hstring message, bool important)
-    {
-        auto lifetime = get_strong();
-        if (!AppWindow().IsVisible())
-        {
-            AppWindow().Show();
-            Activate();
-        }
-        auto dialog = co_await PrepareDialogAsync(L"announcementDialog", std::move(message));
-        if (!dialog) co_return false;
-        dialog.Title(box_value(title));
-        dialog.DefaultButton(important ? ContentDialogButton::Close : ContentDialogButton::None);
-        co_await dialog.ShowAsync();
-        co_return true;
-    }
-
     winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmRemoteSessionAsync(hstring const& message)
     {
         auto lifetime = get_strong();

@@ -27,7 +27,6 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         winrt::Osmium::UI::Xaml::View::Pages::PeerDevicePage PeerDetails();
         event_token PeerDeviceSelected(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler);
         void PeerDeviceSelected(event_token const& token) noexcept;
-        winrt::Windows::Foundation::IAsyncOperation<bool> ShowAnnouncementAsync(hstring title, hstring message, bool important);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmRemoteSessionAsync(hstring const& message);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmPortMappingAsync(hstring const& message);
         winrt::Windows::Foundation::IAsyncAction ShowErrorAsync(hstring const& message);

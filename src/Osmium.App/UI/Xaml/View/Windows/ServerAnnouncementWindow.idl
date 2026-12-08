@@ -1,0 +1,11 @@
+namespace Osmium.UI.Xaml.View.Windows
+{
+    [default_interface]
+    runtimeclass ServerAnnouncementWindow : Microsoft.UI.Xaml.Window
+    {
+        ServerAnnouncementWindow();
+        void Configure(String title, String message, Boolean important, Int32 closeDelaySeconds, Microsoft.UI.Xaml.ElementTheme theme);
+        Boolean CompletedByUser { get; };
+        void ForceClose();
+    }
+}

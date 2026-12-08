@@ -11,6 +11,7 @@ module Osmium.App;
 
 import winrtplus.Microsoft.UI.Interop;
 import winrt.Windows.Data.Json;
+import winrt.Microsoft.Windows.AppLifecycle;
 import winrt.Microsoft.Windows.Storage.Pickers;
 import Osmium.Core.Engine;
 import Osmium.Core.AppVersionInfo;
@@ -75,8 +76,13 @@ namespace winrt::Osmium::implementation
         WorkerApartment& operator=(WorkerApartment const&) = delete;
     };
 
+    App::App(bool launchAtStartup) : launchAtStartup_(launchAtStartup)
+    {
+    }
+
     App::~App()
     {
+        CloseAnnouncementWindow();
         RemoveTrayIcon();
         if (quickLaunchHost_) quickLaunchHost_->Stop(); CloseRemoteSessionWindow();
     }
@@ -156,6 +162,22 @@ namespace winrt::Osmium::implementation
         ::Osmium::Core::SyncExecutablePathIfEnabled();
         active_ = this;
         window_ = winrt::Osmium::UI::Xaml::View::Windows::MainWindow{};
+        try
+        {
+            const auto dispatcher = window_.DispatcherQueue();
+            activationRevoker_ = winrt::Microsoft::Windows::AppLifecycle::AppInstance::GetCurrent().Activated(
+                winrt::auto_revoke, [weak = get_weak(), dispatcher](auto const&, auto const&)
+                {
+                    dispatcher.TryEnqueue([weak]
+                    {
+                        if (auto app = weak.get()) app->ShowMainWindow();
+                    });
+                });
+        }
+        catch (winrt::hresult_error const&)
+        {
+            OutputDebugStringW(L"Osmium could not subscribe to redirected activation.\r\n");
+        }
         window_.Title(std::wstring(::Osmium::AppRuntime::ProductName) + L" · v" + ::Osmium::Core::AppVersionInfo::Current());
         BindViewModels();
         window_.SettingsOpened([weak = get_weak()](auto const&, auto const&)
@@ -194,6 +216,7 @@ namespace winrt::Osmium::implementation
             {
                 self->RefreshConnectCooldown();
                 self->RefreshPeerActions();
+                self->ShowNextAnnouncement();
                 if (self->pendingQuickLaunch_ && std::chrono::steady_clock::now() >= self->pendingQuickLaunch_->Deadline)
                     self->CancelQuickLaunch(L"Quick-launch request timed out.");
             }
@@ -279,14 +302,7 @@ namespace winrt::Osmium::implementation
         winrt::Osmium::UI::Shell::implementation::TrayActions trayActions;
         trayActions.OpenWindow = [weak = get_weak()]
             {
-                if (auto app = weak.get(); app && !app->exiting_)
-                {
-                    if (auto presenter = app->window_.AppWindow().Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>();
-                        presenter && presenter.State() == winrt::Microsoft::UI::Windowing::OverlappedPresenterState::Minimized)
-                        presenter.Restore();
-                    app->window_.AppWindow().Show();
-                    app->window_.Activate();
-                }
+                if (auto app = weak.get()) app->ShowMainWindow();
             };
         trayActions.SetAutoStart = [weak = get_weak()](bool enabled)
             {
@@ -333,7 +349,8 @@ namespace winrt::Osmium::implementation
             OutputDebugStringW(message.c_str());
         }
         Refresh();
-        window_.Activate();
+        if (!launchAtStartup_ || !trayIcon_ || (!settingsModel_.CloseToTray && !settingsModel_.HideToTrayOnMinimize))
+            ShowMainWindow();
         ::Osmium::Core::ResizeWindowWithDpi(window_.AppWindow(), window_, 1360, 900);
         ::Osmium::Core::CenterWindowOnScreen(window_.AppWindow(), 1360, 900);
         const auto windowHandle = winrt::Microsoft::UI::GetWindowFromWindowId(window_.AppWindow().Id());
@@ -1423,6 +1440,7 @@ namespace winrt::Osmium::implementation
     {
         if (exiting_) return;
         exiting_ = true;
+        activationRevoker_.revoke();
         connectWorker_.request_stop();
         if (connectWorker_.joinable()) connectWorker_.join();
         CloseRemoteSessionWindow();
@@ -1430,6 +1448,7 @@ namespace winrt::Osmium::implementation
         if (captchaPresenter_) captchaPresenter_->CloseAll();
         if (clipboardSyncTimer_) clipboardSyncTimer_.Stop();
         if (uiStateTimer_) uiStateTimer_.Stop();
+        CloseAnnouncementWindow();
         CancelQuickLaunch(L"Application exiting.");
         qrWorker_.request_stop();
         if (qrWorker_.joinable()) qrWorker_.join();
@@ -1461,6 +1480,17 @@ namespace winrt::Osmium::implementation
         catch (...)
         {
         }
+    }
+
+    void App::ShowMainWindow()
+    {
+        if (exiting_ || !window_) return;
+        const auto appWindow = window_.AppWindow();
+        if (auto presenter = appWindow.Presenter().try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>();
+            presenter && presenter.State() == winrt::Microsoft::UI::Windowing::OverlappedPresenterState::Minimized)
+            presenter.Restore();
+        appWindow.Show();
+        window_.Activate();
     }
 
     void App::RemoveTrayIcon() noexcept
@@ -1753,24 +1783,16 @@ namespace winrt::Osmium::implementation
 
     void App::QueueAnnouncements(std::vector<::Osmium::Core::ServerAnnouncement> announcements)
     {
-        const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        if (!dispatcher) return;
-        dispatcher.TryEnqueue([weak = get_weak(), announcements = std::move(announcements)]() mutable
-                              {
-                                  if (auto app = weak.get())
-                                  {
-                                      for (auto& announcement : announcements)
-                                      {
-                                          if (announcement.id.empty() || announcement.title.empty()) continue;
-                                          const auto dismissed = std::find(app->settingsModel_.DismissedAnnouncementIds.begin(),
-                                                                           app->settingsModel_.DismissedAnnouncementIds.end(), announcement.id);
-                                          if (dismissed == app->settingsModel_.DismissedAnnouncementIds.end() &&
-                                              app->queuedAnnouncementIds_.insert(announcement.id).second)
-                                              app->pendingAnnouncements_.push_back(std::move(announcement));
-                                      }
-                                      app->ShowNextAnnouncement();
-                                  }
-                              });
+        if (exiting_) return;
+        const auto& dismissed = settingsModel_.DismissedAnnouncementIds;
+        for (auto& announcement : announcements)
+        {
+            if (announcement.id.empty() || announcement.title.empty()) continue;
+            if (std::ranges::find(dismissed, announcement.id) == dismissed.end() &&
+                queuedAnnouncementIds_.insert(announcement.id).second)
+                pendingAnnouncements_.push_back(std::move(announcement));
+        }
+        ShowNextAnnouncement();
     }
 
     void App::HandleAnnouncementMessage(winrt::Windows::Data::Json::JsonObject const& message)
@@ -1806,31 +1828,59 @@ namespace winrt::Osmium::implementation
 
     void App::ShowNextAnnouncement()
     {
-        if (announcementDialogActive_ || pendingAnnouncements_.empty()) return;
-        announcementDialogActive_ = true;
+        if (exiting_ || announcementWindow_ || pendingAnnouncements_.empty() ||
+            (remoteSessions_ && remoteSessions_->HasActiveSessions())) return;
         auto announcement = std::move(pendingAnnouncements_.front());
         pendingAnnouncements_.pop_front();
-        ShowAnnouncementDialog(std::move(announcement));
-    }
-
-    winrt::fire_and_forget App::ShowAnnouncementDialog(::Osmium::Core::ServerAnnouncement announcement)
-    {
-        auto self = get_strong();
+        using winrt::Osmium::UI::Xaml::View::Windows::ServerAnnouncementWindow;
         try
         {
-            if (co_await self->window_.ShowAnnouncementAsync(announcement.title, announcement.content, announcement.important))
+            announcementWindow_ = ServerAnnouncementWindow{};
+            const auto content = window_.Content().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>();
+            const auto theme = content ? content.ActualTheme() : winrt::Microsoft::UI::Xaml::ElementTheme::Default;
+            announcementWindow_.Configure(announcement.title, announcement.content, announcement.important, announcement.closeDelaySec, theme);
+            announcementWindow_.Closed([weak = get_weak(), id = announcement.id](auto const& sender, auto const&)
             {
-                self->settingsModel_.DismissedAnnouncementIds.push_back(announcement.id);
-                const ::Osmium::Core::SettingsService settings(::Osmium::Core::ExecutableDirectory());
-                settings.SaveSettings(self->settingsModel_);
-            }
+                const auto app = weak.get();
+                const auto closed = sender.template try_as<ServerAnnouncementWindow>();
+                if (!app || !closed || app->announcementWindow_ != closed) return;
+                app->announcementWindow_ = nullptr;
+                app->queuedAnnouncementIds_.erase(id);
+                if (app->exiting_ || !closed.CompletedByUser()) return;
+                auto& dismissed = app->settingsModel_.DismissedAnnouncementIds;
+                dismissed.push_back(id);
+                if (dismissed.size() > 100) dismissed.erase(dismissed.begin(), dismissed.end() - 100);
+                try
+                {
+                    const ::Osmium::Core::SettingsService settings(::Osmium::Core::ExecutableDirectory());
+                    settings.SaveSettings(app->settingsModel_);
+                }
+                catch (...)
+                {
+                    OutputDebugStringW(L"Osmium could not save the dismissed announcement.\r\n");
+                }
+            });
+            announcementWindow_.Activate();
+        }
+        catch (...)
+        {
+            CloseAnnouncementWindow();
+            queuedAnnouncementIds_.erase(announcement.id);
+            OutputDebugStringW(L"Osmium could not show the server announcement.\r\n");
+        }
+    }
+
+    void App::CloseAnnouncementWindow() noexcept
+    {
+        const auto window = std::exchange(announcementWindow_, nullptr);
+        if (!window) return;
+        try
+        {
+            window.ForceClose();
         }
         catch (...)
         {
         }
-        self->queuedAnnouncementIds_.erase(announcement.id);
-        self->announcementDialogActive_ = false;
-        self->ShowNextAnnouncement();
     }
 
     winrt::fire_and_forget App::ShowIncomingSessionApproval(std::wstring deviceName, std::wstring deviceId,
@@ -1975,7 +2025,7 @@ namespace winrt::Osmium::implementation
         {
             std::wstring text = device.deviceName + L" · " +
                 ::Osmium::Core::DeviceIdentity::FormatDeviceId(device.deviceId) + L" · " + device.osVersion;
-            text += device.online ? L" · Online" : L" · Offline";
+            text += L" · " + ::Osmium::Core::LocalizationService::GetString(device.online ? L"Status_Online" : L"Status_Offline");
             if (device.isBeingControlled) text += L" · In session";
             auto entry = RemoteDeviceEntry(device.deviceId, text, device.deviceName, device.online);
             if (previous && entry.DeviceId() == selectedId) selected = entry;
@@ -1983,8 +2033,6 @@ namespace winrt::Osmium::implementation
         }
         remoteConnectViewModel_.SelectedAccountDevice(nullptr);
         entries.ReplaceAll(next);
-        RefreshSidebarNavigation();
-        RefreshPeerDetails();
         if (selected)
         {
             remoteConnectViewModel_.SelectedAccountDevice(selected);
@@ -1992,6 +2040,8 @@ namespace winrt::Osmium::implementation
             remoteConnectViewModel_.AccessCode(accessCode);
             remoteConnectViewModel_.RenameName(previous.Name() == renameName ? selected.Name() : renameName);
         }
+        RefreshSidebarNavigation();
+        RefreshPeerDetails();
     }
 
     void App::RefreshSidebarNavigation()
@@ -4431,14 +4481,14 @@ namespace winrt::Osmium::implementation
                     winrt::Windows::Data::Json::JsonObject const& message)
                     {
                         const auto type = message.GetNamedString(L"type", L"unknown");
-                        if (auto app = weak.get()) app->HandleAnnouncementMessage(message);
                         if (auto app = weak.get()) app->HandleRemotePowerMessage(message);
                         if (!dispatcher) return;
                         dispatcher.TryEnqueue([weak, type, message]
                                               {
                                                   if (auto app = weak.get())
                                                   {
-                                                      if (type == L"quick_launch_browse_req" || type == L"quick_launch_validate_req" || type == L"quick_launch_start_req" || type == L"quick_launch_cancel") app->HandleQuickLaunchMessage(message);
+                                                      if (type == L"announcement_push") app->HandleAnnouncementMessage(message);
+                                                      else if (type == L"quick_launch_browse_req" || type == L"quick_launch_validate_req" || type == L"quick_launch_start_req" || type == L"quick_launch_cancel") app->HandleQuickLaunchMessage(message);
                                                       else if (type == L"registered") app->accountViewModel_.AccountStatus(L"Connected to signaling server");
                                                       else if (type == L"auth_updated") app->accountViewModel_.AccountStatus(L"Account authentication updated");
                                                       else if (type == L"connect_challenge") app->accountViewModel_.AccountStatus(L"Incoming remote connection challenge");

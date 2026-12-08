@@ -322,6 +322,16 @@
     <Midl Include="ViewModels\GamepadMapperViewModel.idl" />
     <ClInclude Include="ViewModels\GamepadMapperViewModel.h" />
     <ClCompile Include="ViewModels\GamepadMapperViewModel.cpp" />
+    <Page Include="UI\Xaml\View\Pages\PeerDevicePage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\PeerDevicePage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\PeerDevicePage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\PeerDevicePage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
+    </ClCompile>
     <Page Include="UI\Xaml\View\Pages\GamepadMapperPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\GamepadMapperPage.idl">
       <DependentUpon>UI\Xaml\View\Pages\GamepadMapperPage.xaml</DependentUpon>
@@ -351,16 +361,6 @@
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Pages\RemoteConnectPage.xaml.cpp">
       <DependentUpon>UI\Xaml\View\Pages\RemoteConnectPage.xaml</DependentUpon>
-    </ClCompile>
-    <Page Include="UI\Xaml\View\Pages\PeerDevicePage.xaml" />
-    <Midl Include="UI\Xaml\View\Pages\PeerDevicePage.idl">
-      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
-    </Midl>
-    <ClInclude Include="UI\Xaml\View\Pages\PeerDevicePage.xaml.h">
-      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
-    </ClInclude>
-    <ClCompile Include="UI\Xaml\View\Pages\PeerDevicePage.xaml.cpp">
-      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
     </ClCompile>
     <Page Include="UI\Xaml\View\Pages\QuickLaunchPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\QuickLaunchPage.idl">
@@ -483,6 +483,16 @@
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml.cpp">
       <DependentUpon>UI\Xaml\View\Windows\RemoteSessionWindow.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml" />
+    <Midl Include="UI\Xaml\View\Windows\ServerAnnouncementWindow.idl">
+      <DependentUpon>UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml.h">
+      <DependentUpon>UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml</DependentUpon>
     </ClCompile>
     <Page Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml" />
     <ClInclude Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml.h">

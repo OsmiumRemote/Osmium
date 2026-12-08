@@ -9,9 +9,6 @@
     <Grid x:Name="Root" RowDefinitions="Auto,*" PointerPressed="Root_PointerPressed">
         <Grid.Resources>
             <ResourceDictionary>
-                <ContentDialog x:Key="announcementDialog" CloseButtonText="Close">
-                    <TextBlock TextWrapping="Wrap" />
-                </ContentDialog>
                 <ContentDialog
                     x:Key="approvalDialog"
                     Title="Incoming remote session"
@@ -49,7 +46,7 @@
         <NavigationView Grid.Row="1" x:Name="NavigationRoot" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
                         PaneDisplayMode="Left" OpenPaneLength="210" SelectionChanged="Navigation_SelectionChanged">
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="This device" Tag="Overview">
+                <NavigationViewItem x:Name="LocalDeviceNavItem" Content="This device" Tag="Overview">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF35A;" />
                     </NavigationViewItem.Icon>

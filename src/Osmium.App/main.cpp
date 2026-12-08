@@ -206,11 +206,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     try
     {
         winrt::init_apartment(winrt::apartment_type::single_threaded);
+        bool launchAtStartup = false;
         int argumentCount = 0;
         auto arguments = CommandLineToArgvW(GetCommandLineW(), &argumentCount);
         if (arguments)
         {
-            bool launchAtStartup = false;
             for (int i = 1; i < argumentCount; ++i)
                 launchAtStartup |= std::wstring_view(arguments[i]) == L"--startup";
             for (int i = 1; i < argumentCount; ++i)
@@ -296,9 +296,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
                 Sleep(600);
             }
         }
-        winrt::Microsoft::UI::Xaml::Application::Start([](auto&&)
+        winrt::Microsoft::UI::Xaml::Application::Start([launchAtStartup](auto&&)
                                                        {
-                                                           winrt::make<winrt::Osmium::implementation::App>();
+                                                           winrt::make<winrt::Osmium::implementation::App>(launchAtStartup);
                                                        });
         ReleaseMutex(desktopUiMutex);
         Osmium::Core::CloseNativeHandle(desktopUiMutex);

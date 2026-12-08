@@ -74,4 +74,5 @@ import winrt.Osmium.ViewModels;
 #include "UI/Xaml/View/Windows/CloudCaptchaWindow.xaml.h"
 #include "UI/Xaml/View/Windows/MainWindow.xaml.h"
 #include "UI/Xaml/View/Windows/RemoteSessionWindow.xaml.h"
+#include "UI/Xaml/View/Windows/ServerAnnouncementWindow.xaml.h"
 #include "UI/Xaml/View/Windows/ShellAssistanceWindow.xaml.h"
