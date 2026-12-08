@@ -11,6 +11,7 @@ import winrt.Microsoft.UI.Xaml.Input;
 import winrt.Osmium.ViewModels;
 import winrt.Osmium.UI.Xaml.Control;
 import Osmium.Core.EmbeddedClientSession;
+import Osmium.Core.OsmiumSettings;
 import Osmium.Core.HostSessionStatus;
 import Osmium.Core.SessionMouseCapture;
 import winrt.Microsoft.UI.Input;
@@ -63,6 +64,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Stop() noexcept;
         void Tick();
         void Resize();
+        bool RestoreWindowPlacement(::Osmium::Core::RemoteSessionWindowSize const& placement, bool recenter);
+        void CaptureWindowPlacement();
         void ApplyVolume();
         void ApplyVirtualAudio();
         void RefreshLocalMicMenu();
@@ -130,6 +133,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool closed_{};
         bool focused_{true};
         bool fullscreen_{};
+        bool trackingWindowPlacement_{};
+        std::optional<::Osmium::Core::RemoteSessionWindowSize> lastWindowPlacement_;
         bool physicalKeyboard_{};
         bool preferVirtualKeyboard_{};
     };

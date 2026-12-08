@@ -1,6 +1,7 @@
 import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Input;
 import winrt.Microsoft.UI.Windowing;
+import winrt.Windows.Graphics;
 import winrt.Windows.System;
 import winrt.Windows.UI.Core;
 import winrt.Windows.Data.Json;
@@ -78,6 +79,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                 if (!self->focused_) self->ReleaseInput();
             }
         });
+        AppWindow().Changed([weak = get_weak()](auto const&, Microsoft::UI::Windowing::AppWindowChangedEventArgs const& args)
+        {
+            if (auto self = weak.get(); self && self->trackingWindowPlacement_ &&
+                (args.DidSizeChange() || args.DidPresenterChange()))
+                self->CaptureWindowPlacement();
+        });
         VideoPanel().CompositionScaleChanged([weak = get_weak()](auto const&, auto const&)
         {
             if (auto self = weak.get()) self->Resize();
@@ -125,8 +132,20 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         VirtualSpeakerItem().IsChecked(profile_.enableVirtualSpeaker);
         VirtualMicItem().IsChecked(profile_.enableVirtualMic);
         VirtualKeyboardItem().IsChecked(preferVirtualKeyboard_);
-        Core::ResizeWindowWithDpi(AppWindow(), *this, 1280, 800);
-        Core::CenterWindowOnScreen(AppWindow(), 1280, 800);
+        const auto remembered = preferences.RemoteSessionWindowSizes.find(session_->DeviceId());
+        if (remembered == preferences.RemoteSessionWindowSizes.end() || !RestoreWindowPlacement(remembered->second, true))
+        {
+            Core::ResizeWindowWithDpi(AppWindow(), *this, 1280, 800);
+            Core::CenterWindowOnScreen(AppWindow(), 1280, 800);
+        }
+        CaptureWindowPlacement();
+        if (profile_.windowMode == 1 || remembered == preferences.RemoteSessionWindowSizes.end() || remembered->second.IsMaximized)
+        {
+            if (auto presenter = AppWindow().Presenter().try_as<Microsoft::UI::Windowing::OverlappedPresenter>())
+                presenter.Maximize();
+            CaptureWindowPlacement();
+        }
+        trackingWindowPlacement_ = true;
         if (loaded_) Start();
         return true;
     }
@@ -162,8 +181,6 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         InputSurface().Focus(FocusState::Programmatic);
         timer_.Start();
         if (profile_.windowMode == 0) Fullscreen_Click(nullptr, nullptr);
-        else if (profile_.windowMode == 1)
-            if (auto presenter = AppWindow().Presenter().try_as<Microsoft::UI::Windowing::OverlappedPresenter>()) presenter.Maximize();
     }
 
     void RemoteSessionWindow::Stop() noexcept
@@ -455,11 +472,64 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         Core::ClipboardService::WriteText(viewModel_.StatsText());
     }
 
+    bool RemoteSessionWindow::RestoreWindowPlacement(Core::RemoteSessionWindowSize const& placement, bool recenter)
+    {
+        if (placement.Width < 360 || placement.Height < 320) return false;
+        const auto window = AppWindow();
+        const auto display = Microsoft::UI::Windowing::DisplayArea::GetFromWindowId(window.Id(),
+            Microsoft::UI::Windowing::DisplayAreaFallback::Primary);
+        if (!display) return false;
+        const auto area = display.WorkArea();
+        const auto scale = Core::WindowDpiScale(window);
+        const auto width = static_cast<int>(std::min(static_cast<double>(area.Width), std::nearbyint(placement.Width * scale)));
+        const auto height = static_cast<int>(std::min(static_cast<double>(area.Height), std::nearbyint(placement.Height * scale)));
+        if (width <= 0 || height <= 0) return false;
+        window.Resize(Windows::Graphics::SizeInt32{width, height});
+        if (recenter) Core::CenterWindowOnScreen(window, width, height);
+        return true;
+    }
+
+    void RemoteSessionWindow::CaptureWindowPlacement()
+    {
+        using namespace Microsoft::UI::Windowing;
+        if (fullscreen_ || closed_) return;
+        const auto window = AppWindow();
+        const auto presenter = window.Presenter().try_as<OverlappedPresenter>();
+        if (!presenter) return;
+        if (presenter.State() == OverlappedPresenterState::Maximized)
+        {
+            if (lastWindowPlacement_) lastWindowPlacement_->IsMaximized = true;
+            return;
+        }
+        if (presenter.State() != OverlappedPresenterState::Restored) return;
+        const auto size = window.Size();
+        const auto scale = Core::WindowDpiScale(window);
+        const auto width = static_cast<int>(std::nearbyint(size.Width / scale));
+        const auto height = static_cast<int>(std::nearbyint(size.Height / scale));
+        if (width >= 360 && height >= 320)
+            lastWindowPlacement_ = Core::RemoteSessionWindowSize{width, height, false};
+    }
+
     void RemoteSessionWindow::Fullscreen_Click(IInspectable const&, RoutedEventArgs const&)
     {
         using namespace Microsoft::UI::Windowing;
-        fullscreen_ = !fullscreen_;
-        AppWindow().SetPresenter(fullscreen_ ? AppWindowPresenterKind::FullScreen : AppWindowPresenterKind::Overlapped);
+        const auto window = AppWindow();
+        if (!fullscreen_)
+        {
+            CaptureWindowPlacement();
+            fullscreen_ = true;
+            window.SetPresenter(AppWindowPresenterKind::FullScreen);
+        }
+        else
+        {
+            window.SetPresenter(AppWindowPresenterKind::Overlapped);
+            if (lastWindowPlacement_ && !lastWindowPlacement_->IsMaximized)
+                RestoreWindowPlacement(*lastWindowPlacement_, false);
+            else if (auto presenter = window.Presenter().try_as<OverlappedPresenter>())
+                presenter.Maximize();
+            fullscreen_ = false;
+            CaptureWindowPlacement();
+        }
     }
 
     void RemoteSessionWindow::Disconnect_Click(IInspectable const&, RoutedEventArgs const&) { Close(); }
@@ -636,6 +706,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             saved.SharedClipboard = viewModel_.SharedClipboard();
             saved.FileTransfer = viewModel_.FileTransfer();
             saved.MouseMode = static_cast<Core::RemoteMouseMode>(profile_.mouseMode);
+            if (lastWindowPlacement_) settings.RemoteSessionWindowSizes[session_->DeviceId()] = *lastWindowPlacement_;
             settings.PreferredMouseMode = static_cast<Core::RemoteMouseMode>(profile_.mouseMode);
             service.SaveSettings(settings);
         }
