@@ -195,12 +195,12 @@ namespace Osmium::Core
     {
         try
         {
-            if (pngBytes.size() < 8) return std::nullopt;
+            if (pngBytes.size() < 8 || pngBytes.size() > std::numeric_limits<std::uint32_t>::max()) return std::nullopt;
             using namespace winrt::Windows::Graphics::Imaging;
             using namespace winrt::Windows::Storage::Streams;
             auto stream = InMemoryRandomAccessStream();
             DataWriter writer(stream.GetOutputStreamAt(0));
-            writer.WriteBytes(winrt::array_view<std::uint8_t const>(pngBytes.data(), pngBytes.size()));
+            writer.WriteBytes(winrt::array_view<std::uint8_t const>(pngBytes.data(), static_cast<std::uint32_t>(pngBytes.size())));
             writer.StoreAsync().get();
             writer.DetachStream();
             stream.FlushAsync().get();

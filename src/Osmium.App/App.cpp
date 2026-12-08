@@ -16,7 +16,7 @@ import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Windowing;
 import winrt.Microsoft.UI;
-import winrt.Windows.Storage.Pickers;
+import winrt.Microsoft.Windows.Storage.Pickers;
 import winrt.Windows.Foundation;
 import winrt.Windows.Foundation.Collections;
 import Osmium.Core.Engine;
@@ -3488,7 +3488,7 @@ namespace
             auto self = get_strong();
             try
             {
-                auto picker = winrt::Windows::Storage::Pickers::FileOpenPicker{ self->window_.AppWindow().Id() };
+                auto picker = winrt::Microsoft::Windows::Storage::Pickers::FileOpenPicker{ self->window_.AppWindow().Id() };
                 picker.FileTypeFilter().Append(L".jpg");
                 picker.FileTypeFilter().Append(L".jpeg");
                 picker.FileTypeFilter().Append(L".png");
