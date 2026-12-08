@@ -25,6 +25,7 @@
         <ProjectGuid>{7E2B6B14-6D2C-4C19-9A84-3F9E4A12D0C8}</ProjectGuid>
         <RootNamespace>OsmiumVdd</RootNamespace>
         <ProjectName>OsmiumVdd</ProjectName>
+        <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
         <PreferredToolArchitecture>x64</PreferredToolArchitecture>
         <MinimumVisualStudioVersion>18.7</MinimumVisualStudioVersion>
         <EnableNativePackageReferenceSupport>true</EnableNativePackageReferenceSupport>
@@ -65,6 +66,7 @@
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props"/>
 
     <PropertyGroup>
+        <WindowsSdkDir Condition="Exists('$([System.Environment]::GetFolderPath(SpecialFolder.ProgramFilesX86))\Windows Kits\10\Include\$(TargetPlatformVersion)\shared\sdkddkver.h')">$([System.Environment]::GetFolderPath(SpecialFolder.ProgramFilesX86))\Windows Kits\10\</WindowsSdkDir>
         <OutDir>$(ProjectDir)bin\$(Platform)\$(Configuration)\</OutDir>
         <IntDir>$(ProjectDir)obj\$(Platform)\$(Configuration)\</IntDir>
         <TargetName>OsmiumVdd</TargetName>
@@ -76,10 +78,10 @@
 
     <ItemDefinitionGroup>
         <ClCompile>
-            <AdditionalIncludeDirectories>$(WdkRootDir)Include\$(WindowsTargetPlatformVersion)\um\iddcx\1.4;$(WdkRootDir)Include\wdf\umdf\2.25;$(WdkRootDir)Include\$(WindowsTargetPlatformVersion)\um;$(WdkRootDir)Include\$(WindowsTargetPlatformVersion)\shared;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+            <AdditionalIncludeDirectories>$(WindowsSdkDir)Include\$(TargetPlatformVersion)\um;$(WindowsSdkDir)Include\$(TargetPlatformVersion)\shared;$(WindowsSdkDir)Include\$(TargetPlatformVersion)\ucrt;$(WindowsSdkDir)Include\$(TargetPlatformVersion)\winrt;$(WdkRootDir)Include\$(TargetPlatformVersion)\um\iddcx\1.4;$(WdkRootDir)Include\wdf\umdf\2.25;$(WdkRootDir)Include\$(TargetPlatformVersion)\um;$(WdkRootDir)Include\$(TargetPlatformVersion)\shared;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
         </ClCompile>
         <Link>
-            <AdditionalLibraryDirectories>$(WdkRootDir)Lib\wdf\umdf\$(Platform)\2.25;$(WdkRootDir)Lib\$(WindowsTargetPlatformVersion)\um\$(Platform)\iddcx\1.4;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+            <AdditionalLibraryDirectories>$(WindowsSdkDir)Lib\$(TargetPlatformVersion)\um\$(Platform);$(WindowsSdkDir)Lib\$(TargetPlatformVersion)\ucrt\$(Platform);$(WdkRootDir)Lib\wdf\umdf\$(Platform)\2.25;$(WdkRootDir)Lib\$(TargetPlatformVersion)\um\$(Platform)\iddcx\1.4;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
         </Link>
     </ItemDefinitionGroup>
 
