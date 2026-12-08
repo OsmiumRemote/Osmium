@@ -17,10 +17,10 @@
             </ComboBox>
             <controls:VerticallyAlignedTextBox x:Name="touchLayoutSearch_" Header="Search marketplace" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="refreshTouchLayoutsButton" Content="Load layouts" />
-                <Button x:Name="previousTouchLayoutsButton" Content="Previous page" />
-                <Button x:Name="nextTouchLayoutsButton" Content="Next page" />
-                <Button x:Name="importTouchLayoutButton" Content="Add selected layout" />
+                <Button x:Name="refreshTouchLayoutsButton" Content="Load layouts"  Tag="RefreshTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="previousTouchLayoutsButton" Content="Previous page"  Tag="PreviousTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="nextTouchLayoutsButton" Content="Next page"  Tag="NextTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="importTouchLayoutButton" Content="Add selected layout"  Tag="ImportSelectedTouchLayout" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <ListView
                 x:Name="touchLayouts_"

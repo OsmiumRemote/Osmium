@@ -33,6 +33,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     winrt::Osmium::ViewModels::QuickLaunchViewModel MainWindow::QuickLaunchViewModel() { return QuickLaunchPage().ViewModel(); }
     winrt::Osmium::ViewModels::PageActionViewModel MainWindow::AccountPageActions() { return AccountPage().ViewModel(); }
     winrt::Osmium::ViewModels::PageActionViewModel MainWindow::SettingsPageActions() { return SettingsPage().ViewModel(); }
+    winrt::Osmium::ViewModels::PageActionViewModel MainWindow::FileTransferPageActions() { return FileTransferPage().ViewModel(); }
+    winrt::Osmium::ViewModels::PageActionViewModel MainWindow::TouchLayoutsPageActions() { return TouchLayoutsPage().ViewModel(); }
     winrt::Osmium::ViewModels::PortMappingViewModel MainWindow::PortMappingViewModel() { return PortMappingPage().ViewModel(); }
     FrameworkElement MainWindow::FileTransferPageRoot() { return FileTransferPage(); }
     FrameworkElement MainWindow::TouchLayoutsPageRoot() { return TouchLayoutsPage(); }

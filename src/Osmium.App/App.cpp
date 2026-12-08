@@ -151,6 +151,16 @@ namespace
             {
                 if (auto self = weak.get()) self->HandleSettingsAction(winrt::unbox_value<winrt::hstring>(args));
             });
+            m_fileTransferPageActions = window_.FileTransferPageActions();
+            m_fileTransferPageActions.ActionRequested([weak = get_weak()](auto const&, auto const& args)
+            {
+                if (auto self = weak.get()) self->HandleFileTransferAction(winrt::unbox_value<winrt::hstring>(args));
+            });
+            m_touchLayoutsPageActions = window_.TouchLayoutsPageActions();
+            m_touchLayoutsPageActions.ActionRequested([weak = get_weak()](auto const&, auto const& args)
+            {
+                if (auto self = weak.get()) self->HandleTouchLayoutsAction(winrt::unbox_value<winrt::hstring>(args));
+            });
             portMappingViewModel_ = window_.PortMappingViewModel();
             remoteConnectViewModel_ = window_.RemoteConnectViewModel();
             quickLaunchViewModel_ = window_.QuickLaunchViewModel();
@@ -309,52 +319,6 @@ namespace
             {
                 if (auto self = weak.get()) self->StopSelectedPortMapping();
             });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.FileTransferPageRoot(), L"listWorkspaceButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                          {
-                                                                                                              if (auto self = weak.get()) self->RefreshWorkspace();
-                                                                                                          });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.FileTransferPageRoot(), L"openWorkspaceSelectionButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                   {
-                                                                                                                       if (auto self = weak.get()) self->OpenWorkspaceSelection();
-                                                                                                                   });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.FileTransferPageRoot(), L"createWorkspaceFolderButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                  {
-                                                                                                                      if (auto self = weak.get()) self->CreateWorkspaceFolder();
-                                                                                                                  });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.FileTransferPageRoot(), L"uploadWorkspaceFileButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                {
-                                                                                                                    if (auto self = weak.get()) self->UploadWorkspaceFile();
-                                                                                                                });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.FileTransferPageRoot(), L"cancelFileTransfersButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                {
-                                                                                                                    if (auto self = weak.get(); self && self->fileWorkspaceQueue_)
-                                                                                                                    {
-                                                                                                                        self->fileWorkspaceQueue_->Cancel(); self->RefreshFileWorkspaceQueue();
-                                                                                                                    }
-                                                                                                                });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.FileTransferPageRoot(), L"clearFileTransfersButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                               {
-                                                                                                                   if (auto self = weak.get(); self && self->fileWorkspaceQueue_)
-                                                                                                                   {
-                                                                                                                       self->fileWorkspaceQueue_->ClearFinished(); self->RefreshFileWorkspaceQueue();
-                                                                                                                   }
-                                                                                                               });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.TouchLayoutsPageRoot(), L"refreshTouchLayoutsButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                {
-                                                                                                                    if (auto self = weak.get()) self->LoadTouchLayouts(true);
-                                                                                                                });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.TouchLayoutsPageRoot(), L"previousTouchLayoutsButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                 {
-                                                                                                                     if (auto self = weak.get()) self->LoadTouchLayouts(false, false);
-                                                                                                                 });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.TouchLayoutsPageRoot(), L"nextTouchLayoutsButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                             {
-                                                                                                                 if (auto self = weak.get()) self->LoadTouchLayouts(false, true);
-                                                                                                             });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.TouchLayoutsPageRoot(), L"importTouchLayoutButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                              {
-                                                                                                                  if (auto self = weak.get()) self->ImportSelectedTouchLayout();
-                                                                                                              });
 
             oauthButtons_ = { FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"oauthGoogleButton"), FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"oauthQqButton"), FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"oauthWechatButton") };
             remoteConnectViewModel_.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
@@ -1150,6 +1114,32 @@ namespace
             else if (action == L"LoadShellCredential") LoadShellCredential();
             else if (action == L"ClearLogs") ClearLogs();
             else if (action == L"WakeDevice") WakeDevice();
+        }
+
+        void HandleFileTransferAction(winrt::hstring const& action)
+        {
+            if (action == L"RefreshWorkspace") RefreshWorkspace();
+            else if (action == L"OpenWorkspaceSelection") OpenWorkspaceSelection();
+            else if (action == L"CreateWorkspaceFolder") CreateWorkspaceFolder();
+            else if (action == L"UploadWorkspaceFile") UploadWorkspaceFile();
+            else if (action == L"CancelFileTransfers" && fileWorkspaceQueue_)
+            {
+                fileWorkspaceQueue_->Cancel();
+                RefreshFileWorkspaceQueue();
+            }
+            else if (action == L"ClearFileTransfers" && fileWorkspaceQueue_)
+            {
+                fileWorkspaceQueue_->ClearFinished();
+                RefreshFileWorkspaceQueue();
+            }
+        }
+
+        void HandleTouchLayoutsAction(winrt::hstring const& action)
+        {
+            if (action == L"RefreshTouchLayouts") LoadTouchLayouts(true);
+            else if (action == L"PreviousTouchLayouts") LoadTouchLayouts(false, false);
+            else if (action == L"NextTouchLayouts") LoadTouchLayouts(false, true);
+            else if (action == L"ImportSelectedTouchLayout") ImportSelectedTouchLayout();
         }
 
         void HandleQuickLaunchAction(winrt::hstring const& action)
@@ -4237,6 +4227,8 @@ namespace
         winrt::Osmium::ViewModels::RemoteHomeViewModel m_overviewViewModel{nullptr};
         winrt::Osmium::ViewModels::PageActionViewModel m_accountPageActions{nullptr};
         winrt::Osmium::ViewModels::PageActionViewModel m_settingsPageActions{nullptr};
+        winrt::Osmium::ViewModels::PageActionViewModel m_fileTransferPageActions{nullptr};
+        winrt::Osmium::ViewModels::PageActionViewModel m_touchLayoutsPageActions{nullptr};
         winrt::Osmium::ViewModels::PortMappingViewModel portMappingViewModel_{nullptr};
         winrt::Osmium::ViewModels::RemoteConnectViewModel remoteConnectViewModel_{nullptr};
         std::jthread connectWorker_;

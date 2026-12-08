@@ -9,20 +9,20 @@
             <TextBlock FontSize="22" Text="Remote file workspace" />
             <controls:VerticallyAlignedTextBox x:Name="workspaceRemotePath_" Header="Remote folder path" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="listWorkspaceButton" Content="List folder" />
-                <Button x:Name="openWorkspaceSelectionButton" Content="Open or download selected" />
+                <Button x:Name="listWorkspaceButton" Content="List folder"  Tag="RefreshWorkspace" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="openWorkspaceSelectionButton" Content="Open or download selected"  Tag="OpenWorkspaceSelection" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <ListView
                 x:Name="workspaceEntries_"
                 Height="180"
                 SelectionMode="Single" />
             <controls:VerticallyAlignedTextBox x:Name="workspaceNewFolder_" Header="New folder name" />
-            <Button x:Name="createWorkspaceFolderButton" Content="Create remote folder" />
+            <Button x:Name="createWorkspaceFolderButton" Content="Create remote folder"  Tag="CreateWorkspaceFolder" Click="{x:Bind ViewModel.RequestAction}" />
             <controls:VerticallyAlignedTextBox x:Name="workspaceUploadPath_" Header="Local file to upload" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="uploadWorkspaceFileButton" Content="Upload file to this folder" />
-                <Button x:Name="cancelFileTransfersButton" Content="Cancel transfers" />
-                <Button x:Name="clearFileTransfersButton" Content="Clear finished transfers" />
+                <Button x:Name="uploadWorkspaceFileButton" Content="Upload file to this folder"  Tag="UploadWorkspaceFile" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="cancelFileTransfersButton" Content="Cancel transfers"  Tag="CancelFileTransfers" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="clearFileTransfersButton" Content="Clear finished transfers"  Tag="ClearFileTransfers" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock x:Name="workspaceStatus_" TextWrapping="Wrap" />
             <ListView

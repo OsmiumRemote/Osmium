@@ -19,6 +19,8 @@ namespace Osmium.UI.Xaml.View.Windows
         Osmium.ViewModels.QuickLaunchViewModel QuickLaunchViewModel { get; };
         Osmium.ViewModels.PageActionViewModel AccountPageActions { get; };
         Osmium.ViewModels.PageActionViewModel SettingsPageActions { get; };
+        Osmium.ViewModels.PageActionViewModel FileTransferPageActions { get; };
+        Osmium.ViewModels.PageActionViewModel TouchLayoutsPageActions { get; };
         Osmium.ViewModels.PortMappingViewModel PortMappingViewModel { get; };
         Microsoft.UI.Xaml.FrameworkElement FileTransferPageRoot { get; };
         Microsoft.UI.Xaml.FrameworkElement TouchLayoutsPageRoot { get; };
