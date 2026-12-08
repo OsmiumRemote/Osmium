@@ -110,6 +110,7 @@
     <ClCompile Include="Core\WakeOnLan.ixx" />
     <ClCompile Include="Core\WakeOnLan.cpp" />
     <ClCompile Include="Core\Engine.ixx" />
+    <ClCompile Include="Core\EmbeddedClientSession.ixx" />
     <ClCompile Include="Core\NativeEngineApi.ixx" />
     <ClCompile Include="Core\DeviceIdentity.ixx" />
     <ClCompile Include="Core\DpapiStorage.ixx" />
@@ -301,6 +302,13 @@
     <ClCompile Include="UI\Xaml\View\Windows\MainWindow.xaml.cpp">
       <DependentUpon>MainWindow.xaml</DependentUpon>
     </ClCompile>
+    <Midl Include="ViewModels\RemoteSessionViewModel.idl" />
+    <ClInclude Include="ViewModels\RemoteSessionViewModel.h" />
+    <ClCompile Include="ViewModels\RemoteSessionViewModel.cpp" />
+    <Page Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml" />
+    <Midl Include="UI\Xaml\View\Windows\RemoteSessionWindow.idl"><DependentUpon>RemoteSessionWindow.xaml</DependentUpon></Midl>
+    <ClInclude Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml.h"><DependentUpon>RemoteSessionWindow.xaml</DependentUpon></ClInclude>
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml.cpp"><DependentUpon>RemoteSessionWindow.xaml</DependentUpon></ClCompile>
     <Page Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml" />
     <ClInclude Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml.h">
       <DependentUpon>ShellAssistanceWindow.xaml</DependentUpon>

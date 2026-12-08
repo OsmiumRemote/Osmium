@@ -103,6 +103,9 @@ namespace Osmium::Core
         bool boundAuth{};
         bool relayOnly{};
         bool viewOnly{};
+        bool bridgeStarted{}; // protected by coordinator mutex
+        std::atomic_bool cancelled{};
+        std::shared_ptr<EmbeddedClientSession> embedded; // protected by coordinator mutex
         std::shared_ptr<AuxTransferChannel> aux;
         std::shared_ptr<PortMappingBridge> portMapping;
         std::shared_ptr<FileWorkspaceClient> fileWorkspace;
@@ -146,6 +149,7 @@ namespace Osmium::Core
 
     RemoteSessionCoordinator::~RemoteSessionCoordinator()
     {
+        try { StopClientSessions(); } catch (...) {}
         engine_.SetAuxDataHandler({});
         signaling_.SetRelayFallbackHandler({});
         std::vector<std::jthread> workers;
@@ -201,6 +205,11 @@ namespace Osmium::Core
             OsmiumSettings preferences;
             { std::lock_guard lock(profileMutex_); preferences = appSettings_; }
             relayOnly = relayOnly || preferences.ConnectionMode == RemoteConnectionMode::RelayOnly;
+            {
+                std::lock_guard lock(mutex_);
+                if (stopping_ || !sessions_.empty() || !hostSessions_.empty())
+                    return {false, {}, L"Another remote session is active"};
+            }
             auto session = std::make_shared<PendingSession>();
             session->token = CreateSessionToken();
             session->id = ToHex(session->token);
@@ -221,6 +230,11 @@ namespace Osmium::Core
             const auto candidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
             {
                 std::lock_guard lock(mutex_);
+                if (stopping_ || !sessions_.empty() || !hostSessions_.empty())
+                {
+                    engine_.DestroyTransport(session->transport);
+                    return {false, {}, L"Another remote session is active"};
+                }
                 sessions_[session->id] = session;
             }
             signaling_.SendConnectRequest(session->id, target, Base64Encode(session->publicKey),
@@ -243,26 +257,43 @@ namespace Osmium::Core
     void RemoteSessionCoordinator::Cancel(std::wstring_view sessionId)
     {
         std::shared_ptr<PendingSession> session;
+        std::shared_ptr<EmbeddedClientSession> embedded;
+        bool workerOwnsTransport{};
         {
             std::lock_guard lock(mutex_);
             const auto found = sessions_.find(sessionId);
             if (found == sessions_.end()) return;
             session = found->second;
-            sessions_.erase(found);
-            lastState_ = L"Connection cancelled";
+            if (session->cancelled.exchange(true)) return;
+            workerOwnsTransport = session->bridgeStarted;
+            embedded = session->embedded;
+            if (!workerOwnsTransport) sessions_.erase(found);
         }
-        signaling_.SendSessionEnd(session->id, session->targetDeviceId, L"CONNECTION_ENDED", L"client", false);
-        if (session->relay) session->relay->Close();
-        if (session->aux) session->aux->Stop();
-        if (session->portMapping) session->portMapping->Stop();
-        if (session->fileWorkspace) session->fileWorkspace->Close();
+        if (embedded) embedded->RequestStop();
+        if (!workerOwnsTransport)
+        {
+            if (session->relay) session->relay->Close();
+            engine_.DestroyTransport(session->transport);
+        }
+        try { signaling_.SendSessionEnd(session->id, session->targetDeviceId, L"CONNECTION_ENDED", L"client", false); } catch (...) {}
+        SetState(L"Connection cancelled");
+    }
+
+    void RemoteSessionCoordinator::SetClientWindowHandler(std::function<bool(std::wstring const&)> handler)
+    {
+        std::lock_guard lock(mutex_);
+        clientWindowHandler_ = std::move(handler);
+    }
+
+    void RemoteSessionCoordinator::StopClientSessions()
+    {
+        std::vector<std::wstring> ids;
         {
             std::lock_guard lock(mutex_);
-            if (activeAux_ == session->aux) activeAux_.reset();
-            if (activePortMapping_ == session->portMapping) activePortMapping_.reset();
-            if (activeWorkspaceClient_ == session->fileWorkspace) activeWorkspaceClient_.reset();
+            for (auto const& [id, session] : sessions_) ids.push_back(id);
         }
-        engine_.DestroyTransport(session->transport);
+        for (auto const& id : ids) Cancel(id);
+        engine_.StopClientSession();
     }
 
     std::wstring RemoteSessionCoordinator::LastState() const
@@ -777,22 +808,26 @@ namespace Osmium::Core
         {
             std::lock_guard lock(mutex_);
             const auto found = sessions_.find(id);
-            if (found == sessions_.end()) return;
+            if (stopping_ || found == sessions_.end() || found->second->bridgeStarted || found->second->cancelled) return;
             session = found->second;
-            workers_.emplace_back([this, session, candidates](std::stop_token)
+            session->bridgeStarted = true;
+            workers_.emplace_back([this, session, candidates](std::stop_token stop)
             {
                 winrt::init_apartment(winrt::apartment_type::multi_threaded);
-                CompleteBridge(session, candidates);
+                CompleteBridge(session, candidates, stop);
+                winrt::uninit_apartment();
             });
         }
         SetState(L"Connecting to the host transport");
     }
 
     void RemoteSessionCoordinator::CompleteBridge(std::shared_ptr<PendingSession> session,
-        std::wstring candidates)
+        std::wstring candidates, std::stop_token stop)
     {
+        std::shared_ptr<EmbeddedClientSession> embedded;
         try
         {
+            if (stop.stop_requested() || session->cancelled) throw std::runtime_error("Connection cancelled");
             if (!engine_.ConnectPeer(session->transport, session->token, 1, candidates, 15000))
             {
                 SetState(L"Direct peer transport could not be established");
@@ -855,14 +890,38 @@ namespace Osmium::Core
                     profile.enableVirtualMic = perDevice.VirtualMic;
                     if (!perDevice.LocalMicDeviceId.empty()) profile.localMicDeviceId = winrt::to_string(perDevice.LocalMicDeviceId);
                 }
+                if (stop.stop_requested() || session->cancelled) throw std::runtime_error("Connection cancelled");
                 if (!engine_.AuthenticateClient(session->transport, session->authTag, profile, 15000))
                     SetState(L"The host rejected the access code");
                 else
                 {
-                    session->aux = std::make_shared<AuxTransferChannel>(true, [this](std::span<std::byte const> bytes)
+                    if (stop.stop_requested() || session->cancelled) throw std::runtime_error("Connection cancelled");
+                    std::function<bool(std::wstring const&)> launchWindow;
                     {
-                        return engine_.SendClientSessionAuxData(std::span<std::uint8_t const>(
-                            reinterpret_cast<std::uint8_t const*>(bytes.data()), bytes.size()));
+                        std::lock_guard lock(mutex_);
+                        launchWindow = clientWindowHandler_;
+                    }
+                    if (launchWindow)
+                    {
+                        embedded = std::make_shared<EmbeddedClientSession>(engine_, session->id, session->targetDeviceId,
+                            session->transport, profile, preferences, session->viewOnly);
+                        if (!embedded->Register()) throw std::runtime_error("Another embedded session is active");
+                        {
+                            std::lock_guard lock(mutex_);
+                            session->embedded = embedded;
+                        }
+                        if (stop.stop_requested() || session->cancelled) embedded->RequestStop();
+                    }
+                    std::weak_ptr<EmbeddedClientSession> weakEmbedded = embedded;
+                    session->aux = std::make_shared<AuxTransferChannel>(true, [this, weakEmbedded, useEmbedded = static_cast<bool>(embedded)](std::span<std::byte const> bytes)
+                    {
+                        const auto data = std::span<std::uint8_t const>(reinterpret_cast<std::uint8_t const*>(bytes.data()), bytes.size());
+                        if (useEmbedded)
+                        {
+                            if (auto client = weakEmbedded.lock()) return client->SendAux(data);
+                            return false;
+                        }
+                        return engine_.SendClientSessionAuxData(data);
                     });
                     std::weak_ptr<AuxTransferChannel> weakAux = session->aux;
                     session->portMapping = std::make_shared<PortMappingBridge>(false,
@@ -952,7 +1011,20 @@ namespace Osmium::Core
                             std::this_thread::sleep_for(std::chrono::milliseconds(200));
                         }
                     });
-                    engine_.RunClientSession(session->transport, profile);
+                    if (embedded)
+                    {
+                        if (embedded->StopRequested() || !launchWindow(session->id)) embedded->RequestStop();
+                        if (!embedded->WaitUntilFinished(stop))
+                        {
+                            embedded->RequestStop();
+                            embedded->WaitUntilFinished();
+                        }
+                        embedded->Unregister();
+                    }
+                    else if (!stop.stop_requested() && !session->cancelled)
+                    {
+                        engine_.RunClientSession(session->transport, profile);
+                    }
                     relayRecovery.request_stop();
                     if (relayRecovery.joinable()) relayRecovery.join();
                     if (session->aux) session->aux->Stop();
@@ -973,9 +1045,20 @@ namespace Osmium::Core
             logging_.Warn(std::string("Remote transport failed: ") + error.what());
             SetState(L"Remote session failed");
         }
+        if (embedded)
+        {
+            embedded->RequestStop();
+            embedded->WaitUntilFinished();
+            embedded->Unregister();
+        }
         if (session->aux) session->aux->Stop();
         if (session->portMapping) session->portMapping->Stop();
         if (session->fileWorkspace) session->fileWorkspace->Close();
+        if (session->relay) session->relay->Close();
+        if (!session->cancelled.exchange(true))
+        {
+            try { signaling_.SendSessionEnd(session->id, session->targetDeviceId, L"CONNECTION_ENDED", L"client", false); } catch (...) {}
+        }
         {
             std::lock_guard lock(mutex_);
             if (activeAux_ == session->aux) activeAux_.reset();

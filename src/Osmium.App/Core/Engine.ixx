@@ -125,7 +125,7 @@ export namespace Osmium::Core
             return Export<decltype(&Osmium_AddGamepadMapping)>("Osmium_AddGamepadMapping")(utf8.c_str()) != 0;
         }
 
-        void SetAuxDataHandler(AuxDataHandler handler) { auxDataHandler_ = std::move(handler); }
+        void SetAuxDataHandler(AuxDataHandler handler) { std::scoped_lock lock(auxMutex_); auxDataHandler_ = std::move(handler); }
         using RelaySendHandler = std::function<std::int32_t(std::span<std::uint8_t const>, std::int32_t)>;
         void SetRelaySendHandler(RelaySendHandler handler)
         {
@@ -311,6 +311,24 @@ export namespace Osmium::Core
                 transport.handle, &config, &callbacks);
         }
 
+        void* StartClientEmbedded(Transport const& transport, void* panel, int width, int height, float scale,
+            ClientProfile const& profile, OsmiumClientCallbacks callbacks) const
+        {
+            if (!transport.handle || !panel) return nullptr;
+            const auto config = NativeClientConfig(profile);
+            callbacks.onAuxData = &AuxDataCallback;
+            void* handle{};
+            const auto started = Export<decltype(&Osmium_StartClientEmbedded)>("Osmium_StartClientEmbedded")(
+                transport.handle, panel, width, height, scale, &config, &callbacks, &handle);
+            return started ? handle : nullptr;
+        }
+
+        template <typename Function, typename... Args>
+        decltype(auto) CallEmbedded(char const* name, void* handle, Args&&... args) const
+        {
+            return Export<Function>(name)(handle, std::forward<Args>(args)...);
+        }
+
         bool WaitClientAuthHost(Transport const& transport, std::span<std::uint8_t const> temporaryTag,
             std::span<std::uint8_t const> fixedTag, bool hasFixedCode, int timeoutMs,
             OsmiumClientConfig& negotiatedProfile) const
@@ -416,8 +434,13 @@ export namespace Osmium::Core
         static void AuxDataCallback(std::uint8_t const* data, std::int32_t length) noexcept
         {
             auto* self = active_.load(std::memory_order_acquire);
-            if (!self || !self->auxDataHandler_ || !data || length <= 0) return;
-            try { self->auxDataHandler_(std::span<std::uint8_t const>(data, static_cast<std::size_t>(length))); }
+            if (!self || !data || length <= 0) return;
+            try
+            {
+                AuxDataHandler handler;
+                { std::scoped_lock lock(self->auxMutex_); handler = self->auxDataHandler_; }
+                if (handler) handler(std::span<std::uint8_t const>(data, static_cast<std::size_t>(length)));
+            }
             catch (...) { }
         }
 
@@ -478,6 +501,7 @@ export namespace Osmium::Core
         }
 
         HMODULE module_{};
+        std::mutex auxMutex_;
         AuxDataHandler auxDataHandler_;
         std::mutex relayMutex_;
         RelaySendHandler relaySendHandler_;

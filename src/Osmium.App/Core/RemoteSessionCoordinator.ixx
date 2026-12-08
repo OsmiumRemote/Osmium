@@ -4,6 +4,7 @@ import std;
 import winrt.Windows.Data.Json;
 import Osmium.Core.AccountService;
 import Osmium.Core.Engine;
+import Osmium.Core.EmbeddedClientSession;
 import Osmium.Core.LoggingService;
 import Osmium.Core.SessionCrypto;
 import Osmium.Core.SignalingClient;
@@ -63,6 +64,8 @@ export namespace Osmium::Core
         void StopPortMapping(winrt::guid const& ruleId) noexcept;
         std::wstring LastState() const;
         void SetStateHandler(std::function<void(std::wstring const&)> handler);
+        void SetClientWindowHandler(std::function<bool(std::wstring const&)> handler);
+        void StopClientSessions();
 
     private:
         struct PendingSession;
@@ -70,7 +73,7 @@ export namespace Osmium::Core
         void OnMessage(winrt::Windows::Data::Json::JsonObject const& message);
         void HandleChallenge(winrt::Windows::Data::Json::JsonObject const& message);
         void HandleBridgeReady(winrt::Windows::Data::Json::JsonObject const& message);
-        void CompleteBridge(std::shared_ptr<PendingSession> session, std::wstring candidates);
+        void CompleteBridge(std::shared_ptr<PendingSession> session, std::wstring candidates, std::stop_token stop);
         void HandleIncomingConnect(winrt::Windows::Data::Json::JsonObject const& message);
         void HandleHostAuth(winrt::Windows::Data::Json::JsonObject const& message);
         void CompleteHostSession(std::shared_ptr<PendingHostSession> session,
@@ -96,6 +99,7 @@ export namespace Osmium::Core
         std::vector<std::jthread> workers_;
         std::wstring lastState_;
         std::function<void(std::wstring const&)> stateHandler_;
+        std::function<bool(std::wstring const&)> clientWindowHandler_;
         ApprovalHandler approvalHandler_;
         PortMappingApprovalHandler portMappingApprovalHandler_;
         std::shared_ptr<AuxTransferChannel> activeAux_;

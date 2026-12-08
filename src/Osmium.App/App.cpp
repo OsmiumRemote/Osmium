@@ -25,6 +25,7 @@ import Osmium.UI.Xaml.View.Windows.AccountChallengePresenter;
 import Osmium.Core.SettingsService;
 import Osmium.Core.SignalingClient;
 import Osmium.Core.RemoteSessionCoordinator;
+import Osmium.Core.EmbeddedClientSession;
 import Osmium.Core.DeviceIdentity;
 import Osmium.Core.QuickLaunchLocalCatalog;
 import Osmium.Core.ClipboardService;
@@ -88,6 +89,8 @@ namespace
     struct App : winrt::Microsoft::UI::Xaml::ApplicationT<App>
     {
         static App* active_;
+
+        ~App() { CloseRemoteSessionWindow(); }
 
         static void LogNative(char const* message)
         {
@@ -1381,10 +1384,21 @@ namespace
             }
         }
 
+        void CloseRemoteSessionWindow() noexcept
+        {
+            if (remoteSessionWindow_)
+            {
+                try { remoteSessionWindow_.Close(); } catch (...) {}
+                remoteSessionWindow_ = nullptr;
+            }
+        }
+
         void RequestExit()
         {
             if (exiting_) return;
             exiting_ = true;
+            CloseRemoteSessionWindow();
+            if (remoteSessions_) remoteSessions_->StopClientSessions();
             if (captchaPresenter_) captchaPresenter_->CloseAll();
             if (clipboardSyncTimer_) clipboardSyncTimer_.Stop();
             qrWorker_.request_stop();
@@ -4018,6 +4032,51 @@ namespace
                             return localPath.wstring();
                         }, std::clamp(settingsModel_.ParallelFileTransfers, 1, Osmium::Core::FileWorkspaceQueue::MaxParallelFiles));
                     const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+                    remoteSessions_->SetClientWindowHandler([weak = get_weak(), dispatcher](std::wstring const& id)
+                    {
+                        return dispatcher && dispatcher.TryEnqueue([weak, id]
+                        {
+                            auto session = Osmium::Core::EmbeddedClientSession::Find(id);
+                            if (!session || session->StopRequested()) return;
+                            auto app = weak.get();
+                            if (!app || app->exiting_ || app->remoteSessionWindow_)
+                            {
+                                session->RequestStop();
+                                return;
+                            }
+                            try
+                            {
+                                winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow window;
+                                if (!window.AttachSession(winrt::hstring(id)))
+                                {
+                                    session->RequestStop();
+                                    window.Close();
+                                    return;
+                                }
+                                app->remoteSessionWindow_ = window;
+                                window.Closed([weak](auto const& sender, auto const&)
+                                {
+                                    if (auto owner = weak.get())
+                                    {
+                                        if (owner->remoteSessionWindow_ == sender) owner->remoteSessionWindow_ = nullptr;
+                                        try
+                                        {
+                                            const auto preferences = Osmium::Core::SettingsService(Osmium::Core::ExecutableDirectory()).ReadSettings();
+                                            owner->settingsModel_ = preferences;
+                                            if (owner->remoteSessions_) owner->remoteSessions_->UpdateSettings(preferences);
+                                        }
+                                        catch (...) {}
+                                    }
+                                });
+                                window.Activate();
+                            }
+                            catch (...)
+                            {
+                                session->RequestStop();
+                                app->CloseRemoteSessionWindow();
+                            }
+                        });
+                    });
                     remoteSessions_->SetStateHandler([weak = get_weak(), dispatcher](std::wstring const& state)
                                                      {
                                                          if (dispatcher) dispatcher.TryEnqueue([weak, state]
@@ -4201,6 +4260,7 @@ namespace
         std::unique_ptr<Osmium::UI::Xaml::View::Windows::AccountChallengePresenter> captchaPresenter_;
         std::unique_ptr<Osmium::Core::SignalingClient> signaling_;
         std::unique_ptr<Osmium::Core::RemoteSessionCoordinator> remoteSessions_;
+        winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow remoteSessionWindow_{nullptr};
         std::unique_ptr<Osmium::Core::FileWorkspaceQueue> fileWorkspaceQueue_;
         winrt::Microsoft::UI::Xaml::Controls::TextBlock accountSecurityStatus_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock systemServiceStatus_{ nullptr };
