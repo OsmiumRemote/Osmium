@@ -203,6 +203,8 @@ namespace Osmium::Core
         std::wstring_view accessCode, bool viewOnly, bool relayOnly)
     {
         if (!signaling_.IsConnected()) return {false, {}, L"Signaling is not connected"};
+        if (const auto remaining = RemainingConnectCooldownMs(); remaining > 0)
+            return {false, {}, L"Connection cooldown: " + std::to_wstring((static_cast<std::int64_t>(remaining) + 999) / 1000) + L" s"};
         const auto target = DeviceIdentity::NormalizeDeviceId(targetDeviceId);
         if (target.size() < 6 || target.size() > 12) return {false, {}, L"Invalid device ID"};
         if (accessCode.empty() && !account_.IsLoggedIn()) return {false, {}, L"Enter an access code"};
@@ -394,7 +396,26 @@ namespace Osmium::Core
     {
         { std::lock_guard lock(mutex_); if (stopping_) return; }
         const auto type = JsonString(message, L"type");
-        if (type == L"incoming_connect") HandleIncomingConnect(message);
+        if (type == L"connect_cooldown")
+        {
+            using namespace winrt::Windows::Data::Json;
+            double remaining = 0;
+            for (const auto name : {L"remainingMs", L"cooldownMs"})
+            {
+                if (!message.HasKey(name)) continue;
+                const auto value = message.GetNamedValue(name);
+                if (value.ValueType() != JsonValueType::Number) continue;
+                remaining = value.GetNumber();
+                break;
+            }
+            const auto reason = JsonString(message, L"reason");
+            if (reason == L"REGISTERED" || reason == L"CLEARED")
+                connectCooldownUntil_.store(0);
+            else if (std::isfinite(remaining) && remaining > 0)
+                connectCooldownUntil_.store(GetTickCount64() + static_cast<std::uint64_t>(
+                    std::min(remaining, static_cast<double>(std::numeric_limits<int>::max()))));
+        }
+        else if (type == L"incoming_connect") HandleIncomingConnect(message);
         else if (type == L"connect_auth") HandleHostAuth(message);
         else if (type == L"session_end")
         {
@@ -745,6 +766,44 @@ namespace Osmium::Core
         for (auto const& [id, session] : hostSessions_)
             if (session->nativeHost.load() && DeviceIdentity::NormalizeDeviceId(session->clientDeviceId) == target) return id;
         return std::nullopt;
+    }
+
+    bool RemoteSessionCoordinator::IsControllingDevice(std::wstring_view deviceId) const
+    {
+        const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
+        std::lock_guard lock(mutex_);
+        return std::any_of(sessions_.begin(), sessions_.end(), [&](auto const& entry)
+        {
+            return entry.second && !entry.second->cancelled.load() && entry.second->targetDeviceId == target;
+        });
+    }
+
+    bool RemoteSessionCoordinator::ForceDisconnectAccountDevice(std::wstring_view deviceId)
+    {
+        const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (target.empty() || !account_.IsLoggedIn() || !signaling_.SendAccountForceDisconnect(target)) return false;
+        bool localDevice{};
+        { std::lock_guard lock(profileMutex_); localDevice = DeviceIdentity::NormalizeDeviceId(profile_.deviceId) == target; }
+        if (localDevice) StopHostSessions();
+        return true;
+    }
+
+    bool RemoteSessionCoordinator::BlacklistControllerOnDevice(std::wstring_view deviceId)
+    {
+        const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (target.empty() || !account_.IsLoggedIn() || !signaling_.SendAccountBlacklistUser(target)) return false;
+        bool localDevice{};
+        { std::lock_guard lock(profileMutex_); localDevice = DeviceIdentity::NormalizeDeviceId(profile_.deviceId) == target; }
+        if (localDevice) StopHostSessions();
+        return true;
+    }
+
+    int RemoteSessionCoordinator::RemainingConnectCooldownMs() const noexcept
+    {
+        const auto now = GetTickCount64();
+        const auto until = connectCooldownUntil_.load();
+        return until > now ? static_cast<int>(std::min<std::uint64_t>(until - now,
+            static_cast<std::uint64_t>(std::numeric_limits<int>::max()))) : 0;
     }
 
     void RemoteSessionCoordinator::StopHostSessionById(std::wstring_view sessionId)

@@ -59,6 +59,8 @@ export namespace Osmium::Core
             bool relayOnly = false);
         void SendConnectAuthVerified(std::wstring_view sessionId, std::wstring_view targetClientDeviceId,
             std::wstring_view hostVersion, winrt::Windows::Data::Json::JsonArray const& candidates);
+        bool SendAccountForceDisconnect(std::wstring_view targetHostDeviceId);
+        bool SendAccountBlacklistUser(std::wstring_view targetHostDeviceId);
         void SendSessionConfirm(std::wstring_view sessionId);
         void SendSessionEnd(std::wstring_view sessionId, std::wstring_view targetDeviceId,
             std::wstring_view reason, std::optional<std::wstring_view> role = std::nullopt, bool failed = false);
@@ -74,6 +76,7 @@ export namespace Osmium::Core
     private:
         void Run(std::stop_token stopToken);
         bool SendJson(std::wstring const& message);
+        bool SendAccountDeviceAction(std::wstring_view type, std::wstring_view targetHostDeviceId);
         void RestoreSessionState();
         void FlushSessionEnds();
         void SendSessionEndNotice(std::wstring const& sessionId);

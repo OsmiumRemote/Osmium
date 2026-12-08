@@ -326,6 +326,27 @@ namespace Osmium::Core
         SendJson(request.Stringify().c_str());
     }
 
+    bool SignalingClient::SendAccountDeviceAction(std::wstring_view type, std::wstring_view targetHostDeviceId)
+    {
+        const auto target = DeviceIdentity::NormalizeDeviceId(targetHostDeviceId);
+        if (!IsConnected() || target.empty()) return false;
+        using namespace winrt::Windows::Data::Json;
+        JsonObject request;
+        request.Insert(L"type", JsonValue::CreateStringValue(type));
+        request.Insert(L"targetHostDeviceId", JsonValue::CreateStringValue(target));
+        return SendJson(request.Stringify().c_str());
+    }
+
+    bool SignalingClient::SendAccountForceDisconnect(std::wstring_view targetHostDeviceId)
+    {
+        return SendAccountDeviceAction(L"account_force_disconnect", targetHostDeviceId);
+    }
+
+    bool SignalingClient::SendAccountBlacklistUser(std::wstring_view targetHostDeviceId)
+    {
+        return SendAccountDeviceAction(L"account_blacklist_user", targetHostDeviceId);
+    }
+
     void SignalingClient::SendSessionConfirm(std::wstring_view sessionId)
     {
         if (sessionId.empty()) return;

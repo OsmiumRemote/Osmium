@@ -49,6 +49,10 @@ export namespace Osmium::Core
         bool IsHostStreaming() const noexcept;
         bool HasActiveSessions() const;
         std::optional<std::wstring> HostSessionIdForDevice(std::wstring_view deviceId) const;
+        bool IsControllingDevice(std::wstring_view deviceId) const;
+        bool ForceDisconnectAccountDevice(std::wstring_view deviceId);
+        bool BlacklistControllerOnDevice(std::wstring_view deviceId);
+        int RemainingConnectCooldownMs() const noexcept;
         void StopHostSessionById(std::wstring_view sessionId);
         void StopHostSessions();
         std::optional<AuxFeatureState> ReadAuxFeatures() const;
@@ -116,6 +120,7 @@ export namespace Osmium::Core
         std::shared_ptr<PortMappingBridge> activePortMapping_;
         std::shared_ptr<FileWorkspaceClient> activeWorkspaceClient_;
         std::atomic<std::uint32_t> lastRemoteClipboardSequence_{};
+        std::atomic<std::uint64_t> connectCooldownUntil_{};
         bool stopping_{};
     };
 }

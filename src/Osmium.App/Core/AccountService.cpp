@@ -719,6 +719,19 @@ namespace Osmium::Core
                 entry.allowRemotePower = ReadBool(device, L"allow_remote_power");
                 entry.wolMacs = ReadStringArray(device, L"wol_macs");
                 entry.wolBroadcasts = ReadStringArray(device, L"wol_broadcasts");
+                entry.rawDeviceName = ReadString(device, L"raw_device_name");
+                entry.customName = ReadString(device, L"custom_name");
+                entry.activeSessionId = ReadString(device, L"active_session_id");
+                entry.controllerUserId = ReadString(device, L"controller_user_id");
+                entry.controllerUserName = ReadString(device, L"controller_user_name");
+                entry.controllerDeviceId = ReadString(device, L"controller_device_id");
+                entry.controllerDeviceName = ReadString(device, L"controller_device_name");
+                entry.hostDisplayName = ReadString(device, L"host_display_name");
+                entry.allowQuickLaunch = ReadBool(device, L"allow_quick_launch");
+                entry.wolReady = ReadBool(device, L"wol_ready");
+                entry.isBeingControlled = ReadBool(device, L"is_being_controlled");
+                entry.sessionStartedAt = ReadInteger(device, L"session_started_at");
+                entry.lastActiveAt = ReadInteger(device, L"last_active_at");
                 devices.emplace_back(std::move(entry));
             }
             if (!data.HasKey(L"next_offset") ||

@@ -344,6 +344,37 @@ export namespace Osmium::Core
         bool allowRemotePower{};
         std::vector<std::wstring> wolMacs;
         std::vector<std::wstring> wolBroadcasts;
+        std::wstring rawDeviceName;
+        std::wstring customName;
+        std::wstring activeSessionId;
+        std::wstring controllerUserId;
+        std::wstring controllerUserName;
+        std::wstring controllerDeviceId;
+        std::wstring controllerDeviceName;
+        std::wstring hostDisplayName;
+        bool allowQuickLaunch{};
+        bool wolReady{};
+        bool isBeingControlled{};
+        std::int64_t sessionStartedAt{};
+        std::int64_t lastActiveAt{};
+
+        bool IsComputerDevice() const
+        {
+            auto os = osVersion;
+            for (auto& ch : os)
+                if (ch >= L'A' && ch <= L'Z') ch += L'a' - L'A';
+            return os.find(L"android") == std::wstring::npos &&
+                os.find(L"ios") == std::wstring::npos && os.find(L"iphone") == std::wstring::npos &&
+                os.find(L"ipad") == std::wstring::npos && os.find(L"harmonyos") == std::wstring::npos;
+        }
+
+        bool SupportsRemoteHost() const
+        {
+            auto os = osVersion;
+            for (auto& ch : os)
+                if (ch >= L'A' && ch <= L'Z') ch += L'a' - L'A';
+            return IsComputerDevice() && os.find(L"web") == std::wstring::npos;
+        }
     };
 
     struct RemotePowerResult
