@@ -21,6 +21,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         Microsoft::UI::Xaml::Visibility SectionVisibility(hstring const& section, hstring const& selectedSection) const noexcept;
         void NavigateTo(hstring const& section);
         void RefreshNavigationLabels();
+        void ApplySidebarVisibility(bool showLocalDevice, Windows::Foundation::Collections::IVectorView<hstring> const& visibleDeviceIds);
         void UpdatePeerNavigation(Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::RemoteDeviceEntry> const& devices, hstring const& localDeviceId);
         hstring SelectedPeerDeviceId() const { return selectedPeerDeviceId_; }
         winrt::Osmium::UI::Xaml::View::Pages::PeerDevicePage PeerDetails();
@@ -54,6 +55,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     private:
         winrt::Windows::Foundation::IAsyncOperation<Microsoft::UI::Xaml::Controls::ContentDialog> PrepareDialogAsync(hstring key, hstring message);
         void UpdateChrome();
+        void ApplySelection(hstring const& tag);
         bool chromeInitialized_{};
         winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> userInteraction_;
         hstring selectedSection_{L"Overview"};

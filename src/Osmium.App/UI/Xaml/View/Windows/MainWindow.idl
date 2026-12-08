@@ -19,6 +19,7 @@ namespace Osmium.UI.Xaml.View.Windows
         Microsoft.UI.Xaml.Visibility SectionVisibility(String section, String selectedSection);
         void NavigateTo(String section);
         void RefreshNavigationLabels();
+        void ApplySidebarVisibility(Boolean showLocalDevice, Windows.Foundation.Collections.IVectorView<String> visibleDeviceIds);
         void UpdatePeerNavigation(Windows.Foundation.Collections.IVectorView<Osmium.ViewModels.RemoteDeviceEntry> devices, String localDeviceId);
         String SelectedPeerDeviceId { get; };
         Osmium.UI.Xaml.View.Pages.PeerDevicePage PeerDetails { get; };

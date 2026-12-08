@@ -45,6 +45,8 @@
             <CheckBox Content="Allow remote control" IsChecked="{x:Bind ViewModel.AllowRemoteControl, Mode=TwoWay}" />
             <CheckBox Content="Close to tray instead of exiting" IsChecked="{x:Bind ViewModel.CloseToTray, Mode=TwoWay}" />
             <CheckBox Content="Hide to tray when minimized" IsChecked="{x:Bind ViewModel.HideToTrayOnMinimize, Mode=TwoWay}" />
+            <ToggleSwitch Header="{x:Bind ViewModel.ShowSameAccountDevicesLabel, Mode=OneWay}" IsOn="{x:Bind ViewModel.ShowSameAccountDevicesInSidebar, Mode=TwoWay}" />
+            <ToggleSwitch Header="{x:Bind ViewModel.ShowLocalDeviceLabel, Mode=OneWay}" IsOn="{x:Bind ViewModel.ShowLocalDeviceInSidebar, Mode=TwoWay}" />
             <CheckBox Content="Start Osmium when I sign in" IsChecked="{x:Bind ViewModel.AutoStart, Mode=TwoWay}" />
             <CheckBox Content="Keep remote hosting available without the desktop app" IsChecked="{x:Bind ViewModel.ServiceAutoStart, Mode=TwoWay}" />
             <CheckBox Content="Require approval for incoming sessions" IsChecked="{x:Bind ViewModel.RequireApproval, Mode=TwoWay}" />

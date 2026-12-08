@@ -232,7 +232,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                 else if (tag == L"Gamepad") key = L"Nav_GamepadMapper";
                 else if (tag == L"Account") key = L"Nav_Account";
                 else if (tag == L"Settings") key = L"Nav_Settings";
-                if (key) item.Content(box_value(LocalizationService::GetString(key)));
+                if (key) item.Content(box_value(hstring(LocalizationService::GetString(key))));
             }
         }
     }
@@ -245,11 +245,38 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             {
                 if (auto item = entry.try_as<NavigationViewItem>(); item && unbox_value_or<hstring>(item.Tag(), L"") == section)
                 {
-                    NavigationRoot().SelectedItem(item);
+                    if (item.Visibility() == Visibility::Visible)
+                    {
+                        NavigationRoot().SelectedItem(item);
+                    }
+                    else
+                    {
+                        NavigationRoot().SelectedItem(nullptr);
+                        ApplySelection(section);
+                    }
                     return;
                 }
             }
         }
+    }
+
+    void MainWindow::ApplySidebarVisibility(bool showLocalDevice, Windows::Foundation::Collections::IVectorView<hstring> const& visibleDeviceIds)
+    {
+        const std::set<hstring> visible(visibleDeviceIds.begin(), visibleDeviceIds.end());
+        for (auto const& [id, item] : peerItems_)
+            item.Visibility(visible.contains(id) ? Visibility::Visible : Visibility::Collapsed);
+
+        const bool showLocal = showLocalDevice || visible.empty();
+        for (auto const& entry : NavigationRoot().MenuItems())
+        {
+            if (auto item = entry.try_as<NavigationViewItem>(); item && unbox_value_or<hstring>(item.Tag(), L"") == L"Overview")
+            {
+                item.Visibility(showLocal ? Visibility::Visible : Visibility::Collapsed);
+                break;
+            }
+        }
+        if (auto selected = NavigationRoot().SelectedItem().try_as<NavigationViewItem>(); selected && selected.Visibility() == Visibility::Collapsed)
+            NavigationRoot().SelectedItem(nullptr);
     }
 
     winrt::Osmium::UI::Xaml::View::Pages::PeerDevicePage MainWindow::PeerDetails()
@@ -308,7 +335,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (!initialized_) return;
         auto item = args.SelectedItem().try_as<NavigationViewItem>();
         if (!item) return;
-        auto section = unbox_value_or<hstring>(item.Tag(), L"");
+        ApplySelection(unbox_value_or<hstring>(item.Tag(), L""));
+    }
+
+    void MainWindow::ApplySelection(hstring const& tag)
+    {
+        auto section = tag;
         if (section.empty()) return;
         constexpr std::wstring_view peerPrefix = L"PeerDevice:";
         const bool peer = std::wstring_view(section).starts_with(peerPrefix);

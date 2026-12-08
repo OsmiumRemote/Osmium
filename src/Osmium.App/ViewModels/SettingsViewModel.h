@@ -25,6 +25,14 @@ namespace winrt::Osmium::ViewModels::implementation
         void CloseToTray(bool value);
         bool HideToTrayOnMinimize() const { return hideToTrayOnMinimize_; }
         void HideToTrayOnMinimize(bool value);
+        bool ShowSameAccountDevicesInSidebar() const { return showSameAccountDevicesInSidebar_; }
+        void ShowSameAccountDevicesInSidebar(bool value);
+        bool ShowLocalDeviceInSidebar() const { return showLocalDeviceInSidebar_; }
+        void ShowLocalDeviceInSidebar(bool value);
+        hstring ShowSameAccountDevicesLabel() const { return showSameAccountDevicesLabel_; }
+        void ShowSameAccountDevicesLabel(hstring const& value);
+        hstring ShowLocalDeviceLabel() const { return showLocalDeviceLabel_; }
+        void ShowLocalDeviceLabel(hstring const& value);
         bool AutoStart() const { return autoStart_; }
         void AutoStart(bool value);
         bool ServiceAutoStart() const { return serviceAutoStart_; }
@@ -117,6 +125,10 @@ namespace winrt::Osmium::ViewModels::implementation
         bool allowRemoteControl_{};
         bool closeToTray_{};
         bool hideToTrayOnMinimize_{};
+        bool showSameAccountDevicesInSidebar_{true};
+        bool showLocalDeviceInSidebar_{true};
+        hstring showSameAccountDevicesLabel_{L"Show same-account devices in sidebar"};
+        hstring showLocalDeviceLabel_{L"Show this device in sidebar"};
         bool autoStart_{};
         bool serviceAutoStart_{};
         bool requireApproval_{};

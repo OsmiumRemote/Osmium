@@ -55,6 +55,34 @@ namespace winrt::Osmium::ViewModels::implementation
         propertyChanged_(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HideToTrayOnMinimize"});
     }
 
+    void SettingsViewModel::ShowSameAccountDevicesInSidebar(bool value)
+    {
+        if (showSameAccountDevicesInSidebar_ == value) return;
+        showSameAccountDevicesInSidebar_ = value;
+        propertyChanged_(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ShowSameAccountDevicesInSidebar"});
+    }
+
+    void SettingsViewModel::ShowLocalDeviceInSidebar(bool value)
+    {
+        if (showLocalDeviceInSidebar_ == value) return;
+        showLocalDeviceInSidebar_ = value;
+        propertyChanged_(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ShowLocalDeviceInSidebar"});
+    }
+
+    void SettingsViewModel::ShowSameAccountDevicesLabel(hstring const& value)
+    {
+        if (showSameAccountDevicesLabel_ == value) return;
+        showSameAccountDevicesLabel_ = value;
+        propertyChanged_(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ShowSameAccountDevicesLabel"});
+    }
+
+    void SettingsViewModel::ShowLocalDeviceLabel(hstring const& value)
+    {
+        if (showLocalDeviceLabel_ == value) return;
+        showLocalDeviceLabel_ = value;
+        propertyChanged_(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ShowLocalDeviceLabel"});
+    }
+
     void SettingsViewModel::AutoStart(bool value)
     {
         if (autoStart_ == value) return;

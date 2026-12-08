@@ -111,6 +111,12 @@ namespace winrt::Osmium::implementation
                                            {
                                                if (auto self = weak.get()) self->HandleSettingsAction(winrt::unbox_value<winrt::hstring>(args));
                                            });
+        settingsViewModel_.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
+        {
+            const auto name = args.PropertyName();
+            if (name == L"ShowSameAccountDevicesInSidebar" || name == L"ShowLocalDeviceInSidebar")
+                if (auto self = weak.get()) self->SaveSidebarPreference(name);
+        });
         fileTransferViewModel_ = window_.FileTransferViewModel();
         fileTransferViewModel_.ActionRequested([weak = get_weak()](auto const&, auto const& args)
                                                {
@@ -1225,6 +1231,11 @@ namespace winrt::Osmium::implementation
         if (refreshLabel)
         {
             remoteConnectViewModel_.DeviceDetailsButtonText(LocalizationService::GetString(L"Peer_DeviceDetails"));
+            if (settingsViewModel_)
+            {
+                settingsViewModel_.ShowSameAccountDevicesLabel(LocalizationService::GetString(L"Set_ShowSidebarDevices"));
+                settingsViewModel_.ShowLocalDeviceLabel(LocalizationService::GetString(L"Set_ShowLocalDevice"));
+            }
             if (window_) window_.RefreshNavigationLabels();
         }
         if (seconds > 0)
@@ -1972,7 +1983,7 @@ namespace winrt::Osmium::implementation
         }
         remoteConnectViewModel_.SelectedAccountDevice(nullptr);
         entries.ReplaceAll(next);
-        window_.UpdatePeerNavigation(entries.GetView(), deviceId_);
+        RefreshSidebarNavigation();
         RefreshPeerDetails();
         if (selected)
         {
@@ -1980,6 +1991,50 @@ namespace winrt::Osmium::implementation
             remoteConnectViewModel_.TargetDeviceId(targetId);
             remoteConnectViewModel_.AccessCode(accessCode);
             remoteConnectViewModel_.RenameName(previous.Name() == renameName ? selected.Name() : renameName);
+        }
+    }
+
+    void App::RefreshSidebarNavigation()
+    {
+        if (!window_ || !remoteConnectViewModel_) return;
+        auto entries = remoteConnectViewModel_.AccountDevices();
+        window_.UpdatePeerNavigation(entries.GetView(), deviceId_);
+        std::vector<hstring> visible;
+        if (settingsModel_.ShowSameAccountDevicesInSidebar && account_ && account_->IsLoggedIn() && !quickLaunchSigningOut_)
+        {
+            for (auto const& device : account_->Devices())
+            {
+                const auto id = ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(device.deviceId);
+                if (id.empty() || id == std::wstring_view(deviceId_) || !device.SupportsRemoteHost() ||
+                    settingsModel_.HiddenSidebarDeviceIds.contains(id)) continue;
+                visible.emplace_back(device.deviceId);
+            }
+        }
+        window_.ApplySidebarVisibility(settingsModel_.ShowLocalDeviceInSidebar, winrt::single_threaded_vector<hstring>(std::move(visible)).GetView());
+    }
+
+    void App::SaveSidebarPreference(hstring const& propertyName)
+    {
+        if (!identityInitialized_ || exiting_) return;
+        const bool peers = propertyName == L"ShowSameAccountDevicesInSidebar";
+        auto& saved = peers ? settingsModel_.ShowSameAccountDevicesInSidebar : settingsModel_.ShowLocalDeviceInSidebar;
+        const bool value = peers ? settingsViewModel_.ShowSameAccountDevicesInSidebar() : settingsViewModel_.ShowLocalDeviceInSidebar();
+        if (saved == value) return;
+        try
+        {
+            const ::Osmium::Core::SettingsService service(::Osmium::Core::ExecutableDirectory());
+            auto preferences = service.ReadSettings();
+            if (peers) preferences.ShowSameAccountDevicesInSidebar = value;
+            else preferences.ShowLocalDeviceInSidebar = value;
+            service.SaveSettings(preferences);
+            saved = value;
+            RefreshSidebarNavigation();
+        }
+        catch (...)
+        {
+            if (peers) settingsViewModel_.ShowSameAccountDevicesInSidebar(saved);
+            else settingsViewModel_.ShowLocalDeviceInSidebar(saved);
+            ShowErrorDialog(L"Could not save the sidebar preference.");
         }
     }
 
@@ -4573,6 +4628,8 @@ namespace winrt::Osmium::implementation
             settingsViewModel_.ServiceAutoStart(::Osmium::Core::IsServiceAutoStartEnabled());
             settingsViewModel_.CloseToTray(settingsModel_.CloseToTray);
             settingsViewModel_.HideToTrayOnMinimize(settingsModel_.HideToTrayOnMinimize);
+            settingsViewModel_.ShowSameAccountDevicesInSidebar(settingsModel_.ShowSameAccountDevicesInSidebar);
+            settingsViewModel_.ShowLocalDeviceInSidebar(settingsModel_.ShowLocalDeviceInSidebar);
             settingsViewModel_.ConnectionModeIndex(static_cast<int>(settingsModel_.ConnectionMode));
             settingsViewModel_.AllowRemoteControl(settingsModel_.AllowRemoteControl);
             settingsViewModel_.RequireApproval(settingsModel_.RequireApprovalDialog);
@@ -4604,6 +4661,7 @@ namespace winrt::Osmium::implementation
                 info += profile.deviceId.c_str();
                 m_overviewViewModel.HasDeviceId(true);
             }
+            RefreshSidebarNavigation();
             m_overviewViewModel.AccessCode(profile.temporaryAccessCode);
             accountViewModel_.AccountEmail(account_->Email());
             accountViewModel_.AccountUsername(account_->Username());
