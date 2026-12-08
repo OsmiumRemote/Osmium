@@ -13,8 +13,6 @@ import winrtplus.Microsoft.UI.Interop;
 import winrt.Windows.Data.Json;
 import winrt_base;
 import winrt.Microsoft.UI.Xaml;
-import winrt.Microsoft.UI.Xaml.Controls;
-import winrt.Microsoft.UI.Xaml.Controls.Primitives;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Windowing;
 import winrt.Microsoft.UI;
@@ -59,7 +57,6 @@ import Osmium.Core.ServiceBootHostSupervisor;
 import Osmium.Core.ServiceHostRuntime;
 import Osmium.Core.SystemServiceControl;
 import Osmium.Core.TaskbarFlashController;
-import Osmium.Core.ImmersiveWindowService;
 import Osmium.Core.LocalizationService;
 import Osmium.Core.WindowManagerService;
 import Osmium.Core.QrCodeBitmap;
@@ -70,7 +67,6 @@ import Osmium.UI.Shell.TrayIconController;
 import Osmium.UI.Shell.PopupCornerHelper;
 import winrt.Osmium.UI.Xaml.View.Windows;
 import winrt.Osmium.ViewModels;
-import winrt.Osmium.UI.Xaml.Control;
 import Osmium.AppRuntime;
 
 namespace
@@ -1270,6 +1266,7 @@ namespace
             UpdateQuickLaunchPolicy();
             if (account_ && account_->IsLoggedIn())
             {
+                RefreshAccountDevices();
                 RefreshLoginKeys();
                 RefreshQuickLaunchApps();
                 RefreshBlacklist();
@@ -1487,7 +1484,7 @@ namespace
                                                                                                    target->qrId_.clear(); target->qrPollSecret_.clear();
                                                                                                    if (applied)
                                                                                                    {
-                                                                                                       target->OnAccountAuthenticated(); target->RefreshAccountDevices();
+                                                                                                       target->OnAccountAuthenticated();
                                                                                                    }
                                                                                                }
                                                                                            });
@@ -1815,6 +1812,49 @@ namespace
                         }).detach();
         }
 
+        void ApplyAccountDeviceList(std::vector<Osmium::Core::AccountDevice> const& devices)
+        {
+            using winrt::Osmium::ViewModels::RemoteDeviceEntry;
+            const auto previous = remoteConnectViewModel_.SelectedAccountDevice();
+            const auto selectedId = previous ? previous.DeviceId() : winrt::hstring{};
+            const auto targetId = remoteConnectViewModel_.TargetDeviceId();
+            const auto accessCode = remoteConnectViewModel_.AccessCode();
+            const auto renameName = remoteConnectViewModel_.RenameName();
+            auto entries = remoteConnectViewModel_.AccountDevices();
+            std::vector<RemoteDeviceEntry> next;
+            RemoteDeviceEntry selected{nullptr};
+            next.reserve(devices.size());
+            for (auto const& device : devices)
+            {
+                std::wstring text = device.deviceName + L" · " +
+                    Osmium::Core::DeviceIdentity::FormatDeviceId(device.deviceId) + L" · " + device.osVersion;
+                text += device.online ? L" · Online" : L" · Offline";
+                if (device.isBeingControlled) text += L" · In session";
+                auto entry = RemoteDeviceEntry(device.deviceId, text, device.deviceName, device.online);
+                if (previous && entry.DeviceId() == selectedId) selected = entry;
+                next.push_back(std::move(entry));
+            }
+            remoteConnectViewModel_.SelectedAccountDevice(nullptr);
+            entries.ReplaceAll(next);
+            if (selected)
+            {
+                remoteConnectViewModel_.SelectedAccountDevice(selected);
+                remoteConnectViewModel_.TargetDeviceId(targetId);
+                remoteConnectViewModel_.AccessCode(accessCode);
+                remoteConnectViewModel_.RenameName(previous.Name() == renameName ? selected.Name() : renameName);
+            }
+        }
+
+        void HandleAccountDeviceSync(winrt::Windows::Data::Json::JsonObject const& message)
+        {
+            if (exiting_ || quickLaunchSigningOut_ || !account_ || !account_->IsLoggedIn()) return;
+            if (account_->ApplyDeviceSync(message))
+            {
+                ++deviceListRevision_;
+                ApplyAccountDeviceList(account_->Devices());
+            }
+        }
+
         void RefreshAccountDevices()
         {
             try
@@ -1826,44 +1866,37 @@ namespace
                 accountViewModel_.AccountStatus(error.message());
                 return;
             }
+            if (quickLaunchSigningOut_ || !account_->IsLoggedIn()) return;
+            const auto revision = ++deviceListRevision_;
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             accountViewModel_.AccountStatus(L"Loading account devices…");
-            std::thread([weak = get_weak(), dispatcher]
+            std::thread([weak = get_weak(), dispatcher, revision]
+            {
+                int errorCode = Osmium::Core::OsmiumErrorCode::NetworkError;
+                if (auto app = weak.get())
+                {
+                    try
+                    {
+                        const WorkerApartment apartment;
+                        errorCode = app->account_->RefreshDevices().code;
+                    }
+                    catch (...) {}
+                }
+                if (dispatcher) dispatcher.TryEnqueue([weak, revision, errorCode]
+                {
+                    if (auto app = weak.get(); app && !app->exiting_ && !app->quickLaunchSigningOut_ &&
+                        app->account_->IsLoggedIn() && app->deviceListRevision_ == revision)
+                    {
+                        if (errorCode == 0)
                         {
-                            std::vector<Osmium::Core::AccountDevice> devices;
-                            int errorCode = 0;
-                            if (auto app = weak.get())
-                            {
-                                try
-                                {
-                                    const auto result = app->account_->RefreshDevices();
-                                    errorCode = result.code;
-                                    if (result.ok) devices = app->account_->Devices();
-                                }
-                                catch (...)
-                                {
-                                    errorCode = Osmium::Core::OsmiumErrorCode::NetworkError;
-                                }
-                            }
-                            if (dispatcher) dispatcher.TryEnqueue([weak, devices = std::move(devices), errorCode]
-                                                                  {
-                                                                      if (auto app = weak.get())
-                                                                      {
-                                                                          auto entries = app->remoteConnectViewModel_.AccountDevices();
-                                                                          entries.Clear();
-                                                                          for (auto const& device : devices)
-                                                                          {
-                                                                              std::wstring text = device.deviceName + L" · " +
-                                                                                  Osmium::Core::DeviceIdentity::FormatDeviceId(device.deviceId) + L" · " + device.osVersion;
-                                                                              text += device.online ? L" · Online" : L" · Offline";
-                                                                              entries.Append(winrt::Osmium::ViewModels::RemoteDeviceEntry(device.deviceId, text, device.deviceName, device.online));
-                                                                          }
-                                                                          app->remoteConnectViewModel_.Status(errorCode == 0 ?
-                                                                              L"Loaded " + std::to_wstring(devices.size()) + L" account devices" :
-                                                                              L"Could not load devices (" + std::to_wstring(errorCode) + L")");
-                                                                      }
-                                                                  });
-                        }).detach();
+                            const auto devices = app->account_->Devices();
+                            app->ApplyAccountDeviceList(devices);
+                            app->remoteConnectViewModel_.Status(L"Loaded " + std::to_wstring(devices.size()) + L" account devices");
+                        }
+                        else app->remoteConnectViewModel_.Status(L"Could not load devices (" + std::to_wstring(errorCode) + L")");
+                    }
+                });
+            }).detach();
         }
 
         void UpdateAccountProfile()
@@ -3016,6 +3049,8 @@ namespace
         void SignOut()
         {
             quickLaunchSigningOut_ = true;
+            ++deviceListRevision_;
+            ApplyAccountDeviceList({});
             if (quickLaunchHost_) quickLaunchHost_->UpdatePolicy({}, std::wstring(deviceId_), false, false);
             RunAccountAction(L"Signing out…", L"Signed out",
                              [](Osmium::Core::AccountService& account)
@@ -3060,7 +3095,11 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          if (success == L"Signed out") app->quickLaunchSigningOut_ = false;
+                                                                          if (success == L"Signed out")
+                                                                          {
+                                                                              app->quickLaunchSigningOut_ = false;
+                                                                              if (app->signaling_) app->signaling_->UpdateAuthToken(app->account_->CurrentLtoken());
+                                                                          }
                                                                           app->UpdateQuickLaunchPolicy();
                                                                           app->accountViewModel_.AccountSecurityStatus(ok ? success :
                                                                                                            AccountError(code, L"Request failed with code "));
@@ -3792,6 +3831,7 @@ namespace
                                                           else if (type == L"bridge_ready") app->accountViewModel_.AccountStatus(L"Remote transport bridge ready");
                                                           else if (type == L"quick_launch_start_res") app->HandleQuickLaunchStartResponse(message);
                                                           else if (type == L"quick_launch_apps_sync") app->RefreshQuickLaunchApps();
+                                                          else if (type == L"account_devices_sync") app->HandleAccountDeviceSync(message);
                                                           else if (type == L"quick_launch_browse_res") app->HandleQuickLaunchBrowseResponse(message);
                                                           else if (type == L"quick_launch_validate_res") app->HandleQuickLaunchValidateResponse(message);
                                                       }
@@ -4091,6 +4131,7 @@ namespace
         std::vector<std::optional<std::wstring>> touchLayoutHistory_;
         std::unique_ptr<Osmium::Core::QuickLaunchHostService> quickLaunchHost_;
         bool quickLaunchSigningOut_{};
+        std::uint64_t deviceListRevision_{};
         winrt::hstring selectedAccountDevice_;
         winrt::Osmium::ViewModels::QuickLaunchViewModel quickLaunchViewModel_{nullptr};
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer quickLaunchTimer_{nullptr};

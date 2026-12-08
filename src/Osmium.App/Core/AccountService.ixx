@@ -92,7 +92,8 @@ export namespace Osmium::Core
         AccountApiResult GetSharedTouchLayout(std::wstring_view view, std::wstring_view id);
         AccountApiResult GetTouchLayoutGames(std::optional<std::wstring_view> cursor, std::wstring_view search);
         AccountApiResult ImportTouchLayout(std::wstring_view view, std::wstring_view id);
-        std::vector<AccountDevice> const& Devices() const noexcept;
+        std::vector<AccountDevice> Devices() const;
+        bool ApplyDeviceSync(winrt::Windows::Data::Json::JsonObject const& message);
         RemotePowerResult SendRemotePower(std::wstring_view deviceId, std::wstring_view action);
         void Logout();
         bool IsLoggedIn() const noexcept;
@@ -121,7 +122,9 @@ export namespace Osmium::Core
         std::wstring userId_;
         std::wstring email_;
         std::wstring username_;
+        mutable std::mutex devicesMutex_;
         std::vector<AccountDevice> devices_;
+        std::uint64_t devicesRevision_{};
         std::wstring stoken_;
         std::wstring ltoken_;
         std::wstring recoveryEmail_;

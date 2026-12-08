@@ -1,5 +1,6 @@
 import winrt.Microsoft.UI.Xaml.Media;
 import winrt.Microsoft.UI.Windowing;
+import winrt.Microsoft.UI;
 import winrtplus.Microsoft.UI.Interop;
 import Osmium.Core.ImmersiveWindowService;
 #include "UI/Xaml/View/Windows/MainWindow.xaml.h"

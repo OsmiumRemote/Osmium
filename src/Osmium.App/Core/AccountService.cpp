@@ -63,6 +63,40 @@ namespace Osmium::Core
             return static_cast<long long>(number);
         }
 
+        void AppendAccountDevices(winrt::Windows::Data::Json::JsonArray const& array, std::vector<AccountDevice>& devices)
+        {
+        for (auto const& item : array)
+        {
+            if (item.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
+            const auto device = item.GetObject();
+            AccountDevice entry;
+            entry.deviceId = ReadString(device, L"device_id");
+            entry.deviceName = ReadString(device, L"custom_name");
+            if (entry.deviceName.empty()) entry.deviceName = ReadString(device, L"device_name");
+            entry.osVersion = ReadString(device, L"os_version");
+            entry.lastIp = ReadString(device, L"last_ip");
+            entry.online = ReadBool(device, L"is_online");
+            entry.allowRemote = ReadBool(device, L"allow_remote");
+            entry.allowRemotePower = ReadBool(device, L"allow_remote_power");
+            entry.wolMacs = ReadStringArray(device, L"wol_macs");
+            entry.wolBroadcasts = ReadStringArray(device, L"wol_broadcasts");
+            entry.rawDeviceName = ReadString(device, L"raw_device_name");
+            entry.customName = ReadString(device, L"custom_name");
+            entry.activeSessionId = ReadString(device, L"active_session_id");
+            entry.controllerUserId = ReadString(device, L"controller_user_id");
+            entry.controllerUserName = ReadString(device, L"controller_user_name");
+            entry.controllerDeviceId = ReadString(device, L"controller_device_id");
+            entry.controllerDeviceName = ReadString(device, L"controller_device_name");
+            entry.hostDisplayName = ReadString(device, L"host_display_name");
+            entry.allowQuickLaunch = ReadBool(device, L"allow_quick_launch");
+            entry.wolReady = ReadBool(device, L"wol_ready");
+            entry.isBeingControlled = ReadBool(device, L"is_being_controlled");
+            entry.sessionStartedAt = ReadInteger(device, L"session_started_at");
+            entry.lastActiveAt = ReadInteger(device, L"last_active_at");
+            devices.emplace_back(std::move(entry));
+        }
+        }
+
         std::string ToUtf8(std::wstring_view value)
         {
             if (value.empty()) return {};
@@ -587,7 +621,14 @@ namespace Osmium::Core
 
     bool AccountService::ApplyLoginSession(winrt::Windows::Data::Json::JsonObject const& loginData)
     {
-        userId_ = ReadString(loginData, L"user_id");
+        const auto nextUser = ReadString(loginData, L"user_id");
+        if (nextUser != userId_)
+        {
+            std::lock_guard lock(devicesMutex_);
+            devices_.clear();
+            ++devicesRevision_;
+        }
+        userId_ = nextUser;
         email_ = ReadString(loginData, L"email");
         username_ = ReadString(loginData, L"username");
         stoken_ = ReadString(loginData, L"stoken");
@@ -686,6 +727,8 @@ namespace Osmium::Core
             const auto refreshed = RefreshLtoken();
             if (!refreshed.ok) return refreshed;
         }
+        std::uint64_t revision;
+        { std::lock_guard lock(devicesMutex_); revision = devicesRevision_; }
         std::vector<AccountDevice> devices;
         AccountApiResult result{};
         int offset = 0;
@@ -704,43 +747,21 @@ namespace Osmium::Core
                 result.code = OsmiumErrorCode::InvalidResponse;
                 return result;
             }
-            for (auto const& item : data.GetNamedArray(L"devices"))
-            {
-                if (item.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
-                const auto device = item.GetObject();
-                AccountDevice entry;
-                entry.deviceId = ReadString(device, L"device_id");
-                entry.deviceName = ReadString(device, L"custom_name");
-                if (entry.deviceName.empty()) entry.deviceName = ReadString(device, L"device_name");
-                entry.osVersion = ReadString(device, L"os_version");
-                entry.lastIp = ReadString(device, L"last_ip");
-                entry.online = ReadBool(device, L"is_online");
-                entry.allowRemote = ReadBool(device, L"allow_remote");
-                entry.allowRemotePower = ReadBool(device, L"allow_remote_power");
-                entry.wolMacs = ReadStringArray(device, L"wol_macs");
-                entry.wolBroadcasts = ReadStringArray(device, L"wol_broadcasts");
-                entry.rawDeviceName = ReadString(device, L"raw_device_name");
-                entry.customName = ReadString(device, L"custom_name");
-                entry.activeSessionId = ReadString(device, L"active_session_id");
-                entry.controllerUserId = ReadString(device, L"controller_user_id");
-                entry.controllerUserName = ReadString(device, L"controller_user_name");
-                entry.controllerDeviceId = ReadString(device, L"controller_device_id");
-                entry.controllerDeviceName = ReadString(device, L"controller_device_name");
-                entry.hostDisplayName = ReadString(device, L"host_display_name");
-                entry.allowQuickLaunch = ReadBool(device, L"allow_quick_launch");
-                entry.wolReady = ReadBool(device, L"wol_ready");
-                entry.isBeingControlled = ReadBool(device, L"is_being_controlled");
-                entry.sessionStartedAt = ReadInteger(device, L"session_started_at");
-                entry.lastActiveAt = ReadInteger(device, L"last_active_at");
-                devices.emplace_back(std::move(entry));
-            }
+            AppendAccountDevices(data.GetNamedArray(L"devices"), devices);
             if (!data.HasKey(L"next_offset") ||
                 data.GetNamedValue(L"next_offset").ValueType() != winrt::Windows::Data::Json::JsonValueType::Number) break;
             const auto next = static_cast<int>(data.GetNamedNumber(L"next_offset"));
             if (next <= offset) break;
             offset = next;
         }
-        devices_ = std::move(devices);
+        {
+            std::lock_guard lock(devicesMutex_);
+            if (devicesRevision_ == revision)
+            {
+                devices_ = std::move(devices);
+                ++devicesRevision_;
+            }
+        }
         return result;
     }
 
@@ -986,7 +1007,25 @@ namespace Osmium::Core
         return result;
     }
 
-    std::vector<AccountDevice> const& AccountService::Devices() const noexcept { return devices_; }
+    std::vector<AccountDevice> AccountService::Devices() const
+    {
+        std::lock_guard lock(devicesMutex_);
+        return devices_;
+    }
+
+    bool AccountService::ApplyDeviceSync(winrt::Windows::Data::Json::JsonObject const& message)
+    {
+        using namespace winrt::Windows::Data::Json;
+        if (!message.HasKey(L"devices")) return false;
+        const auto value = message.GetNamedValue(L"devices");
+        if (value.ValueType() != JsonValueType::Array) return false;
+        std::vector<AccountDevice> devices;
+        AppendAccountDevices(value.GetArray(), devices);
+        std::lock_guard lock(devicesMutex_);
+        devices_ = std::move(devices);
+        ++devicesRevision_;
+        return true;
+    }
 
     AccountApiResult AccountService::RenameDevice(std::wstring_view deviceId, std::wstring_view customName)
     {
@@ -1015,8 +1054,12 @@ namespace Osmium::Core
         auto result = ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
         if (result.ok)
         {
-            std::erase_if(devices_, [&](AccountDevice const& device)
-                { return DeviceIdentity::NormalizeDeviceId(device.deviceId) == id; });
+            {
+                std::lock_guard lock(devicesMutex_);
+                std::erase_if(devices_, [&](AccountDevice const& device)
+                    { return DeviceIdentity::NormalizeDeviceId(device.deviceId) == id; });
+                ++devicesRevision_;
+            }
             if (id == DeviceIdentity::NormalizeDeviceId(profile_.deviceId)) Logout();
         }
         return result;
@@ -1134,9 +1177,10 @@ namespace Osmium::Core
             auto broadcasts = ReadStringArray(data, L"wol_broadcasts");
             if (macs.empty())
             {
-                const auto found = std::find_if(devices_.begin(), devices_.end(), [&](AccountDevice const& device)
+                const auto devices = Devices();
+                const auto found = std::find_if(devices.begin(), devices.end(), [&](AccountDevice const& device)
                     { return DeviceIdentity::NormalizeDeviceId(device.deviceId) == id; });
-                if (found != devices_.end())
+                if (found != devices.end())
                 {
                     macs = found->wolMacs;
                     broadcasts = found->wolBroadcasts;
@@ -1233,6 +1277,11 @@ namespace Osmium::Core
 
     void AccountService::Logout()
     {
+        {
+            std::lock_guard lock(devicesMutex_);
+            devices_.clear();
+            ++devicesRevision_;
+        }
         SecureZeroMemory(stoken_.data(), stoken_.size() * sizeof(wchar_t));
         stoken_.clear();
         SecureZeroMemory(ltoken_.data(), ltoken_.size() * sizeof(wchar_t));
