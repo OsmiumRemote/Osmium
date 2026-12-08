@@ -29,6 +29,7 @@ public static class WindowsClipboardHelper
     private static readonly uint CfRemoteClipboard = RegisterClipboardFormatW("Osmium Remote Clipboard");
     private static readonly uint CfHtml = RegisterClipboardFormatW("HTML Format");
     private static readonly uint CfPng = RegisterClipboardFormatW("PNG");
+    private static readonly uint CfFileGroupDescriptor = RegisterClipboardFormatW("FileGroupDescriptorW");
     private static readonly uint CfOsmiumFileOffer = RegisterClipboardFormatW("Osmium File Clipboard Offer");
 
     public static string StagingRootDir
@@ -39,6 +40,9 @@ public static class WindowsClipboardHelper
     public static uint GetSequenceNumber() => PInvoke.GetClipboardSequenceNumber();
 
     public static bool HasDropFiles() => IsClipboardFormatAvailable(CfHDrop);
+
+    internal static bool HasFileClipboard() => HasDropFiles() ||
+        CfFileGroupDescriptor != 0 && IsClipboardFormatAvailable(CfFileGroupDescriptor);
 
     public static bool HasUnicodeText() => IsClipboardFormatAvailable(CfUnicodeText);
 

@@ -15,6 +15,7 @@ class SessionClipboard {
   }) {
     _channel.readClipboardRevision = _platform.readClipboardRevision;
     _channel.writeClipboard = _writeIncoming;
+    unawaited(_enableNativeClipboardFiles());
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _poll());
   }
 
@@ -25,6 +26,52 @@ class SessionClipboard {
   static Future<void> _writes = Future.value();
   static (int, Object)? _copyRoute;
   final Object _owner = Object();
+  static int _localOfferSerial = 0;
+  ({int local, int remote, ClipboardFileManifest manifest})? _incomingOffer;
+  StreamSubscription<Map<Object?, Object?>>? _clipboardFileEvents;
+
+  Future<void> _enableNativeClipboardFiles() async {
+    if (!await _platform.clipboardFilePasteAvailable() || _timer == null) return;
+    _clipboardFileEvents = _platform.clipboardFileEvents.listen(
+      (event) => unawaited(_pasteRequested(event)),
+    );
+    _channel.enableNativeClipboardFiles(_publishFileOffer);
+  }
+
+  Future<bool> _publishFileOffer(int remote, Uint8List? bytes, int? expected) async {
+    if (_timer == null || !_channel.canReceiveFile) return false;
+    final previous = _incomingOffer;
+    if (previous != null && (remote - previous.remote).toSigned(32) <= 0) return true;
+    if (bytes == null) {
+      _incomingOffer = null;
+      if (previous != null) await _platform.withdrawClipboardFileOffer(previous.local);
+      return true;
+    }
+    final manifest = ClipboardFileManifest.parse(bytes);
+    if (expected == null || manifest == null) return false;
+    final local = ++_localOfferSerial;
+    _incomingOffer = (local: local, remote: remote, manifest: manifest);
+    final published = await _platform.publishClipboardFileOffer(local, manifest.nativeEntries, expected);
+    if (published != 1 && _incomingOffer?.local == local) _incomingOffer = previous;
+    return published == 1 || published == 2;
+  }
+
+  Future<void> _pasteRequested(Map<Object?, Object?> event) async {
+    final offer = _incomingOffer;
+    final request = event['requestID'];
+    final root = event['stagingRoot'];
+    if (event['type'] != 'clipboardFilePaste' || offer == null ||
+        offer.local != event['offerRevision'] || request is! int || root is! String) return;
+
+    bool ready = false;
+    try {
+      final download = ClipboardFileDownload(offer.manifest, Directory(root),
+          () => _platform.completeClipboardFilePaste(request, true));
+      ready = await _channel.requestClipboardFiles(offer.remote, download);
+    } finally {
+      if (!ready) await _platform.completeClipboardFilePaste(request, false);
+    }
+  }
 
   bool _claim(int? revision) {
     if (revision == null) return false;
@@ -92,6 +139,7 @@ class SessionClipboard {
       if (paths != null && paths.isNotEmpty && _channel.canSendFile) {
         if (_claim(revision)) unawaited(_sendFiles(paths, generation));
       } else {
+        _channel.withdrawClipboardFiles();
         unawaited(_sendContent(snapshot, generation));
       }
     } on Exception {
@@ -127,7 +175,7 @@ class SessionClipboard {
     bool isCurrent() => _active && generation == _generation && _channel.canSendFile;
     for (var attempt = 1; attempt <= _maxAttempts && isCurrent(); attempt++) {
       try {
-        if (await _channel.sendClipboardFiles(paths, isCurrent)) return;
+        if (await _channel.offerClipboardFiles(paths, isCurrent)) return;
       } on FileSystemException {
         // The file selection can change before the transfer starts.
       }
@@ -176,5 +224,9 @@ class SessionClipboard {
   void dispose() {
     _timer?.cancel();
     _timer = null;
+    unawaited(_clipboardFileEvents?.cancel());
+    final offer = _incomingOffer;
+    _incomingOffer = null;
+    if (offer != null) unawaited(_platform.withdrawClipboardFileOffer(offer.local));
   }
 }

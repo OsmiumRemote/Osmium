@@ -101,6 +101,28 @@ class PlatformBridge {
   static const _methodChannel = MethodChannel('com.osmium.mac/native');
   static const _eventChannel = EventChannel('com.osmium.mac/input_events');
   static const _deepLinkChannel = EventChannel('com.osmium.mac/deep_links');
+  static const _clipboardFilesChannel = EventChannel('com.osmium.mac/clipboard_files');
+  Stream<Map<Object?, Object?>>? _clipboardFiles;
+
+  Stream<Map<Object?, Object?>> get clipboardFileEvents => _clipboardFiles ??=
+      _clipboardFilesChannel.receiveBroadcastStream().where((event) => event is Map)
+          .cast<Map<Object?, Object?>>();
+
+  Future<bool> clipboardFilePasteAvailable() async =>
+      Platform.isMacOS && (await _invoke<bool>('clipboardFilePasteAvailable') ?? false);
+
+  Future<int?> publishClipboardFileOffer(int offerRevision, List<Map<String, Object>> files, int expectedRevision) =>
+      _invoke<int>('publishClipboardFileOffer', {
+        'offerRevision': offerRevision,
+        'files': files,
+        'expectedRevision': expectedRevision,
+      });
+
+  Future<void> withdrawClipboardFileOffer(int offerRevision) =>
+      _invoke<void>('withdrawClipboardFileOffer', {'offerRevision': offerRevision});
+
+  Future<bool> completeClipboardFilePaste(int requestID, bool success) async =>
+      await _invoke<bool>('completeClipboardFilePaste', {'requestID': requestID, 'success': success}) ?? false;
 
   Stream<NativeInputEvent>? _events;
   Stream<String>? _deepLinks;

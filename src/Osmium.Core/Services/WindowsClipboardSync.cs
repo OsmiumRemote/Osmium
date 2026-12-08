@@ -47,7 +47,7 @@ public sealed class WindowsClipboardSync(
             if (_stopped || sequence == Volatile.Read(ref _remoteWriteSequence) ||
                 WindowsClipboardHelper.HasRemoteOrigin()) return;
 
-            bool hasFiles = WindowsClipboardHelper.HasDropFiles();
+            bool hasFiles = WindowsClipboardHelper.HasFileClipboard();
             bool sharing = canShare();
             if (hasFiles ? channel.CanPublishWindowsFileClipboard : sharing)
             {

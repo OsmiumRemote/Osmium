@@ -13,6 +13,7 @@ namespace Osmium.Core.Network;
 public sealed partial class P2PCoordinator : IDisposable
 {
     public Func<IntPtr, bool>? IsRemoteClipboardWindow { get; set; }
+    public Func<Func<bool>, Task<bool>>? OnClipboardThread { get; set; }
 
     private const string ApprovalTimeoutCode = "APPROVAL_TIMEOUT";
 
@@ -1141,7 +1142,7 @@ public sealed partial class P2PCoordinator : IDisposable
                               FileTransferDirection.Bidirectional or FileTransferDirection.HostToControllerOnly
                         ? (long)Math.Clamp(_hostRemoteMaxFileTransferMb, 1, 4096) * 1024 * 1024
                         : 0,
-                    clipboard.RecordRemoteWrite, IsRemoteClipboardWindow);
+                    clipboard.RecordRemoteWrite, IsRemoteClipboardWindow, OnClipboardThread);
 
                 _hostStatsDelegate = (in OsmiumHostStats stats) =>
                 {

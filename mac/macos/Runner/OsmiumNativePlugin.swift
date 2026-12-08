@@ -480,10 +480,12 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       else { result(snapshot); return }
       let includeFiles = args["includeFiles"] as? Bool == true
       let includeFormats = args["includeTextAndImage"] as? Bool == true
-      if includeFiles,
-         let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-         !urls.isEmpty {
-        snapshot["paths"] = urls.map(\.path)
+      if board.availableType(from: [.fileURL]) != nil {
+        if includeFiles,
+           let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !urls.isEmpty {
+          snapshot["paths"] = urls.map(\.path)
+        }
       } else if includeFormats {
         if let html = board.data(forType: .html), html.count <= 16 * 1024 * 1024,
            let markup = String(data: html, encoding: .utf8), !markup.isEmpty {
@@ -492,6 +494,10 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
         if let text = board.string(forType: .string), !text.isEmpty {
           if text.utf8.count <= 16 * 1024 * 1024 { snapshot["text"] = text }
         } else if let image = NSImage(pasteboard: board),
+                  image.representations.contains(where: {
+                    $0.pixelsWide > 0 && $0.pixelsHigh > 0 &&
+                    $0.pixelsWide <= (16 * 1024 * 1024) / $0.pixelsHigh
+                  }),
                   let tiff = image.tiffRepresentation,
                   let bitmap = NSBitmapImageRep(data: tiff),
                   let bmp = bitmap.representation(using: .bmp, properties: [:]), bmp.count <= 64 * 1024 * 1024 {

@@ -208,7 +208,8 @@ public sealed partial class RemoteSessionWindow : Window
                 ? (long)Math.Clamp(App.Engine.SettingsService.Settings.FileTransferMaxSizeMb, 1, 4096) * 1024 * 1024
                 : 0,
             clipboard.RecordRemoteWrite,
-            window => OwnsClipboardWindow(window) || App.CurrentApp?.IsRemoteClipboardWindow(window) == true);
+            window => OwnsClipboardWindow(window) || App.CurrentApp?.IsRemoteClipboardWindow(window) == true,
+            action => App.CurrentApp?.DispatchClipboardAsync(action) ?? Task.FromResult(false));
 
         channel.TransferProgressChanged += OnAuxTransferProgressChanged;
 
