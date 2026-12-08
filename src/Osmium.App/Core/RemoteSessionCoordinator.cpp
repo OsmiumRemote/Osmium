@@ -1061,24 +1061,54 @@ namespace Osmium::Core
         return lastRemoteClipboardSequence_.load(std::memory_order_relaxed);
     }
 
+    std::shared_ptr<PortMappingBridge> RemoteSessionCoordinator::ClientPortMappingBridge(std::wstring_view deviceId) const
+    {
+        const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (!deviceId.empty() && target.empty()) return {};
+        std::lock_guard lock(mutex_);
+        if (stopping_ || m_activeWorkspaceSessionId.empty()) return {};
+        const auto session = sessions_.find(m_activeWorkspaceSessionId);
+        if (session == sessions_.end() || session->second->cancelled) return {};
+        if (!target.empty() && session->second->targetDeviceId != target) return {};
+        return session->second->portMapping;
+    }
+
+    std::wstring RemoteSessionCoordinator::PortMappingDeviceId() const
+    {
+        std::lock_guard lock(mutex_);
+        if (stopping_ || m_activeWorkspaceSessionId.empty()) return {};
+        const auto session = sessions_.find(m_activeWorkspaceSessionId);
+        if (session == sessions_.end() || session->second->cancelled || !session->second->portMapping) return {};
+        return session->second->targetDeviceId;
+    }
+
     PortMappingError RemoteSessionCoordinator::StartPortMapping(PortMappingRule rule, std::uint16_t* boundPort,
                                                                 std::stop_token cancellation)
     {
-        std::shared_ptr<PortMappingBridge> bridge;
-        {
-            std::lock_guard lock(mutex_); bridge = activePortMapping_;
-        }
+        if (DeviceIdentity::NormalizeDeviceId(rule.DeviceId).empty()) return PortMappingError::InvalidAddress;
+        const auto bridge = ClientPortMappingBridge(rule.DeviceId);
         if (!bridge) return PortMappingError::SessionEnded;
         return bridge->StartMapping(rule, boundPort, cancellation);
     }
 
     void RemoteSessionCoordinator::StopPortMapping(winrt::guid const& ruleId) noexcept
     {
-        std::shared_ptr<PortMappingBridge> bridge;
-        {
-            std::lock_guard lock(mutex_); bridge = activePortMapping_;
-        }
+        const auto bridge = ClientPortMappingBridge();
         if (bridge) bridge->StopMapping(ruleId);
+    }
+
+    bool RemoteSessionCoordinator::IsPortMappingActive(PortMappingRule const& rule) const
+    {
+        if (rule.DeviceId.empty()) return false;
+        const auto bridge = ClientPortMappingBridge(rule.DeviceId);
+        return bridge && bridge->IsActive(rule.Id);
+    }
+
+    bool RemoteSessionCoordinator::IsPortMappingPending(PortMappingRule const& rule) const
+    {
+        if (rule.DeviceId.empty()) return false;
+        const auto bridge = ClientPortMappingBridge(rule.DeviceId);
+        return bridge && bridge->IsPending(rule.Id);
     }
 
     std::wstring RemoteSessionCoordinator::WorkspaceSessionId(std::wstring_view targetDeviceId) const

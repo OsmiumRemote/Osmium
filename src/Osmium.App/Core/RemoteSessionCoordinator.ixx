@@ -83,6 +83,9 @@ export namespace Osmium::Core
         PortMappingError StartPortMapping(PortMappingRule rule, std::uint16_t* boundPort = nullptr,
             std::stop_token cancellation = {});
         void StopPortMapping(winrt::guid const& ruleId) noexcept;
+        std::wstring PortMappingDeviceId() const;
+        bool IsPortMappingActive(PortMappingRule const& rule) const;
+        bool IsPortMappingPending(PortMappingRule const& rule) const;
         std::wstring LastState() const;
         void SetStateHandler(std::function<void(std::wstring const&)> handler);
         void SetClientWindowHandler(std::function<bool(std::wstring const&)> handler);
@@ -108,6 +111,7 @@ export namespace Osmium::Core
         bool HandleReceivedAux(AuxTransferType type, std::filesystem::path const& payload,
             std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant);
         std::shared_ptr<FileWorkspaceClient> WorkspaceClientForSession(std::wstring_view sessionId) const;
+        std::shared_ptr<PortMappingBridge> ClientPortMappingBridge(std::wstring_view deviceId = {}) const;
         void SetState(std::wstring state);
         void NotifyClientFinished(std::wstring const& id);
 
