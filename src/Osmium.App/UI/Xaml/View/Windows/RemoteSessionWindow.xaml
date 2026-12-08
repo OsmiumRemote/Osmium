@@ -74,13 +74,7 @@
                                 <ToggleMenuFlyoutItem x:Name="VsyncItem" Text="Vertical synchronization" Click="Vsync_Click" />
                                 <ToggleMenuFlyoutItem x:Name="HdrItem" Text="HDR" Click="VideoOptions_Click" />
                                 <ToggleMenuFlyoutItem x:Name="YuvItem" Text="YUV 4:4:4" Click="VideoOptions_Click" />
-                                <MenuFlyoutSubItem Text="Frame rate">
-                                    <MenuFlyoutItem Text="30 FPS" Tag="30" Click="Fps_Click" />
-                                    <MenuFlyoutItem Text="60 FPS" Tag="60" Click="Fps_Click" />
-                                    <MenuFlyoutItem Text="120 FPS" Tag="120" Click="Fps_Click" />
-                                    <MenuFlyoutItem Text="144 FPS" Tag="144" Click="Fps_Click" />
-                                    <MenuFlyoutItem Text="240 FPS" Tag="240" Click="Fps_Click" />
-                                </MenuFlyoutSubItem>
+                                <MenuFlyoutSubItem x:Name="FrameRateMenu" Text="Frame rate" />
                             </MenuFlyoutSubItem>
                             <MenuFlyoutSubItem Text="Audio">
                                 <controls:VolumeSliderMenuItem Text="Output volume" Volume="{x:Bind ViewModel.Volume, Mode=OneWay}"

@@ -78,6 +78,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void ApplyVirtualAudio();
         void RefreshLocalMicMenu();
         void ApplyVideoOptions();
+        void RefreshFrameRateMenu();
+        void UpdateEffectiveFps();
         void ReleaseInput();
         void UpdateMouseCapture();
         void UpdateAuxFeatures(::Osmium::Core::EmbeddedClientSession::Snapshot const& snapshot);
@@ -133,6 +135,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         int videoWidth_{};
         int videoHeight_{};
         int previousVolume_{100};
+        int fpsPreference_{60};
+        bool hasFpsOverride_{};
+        bool autoAdjustBitrate_{};
+        int preferredBitrateKbps_{};
+        int localRefreshRate_{};
+        std::chrono::steady_clock::time_point localRefreshUntil_{};
         float lastScale_{};
         int lastWidth_{};
         int lastHeight_{};

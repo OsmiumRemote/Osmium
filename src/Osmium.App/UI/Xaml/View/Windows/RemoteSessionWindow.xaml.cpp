@@ -120,6 +120,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (!session_ || session_->StopRequested()) { session_.reset(); return false; }
         profile_ = session_->Profile();
         const auto& preferences = session_->Preferences();
+        fpsPreference_ = preferences.Fps;
+        autoAdjustBitrate_ = preferences.AutoAdjustBitrate;
+        preferredBitrateKbps_ = preferences.BitrateKbps;
         fullscreenBarOnLeft_ = preferences.FullscreenBarOnLeft;
         UpdateFullscreenBarCorner();
         viewModel_.HostTitle(hstring(session_->DeviceId()));
@@ -134,6 +137,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         displayMode_ = static_cast<int>(preferences.DisplayMode);
         if (auto found = preferences.RemoteSessionProfiles.find(session_->DeviceId()); found != preferences.RemoteSessionProfiles.end())
         {
+            hasFpsOverride_ = found->second.Fps != 0;
+            if (hasFpsOverride_) fpsPreference_ = found->second.Fps;
+            autoAdjustBitrate_ = found->second.AutoAdjustBitrate;
+            if (found->second.BitrateKbps > 0) preferredBitrateKbps_ = found->second.BitrateKbps;
             keyboardMapping_ = static_cast<int>(found->second.KeyboardMapping);
             preferVirtualKeyboard_ = found->second.PreferVirtualKeyboard;
             savedDisplayIndex_ = found->second.DisplayIndex;
@@ -185,6 +192,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             return;
         }
         started_ = true;
+        UpdateEffectiveFps();
         startTime_ = std::chrono::steady_clock::now();
         session_->Invoke<decltype(&Osmium_ClientSetDisplayMode)>("Osmium_ClientSetDisplayMode", displayMode_);
         RefreshLocalMicMenu();
@@ -232,6 +240,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             Close();
             return;
         }
+        if (fpsPreference_ == Core::OsmiumSettings::LocalDisplayFps && std::chrono::steady_clock::now() >= localRefreshUntil_)
+            UpdateEffectiveFps();
         firstFrame_ = snapshot.firstFrame;
         const bool interrupted = snapshot.stats.linkSilentMs > 2500;
         if (!linkInterrupted_ && interrupted) ReleaseInput();
@@ -304,6 +314,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ReleaseInput();
         RefreshHostMenus();
         RefreshLocalMicMenu();
+        RefreshFrameRateMenu();
         ControllerMouseItem().IsChecked(profile_.mouseMode == 0);
         VirtualMouseItem().IsChecked(profile_.mouseMode == 1);
         SmartMouseItem().IsChecked(profile_.mouseMode == 2);
@@ -341,7 +352,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::ApplyVideoOptions()
     {
-        if (!session_) return;
+        if (!session_ || !started_ || closed_) return;
+        if (autoAdjustBitrate_)
+            profile_.bitrateKbps = Core::OsmiumSettings::GetDefaultBitrateKbps(profile_.targetWidth, profile_.targetHeight, profile_.fps, profile_.enableYuv444);
+        else if (preferredBitrateKbps_ > 0)
+            profile_.bitrateKbps = preferredBitrateKbps_;
+        const int maxBitrate = session_->Preferences().UnlockBitrate ? 500000 : 150000;
+        profile_.bitrateKbps = std::clamp(profile_.bitrateKbps, 500, maxBitrate);
         session_->Invoke<decltype(&Osmium_ClientUpdateVideoParams)>("Osmium_ClientUpdateVideoParams",
             profile_.targetWidth, profile_.targetHeight, profile_.fps, profile_.bitrateKbps,
             profile_.enableHdr ? 1 : 0, profile_.enableYuv444 ? 1 : 0);
@@ -354,10 +371,66 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ApplyVideoOptions();
     }
 
+    void RemoteSessionWindow::RefreshFrameRateMenu()
+    {
+        using Core::OsmiumSettings;
+        using Core::LocalizationService;
+        auto menu = FrameRateMenu();
+        menu.Items().Clear();
+        std::vector<int> choices{OsmiumSettings::FollowHostFps, OsmiumSettings::LocalDisplayFps};
+        choices.insert(choices.end(), OsmiumSettings::StreamFpsPresets.begin(), OsmiumSettings::StreamFpsPresets.end());
+        if (fpsPreference_ > 0 && std::ranges::find(choices, fpsPreference_) == choices.end())
+            choices.push_back(fpsPreference_);
+
+        for (const int fps : choices)
+        {
+            RadioMenuFlyoutItem item;
+            item.GroupName(L"FrameRate");
+            item.Tag(box_value(to_hstring(fps)));
+            item.IsChecked(fps == fpsPreference_);
+            if (fps == OsmiumSettings::FollowHostFps)
+                item.Text(LocalizationService::GetString(L"Set_FpsFollowHost"));
+            else if (fps == OsmiumSettings::LocalDisplayFps)
+                item.Text(LocalizationService::GetString(L"Set_FpsLocalDisplay"));
+            else
+            {
+                const std::array arguments{std::to_wstring(fps)};
+                item.Text(LocalizationService::Format(L"Settings_FrameRateFmt", arguments));
+            }
+            item.Click([weak = get_weak()](IInspectable const& sender, RoutedEventArgs const& args)
+            {
+                if (auto self = weak.get()) self->Fps_Click(sender, args);
+            });
+            menu.Items().Append(item);
+        }
+    }
+
+    void RemoteSessionWindow::UpdateEffectiveFps()
+    {
+        using Core::OsmiumSettings;
+        if (!session_ || !started_ || closed_) return;
+        int hostHz{};
+        if (const auto display = std::ranges::find(hostStatus_.Displays, hostStatus_.ActiveDisplayIndex, &Core::HostDisplayStatus::Index);
+            display != hostStatus_.Displays.end())
+            hostHz = display->RefreshRate;
+        if (fpsPreference_ == OsmiumSettings::LocalDisplayFps && std::chrono::steady_clock::now() >= localRefreshUntil_)
+        {
+            localRefreshRate_ = Core::WindowRefreshRate(AppWindow());
+            localRefreshUntil_ = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        }
+        const int fps = OsmiumSettings::ResolveStreamFps(fpsPreference_, localRefreshRate_, hostHz);
+        if (profile_.fps == fps) return;
+        profile_.fps = fps;
+        ApplyVideoOptions();
+    }
+
     void RemoteSessionWindow::Fps_Click(IInspectable const& sender, RoutedEventArgs const&)
     {
-        profile_.fps = TagValue(sender);
-        ApplyVideoOptions();
+        fpsPreference_ = TagValue(sender);
+        hasFpsOverride_ = true;
+        localRefreshUntil_ = {};
+        UpdateEffectiveFps();
+        SaveProfile();
     }
 
     void RemoteSessionWindow::ApplyVolume()
@@ -795,8 +868,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             auto& saved = settings.RemoteSessionProfiles[session_->DeviceId()];
             saved.TargetWidth = profile_.targetWidth;
             saved.TargetHeight = profile_.targetHeight;
-            saved.Fps = profile_.fps;
-            saved.BitrateKbps = profile_.bitrateKbps;
+            saved.Fps = hasFpsOverride_ ? fpsPreference_ : 0;
+            saved.AutoAdjustBitrate = autoAdjustBitrate_;
+            saved.BitrateKbps = preferredBitrateKbps_;
             saved.EnableHdr = profile_.enableHdr;
             saved.EnableYuv444 = profile_.enableYuv444;
             saved.EnableVsync = profile_.enableVsync;
@@ -831,6 +905,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
         hostStatus_ = std::move(status);
         hostStatusReceived_ = true;
+        UpdateEffectiveFps();
         if (pendingDisplayIndex_ >= 0 && pendingDisplayIndex_ == hostStatus_.ActiveDisplayIndex)
             pendingDisplayIndex_ = -1;
         if (keyboardChanged)

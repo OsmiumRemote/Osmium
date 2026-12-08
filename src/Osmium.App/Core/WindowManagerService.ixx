@@ -6,6 +6,7 @@ import winrt.Microsoft.UI.Xaml;
 
 export namespace Osmium::Core
 {
+    int WindowRefreshRate(winrt::Microsoft::UI::Windowing::AppWindow const& appWindow) noexcept;
     double WindowDpiScale(winrt::Microsoft::UI::Windowing::AppWindow const& appWindow) noexcept;
     void ResizeWindowWithDpi(winrt::Microsoft::UI::Windowing::AppWindow const& appWindow,
         winrt::Microsoft::UI::Xaml::Window const& window, int logicalWidth, int logicalHeight) noexcept;

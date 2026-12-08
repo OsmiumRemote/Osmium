@@ -11,6 +11,24 @@ import winrt.Windows.Graphics;
 
 namespace Osmium::Core
 {
+    int WindowRefreshRate(winrt::Microsoft::UI::Windowing::AppWindow const& appWindow) noexcept
+    {
+        try
+        {
+            const auto hwnd = winrt::Microsoft::UI::GetWindowFromWindowId(appWindow.Id());
+            if (!hwnd) return 0;
+            const auto monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            MONITORINFOEXW info{};
+            info.cbSize = sizeof(info);
+            if (!monitor || !GetMonitorInfoW(monitor, reinterpret_cast<MONITORINFO*>(&info))) return 0;
+            DEVMODEW mode{};
+            mode.dmSize = sizeof(mode);
+            if (!EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode)) return 0;
+            return mode.dmDisplayFrequency > 1 ? static_cast<int>(mode.dmDisplayFrequency) : 0;
+        }
+        catch (...) { return 0; }
+    }
+
     double WindowDpiScale(winrt::Microsoft::UI::Windowing::AppWindow const& appWindow) noexcept
     {
         try
