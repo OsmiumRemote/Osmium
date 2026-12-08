@@ -20,7 +20,7 @@ namespace Osmium::UI::Shell
         {
             const winrt::Windows::Foundation::Numerics::Vector2 size{ static_cast<float>(width), static_cast<float>(height) };
             const winrt::Windows::Foundation::Numerics::Vector2 radius{ cornerRadius, cornerRadius };
-            if (host_ != host || !rootVisual_)
+            if (m_host != host || !rootVisual_)
             {
                 const auto hostVisual = winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::GetElementVisual(host);
                 const auto compositor = hostVisual.Compositor();
@@ -61,7 +61,7 @@ namespace Osmium::UI::Shell
                 rootVisual_.Children().InsertAtBottom(ambientVisual_);
                 rootVisual_.Children().InsertAtTop(contactVisual_);
                 winrt::Microsoft::UI::Xaml::Hosting::ElementCompositionPreview::SetElementChildVisual(host, rootVisual_);
-                host_ = host;
+                m_host = host;
             }
             else
             {

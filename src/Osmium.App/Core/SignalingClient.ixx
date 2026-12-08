@@ -1,4 +1,4 @@
-export module Osmium.Core.SignalingClient;
+﻿export module Osmium.Core.SignalingClient;
 
 import std;
 import winrt.Windows.Data.Json;
@@ -103,7 +103,7 @@ export namespace Osmium::Core
         bool allowRemotePower_{};
         bool allowQuickLaunch_{};
         bool wolReady_{};
-        bool bypassProxy_{true};
+        bool m_bypassProxy{true};
         std::vector<std::wstring> wolMacs_;
         std::vector<std::wstring> wolBroadcasts_;
         std::mutex socketMutex_;

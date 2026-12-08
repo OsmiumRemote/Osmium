@@ -1,4 +1,4 @@
-module;
+﻿module;
 
 #include <windows.h>
 #include <winhttp.h>
@@ -79,13 +79,13 @@ namespace Osmium::Core
     }
 
     AccountHttpClient::AccountHttpClient(std::wstring_view signalingServerUrl, std::wstring_view version, bool bypassProxy)
-        : version_(version), bypassProxy_(bypassProxy)
+        : m_version(version), m_bypassProxy(bypassProxy)
     {
         auto [host, port] = BuildBase(signalingServerUrl);
-        host_ = std::move(host);
-        port_ = port;
-        baseUrl_ = L"https://" + host_;
-        if (port_ != INTERNET_DEFAULT_HTTPS_PORT) baseUrl_ += L":" + std::to_wstring(port_);
+        m_host = std::move(host);
+        m_port = port;
+        m_baseUrl = L"https://" + m_host;
+        if (m_port != INTERNET_DEFAULT_HTTPS_PORT) m_baseUrl += L":" + std::to_wstring(m_port);
     }
 
     AccountHttpResponse AccountHttpClient::SendAnonymous(std::wstring_view method, std::wstring_view path,
@@ -119,7 +119,7 @@ namespace Osmium::Core
 
     std::wstring AccountHttpClient::ResolveUrl(std::wstring_view relativeOrAbsoluteUrl) const
     {
-        return baseUrl_ + ResolvePath(relativeOrAbsoluteUrl);
+        return m_baseUrl + ResolvePath(relativeOrAbsoluteUrl);
     }
 
     std::wstring AccountHttpClient::ResolvePath(std::wstring_view relativeOrAbsoluteUrl) const
@@ -143,8 +143,8 @@ namespace Osmium::Core
             parts.lpszExtraInfo = extra.data(); parts.dwExtraInfoLength = static_cast<DWORD>(extra.size());
             if (!WinHttpCrackUrl(url.c_str(), static_cast<DWORD>(url.size()), 0, &parts) ||
                 parts.nScheme != INTERNET_SCHEME_HTTPS || parts.dwUserNameLength || parts.dwPasswordLength ||
-                parts.dwHostNameLength != host_.size() || parts.nPort != port_ ||
-                _wcsnicmp(parts.lpszHostName, host_.c_str(), parts.dwHostNameLength) != 0)
+                parts.dwHostNameLength != m_host.size() || parts.nPort != m_port ||
+                _wcsnicmp(parts.lpszHostName, m_host.c_str(), parts.dwHostNameLength) != 0)
                 throw std::invalid_argument("Account service URL points to a different host");
             path.resize(parts.dwUrlPathLength);
             extra.resize(parts.dwExtraInfoLength);
@@ -169,15 +169,15 @@ namespace Osmium::Core
         {
             try
             {
-                WinHttpHandle session(WinHttpOpen((L"Osmium-AccountSecurity/" + version_).c_str(),
-                    bypassProxy_ ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                WinHttpHandle session(WinHttpOpen((L"Osmium-AccountSecurity/" + m_version).c_str(),
+                    m_bypassProxy ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                     WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
                 if (!session.get()) throw std::system_error(GetLastError(), std::system_category());
                 if (receiveTimeoutMs > 0 && !WinHttpSetTimeouts(session.get(), 5000, 5000, 10000, receiveTimeoutMs))
                     throw std::system_error(GetLastError(), std::system_category());
                 DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_GZIP | WINHTTP_DECOMPRESSION_FLAG_DEFLATE;
                 WinHttpSetOption(session.get(), WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof(decompression));
-                WinHttpHandle connection(WinHttpConnect(session.get(), host_.c_str(), port_, 0));
+                WinHttpHandle connection(WinHttpConnect(session.get(), m_host.c_str(), m_port, 0));
                 if (!connection.get()) throw std::system_error(GetLastError(), std::system_category());
                 std::wstring relative(path);
                 if (relative.empty() || relative.front() != L'/') relative.insert(relative.begin(), L'/');
@@ -187,7 +187,7 @@ namespace Osmium::Core
 
                 DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
                 WinHttpSetOption(request.get(), WINHTTP_OPTION_REDIRECT_POLICY, &redirectPolicy, sizeof(redirectPolicy));
-                const auto headers = L"X-Client-Version: " + version_ + L"\r\n" +
+                const auto headers = L"X-Client-Version: " + m_version + L"\r\n" +
                     (!tokenHeader || token.empty() ? std::wstring{} : std::wstring(tokenHeader) + L": " + std::wstring(token) + L"\r\n") +
                     (jsonBody.empty() ? std::wstring{} : L"Content-Type: application/json; charset=utf-8\r\n");
                 if (!WinHttpAddRequestHeaders(request.get(), headers.c_str(), static_cast<DWORD>(headers.size()), WINHTTP_ADDREQ_FLAG_ADD))

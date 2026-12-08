@@ -1,4 +1,4 @@
-module;
+﻿module;
 
 #include <windows.h>
 #include <winhttp.h>
@@ -109,7 +109,7 @@ namespace Osmium::Core
             deviceSecret_ = profile.deviceSecret;
             deviceName_ = profile.deviceName;
             ltoken_ = ltoken;
-            bypassProxy_ = profile.bypassLocalProxy;
+            m_bypassProxy = profile.bypassLocalProxy;
             allowRemote_ = profile.allowRemoteControl;
             allowRemotePower_ = powerProfile.allowRemotePower;
             allowQuickLaunch_ = profile.hostAllowQuickLaunch;
@@ -669,7 +669,7 @@ namespace Osmium::Core
                 }
                 url = ParseWebSocketUrl(currentUrl);
                 bool bypassProxy = true;
-                { std::lock_guard lock(mutex_); bypassProxy = bypassProxy_; }
+                { std::lock_guard lock(mutex_); bypassProxy = m_bypassProxy; }
                 const auto access = bypassProxy || !url.secure ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
                 HttpHandle session(WinHttpOpen(L"Osmium", access, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
                 if (!session.get()) throw std::system_error(GetLastError(), std::system_category());

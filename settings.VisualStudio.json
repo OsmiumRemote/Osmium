@@ -4,5 +4,12 @@
   "environment.documents.saveWithSpecificEncoding": true,
   "environment.documents.saveEncoding": "utf-8;65001",
   "languages.cpp.tabs.character": "space",
-  "languages.xml.tabs.character": "space"
+  "languages.xml.tabs.character": "space",
+  "languages.cpp.codeStyle.linter.namingConventionSuggestionLevel": "warning",
+  "languages.cpp.codeStyle.formatting.newLine.newlineNamespaceBrace": "new_line",
+  "languages.cpp.codeStyle.formatting.newLine.newlineTypeBrace": "new_line",
+  "languages.cpp.codeStyle.formatting.newLine.newlineFunctionBrace": "new_line",
+  "languages.cpp.codeStyle.formatting.newLine.newlineControlBlockBrace": "new_line",
+  "languages.cpp.codeStyle.formatting.newLine.newlineLambdaBrace": "new_line",
+  "languages.cpp.codeStyle.formatting.newLine.newlineScopeBrace": true
 }
