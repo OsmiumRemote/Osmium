@@ -64,6 +64,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Tick();
         void Resize();
         void ApplyVolume();
+        void ApplyVirtualAudio();
+        void RefreshLocalMicMenu();
         void ApplyVideoOptions();
         void ReleaseInput();
         void UpdateMouseCapture();
@@ -76,7 +78,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool HasInputFocus();
         void ForwardPointer(Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
         void ForwardKey(Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const&, bool down);
-        void SaveProfile() noexcept;
+        void SaveProfile(bool rememberLocalMic = false) noexcept;
         void ApplyHostStatus(::Osmium::Core::HostSessionStatus status);
         void RefreshHostMenus();
         void UpdateHostControlState();

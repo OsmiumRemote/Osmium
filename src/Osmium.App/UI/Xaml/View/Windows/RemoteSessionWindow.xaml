@@ -56,6 +56,7 @@
                                 <ToggleMenuFlyoutItem Text="Mute output" IsChecked="{x:Bind ViewModel.Muted, Mode=TwoWay}" Click="Mute_Click" />
                                 <ToggleMenuFlyoutItem x:Name="VirtualSpeakerItem" Text="Virtual speaker" Click="VirtualAudio_Click" />
                                 <ToggleMenuFlyoutItem x:Name="VirtualMicItem" Text="Virtual microphone" Click="VirtualAudio_Click" />
+                                <MenuFlyoutSubItem x:Name="LocalMicMenu" Text="Local capture microphone" />
                             </MenuFlyoutSubItem>
                             <MenuFlyoutSubItem Text="Mouse" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
                                 <RadioMenuFlyoutItem x:Name="ControllerMouseItem" Text="Controller mouse" Tag="0" GroupName="MouseMode" Click="MouseMode_Click" />

@@ -10,6 +10,7 @@ import Osmium.Core.OsmiumSettings;
 import Osmium.Core.ClipboardService;
 import Osmium.Core.SettingsService;
 import Osmium.Core.WindowManagerService;
+import Osmium.Core.LocalizationService;
 #include "UI/Xaml/View/Windows/RemoteSessionWindow.xaml.h"
 #if __has_include("UI/Xaml/View/Windows/RemoteSessionWindow.g.cpp")
 #include "UI/Xaml/View/Windows/RemoteSessionWindow.g.cpp"
@@ -153,9 +154,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         started_ = true;
         startTime_ = std::chrono::steady_clock::now();
         session_->Invoke<decltype(&Osmium_ClientSetDisplayMode)>("Osmium_ClientSetDisplayMode", displayMode_);
-        session_->Invoke<decltype(&Osmium_ClientSetVirtualAudio)>("Osmium_ClientSetVirtualAudio",
-            profile_.enableVirtualSpeaker ? 1 : 0, profile_.enableVirtualMic ? 1 : 0,
-            profile_.localMicDeviceId.empty() ? nullptr : profile_.localMicDeviceId.c_str());
+        RefreshLocalMicMenu();
+        ApplyVirtualAudio();
         ApplyVolume();
         ApplyMouseMode();
         Resize();
@@ -266,6 +266,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         menuOpen_ = true;
         ReleaseInput();
         RefreshHostMenus();
+        RefreshLocalMicMenu();
         ControllerMouseItem().IsChecked(profile_.mouseMode == 0);
         VirtualMouseItem().IsChecked(profile_.mouseMode == 1);
         SmartMouseItem().IsChecked(profile_.mouseMode == 2);
@@ -347,13 +348,85 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ApplyVolume();
     }
 
+    void RemoteSessionWindow::ApplyVirtualAudio()
+    {
+        if (!session_ || !started_ || closed_) return;
+        session_->Invoke<decltype(&Osmium_ClientSetVirtualAudio)>("Osmium_ClientSetVirtualAudio",
+            profile_.enableVirtualSpeaker ? 1 : 0, profile_.enableVirtualMic ? 1 : 0,
+            profile_.localMicDeviceId.empty() ? nullptr : profile_.localMicDeviceId.c_str());
+    }
+
+    void RemoteSessionWindow::RefreshLocalMicMenu()
+    {
+        auto menu = LocalMicMenu();
+        menu.Text(Core::LocalizationService::GetString(L"Session_LocalMicHeader"));
+        menu.Items().Clear();
+
+        auto const* engine = Core::Engine::Current();
+        const auto devices = engine ? engine->EnumerateMicrophones() : std::vector<OsmiumAudioDeviceInfo>{};
+        if (devices.empty())
+        {
+            MenuFlyoutItem unavailable;
+            unavailable.Text(Core::LocalizationService::GetString(L"Session_NoLocalMic"));
+            unavailable.IsEnabled(false);
+            menu.Items().Append(unavailable);
+            VirtualMicItem().IsEnabled(false);
+            return;
+        }
+
+        VirtualMicItem().IsEnabled(true);
+        const auto deviceId = [](OsmiumAudioDeviceInfo const& device)
+        {
+            return std::string(device.id, std::find(std::begin(device.id), std::end(device.id), '\0'));
+        };
+        auto selected = std::ranges::find_if(devices, [&](auto const& device)
+        {
+            return deviceId(device) == profile_.localMicDeviceId;
+        });
+        if (selected == devices.end())
+            selected = std::ranges::find_if(devices, [](auto const& device) { return device.isDefault != 0; });
+        if (selected == devices.end()) selected = devices.begin();
+        const auto selectedId = deviceId(*selected);
+        const bool changed = profile_.localMicDeviceId != selectedId;
+        profile_.localMicDeviceId = selectedId;
+
+        for (auto const& device : devices)
+        {
+            const auto id = deviceId(device);
+            const auto name = to_hstring(std::string_view(device.name, std::find(std::begin(device.name), std::end(device.name), '\0')));
+            RadioMenuFlyoutItem item;
+            if (device.isDefault)
+            {
+                const std::array arguments{std::wstring(name)};
+                item.Text(Core::LocalizationService::Format(L"Session_MicDefaultFmt", arguments));
+            }
+            else
+            {
+                item.Text(name);
+            }
+            item.GroupName(L"LocalMicGroup");
+            item.Tag(box_value(to_hstring(id)));
+            item.IsChecked(id == selectedId);
+            item.Click([weak = get_weak()](IInspectable const& sender, RoutedEventArgs const&)
+            {
+                if (auto self = weak.get(); self && self->session_ && !self->closed_)
+                {
+                    self->profile_.localMicDeviceId = to_string(unbox_value<hstring>(sender.as<RadioMenuFlyoutItem>().Tag()));
+                    self->SaveProfile(true);
+                    if (self->profile_.enableVirtualMic) self->ApplyVirtualAudio();
+                }
+            });
+            menu.Items().Append(item);
+        }
+
+        if (changed && menuOpen_ && profile_.enableVirtualMic) ApplyVirtualAudio();
+    }
+
     void RemoteSessionWindow::VirtualAudio_Click(IInspectable const&, RoutedEventArgs const&)
     {
         profile_.enableVirtualSpeaker = VirtualSpeakerItem().IsChecked();
         profile_.enableVirtualMic = VirtualMicItem().IsChecked();
-        if (session_) session_->Invoke<decltype(&Osmium_ClientSetVirtualAudio)>("Osmium_ClientSetVirtualAudio",
-            profile_.enableVirtualSpeaker ? 1 : 0, profile_.enableVirtualMic ? 1 : 0,
-            profile_.localMicDeviceId.empty() ? nullptr : profile_.localMicDeviceId.c_str());
+        ApplyVirtualAudio();
     }
 
     void RemoteSessionWindow::KeyboardMapping_Click(IInspectable const& sender, RoutedEventArgs const&)
@@ -535,7 +608,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         session_->Invoke<decltype(&Osmium_ClientResetKeyboard)>("Osmium_ClientResetKeyboard");
     }
 
-    void RemoteSessionWindow::SaveProfile() noexcept
+    void RemoteSessionWindow::SaveProfile(bool rememberLocalMic) noexcept
     {
         try
         {
@@ -558,6 +631,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             saved.VirtualSpeaker = profile_.enableVirtualSpeaker;
             saved.VirtualMic = profile_.enableVirtualMic;
             saved.LocalMicDeviceId = to_hstring(profile_.localMicDeviceId);
+            if (rememberLocalMic) settings.PreferredLocalMicDeviceId = saved.LocalMicDeviceId;
             saved.DisplayIndex = savedDisplayIndex_;
             saved.SharedClipboard = viewModel_.SharedClipboard();
             saved.FileTransfer = viewModel_.FileTransfer();

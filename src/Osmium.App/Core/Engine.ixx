@@ -107,6 +107,13 @@ export namespace Osmium::Core
         // The application owns the engine on the UI thread; pages borrow it only during UI work.
         static Engine* Current() noexcept { return active_.load(std::memory_order_acquire); }
 
+        std::vector<OsmiumAudioDeviceInfo> EnumerateMicrophones() const
+        {
+            std::array<OsmiumAudioDeviceInfo, 32> devices{};
+            const auto count = std::clamp(microphones_(devices.data(), static_cast<int>(devices.size())), 0, static_cast<int>(devices.size()));
+            return {devices.begin(), devices.begin() + count};
+        }
+
         std::vector<OsmiumGamepadInfo> EnumerateGamepads() const
         {
             std::array<OsmiumGamepadInfo, 32> devices{};
@@ -221,14 +228,13 @@ export namespace Osmium::Core
                 summary += L" · " + std::to_wstring(gpu.dedicatedVideoMemoryMb) + L" MB VRAM";
             }
 
-            std::array<OsmiumAudioDeviceInfo, 32> microphones{};
-            const auto microphoneCount = std::clamp(microphones_(microphones.data(), static_cast<int>(microphones.size())), 0, static_cast<int>(microphones.size()));
+            const auto microphones = EnumerateMicrophones();
             summary += L"\n\nMicrophones";
-            if (!microphoneCount) summary += L"\nNo microphones detected";
-            for (int i = 0; i < microphoneCount; ++i)
+            if (microphones.empty()) summary += L"\nNo microphones detected";
+            for (auto const& microphone : microphones)
             {
-                summary += L"\n" + Utf8(microphones[i].name, sizeof(microphones[i].name));
-                if (microphones[i].isDefault) summary += L" · Default";
+                summary += L"\n" + Utf8(microphone.name, sizeof(microphone.name));
+                if (microphone.isDefault) summary += L" · Default";
             }
 
             std::array<OsmiumGamepadInfo, 32> gamepads{};
