@@ -1304,6 +1304,9 @@ namespace winrt::Osmium::implementation
         const bool canInitiate = m_account && !m_account->IsLocked() && !m_quickLaunchSigningOut &&
             (m_account->IsLoggedIn() || (m_signaling && m_signaling->GuestControllerEnabled()));
         m_remoteConnectViewModel.CanInitiateRemote(canInitiate);
+        if (m_remoteSessions)
+            m_remoteSessions->UpdateSessionVirtualDisplayAccount(m_account && m_account->IsLoggedIn() &&
+                !m_account->IsLocked() && !m_quickLaunchSigningOut ? m_account->UserId() : std::wstring{});
         const auto remainingMs = canInitiate && m_remoteSessions ? m_remoteSessions->RemainingConnectCooldownMs() : 0;
         const auto seconds = static_cast<int32_t>((static_cast<std::int64_t>(remainingMs) + 999) / 1000);
         if (!refreshLabel && m_remoteConnectViewModel.ConnectCooldownSeconds() == seconds) return;
@@ -1465,6 +1468,7 @@ namespace winrt::Osmium::implementation
     {
         m_accountViewModel.IsSignedIn(m_account && m_account->IsLoggedIn());
         if (m_signaling && m_account) m_signaling->UpdateAuthToken(m_account->CurrentLtoken());
+        RefreshConnectCooldown();
         UpdateQuickLaunchPolicy();
         if (m_account && m_account->IsLoggedIn())
         {
@@ -3780,6 +3784,7 @@ namespace winrt::Osmium::implementation
     void App::SignOut()
     {
         m_quickLaunchSigningOut = true;
+        RefreshConnectCooldown();
         ++m_quickLaunchAppsRevision;
         m_quickLaunchAppsLoading = false;
         m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<winrt::Osmium::ViewModels::QuickLaunchEntry>().GetView());
@@ -4547,6 +4552,7 @@ namespace winrt::Osmium::implementation
                 EnsureWallpaperStore();
                 m_remoteSessions = std::make_unique<::Osmium::Core::RemoteSessionCoordinator>(
                     *m_engine, *m_signaling, *m_account, settings, *m_logging, *m_wallpapers);
+                RefreshConnectCooldown();
                 m_quickLaunchHost = std::make_unique<::Osmium::Core::QuickLaunchHostService>(*m_signaling, *m_remoteSessions, *m_logging);
                 m_quickLaunchHost->UpdatePolicy(m_account->IsLoggedIn() && !m_account->IsLocked() ? m_account->UserId() : std::wstring{},
                                                std::wstring(profile.deviceId), profile.hostAllowQuickLaunch, profile.allowRemoteControl);

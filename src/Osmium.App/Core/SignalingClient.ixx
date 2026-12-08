@@ -38,6 +38,7 @@ export namespace Osmium::Core
             std::vector<std::wstring> wolBroadcasts = {}, bool wolReady = false);
         bool IsConnected() const noexcept;
         bool GuestControllerEnabled() const noexcept;
+        bool IsAccountAuthenticated() const noexcept;
         std::pair<std::wstring, std::uint16_t> StunEndpoint() const;
         std::wstring ServerUrl() const;
         void SetMessageHandler(MessageHandler handler);
@@ -115,6 +116,7 @@ export namespace Osmium::Core
         void* socket_{};
         std::atomic_bool connected_{};
         std::atomic_bool m_guestControllerPolicy{};
+        std::atomic_bool m_accountAuthenticated{};
         std::atomic_uint64_t m_reconnectGeneration{};
         std::uint64_t instanceId_{};
         std::vector<MessageHandler> messageHandlers_;

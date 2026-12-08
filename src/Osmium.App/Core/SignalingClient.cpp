@@ -120,6 +120,7 @@ namespace Osmium::Core
             wolBroadcasts_ = powerProfile.broadcastAddresses;
             connected_ = false;
             m_guestControllerPolicy = false;
+            m_accountAuthenticated = false;
         }
         worker_ = std::jthread([this](std::stop_token token) { Run(token); });
     }
@@ -133,6 +134,7 @@ namespace Osmium::Core
         }
         connected_ = false;
         m_guestControllerPolicy = false;
+        m_accountAuthenticated = false;
     }
 
     void SignalingClient::RequestReconnect() noexcept
@@ -145,6 +147,11 @@ namespace Osmium::Core
     bool SignalingClient::GuestControllerEnabled() const noexcept
     {
         return connected_.load() && m_guestControllerPolicy.load();
+    }
+
+    bool SignalingClient::IsAccountAuthenticated() const noexcept
+    {
+        return connected_.load() && m_accountAuthenticated.load();
     }
 
     std::pair<std::wstring, std::uint16_t> SignalingClient::StunEndpoint() const
@@ -402,6 +409,7 @@ namespace Osmium::Core
     {
         {
             std::lock_guard lock(mutex_);
+            if (ltoken_ != ltoken) m_accountAuthenticated = false;
             ltoken_ = ltoken;
         }
         if (connected_)
@@ -728,6 +736,7 @@ namespace Osmium::Core
                 }
                 connected_ = false;
                 m_guestControllerPolicy = false;
+                m_accountAuthenticated = false;
                 {
                     std::lock_guard lock(mutex_);
                     fallbackDeviceSecret_ = DeviceIdentity::GenerateDeviceSecret();
@@ -772,6 +781,7 @@ namespace Osmium::Core
                         if (kind == L"registered")
                         {
                             m_guestControllerPolicy = json.GetNamedBoolean(L"guestControllerEnabled", false);
+                            m_accountAuthenticated = json.GetNamedBoolean(L"accountAuthenticated", false);
                             connected_ = true;
                             supportsSessionEndAck_ = json.GetNamedBoolean(L"sessionEndAck", false);
                             const auto stunHost = json.GetNamedString(L"stunHost", L"");
@@ -879,6 +889,7 @@ namespace Osmium::Core
                         }
                         else if (kind == L"auth_updated")
                         {
+                            m_accountAuthenticated = json.GetNamedBoolean(L"accountAuthenticated", false);
                             Log("Signaling account authentication updated");
                         }
                         else if (kind == L"error")
@@ -903,6 +914,7 @@ namespace Osmium::Core
                 heartbeat.join();
                 connected_ = false;
                 m_guestControllerPolicy = false;
+                m_accountAuthenticated = false;
                 {
                     std::lock_guard lock(socketMutex_);
                     socket_ = nullptr;
@@ -913,6 +925,7 @@ namespace Osmium::Core
             {
                 connected_ = false;
                 m_guestControllerPolicy = false;
+                m_accountAuthenticated = false;
                 {
                     std::lock_guard lock(socketMutex_);
                     socket_ = nullptr;

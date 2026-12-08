@@ -426,6 +426,17 @@ export namespace Osmium::Core
                 host, wallpaper.empty() ? nullptr : wallpaper.c_str());
         }
 
+        bool SetHostSessionVirtualDisplayPermission(void* host, bool allowed) const noexcept
+        {
+            if (!host) return false;
+            try
+            {
+                Export<decltype(&Osmium_HostSetSessionVirtualDisplayPermission)>("Osmium_HostSetSessionVirtualDisplayPermission")(host, allowed ? 1 : 0);
+                return true;
+            }
+            catch (...) { return false; }
+        }
+
         void StopHostSession(void* host) const noexcept
         {
             if (host) Export<decltype(&Osmium_StopHostSession)>("Osmium_StopHostSession")(host);

@@ -19,6 +19,7 @@ import Osmium.Core.FileWorkspaceClient;
 import Osmium.Core.FileWorkspaceStorage;
 import Osmium.Core.DirectRelayRecovery;
 import Osmium.Core.WindowsWallpaper;
+import Osmium.Core.WindowsCompatibility;
 
 namespace Osmium::Core
 {
@@ -149,6 +150,8 @@ namespace Osmium::Core
         std::wstring clientDeviceId;
         std::wstring clientName;
         bool sameAccount{};
+        std::wstring controllerUserId;
+        bool virtualDisplayGranted{}; // protected by coordinator mutex
         std::chrono::steady_clock::time_point startedAt;
         std::vector<std::uint8_t> token;
         std::vector<std::uint8_t> clientPublicKey;
@@ -415,6 +418,20 @@ namespace Osmium::Core
         profile_ = std::move(profile);
     }
 
+    void RemoteSessionCoordinator::UpdateSessionVirtualDisplayAccount(std::wstring_view userId)
+    {
+        std::lock_guard lock(mutex_);
+        if (m_virtualDisplayAccountId == userId) return;
+        m_virtualDisplayAccountId = userId;
+        for (auto const& [id, session] : hostSessions_)
+        {
+            if (!session->virtualDisplayGranted || session->controllerUserId == userId) continue;
+            if (const auto host = session->nativeHost.load())
+                engine_.SetHostSessionVirtualDisplayPermission(host, false);
+            session->virtualDisplayGranted = false;
+        }
+    }
+
     void RemoteSessionCoordinator::UpdateSettings(OsmiumSettings settings)
     {
         {
@@ -567,6 +584,7 @@ namespace Osmium::Core
             session->viewOnly = JsonBool(message, L"viewOnlyRequested", false);
             const bool sameAccount = JsonBool(message, L"sameAccountVerified", false);
             session->sameAccount = sameAccount;
+            session->controllerUserId = JsonString(message, L"controllerUserId");
             auto temporaryCode = sameAccount ? JsonString(message, L"sameAccountAuthSecret") : std::wstring{};
             if (temporaryCode.empty()) temporaryCode = profile.temporaryAccessCode;
             if (temporaryCode.empty()) throw std::invalid_argument("Host has no temporary access code");
@@ -689,6 +707,13 @@ namespace Osmium::Core
                 std::lock_guard lock(mutex_);
                 session->startedAt = std::chrono::steady_clock::now();
                 session->nativeHost = nativeHost;
+                if (nativeHost && !session->cancelled && session->sameAccount && session->encryptionEnabled &&
+                    profile.hostAllowInputControl && !session->viewOnly && SupportsVirtualDisplay() &&
+                    signaling_.IsAccountAuthenticated() && !m_virtualDisplayAccountId.empty() &&
+                    session->controllerUserId == m_virtualDisplayAccountId)
+                {
+                    session->virtualDisplayGranted = engine_.SetHostSessionVirtualDisplayPermission(nativeHost, true);
+                }
             }
             if (!nativeHost) throw std::runtime_error("Could not start native host session");
             session->aux = std::make_shared<AuxTransferChannel>(false, [this, host = session->nativeHost.load()](std::span<std::byte const> bytes)
@@ -896,8 +921,13 @@ namespace Osmium::Core
             if (activeAux_ == session->aux) activeAux_.reset();
             if (activePortMapping_ == session->portMapping) activePortMapping_.reset();
         }
-        engine_.StopHostSession(session->nativeHost);
-        session->nativeHost = nullptr;
+        void* nativeHost{};
+        {
+            std::lock_guard lock(mutex_);
+            nativeHost = session->nativeHost.exchange(nullptr);
+            session->virtualDisplayGranted = false;
+        }
+        engine_.StopHostSession(nativeHost);
         engine_.DestroyTransport(session->transport);
         {
             std::lock_guard lock(mutex_); hostSessions_.erase(session->id);

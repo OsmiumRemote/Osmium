@@ -86,6 +86,7 @@ namespace Osmium::Core
             SignalingClient signaling(logging);
             DeviceWallpaperStore wallpapers(settings.DataDirectory(), &logging);
             RemoteSessionCoordinator coordinator(engine, signaling, account, settings, logging, wallpapers);
+            coordinator.UpdateSessionVirtualDisplayAccount(account.IsLoggedIn() && !account.IsLocked() ? account.UserId() : std::wstring{});
             RemotePowerService power(settings.ReadSettings(), account, logging,
                 [&coordinator] { coordinator.StopHostSessions(); });
             signaling.SetMessageHandler([&power](winrt::Windows::Data::Json::JsonObject const& message)
@@ -95,6 +96,7 @@ namespace Osmium::Core
             bool wasStreaming = false;
             while (!IsNativeEventSignaled(stopEvent.value) && !IsNativeEventSignaled(forceYieldEvent.value))
             {
+                coordinator.UpdateSessionVirtualDisplayAccount(account.IsLoggedIn() && !account.IsLocked() ? account.UserId() : std::wstring{});
                 const bool streaming = coordinator.IsHostStreaming();
                 if (streaming != wasStreaming)
                 {

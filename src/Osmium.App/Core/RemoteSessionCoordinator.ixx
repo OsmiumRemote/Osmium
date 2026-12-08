@@ -53,6 +53,7 @@ export namespace Osmium::Core
             bool viewOnly = false, bool relayOnly = false);
         void Cancel(std::wstring_view sessionId);
         void UpdateProfile(LocalProfile profile);
+        void UpdateSessionVirtualDisplayAccount(std::wstring_view userId);
         void UpdateSettings(OsmiumSettings settings);
         void SetApprovalHandler(ApprovalHandler handler);
         void SetPortMappingApprovalHandler(PortMappingApprovalHandler handler);
@@ -139,6 +140,7 @@ export namespace Osmium::Core
         std::shared_ptr<PortMappingBridge> activePortMapping_;
         std::shared_ptr<FileWorkspaceClient> activeWorkspaceClient_;
         std::wstring m_activeWorkspaceSessionId;
+        std::wstring m_virtualDisplayAccountId; // protected by mutex_
         std::atomic<std::uint32_t> lastRemoteClipboardSequence_{};
         std::atomic<std::uint64_t> connectCooldownUntil_{};
         bool stopping_{};
