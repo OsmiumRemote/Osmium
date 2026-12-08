@@ -155,6 +155,11 @@ namespace winrt::Osmium::implementation
             if (auto self = weak.get()) self->HandlePeerAction(winrt::unbox_value<hstring>(args));
         });
         m_quickLaunchViewModel = m_window.QuickLaunchViewModel();
+        m_quickLaunchViewModel.PropertyChanged([weak = get_weak()](auto const&, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
+        {
+            if (args.PropertyName() == L"AllowLocalQuickLaunch")
+                if (auto self = weak.get()) self->SaveQuickLaunchHostPolicy();
+        });
         m_quickLaunchViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
                                               {
                                                   if (auto self = weak.get()) self->HandleQuickLaunchAction(winrt::unbox_value<winrt::hstring>(args));
@@ -226,6 +231,7 @@ namespace winrt::Osmium::implementation
                     (self->m_remoteSessions && self->m_remoteSessions->IsHostStreaming()) || ::Osmium::Core::IsServiceHostStreaming());
                 self->RefreshHomeActions();
                 self->RefreshHomeHostPresentation();
+                self->RefreshQuickLaunchPageState();
                 self->RefreshPeerActions();
                 self->ShowNextAnnouncement();
                 if (self->m_pendingQuickLaunch && std::chrono::steady_clock::now() >= self->m_pendingQuickLaunch->Deadline)
@@ -933,6 +939,7 @@ namespace winrt::Osmium::implementation
 
     void App::HandleQuickLaunchAction(winrt::hstring const& action)
     {
+        if (action == L"SignIn") { m_window.NavigateTo(L"Account"); return; }
         if (action == L"Cancel")
         {
             CancelQuickLaunch(L"Request canceled."); return;
@@ -2380,67 +2387,139 @@ namespace winrt::Osmium::implementation
                     }).detach();
     }
 
-    void App::RefreshQuickLaunchApps()
+    void App::RefreshQuickLaunchPageState()
     {
+        if (!m_quickLaunchViewModel || m_exiting) return;
+        m_quickLaunchPageSyncing = true;
+        const bool signedIn = m_account && m_account->IsLoggedIn() && !m_account->IsLocked() && !m_quickLaunchSigningOut;
+        const bool busy = (m_remoteSessions && m_remoteSessions->HasActiveSessions()) || ::Osmium::Core::IsServiceHostStreaming();
+        m_quickLaunchViewModel.UpdatePageState(signedIn, m_quickLaunchAppsLoading || m_quickLaunchDeleting,
+            m_settingsModel.HostAllowQuickLaunch, m_identityInitialized && !busy);
+        m_quickLaunchPageSyncing = false;
+    }
+
+    void App::SaveQuickLaunchHostPolicy()
+    {
+        if (m_quickLaunchPageSyncing || m_exiting || !m_identityInitialized) return;
+        if ((m_remoteSessions && m_remoteSessions->HasActiveSessions()) || ::Osmium::Core::IsServiceHostStreaming())
+        {
+            RefreshQuickLaunchPageState();
+            return;
+        }
+        const auto enabled = m_quickLaunchViewModel.AllowLocalQuickLaunch();
+        if (enabled == m_settingsModel.HostAllowQuickLaunch) return;
         try
         {
-            InitializeAccount();
+            const ::Osmium::Core::SettingsService service(::Osmium::Core::ExecutableDirectory());
+            auto preferences = service.ReadSettings();
+            preferences.HostAllowQuickLaunch = enabled;
+            service.SaveSettings(preferences);
+            m_settingsModel.HostAllowQuickLaunch = enabled;
+            m_settingsViewModel.HostAllowQuickLaunch(enabled);
+            if (m_remoteSessions) m_remoteSessions->UpdateProfile(service.ReadLocalProfile());
+            if (m_remoteSessions) m_remoteSessions->UpdateSettings(m_settingsModel);
+            UpdateQuickLaunchPolicy();
+            if (m_signaling && m_signaling->IsConnected())
+            {
+                const auto profile = service.ReadLocalProfile();
+                const auto power = ::Osmium::Core::CollectLocalPowerProfile(profile.hostAllowRemotePower);
+                m_signaling->UpdateStatus(profile.allowRemoteControl, power.allowRemotePower, profile.hostAllowQuickLaunch,
+                    profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
+            }
         }
-        catch (...)
+        catch (...) { ShowErrorDialog(::Osmium::Core::LocalizationService::GetString(L"QL_ErrGeneric")); }
+        RefreshQuickLaunchPageState();
+    }
+
+    void App::RefreshQuickLaunchApps()
+    {
+        using ::Osmium::Core::LocalizationService;
+        using winrt::Osmium::ViewModels::QuickLaunchEntry;
+        if (m_exiting || !m_account || !m_account->IsLoggedIn() || m_account->IsLocked() || m_quickLaunchSigningOut)
         {
-            m_quickLaunchViewModel.SavedStatus(L"Could not initialize the account service."); return;
+            ++m_quickLaunchAppsRevision;
+            m_quickLaunchAppsLoading = false;
+            m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>().GetView());
+            RefreshQuickLaunchPageState();
+            return;
         }
+        const auto user = m_account->UserId();
+        const auto revision = ++m_quickLaunchAppsRevision;
+        m_quickLaunchAppsLoading = true;
+        RefreshQuickLaunchPageState();
+        m_quickLaunchViewModel.SavedStatus(LocalizationService::GetString(L"QL_Loading"));
         const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        m_quickLaunchViewModel.SavedStatus(L"Loading saved quick-launch apps…");
-        std::thread([weak = get_weak(), dispatcher]
+        std::thread([weak = get_weak(), dispatcher, user, revision]
+        {
+            std::vector<::Osmium::Core::QuickLaunchAppDto> apps;
+            bool ok{};
+            int code{::Osmium::Core::OsmiumErrorCode::NetworkError};
+            if (auto app = weak.get())
+            {
+                try
+                {
+                    const WorkerApartment apartment;
+                    const auto result = app->m_account->GetQuickLaunchApps();
+                    code = result.code;
+                    if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
                     {
-                        std::vector<::Osmium::Core::QuickLaunchAppDto> apps;
-                        int code{ ::Osmium::Core::OsmiumErrorCode::NetworkError };
-                        if (auto app = weak.get())
+                        const auto data = result.data.GetObject();
+                        if (data.HasKey(L"apps")) for (auto const& value : data.GetNamedArray(L"apps"))
                         {
-                            try
-                            {
-                                const auto result = app->m_account->GetQuickLaunchApps();
-                                code = result.code;
-                                if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
-                                {
-                                    const auto data = result.data.GetObject();
-                                    if (data.HasKey(L"apps")) for (auto const& value : data.GetNamedArray(L"apps"))
-                                    {
-                                        if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
-                                        const auto item = value.GetObject();
-                                        ::Osmium::Core::QuickLaunchAppDto entry;
-                                        entry.Id = item.GetNamedString(L"id", L"");
-                                        entry.DeviceId = item.GetNamedString(L"device_id", L"");
-                                        entry.DeviceName = item.GetNamedString(L"device_name", L"");
-                                        entry.Name = item.GetNamedString(L"name", L"");
-                                        entry.ExePath = item.GetNamedString(L"exe_path", L"");
-                                        apps.push_back(std::move(entry));
-                                    }
-                                }
-                            }
-                            catch (...)
-                            {
-                            }
+                            if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
+                            const auto item = value.GetObject();
+                            ::Osmium::Core::QuickLaunchAppDto entry;
+                            entry.Id = item.GetNamedString(L"id", L"");
+                            entry.DeviceId = item.GetNamedString(L"device_id", L"");
+                            entry.DeviceName = item.GetNamedString(L"device_name", L"");
+                            entry.Name = item.GetNamedString(L"name", L"");
+                            entry.ExePath = item.GetNamedString(L"exe_path", L"");
+                            if (!entry.Id.empty() && !entry.DeviceId.empty()) apps.push_back(std::move(entry));
                         }
-                        if (dispatcher) dispatcher.TryEnqueue([weak, apps = std::move(apps), code]
-                                                              {
-                                                                  if (auto app = weak.get())
-                                                                  {
-                                                                      app->m_quickLaunchViewModel.SelectedApp(nullptr);
-                                                                      auto entries = app->m_quickLaunchViewModel.SavedApps();
-                                                                      entries.Clear();
-                                                                      for (auto const& entry : apps)
-                                                                          entries.Append(winrt::Osmium::ViewModels::QuickLaunchEntry(entry.Id, entry.DeviceId, entry.Name, entry.ExePath, entry.DeviceName + L" · " + entry.Name, false));
-                                                                      app->m_quickLaunchViewModel.SavedStatus(code == ::Osmium::Core::OsmiumErrorCode::Ok
-                                                                                                             ? L"Saved applications refreshed." : L"Could not load saved apps (" + std::to_wstring(code) + L")");
-                                                                  }
-                                                              });
-                    }).detach();
+                        ok = true;
+                    }
+                }
+                catch (...) {}
+            }
+            if (dispatcher) dispatcher.TryEnqueue([weak, apps = std::move(apps), user, revision, code, ok]
+            {
+                if (auto app = weak.get(); app && !app->m_exiting && revision == app->m_quickLaunchAppsRevision)
+                {
+                    app->m_quickLaunchAppsLoading = false;
+                    if (!app->m_account->IsLoggedIn() || app->m_account->IsLocked() || app->m_quickLaunchSigningOut || app->m_account->UserId() != user)
+                    {
+                        app->m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>().GetView());
+                    }
+                    else if (ok)
+                    {
+                        std::vector<QuickLaunchEntry> entries;
+                        const auto devices = app->m_account->Devices();
+                        for (auto const& entry : apps)
+                        {
+                            const auto deviceId = ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(entry.DeviceId);
+                            auto label = entry.DeviceName.empty() ? deviceId : entry.DeviceName;
+                            const auto device = std::ranges::find_if(devices, [&](auto const& value) { return value.deviceId == deviceId; });
+                            if (device != devices.end() && !device->deviceName.empty()) label = device->deviceName;
+                            if (deviceId == std::wstring_view(app->m_deviceId)) label += L" (" + LocalizationService::GetString(L"QL_ThisPcTag") + L")";
+                            entries.emplace_back(entry.Id, deviceId, entry.Name, entry.ExePath, label + L" · " + entry.Name, false);
+                        }
+                        app->m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>(std::move(entries)).GetView());
+                        app->m_quickLaunchViewModel.SavedStatus(apps.empty() ? LocalizationService::GetString(L"QL_EmptyTitle") : std::wstring{});
+                    }
+                    else app->m_quickLaunchViewModel.SavedStatus(app->AccountError(code, LocalizationService::GetString(L"QL_ErrGeneric") + L" "));
+                    app->RefreshQuickLaunchPageState();
+                }
+            });
+        }).detach();
     }
 
     void App::AddQuickLaunchApp()
     {
+        if (!m_account || !m_account->IsLoggedIn() || m_account->IsLocked() || m_quickLaunchSigningOut)
+        {
+            m_quickLaunchViewModel.SavedStatus(::Osmium::Core::LocalizationService::GetString(L"QL_LoggedOutTitle"));
+            return;
+        }
         auto deviceId = QuickLaunchTarget();
         const auto name = std::wstring(m_quickLaunchViewModel.AppName());
         const auto path = std::wstring(m_quickLaunchViewModel.Path());
@@ -2495,43 +2574,64 @@ namespace winrt::Osmium::implementation
                     }).detach();
     }
 
-    void App::DeleteQuickLaunchApp()
+    winrt::fire_and_forget App::DeleteQuickLaunchApp()
     {
-        auto item = m_quickLaunchViewModel.SelectedApp();
-        if (!item) return;
+        auto lifetime = get_strong();
+        if (m_exiting || m_quickLaunchDeleting || !m_account || !m_account->IsLoggedIn() || m_account->IsLocked() || m_quickLaunchSigningOut) co_return;
+        const auto item = m_quickLaunchViewModel.SelectedApp();
+        if (!item) co_return;
+        using namespace Microsoft::UI::Xaml;
+        using namespace Microsoft::UI::Xaml::Controls;
+        using ::Osmium::Core::LocalizationService;
         const auto id = std::wstring(item.Id());
+        const auto user = m_account->UserId();
+        const auto root = m_window.Content().as<FrameworkElement>().XamlRoot();
+        if (!root) co_return;
+        m_quickLaunchDeleting = true;
+        RefreshQuickLaunchPageState();
         try
         {
-            InitializeAccount();
+            ContentDialog dialog;
+            dialog.XamlRoot(root);
+            dialog.RequestedTheme(m_window.Content().as<FrameworkElement>().ActualTheme());
+            dialog.Title(box_value(hstring(LocalizationService::GetString(L"QL_DeleteTitle"))));
+            const std::array args{std::wstring(item.Name())};
+            TextBlock message;
+            message.Text(LocalizationService::Format(L"QL_DeleteConfirmFmt", args));
+            message.TextWrapping(TextWrapping::Wrap);
+            dialog.Content(message);
+            dialog.PrimaryButtonText(LocalizationService::GetString(L"QL_MenuDelete"));
+            dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
+            dialog.DefaultButton(ContentDialogButton::Close);
+            const auto current = [&]
+            {
+                return !m_exiting && m_account->IsLoggedIn() && !m_account->IsLocked() && !m_quickLaunchSigningOut && m_account->UserId() == user;
+            };
+            if (co_await dialog.ShowAsync() == ContentDialogResult::Primary && current())
+            {
+                const winrt::apartment_context uiThread;
+                bool ok{};
+                int code{::Osmium::Core::OsmiumErrorCode::NetworkError};
+                co_await winrt::resume_background();
+                try
+                {
+                    const WorkerApartment apartment;
+                    const auto result = m_account->DeleteQuickLaunchApp(id);
+                    ok = result.ok;
+                    code = result.code;
+                }
+                catch (...) {}
+                co_await uiThread;
+                if (current())
+                {
+                    if (ok) RefreshQuickLaunchApps();
+                    else ShowErrorDialog(AccountError(code, LocalizationService::GetString(L"QL_ErrGeneric") + L" "));
+                }
+            }
         }
-        catch (...)
-        {
-            m_quickLaunchViewModel.SavedStatus(L"Could not initialize the account service."); return;
-        }
-        const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        std::thread([weak = get_weak(), dispatcher, id]
-                    {
-                        bool ok{};
-                        int code{ ::Osmium::Core::OsmiumErrorCode::NetworkError };
-                        if (auto app = weak.get())
-                        {
-                            try
-                            {
-                                const auto result = app->m_account->DeleteQuickLaunchApp(id); ok = result.ok; code = result.code;
-                            }
-                            catch (...)
-                            {
-                            }
-                        }
-                        if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
-                                                              {
-                                                                  if (auto app = weak.get())
-                                                                  {
-                                                                      app->m_quickLaunchViewModel.SavedStatus(ok ? L"Quick-launch app deleted." : L"Could not delete app (" + std::to_wstring(code) + L")");
-                                                                      if (ok) app->RefreshQuickLaunchApps();
-                                                                  }
-                                                              });
-                    }).detach();
+        catch (...) { if (!m_exiting) ShowErrorDialog(LocalizationService::GetString(L"QL_ErrGeneric")); }
+        m_quickLaunchDeleting = false;
+        RefreshQuickLaunchPageState();
     }
 
     void App::RefreshBlacklist()
@@ -3463,6 +3563,11 @@ namespace winrt::Osmium::implementation
     void App::SignOut()
     {
         m_quickLaunchSigningOut = true;
+        ++m_quickLaunchAppsRevision;
+        m_quickLaunchAppsLoading = false;
+        m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<winrt::Osmium::ViewModels::QuickLaunchEntry>().GetView());
+        CancelQuickLaunch(L"");
+        RefreshQuickLaunchPageState();
         ++m_deviceListRevision;
         ApplyAccountDeviceList({});
         if (m_quickLaunchHost) m_quickLaunchHost->UpdatePolicy({}, std::wstring(m_deviceId), false, false);

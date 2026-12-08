@@ -157,8 +157,10 @@ export namespace winrt::Osmium::implementation
         void UpdateAccountProfile();
         void SendRemotePower(std::wstring const& action);
         void RefreshQuickLaunchApps();
+        void RefreshQuickLaunchPageState();
+        void SaveQuickLaunchHostPolicy();
         void AddQuickLaunchApp();
-        void DeleteQuickLaunchApp();
+        winrt::fire_and_forget DeleteQuickLaunchApp();
         void RefreshBlacklist();
         void RemoveBlacklistUser();
         void RefreshAccountHistory();
@@ -265,6 +267,8 @@ export namespace winrt::Osmium::implementation
         bool m_peerManagementBusy{};
         bool m_peerRemoteUpdateBusy{};
         std::uint64_t m_deviceListRevision{};
+        std::uint64_t m_quickLaunchAppsRevision{};
+        bool m_quickLaunchAppsLoading{}, m_quickLaunchPageSyncing{}, m_quickLaunchDeleting{};
         winrt::hstring m_selectedAccountDevice;
         winrt::Osmium::ViewModels::QuickLaunchViewModel m_quickLaunchViewModel{ nullptr };
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_uiStateTimer{ nullptr };

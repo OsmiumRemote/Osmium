@@ -1907,4 +1907,9 @@
   <data name="Xaml_Home_BlacklistController_Content.Content" xml:space="preserve"><value>Blacklist controller</value></data>
   <data name="Home_ServiceHostActive" xml:space="preserve"><value>A Windows service host is handling the remote session.</value></data>
   <data name="Home_HostActionFailed" xml:space="preserve"><value>Could not complete the remote session operation.</value></data>
+  <data name="Xaml_QL_LocalPolicy_Header.Header" xml:space="preserve"><value>Allow Quick Launch on this computer</value></data>
+  <data name="Xaml_QL_LoggedOutTitle_Text.Text" xml:space="preserve"><value>Sign in required</value></data>
+  <data name="Xaml_QL_LoggedOutDesc_Text.Text" xml:space="preserve"><value>Sign in to add and synchronize Quick Launch apps across your computers.</value></data>
+  <data name="Xaml_QL_GoLogin_Content.Content" xml:space="preserve"><value>Sign in</value></data>
+  <data name="Xaml_QL_Filter_Header.Header" xml:space="preserve"><value>Computer filter</value></data>
 </root>

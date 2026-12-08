@@ -6,6 +6,7 @@ namespace Osmium.UI.Xaml.View.Pages
     runtimeclass QuickLaunchPage : Microsoft.UI.Xaml.Controls.Page
     {
         QuickLaunchPage();
+        Microsoft.UI.Xaml.Visibility StateVisibility(Boolean visible);
         Osmium.ViewModels.QuickLaunchViewModel ViewModel { get; };
     }
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+import std;
 import winrt_base;
 import winrt.Windows.Foundation;
 import winrt.Windows.Foundation.Collections;
@@ -28,6 +29,21 @@ namespace winrt::Osmium::ViewModels::implementation
         bool IsBusy() const noexcept { return m_isBusy; }
         void IsBusy(bool value);
         bool CanEdit() const noexcept { return !m_isBusy; }
+        bool HasAccount() const noexcept { return m_hasAccount; }
+        bool NeedsAccount() const noexcept { return !m_hasAccount; }
+        bool IsLoadingApps() const noexcept { return m_loadingApps; }
+        bool AllowLocalQuickLaunch() const noexcept { return m_allowLocalQuickLaunch; }
+        void AllowLocalQuickLaunch(bool value);
+        bool CanChangeLocalPolicy() const noexcept { return m_canChangeLocalPolicy; }
+        bool CanUseSavedApps() const noexcept { return m_hasAccount && !m_loadingApps && !m_isBusy; }
+        bool CanUseSelectedApp() const noexcept { return CanUseSavedApps() && static_cast<bool>(m_selectedApp); }
+        using Filter = winrt::Osmium::ViewModels::ListEntry;
+        Windows::Foundation::Collections::IObservableVector<Filter> DeviceFilters() const { return m_deviceFilters; }
+        Filter SelectedDeviceFilter() const { return m_selectedDeviceFilter; }
+        void SelectedDeviceFilter(Filter const& value);
+        void ReplaceSavedApps(Windows::Foundation::Collections::IVectorView<Entry> const& apps);
+        void UpdatePageState(bool hasAccount, bool loading, bool allowLocal, bool canChangePolicy);
+        void RequestSignIn();
         Entries BrowserEntries() const { return m_browserEntries; }
         Entries SavedApps() const { return m_savedApps; }
         Entry SelectedEntry() const { return m_selectedEntry; }
@@ -53,6 +69,7 @@ namespace winrt::Osmium::ViewModels::implementation
         void PropertyChanged(event_token const& token) noexcept;
     private:
         void Notify(hstring const& name);
+        void ApplyDeviceFilter();
         hstring m_targetDeviceId{};
         hstring m_path{};
         hstring m_parentPath{};
@@ -60,6 +77,10 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring m_status{};
         hstring m_savedStatus{};
         bool m_isBusy{};
+        bool m_hasAccount{}, m_loadingApps{}, m_allowLocalQuickLaunch{}, m_canChangeLocalPolicy{}, m_updatingFilters{};
+        std::vector<Entry> m_allSavedApps;
+        Windows::Foundation::Collections::IObservableVector<Filter> m_deviceFilters{single_threaded_observable_vector<Filter>()};
+        Filter m_selectedDeviceFilter{nullptr};
         Entries m_browserEntries{single_threaded_observable_vector<Entry>()};
         Entries m_savedApps{single_threaded_observable_vector<Entry>()};
         Entry m_selectedEntry{nullptr}, m_selectedApp{nullptr};

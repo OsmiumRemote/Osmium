@@ -1907,4 +1907,9 @@
   <data name="Xaml_Home_BlacklistController_Content.Content" xml:space="preserve"><value>拉黑控制者</value></data>
   <data name="Home_ServiceHostActive" xml:space="preserve"><value>Windows 服务宿主正在处理远程会话。</value></data>
   <data name="Home_HostActionFailed" xml:space="preserve"><value>无法完成远程会话操作。</value></data>
+  <data name="Xaml_QL_LocalPolicy_Header.Header" xml:space="preserve"><value>允许在本机使用快捷启动</value></data>
+  <data name="Xaml_QL_LoggedOutTitle_Text.Text" xml:space="preserve"><value>需要登录</value></data>
+  <data name="Xaml_QL_LoggedOutDesc_Text.Text" xml:space="preserve"><value>登录后可在同账号电脑间添加并同步快捷启动应用。</value></data>
+  <data name="Xaml_QL_GoLogin_Content.Content" xml:space="preserve"><value>登录</value></data>
+  <data name="Xaml_QL_Filter_Header.Header" xml:space="preserve"><value>电脑筛选</value></data>
 </root>

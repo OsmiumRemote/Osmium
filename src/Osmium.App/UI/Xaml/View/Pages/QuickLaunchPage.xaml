@@ -15,21 +15,34 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24,16,24,24" Spacing="16">
             <TextBlock x:Uid="Xaml_Nav_QuickLaunch_Text" Style="{StaticResource OsmiumPageTitleStyle}" />
-            <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
+            <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
+                <ToggleSwitch x:Uid="Xaml_QL_LocalPolicy_Header" IsOn="{x:Bind ViewModel.AllowLocalQuickLaunch, Mode=TwoWay}"
+                              IsEnabled="{x:Bind ViewModel.CanChangeLocalPolicy, Mode=OneWay}" />
+            </Border>
+            <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14" Visibility="{x:Bind StateVisibility(ViewModel.NeedsAccount), Mode=OneWay}">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Uid="Xaml_QL_LoggedOutTitle_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <TextBlock x:Uid="Xaml_QL_LoggedOutDesc_Text" TextWrapping="Wrap" />
+                    <Button x:Uid="Xaml_QL_GoLogin_Content" Click="{x:Bind ViewModel.RequestSignIn}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
+            <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}" Visibility="{x:Bind StateVisibility(ViewModel.HasAccount), Mode=OneWay}">
                 <StackPanel Spacing="10">
                     <TextBlock x:Uid="Xaml_Saved_quick_launch_apps_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
-                    <ContentControl HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}">
+                    <ContentControl HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind ViewModel.CanUseSavedApps, Mode=OneWay}">
                     <StackPanel Spacing="8">
+                        <ComboBox x:Uid="Xaml_QL_Filter_Header" ItemsSource="{x:Bind ViewModel.DeviceFilters}" DisplayMemberPath="DisplayText" SelectedItem="{x:Bind ViewModel.SelectedDeviceFilter, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Button x:Uid="Xaml_Gamepad_RefreshBtn_Content" Click="{x:Bind ViewModel.RequestRefresh}" />
-                            <Button x:Uid="Xaml_Launch_selected_app_Content" Click="{x:Bind ViewModel.RequestLaunchSaved}" />
-                            <Button x:Uid="Xaml_Delete_selected_app_Content" Click="{x:Bind ViewModel.RequestDelete}" />
+                            <Button x:Uid="Xaml_Launch_selected_app_Content" Click="{x:Bind ViewModel.RequestLaunchSaved}" IsEnabled="{x:Bind ViewModel.CanUseSelectedApp, Mode=OneWay}" />
+                            <Button x:Uid="Xaml_Delete_selected_app_Content" Click="{x:Bind ViewModel.RequestDelete}" IsEnabled="{x:Bind ViewModel.CanUseSelectedApp, Mode=OneWay}" />
                         </StackPanel>
                         <ListView Height="200" SelectionMode="Single"
                                   ItemsSource="{x:Bind ViewModel.SavedApps}" SelectedItem="{x:Bind ViewModel.SelectedApp, Mode=TwoWay}"
                                   ItemTemplate="{StaticResource QuickLaunchEntryTemplate}" />
                     </StackPanel>
                     </ContentControl>
+                    <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsLoadingApps, Mode=OneWay}" Visibility="{x:Bind StateVisibility(ViewModel.IsLoadingApps), Mode=OneWay}" />
                     <TextBlock Text="{x:Bind ViewModel.SavedStatus, Mode=OneWay}" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>

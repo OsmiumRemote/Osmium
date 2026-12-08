@@ -1,4 +1,5 @@
 import "ViewModels/QuickLaunchEntry.idl";
+import "ViewModels/ListEntry.idl";
 
 namespace Osmium.ViewModels
 {
@@ -14,6 +15,18 @@ namespace Osmium.ViewModels
         String SavedStatus;
         Boolean IsBusy;
         Boolean CanEdit { get; };
+        Boolean HasAccount { get; };
+        Boolean NeedsAccount { get; };
+        Boolean IsLoadingApps { get; };
+        Boolean AllowLocalQuickLaunch;
+        Boolean CanChangeLocalPolicy { get; };
+        Boolean CanUseSavedApps { get; };
+        Boolean CanUseSelectedApp { get; };
+        Windows.Foundation.Collections.IObservableVector<ListEntry> DeviceFilters { get; };
+        ListEntry SelectedDeviceFilter;
+        void ReplaceSavedApps(Windows.Foundation.Collections.IVectorView<QuickLaunchEntry> apps);
+        void UpdatePageState(Boolean hasAccount, Boolean loading, Boolean allowLocal, Boolean canChangePolicy);
+        void RequestSignIn();
         Windows.Foundation.Collections.IObservableVector<QuickLaunchEntry> BrowserEntries { get; };
         Windows.Foundation.Collections.IObservableVector<QuickLaunchEntry> SavedApps { get; };
         QuickLaunchEntry SelectedEntry;

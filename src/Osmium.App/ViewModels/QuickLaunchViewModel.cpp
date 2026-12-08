@@ -1,5 +1,6 @@
 #include "XamlWorkaround.h"
 #include "ViewModels/QuickLaunchViewModel.h"
+import Osmium.Core.LocalizationService;
 #if __has_include("ViewModels/QuickLaunchViewModel.g.cpp")
 #include "ViewModels/QuickLaunchViewModel.g.cpp"
 #endif
@@ -62,6 +63,8 @@ namespace winrt::Osmium::ViewModels::implementation
         m_isBusy = value;
         Notify(L"IsBusy");
         Notify(L"CanEdit");
+        Notify(L"CanUseSavedApps");
+        Notify(L"CanUseSelectedApp");
     }
 
     void QuickLaunchViewModel::SelectedEntry(Entry const& value)
@@ -81,7 +84,88 @@ namespace winrt::Osmium::ViewModels::implementation
         if (m_selectedApp == value) return;
         m_selectedApp = value;
         Notify(L"SelectedApp");
+        Notify(L"CanUseSelectedApp");
     }
+
+    void QuickLaunchViewModel::AllowLocalQuickLaunch(bool value)
+    {
+        if (std::exchange(m_allowLocalQuickLaunch, value) != value) Notify(L"AllowLocalQuickLaunch");
+    }
+
+    void QuickLaunchViewModel::UpdatePageState(bool hasAccount, bool loading, bool allowLocal, bool canChangePolicy)
+    {
+        const auto wasAvailable = CanUseSavedApps();
+        if (std::exchange(m_hasAccount, hasAccount) != hasAccount)
+        {
+            Notify(L"HasAccount");
+            Notify(L"NeedsAccount");
+        }
+        if (std::exchange(m_loadingApps, loading) != loading) Notify(L"IsLoadingApps");
+        AllowLocalQuickLaunch(allowLocal);
+        if (std::exchange(m_canChangeLocalPolicy, canChangePolicy) != canChangePolicy) Notify(L"CanChangeLocalPolicy");
+        if (wasAvailable != CanUseSavedApps())
+        {
+            Notify(L"CanUseSavedApps");
+            Notify(L"CanUseSelectedApp");
+        }
+    }
+
+    void QuickLaunchViewModel::ReplaceSavedApps(Windows::Foundation::Collections::IVectorView<Entry> const& apps)
+    {
+        using ::Osmium::Core::LocalizationService;
+        const auto previous = m_selectedDeviceFilter ? m_selectedDeviceFilter.Id() : hstring{};
+        m_allSavedApps.clear();
+        std::vector<Filter> filters{Filter(L"", hstring(LocalizationService::GetString(L"QL_FilterAllDevices")))};
+        std::set<std::wstring> ids;
+        for (auto const& app : apps)
+        {
+            m_allSavedApps.push_back(app);
+            if (ids.emplace(std::wstring(app.DeviceId())).second)
+                filters.emplace_back(app.DeviceId(), app.DisplayText());
+        }
+        // Use a computer label, not the app-specific title. Saved entries encode the label before the separator.
+        for (auto& filter : filters)
+        {
+            if (filter.Id().empty()) continue;
+            const auto label = std::wstring(filter.DisplayText());
+            const auto separator = label.find(L" · ");
+            if (separator != std::wstring::npos)
+                filter = Filter(filter.Id(), hstring(label.substr(0, separator)));
+        }
+        m_updatingFilters = true;
+        m_deviceFilters.ReplaceAll(filters);
+        auto selected = std::ranges::find_if(filters, [&](auto const& item) { return item.Id() == previous; });
+        m_selectedDeviceFilter = selected == filters.end() ? filters.front() : *selected;
+        m_updatingFilters = false;
+        Notify(L"SelectedDeviceFilter");
+        ApplyDeviceFilter();
+    }
+
+    void QuickLaunchViewModel::SelectedDeviceFilter(Filter const& value)
+    {
+        if (m_updatingFilters || m_selectedDeviceFilter == value) return;
+        m_selectedDeviceFilter = value;
+        Notify(L"SelectedDeviceFilter");
+        ApplyDeviceFilter();
+    }
+
+    void QuickLaunchViewModel::ApplyDeviceFilter()
+    {
+        const auto previous = m_selectedApp ? m_selectedApp.Id() : hstring{};
+        const auto id = m_selectedDeviceFilter ? m_selectedDeviceFilter.Id() : hstring{};
+        std::vector<Entry> visible;
+        Entry selected{nullptr};
+        for (auto const& entry : m_allSavedApps)
+        {
+            if (!id.empty() && id != entry.DeviceId()) continue;
+            visible.push_back(entry);
+            if (entry.Id() == previous) selected = entry;
+        }
+        m_savedApps.ReplaceAll(visible);
+        SelectedApp(selected);
+    }
+
+    void QuickLaunchViewModel::RequestSignIn() { m_actionRequested(*this, box_value(L"SignIn")); }
 
     void QuickLaunchViewModel::RequestLocal()
     {
@@ -145,13 +229,13 @@ namespace winrt::Osmium::ViewModels::implementation
 
     void QuickLaunchViewModel::RequestLaunchSaved()
     {
-        if (m_isBusy) return;
+        if (!CanUseSelectedApp()) return;
         m_actionRequested(*this, box_value(L"LaunchSaved"));
     }
 
     void QuickLaunchViewModel::RequestDelete()
     {
-        if (m_isBusy) return;
+        if (!CanUseSelectedApp()) return;
         m_actionRequested(*this, box_value(L"Delete"));
     }
 
