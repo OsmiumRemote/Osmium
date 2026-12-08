@@ -6,7 +6,7 @@
     xmlns:controls="using:Osmium.UI.Xaml.Control"
     xmlns:pages="using:Osmium.UI.Xaml.View.Pages"
     Title="Osmium">
-    <Grid x:Name="Root" RowDefinitions="Auto,*">
+    <Grid x:Name="Root" RowDefinitions="Auto,*" PointerPressed="Root_PointerPressed">
         <Grid.Resources>
             <ResourceDictionary>
                 <ContentDialog x:Key="announcementDialog" CloseButtonText="Close">

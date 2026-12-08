@@ -1,4 +1,6 @@
 import winrt.Microsoft.UI.Xaml.Media;
+import winrt.Microsoft.UI.Windowing;
+import winrtplus.Microsoft.UI.Interop;
 import Osmium.Core.ImmersiveWindowService;
 #include "UI/Xaml/View/Windows/MainWindow.xaml.h"
 #if __has_include("UI/Xaml/View/Windows/MainWindow.g.cpp")
@@ -37,6 +39,82 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         NavigateTo(L"Overview");
     }
 
+    ContentDialog MainWindow::PrepareDialog(hstring const& key, hstring const& message)
+    {
+        auto root = Root();
+        auto dialog = root.Resources().Lookup(box_value(key)).as<ContentDialog>();
+        dialog.Content().as<TextBlock>().Text(message);
+        dialog.XamlRoot(root.XamlRoot());
+        return dialog;
+    }
+
+    Windows::Foundation::IAsyncAction MainWindow::ShowAnnouncementAsync(hstring const& title, hstring const& message, bool important)
+    {
+        auto lifetime = get_strong();
+        auto dialog = PrepareDialog(L"announcementDialog", message);
+        dialog.Title(box_value(title));
+        dialog.DefaultButton(important ? ContentDialogButton::Close : ContentDialogButton::None);
+        co_await dialog.ShowAsync();
+    }
+
+    Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmRemoteSessionAsync(hstring const& message)
+    {
+        auto lifetime = get_strong();
+        AppWindow().Show();
+        Activate();
+        auto dialog = PrepareDialog(L"approvalDialog", message);
+        co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
+    }
+
+    Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmPortMappingAsync(hstring const& message)
+    {
+        auto lifetime = get_strong();
+        AppWindow().Show();
+        Activate();
+        auto dialog = PrepareDialog(L"portMappingApprovalDialog", message);
+        co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
+    }
+
+    Windows::Foundation::IAsyncAction MainWindow::ShowErrorAsync(hstring const& message)
+    {
+        auto lifetime = get_strong();
+        auto dialog = PrepareDialog(L"errorDialog", message);
+        co_await dialog.ShowAsync();
+    }
+
+    void MainWindow::ApplyTheme(ElementTheme theme)
+    {
+        Root().RequestedTheme(theme);
+    }
+
+    void MainWindow::InitializeChrome()
+    {
+        if (chromeInitialized_) return;
+        chromeInitialized_ = true;
+        UpdateChrome();
+        Root().ActualThemeChanged([weak = get_weak()](auto const&, auto const&)
+        {
+            if (auto self = weak.get()) self->UpdateChrome();
+        });
+    }
+
+    void MainWindow::UpdateChrome()
+    {
+        const auto handle = winrt::Microsoft::UI::GetWindowFromWindowId(AppWindow().Id());
+        const auto dark = Root().ActualTheme() == ElementTheme::Dark;
+        ::Osmium::Core::InstallImmersiveWindowMessageBridge(reinterpret_cast<void*>(handle), dark);
+        ::Osmium::Core::ApplyImmersiveWindowFrame(reinterpret_cast<void*>(handle), dark);
+        ::Osmium::Core::SyncContentBridges(reinterpret_cast<void*>(handle));
+    }
+
+    void MainWindow::Root_PointerPressed(IInspectable const&, Input::PointerRoutedEventArgs const&)
+    {
+        userInteraction_(*this, nullptr);
+    }
+
+    event_token MainWindow::UserInteraction(EventHandler<IInspectable> const& handler) { return userInteraction_.add(handler); }
+    void MainWindow::UserInteraction(event_token const& token) noexcept { userInteraction_.remove(token); }
+
     Visibility MainWindow::SectionVisibility(hstring const& section, hstring const& selectedSection) const noexcept
     {
         return section == selectedSection ? Visibility::Visible : Visibility::Collapsed;
@@ -49,10 +127,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     winrt::Osmium::ViewModels::RemoteConnectViewModel MainWindow::RemoteConnectViewModel() { return RemoteConnectPage().ViewModel(); }
     winrt::Osmium::ViewModels::QuickLaunchViewModel MainWindow::QuickLaunchViewModel() { return QuickLaunchPage().ViewModel(); }
-    winrt::Osmium::ViewModels::AccountViewModel MainWindow::AccountPageActions() { return AccountPage().ViewModel(); }
-    winrt::Osmium::ViewModels::SettingsViewModel MainWindow::SettingsPageActions() { return SettingsPage().ViewModel(); }
-    winrt::Osmium::ViewModels::FileTransferViewModel MainWindow::FileTransferPageActions() { return FileTransferPage().ViewModel(); }
-    winrt::Osmium::ViewModels::TouchLayoutsViewModel MainWindow::TouchLayoutsPageActions() { return TouchLayoutsPage().ViewModel(); }
+    winrt::Osmium::ViewModels::AccountViewModel MainWindow::AccountViewModel() { return AccountPage().ViewModel(); }
+    winrt::Osmium::ViewModels::SettingsViewModel MainWindow::SettingsViewModel() { return SettingsPage().ViewModel(); }
+    winrt::Osmium::ViewModels::FileTransferViewModel MainWindow::FileTransferViewModel() { return FileTransferPage().ViewModel(); }
+    winrt::Osmium::ViewModels::TouchLayoutsViewModel MainWindow::TouchLayoutsViewModel() { return TouchLayoutsPage().ViewModel(); }
     winrt::Osmium::ViewModels::PortMappingViewModel MainWindow::PortMappingViewModel() { return PortMappingPage().ViewModel(); }
 
     event_token MainWindow::PropertyChanged(PropertyChangedEventHandler const& handler) { return propertyChanged_.add(handler); }

@@ -95,12 +95,10 @@ namespace
             if (active_ && active_->logging_) active_->logging_->RawNative(message ? message : "");
         }
 
-        void BindControls()
+        void BindViewModels()
         {
-            auto root = window_.Content().as<winrt::Microsoft::UI::Xaml::FrameworkElement>();
 
 
-            panel_ = root;
             m_overviewViewModel = window_.OverviewViewModel();
             m_overviewViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
             {
@@ -112,28 +110,28 @@ namespace
                     else if (action == L"Refresh") self->Refresh();
                 }
             });
-            m_accountPageActions = window_.AccountPageActions();
-            m_accountPageActions.ActionRequested([weak = get_weak()](auto const&, auto const& args)
+            accountViewModel_ = window_.AccountViewModel();
+            accountViewModel_.ActionRequested([weak = get_weak()](auto const&, auto const& args)
             {
                 if (auto self = weak.get()) self->HandleAccountAction(winrt::unbox_value<winrt::hstring>(args));
             });
-            m_settingsPageActions = window_.SettingsPageActions();
-            m_settingsPageActions.ActionRequested([weak = get_weak()](auto const&, auto const& args)
+            settingsViewModel_ = window_.SettingsViewModel();
+            settingsViewModel_.ActionRequested([weak = get_weak()](auto const&, auto const& args)
             {
                 if (auto self = weak.get()) self->HandleSettingsAction(winrt::unbox_value<winrt::hstring>(args));
             });
-            m_fileTransferPageActions = window_.FileTransferPageActions();
-            m_fileTransferPageActions.ActionRequested([weak = get_weak()](auto const&, auto const& args)
+            fileTransferViewModel_ = window_.FileTransferViewModel();
+            fileTransferViewModel_.ActionRequested([weak = get_weak()](auto const&, auto const& args)
             {
                 if (auto self = weak.get()) self->HandleFileTransferAction(winrt::unbox_value<winrt::hstring>(args));
             });
-            m_touchLayoutsPageActions = window_.TouchLayoutsPageActions();
-            m_touchLayoutsPageActions.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
+            touchLayoutsViewModel_ = window_.TouchLayoutsViewModel();
+            touchLayoutsViewModel_.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
             {
                 if (args.PropertyName() == L"TouchLayoutModeIndex")
                     if (auto self = weak.get()) self->LoadTouchLayouts(true);
             });
-            m_touchLayoutsPageActions.ActionRequested([weak = get_weak()](auto const&, auto const& args)
+            touchLayoutsViewModel_.ActionRequested([weak = get_weak()](auto const&, auto const& args)
             {
                 if (auto self = weak.get()) self->HandleTouchLayoutsAction(winrt::unbox_value<winrt::hstring>(args));
             });
@@ -146,14 +144,6 @@ namespace
             });
 
 
-            announcementDialog_ = root.Resources().Lookup(winrt::box_value(L"announcementDialog")).as<winrt::Microsoft::UI::Xaml::Controls::ContentDialog>();
-            announcementText_ = announcementDialog_.Content().as<winrt::Microsoft::UI::Xaml::Controls::TextBlock>();
-            approvalDialog_ = root.Resources().Lookup(winrt::box_value(L"approvalDialog")).as<winrt::Microsoft::UI::Xaml::Controls::ContentDialog>();
-            approvalText_ = approvalDialog_.Content().as<winrt::Microsoft::UI::Xaml::Controls::TextBlock>();
-            portMappingApprovalDialog_ = root.Resources().Lookup(winrt::box_value(L"portMappingApprovalDialog")).as<winrt::Microsoft::UI::Xaml::Controls::ContentDialog>();
-            portMappingApprovalText_ = portMappingApprovalDialog_.Content().as<winrt::Microsoft::UI::Xaml::Controls::TextBlock>();
-            errorDialog_ = root.Resources().Lookup(winrt::box_value(L"errorDialog")).as<winrt::Microsoft::UI::Xaml::Controls::ContentDialog>();
-            errorText_ = errorDialog_.Content().as<winrt::Microsoft::UI::Xaml::Controls::TextBlock>();
         }
 
         void OnLaunched(winrt::Microsoft::UI::Xaml::LaunchActivatedEventArgs const&)
@@ -165,7 +155,7 @@ namespace
             Resources().MergedDictionaries().Append(resources);
             window_ = winrt::Osmium::UI::Xaml::View::Windows::MainWindow{};
             window_.Title(std::wstring(Osmium::AppRuntime::ProductName) + L" · v" + Osmium::Core::AppVersionInfo::Current());
-            BindControls();
+            BindViewModels();
             window_.SettingsOpened([weak = get_weak()](auto const&, auto const&)
             {
                 if (auto self = weak.get()) self->OnSettingsOpened();
@@ -183,7 +173,7 @@ namespace
                 }
             });
             captchaPresenter_ = std::make_unique<Osmium::UI::Xaml::View::Windows::AccountChallengePresenter>(
-                winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread(), panel_);
+                window_.DispatcherQueue(), window_.Content().as<winrt::Microsoft::UI::Xaml::FrameworkElement>());
             lastClipboardSequence_ = Osmium::Core::ClipboardService::SequenceNumber();
             clipboardSyncTimer_ = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread().CreateTimer();
             clipboardSyncTimer_.Interval(std::chrono::milliseconds(500));
@@ -283,7 +273,7 @@ namespace
                     if (auto app = weak.get())
                     {
                         if (Osmium::Core::SetAutoStartEnabled(enabled))
-                            app->m_settingsPageActions.AutoStart(enabled);
+                            app->settingsViewModel_.AutoStart(enabled);
                     }
                 };
             trayActions.GetAutoStart = []
@@ -317,19 +307,7 @@ namespace
             Osmium::Core::ResizeWindowWithDpi(window_.AppWindow(), window_, 1360, 900);
             Osmium::Core::CenterWindowOnScreen(window_.AppWindow(), 1360, 900);
             const auto windowHandle = winrt::Microsoft::UI::GetWindowFromWindowId(window_.AppWindow().Id());
-            const bool darkTheme = panel_.ActualTheme() == winrt::Microsoft::UI::Xaml::ElementTheme::Dark;
-            Osmium::Core::ApplyImmersiveWindowFrame(reinterpret_cast<void*>(windowHandle), darkTheme);
-            Osmium::Core::InstallImmersiveWindowMessageBridge(reinterpret_cast<void*>(windowHandle), darkTheme);
-            Osmium::Core::SyncContentBridges(reinterpret_cast<void*>(windowHandle));
-            panel_.ActualThemeChanged([weak = get_weak(), windowHandle](auto const&, auto const&)
-            {
-                if (auto app = weak.get())
-                {
-                    const bool dark = app->panel_.ActualTheme() == winrt::Microsoft::UI::Xaml::ElementTheme::Dark;
-                    Osmium::Core::InstallImmersiveWindowMessageBridge(reinterpret_cast<void*>(windowHandle), dark);
-                    Osmium::Core::ApplyImmersiveWindowFrame(reinterpret_cast<void*>(windowHandle), dark);
-                }
-            });
+            window_.InitializeChrome();
             taskbarFlash_ = std::make_unique<Osmium::Core::TaskbarFlashController>(reinterpret_cast<std::uintptr_t>(windowHandle));
             window_.Activated([weak = get_weak(), windowHandle](auto const&, winrt::Microsoft::UI::Xaml::WindowActivatedEventArgs const& args)
                               {
@@ -337,7 +315,7 @@ namespace
                                       app->taskbarFlash_->NotifyWindowActivated(reinterpret_cast<std::uintptr_t>(windowHandle),
                                                                                 args.WindowActivationState() == winrt::Microsoft::UI::Xaml::WindowActivationState::PointerActivated);
                               });
-            panel_.PointerPressed([weak = get_weak(), windowHandle](auto&&, auto&&)
+            window_.UserInteraction([weak = get_weak(), windowHandle](auto&&, auto&&)
                                   {
                                       if (auto app = weak.get(); app && app->taskbarFlash_)
                                           app->taskbarFlash_->Clear(reinterpret_cast<std::uintptr_t>(windowHandle));
@@ -566,11 +544,11 @@ namespace
         {
             if (!remoteSessions_)
             {
-                m_fileTransferPageActions.WorkspaceStatus(L"Connect to a device first."); return;
+                fileTransferViewModel_.WorkspaceStatus(L"Connect to a device first."); return;
             }
-            const auto path = std::wstring(m_fileTransferPageActions.WorkspaceRemotePath());
+            const auto path = std::wstring(fileTransferViewModel_.WorkspaceRemotePath());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_fileTransferPageActions.WorkspaceStatus(L"Loading remote folder…");
+            fileTransferViewModel_.WorkspaceStatus(L"Loading remote folder…");
             std::thread([weak = get_weak(), dispatcher, path]
                         {
                             std::optional<Osmium::Core::WorkspaceFolderPage> page;
@@ -594,21 +572,21 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_fileTransferPageActions.SelectedWorkspaceEntries(nullptr);
-                                                                          app->m_fileTransferPageActions.WorkspaceEntries().Clear();
+                                                                          app->fileTransferViewModel_.SelectedWorkspaceEntries(nullptr);
+                                                                          app->fileTransferViewModel_.WorkspaceEntries().Clear();
                                                                           app->workspaceEntryTypes_.clear();
                                                                           if (!page)
                                                                           {
-                                                                              app->m_fileTransferPageActions.WorkspaceStatus(error.empty() ? L"Remote session ended." : error);
+                                                                              app->fileTransferViewModel_.WorkspaceStatus(error.empty() ? L"Remote session ended." : error);
                                                                               return;
                                                                           }
-                                                                          app->m_fileTransferPageActions.WorkspaceRemotePath(page->Path);
+                                                                          app->fileTransferViewModel_.WorkspaceRemotePath(page->Path);
                                                                           for (auto const& entry : page->Entries)
                                                                           {
                                                                               app->workspaceEntryTypes_[entry.Name] = { entry.Directory, entry.Size };
-                                                                              app->m_fileTransferPageActions.WorkspaceEntries().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(entry.Name), winrt::hstring((entry.Directory ? L"📁 " : L"📄 ") + entry.Name)});
+                                                                              app->fileTransferViewModel_.WorkspaceEntries().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(entry.Name), winrt::hstring((entry.Directory ? L"📁 " : L"📄 ") + entry.Name)});
                                                                           }
-                                                                          app->m_fileTransferPageActions.WorkspaceStatus(page->CanUpload || page->CanDownload
+                                                                          app->fileTransferViewModel_.WorkspaceStatus(page->CanUpload || page->CanDownload
                                                                                                      ? L"Remote folder loaded." : L"File transfer is disabled for this session.");
                                                                       }
                                                                   });
@@ -617,14 +595,14 @@ namespace
 
         void OpenWorkspaceSelection()
         {
-            auto item = m_fileTransferPageActions.SelectedWorkspaceEntries();
+            auto item = fileTransferViewModel_.SelectedWorkspaceEntries();
             if (!item) return;
             const auto name = std::wstring(item.Id());
             const auto found = workspaceEntryTypes_.find(name);
             if (found == workspaceEntryTypes_.end()) return;
             if (found->second.first)
             {
-                m_fileTransferPageActions.WorkspaceRemotePath(WorkspaceChildPath(m_fileTransferPageActions.WorkspaceRemotePath(), name));
+                fileTransferViewModel_.WorkspaceRemotePath(WorkspaceChildPath(fileTransferViewModel_.WorkspaceRemotePath(), name));
                 RefreshWorkspace();
                 return;
             }
@@ -635,25 +613,25 @@ namespace
             const std::array entries{entry};
             try
             {
-                auto jobs = Osmium::Core::BuildWorkspaceDownloadPlan(entries, m_fileTransferPageActions.WorkspaceRemotePath(), destination,
+                auto jobs = Osmium::Core::BuildWorkspaceDownloadPlan(entries, fileTransferViewModel_.WorkspaceRemotePath(), destination,
                     static_cast<std::int64_t>(settingsModel_.FileTransferMaxSizeMb) * 1024 * 1024);
                 if (!fileWorkspaceQueue_) throw std::runtime_error("File transfer queue is unavailable");
                 fileWorkspaceQueue_->Enqueue(jobs);
-                m_fileTransferPageActions.WorkspaceStatus(L"Queued download: " + name);
+                fileTransferViewModel_.WorkspaceStatus(L"Queued download: " + name);
                 RefreshFileWorkspaceQueue();
             }
-            catch (std::exception const& error) { m_fileTransferPageActions.WorkspaceStatus(winrt::to_hstring(error.what())); }
+            catch (std::exception const& error) { fileTransferViewModel_.WorkspaceStatus(winrt::to_hstring(error.what())); }
         }
 
         void CreateWorkspaceFolder()
         {
             if (!remoteSessions_)
             {
-                m_fileTransferPageActions.WorkspaceStatus(L"Connect to a device first."); return;
+                fileTransferViewModel_.WorkspaceStatus(L"Connect to a device first."); return;
             }
-            const auto path = WorkspaceChildPath(m_fileTransferPageActions.WorkspaceRemotePath(), m_fileTransferPageActions.WorkspaceNewFolder());
+            const auto path = WorkspaceChildPath(fileTransferViewModel_.WorkspaceRemotePath(), fileTransferViewModel_.WorkspaceNewFolder());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_fileTransferPageActions.WorkspaceStatus(L"Creating remote folder…");
+            fileTransferViewModel_.WorkspaceStatus(L"Creating remote folder…");
             std::thread([weak = get_weak(), dispatcher, path]
                         {
                             std::wstring error;
@@ -673,10 +651,10 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          if (!error.empty()) app->m_fileTransferPageActions.WorkspaceStatus(error);
+                                                                          if (!error.empty()) app->fileTransferViewModel_.WorkspaceStatus(error);
                                                                           else
                                                                           {
-                                                                              app->m_fileTransferPageActions.WorkspaceNewFolder(L""); app->RefreshWorkspace();
+                                                                              app->fileTransferViewModel_.WorkspaceNewFolder(L""); app->RefreshWorkspace();
                                                                           }
                                                                       }
                                                                   });
@@ -687,27 +665,27 @@ namespace
         {
             if (!remoteSessions_)
             {
-                m_fileTransferPageActions.WorkspaceStatus(L"Connect to a device first."); return;
+                fileTransferViewModel_.WorkspaceStatus(L"Connect to a device first."); return;
             }
-            const auto source = std::filesystem::path(m_fileTransferPageActions.WorkspaceUploadPath().c_str());
+            const auto source = std::filesystem::path(fileTransferViewModel_.WorkspaceUploadPath().c_str());
             try
             {
                 const std::array sources{source};
-                auto jobs = Osmium::Core::BuildWorkspaceUploadPlan(sources, m_fileTransferPageActions.WorkspaceRemotePath(),
+                auto jobs = Osmium::Core::BuildWorkspaceUploadPlan(sources, fileTransferViewModel_.WorkspaceRemotePath(),
                     static_cast<std::int64_t>(settingsModel_.FileTransferMaxSizeMb) * 1024 * 1024);
                 if (!fileWorkspaceQueue_) throw std::runtime_error("File transfer queue is unavailable");
                 fileWorkspaceQueue_->Enqueue(jobs);
-                m_fileTransferPageActions.WorkspaceStatus(L"Queued upload: " + source.filename().native());
+                fileTransferViewModel_.WorkspaceStatus(L"Queued upload: " + source.filename().native());
                 RefreshFileWorkspaceQueue();
             }
-            catch (std::exception const& error) { m_fileTransferPageActions.WorkspaceStatus(winrt::to_hstring(error.what())); }
+            catch (std::exception const& error) { fileTransferViewModel_.WorkspaceStatus(winrt::to_hstring(error.what())); }
         }
 
         void RefreshFileWorkspaceQueue()
         {
             if (!fileWorkspaceQueue_) return;
             const auto jobs = fileWorkspaceQueue_->Snapshot();
-            m_fileTransferPageActions.TransferQueue().Clear();
+            fileTransferViewModel_.TransferQueue().Clear();
             for (auto const& job : jobs)
             {
                 std::wstring state;
@@ -723,9 +701,9 @@ namespace
                     L" · " + std::to_wstring(job.Bytes) + L" / " + std::to_wstring(job.Size) + L" bytes";
                 if (job.Speed > 0) line += L" · " + std::to_wstring(static_cast<std::int64_t>(job.Speed / 1024.0)) + L" KiB/s";
                 if (job.Error) line += L" · " + *job.Error;
-                m_fileTransferPageActions.TransferQueue().Append(winrt::hstring(line));
+                fileTransferViewModel_.TransferQueue().Append(winrt::hstring(line));
             }
-            m_fileTransferPageActions.FileTransferQueueStatus(jobs.empty() ? L"No file transfers" : std::to_wstring(jobs.size()) + L" file transfers");
+            fileTransferViewModel_.FileTransferQueueStatus(jobs.empty() ? L"No file transfers" : std::to_wstring(jobs.size()) + L" file transfers");
         }
 
         enum class QuickLaunchOperation { Browse, Validate, Launch };
@@ -1092,9 +1070,9 @@ namespace
         {
             if (checkingForUpdates_) return;
             checkingForUpdates_ = true;
-            m_settingsPageActions.UpdateStatus(L"Checking for updates…");
-            m_settingsPageActions.UpdateInstallerLinkVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
-            m_settingsPageActions.UpdatePortableLinkVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+            settingsViewModel_.UpdateStatus(L"Checking for updates…");
+            settingsViewModel_.UpdateInstallerLinkVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+            settingsViewModel_.UpdatePortableLinkVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
 
             auto endpoint = settingsModel_.SignalingServerUrl();
             if (endpoint.starts_with(L"wss://")) endpoint.replace(0, 6, L"https://");
@@ -1140,22 +1118,22 @@ namespace
                                                           self->checkingForUpdates_ = false;
                                                           if (!failure.empty())
                                                           {
-                                                              self->m_settingsPageActions.UpdateStatus(failure);
+                                                              self->settingsViewModel_.UpdateStatus(failure);
                                                               return;
                                                           }
                                                           if (!release)
                                                           {
-                                                              self->m_settingsPageActions.UpdateStatus(L"Osmium is up to date.");
+                                                              self->settingsViewModel_.UpdateStatus(L"Osmium is up to date.");
                                                               return;
                                                           }
 
                                                           std::wstring status = L"Version " + release->Version + L" is available.";
                                                           if (!release->Build.empty()) status += L"\n" + release->Build;
-                                                          self->m_settingsPageActions.UpdateStatus(status);
+                                                          self->settingsViewModel_.UpdateStatus(status);
                                                           if (!release->Archive.Urls.empty())
                                                           {
-                                                              self->m_settingsPageActions.UpdatePortableLinkUri(winrt::Windows::Foundation::Uri(release->Archive.Urls.front()));
-                                                              self->m_settingsPageActions.UpdatePortableLinkVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
+                                                              self->settingsViewModel_.UpdatePortableLinkUri(winrt::Windows::Foundation::Uri(release->Archive.Urls.front()));
+                                                              self->settingsViewModel_.UpdatePortableLinkVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
                                                           }
                                                       }
                                                   });
@@ -1364,13 +1342,13 @@ namespace
             }
             catch (...)
             {
-                m_settingsPageActions.ServiceAutoStart(Osmium::Core::IsServiceAutoStartEnabled());
-                m_accountPageActions.AccountStatus(L"Could not stage the account identity for the background host.");
+                settingsViewModel_.ServiceAutoStart(Osmium::Core::IsServiceAutoStartEnabled());
+                accountViewModel_.AccountStatus(L"Could not stage the account identity for the background host.");
                 return;
             }
             const auto dataDirectory = settings.DataDirectory();
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(enabled ? L"Enabling the background host…" : L"Disabling the background host…");
+            accountViewModel_.AccountStatus(enabled ? L"Enabling the background host…" : L"Disabling the background host…");
             std::thread([weak = get_weak(), dispatcher, enabled, dataDirectory]
                         {
                             bool success = false;
@@ -1387,8 +1365,8 @@ namespace
                                                                       if (auto app = weak.get())
                                                                       {
                                                                           const bool active = Osmium::Core::IsServiceAutoStartEnabled();
-                                                                          app->m_settingsPageActions.ServiceAutoStart(active);
-                                                                          app->m_accountPageActions.AccountStatus(success ? L"Background host setting updated" :
+                                                                          app->settingsViewModel_.ServiceAutoStart(active);
+                                                                          app->accountViewModel_.AccountStatus(success ? L"Background host setting updated" :
                                                                                                    L"Could not update the background host setting");
                                                                       }
                                                                   });
@@ -1403,15 +1381,15 @@ namespace
             }
             catch (winrt::hresult_error const& error)
             {
-                m_accountPageActions.QrStatus(error.message()); return;
+                accountViewModel_.QrStatus(error.message()); return;
             }
             qrWorker_.request_stop();
             if (qrWorker_.joinable()) qrWorker_.join();
             qrId_.clear();
             qrPollSecret_.clear();
-            m_accountPageActions.QrImageSource(nullptr);
-            m_accountPageActions.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
-            m_accountPageActions.QrStatus(L"Creating a sign-in QR code…");
+            accountViewModel_.QrImageSource(nullptr);
+            accountViewModel_.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+            accountViewModel_.QrStatus(L"Creating a sign-in QR code…");
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             qrWorker_ = std::jthread([weak = get_weak(), dispatcher](std::stop_token stopToken)
                                      {
@@ -1425,7 +1403,7 @@ namespace
                                              {
                                                  if (dispatcher) dispatcher.TryEnqueue([weak, code = created.code]
                                                                                        {
-                                                                                           if (auto target = weak.get()) target->m_accountPageActions.QrStatus(L"Could not create QR sign-in session (" + std::to_wstring(code) + L")");
+                                                                                           if (auto target = weak.get()) target->accountViewModel_.QrStatus(L"Could not create QR sign-in session (" + std::to_wstring(code) + L")");
                                                                                        });
                                                  return;
                                              }
@@ -1442,7 +1420,7 @@ namespace
                                              {
                                                  if (dispatcher) dispatcher.TryEnqueue([weak]
                                                                                        {
-                                                                                           if (auto target = weak.get()) target->m_accountPageActions.QrStatus(L"The QR sign-in response was incomplete.");
+                                                                                           if (auto target = weak.get()) target->accountViewModel_.QrStatus(L"The QR sign-in response was incomplete.");
                                                                                        });
                                                  return;
                                              }
@@ -1452,9 +1430,9 @@ namespace
                                                                                        {
                                                                                            target->qrId_ = qrId;
                                                                                            target->qrPollSecret_ = pollSecret;
-                                                                                           target->m_accountPageActions.QrImageSource(Osmium::Core::CreateQrCodeBitmap(qrUrl, 416));
-                                                                                           target->m_accountPageActions.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
-                                                                                           target->m_accountPageActions.QrStatus(L"Scan this code with your phone to sign in.");
+                                                                                           target->accountViewModel_.QrImageSource(Osmium::Core::CreateQrCodeBitmap(qrUrl, 416));
+                                                                                           target->accountViewModel_.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
+                                                                                           target->accountViewModel_.QrStatus(L"Scan this code with your phone to sign in.");
                                                                                        }
                                                                                    });
                                              const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(std::clamp(expiresIn, 15, 600));
@@ -1472,7 +1450,7 @@ namespace
                                                      {
                                                          if (dispatcher) dispatcher.TryEnqueue([weak]
                                                                                                {
-                                                                                                   if (auto target = weak.get()) target->m_accountPageActions.QrStatus(L"QR sign-in expired after repeated network errors.");
+                                                                                                   if (auto target = weak.get()) target->accountViewModel_.QrStatus(L"QR sign-in expired after repeated network errors.");
                                                                                                });
                                                          return;
                                                      }
@@ -1483,7 +1461,7 @@ namespace
                                                  {
                                                      if (dispatcher) dispatcher.TryEnqueue([weak, code = status.code]
                                                                                            {
-                                                                                               if (auto target = weak.get()) target->m_accountPageActions.QrStatus(L"QR sign-in expired (" + std::to_wstring(code) + L")");
+                                                                                               if (auto target = weak.get()) target->accountViewModel_.QrStatus(L"QR sign-in expired (" + std::to_wstring(code) + L")");
                                                                                            });
                                                      return;
                                                  }
@@ -1494,7 +1472,7 @@ namespace
                                                      const auto message = state == L"scanned" ? L"QR scanned; waiting for confirmation…" : L"Confirm sign-in on your phone…";
                                                      if (dispatcher) dispatcher.TryEnqueue([weak, message]
                                                                                            {
-                                                                                               if (auto target = weak.get()) target->m_accountPageActions.QrStatus(message);
+                                                                                               if (auto target = weak.get()) target->accountViewModel_.QrStatus(message);
                                                                                            });
                                                  }
                                                  else if (state == L"confirmed")
@@ -1504,8 +1482,8 @@ namespace
                                                                                            {
                                                                                                if (auto target = weak.get())
                                                                                                {
-                                                                                                   target->m_accountPageActions.QrStatus(applied ? L"QR sign-in succeeded." : L"QR sign-in returned an invalid session.");
-                                                                                                   target->m_accountPageActions.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+                                                                                                   target->accountViewModel_.QrStatus(applied ? L"QR sign-in succeeded." : L"QR sign-in returned an invalid session.");
+                                                                                                   target->accountViewModel_.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
                                                                                                    target->qrId_.clear(); target->qrPollSecret_.clear();
                                                                                                    if (applied)
                                                                                                    {
@@ -1519,21 +1497,21 @@ namespace
                                                  {
                                                      if (dispatcher) dispatcher.TryEnqueue([weak]
                                                                                            {
-                                                                                               if (auto target = weak.get()) target->m_accountPageActions.QrStatus(L"QR sign-in was cancelled or expired.");
+                                                                                               if (auto target = weak.get()) target->accountViewModel_.QrStatus(L"QR sign-in was cancelled or expired.");
                                                                                            });
                                                      return;
                                                  }
                                              }
                                              if (!stopToken.stop_requested() && dispatcher) dispatcher.TryEnqueue([weak]
                                                                                                                   {
-                                                                                                                      if (auto target = weak.get()) target->m_accountPageActions.QrStatus(L"QR sign-in expired.");
+                                                                                                                      if (auto target = weak.get()) target->accountViewModel_.QrStatus(L"QR sign-in expired.");
                                                                                                                   });
                                          }
                                          catch (std::exception const& error)
                                          {
                                              if (dispatcher) dispatcher.TryEnqueue([weak, message = std::string(error.what())]
                                                                                    {
-                                                                                       if (auto target = weak.get()) target->m_accountPageActions.QrStatus(winrt::to_hstring(message));
+                                                                                       if (auto target = weak.get()) target->accountViewModel_.QrStatus(winrt::to_hstring(message));
                                                                                    });
                                          }
                                      });
@@ -1555,15 +1533,15 @@ namespace
             }
             qrId_.clear();
             qrPollSecret_.clear();
-            m_accountPageActions.QrImageSource(nullptr);
-            m_accountPageActions.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
-            m_accountPageActions.QrStatus(L"QR sign-in cancelled.");
+            accountViewModel_.QrImageSource(nullptr);
+            accountViewModel_.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+            accountViewModel_.QrStatus(L"QR sign-in cancelled.");
         }
 
         void RunServiceInstaller(bool install)
         {
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_settingsPageActions.SystemServiceStatus(install ? L"Installing the Windows service…" : L"Removing the Windows service…");
+            settingsViewModel_.SystemServiceStatus(install ? L"Installing the Windows service…" : L"Removing the Windows service…");
             std::thread([weak = get_weak(), dispatcher, install]
                         {
                             const bool success = Osmium::Core::SystemServiceControl::RunElevatedCommand(
@@ -1580,7 +1558,7 @@ namespace
                                                                           catch (...)
                                                                           {
                                                                           }
-                                                                          app->m_settingsPageActions.SystemServiceStatus(success
+                                                                          app->settingsViewModel_.SystemServiceStatus(success
                                                                                                          ? (running ? L"Windows service is installed and running" : L"Windows service installation completed")
                                                                                                          : L"Windows service operation failed or was cancelled");
                                                                       }
@@ -1698,12 +1676,7 @@ namespace
             auto self = get_strong();
             try
             {
-                auto dialog = self->announcementDialog_;
-                dialog.Title(winrt::box_value(announcement.title));
-                self->announcementText_.Text(announcement.content);
-                dialog.XamlRoot(self->panel_.XamlRoot());
-                dialog.DefaultButton(announcement.important ? winrt::Microsoft::UI::Xaml::Controls::ContentDialogButton::Close : winrt::Microsoft::UI::Xaml::Controls::ContentDialogButton::None);
-                co_await dialog.ShowAsync();
+                co_await self->window_.ShowAnnouncementAsync(announcement.title, announcement.content, announcement.important);
                 self->settingsModel_.DismissedAnnouncementIds.push_back(announcement.id);
                 const Osmium::Core::SettingsService settings(Osmium::Core::ExecutableDirectory());
                 settings.SaveSettings(self->settingsModel_);
@@ -1723,12 +1696,7 @@ namespace
             bool accepted = false;
             try
             {
-                self->window_.AppWindow().Show();
-                self->window_.Activate();
-                auto dialog = self->approvalDialog_;
-                self->approvalText_.Text(L"Allow " + deviceName + L" (" + deviceId + L") to connect?");
-                dialog.XamlRoot(self->panel_.XamlRoot());
-                accepted = co_await dialog.ShowAsync() == winrt::Microsoft::UI::Xaml::Controls::ContentDialogResult::Primary;
+                accepted = co_await self->window_.ConfirmRemoteSessionAsync(L"Allow " + deviceName + L" (" + deviceId + L") to connect?");
             }
             catch (...)
             {
@@ -1749,12 +1717,7 @@ namespace
             bool accepted = false;
             try
             {
-                self->window_.AppWindow().Show();
-                self->window_.Activate();
-                self->portMappingApprovalText_.Text(L"Allow a remote peer to connect to " + address + L":" + std::to_wstring(port) + L" on this device?");
-                self->portMappingApprovalDialog_.XamlRoot(self->panel_.XamlRoot());
-                accepted = co_await self->portMappingApprovalDialog_.ShowAsync() ==
-                    winrt::Microsoft::UI::Xaml::Controls::ContentDialogResult::Primary;
+                accepted = co_await self->window_.ConfirmPortMappingAsync(L"Allow a remote peer to connect to " + address + L":" + std::to_wstring(port) + L" on this device?");
             }
             catch (...)
             {
@@ -1783,9 +1746,7 @@ namespace
             auto self = get_strong();
             try
             {
-                self->errorText_.Text(message);
-                self->errorDialog_.XamlRoot(self->panel_.XamlRoot());
-                co_await self->errorDialog_.ShowAsync();
+                co_await self->window_.ShowErrorAsync(message);
             }
             catch (...)
             {
@@ -1846,9 +1807,9 @@ namespace
                                                                       if (auto app = weak.get())
                                                                       {
                                                                           using winrt::Microsoft::UI::Xaml::Visibility;
-                                                                          app->m_accountPageActions.OAuthGoogleVisibility(available[0] ? Visibility::Visible : Visibility::Collapsed);
-                                                                          app->m_accountPageActions.OAuthQqVisibility(available[1] ? Visibility::Visible : Visibility::Collapsed);
-                                                                          app->m_accountPageActions.OAuthWechatVisibility(available[2] ? Visibility::Visible : Visibility::Collapsed);
+                                                                          app->accountViewModel_.OAuthGoogleVisibility(available[0] ? Visibility::Visible : Visibility::Collapsed);
+                                                                          app->accountViewModel_.OAuthQqVisibility(available[1] ? Visibility::Visible : Visibility::Collapsed);
+                                                                          app->accountViewModel_.OAuthWechatVisibility(available[2] ? Visibility::Visible : Visibility::Collapsed);
                                                                       }
                                                                   });
                         }).detach();
@@ -1862,11 +1823,11 @@ namespace
             }
             catch (winrt::hresult_error const& error)
             {
-                m_accountPageActions.AccountStatus(error.message());
+                accountViewModel_.AccountStatus(error.message());
                 return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Loading account devices…");
+            accountViewModel_.AccountStatus(L"Loading account devices…");
             std::thread([weak = get_weak(), dispatcher]
                         {
                             std::vector<Osmium::Core::AccountDevice> devices;
@@ -1907,9 +1868,9 @@ namespace
 
         void UpdateAccountProfile()
         {
-            const std::wstring username(m_accountPageActions.AccountUsername());
+            const std::wstring username(accountViewModel_.AccountUsername());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Updating account profile…");
+            accountViewModel_.AccountStatus(L"Updating account profile…");
             std::thread([weak = get_weak(), dispatcher, username]
                         {
                             bool ok = false;
@@ -1930,9 +1891,9 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_accountPageActions.AccountStatus(ok ? L"Account profile updated" :
+                                                                          app->accountViewModel_.AccountStatus(ok ? L"Account profile updated" :
                                                                                                    L"Profile update failed (" + std::to_wstring(code) + L")");
-                                                                          if (ok) app->m_accountPageActions.AccountUsername(app->account_->Username());
+                                                                          if (ok) app->accountViewModel_.AccountUsername(app->account_->Username());
                                                                       }
                                                                   });
                         }).detach();
@@ -1942,12 +1903,12 @@ namespace
         {
             if (selectedAccountDevice_.empty())
             {
-                m_accountPageActions.AccountStatus(L"Select a device first.");
+                accountViewModel_.AccountStatus(L"Select a device first.");
                 return;
             }
             const auto deviceId = std::wstring(selectedAccountDevice_);
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Sending " + action + L" request…");
+            accountViewModel_.AccountStatus(L"Sending " + action + L" request…");
             std::thread([weak = get_weak(), dispatcher, deviceId, action]
                         {
                             Osmium::Core::RemotePowerResult result{};
@@ -1965,7 +1926,7 @@ namespace
                             if (dispatcher) dispatcher.TryEnqueue([weak, action, result]
                                                                   {
                                                                       if (auto app = weak.get())
-                                                                          app->m_accountPageActions.AccountStatus(result.ok ? L"Power request accepted · local WoL packets " +
+                                                                          app->accountViewModel_.AccountStatus(result.ok ? L"Power request accepted · local WoL packets " +
                                                                                                    std::to_wstring(result.localPacketsSent) : L"Power request failed (" +
                                                                                                    std::to_wstring(result.errorCode) + L")");
                                                                   });
@@ -2134,7 +2095,7 @@ namespace
             }
             catch (...)
             {
-                m_accountPageActions.BlacklistStatus(L"Could not initialize the account service."); return;
+                accountViewModel_.BlacklistStatus(L"Could not initialize the account service."); return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             std::thread([weak = get_weak(), dispatcher]
@@ -2167,13 +2128,13 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_accountPageActions.SelectedBlacklist(nullptr);
-                                                                          app->m_accountPageActions.Blacklist().Clear();
+                                                                          app->accountViewModel_.SelectedBlacklist(nullptr);
+                                                                          app->accountViewModel_.Blacklist().Clear();
                                                                           for (auto const& [id, name] : blocked)
                                                                           {
-                                                                              app->m_accountPageActions.Blacklist().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(id), winrt::hstring(name)});
+                                                                              app->accountViewModel_.Blacklist().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(id), winrt::hstring(name)});
                                                                           }
-                                                                          app->m_accountPageActions.BlacklistStatus(code == Osmium::Core::OsmiumErrorCode::Ok
+                                                                          app->accountViewModel_.BlacklistStatus(code == Osmium::Core::OsmiumErrorCode::Ok
                                                                                                      ? L"Blocked accounts refreshed." : L"Could not load blocked accounts (" + std::to_wstring(code) + L")");
                                                                       }
                                                                   });
@@ -2182,7 +2143,7 @@ namespace
 
         void RemoveBlacklistUser()
         {
-            auto item = m_accountPageActions.SelectedBlacklist();
+            auto item = accountViewModel_.SelectedBlacklist();
             if (!item) return;
             const auto id = std::wstring(item.Id());
             try
@@ -2191,7 +2152,7 @@ namespace
             }
             catch (...)
             {
-                m_accountPageActions.BlacklistStatus(L"Could not initialize the account service."); return;
+                accountViewModel_.BlacklistStatus(L"Could not initialize the account service."); return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             std::thread([weak = get_weak(), dispatcher, id]
@@ -2212,7 +2173,7 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_accountPageActions.BlacklistStatus(ok ? L"Account unblocked." : L"Could not unblock account (" + std::to_wstring(code) + L")");
+                                                                          app->accountViewModel_.BlacklistStatus(ok ? L"Account unblocked." : L"Could not unblock account (" + std::to_wstring(code) + L")");
                                                                           if (ok) app->RefreshBlacklist();
                                                                       }
                                                                   });
@@ -2227,10 +2188,10 @@ namespace
             }
             catch (...)
             {
-                m_accountPageActions.AccountHistoryStatus(L"Could not initialize the account service."); return;
+                accountViewModel_.AccountHistoryStatus(L"Could not initialize the account service."); return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountHistoryStatus(L"Loading account history…");
+            accountViewModel_.AccountHistoryStatus(L"Loading account history…");
             std::thread([weak = get_weak(), dispatcher]
                         {
                             std::vector<std::wstring> logins, remote;
@@ -2276,11 +2237,11 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_accountPageActions.LoginHistory().Clear();
-                                                                          app->m_accountPageActions.RemoteHistory().Clear();
-                                                                          for (auto const& record : logins) app->m_accountPageActions.LoginHistory().Append(winrt::hstring(record));
-                                                                          for (auto const& record : remote) app->m_accountPageActions.RemoteHistory().Append(winrt::hstring(record));
-                                                                          app->m_accountPageActions.AccountHistoryStatus(code == Osmium::Core::OsmiumErrorCode::Ok
+                                                                          app->accountViewModel_.LoginHistory().Clear();
+                                                                          app->accountViewModel_.RemoteHistory().Clear();
+                                                                          for (auto const& record : logins) app->accountViewModel_.LoginHistory().Append(winrt::hstring(record));
+                                                                          for (auto const& record : remote) app->accountViewModel_.RemoteHistory().Append(winrt::hstring(record));
+                                                                          app->accountViewModel_.AccountHistoryStatus(code == Osmium::Core::OsmiumErrorCode::Ok
                                                                                                           ? L"Account history refreshed." : L"Could not load all account history (" + std::to_wstring(code) + L")");
                                                                       }
                                                                   });
@@ -2291,7 +2252,7 @@ namespace
         {
             if (!account_ || !account_->IsLoggedIn())
             {
-                m_touchLayoutsPageActions.TouchLayoutStatus(L"Sign in to manage touch layouts.");
+                touchLayoutsViewModel_.TouchLayoutStatus(L"Sign in to manage touch layouts.");
                 return;
             }
             if (reset)
@@ -2312,13 +2273,13 @@ namespace
                 touchLayoutCursor_ = touchLayoutHistory_.back();
                 touchLayoutHistory_.pop_back();
             }
-            const auto mode = m_touchLayoutsPageActions.TouchLayoutModeIndex();
+            const auto mode = touchLayoutsViewModel_.TouchLayoutModeIndex();
             const auto cursor = touchLayoutCursor_;
-            auto query = std::wstring(m_touchLayoutsPageActions.TouchLayoutSearch());
+            auto query = std::wstring(touchLayoutsViewModel_.TouchLayoutSearch());
             while (!query.empty() && iswspace(query.front())) query.erase(query.begin());
             while (!query.empty() && iswspace(query.back())) query.pop_back();
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_touchLayoutsPageActions.TouchLayoutStatus(L"Loading touch layouts…");
+            touchLayoutsViewModel_.TouchLayoutStatus(L"Loading touch layouts…");
             std::thread([weak = get_weak(), dispatcher, mode, cursor, query = std::move(query)]
                         {
                             std::vector<std::tuple<std::wstring, std::wstring, std::wstring>> rows;
@@ -2378,15 +2339,15 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_touchLayoutsPageActions.SelectedLayouts(nullptr);
-                                                                          app->m_touchLayoutsPageActions.Layouts().Clear();
+                                                                          app->touchLayoutsViewModel_.SelectedLayouts(nullptr);
+                                                                          app->touchLayoutsViewModel_.Layouts().Clear();
                                                                           for (auto const& [id, name, details] : rows)
                                                                           {
-                                                                              app->m_touchLayoutsPageActions.Layouts().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(id), winrt::hstring(details.empty() ? name : name + L" · " + details)});
+                                                                              app->touchLayoutsViewModel_.Layouts().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(id), winrt::hstring(details.empty() ? name : name + L" · " + details)});
                                                                           }
                                                                           app->touchLayoutCursor_ = cursor;
                                                                           app->touchLayoutNext_ = std::move(nextCursor);
-                                                                          app->m_touchLayoutsPageActions.TouchLayoutStatus(error.empty() ?
+                                                                          app->touchLayoutsViewModel_.TouchLayoutStatus(error.empty() ?
                                                                                                        (rows.empty() ? L"No touch layouts found." : L"Touch layouts loaded.") : error);
                                                                       }
                                                                   });
@@ -2395,13 +2356,13 @@ namespace
 
         void ImportSelectedTouchLayout()
         {
-            if (m_touchLayoutsPageActions.TouchLayoutModeIndex() == 0) return;
-            auto item = m_touchLayoutsPageActions.SelectedLayouts();
+            if (touchLayoutsViewModel_.TouchLayoutModeIndex() == 0) return;
+            auto item = touchLayoutsViewModel_.SelectedLayouts();
             if (!item) return;
             const auto id = std::wstring(item.Id());
-            const auto view = m_touchLayoutsPageActions.TouchLayoutModeIndex() == 1 ? std::wstring(L"inbox") : std::wstring(L"market");
+            const auto view = touchLayoutsViewModel_.TouchLayoutModeIndex() == 1 ? std::wstring(L"inbox") : std::wstring(L"market");
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_touchLayoutsPageActions.TouchLayoutStatus(L"Importing touch layout…");
+            touchLayoutsViewModel_.TouchLayoutStatus(L"Importing touch layout…");
             std::thread([weak = get_weak(), dispatcher, id, view]
                         {
                             bool ok{};
@@ -2420,7 +2381,7 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_touchLayoutsPageActions.TouchLayoutStatus(ok ? L"Touch layout imported." : L"Import failed (" + std::to_wstring(code) + L")");
+                                                                          app->touchLayoutsViewModel_.TouchLayoutStatus(ok ? L"Touch layout imported." : L"Import failed (" + std::to_wstring(code) + L")");
                                                                           if (ok) app->LoadTouchLayouts(true);
                                                                       }
                                                                   });
@@ -2451,12 +2412,12 @@ namespace
         {
             if (selectedAccountDevice_.empty())
             {
-                m_accountPageActions.AccountStatus(L"Select a device first.");
+                accountViewModel_.AccountStatus(L"Select a device first.");
                 return;
             }
             const auto id = std::wstring(selectedAccountDevice_);
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(progress);
+            accountViewModel_.AccountStatus(progress);
             std::thread([weak = get_weak(), dispatcher, id, mutation = std::move(mutation)]() mutable
                         {
                             int code = Osmium::Core::OsmiumErrorCode::NetworkError;
@@ -2477,7 +2438,7 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_accountPageActions.AccountStatus(ok ? L"Device updated" : L"Device request failed (" +
+                                                                          app->accountViewModel_.AccountStatus(ok ? L"Device updated" : L"Device request failed (" +
                                                                                                    std::to_wstring(code) + L")");
                                                                           if (ok) app->RefreshAccountDevices();
                                                                       }
@@ -2493,13 +2454,13 @@ namespace
             }
             catch (winrt::hresult_error const& error)
             {
-                m_accountPageActions.AccountStatus(error.message());
+                accountViewModel_.AccountStatus(error.message());
                 return;
             }
-            const std::wstring email(m_accountPageActions.AccountEmail());
-            const std::wstring password(m_accountPageActions.AccountPassword());
+            const std::wstring email(accountViewModel_.AccountEmail());
+            const std::wstring password(accountViewModel_.AccountPassword());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Signing in…");
+            accountViewModel_.AccountStatus(L"Signing in…");
             std::thread([weak = get_weak(), dispatcher, email, password]
                         {
                             bool succeeded = false;
@@ -2528,21 +2489,21 @@ namespace
                                                       {
                                                           if (auto self = weak.get())
                                                           {
-                                                              self->m_accountPageActions.AccountPassword(L"");
+                                                              self->accountViewModel_.AccountPassword(L"");
                                                               if (code == Osmium::Core::OsmiumErrorCode::TwoFaRequired && !twoFaToken.empty())
                                                               {
                                                                   self->twoFaToken_ = twoFaToken;
-                                                                  self->m_accountPageActions.TwoFaCodeVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
-                                                                  self->m_accountPageActions.AccountStatus(L"Enter the two-factor authentication code.");
+                                                                  self->accountViewModel_.TwoFaCodeVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
+                                                                  self->accountViewModel_.AccountStatus(L"Enter the two-factor authentication code.");
                                                                   return;
                                                               }
-                                                              self->m_accountPageActions.AccountStatus(succeeded ? L"Signed in as " + accountName :
+                                                              self->accountViewModel_.AccountStatus(succeeded ? L"Signed in as " + accountName :
                                                                                         AccountError(code, L"Sign-in failed with code "));
                                                               if (succeeded) self->OnAccountAuthenticated();
                                                               if (succeeded)
                                                               {
                                                                   self->twoFaToken_.clear();
-                                                                  self->m_accountPageActions.TwoFaCodeVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+                                                                  self->accountViewModel_.TwoFaCodeVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
                                                               }
                                                           }
                                                       });
@@ -2558,11 +2519,11 @@ namespace
             }
             catch (winrt::hresult_error const& error)
             {
-                m_accountPageActions.AccountStatus(error.message()); return;
+                accountViewModel_.AccountStatus(error.message()); return;
             }
-            const std::wstring email(m_accountPageActions.AccountEmail());
+            const std::wstring email(accountViewModel_.AccountEmail());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Looking up recovery options…");
+            accountViewModel_.AccountStatus(L"Looking up recovery options…");
             std::thread([weak = get_weak(), dispatcher, email]
                         {
                             std::wstring token;
@@ -2598,7 +2559,7 @@ namespace
                                                                       if (auto app = weak.get())
                                                                       {
                                                                           app->recoveryToken_ = token;
-                                                                          app->m_accountPageActions.RecoveryTokenStatus(token.empty() ?
+                                                                          app->accountViewModel_.RecoveryTokenStatus(token.empty() ?
                                                                                                          L"No recovery options returned. Error " + std::to_wstring(code) : options);
                                                                       }
                                                                   });
@@ -2607,14 +2568,14 @@ namespace
 
         winrt::hstring SelectedRecoveryChannel() const
         {
-            return m_accountPageActions.RecoveryChannelIndex() == 1 ? L"recovery" : L"primary";
+            return accountViewModel_.RecoveryChannelIndex() == 1 ? L"recovery" : L"primary";
         }
 
         void SendPasswordResetCode()
         {
             if (recoveryToken_.empty())
             {
-                m_accountPageActions.AccountStatus(L"Find recovery options first."); return;
+                accountViewModel_.AccountStatus(L"Find recovery options first."); return;
             }
             SendRecoveryAction(false);
         }
@@ -2623,7 +2584,7 @@ namespace
         {
             if (recoveryToken_.empty())
             {
-                m_accountPageActions.AccountStatus(L"Find recovery options first."); return;
+                accountViewModel_.AccountStatus(L"Find recovery options first."); return;
             }
             SendRecoveryAction(true);
         }
@@ -2631,10 +2592,10 @@ namespace
         void SendRecoveryAction(bool login)
         {
             const auto token = std::wstring(recoveryToken_);
-            const auto email = std::wstring(m_accountPageActions.ConfirmEmail());
+            const auto email = std::wstring(accountViewModel_.ConfirmEmail());
             const auto channel = std::wstring(SelectedRecoveryChannel());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Sending recovery code…");
+            accountViewModel_.AccountStatus(L"Sending recovery code…");
             std::thread([weak = get_weak(), dispatcher, token, email, channel, login]
                         {
                             int code = Osmium::Core::OsmiumErrorCode::NetworkError;
@@ -2655,7 +2616,7 @@ namespace
                             }
                             if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
                                                                   {
-                                                                      if (auto app = weak.get()) app->m_accountPageActions.AccountStatus(ok ? L"Recovery code sent" :
+                                                                      if (auto app = weak.get()) app->accountViewModel_.AccountStatus(ok ? L"Recovery code sent" :
                                                                                                                           L"Could not send recovery code (" + std::to_wstring(code) + L")");
                                                                   });
                         }).detach();
@@ -2664,10 +2625,10 @@ namespace
         void ConfirmPasswordReset()
         {
             const auto token = std::wstring(recoveryToken_);
-            const auto email = std::wstring(m_accountPageActions.ConfirmEmail());
+            const auto email = std::wstring(accountViewModel_.ConfirmEmail());
             const auto channel = std::wstring(SelectedRecoveryChannel());
-            const std::wstring code(m_accountPageActions.RecoveryCode());
-            const std::wstring password(m_accountPageActions.NewPassword());
+            const std::wstring code(accountViewModel_.RecoveryCode());
+            const std::wstring password(accountViewModel_.NewPassword());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             std::thread([weak = get_weak(), dispatcher, token, email, channel, code, password]
                         {
@@ -2690,9 +2651,9 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_accountPageActions.AccountStatus(ok ? L"Password reset" :
+                                                                          app->accountViewModel_.AccountStatus(ok ? L"Password reset" :
                                                                                                    L"Password reset failed (" + std::to_wstring(resultCode) + L")");
-                                                                          if (ok) app->m_accountPageActions.NewPassword(L"");
+                                                                          if (ok) app->accountViewModel_.NewPassword(L"");
                                                                       }
                                                                   });
                         }).detach();
@@ -2701,8 +2662,8 @@ namespace
         void ConfirmRecoveryLogin()
         {
             const auto token = std::wstring(recoveryToken_);
-            const auto email = std::wstring(m_accountPageActions.ConfirmEmail());
-            const std::wstring code(m_accountPageActions.RecoveryCode());
+            const auto email = std::wstring(accountViewModel_.ConfirmEmail());
+            const std::wstring code(accountViewModel_.RecoveryCode());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             std::thread([weak = get_weak(), dispatcher, token, email, code]
                         {
@@ -2726,7 +2687,7 @@ namespace
                                                                       if (auto app = weak.get())
                                                                       {
                                                                           if (ok) app->OnAccountAuthenticated();
-                                                                          app->m_accountPageActions.AccountStatus(ok ? L"Recovery login succeeded" : AccountError(resultCode, L"Recovery login failed with code "));
+                                                                          app->accountViewModel_.AccountStatus(ok ? L"Recovery login succeeded" : AccountError(resultCode, L"Recovery login failed with code "));
                                                                       }
                                                                   });
                         }).detach();
@@ -2740,12 +2701,12 @@ namespace
             }
             catch (winrt::hresult_error const& error)
             {
-                m_accountPageActions.AccountStatus(error.message());
+                accountViewModel_.AccountStatus(error.message());
                 return;
             }
-            const std::wstring email(m_accountPageActions.AccountEmail());
+            const std::wstring email(accountViewModel_.AccountEmail());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Requesting verification code…");
+            accountViewModel_.AccountStatus(L"Requesting verification code…");
             std::thread([weak = get_weak(), dispatcher, email]
                         {
                             int code = Osmium::Core::OsmiumErrorCode::NetworkError;
@@ -2765,7 +2726,7 @@ namespace
                             }
                             if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
                                                                   {
-                                                                      if (auto app = weak.get()) app->m_accountPageActions.AccountStatus(ok ?
+                                                                      if (auto app = weak.get()) app->accountViewModel_.AccountStatus(ok ?
                                                                                                                           L"Verification code sent" : AccountError(code, L"Request failed with code "));
                                                                   });
                         }).detach();
@@ -2779,15 +2740,15 @@ namespace
             }
             catch (winrt::hresult_error const& error)
             {
-                m_accountPageActions.AccountStatus(error.message());
+                accountViewModel_.AccountStatus(error.message());
                 return;
             }
-            const std::wstring email(m_accountPageActions.AccountEmail());
-            const std::wstring username(m_accountPageActions.RegistrationUsername());
-            const std::wstring password(m_accountPageActions.AccountPassword());
-            const std::wstring code(m_accountPageActions.RegistrationCode());
+            const std::wstring email(accountViewModel_.AccountEmail());
+            const std::wstring username(accountViewModel_.RegistrationUsername());
+            const std::wstring password(accountViewModel_.AccountPassword());
+            const std::wstring code(accountViewModel_.RegistrationCode());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Creating account…");
+            accountViewModel_.AccountStatus(L"Creating account…");
             std::thread([weak = get_weak(), dispatcher, email, username, password, code]
                         {
                             int resultCode = Osmium::Core::OsmiumErrorCode::NetworkError;
@@ -2812,13 +2773,13 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_accountPageActions.AccountStatus(ok ? L"Account created and signed in as " + accountName :
+                                                                          app->accountViewModel_.AccountStatus(ok ? L"Account created and signed in as " + accountName :
                                                                                                    AccountError(resultCode, L"Registration failed with code "));
                                                                           if (ok)
                                                                           {
                                                                               app->OnAccountAuthenticated();
-                                                                              app->m_accountPageActions.AccountPassword(L"");
-                                                                              app->m_accountPageActions.RegistrationCode(L"");
+                                                                              app->accountViewModel_.AccountPassword(L"");
+                                                                              app->accountViewModel_.RegistrationCode(L"");
                                                                           }
                                                                       }
                                                                   });
@@ -2829,13 +2790,13 @@ namespace
         {
             if (twoFaToken_.empty())
             {
-                m_accountPageActions.AccountStatus(L"Start sign-in first.");
+                accountViewModel_.AccountStatus(L"Start sign-in first.");
                 return;
             }
             const std::wstring token(twoFaToken_);
-            const std::wstring code(m_accountPageActions.TwoFaCode());
+            const std::wstring code(accountViewModel_.TwoFaCode());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Verifying code…");
+            accountViewModel_.AccountStatus(L"Verifying code…");
             std::thread([weak = get_weak(), dispatcher, token, code]
                         {
                             bool succeeded = false;
@@ -2860,10 +2821,10 @@ namespace
                                                                           if (succeeded || resultCode == Osmium::Core::OsmiumErrorCode::TwoFaExpired)
                                                                           {
                                                                               self->twoFaToken_.clear();
-                                                                              self->m_accountPageActions.TwoFaCodeVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+                                                                              self->accountViewModel_.TwoFaCodeVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
                                                                           }
                                                                           if (succeeded) self->OnAccountAuthenticated();
-                                                                          self->m_accountPageActions.AccountStatus(succeeded ? L"Two-factor verification succeeded" :
+                                                                          self->accountViewModel_.AccountStatus(succeeded ? L"Two-factor verification succeeded" :
                                                                                                     AccountError(resultCode, L"Verification failed with code "));
                                                                       }
                                                                   });
@@ -2878,12 +2839,12 @@ namespace
             }
             catch (winrt::hresult_error const& error)
             {
-                m_accountPageActions.AccountStatus(error.message());
+                accountViewModel_.AccountStatus(error.message());
                 return;
             }
-            const std::wstring key(m_accountPageActions.LoginKey());
+            const std::wstring key(accountViewModel_.LoginKey());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Signing in with login key…");
+            accountViewModel_.AccountStatus(L"Signing in with login key…");
             std::thread([weak = get_weak(), dispatcher, key]
                         {
                             bool succeeded = false;
@@ -2913,15 +2874,15 @@ namespace
                                                                           if (code == Osmium::Core::OsmiumErrorCode::TwoFaRequired && !twoFaToken.empty())
                                                                           {
                                                                               app->twoFaToken_ = twoFaToken;
-                                                                              app->m_accountPageActions.TwoFaCodeVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
-                                                                              app->m_accountPageActions.AccountStatus(L"Enter the two-factor authentication code.");
-                                                                              app->m_accountPageActions.LoginKey(L"");
+                                                                              app->accountViewModel_.TwoFaCodeVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
+                                                                              app->accountViewModel_.AccountStatus(L"Enter the two-factor authentication code.");
+                                                                              app->accountViewModel_.LoginKey(L"");
                                                                               return;
                                                                           }
-                                                                          app->m_accountPageActions.AccountStatus(succeeded ? L"Signed in as " + accountName :
+                                                                          app->accountViewModel_.AccountStatus(succeeded ? L"Signed in as " + accountName :
                                                                                                    AccountError(code, L"Sign-in failed with code "));
                                                                           if (succeeded) app->OnAccountAuthenticated();
-                                                                          if (succeeded) app->m_accountPageActions.LoginKey(L"");
+                                                                          if (succeeded) app->accountViewModel_.LoginKey(L"");
                                                                       }
                                                                   });
                         }).detach();
@@ -2935,11 +2896,11 @@ namespace
             }
             catch (winrt::hresult_error const& error)
             {
-                m_accountPageActions.AccountStatus(error.message());
+                accountViewModel_.AccountStatus(error.message());
                 return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Waiting for " + provider + L" authorization in your browser…");
+            accountViewModel_.AccountStatus(L"Waiting for " + provider + L" authorization in your browser…");
             std::thread([weak = get_weak(), dispatcher, provider]
                         {
                             bool succeeded = false;
@@ -2971,13 +2932,13 @@ namespace
                                                                           if (requiresTwoFa && !token.empty())
                                                                           {
                                                                               app->twoFaToken_ = token;
-                                                                              app->m_accountPageActions.TwoFaCodeVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
-                                                                              app->m_accountPageActions.AccountStatus(L"Enter the two-factor authentication code.");
+                                                                              app->accountViewModel_.TwoFaCodeVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
+                                                                              app->accountViewModel_.AccountStatus(L"Enter the two-factor authentication code.");
                                                                           }
                                                                           else
                                                                           {
                                                                               if (succeeded) app->OnAccountAuthenticated();
-                                                                              app->m_accountPageActions.AccountStatus(succeeded ? L"Signed in as " + accountName :
+                                                                              app->accountViewModel_.AccountStatus(succeeded ? L"Signed in as " + accountName :
                                                                                                        L"OAuth sign-in failed (" + std::to_wstring(code) + L")");
                                                                           }
                                                                       }
@@ -2987,7 +2948,7 @@ namespace
 
         std::wstring SelectedOAuthProvider() const
         {
-            switch (m_accountPageActions.OauthProviderIndex())
+            switch (accountViewModel_.OauthProviderIndex())
             {
             case 1: return L"qq";
             case 2: return L"wechat";
@@ -2999,7 +2960,7 @@ namespace
         {
             const auto provider = SelectedOAuthProvider();
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountStatus(L"Complete provider authorization in your browser…");
+            accountViewModel_.AccountStatus(L"Complete provider authorization in your browser…");
             std::thread([weak = get_weak(), dispatcher, provider]
                         {
                             bool ok = false;
@@ -3018,7 +2979,7 @@ namespace
                             }
                             if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
                                                                   {
-                                                                      if (auto app = weak.get()) app->m_accountPageActions.AccountStatus(ok ? L"Provider linked" :
+                                                                      if (auto app = weak.get()) app->accountViewModel_.AccountStatus(ok ? L"Provider linked" :
                                                                                                                           L"Provider link failed (" + std::to_wstring(code) + L")");
                                                                   });
                         }).detach();
@@ -3046,7 +3007,7 @@ namespace
                             }
                             if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
                                                                   {
-                                                                      if (auto app = weak.get()) app->m_accountPageActions.AccountStatus(ok ? L"Provider unlinked" :
+                                                                      if (auto app = weak.get()) app->accountViewModel_.AccountStatus(ok ? L"Provider unlinked" :
                                                                                                                           L"Provider unlink failed (" + std::to_wstring(code) + L")");
                                                                   });
                         }).detach();
@@ -3061,7 +3022,7 @@ namespace
                              {
                                  return account.LogoutRemote();
                              });
-            m_accountPageActions.AccountStatus(L"Not signed in");
+            accountViewModel_.AccountStatus(L"Not signed in");
         }
 
         template<typename Operation>
@@ -3073,11 +3034,11 @@ namespace
             }
             catch (winrt::hresult_error const& error)
             {
-                m_accountPageActions.AccountSecurityStatus(error.message());
+                accountViewModel_.AccountSecurityStatus(error.message());
                 return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountSecurityStatus(progress);
+            accountViewModel_.AccountSecurityStatus(progress);
             std::thread([weak = get_weak(), dispatcher, success, operation = std::forward<Operation>(operation)]() mutable
                         {
                             bool ok = false;
@@ -3101,11 +3062,11 @@ namespace
                                                                       {
                                                                           if (success == L"Signed out") app->quickLaunchSigningOut_ = false;
                                                                           app->UpdateQuickLaunchPolicy();
-                                                                          app->m_accountPageActions.AccountSecurityStatus(ok ? success :
+                                                                          app->accountViewModel_.AccountSecurityStatus(ok ? success :
                                                                                                            AccountError(code, L"Request failed with code "));
                                                                           if (ok)
                                                                           {
-                                                                              app->m_accountPageActions.AccountSecurityStatus(success + L" · email " +
+                                                                              app->accountViewModel_.AccountSecurityStatus(success + L" · email " +
                                                                                                                (app->account_->HasEmail() ? L"set" : L"missing") + L" · password " +
                                                                                                                (app->account_->HasPassword() ? L"set" : L"missing") + L" · 2FA " +
                                                                                                                (app->account_->TwoFaEnabled() ? L"enabled" : L"disabled") + L" · recovery " +
@@ -3124,11 +3085,11 @@ namespace
             }
             catch (winrt::hresult_error const& error)
             {
-                m_accountPageActions.AccountSecurityStatus(error.message()); return;
+                accountViewModel_.AccountSecurityStatus(error.message()); return;
             }
-            const auto password = std::wstring(m_accountPageActions.TwoFaPassword());
+            const auto password = std::wstring(accountViewModel_.TwoFaPassword());
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountSecurityStatus(L"Starting two-factor setup…");
+            accountViewModel_.AccountSecurityStatus(L"Starting two-factor setup…");
             std::thread([weak = get_weak(), dispatcher, password]
                         {
                             bool ok{};
@@ -3158,8 +3119,8 @@ namespace
                                                                       if (auto app = weak.get())
                                                                       {
                                                                           app->twoFaSetupToken_ = token;
-                                                                          app->m_accountPageActions.TwoFaSetupInfo(ok ? L"Secret: " + secret + L"\n" + uri : L"2FA setup failed with code " + std::to_wstring(code));
-                                                                          app->m_accountPageActions.AccountSecurityStatus(ok ? L"Scan the authenticator URI and enter its current code." : L"Two-factor setup failed.");
+                                                                          app->accountViewModel_.TwoFaSetupInfo(ok ? L"Secret: " + secret + L"\n" + uri : L"2FA setup failed with code " + std::to_wstring(code));
+                                                                          app->accountViewModel_.AccountSecurityStatus(ok ? L"Scan the authenticator URI and enter its current code." : L"Two-factor setup failed.");
                                                                       }
                                                                   });
                         }).detach();
@@ -3168,10 +3129,10 @@ namespace
         void ConfirmTwoFaSetup()
         {
             const auto token = twoFaSetupToken_;
-            const auto code = std::wstring(m_accountPageActions.TwoFaSetupCode());
+            const auto code = std::wstring(accountViewModel_.TwoFaSetupCode());
             if (token.empty())
             {
-                m_accountPageActions.AccountSecurityStatus(L"Start 2FA setup first."); return;
+                accountViewModel_.AccountSecurityStatus(L"Start 2FA setup first."); return;
             }
             RunAccountAction(L"Confirming two-factor authentication…", L"Two-factor authentication enabled",
                              [token, code](Osmium::Core::AccountService& account)
@@ -3182,7 +3143,7 @@ namespace
 
         void RemoveTwoFa()
         {
-            const auto password = std::wstring(m_accountPageActions.TwoFaPassword());
+            const auto password = std::wstring(accountViewModel_.TwoFaPassword());
             RunAccountAction(L"Removing two-factor authentication…", L"Two-factor authentication removed",
                              [password](Osmium::Core::AccountService& account)
                              {
@@ -3192,7 +3153,7 @@ namespace
 
         void SendLoginKeyCreationCode()
         {
-            const auto email = std::wstring(m_accountPageActions.LoginKeyConfirmEmail());
+            const auto email = std::wstring(accountViewModel_.LoginKeyConfirmEmail());
             RunAccountAction(L"Sending login-key code…", L"Login-key verification code sent",
                              [email](Osmium::Core::AccountService& account)
                              {
@@ -3208,7 +3169,7 @@ namespace
             }
             catch (...)
             {
-                m_accountPageActions.AccountSecurityStatus(L"Could not initialize the account service."); return;
+                accountViewModel_.AccountSecurityStatus(L"Could not initialize the account service."); return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             std::thread([weak = get_weak(), dispatcher]
@@ -3245,14 +3206,14 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_accountPageActions.SelectedLoginKeys(nullptr);
-                                                                          app->m_accountPageActions.LoginKeys().Clear();
+                                                                          app->accountViewModel_.SelectedLoginKeys(nullptr);
+                                                                          app->accountViewModel_.LoginKeys().Clear();
                                                                           for (auto const& [id, name] : keys)
                                                                           {
-                                                                              app->m_accountPageActions.LoginKeys().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(id), winrt::hstring(name)});
+                                                                              app->accountViewModel_.LoginKeys().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(id), winrt::hstring(name)});
                                                                           }
                                                                           if (keys.empty() && code != Osmium::Core::OsmiumErrorCode::Ok)
-                                                                              app->m_accountPageActions.AccountSecurityStatus(L"Could not load login keys (" + std::to_wstring(code) + L")");
+                                                                              app->accountViewModel_.AccountSecurityStatus(L"Could not load login keys (" + std::to_wstring(code) + L")");
                                                                       }
                                                                   });
                         }).detach();
@@ -3260,18 +3221,18 @@ namespace
 
         void CreateLoginKey()
         {
-            const auto code = std::wstring(m_accountPageActions.LoginKeyCreateCode());
-            const auto name = std::wstring(m_accountPageActions.LoginKeyCreateName());
+            const auto code = std::wstring(accountViewModel_.LoginKeyCreateCode());
+            const auto name = std::wstring(accountViewModel_.LoginKeyCreateName());
             try
             {
                 InitializeAccount();
             }
             catch (...)
             {
-                m_accountPageActions.AccountSecurityStatus(L"Could not initialize the account service."); return;
+                accountViewModel_.AccountSecurityStatus(L"Could not initialize the account service."); return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountSecurityStatus(L"Creating login key…");
+            accountViewModel_.AccountSecurityStatus(L"Creating login key…");
             std::thread([weak = get_weak(), dispatcher, code, name]
                         {
                             bool ok{};
@@ -3295,8 +3256,8 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_accountPageActions.NewLoginKeyValue(ok ? L"Copy this key now: " + key : L"Login-key creation failed with code " + std::to_wstring(error));
-                                                                          app->m_accountPageActions.AccountSecurityStatus(ok ? L"Login key created." : L"Login-key creation failed.");
+                                                                          app->accountViewModel_.NewLoginKeyValue(ok ? L"Copy this key now: " + key : L"Login-key creation failed with code " + std::to_wstring(error));
+                                                                          app->accountViewModel_.AccountSecurityStatus(ok ? L"Login key created." : L"Login-key creation failed.");
                                                                           if (ok) app->RefreshLoginKeys();
                                                                       }
                                                                   });
@@ -3305,7 +3266,7 @@ namespace
 
         void DeleteLoginKey()
         {
-            auto item = m_accountPageActions.SelectedLoginKeys();
+            auto item = accountViewModel_.SelectedLoginKeys();
             if (!item) return;
             const auto id = std::wstring(item.Id());
             try
@@ -3314,10 +3275,10 @@ namespace
             }
             catch (...)
             {
-                m_accountPageActions.AccountSecurityStatus(L"Could not initialize the account service."); return;
+                accountViewModel_.AccountSecurityStatus(L"Could not initialize the account service."); return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            m_accountPageActions.AccountSecurityStatus(L"Deleting login key…");
+            accountViewModel_.AccountSecurityStatus(L"Deleting login key…");
             std::thread([weak = get_weak(), dispatcher, id]
                         {
                             bool ok{};
@@ -3338,7 +3299,7 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->m_accountPageActions.AccountSecurityStatus(ok ? L"Login key deleted" : L"Login-key deletion failed (" + std::to_wstring(code) + L")");
+                                                                          app->accountViewModel_.AccountSecurityStatus(ok ? L"Login key deleted" : L"Login-key deletion failed (" + std::to_wstring(code) + L")");
                                                                           if (ok) app->RefreshLoginKeys();
                                                                       }
                                                                   });
@@ -3356,8 +3317,8 @@ namespace
 
         void SendEmailChangeCode()
         {
-            const std::wstring password(m_accountPageActions.CurrentAccountPassword());
-            const std::wstring newEmail(m_accountPageActions.NewAccountEmail());
+            const std::wstring password(accountViewModel_.CurrentAccountPassword());
+            const std::wstring newEmail(accountViewModel_.NewAccountEmail());
             RunAccountAction(L"Sending email verification code…", L"Email verification code sent",
                              [password, newEmail](Osmium::Core::AccountService& account)
                              {
@@ -3367,9 +3328,9 @@ namespace
 
         void ConfirmEmailChange()
         {
-            const std::wstring password(m_accountPageActions.CurrentAccountPassword());
-            const std::wstring newEmail(m_accountPageActions.NewAccountEmail());
-            const std::wstring code(m_accountPageActions.EmailChangeCode());
+            const std::wstring password(accountViewModel_.CurrentAccountPassword());
+            const std::wstring newEmail(accountViewModel_.NewAccountEmail());
+            const std::wstring code(accountViewModel_.EmailChangeCode());
             RunAccountAction(L"Updating account email…", L"Account email updated",
                              [password, newEmail, code](Osmium::Core::AccountService& account)
                              {
@@ -3379,7 +3340,7 @@ namespace
 
         void SendPasswordSetupCode()
         {
-            const std::wstring email(m_accountPageActions.PasswordConfirmEmail());
+            const std::wstring email(accountViewModel_.PasswordConfirmEmail());
             RunAccountAction(L"Sending password setup code…", L"Password setup code sent",
                              [email](Osmium::Core::AccountService& account)
                              {
@@ -3389,8 +3350,8 @@ namespace
 
         void ConfirmPasswordSetup()
         {
-            const std::wstring code(m_accountPageActions.PasswordSetCode());
-            const std::wstring password(m_accountPageActions.NewAccountPassword());
+            const std::wstring code(accountViewModel_.PasswordSetCode());
+            const std::wstring password(accountViewModel_.NewAccountPassword());
             RunAccountAction(L"Setting account password…", L"Account password set",
                              [code, password](Osmium::Core::AccountService& account)
                              {
@@ -3400,8 +3361,8 @@ namespace
 
         void SendRecoveryEmailCode()
         {
-            const std::wstring password(m_accountPageActions.CurrentAccountPassword());
-            const std::wstring email(m_accountPageActions.RecoveryEmail());
+            const std::wstring password(accountViewModel_.CurrentAccountPassword());
+            const std::wstring email(accountViewModel_.RecoveryEmail());
             RunAccountAction(L"Sending recovery email code…", L"Recovery email code sent",
                              [password, email](Osmium::Core::AccountService& account)
                              {
@@ -3411,9 +3372,9 @@ namespace
 
         void ConfirmRecoveryEmail()
         {
-            const std::wstring password(m_accountPageActions.CurrentAccountPassword());
-            const std::wstring email(m_accountPageActions.RecoveryEmail());
-            const std::wstring code(m_accountPageActions.RecoveryEmailCode());
+            const std::wstring password(accountViewModel_.CurrentAccountPassword());
+            const std::wstring email(accountViewModel_.RecoveryEmail());
+            const std::wstring code(accountViewModel_.RecoveryEmailCode());
             RunAccountAction(L"Saving recovery email…", L"Recovery email saved",
                              [password, email, code](Osmium::Core::AccountService& account)
                              {
@@ -3423,8 +3384,8 @@ namespace
 
         void RemoveRecoveryEmail()
         {
-            const std::wstring password(m_accountPageActions.CurrentAccountPassword());
-            const std::wstring code(m_accountPageActions.RecoveryEmailCode());
+            const std::wstring password(accountViewModel_.CurrentAccountPassword());
+            const std::wstring code(accountViewModel_.RecoveryEmailCode());
             RunAccountAction(L"Removing recovery email…", L"Recovery email removed",
                              [password, code](Osmium::Core::AccountService& account)
                              {
@@ -3434,7 +3395,7 @@ namespace
 
         void SendAccountLockCode()
         {
-            const std::wstring email(m_accountPageActions.ConfirmEmail());
+            const std::wstring email(accountViewModel_.ConfirmEmail());
             RunAccountAction(L"Sending account lock code…", L"Account lock code sent",
                              [email](Osmium::Core::AccountService& account)
                              {
@@ -3444,7 +3405,7 @@ namespace
 
         void LockAccount()
         {
-            const std::wstring code(m_accountPageActions.AccountLockCode());
+            const std::wstring code(accountViewModel_.AccountLockCode());
             RunAccountAction(L"Locking account…", L"Account locked",
                              [code](Osmium::Core::AccountService& account)
                              {
@@ -3454,7 +3415,7 @@ namespace
 
         void UnlockAccount()
         {
-            const std::wstring code(m_accountPageActions.AccountLockCode());
+            const std::wstring code(accountViewModel_.AccountLockCode());
             RunAccountAction(L"Unlocking account…", L"Account unlocked",
                              [code](Osmium::Core::AccountService& account)
                              {
@@ -3477,11 +3438,11 @@ namespace
                 const auto store = CredentialStore();
                 std::wstring list = L"Saved device IDs";
                 for (const auto& id : store.ListDevices()) list += L"\n" + id;
-                m_settingsPageActions.StoredCredentials(list);
+                settingsViewModel_.StoredCredentials(list);
             }
             catch (std::exception const& error)
             {
-                m_settingsPageActions.StoredCredentials(winrt::to_hstring(error.what()));
+                settingsViewModel_.StoredCredentials(winrt::to_hstring(error.what()));
             }
         }
 
@@ -3511,7 +3472,7 @@ namespace
                 Osmium::Core::SyncProfileFileToService(path, L"privacy-wallpaper.jpg");
                 self->settingsModel_.HostUsePrivacyWallpaper = true;
                 settings.SaveSettings(self->settingsModel_);
-                self->m_settingsPageActions.HostUsePrivacyWallpaper(true);
+                self->settingsViewModel_.HostUsePrivacyWallpaper(true);
                 if (self->remoteSessions_) self->remoteSessions_->UpdateProfile(settings.ReadLocalProfile());
                 self->m_overviewViewModel.Status(L"Privacy wallpaper saved.");
             }
@@ -3541,7 +3502,7 @@ namespace
                 }
                 settingsModel_.HostUsePrivacyWallpaper = false;
                 settings.SaveSettings(settingsModel_);
-                m_settingsPageActions.HostUsePrivacyWallpaper(false);
+                settingsViewModel_.HostUsePrivacyWallpaper(false);
                 if (remoteSessions_) remoteSessions_->UpdateProfile(settings.ReadLocalProfile());
                 m_overviewViewModel.Status(L"Privacy wallpaper reset.");
             }
@@ -3556,12 +3517,12 @@ namespace
             try
             {
                 EnsureWallpaperStore();
-                const auto path = wallpapers_->GetWallpaperPath(m_settingsPageActions.WallpaperDeviceId().c_str());
-                m_settingsPageActions.WallpaperPath(path.empty() ? L"No cached wallpaper." : path.native());
+                const auto path = wallpapers_->GetWallpaperPath(settingsViewModel_.WallpaperDeviceId().c_str());
+                settingsViewModel_.WallpaperPath(path.empty() ? L"No cached wallpaper." : path.native());
             }
             catch (std::exception const& error)
             {
-                m_settingsPageActions.WallpaperPath(winrt::to_hstring(error.what()));
+                settingsViewModel_.WallpaperPath(winrt::to_hstring(error.what()));
             }
         }
 
@@ -3570,12 +3531,12 @@ namespace
             try
             {
                 EnsureWallpaperStore();
-                wallpapers_->RemoveWallpaper(m_settingsPageActions.WallpaperDeviceId().c_str());
+                wallpapers_->RemoveWallpaper(settingsViewModel_.WallpaperDeviceId().c_str());
                 ShowCachedWallpaper();
             }
             catch (std::exception const& error)
             {
-                m_settingsPageActions.WallpaperPath(winrt::to_hstring(error.what()));
+                settingsViewModel_.WallpaperPath(winrt::to_hstring(error.what()));
             }
         }
 
@@ -3593,12 +3554,12 @@ namespace
                 const Osmium::Core::SettingsService settings(Osmium::Core::ExecutableDirectory());
                 if (!logging_) logging_ = std::make_unique<Osmium::Core::LoggingService>(settings.DataDirectory());
                 const auto result = logging_->ClearLogs();
-                m_settingsPageActions.LogStatus(L"Removed " + std::to_wstring(result.first) + L" files · " +
+                settingsViewModel_.LogStatus(L"Removed " + std::to_wstring(result.first) + L" files · " +
                                 std::to_wstring(result.second / 1024) + L" KB freed");
             }
             catch (std::exception const& error)
             {
-                m_settingsPageActions.LogStatus(winrt::to_hstring(error.what()));
+                settingsViewModel_.LogStatus(winrt::to_hstring(error.what()));
             }
         }
 
@@ -3607,14 +3568,14 @@ namespace
             try
             {
                 const auto store = CredentialStore();
-                const auto id = Osmium::Core::ShellCredentialStore::DeviceId(m_settingsPageActions.CredentialDeviceId().c_str());
+                const auto id = Osmium::Core::ShellCredentialStore::DeviceId(settingsViewModel_.CredentialDeviceId().c_str());
                 const Osmium::Core::ShellCredential value{
-                    m_settingsPageActions.CredentialUsername().c_str(), m_settingsPageActions.CredentialSecret().c_str(),
-                    m_settingsPageActions.CredentialPrivateKey().c_str(), m_settingsPageActions.CredentialHostKey().c_str() };
-                const auto encrypted = store.Encrypt(id, m_settingsPageActions.Passphrase().c_str(), value);
+                    settingsViewModel_.CredentialUsername().c_str(), settingsViewModel_.CredentialSecret().c_str(),
+                    settingsViewModel_.CredentialPrivateKey().c_str(), settingsViewModel_.CredentialHostKey().c_str() };
+                const auto encrypted = store.Encrypt(id, settingsViewModel_.Passphrase().c_str(), value);
                 store.Write(id, encrypted);
-                m_settingsPageActions.Passphrase(L"");
-                m_settingsPageActions.CredentialSecret(L"");
+                settingsViewModel_.Passphrase(L"");
+                settingsViewModel_.CredentialSecret(L"");
                 RefreshShellCredentialList();
             }
             catch (std::exception const& error)
@@ -3631,15 +3592,15 @@ namespace
         {
             try
             {
-                const auto id = Osmium::Core::ShellCredentialStore::DeviceId(m_settingsPageActions.CredentialDeviceId().c_str());
+                const auto id = Osmium::Core::ShellCredentialStore::DeviceId(settingsViewModel_.CredentialDeviceId().c_str());
                 const auto store = CredentialStore();
                 const auto envelope = store.Read(id);
                 if (envelope.empty()) throw std::runtime_error("No shell credential is saved for this device.");
-                const auto value = store.Decrypt(id, m_settingsPageActions.Passphrase().c_str(), envelope);
-                m_settingsPageActions.CredentialUsername(value.username);
-                m_settingsPageActions.CredentialSecret(value.secret);
-                m_settingsPageActions.CredentialPrivateKey(value.privateKey);
-                m_settingsPageActions.CredentialHostKey(value.hostKey);
+                const auto value = store.Decrypt(id, settingsViewModel_.Passphrase().c_str(), envelope);
+                settingsViewModel_.CredentialUsername(value.username);
+                settingsViewModel_.CredentialSecret(value.secret);
+                settingsViewModel_.CredentialPrivateKey(value.privateKey);
+                settingsViewModel_.CredentialHostKey(value.hostKey);
                 RefreshShellCredentialList();
             }
             catch (std::exception const& error)
@@ -3656,28 +3617,28 @@ namespace
         {
             try
             {
-                const auto result = Osmium::Core::SendMagicPackets(m_settingsPageActions.WakeMac(), m_settingsPageActions.WakeBroadcast());
+                const auto result = Osmium::Core::SendMagicPackets(settingsViewModel_.WakeMac(), settingsViewModel_.WakeBroadcast());
                 if (result.macsCount == 0)
                 {
-                    m_settingsPageActions.WakeResult(L"Enter a valid unicast MAC address.");
+                    settingsViewModel_.WakeResult(L"Enter a valid unicast MAC address.");
                     return;
                 }
-                m_settingsPageActions.WakeResult(L"Sent " + std::to_wstring(result.packetsSent) + L" magic packets.");
+                settingsViewModel_.WakeResult(L"Sent " + std::to_wstring(result.packetsSent) + L" magic packets.");
             }
             catch (winrt::hresult_error const& error)
             {
-                m_settingsPageActions.WakeResult(error.message());
+                settingsViewModel_.WakeResult(error.message());
             }
         }
 
         void OnSettingsOpened()
         {
             RefreshShellCredentialList();
-            m_settingsPageActions.WallpaperDeviceId(deviceId_);
+            settingsViewModel_.WallpaperDeviceId(deviceId_);
             if (logging_)
             {
                 const auto stats = logging_->StorageStats();
-                m_settingsPageActions.LogStatus(std::to_wstring(stats.first) + L" files · " +
+                settingsViewModel_.LogStatus(std::to_wstring(stats.first) + L" files · " +
                     std::to_wstring(stats.second / 1024) + L" KB");
             }
         }
@@ -3686,30 +3647,30 @@ namespace
         {
             try
             {
-                const winrt::hstring language = m_settingsPageActions.LanguageIndex() == 1 ? L"zh-CN" : L"en-US";
-                const winrt::hstring theme = m_settingsPageActions.ThemeIndex() == 1 ? L"Dark" :
-                    m_settingsPageActions.ThemeIndex() == 2 ? L"System" : L"Light";
+                const winrt::hstring language = settingsViewModel_.LanguageIndex() == 1 ? L"zh-CN" : L"en-US";
+                const winrt::hstring theme = settingsViewModel_.ThemeIndex() == 1 ? L"Dark" :
+                    settingsViewModel_.ThemeIndex() == 2 ? L"System" : L"Light";
                 const Osmium::Core::SettingsService settings(Osmium::Core::ExecutableDirectory());
                 settings.SavePreferences(language, theme);
                 settingsModel_ = settings.ReadSettings();
                 settingsModel_.Language = std::wstring(language);
                 Osmium::Core::LocalizationService::ApplyLanguage(settingsModel_.Language);
-                settingsModel_.UiTheme = m_settingsPageActions.ThemeIndex() == 1 ? Osmium::Core::AppThemePreference::Dark :
-                    m_settingsPageActions.ThemeIndex() == 2 ? Osmium::Core::AppThemePreference::System : Osmium::Core::AppThemePreference::Light;
-                settingsModel_.ConnectionMode = static_cast<Osmium::Core::RemoteConnectionMode>(std::clamp(m_settingsPageActions.ConnectionModeIndex(), 0, 3));
-                settingsModel_.CloseToTray = m_settingsPageActions.CloseToTray();
-                settingsModel_.HideToTrayOnMinimize = m_settingsPageActions.HideToTrayOnMinimize();
-                settingsModel_.AllowRemoteControl = m_settingsPageActions.AllowRemoteControl();
-                settingsModel_.RequireApprovalDialog = m_settingsPageActions.RequireApproval();
-                settingsModel_.EnableEncryption = m_settingsPageActions.EnableEncryption();
-                settingsModel_.HostAllowRemotePower = m_settingsPageActions.HostAllowRemotePower();
-                settingsModel_.HostAllowQuickLaunch = m_settingsPageActions.HostAllowQuickLaunch();
-                settingsModel_.HostAllowFileTransfer = m_settingsPageActions.HostAllowFileTransfer();
-                settingsModel_.HostAllowVirtualKeyboard = m_settingsPageActions.HostAllowVirtualKeyboard();
-                settingsModel_.HostUsePrivacyWallpaper = m_settingsPageActions.HostUsePrivacyWallpaper();
-                settingsModel_.EnableSharedClipboard = m_settingsPageActions.EnableSharedClipboard();
-                settingsModel_.SharedClipboardSyncImages = m_settingsPageActions.SharedClipboardImages();
-                settingsModel_.HostAllowPrivacyScreen = m_settingsPageActions.HostAllowPrivacyScreen();
+                settingsModel_.UiTheme = settingsViewModel_.ThemeIndex() == 1 ? Osmium::Core::AppThemePreference::Dark :
+                    settingsViewModel_.ThemeIndex() == 2 ? Osmium::Core::AppThemePreference::System : Osmium::Core::AppThemePreference::Light;
+                settingsModel_.ConnectionMode = static_cast<Osmium::Core::RemoteConnectionMode>(std::clamp(settingsViewModel_.ConnectionModeIndex(), 0, 3));
+                settingsModel_.CloseToTray = settingsViewModel_.CloseToTray();
+                settingsModel_.HideToTrayOnMinimize = settingsViewModel_.HideToTrayOnMinimize();
+                settingsModel_.AllowRemoteControl = settingsViewModel_.AllowRemoteControl();
+                settingsModel_.RequireApprovalDialog = settingsViewModel_.RequireApproval();
+                settingsModel_.EnableEncryption = settingsViewModel_.EnableEncryption();
+                settingsModel_.HostAllowRemotePower = settingsViewModel_.HostAllowRemotePower();
+                settingsModel_.HostAllowQuickLaunch = settingsViewModel_.HostAllowQuickLaunch();
+                settingsModel_.HostAllowFileTransfer = settingsViewModel_.HostAllowFileTransfer();
+                settingsModel_.HostAllowVirtualKeyboard = settingsViewModel_.HostAllowVirtualKeyboard();
+                settingsModel_.HostUsePrivacyWallpaper = settingsViewModel_.HostUsePrivacyWallpaper();
+                settingsModel_.EnableSharedClipboard = settingsViewModel_.EnableSharedClipboard();
+                settingsModel_.SharedClipboardSyncImages = settingsViewModel_.SharedClipboardImages();
+                settingsModel_.HostAllowPrivacyScreen = settingsViewModel_.HostAllowPrivacyScreen();
                 auto readNumber = [](winrt::hstring const& text, int fallback)
                     {
                         try
@@ -3721,17 +3682,17 @@ namespace
                             return fallback;
                         }
                     };
-                settingsModel_.HostMaxWidth = std::clamp(readNumber(m_settingsPageActions.HostMaxWidth(), settingsModel_.HostMaxWidth), 0, 8192);
-                settingsModel_.HostMaxHeight = std::clamp(readNumber(m_settingsPageActions.HostMaxHeight(), settingsModel_.HostMaxHeight), 0, 4320);
-                settingsModel_.HostMaxFps = std::clamp(readNumber(m_settingsPageActions.HostMaxFps(), settingsModel_.HostMaxFps), 10, 460);
-                settingsModel_.HostMaxBitrateKbps = std::clamp(readNumber(m_settingsPageActions.HostMaxBitrate(), settingsModel_.HostMaxBitrateKbps), 1000, 500000);
+                settingsModel_.HostMaxWidth = std::clamp(readNumber(settingsViewModel_.HostMaxWidth(), settingsModel_.HostMaxWidth), 0, 8192);
+                settingsModel_.HostMaxHeight = std::clamp(readNumber(settingsViewModel_.HostMaxHeight(), settingsModel_.HostMaxHeight), 0, 4320);
+                settingsModel_.HostMaxFps = std::clamp(readNumber(settingsViewModel_.HostMaxFps(), settingsModel_.HostMaxFps), 10, 460);
+                settingsModel_.HostMaxBitrateKbps = std::clamp(readNumber(settingsViewModel_.HostMaxBitrate(), settingsModel_.HostMaxBitrateKbps), 1000, 500000);
                 settings.SaveSettings(settingsModel_);
                 UpdateQuickLaunchPolicy();
                 if (remotePower_) remotePower_->UpdateSettings(settingsModel_);
-                const winrt::hstring policy = m_settingsPageActions.RefreshPolicyIndex() == 0 ? L"ManualOnly" :
-                    m_settingsPageActions.RefreshPolicyIndex() == 2 ? L"OnAppStartup" : L"AfterEachSession";
-                settings.SaveAccessCodeSettings(m_settingsPageActions.FixedAccessCode(), m_settingsPageActions.UseFixedAccessCode(), policy);
-                Osmium::Core::SetAutoStartEnabled(m_settingsPageActions.AutoStart());
+                const winrt::hstring policy = settingsViewModel_.RefreshPolicyIndex() == 0 ? L"ManualOnly" :
+                    settingsViewModel_.RefreshPolicyIndex() == 2 ? L"OnAppStartup" : L"AfterEachSession";
+                settings.SaveAccessCodeSettings(settingsViewModel_.FixedAccessCode(), settingsViewModel_.UseFixedAccessCode(), policy);
+                Osmium::Core::SetAutoStartEnabled(settingsViewModel_.AutoStart());
                 if (remoteSessions_) remoteSessions_->UpdateProfile(settings.ReadLocalProfile());
                 if (remoteSessions_) remoteSessions_->UpdateSettings(settingsModel_);
                 if (signaling_)
@@ -3741,9 +3702,9 @@ namespace
                     signaling_->UpdateStatus(profile.allowRemoteControl, power.allowRemotePower, profile.hostAllowQuickLaunch,
                                              profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
                 }
-                if (m_settingsPageActions.ServiceAutoStart() != Osmium::Core::IsServiceAutoStartEnabled())
-                    RequestServiceAutoStart(m_settingsPageActions.ServiceAutoStart(), settings);
-                panel_.RequestedTheme(theme == L"Dark" ? winrt::Microsoft::UI::Xaml::ElementTheme::Dark :
+                if (settingsViewModel_.ServiceAutoStart() != Osmium::Core::IsServiceAutoStartEnabled())
+                    RequestServiceAutoStart(settingsViewModel_.ServiceAutoStart(), settings);
+                window_.ApplyTheme(theme == L"Dark" ? winrt::Microsoft::UI::Xaml::ElementTheme::Dark :
                                       theme == L"Light" ? winrt::Microsoft::UI::Xaml::ElementTheme::Light : winrt::Microsoft::UI::Xaml::ElementTheme::Default);
                 window_.NavigateTo(L"Overview");
                 m_overviewViewModel.Status(L"Settings saved");
@@ -3824,11 +3785,11 @@ namespace
                                                       if (auto app = weak.get())
                                                       {
                                                           if (type == L"quick_launch_browse_req" || type == L"quick_launch_validate_req" || type == L"quick_launch_start_req" || type == L"quick_launch_cancel") app->HandleQuickLaunchMessage(message);
-                                                          else if (type == L"registered") app->m_accountPageActions.AccountStatus(L"Connected to signaling server");
-                                                          else if (type == L"auth_updated") app->m_accountPageActions.AccountStatus(L"Account authentication updated");
-                                                          else if (type == L"connect_challenge") app->m_accountPageActions.AccountStatus(L"Incoming remote connection challenge");
-                                                          else if (type == L"connect_reject") app->m_accountPageActions.AccountStatus(L"Remote connection rejected");
-                                                          else if (type == L"bridge_ready") app->m_accountPageActions.AccountStatus(L"Remote transport bridge ready");
+                                                          else if (type == L"registered") app->accountViewModel_.AccountStatus(L"Connected to signaling server");
+                                                          else if (type == L"auth_updated") app->accountViewModel_.AccountStatus(L"Account authentication updated");
+                                                          else if (type == L"connect_challenge") app->accountViewModel_.AccountStatus(L"Incoming remote connection challenge");
+                                                          else if (type == L"connect_reject") app->accountViewModel_.AccountStatus(L"Remote connection rejected");
+                                                          else if (type == L"bridge_ready") app->accountViewModel_.AccountStatus(L"Remote transport bridge ready");
                                                           else if (type == L"quick_launch_start_res") app->HandleQuickLaunchStartResponse(message);
                                                           else if (type == L"quick_launch_apps_sync") app->RefreshQuickLaunchApps();
                                                           else if (type == L"quick_launch_browse_res") app->HandleQuickLaunchBrowseResponse(message);
@@ -3998,37 +3959,37 @@ namespace
                     signaling_->UpdateStatus(profile.allowRemoteControl, power.allowRemotePower, profile.hostAllowQuickLaunch,
                                              profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
                 }
-                if (profile.theme == L"Dark") panel_.RequestedTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Dark);
-                else if (profile.theme == L"Light") panel_.RequestedTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Light);
-                else panel_.RequestedTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Default);
-                m_settingsPageActions.LanguageIndex(profile.language == L"zh-CN" ? 1 : 0);
-                m_settingsPageActions.ThemeIndex(profile.theme == L"Dark" ? 1 : profile.theme == L"System" ? 2 : 0);
+                if (profile.theme == L"Dark") window_.ApplyTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Dark);
+                else if (profile.theme == L"Light") window_.ApplyTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Light);
+                else window_.ApplyTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Default);
+                settingsViewModel_.LanguageIndex(profile.language == L"zh-CN" ? 1 : 0);
+                settingsViewModel_.ThemeIndex(profile.theme == L"Dark" ? 1 : profile.theme == L"System" ? 2 : 0);
                 settingsModel_ = settings.ReadSettings();
                 if (remotePower_) remotePower_->UpdateSettings(settingsModel_);
                 if (remoteSessions_) remoteSessions_->UpdateSettings(settingsModel_);
-                m_settingsPageActions.AutoStart(Osmium::Core::IsAutoStartEnabled());
-                m_settingsPageActions.ServiceAutoStart(Osmium::Core::IsServiceAutoStartEnabled());
-                m_settingsPageActions.CloseToTray(settingsModel_.CloseToTray);
-                m_settingsPageActions.HideToTrayOnMinimize(settingsModel_.HideToTrayOnMinimize);
-                m_settingsPageActions.ConnectionModeIndex(static_cast<int>(settingsModel_.ConnectionMode));
-                m_settingsPageActions.AllowRemoteControl(settingsModel_.AllowRemoteControl);
-                m_settingsPageActions.RequireApproval(settingsModel_.RequireApprovalDialog);
-                m_settingsPageActions.EnableEncryption(settingsModel_.EnableEncryption);
-                m_settingsPageActions.HostAllowRemotePower(settingsModel_.HostAllowRemotePower);
-                m_settingsPageActions.HostAllowQuickLaunch(settingsModel_.HostAllowQuickLaunch);
-                m_settingsPageActions.HostAllowFileTransfer(settingsModel_.HostAllowFileTransfer);
-                m_settingsPageActions.HostAllowVirtualKeyboard(settingsModel_.HostAllowVirtualKeyboard);
-                m_settingsPageActions.HostUsePrivacyWallpaper(settingsModel_.HostUsePrivacyWallpaper);
-                m_settingsPageActions.EnableSharedClipboard(settingsModel_.EnableSharedClipboard);
-                m_settingsPageActions.SharedClipboardImages(settingsModel_.SharedClipboardSyncImages);
-                m_settingsPageActions.HostAllowPrivacyScreen(settingsModel_.HostAllowPrivacyScreen);
-                m_settingsPageActions.HostMaxWidth(std::to_wstring(settingsModel_.HostMaxWidth));
-                m_settingsPageActions.HostMaxHeight(std::to_wstring(settingsModel_.HostMaxHeight));
-                m_settingsPageActions.HostMaxFps(std::to_wstring(settingsModel_.HostMaxFps));
-                m_settingsPageActions.HostMaxBitrate(std::to_wstring(settingsModel_.HostMaxBitrateKbps));
-                m_settingsPageActions.FixedAccessCode(profile.fixedAccessCode);
-                m_settingsPageActions.UseFixedAccessCode(profile.useFixedAccessCode);
-                m_settingsPageActions.RefreshPolicyIndex(profile.refreshPolicy == L"ManualOnly" ? 0 :
+                settingsViewModel_.AutoStart(Osmium::Core::IsAutoStartEnabled());
+                settingsViewModel_.ServiceAutoStart(Osmium::Core::IsServiceAutoStartEnabled());
+                settingsViewModel_.CloseToTray(settingsModel_.CloseToTray);
+                settingsViewModel_.HideToTrayOnMinimize(settingsModel_.HideToTrayOnMinimize);
+                settingsViewModel_.ConnectionModeIndex(static_cast<int>(settingsModel_.ConnectionMode));
+                settingsViewModel_.AllowRemoteControl(settingsModel_.AllowRemoteControl);
+                settingsViewModel_.RequireApproval(settingsModel_.RequireApprovalDialog);
+                settingsViewModel_.EnableEncryption(settingsModel_.EnableEncryption);
+                settingsViewModel_.HostAllowRemotePower(settingsModel_.HostAllowRemotePower);
+                settingsViewModel_.HostAllowQuickLaunch(settingsModel_.HostAllowQuickLaunch);
+                settingsViewModel_.HostAllowFileTransfer(settingsModel_.HostAllowFileTransfer);
+                settingsViewModel_.HostAllowVirtualKeyboard(settingsModel_.HostAllowVirtualKeyboard);
+                settingsViewModel_.HostUsePrivacyWallpaper(settingsModel_.HostUsePrivacyWallpaper);
+                settingsViewModel_.EnableSharedClipboard(settingsModel_.EnableSharedClipboard);
+                settingsViewModel_.SharedClipboardImages(settingsModel_.SharedClipboardSyncImages);
+                settingsViewModel_.HostAllowPrivacyScreen(settingsModel_.HostAllowPrivacyScreen);
+                settingsViewModel_.HostMaxWidth(std::to_wstring(settingsModel_.HostMaxWidth));
+                settingsViewModel_.HostMaxHeight(std::to_wstring(settingsModel_.HostMaxHeight));
+                settingsViewModel_.HostMaxFps(std::to_wstring(settingsModel_.HostMaxFps));
+                settingsViewModel_.HostMaxBitrate(std::to_wstring(settingsModel_.HostMaxBitrateKbps));
+                settingsViewModel_.FixedAccessCode(profile.fixedAccessCode);
+                settingsViewModel_.UseFixedAccessCode(profile.useFixedAccessCode);
+                settingsViewModel_.RefreshPolicyIndex(profile.refreshPolicy == L"ManualOnly" ? 0 :
                                              profile.refreshPolicy == L"OnAppStartup" ? 2 : 1);
                 std::wstring info(profile.deviceName);
                 info += L"\nVersion " + Osmium::Core::AppVersionInfo::Current();
@@ -4042,9 +4003,9 @@ namespace
                     m_overviewViewModel.HasDeviceId(true);
                 }
                 m_overviewViewModel.AccessCode(profile.temporaryAccessCode);
-                m_accountPageActions.AccountEmail(account_->Email());
-                m_accountPageActions.AccountUsername(account_->Username());
-                m_accountPageActions.AccountStatus(account_->IsLoggedIn()
+                accountViewModel_.AccountEmail(account_->Email());
+                accountViewModel_.AccountUsername(account_->Username());
+                accountViewModel_.AccountStatus(account_->IsLoggedIn()
                                     ? L"Signed in as " + (account_->Username().empty() ? account_->Email() : account_->Username())
                                     : L"Not signed in");
                 m_overviewViewModel.ProfileText(winrt::hstring(info));
@@ -4062,7 +4023,7 @@ namespace
             {
                 if (!engine_) engine_ = std::make_unique<Osmium::Core::Engine>(&LogNative);
                 m_overviewViewModel.Status(engine_->DeviceSummary());
-                m_settingsPageActions.SystemServiceStatus(engine_->IsSystemServiceRunning()
+                settingsViewModel_.SystemServiceStatus(engine_->IsSystemServiceRunning()
                                           ? L"Windows service is installed and running" : L"Windows service is not running");
             }
             catch (winrt::hresult_error const& error)
@@ -4094,7 +4055,7 @@ namespace
                                                                       if (auto self = weak.get())
                                                                       {
                                                                           if (refreshed) self->OnAccountAuthenticated();
-                                                                          self->m_accountPageActions.AccountStatus(refreshed ? L"Account session restored" : L"Sign in again to restore the account session");
+                                                                          self->accountViewModel_.AccountStatus(refreshed ? L"Account session restored" : L"Sign in again to restore the account session");
                                                                       }
                                                                   });
                         }).detach();
@@ -4115,12 +4076,11 @@ namespace
         std::deque<Osmium::Core::ServerAnnouncement> pendingAnnouncements_;
         std::set<std::wstring, std::less<>> queuedAnnouncementIds_;
         winrt::Osmium::UI::Xaml::View::Windows::MainWindow window_{ nullptr };
-        winrt::Microsoft::UI::Xaml::FrameworkElement panel_{ nullptr };
         winrt::Osmium::ViewModels::RemoteHomeViewModel m_overviewViewModel{nullptr};
-        winrt::Osmium::ViewModels::AccountViewModel m_accountPageActions{nullptr};
-        winrt::Osmium::ViewModels::SettingsViewModel m_settingsPageActions{nullptr};
-        winrt::Osmium::ViewModels::FileTransferViewModel m_fileTransferPageActions{nullptr};
-        winrt::Osmium::ViewModels::TouchLayoutsViewModel m_touchLayoutsPageActions{nullptr};
+        winrt::Osmium::ViewModels::AccountViewModel accountViewModel_{nullptr};
+        winrt::Osmium::ViewModels::SettingsViewModel settingsViewModel_{nullptr};
+        winrt::Osmium::ViewModels::FileTransferViewModel fileTransferViewModel_{nullptr};
+        winrt::Osmium::ViewModels::TouchLayoutsViewModel touchLayoutsViewModel_{nullptr};
         winrt::Osmium::ViewModels::PortMappingViewModel portMappingViewModel_{nullptr};
         winrt::Osmium::ViewModels::RemoteConnectViewModel remoteConnectViewModel_{nullptr};
         std::jthread connectWorker_;
@@ -4154,14 +4114,6 @@ namespace
 
         std::vector<std::pair<winrt::guid, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow>> shellWindows_;
 
-        winrt::Microsoft::UI::Xaml::Controls::ContentDialog announcementDialog_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock announcementText_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ContentDialog approvalDialog_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock approvalText_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ContentDialog portMappingApprovalDialog_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock portMappingApprovalText_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ContentDialog errorDialog_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock errorText_{ nullptr };
         bool identityInitialized_{};
         bool ltokenRefreshStarted_{};
         bool oauthLookupStarted_{};
