@@ -47,3 +47,5 @@ import winrt.Windows.UI.Xaml.Interop;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.XamlTypeInfo;
 import winrt.Osmium.Updater.UI;
+
+#include "UI/UpdaterWindow.xaml.h"
