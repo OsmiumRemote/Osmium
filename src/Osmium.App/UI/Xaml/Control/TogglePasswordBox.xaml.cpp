@@ -1,6 +1,6 @@
-#include "XamlWorkaround.h"
+﻿#include "XamlWorkaround.h"
 #include "UI/Xaml/Control/TogglePasswordBox.xaml.h"
-#include "Generated Files/UI/Xaml/Control/TogglePasswordBox.xaml.g.hpp"
+#include "UI/Xaml/Control/TogglePasswordBox.xaml.g.hpp"
 #if __has_include("UI/Xaml/Control/TogglePasswordBox.g.cpp")
 #include "UI/Xaml/Control/TogglePasswordBox.g.cpp"
 #endif

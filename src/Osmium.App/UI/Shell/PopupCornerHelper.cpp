@@ -26,10 +26,12 @@ namespace Osmium::UI::Shell
                 std::scoped_lock lock(AttachedControlMutex);
                 if (!AttachedComboBoxes.insert(winrt::get_abi(combo)).second) return;
             }
-            const auto root = combo.XamlRoot();
             const auto queue = combo.DispatcherQueue();
-            combo.DropDownOpened([root, queue](auto&&, auto&&)
+            combo.DropDownOpened([weak = winrt::make_weak(combo), queue](auto&&, auto&&)
                                  {
+                                     const auto control = weak.get();
+                                     if (!control) return;
+                                     const auto root = control.XamlRoot();
                                      RoundOpenPopups(root);
                                      if (queue)
                                      {
@@ -89,8 +91,11 @@ namespace Osmium::UI::Shell
             std::scoped_lock lock(AttachedControlMutex);
             if (!AttachedFlyouts.insert(winrt::get_abi(flyout)).second) return;
         }
-        flyout.Opened([root = anchor.XamlRoot(), queue = anchor.DispatcherQueue()](auto&&, auto&&)
+        flyout.Opened([weak = winrt::make_weak(anchor), queue = anchor.DispatcherQueue()](auto&&, auto&&)
                       {
+                          const auto element = weak.get();
+                          if (!element) return;
+                          const auto root = element.XamlRoot();
                           RoundOpenPopups(root);
                           if (queue)
                           {
@@ -111,15 +116,14 @@ namespace Osmium::UI::Shell
     void AttachPopupCornerBehavior(winrt::Microsoft::UI::Xaml::Window const& window)
     {
         if (!window) return;
-        auto root = window.Content().as<winrt::Microsoft::UI::Xaml::UIElement>();
-        const auto pointerPressed = winrt::Microsoft::UI::Xaml::Input::PointerEventHandler(
-            [xamlRoot = root.XamlRoot()](auto&&, auto&&) { RoundOpenPopups(xamlRoot); });
-        root.AddHandler(winrt::Microsoft::UI::Xaml::UIElement::PointerPressedEvent(),
-            pointerPressed.as<winrt::Windows::Foundation::IInspectable>(), true);
-        const auto keyDown = winrt::Microsoft::UI::Xaml::Input::KeyEventHandler(
-            [xamlRoot = root.XamlRoot()](auto&&, auto&&) { RoundOpenPopups(xamlRoot); });
-        root.AddHandler(winrt::Microsoft::UI::Xaml::UIElement::KeyDownEvent(),
-            keyDown.as<winrt::Windows::Foundation::IInspectable>(), true);
+        auto root = window.Content();
+        if (!root) return;
+        const auto roundPopups = [weak = winrt::make_weak(root)](auto const&, auto const&)
+        {
+            if (const auto element = weak.get()) RoundOpenPopups(element.XamlRoot());
+        };
+        root.PointerPressed(roundPopups);
+        root.KeyDown(roundPopups);
         std::vector<winrt::Microsoft::UI::Xaml::DependencyObject> pending{ root };
         while (!pending.empty())
         {

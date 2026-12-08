@@ -16,7 +16,7 @@ namespace Osmium.UI.Xaml.View.Windows
         String SelectedSection { get; };
         Microsoft.UI.Xaml.Visibility SectionVisibility(String section, String selectedSection);
         void NavigateTo(String section);
-        Windows.Foundation.IAsyncAction ShowAnnouncementAsync(String title, String message, Boolean important);
+        Windows.Foundation.IAsyncOperation<Boolean> ShowAnnouncementAsync(String title, String message, Boolean important);
         Windows.Foundation.IAsyncOperation<Boolean> ConfirmRemoteSessionAsync(String message);
         Windows.Foundation.IAsyncOperation<Boolean> ConfirmPortMappingAsync(String message);
         Windows.Foundation.IAsyncAction ShowErrorAsync(String message);

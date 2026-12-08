@@ -108,8 +108,13 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="XamlGeneratedWorkaround.h" />
-    <ClCompile Include="App.ixx" />
-    <ClCompile Include="App.cpp" />
+    <ApplicationDefinition Include="App.xaml" />
+    <ClCompile Include="App.xaml.ixx">
+      <DependentUpon>App.xaml</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="App.xaml.cpp">
+      <DependentUpon>App.xaml</DependentUpon>
+    </ClCompile>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Core\AppRuntime.ixx" />
     <ClCompile Include="Core\SettingsService.ixx" />
@@ -251,23 +256,41 @@
     <ClCompile Include="UI\Shell\TrimmedToolTipController.ixx" />
     <ClCompile Include="UI\Shell\TrimmedToolTipController.cpp" />
     <Page Include="UI\Xaml\Control\OsmiumLogoControl.xaml" />
-    <Midl Include="UI\Xaml\Control\OsmiumLogoControl.idl" />
-    <ClInclude Include="UI\Xaml\Control\OsmiumLogoControl.xaml.h" />
-    <ClCompile Include="UI\Xaml\Control\OsmiumLogoControl.xaml.cpp" />
+    <Midl Include="UI\Xaml\Control\OsmiumLogoControl.idl">
+      <DependentUpon>UI\Xaml\Control\OsmiumLogoControl.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\Control\OsmiumLogoControl.xaml.h">
+      <DependentUpon>UI\Xaml\Control\OsmiumLogoControl.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\Control\OsmiumLogoControl.xaml.cpp">
+      <DependentUpon>UI\Xaml\Control\OsmiumLogoControl.xaml</DependentUpon>
+    </ClCompile>
     <Midl Include="UI\Xaml\Control\VerticallyAlignedTextBox.idl" />
     <ClInclude Include="UI\Xaml\Control\VerticallyAlignedTextBox.h" />
     <ClCompile Include="UI\Xaml\Control\VerticallyAlignedTextBox.cpp" />
     <Page Include="UI\Xaml\Control\TogglePasswordBox.xaml" />
-    <Midl Include="UI\Xaml\Control\TogglePasswordBox.idl" />
-    <ClInclude Include="UI\Xaml\Control\TogglePasswordBox.xaml.h" />
-    <ClCompile Include="UI\Xaml\Control\TogglePasswordBox.xaml.cpp" />
+    <Midl Include="UI\Xaml\Control\TogglePasswordBox.idl">
+      <DependentUpon>UI\Xaml\Control\TogglePasswordBox.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\Control\TogglePasswordBox.xaml.h">
+      <DependentUpon>UI\Xaml\Control\TogglePasswordBox.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\Control\TogglePasswordBox.xaml.cpp">
+      <DependentUpon>UI\Xaml\Control\TogglePasswordBox.xaml</DependentUpon>
+    </ClCompile>
     <Content Include="Assets\zh-cn-l.ttf;Assets\Fonts\FluentSystemIcons-Regular.ttf">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Page Include="UI\Xaml\Control\SettingsRowCard.xaml" />
-    <Midl Include="UI\Xaml\Control\SettingsRowCard.idl" />
-    <ClInclude Include="UI\Xaml\Control\SettingsRowCard.xaml.h" />
-    <ClCompile Include="UI\Xaml\Control\SettingsRowCard.xaml.cpp" />
+    <Midl Include="UI\Xaml\Control\SettingsRowCard.idl">
+      <DependentUpon>UI\Xaml\Control\SettingsRowCard.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\Control\SettingsRowCard.xaml.h">
+      <DependentUpon>UI\Xaml\Control\SettingsRowCard.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\Control\SettingsRowCard.xaml.cpp">
+      <DependentUpon>UI\Xaml\Control\SettingsRowCard.xaml</DependentUpon>
+    </ClCompile>
     <Midl Include="UI\Xaml\Control\CursorLockGrid.idl" />
     <ClInclude Include="UI\Xaml\Control\CursorLockGrid.h" />
     <ClCompile Include="UI\Xaml\Control\CursorLockGrid.cpp" />
@@ -280,106 +303,106 @@
     <ClCompile Include="UI\Xaml\View\Windows\AccountChallengePresenter.cpp" />
     <Page Include="UI\Xaml\View\Windows\CloudCaptchaWindow.xaml" />
     <Midl Include="UI\Xaml\View\Windows\CloudCaptchaWindow.idl">
-      <DependentUpon>CloudCaptchaWindow.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Windows\CloudCaptchaWindow.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Xaml\View\Windows\CloudCaptchaWindow.xaml.h">
-      <DependentUpon>CloudCaptchaWindow.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Windows\CloudCaptchaWindow.xaml</DependentUpon>
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Windows\CloudCaptchaWindow.xaml.cpp">
-      <DependentUpon>CloudCaptchaWindow.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Windows\CloudCaptchaWindow.xaml</DependentUpon>
     </ClCompile>
     <Midl Include="ViewModels\GamepadMapperViewModel.idl" />
     <ClInclude Include="ViewModels\GamepadMapperViewModel.h" />
     <ClCompile Include="ViewModels\GamepadMapperViewModel.cpp" />
     <Page Include="UI\Xaml\View\Pages\GamepadMapperPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\GamepadMapperPage.idl">
-      <DependentUpon>GamepadMapperPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\GamepadMapperPage.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Xaml\View\Pages\GamepadMapperPage.xaml.h">
-      <DependentUpon>GamepadMapperPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\GamepadMapperPage.xaml</DependentUpon>
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Pages\GamepadMapperPage.xaml.cpp">
-      <DependentUpon>GamepadMapperPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\GamepadMapperPage.xaml</DependentUpon>
     </ClCompile>
     <Page Include="UI\Xaml\View\Pages\RemoteHomePage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\RemoteHomePage.idl">
-      <DependentUpon>RemoteHomePage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\RemoteHomePage.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Xaml\View\Pages\RemoteHomePage.xaml.h">
-      <DependentUpon>RemoteHomePage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\RemoteHomePage.xaml</DependentUpon>
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Pages\RemoteHomePage.xaml.cpp">
-      <DependentUpon>RemoteHomePage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\RemoteHomePage.xaml</DependentUpon>
     </ClCompile>
     <Page Include="UI\Xaml\View\Pages\RemoteConnectPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\RemoteConnectPage.idl">
-      <DependentUpon>RemoteConnectPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\RemoteConnectPage.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Xaml\View\Pages\RemoteConnectPage.xaml.h">
-      <DependentUpon>RemoteConnectPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\RemoteConnectPage.xaml</DependentUpon>
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Pages\RemoteConnectPage.xaml.cpp">
-      <DependentUpon>RemoteConnectPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\RemoteConnectPage.xaml</DependentUpon>
     </ClCompile>
     <Page Include="UI\Xaml\View\Pages\QuickLaunchPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\QuickLaunchPage.idl">
-      <DependentUpon>QuickLaunchPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\QuickLaunchPage.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Xaml\View\Pages\QuickLaunchPage.xaml.h">
-      <DependentUpon>QuickLaunchPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\QuickLaunchPage.xaml</DependentUpon>
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Pages\QuickLaunchPage.xaml.cpp">
-      <DependentUpon>QuickLaunchPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\QuickLaunchPage.xaml</DependentUpon>
     </ClCompile>
     <Page Include="UI\Xaml\View\Pages\PortMappingPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\PortMappingPage.idl">
-      <DependentUpon>PortMappingPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\PortMappingPage.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Xaml\View\Pages\PortMappingPage.xaml.h">
-      <DependentUpon>PortMappingPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\PortMappingPage.xaml</DependentUpon>
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Pages\PortMappingPage.xaml.cpp">
-      <DependentUpon>PortMappingPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\PortMappingPage.xaml</DependentUpon>
     </ClCompile>
     <Page Include="UI\Xaml\View\Pages\FileTransferPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\FileTransferPage.idl">
-      <DependentUpon>FileTransferPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\FileTransferPage.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Xaml\View\Pages\FileTransferPage.xaml.h">
-      <DependentUpon>FileTransferPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\FileTransferPage.xaml</DependentUpon>
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Pages\FileTransferPage.xaml.cpp">
-      <DependentUpon>FileTransferPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\FileTransferPage.xaml</DependentUpon>
     </ClCompile>
     <Page Include="UI\Xaml\View\Pages\TouchLayoutsPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\TouchLayoutsPage.idl">
-      <DependentUpon>TouchLayoutsPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\TouchLayoutsPage.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Xaml\View\Pages\TouchLayoutsPage.xaml.h">
-      <DependentUpon>TouchLayoutsPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\TouchLayoutsPage.xaml</DependentUpon>
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Pages\TouchLayoutsPage.xaml.cpp">
-      <DependentUpon>TouchLayoutsPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\TouchLayoutsPage.xaml</DependentUpon>
     </ClCompile>
     <Page Include="UI\Xaml\View\Pages\AccountPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\AccountPage.idl">
-      <DependentUpon>AccountPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\AccountPage.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Xaml\View\Pages\AccountPage.xaml.h">
-      <DependentUpon>AccountPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\AccountPage.xaml</DependentUpon>
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Pages\AccountPage.xaml.cpp">
-      <DependentUpon>AccountPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\AccountPage.xaml</DependentUpon>
     </ClCompile>
     <Page Include="UI\Xaml\View\Pages\SettingsPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\SettingsPage.idl">
-      <DependentUpon>SettingsPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\SettingsPage.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Xaml\View\Pages\SettingsPage.xaml.h">
-      <DependentUpon>SettingsPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\SettingsPage.xaml</DependentUpon>
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Pages\SettingsPage.xaml.cpp">
-      <DependentUpon>SettingsPage.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Pages\SettingsPage.xaml</DependentUpon>
     </ClCompile>
     <Midl Include="ViewModels\PortMappingEntry.idl" />
     <ClInclude Include="ViewModels\PortMappingEntry.h" />
@@ -425,33 +448,33 @@
       <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>
     </ClInclude>
     <Midl Include="UI\Xaml\View\Windows\MainWindow.idl">
-      <DependentUpon>MainWindow.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>
     </Midl>
     <ClCompile Include="UI\Xaml\View\Windows\MainWindow.xaml.cpp">
-      <DependentUpon>MainWindow.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>
     </ClCompile>
     <Midl Include="ViewModels\RemoteSessionViewModel.idl" />
     <ClInclude Include="ViewModels\RemoteSessionViewModel.h" />
     <ClCompile Include="ViewModels\RemoteSessionViewModel.cpp" />
     <Page Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml" />
     <Midl Include="UI\Xaml\View\Windows\RemoteSessionWindow.idl">
-      <DependentUpon>RemoteSessionWindow.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Windows\RemoteSessionWindow.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml.h">
-      <DependentUpon>RemoteSessionWindow.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Windows\RemoteSessionWindow.xaml</DependentUpon>
     </ClInclude>
     <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml.cpp">
-      <DependentUpon>RemoteSessionWindow.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Windows\RemoteSessionWindow.xaml</DependentUpon>
     </ClCompile>
     <Page Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml" />
     <ClInclude Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml.h">
-      <DependentUpon>ShellAssistanceWindow.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Windows\ShellAssistanceWindow.xaml</DependentUpon>
     </ClInclude>
     <Midl Include="UI\Xaml\View\Windows\ShellAssistanceWindow.idl">
-      <DependentUpon>ShellAssistanceWindow.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Windows\ShellAssistanceWindow.xaml</DependentUpon>
     </Midl>
     <ClCompile Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml.cpp">
-      <DependentUpon>ShellAssistanceWindow.xaml</DependentUpon>
+      <DependentUpon>UI\Xaml\View\Windows\ShellAssistanceWindow.xaml</DependentUpon>
     </ClCompile>
     <Content Include="Assets\Shell\**\*.*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -477,6 +500,18 @@
       <OsmiumEngineFile Include="$(OsmiumEngineBinDir)\OsmiumEngine.dll;$(OsmiumEngineBinDir)\SDL3.dll;$(OsmiumEngineBinDir)\avcodec-*.dll;$(OsmiumEngineBinDir)\avutil-*.dll;$(OsmiumEngineBinDir)\swscale-*.dll;$(OsmiumEngineBinDir)\swresample-*.dll;$(OsmiumEngineBinDir)\gamecontrollerdb.txt" />
     </ItemGroup>
     <Copy SourceFiles="@(OsmiumEngineFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- The module dependency scan reads .xaml.g.hpp includes in the XAML code-behind. -->
+  <Target Name="GenerateXamlBeforeCppModuleScan"
+          BeforeTargets="FixupCLCompileOptions"
+          DependsOnTargets="CppWinRTMakeProjections;MarkupCompilePass2"
+          Condition="'$(DesignTimeBuild)' != 'true'" />
+  <!-- main.cpp starts the App module. The compiler's generated startup source expects a textual code-behind header. -->
+  <Target Name="RemoveUnusedGeneratedAppEntryPoint" AfterTargets="MarkupCompilePass2">
+    <ItemGroup>
+      <ClCompile Remove="@(ClCompile)"
+                 Condition="'%(ClCompile.CompilerIteration)' == 'XamlGenerated' and '%(ClCompile.Filename)%(ClCompile.Extension)' == 'App.xaml.g.cpp'" />
+    </ItemGroup>
   </Target>
   <Target Name="InjectModuleImportsIntoXamlGenerated" AfterTargets="ComputeXamlGeneratedCompileInputs" BeforeTargets="ClCompile">
     <ItemGroup>

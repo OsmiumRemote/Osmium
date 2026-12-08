@@ -1,0 +1,240 @@
+﻿module;
+
+#include "XamlWorkaround.h"
+#include "App.xaml.g.h"
+
+export module Osmium.App;
+
+import winrt.Windows.Data.Json;
+import Osmium.Core.Engine;
+import Osmium.Core.AccountService;
+import Osmium.Core.AccountModels;
+import Osmium.UI.Xaml.View.Windows.AccountChallengePresenter;
+import Osmium.Core.SettingsService;
+import Osmium.Core.SignalingClient;
+import Osmium.Core.RemoteSessionCoordinator;
+import Osmium.Core.QuickLaunchHostService;
+import Osmium.Core.FileWorkspaceQueue;
+import Osmium.Core.DeviceWallpaperStore;
+import Osmium.Core.LoggingService;
+import Osmium.Core.ShellCredentialStore;
+import Osmium.Core.OsmiumSettings;
+import Osmium.Core.ServerAnnouncement;
+import Osmium.Core.RemotePowerService;
+import Osmium.Core.TaskbarFlashController;
+import Osmium.UI.Shell.TrayIconController;
+
+export namespace winrt::Osmium::implementation
+{
+    struct App : AppT<App>
+    {
+        static inline App* active_{};
+        ~App();
+        static void LogNative(char const* message);
+        void BindViewModels();
+        void OnLaunched(winrt::Microsoft::UI::Xaml::LaunchActivatedEventArgs const&);
+
+    private:
+        ::Osmium::Core::AccountApiResult ResolveCaptcha(::Osmium::Core::AccountApiResult result, bool applyLoginSession = false);
+        static std::wstring AccountError(int code, std::wstring_view prefix);
+        void InitializeAccount();
+        void SynchronizeClipboard();
+        void StartPortMapping(bool shell);
+        void OpenShellAssistance();
+        void StopSelectedPortMapping();
+        static std::wstring WorkspaceChildPath(std::wstring_view parent, std::wstring_view child);
+        void RefreshWorkspace();
+        void OpenWorkspaceSelection();
+        void CreateWorkspaceFolder();
+        void UploadWorkspaceFile();
+        void RefreshFileWorkspaceQueue();
+        enum class QuickLaunchOperation
+        {
+            Browse, Validate, Launch
+        };
+        struct PendingQuickLaunch
+        {
+            QuickLaunchOperation Operation;
+            std::wstring Id, Target;
+            std::chrono::steady_clock::time_point Deadline;
+        };
+        std::wstring QuickLaunchTarget() const;
+        bool IsLocalQuickLaunchTarget(std::wstring_view target) const;
+        bool BeginQuickLaunch(QuickLaunchOperation operation, std::wstring const& target);
+        void CompleteQuickLaunch(winrt::hstring const& status);
+        void CancelQuickLaunch(winrt::hstring const& status);
+        bool MatchesQuickLaunch(QuickLaunchOperation operation, winrt::Windows::Data::Json::JsonObject const& message) const;
+        void ShowQuickLaunchEntries(std::wstring const& target, std::vector<::Osmium::Core::QuickLaunchBrowseEntry> const& directories,
+                                    std::vector<::Osmium::Core::QuickLaunchBrowseEntry> const& executables);
+        void BrowseQuickLaunchDirectory();
+        void AcceptQuickLaunchValidation(std::wstring const& target, std::wstring const& path, std::wstring const& name, std::wstring const& icon);
+        void ValidateQuickLaunchPath();
+        static std::vector<::Osmium::Core::QuickLaunchBrowseEntry> ReadQuickLaunchEntries(winrt::Windows::Data::Json::JsonObject const& message, winrt::hstring const& key);
+        void HandleQuickLaunchBrowseResponse(winrt::Windows::Data::Json::JsonObject const& message);
+        void HandleQuickLaunchValidateResponse(winrt::Windows::Data::Json::JsonObject const& message);
+        void StartQuickLaunch(std::wstring const& target, std::wstring const& appId, std::wstring const& path, std::wstring const& name);
+        void HandleQuickLaunchStartResponse(winrt::Windows::Data::Json::JsonObject const& message);
+        void HandleAccountAction(winrt::hstring const& action);
+        void HandleSettingsAction(winrt::hstring const& action);
+        void HandleFileTransferAction(winrt::hstring const& action);
+        void HandleTouchLayoutsAction(winrt::hstring const& action);
+        void HandleQuickLaunchAction(winrt::hstring const& action);
+        void CheckForUpdates();
+        void RefreshConnectCooldown(bool refreshLabel = false);
+        void ConnectSelectedDevice();
+        void CancelClientConnect();
+        void RefreshRecentSessions();
+        void RememberRemoteSession(std::wstring const& id);
+        void ModifyRecentSessions(winrt::hstring const& action);
+        void OnAccountAuthenticated();
+        void CloseRemoteSessionWindow() noexcept;
+        void RequestExit();
+        void RequestServiceAutoStart(bool enabled, ::Osmium::Core::SettingsService const& settings);
+        void StartQrLogin();
+        void CancelQrLogin();
+        void RunServiceInstaller(bool install);
+        void HandleRemotePowerMessage(winrt::Windows::Data::Json::JsonObject const& message);
+        void QueueAnnouncements(std::vector<::Osmium::Core::ServerAnnouncement> announcements);
+        void HandleAnnouncementMessage(winrt::Windows::Data::Json::JsonObject const& message);
+        void UpdateQuickLaunchPolicy();
+        void HandleQuickLaunchMessage(winrt::Windows::Data::Json::JsonObject const& message);
+        void ShowNextAnnouncement();
+        winrt::fire_and_forget ShowAnnouncementDialog(::Osmium::Core::ServerAnnouncement announcement);
+        winrt::fire_and_forget ShowIncomingSessionApproval(std::wstring deviceName, std::wstring deviceId,
+                                                           std::shared_ptr<std::promise<bool>> result);
+        winrt::fire_and_forget ShowPortMappingApproval(std::wstring address, int port,
+                                                       std::shared_ptr<std::promise<bool>> result);
+        void ShowErrorDialog(winrt::hstring const& message);
+        void ShowErrorDialog(wchar_t const* message);
+        winrt::fire_and_forget ShowErrorDialogAsync(std::wstring message);
+        void FetchStartupAnnouncements();
+        void RefreshOAuthProviders();
+        void ApplyAccountDeviceList(std::vector<::Osmium::Core::AccountDevice> const& devices);
+        void HandleAccountDeviceSync(winrt::Windows::Data::Json::JsonObject const& message);
+        void RefreshAccountDevices();
+        void UpdateAccountProfile();
+        void SendRemotePower(std::wstring const& action);
+        void RefreshQuickLaunchApps();
+        void AddQuickLaunchApp();
+        void DeleteQuickLaunchApp();
+        void RefreshBlacklist();
+        void RemoveBlacklistUser();
+        void RefreshAccountHistory();
+        void LoadTouchLayouts(bool reset, bool next = false);
+        void ImportSelectedTouchLayout();
+        void RenameAccountDevice();
+        void RemoveAccountDevice();
+        template <typename Mutation>
+        void RunDeviceMutation(std::wstring_view progress, Mutation mutation);
+        void SignIn();
+        void LookupRecovery();
+        winrt::hstring SelectedRecoveryChannel() const;
+        void SendPasswordResetCode();
+        void SendRecoveryLoginCode();
+        void SendRecoveryAction(bool login);
+        void ConfirmPasswordReset();
+        void ConfirmRecoveryLogin();
+        void SendRegistrationCode();
+        void CompleteRegistration();
+        void VerifyTwoFa();
+        void SignInWithKey();
+        void SignInWithOAuth(std::wstring const& provider);
+        std::wstring SelectedOAuthProvider() const;
+        void BindOAuthProvider();
+        void UnbindOAuthProvider();
+        void SignOut();
+        template<typename Operation>
+        void RunAccountAction(std::wstring const& progress, std::wstring const& success, Operation&& operation);
+        void StartTwoFaSetup();
+        void ConfirmTwoFaSetup();
+        void RemoveTwoFa();
+        void SendLoginKeyCreationCode();
+        void RefreshLoginKeys();
+        void CreateLoginKey();
+        void DeleteLoginKey();
+        void RefreshNativeAccountStatus();
+        void SendEmailChangeCode();
+        void ConfirmEmailChange();
+        void SendPasswordSetupCode();
+        void ConfirmPasswordSetup();
+        void SendRecoveryEmailCode();
+        void ConfirmRecoveryEmail();
+        void RemoveRecoveryEmail();
+        void SendAccountLockCode();
+        void LockAccount();
+        void UnlockAccount();
+        ::Osmium::Core::ShellCredentialStore CredentialStore() const;
+        void RefreshShellCredentialList();
+        winrt::fire_and_forget ChoosePrivacyWallpaper();
+        void ResetPrivacyWallpaper();
+        void ShowCachedWallpaper();
+        void DeleteCachedWallpaper();
+        void EnsureWallpaperStore();
+        void ClearLogs();
+        void SaveShellCredential();
+        void LoadShellCredential();
+        void WakeDevice();
+        void OnSettingsOpened();
+        void SavePreferences();
+        void CopyDeviceId();
+        void RegenerateAccessCode();
+        void SaveDeviceName();
+        void Refresh();
+        void StartLtokenRefresh();
+        std::unique_ptr<::Osmium::Core::Engine> engine_;
+        std::unique_ptr<::Osmium::Core::AccountService> account_;
+        std::unique_ptr<::Osmium::UI::Xaml::View::Windows::AccountChallengePresenter> captchaPresenter_;
+        std::unique_ptr<::Osmium::Core::SignalingClient> signaling_;
+        std::unique_ptr<::Osmium::Core::RemoteSessionCoordinator> remoteSessions_;
+        winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow remoteSessionWindow_{ nullptr };
+        std::unique_ptr<::Osmium::Core::FileWorkspaceQueue> fileWorkspaceQueue_;
+        std::unique_ptr<::Osmium::Core::LoggingService> logging_;
+        std::unique_ptr<::Osmium::Core::DeviceWallpaperStore> wallpapers_;
+        std::unique_ptr<::Osmium::Core::RemotePowerService> remotePower_;
+        std::unique_ptr<::Osmium::Core::TaskbarFlashController> taskbarFlash_;
+        std::unique_ptr<::Osmium::UI::Shell::TrayIconController> trayIcon_;
+        std::deque<::Osmium::Core::ServerAnnouncement> pendingAnnouncements_;
+        std::set<std::wstring, std::less<>> queuedAnnouncementIds_;
+        winrt::Osmium::UI::Xaml::View::Windows::MainWindow window_{ nullptr };
+        winrt::Osmium::ViewModels::RemoteHomeViewModel m_overviewViewModel{ nullptr };
+        winrt::Osmium::ViewModels::AccountViewModel accountViewModel_{ nullptr };
+        winrt::Osmium::ViewModels::SettingsViewModel settingsViewModel_{ nullptr };
+        winrt::Osmium::ViewModels::FileTransferViewModel fileTransferViewModel_{ nullptr };
+        winrt::Osmium::ViewModels::TouchLayoutsViewModel touchLayoutsViewModel_{ nullptr };
+        winrt::Osmium::ViewModels::PortMappingViewModel portMappingViewModel_{ nullptr };
+        winrt::Osmium::ViewModels::RemoteConnectViewModel remoteConnectViewModel_{ nullptr };
+        std::jthread connectWorker_;
+        std::wstring activeConnectSessionId_;
+        bool connectCancelRequested_{};
+        std::optional<std::wstring> touchLayoutCursor_, touchLayoutNext_;
+        std::vector<std::optional<std::wstring>> touchLayoutHistory_;
+        std::unique_ptr<::Osmium::Core::QuickLaunchHostService> quickLaunchHost_;
+        bool quickLaunchSigningOut_{};
+        std::uint64_t deviceListRevision_{};
+        winrt::hstring selectedAccountDevice_;
+        winrt::Osmium::ViewModels::QuickLaunchViewModel quickLaunchViewModel_{ nullptr };
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer uiStateTimer_{ nullptr };
+        std::optional<PendingQuickLaunch> pendingQuickLaunch_;
+        std::wstring validatedQuickLaunchTarget_, validatedQuickLaunchPath_, validatedQuickLaunchIcon_;
+        std::wstring twoFaToken_;
+        std::wstring twoFaSetupToken_;
+        std::wstring recoveryToken_;
+        std::wstring qrId_;
+        std::wstring qrPollSecret_;
+        std::jthread qrWorker_;
+        ::Osmium::Core::OsmiumSettings settingsModel_;
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer clipboardSyncTimer_{ nullptr };
+        std::uint32_t lastClipboardSequence_{};
+        std::uint32_t lastClipboardConfigSequence_{};
+        winrt::hstring deviceId_;
+        std::unordered_map<std::wstring, std::pair<bool, std::int64_t>> workspaceEntryTypes_;
+        std::vector<std::jthread> portMappingWorkers_;
+        std::vector<std::pair<winrt::guid, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow>> shellWindows_;
+        bool identityInitialized_{};
+        bool ltokenRefreshStarted_{};
+        bool oauthLookupStarted_{};
+        bool announcementDialogActive_{};
+        bool checkingForUpdates_{};
+        bool exiting_{};
+    };
+}

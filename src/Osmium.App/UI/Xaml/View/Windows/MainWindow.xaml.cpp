@@ -45,22 +45,39 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         NavigateTo(L"Overview");
     }
 
-    ContentDialog MainWindow::PrepareDialog(hstring const& key, hstring const& message)
+    winrt::Windows::Foundation::IAsyncOperation<ContentDialog> MainWindow::PrepareDialogAsync(hstring key, hstring message)
     {
         auto root = Root();
+        auto xamlRoot = root.XamlRoot();
+        const winrt::apartment_context uiThread;
+        for (int attempt = 0; !xamlRoot && attempt < 15; ++attempt)
+        {
+            co_await winrt::resume_after(std::chrono::milliseconds(30));
+            co_await uiThread;
+            xamlRoot = root.XamlRoot();
+        }
+        if (!xamlRoot) co_return nullptr;
+
         auto dialog = root.Resources().Lookup(box_value(key)).as<ContentDialog>();
         dialog.Content().as<TextBlock>().Text(message);
-        dialog.XamlRoot(root.XamlRoot());
-        return dialog;
+        dialog.XamlRoot(xamlRoot);
+        co_return dialog;
     }
 
-    winrt::Windows::Foundation::IAsyncAction MainWindow::ShowAnnouncementAsync(hstring const& title, hstring const& message, bool important)
+    winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ShowAnnouncementAsync(hstring title, hstring message, bool important)
     {
         auto lifetime = get_strong();
-        auto dialog = PrepareDialog(L"announcementDialog", message);
+        if (!AppWindow().IsVisible())
+        {
+            AppWindow().Show();
+            Activate();
+        }
+        auto dialog = co_await PrepareDialogAsync(L"announcementDialog", std::move(message));
+        if (!dialog) co_return false;
         dialog.Title(box_value(title));
         dialog.DefaultButton(important ? ContentDialogButton::Close : ContentDialogButton::None);
         co_await dialog.ShowAsync();
+        co_return true;
     }
 
     winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmRemoteSessionAsync(hstring const& message)
@@ -68,7 +85,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         auto lifetime = get_strong();
         AppWindow().Show();
         Activate();
-        auto dialog = PrepareDialog(L"approvalDialog", message);
+        auto dialog = co_await PrepareDialogAsync(L"approvalDialog", message);
+        if (!dialog) co_return false;
         co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
     }
 
@@ -77,15 +95,16 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         auto lifetime = get_strong();
         AppWindow().Show();
         Activate();
-        auto dialog = PrepareDialog(L"portMappingApprovalDialog", message);
+        auto dialog = co_await PrepareDialogAsync(L"portMappingApprovalDialog", message);
+        if (!dialog) co_return false;
         co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
     }
 
     winrt::Windows::Foundation::IAsyncAction MainWindow::ShowErrorAsync(hstring const& message)
     {
         auto lifetime = get_strong();
-        auto dialog = PrepareDialog(L"errorDialog", message);
-        co_await dialog.ShowAsync();
+        auto dialog = co_await PrepareDialogAsync(L"errorDialog", message);
+        if (dialog) co_await dialog.ShowAsync();
     }
 
     void MainWindow::ApplyTheme(ElementTheme theme)

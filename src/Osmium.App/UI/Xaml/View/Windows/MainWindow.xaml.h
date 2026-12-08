@@ -19,7 +19,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         hstring SelectedSection() const { return selectedSection_; }
         Microsoft::UI::Xaml::Visibility SectionVisibility(hstring const& section, hstring const& selectedSection) const noexcept;
         void NavigateTo(hstring const& section);
-        winrt::Windows::Foundation::IAsyncAction ShowAnnouncementAsync(hstring const& title, hstring const& message, bool important);
+        winrt::Windows::Foundation::IAsyncOperation<bool> ShowAnnouncementAsync(hstring title, hstring message, bool important);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmRemoteSessionAsync(hstring const& message);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmPortMappingAsync(hstring const& message);
         winrt::Windows::Foundation::IAsyncAction ShowErrorAsync(hstring const& message);
@@ -45,7 +45,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void SettingsOpened(event_token const& token) noexcept;
 
     private:
-        Microsoft::UI::Xaml::Controls::ContentDialog PrepareDialog(hstring const& key, hstring const& message);
+        winrt::Windows::Foundation::IAsyncOperation<Microsoft::UI::Xaml::Controls::ContentDialog> PrepareDialogAsync(hstring key, hstring message);
         void UpdateChrome();
         bool chromeInitialized_{};
         winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> userInteraction_;

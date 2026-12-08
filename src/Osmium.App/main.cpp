@@ -1,4 +1,4 @@
-#include <windows.h>
+﻿#include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <objbase.h>
@@ -76,9 +76,10 @@ namespace
 
     bool IsSecondaryInstance()
     {
-        const auto activation = winrt::Microsoft::Windows::AppLifecycle::AppInstance::GetCurrent().GetActivatedEventArgs();
-        const auto instance = winrt::Microsoft::Windows::AppLifecycle::AppInstance::FindOrRegisterForKey(L"Osmium");
+        using winrt::Microsoft::Windows::AppLifecycle::AppInstance;
+        const auto instance = AppInstance::FindOrRegisterForKey(L"Osmium");
         if (instance.IsCurrent()) return false;
+        const auto activation = AppInstance::GetCurrent().GetActivatedEventArgs();
         RedirectActivation(activation, instance);
         return true;
     }
@@ -297,7 +298,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         }
         winrt::Microsoft::UI::Xaml::Application::Start([](auto&&)
                                                        {
-                                                           Osmium::App::Start();
+                                                           winrt::make<winrt::Osmium::implementation::App>();
                                                        });
         ReleaseMutex(desktopUiMutex);
         Osmium::Core::CloseNativeHandle(desktopUiMutex);
