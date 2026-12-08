@@ -54,12 +54,11 @@ namespace Osmium::UI::Xaml::View::Windows
         bool closing{};
     };
 
-    AccountChallengePresenter::AccountChallengePresenter(winrt::Microsoft::UI::Dispatching::DispatcherQueue const& dispatcher,
-        winrt::Microsoft::UI::Xaml::FrameworkElement const& themeRoot)
+    AccountChallengePresenter::AccountChallengePresenter(winrt::Microsoft::UI::Xaml::Window const& owner)
         : state_(std::make_shared<State>())
     {
-        state_->dispatcher = dispatcher;
-        state_->themeRoot = winrt::make_weak(themeRoot);
+        state_->dispatcher = owner.DispatcherQueue();
+        state_->themeRoot = winrt::make_weak(owner.Content().as<winrt::Microsoft::UI::Xaml::FrameworkElement>());
     }
 
     AccountChallengePresenter::~AccountChallengePresenter() = default;

@@ -59,42 +59,42 @@ namespace Osmium::Core
             const auto value = object.GetNamedValue(name);
             if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Number) return 0;
             const double number = value.GetNumber();
-            if (number < 0 || number > 9007199254740991.0) return 0;
+            if (!std::isfinite(number) || number < 0 || number > 9007199254740991.0) return 0;
             return static_cast<long long>(number);
         }
 
         void AppendAccountDevices(winrt::Windows::Data::Json::JsonArray const& array, std::vector<AccountDevice>& devices)
         {
-        for (auto const& item : array)
-        {
-            if (item.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
-            const auto device = item.GetObject();
-            AccountDevice entry;
-            entry.deviceId = ReadString(device, L"device_id");
-            entry.deviceName = ReadString(device, L"custom_name");
-            if (entry.deviceName.empty()) entry.deviceName = ReadString(device, L"device_name");
-            entry.osVersion = ReadString(device, L"os_version");
-            entry.lastIp = ReadString(device, L"last_ip");
-            entry.online = ReadBool(device, L"is_online");
-            entry.allowRemote = ReadBool(device, L"allow_remote");
-            entry.allowRemotePower = ReadBool(device, L"allow_remote_power");
-            entry.wolMacs = ReadStringArray(device, L"wol_macs");
-            entry.wolBroadcasts = ReadStringArray(device, L"wol_broadcasts");
-            entry.rawDeviceName = ReadString(device, L"raw_device_name");
-            entry.customName = ReadString(device, L"custom_name");
-            entry.activeSessionId = ReadString(device, L"active_session_id");
-            entry.controllerUserId = ReadString(device, L"controller_user_id");
-            entry.controllerUserName = ReadString(device, L"controller_user_name");
-            entry.controllerDeviceId = ReadString(device, L"controller_device_id");
-            entry.controllerDeviceName = ReadString(device, L"controller_device_name");
-            entry.hostDisplayName = ReadString(device, L"host_display_name");
-            entry.allowQuickLaunch = ReadBool(device, L"allow_quick_launch");
-            entry.wolReady = ReadBool(device, L"wol_ready");
-            entry.isBeingControlled = ReadBool(device, L"is_being_controlled");
-            entry.sessionStartedAt = ReadInteger(device, L"session_started_at");
-            entry.lastActiveAt = ReadInteger(device, L"last_active_at");
-            devices.emplace_back(std::move(entry));
-        }
+            for (auto const& item : array)
+            {
+                if (item.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
+                const auto device = item.GetObject();
+                AccountDevice entry;
+                entry.deviceId = ReadString(device, L"device_id");
+                entry.deviceName = ReadString(device, L"custom_name");
+                if (entry.deviceName.empty()) entry.deviceName = ReadString(device, L"device_name");
+                entry.osVersion = ReadString(device, L"os_version");
+                entry.lastIp = ReadString(device, L"last_ip");
+                entry.online = ReadBool(device, L"is_online");
+                entry.allowRemote = ReadBool(device, L"allow_remote");
+                entry.allowRemotePower = ReadBool(device, L"allow_remote_power");
+                entry.wolMacs = ReadStringArray(device, L"wol_macs");
+                entry.wolBroadcasts = ReadStringArray(device, L"wol_broadcasts");
+                entry.rawDeviceName = ReadString(device, L"raw_device_name");
+                entry.customName = ReadString(device, L"custom_name");
+                entry.activeSessionId = ReadString(device, L"active_session_id");
+                entry.controllerUserId = ReadString(device, L"controller_user_id");
+                entry.controllerUserName = ReadString(device, L"controller_user_name");
+                entry.controllerDeviceId = ReadString(device, L"controller_device_id");
+                entry.controllerDeviceName = ReadString(device, L"controller_device_name");
+                entry.hostDisplayName = ReadString(device, L"host_display_name");
+                entry.allowQuickLaunch = ReadBool(device, L"allow_quick_launch");
+                entry.wolReady = ReadBool(device, L"wol_ready");
+                entry.isBeingControlled = ReadBool(device, L"is_being_controlled");
+                entry.sessionStartedAt = ReadInteger(device, L"session_started_at");
+                entry.lastActiveAt = ReadInteger(device, L"last_active_at");
+                devices.emplace_back(std::move(entry));
+            }
         }
 
         std::string ToUtf8(std::wstring_view value)

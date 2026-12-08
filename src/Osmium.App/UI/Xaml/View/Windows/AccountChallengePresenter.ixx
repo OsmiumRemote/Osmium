@@ -11,8 +11,7 @@ export namespace Osmium::UI::Xaml::View::Windows
     class AccountChallengePresenter final
     {
     public:
-        AccountChallengePresenter(winrt::Microsoft::UI::Dispatching::DispatcherQueue const& dispatcher,
-            winrt::Microsoft::UI::Xaml::FrameworkElement const& themeRoot);
+        explicit AccountChallengePresenter(winrt::Microsoft::UI::Xaml::Window const& owner);
         ~AccountChallengePresenter();
         AccountChallengePresenter(AccountChallengePresenter const&) = delete;
         AccountChallengePresenter& operator=(AccountChallengePresenter const&) = delete;

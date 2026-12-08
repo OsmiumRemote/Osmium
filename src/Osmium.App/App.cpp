@@ -64,7 +64,6 @@ import Osmium.Update.UpdateDownloadClient;
 import Osmium.Update.ReleaseIndex;
 import Osmium.Update.Models;
 import Osmium.UI.Shell.TrayIconController;
-import Osmium.UI.Shell.PopupCornerHelper;
 import winrt.Osmium.UI.Xaml.View.Windows;
 import winrt.Osmium.ViewModels;
 import Osmium.AppRuntime;
@@ -169,7 +168,7 @@ namespace
                 }
             });
             captchaPresenter_ = std::make_unique<Osmium::UI::Xaml::View::Windows::AccountChallengePresenter>(
-                window_.DispatcherQueue(), window_.Content().as<winrt::Microsoft::UI::Xaml::FrameworkElement>());
+                window_);
             lastClipboardSequence_ = Osmium::Core::ClipboardService::SequenceNumber();
             clipboardSyncTimer_ = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread().CreateTimer();
             clipboardSyncTimer_.Interval(std::chrono::milliseconds(500));
@@ -188,7 +187,6 @@ namespace
                     self->CancelQuickLaunch(L"Quick-launch request timed out.");
             });
             quickLaunchTimer_.Start();
-            Osmium::UI::Shell::AttachPopupCornerBehavior(window_);
             portMappingViewModel_.StartRequested([weak = get_weak()](auto const&, auto const&)
             {
                 if (auto self = weak.get()) self->StartPortMapping(false);

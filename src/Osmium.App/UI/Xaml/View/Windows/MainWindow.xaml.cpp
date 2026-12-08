@@ -3,6 +3,7 @@ import winrt.Microsoft.UI.Windowing;
 import winrt.Microsoft.UI;
 import winrtplus.Microsoft.UI.Interop;
 import Osmium.Core.ImmersiveWindowService;
+import Osmium.UI.Shell.PopupCornerHelper;
 #include "UI/Xaml/View/Windows/MainWindow.xaml.h"
 #if __has_include("UI/Xaml/View/Windows/MainWindow.g.cpp")
 #include "UI/Xaml/View/Windows/MainWindow.g.cpp"
@@ -93,6 +94,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (chromeInitialized_) return;
         chromeInitialized_ = true;
         UpdateChrome();
+        ::Osmium::UI::Shell::AttachPopupCornerBehavior(*this);
         Root().ActualThemeChanged([weak = get_weak()](auto const&, auto const&)
         {
             if (auto self = weak.get()) self->UpdateChrome();

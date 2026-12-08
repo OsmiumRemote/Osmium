@@ -396,26 +396,29 @@ namespace Osmium::Core
     {
         { std::lock_guard lock(mutex_); if (stopping_) return; }
         const auto type = JsonString(message, L"type");
-        if (type == L"connect_cooldown")
+        if (type == L"registered" || type == L"connect_cooldown" || type == L"connect_reject" || type == L"session_end")
         {
             using namespace winrt::Windows::Data::Json;
-            double remaining = 0;
-            for (const auto name : {L"remainingMs", L"cooldownMs"})
+            const auto readRemaining = [&](wchar_t const* name) -> std::optional<double>
             {
-                if (!message.HasKey(name)) continue;
+                if (!message.HasKey(name)) return std::nullopt;
                 const auto value = message.GetNamedValue(name);
-                if (value.ValueType() != JsonValueType::Number) continue;
-                remaining = value.GetNumber();
-                break;
-            }
-            const auto reason = JsonString(message, L"reason");
-            if (reason == L"REGISTERED" || reason == L"CLEARED")
-                connectCooldownUntil_.store(0);
-            else if (std::isfinite(remaining) && remaining > 0)
+                if (value.ValueType() != JsonValueType::Number) return std::nullopt;
+                const auto number = value.GetNumber();
+                return std::isfinite(number) ? std::optional<double>{number} : std::nullopt;
+            };
+            const auto remaining = type == L"registered" ? readRemaining(L"cooldownRemainingMs").value_or(0)
+                : readRemaining(L"remainingMs").value_or(readRemaining(L"cooldownMs").value_or(0));
+            auto reason = type == L"registered" ? std::wstring(L"REGISTERED") : JsonString(message, L"reason");
+            for (auto& ch : reason)
+                if (ch >= L'a' && ch <= L'z') ch -= L'a' - L'A';
+            if (remaining > 0)
                 connectCooldownUntil_.store(GetTickCount64() + static_cast<std::uint64_t>(
                     std::min(remaining, static_cast<double>(std::numeric_limits<int>::max()))));
+            else if (type == L"registered" || (type == L"connect_cooldown" && (reason == L"REGISTERED" || reason == L"CLEARED")))
+                connectCooldownUntil_.store(0);
         }
-        else if (type == L"incoming_connect") HandleIncomingConnect(message);
+        if (type == L"incoming_connect") HandleIncomingConnect(message);
         else if (type == L"connect_auth") HandleHostAuth(message);
         else if (type == L"session_end")
         {
