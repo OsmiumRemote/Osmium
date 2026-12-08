@@ -2,7 +2,14 @@
     x:Class="Osmium.UI.Xaml.View.Pages.TouchLayoutsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Osmium.UI.Xaml.Control">
+    xmlns:controls="using:Osmium.UI.Xaml.Control"
+    xmlns:vm="using:Osmium.ViewModels">
+
+    <Page.Resources>
+        <DataTemplate x:Key="ListEntryTemplate" x:DataType="vm:ListEntry">
+            <TextBlock Text="{x:Bind DisplayText}" />
+        </DataTemplate>
+    </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24" Spacing="12">
@@ -23,7 +30,9 @@
                 <Button x:Name="importTouchLayoutButton" Content="Add selected layout"  Tag="ImportSelectedTouchLayout" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <ListView
-                x:Name="touchLayouts_"
+                ItemsSource="{x:Bind ViewModel.Layouts}"
+                ItemTemplate="{StaticResource ListEntryTemplate}"
+                SelectedItem="{x:Bind ViewModel.SelectedLayouts, Mode=TwoWay}"
                 Height="180"
                 SelectionMode="Single" />
             <TextBlock x:Name="touchLayoutStatus_" TextWrapping="Wrap" />

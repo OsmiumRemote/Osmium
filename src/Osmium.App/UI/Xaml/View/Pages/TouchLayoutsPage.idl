@@ -1,4 +1,4 @@
-import "ViewModels/PageActionViewModel.idl";
+import "ViewModels/TouchLayoutsViewModel.idl";
 
 namespace Osmium.UI.Xaml.View.Pages
 {
@@ -6,6 +6,6 @@ namespace Osmium.UI.Xaml.View.Pages
     runtimeclass TouchLayoutsPage : Microsoft.UI.Xaml.Controls.Page
     {
         TouchLayoutsPage();
-        Osmium.ViewModels.PageActionViewModel ViewModel { get; };
+        Osmium.ViewModels.TouchLayoutsViewModel ViewModel { get; };
     }
 }

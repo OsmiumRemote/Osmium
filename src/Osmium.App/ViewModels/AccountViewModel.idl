@@ -1,0 +1,19 @@
+import "ViewModels/ListEntry.idl";
+import "ViewModels/PageActionViewModel.idl";
+
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass AccountViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        AccountViewModel();
+        Windows.Foundation.Collections.IObservableVector<ListEntry> LoginKeys { get; };
+        ListEntry SelectedLoginKeys;
+        Windows.Foundation.Collections.IObservableVector<ListEntry> Blacklist { get; };
+        ListEntry SelectedBlacklist;
+        Windows.Foundation.Collections.IObservableVector<String> LoginHistory { get; };
+        Windows.Foundation.Collections.IObservableVector<String> RemoteHistory { get; };
+        void RequestAction(Object sender, Microsoft.UI.Xaml.RoutedEventArgs args);
+        event Windows.Foundation.EventHandler<Object> ActionRequested;
+    }
+}

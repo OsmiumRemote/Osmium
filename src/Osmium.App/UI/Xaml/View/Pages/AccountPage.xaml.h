@@ -9,10 +9,10 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct AccountPage : AccountPageT<AccountPage>
     {
         AccountPage();
-        winrt::Osmium::ViewModels::PageActionViewModel ViewModel() const { return m_viewModel; }
+        winrt::Osmium::ViewModels::AccountViewModel ViewModel() const { return m_viewModel; }
 
     private:
-        winrt::Osmium::ViewModels::PageActionViewModel m_viewModel;
+        winrt::Osmium::ViewModels::AccountViewModel m_viewModel;
     };
 }
 

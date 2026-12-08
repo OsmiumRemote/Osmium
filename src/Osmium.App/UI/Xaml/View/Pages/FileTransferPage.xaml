@@ -2,7 +2,14 @@
     x:Class="Osmium.UI.Xaml.View.Pages.FileTransferPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Osmium.UI.Xaml.Control">
+    xmlns:controls="using:Osmium.UI.Xaml.Control"
+    xmlns:vm="using:Osmium.ViewModels">
+
+    <Page.Resources>
+        <DataTemplate x:Key="ListEntryTemplate" x:DataType="vm:ListEntry">
+            <TextBlock Text="{x:Bind DisplayText}" />
+        </DataTemplate>
+    </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24" Spacing="12">
@@ -13,7 +20,9 @@
                 <Button x:Name="openWorkspaceSelectionButton" Content="Open or download selected"  Tag="OpenWorkspaceSelection" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <ListView
-                x:Name="workspaceEntries_"
+                ItemsSource="{x:Bind ViewModel.WorkspaceEntries}"
+                ItemTemplate="{StaticResource ListEntryTemplate}"
+                SelectedItem="{x:Bind ViewModel.SelectedWorkspaceEntries, Mode=TwoWay}"
                 Height="180"
                 SelectionMode="Single" />
             <controls:VerticallyAlignedTextBox x:Name="workspaceNewFolder_" Header="New folder name" />
@@ -26,7 +35,7 @@
             </StackPanel>
             <TextBlock x:Name="workspaceStatus_" TextWrapping="Wrap" />
             <ListView
-                x:Name="fileTransferQueue_"
+                ItemsSource="{x:Bind ViewModel.TransferQueue}"
                 Height="170"
                 SelectionMode="None" />
             <TextBlock x:Name="fileTransferQueueStatus_" TextWrapping="Wrap" />

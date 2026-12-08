@@ -9,10 +9,10 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct TouchLayoutsPage : TouchLayoutsPageT<TouchLayoutsPage>
     {
         TouchLayoutsPage();
-        winrt::Osmium::ViewModels::PageActionViewModel ViewModel() const { return m_viewModel; }
+        winrt::Osmium::ViewModels::TouchLayoutsViewModel ViewModel() const { return m_viewModel; }
 
     private:
-        winrt::Osmium::ViewModels::PageActionViewModel m_viewModel;
+        winrt::Osmium::ViewModels::TouchLayoutsViewModel m_viewModel;
     };
 }
 

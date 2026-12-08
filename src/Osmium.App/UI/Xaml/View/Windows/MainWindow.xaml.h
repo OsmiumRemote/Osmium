@@ -22,10 +22,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         Microsoft::UI::Xaml::FrameworkElement OverviewPageRoot();
         winrt::Osmium::ViewModels::RemoteConnectViewModel RemoteConnectViewModel();
         winrt::Osmium::ViewModels::QuickLaunchViewModel QuickLaunchViewModel();
-        winrt::Osmium::ViewModels::PageActionViewModel AccountPageActions();
+        winrt::Osmium::ViewModels::AccountViewModel AccountPageActions();
         winrt::Osmium::ViewModels::PageActionViewModel SettingsPageActions();
-        winrt::Osmium::ViewModels::PageActionViewModel FileTransferPageActions();
-        winrt::Osmium::ViewModels::PageActionViewModel TouchLayoutsPageActions();
+        winrt::Osmium::ViewModels::FileTransferViewModel FileTransferPageActions();
+        winrt::Osmium::ViewModels::TouchLayoutsViewModel TouchLayoutsPageActions();
         winrt::Osmium::ViewModels::PortMappingViewModel PortMappingViewModel();
         Microsoft::UI::Xaml::FrameworkElement FileTransferPageRoot();
         Microsoft::UI::Xaml::FrameworkElement TouchLayoutsPageRoot();

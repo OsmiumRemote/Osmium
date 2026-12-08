@@ -118,15 +118,12 @@ namespace
             accountLockCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"accountLockCode_");
 
             workspaceRemotePath_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.FileTransferPageRoot(), L"workspaceRemotePath_");
-            workspaceEntries_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.FileTransferPageRoot(), L"workspaceEntries_");
             workspaceNewFolder_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.FileTransferPageRoot(), L"workspaceNewFolder_");
             workspaceUploadPath_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.FileTransferPageRoot(), L"workspaceUploadPath_");
             workspaceStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.FileTransferPageRoot(), L"workspaceStatus_");
-            fileTransferQueue_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.FileTransferPageRoot(), L"fileTransferQueue_");
             fileTransferQueueStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.FileTransferPageRoot(), L"fileTransferQueueStatus_");
             touchLayoutMode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.TouchLayoutsPageRoot(), L"touchLayoutMode_");
             touchLayoutSearch_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.TouchLayoutsPageRoot(), L"touchLayoutSearch_");
-            touchLayouts_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.TouchLayoutsPageRoot(), L"touchLayouts_");
             touchLayoutStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.TouchLayoutsPageRoot(), L"touchLayoutStatus_");
             touchLayoutMode_.SelectionChanged([weak = get_weak()](auto&&, auto&&)
                                               {
@@ -191,15 +188,11 @@ namespace
             loginKeyCreateCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"loginKeyCreateCode_");
             loginKeyCreateName_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"loginKeyCreateName_");
             newLoginKeyValue_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.AccountPageRoot(), L"newLoginKeyValue_");
-            loginKeys_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.AccountPageRoot(), L"loginKeys_");
             accountStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.AccountPageRoot(), L"accountStatus_");
             qrStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.AccountPageRoot(), L"qrStatus_");
             qrImage_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::Image>(window_.AccountPageRoot(), L"qrImage_");
             accountUsername_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"accountUsername_");
-            blacklist_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.AccountPageRoot(), L"blacklist_");
             blacklistStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.AccountPageRoot(), L"blacklistStatus_");
-            loginHistory_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.AccountPageRoot(), L"loginHistory_");
-            remoteHistory_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.AccountPageRoot(), L"remoteHistory_");
             accountHistoryStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.AccountPageRoot(), L"accountHistoryStatus_");
 
             language_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.SettingsPageRoot(), L"language_");
@@ -701,7 +694,8 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->workspaceEntries_.Items().Clear();
+                                                                          app->m_fileTransferPageActions.SelectedWorkspaceEntries(nullptr);
+                                                                          app->m_fileTransferPageActions.WorkspaceEntries().Clear();
                                                                           app->workspaceEntryTypes_.clear();
                                                                           if (!page)
                                                                           {
@@ -712,10 +706,7 @@ namespace
                                                                           for (auto const& entry : page->Entries)
                                                                           {
                                                                               app->workspaceEntryTypes_[entry.Name] = { entry.Directory, entry.Size };
-                                                                              winrt::Microsoft::UI::Xaml::Controls::ListViewItem item;
-                                                                              item.Content(winrt::box_value((entry.Directory ? L"📁 " : L"📄 ") + entry.Name));
-                                                                              item.Tag(winrt::box_value(entry.Name));
-                                                                              app->workspaceEntries_.Items().Append(item);
+                                                                              app->m_fileTransferPageActions.WorkspaceEntries().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(entry.Name), winrt::hstring((entry.Directory ? L"📁 " : L"📄 ") + entry.Name)});
                                                                           }
                                                                           app->workspaceStatus_.Text(page->CanUpload || page->CanDownload
                                                                                                      ? L"Remote folder loaded." : L"File transfer is disabled for this session.");
@@ -726,9 +717,9 @@ namespace
 
         void OpenWorkspaceSelection()
         {
-            auto item = workspaceEntries_.SelectedItem().try_as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>();
+            auto item = m_fileTransferPageActions.SelectedWorkspaceEntries();
             if (!item) return;
-            const auto name = std::wstring(winrt::unbox_value<winrt::hstring>(item.Tag()));
+            const auto name = std::wstring(item.Id());
             const auto found = workspaceEntryTypes_.find(name);
             if (found == workspaceEntryTypes_.end()) return;
             if (found->second.first)
@@ -816,7 +807,7 @@ namespace
         {
             if (!fileWorkspaceQueue_) return;
             const auto jobs = fileWorkspaceQueue_->Snapshot();
-            fileTransferQueue_.Items().Clear();
+            m_fileTransferPageActions.TransferQueue().Clear();
             for (auto const& job : jobs)
             {
                 std::wstring state;
@@ -832,7 +823,7 @@ namespace
                     L" · " + std::to_wstring(job.Bytes) + L" / " + std::to_wstring(job.Size) + L" bytes";
                 if (job.Speed > 0) line += L" · " + std::to_wstring(static_cast<std::int64_t>(job.Speed / 1024.0)) + L" KiB/s";
                 if (job.Error) line += L" · " + *job.Error;
-                fileTransferQueue_.Items().Append(winrt::box_value(line));
+                m_fileTransferPageActions.TransferQueue().Append(winrt::hstring(line));
             }
             fileTransferQueueStatus_.Text(jobs.empty() ? L"No file transfers" : std::to_wstring(jobs.size()) + L" file transfers");
         }
@@ -2272,13 +2263,11 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->blacklist_.Items().Clear();
+                                                                          app->m_accountPageActions.SelectedBlacklist(nullptr);
+                                                                          app->m_accountPageActions.Blacklist().Clear();
                                                                           for (auto const& [id, name] : blocked)
                                                                           {
-                                                                              winrt::Microsoft::UI::Xaml::Controls::ListViewItem item;
-                                                                              item.Content(winrt::box_value(name));
-                                                                              item.Tag(winrt::box_value(id));
-                                                                              app->blacklist_.Items().Append(item);
+                                                                              app->m_accountPageActions.Blacklist().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(id), winrt::hstring(name)});
                                                                           }
                                                                           app->blacklistStatus_.Text(code == Osmium::Core::OsmiumErrorCode::Ok
                                                                                                      ? L"Blocked accounts refreshed." : L"Could not load blocked accounts (" + std::to_wstring(code) + L")");
@@ -2289,9 +2278,9 @@ namespace
 
         void RemoveBlacklistUser()
         {
-            auto item = blacklist_.SelectedItem().try_as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>();
+            auto item = m_accountPageActions.SelectedBlacklist();
             if (!item) return;
-            const auto id = std::wstring(winrt::unbox_value<winrt::hstring>(item.Tag()));
+            const auto id = std::wstring(item.Id());
             try
             {
                 InitializeAccount();
@@ -2383,10 +2372,10 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->loginHistory_.Items().Clear();
-                                                                          app->remoteHistory_.Items().Clear();
-                                                                          for (auto const& record : logins) app->loginHistory_.Items().Append(winrt::box_value(record));
-                                                                          for (auto const& record : remote) app->remoteHistory_.Items().Append(winrt::box_value(record));
+                                                                          app->m_accountPageActions.LoginHistory().Clear();
+                                                                          app->m_accountPageActions.RemoteHistory().Clear();
+                                                                          for (auto const& record : logins) app->m_accountPageActions.LoginHistory().Append(winrt::hstring(record));
+                                                                          for (auto const& record : remote) app->m_accountPageActions.RemoteHistory().Append(winrt::hstring(record));
                                                                           app->accountHistoryStatus_.Text(code == Osmium::Core::OsmiumErrorCode::Ok
                                                                                                           ? L"Account history refreshed." : L"Could not load all account history (" + std::to_wstring(code) + L")");
                                                                       }
@@ -2485,13 +2474,11 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->touchLayouts_.Items().Clear();
+                                                                          app->m_touchLayoutsPageActions.SelectedLayouts(nullptr);
+                                                                          app->m_touchLayoutsPageActions.Layouts().Clear();
                                                                           for (auto const& [id, name, details] : rows)
                                                                           {
-                                                                              winrt::Microsoft::UI::Xaml::Controls::ListViewItem item;
-                                                                              item.Content(winrt::box_value(details.empty() ? name : name + L" · " + details));
-                                                                              item.Tag(winrt::box_value(id));
-                                                                              app->touchLayouts_.Items().Append(item);
+                                                                              app->m_touchLayoutsPageActions.Layouts().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(id), winrt::hstring(details.empty() ? name : name + L" · " + details)});
                                                                           }
                                                                           app->touchLayoutCursor_ = cursor;
                                                                           app->touchLayoutNext_ = std::move(nextCursor);
@@ -2505,9 +2492,9 @@ namespace
         void ImportSelectedTouchLayout()
         {
             if (touchLayoutMode_.SelectedIndex() == 0) return;
-            auto item = touchLayouts_.SelectedItem().try_as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>();
+            auto item = m_touchLayoutsPageActions.SelectedLayouts();
             if (!item) return;
-            const auto id = std::wstring(winrt::unbox_value<winrt::hstring>(item.Tag()));
+            const auto id = std::wstring(item.Id());
             const auto view = touchLayoutMode_.SelectedIndex() == 1 ? std::wstring(L"inbox") : std::wstring(L"market");
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             touchLayoutStatus_.Text(L"Importing touch layout…");
@@ -3351,13 +3338,11 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->loginKeys_.Items().Clear();
+                                                                          app->m_accountPageActions.SelectedLoginKeys(nullptr);
+                                                                          app->m_accountPageActions.LoginKeys().Clear();
                                                                           for (auto const& [id, name] : keys)
                                                                           {
-                                                                              winrt::Microsoft::UI::Xaml::Controls::ListViewItem item;
-                                                                              item.Content(winrt::box_value(name));
-                                                                              item.Tag(winrt::box_value(id));
-                                                                              app->loginKeys_.Items().Append(item);
+                                                                              app->m_accountPageActions.LoginKeys().Append(winrt::Osmium::ViewModels::ListEntry{winrt::hstring(id), winrt::hstring(name)});
                                                                           }
                                                                           if (keys.empty() && code != Osmium::Core::OsmiumErrorCode::Ok)
                                                                               app->accountSecurityStatus_.Text(L"Could not load login keys (" + std::to_wstring(code) + L")");
@@ -3413,9 +3398,9 @@ namespace
 
         void DeleteLoginKey()
         {
-            auto item = loginKeys_.SelectedItem().try_as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>();
+            auto item = m_accountPageActions.SelectedLoginKeys();
             if (!item) return;
-            const auto id = std::wstring(winrt::unbox_value<winrt::hstring>(item.Tag()));
+            const auto id = std::wstring(item.Id());
             try
             {
                 InitializeAccount();
@@ -4237,10 +4222,10 @@ namespace
         winrt::Osmium::UI::Xaml::View::Windows::MainWindow window_{ nullptr };
         winrt::Microsoft::UI::Xaml::FrameworkElement panel_{ nullptr };
         winrt::Osmium::ViewModels::RemoteHomeViewModel m_overviewViewModel{nullptr};
-        winrt::Osmium::ViewModels::PageActionViewModel m_accountPageActions{nullptr};
+        winrt::Osmium::ViewModels::AccountViewModel m_accountPageActions{nullptr};
         winrt::Osmium::ViewModels::PageActionViewModel m_settingsPageActions{nullptr};
-        winrt::Osmium::ViewModels::PageActionViewModel m_fileTransferPageActions{nullptr};
-        winrt::Osmium::ViewModels::PageActionViewModel m_touchLayoutsPageActions{nullptr};
+        winrt::Osmium::ViewModels::FileTransferViewModel m_fileTransferPageActions{nullptr};
+        winrt::Osmium::ViewModels::TouchLayoutsViewModel m_touchLayoutsPageActions{nullptr};
         winrt::Osmium::ViewModels::PortMappingViewModel portMappingViewModel_{nullptr};
         winrt::Osmium::ViewModels::RemoteConnectViewModel remoteConnectViewModel_{nullptr};
         std::jthread connectWorker_;
@@ -4265,20 +4250,15 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::TextBox loginKeyCreateCode_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox loginKeyCreateName_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock newLoginKeyValue_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ListView loginKeys_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock accountStatus_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock qrStatus_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::Image qrImage_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox accountUsername_{ nullptr };
         std::vector<winrt::Microsoft::UI::Xaml::Controls::Button> oauthButtons_;
-        winrt::Microsoft::UI::Xaml::Controls::ListView blacklist_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock blacklistStatus_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ListView loginHistory_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ListView remoteHistory_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock accountHistoryStatus_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ComboBox touchLayoutMode_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox touchLayoutSearch_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ListView touchLayouts_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock touchLayoutStatus_{ nullptr };
         std::optional<std::wstring> touchLayoutCursor_, touchLayoutNext_;
         std::vector<std::optional<std::wstring>> touchLayoutHistory_;
@@ -4344,12 +4324,10 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::TextBlock status_{ nullptr };
 
         winrt::Microsoft::UI::Xaml::Controls::TextBox workspaceRemotePath_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ListView workspaceEntries_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox workspaceNewFolder_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox workspaceUploadPath_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock workspaceStatus_{ nullptr };
         std::unordered_map<std::wstring, std::pair<bool, std::int64_t>> workspaceEntryTypes_;
-        winrt::Microsoft::UI::Xaml::Controls::ListView fileTransferQueue_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock fileTransferQueueStatus_{ nullptr };
         std::vector<std::jthread> portMappingWorkers_;
 

@@ -2,7 +2,14 @@
     x:Class="Osmium.UI.Xaml.View.Pages.AccountPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Osmium.UI.Xaml.Control">
+    xmlns:controls="using:Osmium.UI.Xaml.Control"
+    xmlns:vm="using:Osmium.ViewModels">
+
+    <Page.Resources>
+        <DataTemplate x:Key="ListEntryTemplate" x:DataType="vm:ListEntry">
+            <TextBlock Text="{x:Bind DisplayText}" />
+        </DataTemplate>
+    </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24" Spacing="12">
@@ -103,7 +110,9 @@
                 IsTextSelectionEnabled="True"
                 TextWrapping="Wrap" />
             <ListView
-                x:Name="loginKeys_"
+                ItemsSource="{x:Bind ViewModel.LoginKeys}"
+                ItemTemplate="{StaticResource ListEntryTemplate}"
+                SelectedItem="{x:Bind ViewModel.SelectedLoginKeys, Mode=TwoWay}"
                 Height="140"
                 SelectionMode="Single" />
 
@@ -119,18 +128,20 @@
                 <Button x:Name="removeBlacklistButton" Content="Unblock selected account" Tag="RemoveBlacklistUser" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <ListView
-                x:Name="blacklist_"
+                ItemsSource="{x:Bind ViewModel.Blacklist}"
+                ItemTemplate="{StaticResource ListEntryTemplate}"
+                SelectedItem="{x:Bind ViewModel.SelectedBlacklist, Mode=TwoWay}"
                 Height="140"
                 SelectionMode="Single" />
             <TextBlock x:Name="blacklistStatus_" TextWrapping="Wrap" />
             <TextBlock FontSize="20" Text="Account history" />
             <Button x:Name="refreshAccountHistoryButton" Content="Refresh account history" Tag="RefreshAccountHistory" Click="{x:Bind ViewModel.RequestAction}" />
             <ListView
-                x:Name="loginHistory_"
+                ItemsSource="{x:Bind ViewModel.LoginHistory}"
                 Height="140"
                 SelectionMode="None" />
             <ListView
-                x:Name="remoteHistory_"
+                ItemsSource="{x:Bind ViewModel.RemoteHistory}"
                 Height="160"
                 SelectionMode="None" />
             <TextBlock x:Name="accountHistoryStatus_" TextWrapping="Wrap" />

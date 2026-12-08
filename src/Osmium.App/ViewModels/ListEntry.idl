@@ -1,0 +1,10 @@
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass ListEntry
+    {
+        ListEntry(String id, String displayText);
+        String Id { get; };
+        String DisplayText { get; };
+    }
+}

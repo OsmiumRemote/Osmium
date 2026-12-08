@@ -50,10 +50,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     FrameworkElement MainWindow::OverviewPageRoot() { return OverviewPage(); }
     winrt::Osmium::ViewModels::RemoteConnectViewModel MainWindow::RemoteConnectViewModel() { return RemoteConnectPage().ViewModel(); }
     winrt::Osmium::ViewModels::QuickLaunchViewModel MainWindow::QuickLaunchViewModel() { return QuickLaunchPage().ViewModel(); }
-    winrt::Osmium::ViewModels::PageActionViewModel MainWindow::AccountPageActions() { return AccountPage().ViewModel(); }
+    winrt::Osmium::ViewModels::AccountViewModel MainWindow::AccountPageActions() { return AccountPage().ViewModel(); }
     winrt::Osmium::ViewModels::PageActionViewModel MainWindow::SettingsPageActions() { return SettingsPage().ViewModel(); }
-    winrt::Osmium::ViewModels::PageActionViewModel MainWindow::FileTransferPageActions() { return FileTransferPage().ViewModel(); }
-    winrt::Osmium::ViewModels::PageActionViewModel MainWindow::TouchLayoutsPageActions() { return TouchLayoutsPage().ViewModel(); }
+    winrt::Osmium::ViewModels::FileTransferViewModel MainWindow::FileTransferPageActions() { return FileTransferPage().ViewModel(); }
+    winrt::Osmium::ViewModels::TouchLayoutsViewModel MainWindow::TouchLayoutsPageActions() { return TouchLayoutsPage().ViewModel(); }
     winrt::Osmium::ViewModels::PortMappingViewModel MainWindow::PortMappingViewModel() { return PortMappingPage().ViewModel(); }
     FrameworkElement MainWindow::FileTransferPageRoot() { return FileTransferPage(); }
     FrameworkElement MainWindow::TouchLayoutsPageRoot() { return TouchLayoutsPage(); }
