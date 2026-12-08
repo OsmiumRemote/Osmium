@@ -33,7 +33,15 @@ namespace winrt::Osmium::ViewModels::implementation
         Entries WorkspaceEntries() const { return m_workspaceEntries; }
         Entry SelectedWorkspaceEntries() const { return m_selectedWorkspaceEntries; }
         void SelectedWorkspaceEntries(Entry const& value);
-        Strings TransferQueue() const { return m_transferQueue; }
+        using JobRows = Windows::Foundation::Collections::IObservableVector<winrt::Osmium::ViewModels::FileTransferJobRow>;
+        JobRows TransferQueue() const { return m_transferQueue; }
+        int32_t ParallelismIndex() const noexcept { return m_parallelismIndex; }
+        void ParallelismIndex(int32_t value);
+        double BatchPercent() const noexcept { return m_batchPercent; }
+        hstring BatchPercentText() const { return m_batchPercentText; }
+        bool CanCancelAll() const noexcept { return m_canCancelAll; }
+        bool CanClearFinished() const noexcept { return m_canClearFinished; }
+        void UpdateBatch(double percent, hstring const& percentText, bool canCancel, bool canClear);
         Strings WorkspaceUploadFiles() const { return m_workspaceUploadFiles; }
         void RequestAction(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args)
         {
@@ -59,7 +67,11 @@ namespace winrt::Osmium::ViewModels::implementation
         winrt::Osmium::ViewModels::PageActionViewModel m_actions;
         Entries m_workspaceEntries{single_threaded_observable_vector<Entry>()};
         Entry m_selectedWorkspaceEntries{nullptr};
-        Strings m_transferQueue{single_threaded_observable_vector<hstring>()};
+        JobRows m_transferQueue{single_threaded_observable_vector<winrt::Osmium::ViewModels::FileTransferJobRow>()};
+        int32_t m_parallelismIndex{2};
+        double m_batchPercent{};
+        hstring m_batchPercentText{L"0.00%"};
+        bool m_canCancelAll{}, m_canClearFinished{};
         Strings m_workspaceUploadFiles{single_threaded_observable_vector<hstring>()};
         event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };

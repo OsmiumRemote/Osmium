@@ -9,6 +9,16 @@
         <DataTemplate x:Key="ListEntryTemplate" x:DataType="vm:ListEntry">
             <TextBlock Text="{x:Bind DisplayText}" />
         </DataTemplate>
+        <DataTemplate x:Key="FileTransferJobTemplate" x:DataType="vm:FileTransferJobRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto,Auto" Padding="0,8">
+                <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{x:Bind PercentText, Mode=OneWay}" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind Paths, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <ProgressBar Grid.Row="2" Grid.ColumnSpan="2" Value="{x:Bind Percent, Mode=OneWay}" Margin="0,6" />
+                <TextBlock Grid.Row="3" Text="{x:Bind Metrics, Mode=OneWay}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Row="3" Grid.Column="1" x:Uid="Xaml_FileTransfer_CancelJob_Content" Tag="{x:Bind CancelAction}" Visibility="{x:Bind CancelVisibility, Mode=OneWay}" Click="CancelJob_Click" />
+            </Grid>
+        </DataTemplate>
     </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -62,13 +72,25 @@
                 <StackPanel Spacing="10">
                     <TextBlock x:Uid="Xaml_FileTransfer_Queue_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Uid="Xaml_Cancel_transfers_Content" x:Name="cancelFileTransfersButton"  Tag="CancelFileTransfers" Click="{x:Bind ViewModel.RequestAction}" />
-                        <Button x:Uid="Xaml_FileTransfer_ClearFinished_Content" x:Name="clearFileTransfersButton"  Tag="ClearFileTransfers" Click="{x:Bind ViewModel.RequestAction}" />
+                        <ComboBox x:Uid="Xaml_FileTransfer_Concurrency_Header" SelectedIndex="{x:Bind ViewModel.ParallelismIndex, Mode=TwoWay}">
+                            <ComboBoxItem Content="1" />
+                            <ComboBoxItem Content="2" />
+                            <ComboBoxItem Content="3" />
+                            <ComboBoxItem Content="4" />
+                            <ComboBoxItem Content="5" />
+                            <ComboBoxItem Content="6" />
+                            <ComboBoxItem Content="7" />
+                            <ComboBoxItem Content="8" />
+                        </ComboBox>
+                        <Button x:Uid="Xaml_Cancel_transfers_Content" x:Name="cancelFileTransfersButton" Tag="CancelFileTransfers" Click="{x:Bind ViewModel.RequestAction}" IsEnabled="{x:Bind ViewModel.CanCancelAll, Mode=OneWay}" VerticalAlignment="Bottom" />
+                        <Button x:Uid="Xaml_FileTransfer_ClearFinished_Content" x:Name="clearFileTransfersButton" Tag="ClearFileTransfers" Click="{x:Bind ViewModel.RequestAction}" IsEnabled="{x:Bind ViewModel.CanClearFinished, Mode=OneWay}" VerticalAlignment="Bottom" />
                     </StackPanel>
-                    <ListView
-                        ItemsSource="{x:Bind ViewModel.TransferQueue}"
-                        Height="170"
-                        SelectionMode="None" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <ProgressBar Value="{x:Bind ViewModel.BatchPercent, Mode=OneWay}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.BatchPercentText, Mode=OneWay}" />
+                    </Grid>
+                    <ListView ItemsSource="{x:Bind ViewModel.TransferQueue}" ItemTemplate="{StaticResource FileTransferJobTemplate}"
+                              MaxHeight="360" SelectionMode="None" HorizontalContentAlignment="Stretch" />
                     <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.FileTransferQueueStatus, Mode=OneWay}" />
                 </StackPanel>
             </Border>

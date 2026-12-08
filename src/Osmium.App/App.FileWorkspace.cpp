@@ -10,6 +10,7 @@ import Osmium.Core.FileWorkspaceQueue;
 import Osmium.Core.FileWorkspaceStorage;
 import Osmium.Core.LocalizationService;
 import Osmium.Core.RemoteSessionCoordinator;
+import Osmium.Core.SettingsService;
 
 namespace winrt::Osmium::implementation
 {
@@ -298,50 +299,160 @@ namespace winrt::Osmium::implementation
         }
     }
 
+    namespace
+    {
+        using ::Osmium::Core::FileJobSnapshot;
+        using ::Osmium::Core::FileJobState;
+        using ::Osmium::Core::LocalizationService;
+
+        double TransferPercentage(long double bytes, long double total, bool complete)
+        {
+            return complete ? 100.0 : total <= 0 ? 0.0 : static_cast<double>(std::clamp(100 * bytes / total, 0.0L, 99.99L));
+        }
+
+        std::wstring TransferSize(std::int64_t size)
+        {
+            if (size >= 1'000'000'000'000LL) return std::format(L"{:.2f} TB", size / 1e12);
+            if (size >= 1'000'000'000LL) return std::format(L"{:.2f} GB", size / 1e9);
+            if (size >= 1'000'000LL) return std::format(L"{:.2f} MB", size / 1e6);
+            if (size >= 1'000LL) return std::format(L"{:.2f} KB", size / 1e3);
+            return std::format(L"{} B", size);
+        }
+
+        std::wstring TransferSpeed(double speed, long double remaining)
+        {
+            std::wstring time = L"—";
+            if (speed >= 1 && remaining > 0)
+            {
+                const auto seconds = static_cast<int64_t>(std::min(remaining / speed, 365.0L * 24 * 3600));
+                if (seconds >= 86400)
+                {
+                    const std::array args{std::to_wstring((seconds + 86399) / 86400)};
+                    time = LocalizationService::Format(L"FileTransfer_DurationDaysFmt", args);
+                }
+                else if (seconds >= 3600) time = std::format(L"{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60);
+                else time = std::format(L"{:02}:{:02}", seconds / 60, seconds % 60);
+            }
+            // Format the number here because LocalizationService::Format accepts strings.
+            auto result = LocalizationService::GetString(L"FileTransfer_SpeedAndEtaFmt");
+            const auto speedMarker = result.find(L"{0:0.00}");
+            if (speedMarker != std::wstring::npos) result.replace(speedMarker, 8, std::format(L"{:.2f}", speed / 1e6));
+            const auto timeMarker = result.find(L"{1}");
+            if (timeMarker != std::wstring::npos) result.replace(timeMarker, 3, time);
+            return result;
+        }
+
+        std::wstring TransferStatus(FileJobSnapshot const& job)
+        {
+            switch (job.State)
+            {
+            case FileJobState::Queued: return LocalizationService::GetString(L"FileTransfer_Queued");
+            case FileJobState::Transferring: return LocalizationService::GetString(job.CancellationRequested ? L"FileTransfer_Cancelling" :
+                job.Bytes >= job.Size ? L"FileTransfer_WaitingForSave" : L"FileTransfer_Transferring");
+            case FileJobState::Completed: return LocalizationService::GetString(L"FileTransfer_Saved");
+            case FileJobState::Cancelled: return LocalizationService::GetString(L"FileTransfer_Cancelled");
+            case FileJobState::Failed: break;
+            }
+            const auto code = job.Error.value_or(L"");
+            if (code == L"direct" || code == L"session") return LocalizationService::GetString(L"FileTransfer_DirectDisconnected");
+            if (code == L"unsupported") return LocalizationService::GetString(L"FileTransfer_UpdateRemote");
+            if (code == L"denied") return LocalizationService::GetString(L"FileTransfer_TransferDenied");
+            if (code == L"target") return LocalizationService::GetString(L"FileTransfer_DestinationUnavailable");
+            if (code == L"source" || code == L"changed") return LocalizationService::GetString(L"FileTransfer_SourceUnavailable");
+            if (code == L"size") return LocalizationService::GetString(L"FileTransfer_SizeRejected");
+            if (code == L"busy") return LocalizationService::GetString(L"FileTransfer_RemoteQueueFull");
+            if (code == L"timeout") return LocalizationService::GetString(L"FileTransfer_RemoteTimeout");
+            return LocalizationService::GetString(L"FileTransfer_TransferFailed");
+        }
+    }
+
+    void App::SaveFileTransferParallelism()
+    {
+        if (!m_identityInitialized || m_exiting || !m_fileTransferViewModel) return;
+        const auto value = m_fileTransferViewModel.ParallelismIndex() + 1;
+        if (value == m_settingsModel.ParallelFileTransfers) return;
+        try
+        {
+            const ::Osmium::Core::SettingsService settings(::Osmium::Core::ExecutableDirectory());
+            auto preferences = settings.ReadSettings();
+            preferences.ParallelFileTransfers = value;
+            settings.SaveSettings(preferences);
+            m_settingsModel.ParallelFileTransfers = value;
+            if (m_fileWorkspaceQueue) m_fileWorkspaceQueue->SetParallelism(value);
+        }
+        catch (...)
+        {
+            m_fileTransferViewModel.ParallelismIndex(std::clamp(m_settingsModel.ParallelFileTransfers, 1, ::Osmium::Core::FileWorkspaceQueue::MaxParallelFiles) - 1);
+            m_fileTransferViewModel.WorkspaceStatus(LocalizationService::GetString(L"FileTransfer_SaveConcurrencyFailed"));
+        }
+    }
+
     void App::RefreshFileWorkspaceQueue()
     {
         if (!m_workspaceListingSession.empty() && (!m_remoteSessions || m_remoteSessions->WorkspaceSessionId() != m_workspaceListingSession))
             ResetWorkspaceListing();
         if (!m_fileWorkspaceQueue) return;
-        using ::Osmium::Core::FileJobState;
-        using ::Osmium::Core::LocalizationService;
         const auto jobs = m_fileWorkspaceQueue->Snapshot();
-        std::vector<hstring> rows;
-        rows.reserve(jobs.size());
-        size_t completed{};
+        auto rows = m_fileTransferViewModel.TransferQueue();
+        std::map<int64_t, winrt::Osmium::ViewModels::FileTransferJobRow> existing;
+        std::set<int64_t> ids;
+        for (auto const& job : jobs) ids.insert(job.Id);
+        for (uint32_t index = rows.Size(); index > 0; --index)
+        {
+            const auto row = rows.GetAt(index - 1);
+            if (!ids.contains(row.Id())) rows.RemoveAt(index - 1);
+            else existing.emplace(row.Id(), row);
+        }
+
+        const auto batch = jobs.empty() ? 0 : jobs.back().Batch;
+        size_t count{}, completed{}, failed{}, cancelled{};
+        long double total{}, sent{}, remaining{};
+        double speed{};
+        bool active{}, canCancel{};
         for (auto const& job : jobs)
         {
-            wchar_t const* state = L"FileTransfer_Queued";
-            switch (job.State)
+            const bool cancellable = job.Active() && !job.CancellationRequested;
+            active |= job.Active();
+            canCancel |= cancellable;
+            const auto found = existing.find(job.Id);
+            auto row = found == existing.end() ? winrt::Osmium::ViewModels::FileTransferJobRow(job.Id,
+                hstring((job.Upload ? L"↑ " : L"↓ ") + job.Name)) : found->second;
+            const auto bytes = std::clamp(job.Bytes, int64_t{}, std::max(int64_t{}, job.Size));
+            const auto percent = TransferPercentage(bytes, job.Size, job.State == FileJobState::Completed);
+            auto metrics = TransferStatus(job) + L" · " + TransferSize(bytes) + L" / " + TransferSize(job.Size);
+            if (job.Active()) metrics += L" · " + TransferSpeed(job.Speed, std::max(int64_t{}, job.Size - bytes));
+            row.Update(job.Source + L" → " + job.Destination, metrics, percent, std::format(L"{:.2f}%", percent), cancellable);
+            if (found == existing.end()) rows.Append(row);
+
+            if (job.Batch != batch) continue;
+            ++count;
+            completed += job.State == FileJobState::Completed;
+            failed += job.State == FileJobState::Failed;
+            cancelled += job.State == FileJobState::Cancelled;
+            total += std::max(int64_t{}, job.Size);
+            sent += bytes;
+            if (job.Active())
             {
-                case FileJobState::Queued: break;
-                case FileJobState::Transferring: state = L"FileTransfer_Transferring"; break;
-                case FileJobState::Completed: state = L"FileTransfer_Saved"; ++completed; break;
-                case FileJobState::Failed: state = L"Ui_Transfer_failed"; break;
-                case FileJobState::Cancelled: state = L"FileTransfer_Cancelled"; break;
-            }
-            auto line = LocalizationService::GetString(job.Upload ? L"Ui_Transfer_upload" : L"Ui_Transfer_download") +
-                L" · " + job.Name + L" · " + LocalizationService::GetString(state) +
-                L" · " + std::to_wstring(job.Bytes) + L" / " + std::to_wstring(job.Size) + L" B";
-            if (job.Speed > 0) line += L" · " + std::to_wstring(static_cast<std::int64_t>(job.Speed / 1024.0)) + L" KiB/s";
-            if (job.Error) line += L" · " + *job.Error;
-            rows.emplace_back(line);
-        }
-        const auto queue = m_fileTransferViewModel.TransferQueue();
-        if (queue.Size() != rows.size())
-        {
-            queue.ReplaceAll(rows);
-        }
-        else
-        {
-            for (uint32_t index = 0; index < queue.Size(); ++index)
-            {
-                if (queue.GetAt(index) != rows[index]) queue.SetAt(index, rows[index]);
+                remaining += std::max(int64_t{}, job.Size - bytes);
+                speed += job.Speed;
             }
         }
-        const std::array counts{ std::to_wstring(completed), std::to_wstring(jobs.size()) };
-        m_fileTransferViewModel.FileTransferQueueStatus(jobs.empty() ? LocalizationService::GetString(L"FileTransfer_EmptyQueue") :
-            LocalizationService::Format(L"FileTransfer_CompletedCountFmt", counts));
+        const auto percent = TransferPercentage(sent, total, count != 0 && completed == count);
+        m_fileTransferViewModel.UpdateBatch(percent, std::format(L"{:.2f}%", percent), canCancel, !active && !jobs.empty());
+        const std::array counts{std::to_wstring(completed), std::to_wstring(count)};
+        auto summary = LocalizationService::Format(L"FileTransfer_CompletedCountFmt", counts);
+        if (failed)
+        {
+            const std::array args{std::to_wstring(failed)};
+            summary += LocalizationService::Format(L"FileTransfer_FailedCountSuffixFmt", args);
+        }
+        if (cancelled)
+        {
+            const std::array args{std::to_wstring(cancelled)};
+            summary += LocalizationService::Format(L"FileTransfer_CancelledCountSuffixFmt", args);
+        }
+        if (active) summary += L" · " + TransferSpeed(speed, remaining);
+        m_fileTransferViewModel.FileTransferQueueStatus(jobs.empty() ? LocalizationService::GetString(L"FileTransfer_EmptyQueue") : summary);
     }
 
     void App::HandleFileTransferAction(winrt::hstring const& action)
@@ -357,6 +468,18 @@ namespace winrt::Osmium::implementation
         else if (action == L"UploadWorkspaceFile") UploadWorkspaceFile();
         else if (action == L"UploadChosenWorkspaceFiles") UploadChosenWorkspaceFiles();
         else if (action == L"ClearChosenWorkspaceFiles") m_fileTransferViewModel.WorkspaceUploadFiles().Clear();
+        else if (std::wstring_view(action).starts_with(L"CancelJob:") && m_fileWorkspaceQueue)
+        {
+            try
+            {
+                const auto id = std::wstring(std::wstring_view(action).substr(10));
+                size_t consumed{};
+                const auto value = std::stoll(id, &consumed);
+                if (consumed == id.size() && value > 0) m_fileWorkspaceQueue->Cancel(value);
+            }
+            catch (std::exception const&) {}
+            RefreshFileWorkspaceQueue();
+        }
         else if (action == L"CancelFileTransfers" && m_fileWorkspaceQueue)
         {
             m_fileWorkspaceQueue->Cancel();

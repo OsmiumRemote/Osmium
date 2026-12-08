@@ -11,4 +11,9 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     {
         InitializeComponent();
     }
+
+    void FileTransferPage::CancelJob_Click(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args)
+    {
+        m_viewModel.RequestAction(sender, args);
+    }
 }

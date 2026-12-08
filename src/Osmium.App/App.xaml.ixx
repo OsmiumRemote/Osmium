@@ -58,6 +58,7 @@ export namespace winrt::Osmium::implementation
         void UploadChosenWorkspaceFiles();
         void QueueWorkspaceUpload(std::span<std::filesystem::path const> sources);
         void RefreshFileWorkspaceQueue();
+        void SaveFileTransferParallelism();
         enum class QuickLaunchOperation
         {
             Browse, Validate, Launch

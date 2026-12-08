@@ -445,6 +445,9 @@
     <Midl Include="ViewModels\AccountViewModel.idl" />
     <ClInclude Include="ViewModels\AccountViewModel.h" />
     <ClCompile Include="ViewModels\AccountViewModel.cpp" />
+    <Midl Include="ViewModels\FileTransferJobRow.idl" />
+    <ClInclude Include="ViewModels\FileTransferJobRow.h" />
+    <ClCompile Include="ViewModels\FileTransferJobRow.cpp" />
     <Midl Include="ViewModels\FileTransferViewModel.idl" />
     <ClInclude Include="ViewModels\FileTransferViewModel.h" />
     <ClCompile Include="ViewModels\FileTransferViewModel.cpp" />

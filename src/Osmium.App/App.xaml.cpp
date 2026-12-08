@@ -128,6 +128,11 @@ namespace winrt::Osmium::implementation
                                                {
                                                    if (auto self = weak.get()) self->HandleFileTransferAction(winrt::unbox_value<winrt::hstring>(args));
                                                });
+        m_fileTransferViewModel.PropertyChanged([weak = get_weak()](auto const&, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
+        {
+            if (args.PropertyName() == L"ParallelismIndex")
+                if (auto self = weak.get()) self->SaveFileTransferParallelism();
+        });
         m_touchLayoutsViewModel = m_window.TouchLayoutsViewModel();
         m_touchLayoutsViewModel.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
                                                {
@@ -4167,6 +4172,7 @@ namespace winrt::Osmium::implementation
             if (!m_logging) m_logging = std::make_unique<::Osmium::Core::LoggingService>(settings.DataDirectory());
             const auto profile = settings.ReadLocalProfile();
             m_settingsModel = settings.ReadSettings();
+            m_fileTransferViewModel.ParallelismIndex(std::clamp(m_settingsModel.ParallelFileTransfers, 1, ::Osmium::Core::FileWorkspaceQueue::MaxParallelFiles) - 1);
             RefreshRecentSessions();
             RefreshLocalizedState();
             InitializeAccount();

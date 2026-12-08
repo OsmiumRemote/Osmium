@@ -1,4 +1,5 @@
 import "ViewModels/ListEntry.idl";
+import "ViewModels/FileTransferJobRow.idl";
 import "ViewModels/PageActionViewModel.idl";
 
 namespace Osmium.ViewModels
@@ -19,7 +20,13 @@ namespace Osmium.ViewModels
         Windows.Foundation.Collections.IObservableVector<String> WorkspaceUploadFiles { get; };
         ListEntry SelectedWorkspaceEntries;
         void UpdateRemotePaging(String pageLabel, Boolean canGoPrevious, Boolean canGoNext);
-        Windows.Foundation.Collections.IObservableVector<String> TransferQueue { get; };
+        Windows.Foundation.Collections.IObservableVector<FileTransferJobRow> TransferQueue { get; };
+        Int32 ParallelismIndex;
+        Double BatchPercent { get; };
+        String BatchPercentText { get; };
+        Boolean CanCancelAll { get; };
+        Boolean CanClearFinished { get; };
+        void UpdateBatch(Double percent, String percentText, Boolean canCancel, Boolean canClear);
         void RequestAction(Object sender, Microsoft.UI.Xaml.RoutedEventArgs args);
         event Windows.Foundation.EventHandler<Object> ActionRequested;
     }

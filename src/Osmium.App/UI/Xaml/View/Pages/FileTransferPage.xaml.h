@@ -9,6 +9,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct FileTransferPage : FileTransferPageT<FileTransferPage>
     {
         FileTransferPage();
+        void CancelJob_Click(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args);
         winrt::Osmium::ViewModels::FileTransferViewModel ViewModel() const { return m_viewModel; }
 
     private:

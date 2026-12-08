@@ -1869,4 +1869,8 @@
   <data name="Xaml_Wake_on_LAN_Text.Text" xml:space="preserve"><value>网络唤醒</value></data>
   <data name="Xaml_Wallpaper_device_ID_Header.Header" xml:space="preserve"><value>壁纸设备 ID</value></data>
   <data name="Xaml_Windows_system_service_Title.Title" xml:space="preserve"><value>Windows 系统服务</value></data>
+  <data name="Xaml_FileTransfer_CancelJob_Content.Content" xml:space="preserve"><value>取消</value></data>
+  <data name="Xaml_FileTransfer_Concurrency_Header.Header" xml:space="preserve"><value>同时传输文件数</value></data>
+  <data name="FileTransfer_Cancelling" xml:space="preserve"><value>正在取消…</value></data>
+  <data name="FileTransfer_SaveConcurrencyFailed" xml:space="preserve"><value>无法保存同时传输文件数。</value></data>
 </root>

@@ -81,19 +81,43 @@ namespace Osmium::Core
                 job->LastSample = now;
             }
             result.push_back({job->Id, job->Batch, job->Input.Name, job->Input.Upload, job->Input.Source,
-                job->Destination, job->Input.Size, bytes, job->State, job->Speed, job->Error});
+                job->Destination, job->Input.Size, bytes, job->State, job->Speed, job->Error, job->Cancellation.stop_requested()});
         }
         return result;
     }
 
     void FileWorkspaceQueue::Cancel()
     {
-        std::scoped_lock lock(mutex_);
-        for (auto const& job : jobs_)
+        std::vector<std::stop_source> running;
         {
-            if (job->State == FileJobState::Queued) job->State = FileJobState::Cancelled;
-            else if (job->State == FileJobState::Transferring) job->Cancellation.request_stop();
+            std::scoped_lock lock(mutex_);
+            for (auto const& job : jobs_)
+            {
+                if (job->State == FileJobState::Queued) job->State = FileJobState::Cancelled;
+                else if (job->State == FileJobState::Transferring) running.push_back(job->Cancellation);
+            }
+            pending_.clear();
         }
+        for (auto& cancellation : running) cancellation.request_stop();
+        changed_.notify_all();
+    }
+
+    void FileWorkspaceQueue::Cancel(std::int64_t id)
+    {
+        std::optional<std::stop_source> running;
+        {
+            std::scoped_lock lock(mutex_);
+            const auto found = std::ranges::find_if(jobs_, [id](auto const& job) { return job->Id == id; });
+            if (found == jobs_.end()) return;
+            auto const& job = *found;
+            if (job->State == FileJobState::Queued)
+            {
+                job->State = FileJobState::Cancelled;
+                std::erase(pending_, job);
+            }
+            else if (job->State == FileJobState::Transferring) running = job->Cancellation;
+        }
+        if (running) running->request_stop();
         changed_.notify_all();
     }
 
@@ -141,6 +165,7 @@ namespace Osmium::Core
                 }
                 if (!job) continue;
                 job->State = FileJobState::Transferring;
+                job->LastSample = std::chrono::steady_clock::now();
                 ++running_;
             }
 
@@ -175,6 +200,7 @@ namespace Osmium::Core
             {
                 std::scoped_lock lock(mutex_);
                 job->State = finalState;
+                job->Speed = 0;
                 job->Error = std::move(error);
                 --running_;
             }

@@ -24,6 +24,7 @@ export namespace Osmium::Core
         FileJobState State{FileJobState::Queued};
         double Speed{};
         std::optional<std::wstring> Error;
+        bool CancellationRequested{};
         bool Active() const noexcept { return State == FileJobState::Transferring || State == FileJobState::Queued; }
     };
 
@@ -43,6 +44,7 @@ export namespace Osmium::Core
         void Enqueue(std::span<FileJobInput const> files);
         std::vector<FileJobSnapshot> Snapshot();
         void Cancel();
+        void Cancel(std::int64_t id);
         void ClearFinished();
         void Shutdown() noexcept;
 

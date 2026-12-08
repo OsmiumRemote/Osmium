@@ -48,6 +48,29 @@ namespace winrt::Osmium::ViewModels::implementation
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"SelectedWorkspaceEntries"});
     }
 
+    void FileTransferViewModel::ParallelismIndex(int32_t value)
+    {
+        if (value < 0 || value >= 8 || m_parallelismIndex == value) return;
+        m_parallelismIndex = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ParallelismIndex"});
+    }
+
+    void FileTransferViewModel::UpdateBatch(double percent, hstring const& percentText, bool canCancel, bool canClear)
+    {
+        using Microsoft::UI::Xaml::Data::PropertyChangedEventArgs;
+        if (std::exchange(m_batchPercent, percent) != percent)
+            m_propertyChanged(*this, PropertyChangedEventArgs{L"BatchPercent"});
+        if (m_batchPercentText != percentText)
+        {
+            m_batchPercentText = percentText;
+            m_propertyChanged(*this, PropertyChangedEventArgs{L"BatchPercentText"});
+        }
+        if (std::exchange(m_canCancelAll, canCancel) != canCancel)
+            m_propertyChanged(*this, PropertyChangedEventArgs{L"CanCancelAll"});
+        if (std::exchange(m_canClearFinished, canClear) != canClear)
+            m_propertyChanged(*this, PropertyChangedEventArgs{L"CanClearFinished"});
+    }
+
     void FileTransferViewModel::UpdateRemotePaging(hstring const& pageLabel, bool canGoPrevious, bool canGoNext)
     {
         using Microsoft::UI::Xaml::Data::PropertyChangedEventArgs;
