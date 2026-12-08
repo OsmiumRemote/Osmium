@@ -13,6 +13,7 @@ import Osmium.Core.SettingsService;
 import Osmium.Core.ServiceAutoStart;
 import Osmium.Core.SignalingClient;
 import Osmium.Core.AccountService;
+import Osmium.Core.AccountModels;
 
 namespace winrt::Osmium::implementation
 {
@@ -33,9 +34,9 @@ namespace winrt::Osmium::implementation
             m_window.NavigateTo(action);
             return;
         }
-        if (action == L"DisconnectHost")
+        if (action == L"DisconnectHost" || action == L"BlacklistHost")
         {
-            if (m_remoteSessions) m_remoteSessions->StopHostSessions();
+            StopLocalHost(action == L"BlacklistHost");
             return;
         }
         if ((m_remoteSessions && m_remoteSessions->IsHostStreaming()) || ::Osmium::Core::IsServiceHostStreaming()) return;
@@ -86,6 +87,114 @@ namespace winrt::Osmium::implementation
         {
             ShowErrorDialog(winrt::to_hstring(error.what()));
         }
+    }
+
+    namespace
+    {
+        std::optional<::Osmium::Core::AccountDevice> ReadLocalAccountDevice(::Osmium::Core::AccountService const& account, std::wstring_view deviceId)
+        {
+            const auto devices = account.Devices();
+            const auto found = std::ranges::find_if(devices, [&](auto const& device)
+            {
+                return device.deviceId == deviceId;
+            });
+            return found == devices.end() ? std::nullopt : std::optional{*found};
+        }
+
+        bool CanBlacklistController(::Osmium::Core::AccountService const& account, ::Osmium::Core::AccountDevice const& local,
+                                    ::Osmium::Core::ActiveHostSession const& session)
+        {
+            return account.IsLoggedIn() && !account.IsLocked() && local.isBeingControlled &&
+                !session.SameAccount && local.activeSessionId == session.Id &&
+                !local.controllerUserId.empty() && local.controllerUserId != account.UserId() &&
+                ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(local.controllerDeviceId) ==
+                ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(session.ClientDeviceId);
+        }
+    }
+
+    void App::RefreshHomeHostPresentation()
+    {
+        using ::Osmium::Core::LocalizationService;
+        const auto session = m_remoteSessions ? m_remoteSessions->ReadActiveHostSession() : std::nullopt;
+        const bool serviceStreaming = ::Osmium::Core::IsServiceHostStreaming();
+        std::wstring headline = LocalizationService::GetString(L"Home_HostControllingOverlay");
+        std::wstring detail, duration;
+        bool canBlacklist{};
+        if (session)
+        {
+            auto name = session->ClientName.empty() ? ::Osmium::Core::DeviceIdentity::FormatDeviceId(session->ClientDeviceId) : session->ClientName;
+            auto localName = std::wstring(m_overviewViewModel.EffectiveDeviceName());
+            if (m_account && m_account->IsLoggedIn() && !m_quickLaunchSigningOut)
+            {
+                if (session->SameAccount)
+                {
+                    for (auto const& device : m_account->Devices())
+                        if (device.deviceId == session->ClientDeviceId && !device.deviceName.empty()) { name = device.deviceName; break; }
+                }
+                if (const auto local = ReadLocalAccountDevice(*m_account, m_deviceId);
+                    local && local->isBeingControlled && local->activeSessionId == session->Id)
+                {
+                    canBlacklist = CanBlacklistController(*m_account, *local, *session);
+                    if (!session->SameAccount && !local->controllerUserName.empty()) name = local->controllerUserName;
+                }
+            }
+            const std::array args{name, localName};
+            headline = LocalizationService::Format(L"Session_WhoControllingWhomFmt", args);
+            detail = name + L" · " + ::Osmium::Core::DeviceIdentity::FormatDeviceId(session->ClientDeviceId);
+            const auto seconds = std::max<int64_t>(0, std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::steady_clock::now() - session->StartedAt).count());
+            duration = seconds >= 3600 ? std::format(L"{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60) :
+                std::format(L"{:02}:{:02}", seconds / 60, seconds % 60);
+        }
+        else if (serviceStreaming)
+            detail = LocalizationService::GetString(L"Home_ServiceHostActive");
+
+        m_overviewViewModel.UpdateHostPresentation(headline, detail, duration, !m_homeHostActionBusy && (session.has_value() || serviceStreaming),
+            !m_homeHostActionBusy && canBlacklist);
+    }
+
+    winrt::fire_and_forget App::StopLocalHost(bool blacklist)
+    {
+        auto lifetime = get_strong();
+        if (m_exiting || m_homeHostActionBusy) co_return;
+        const auto session = m_remoteSessions ? m_remoteSessions->ReadActiveHostSession() : std::nullopt;
+        if (!session)
+        {
+            if (!blacklist && ::Osmium::Core::IsServiceHostStreaming()) ::Osmium::Core::SignalServiceHostYield(true);
+            co_return;
+        }
+        if (blacklist)
+        {
+            if (!m_account || m_quickLaunchSigningOut) co_return;
+            const auto local = ReadLocalAccountDevice(*m_account, m_deviceId);
+            if (!local || !CanBlacklistController(*m_account, *local, *session)) co_return;
+        }
+        m_homeHostActionBusy = true;
+        RefreshHomeHostPresentation();
+        bool ok{};
+        if (blacklist)
+        {
+            // Reuse the account-verified signaling operation. Do not send it if the session has already changed.
+            try
+            {
+                if (const auto current = m_remoteSessions->ReadActiveHostSession(); current && current->Id == session->Id)
+                    ok = m_remoteSessions->BlacklistControllerOnDevice(m_deviceId);
+            }
+            catch (...) {}
+        }
+        else
+        {
+            const winrt::apartment_context uiThread;
+            co_await winrt::resume_background();
+            try { m_remoteSessions->StopHostSessionById(session->Id); ok = true; }
+            catch (...) {}
+            co_await uiThread;
+        }
+        m_homeHostActionBusy = false;
+        if (m_exiting) co_return;
+        if (!ok) ShowErrorDialog(::Osmium::Core::LocalizationService::GetString(L"Home_HostActionFailed"));
+        RefreshHomeHostPresentation();
+        if (blacklist) RefreshAccountDevices();
     }
 
     void App::RefreshHomeActions()

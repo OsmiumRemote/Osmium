@@ -146,6 +146,9 @@ namespace Osmium::Core
     {
         std::wstring id;
         std::wstring clientDeviceId;
+        std::wstring clientName;
+        bool sameAccount{};
+        std::chrono::steady_clock::time_point startedAt;
         std::vector<std::uint8_t> token;
         std::vector<std::uint8_t> clientPublicKey;
         EcdhKeyPair keyPair;
@@ -541,6 +544,7 @@ namespace Osmium::Core
             auto session = std::make_shared<PendingHostSession>();
             session->id = id;
             session->clientDeviceId = clientId;
+            session->clientName = JsonString(message, L"clientName");
             session->token = FromHex(id);
             session->clientPublicKey = Base64UrlDecode(winrt::to_string(JsonString(message, L"clientPublicKey")));
             session->publicKey = session->keyPair.PublicKeySubjectPublicKeyInfo();
@@ -559,6 +563,7 @@ namespace Osmium::Core
             }
             session->viewOnly = JsonBool(message, L"viewOnlyRequested", false);
             const bool sameAccount = JsonBool(message, L"sameAccountVerified", false);
+            session->sameAccount = sameAccount;
             auto temporaryCode = sameAccount ? JsonString(message, L"sameAccountAuthSecret") : std::wstring{};
             if (temporaryCode.empty()) temporaryCode = profile.temporaryAccessCode;
             if (temporaryCode.empty()) throw std::invalid_argument("Host has no temporary access code");
@@ -676,8 +681,13 @@ namespace Osmium::Core
             }
             if (session->cancelled) throw std::runtime_error("Host session cancelled");
             session->sessionKey.clear();
-            session->nativeHost = engine_.StartHostSession(session->transport, profile, negotiated, session->viewOnly);
-            if (!session->nativeHost) throw std::runtime_error("Could not start native host session");
+            const auto nativeHost = engine_.StartHostSession(session->transport, profile, negotiated, session->viewOnly);
+            {
+                std::lock_guard lock(mutex_);
+                session->startedAt = std::chrono::steady_clock::now();
+                session->nativeHost = nativeHost;
+            }
+            if (!nativeHost) throw std::runtime_error("Could not start native host session");
             session->aux = std::make_shared<AuxTransferChannel>(false, [this, host = session->nativeHost.load()](std::span<std::byte const> bytes)
                                                                 {
                                                                     return engine_.SendHostAuxData(host, std::span<std::uint8_t const>(
@@ -856,7 +866,7 @@ namespace Osmium::Core
             if (found == hostSessions_.end()) return;
             session = found->second;
             if (session->cancelled.exchange(true)) return;
-            session->relay->Cancel();
+            if (session->relay) session->relay->Cancel();
             if (session->setupInProgress) return;
             session->setupInProgress = true;
         }
@@ -962,6 +972,17 @@ namespace Osmium::Core
                            {
                                return entry.second && entry.second->nativeHost != nullptr;
                            });
+    }
+
+    std::optional<ActiveHostSession> RemoteSessionCoordinator::ReadActiveHostSession() const
+    {
+        std::lock_guard lock(mutex_);
+        for (auto const& [id, session] : hostSessions_)
+        {
+            if (session && session->nativeHost.load() && !session->cancelled.load())
+                return ActiveHostSession{id, session->clientDeviceId, session->clientName, session->startedAt, session->sameAccount};
+        }
+        return std::nullopt;
     }
 
     void RemoteSessionCoordinator::StopHostSessions()

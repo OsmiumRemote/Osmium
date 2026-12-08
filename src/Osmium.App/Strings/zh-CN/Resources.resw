@@ -1904,4 +1904,7 @@
   <data name="Home_ServiceRemoved" xml:space="preserve"><value>Windows 服务已移除。</value></data>
   <data name="Home_RenameFailed" xml:space="preserve"><value>无法重命名设备。</value></data>
   <data name="Home_ReconnectFailed" xml:space="preserve"><value>无法重新连接设备。</value></data>
+  <data name="Xaml_Home_BlacklistController_Content.Content" xml:space="preserve"><value>拉黑控制者</value></data>
+  <data name="Home_ServiceHostActive" xml:space="preserve"><value>Windows 服务宿主正在处理远程会话。</value></data>
+  <data name="Home_HostActionFailed" xml:space="preserve"><value>无法完成远程会话操作。</value></data>
 </root>

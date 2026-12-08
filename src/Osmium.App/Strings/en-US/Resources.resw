@@ -1904,4 +1904,7 @@
   <data name="Home_ServiceRemoved" xml:space="preserve"><value>Windows service removed.</value></data>
   <data name="Home_RenameFailed" xml:space="preserve"><value>Could not rename the device.</value></data>
   <data name="Home_ReconnectFailed" xml:space="preserve"><value>Could not reconnect the device.</value></data>
+  <data name="Xaml_Home_BlacklistController_Content.Content" xml:space="preserve"><value>Blacklist controller</value></data>
+  <data name="Home_ServiceHostActive" xml:space="preserve"><value>A Windows service host is handling the remote session.</value></data>
+  <data name="Home_HostActionFailed" xml:space="preserve"><value>Could not complete the remote session operation.</value></data>
 </root>

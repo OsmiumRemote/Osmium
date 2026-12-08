@@ -122,6 +122,8 @@ export namespace winrt::Osmium::implementation
         void CancelQrLogin();
         void RunServiceInstaller(bool install);
         void RefreshHomeActions();
+        void RefreshHomeHostPresentation();
+        winrt::fire_and_forget StopLocalHost(bool blacklist);
         winrt::fire_and_forget RenameLocalAccountDevice();
         void ReconnectLocalDevice();
         void HandleRemotePowerMessage(winrt::Windows::Data::Json::JsonObject const& message);
@@ -256,6 +258,7 @@ export namespace winrt::Osmium::implementation
         bool m_quickLaunchSigningOut{};
         bool m_serviceInstallerBusy{};
         bool m_homeRenameBusy{};
+        bool m_homeHostActionBusy{};
         bool m_homeReconnectBusy{};
         bool m_homeServiceReady{};
         std::chrono::steady_clock::time_point m_homeNextServiceCheck{};

@@ -29,6 +29,15 @@ export namespace Osmium::Core
         std::wstring message;
     };
 
+    struct ActiveHostSession final
+    {
+        std::wstring Id;
+        std::wstring ClientDeviceId;
+        std::wstring ClientName;
+        std::chrono::steady_clock::time_point StartedAt;
+        bool SameAccount{};
+    };
+
     class RemoteSessionCoordinator final
     {
     public:
@@ -48,6 +57,7 @@ export namespace Osmium::Core
         void SetApprovalHandler(ApprovalHandler handler);
         void SetPortMappingApprovalHandler(PortMappingApprovalHandler handler);
         bool IsHostStreaming() const noexcept;
+        std::optional<ActiveHostSession> ReadActiveHostSession() const;
         bool HasActiveSessions() const;
         std::optional<std::wstring> HostSessionIdForDevice(std::wstring_view deviceId) const;
         bool IsControllingDevice(std::wstring_view deviceId) const;

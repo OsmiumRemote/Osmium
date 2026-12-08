@@ -73,6 +73,21 @@ namespace winrt::Osmium::ViewModels::implementation
         if (std::exchange(m_verificationMethod, verificationMethod) != verificationMethod) Notify(L"VerificationMethod");
     }
 
+    void RemoteHomeViewModel::UpdateHostPresentation(hstring const& headline, hstring const& detail, hstring const& duration, bool canDisconnect, bool canBlacklist)
+    {
+        const auto set = [this](auto& field, auto const& value, wchar_t const* name)
+        {
+            if (field == value) return;
+            field = value;
+            Notify(name);
+        };
+        set(m_hostHeadline, headline, L"HostHeadline");
+        set(m_hostDetail, detail, L"HostDetail");
+        set(m_hostDuration, duration, L"HostDuration");
+        set(m_canDisconnectHost, canDisconnect, L"CanDisconnectHost");
+        set(m_canBlacklistHost, canBlacklist, L"CanBlacklistHost");
+    }
+
     void RemoteHomeViewModel::UpdateHomeActions(bool serviceReady, bool serviceBusy, bool hasAccount, bool canRename, bool requiresApproval, bool canReconnect)
     {
         const bool wasVisible = ServicePromptVisible();

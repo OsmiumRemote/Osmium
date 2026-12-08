@@ -28,6 +28,12 @@ namespace winrt::Osmium::ViewModels::implementation
         bool HostAudioEnabled() const noexcept { return m_hostAudio; }
         bool IsConnected() const noexcept { return m_isConnected; }
         bool IsHosting() const noexcept { return m_isHosting; }
+        hstring HostHeadline() const { return m_hostHeadline; }
+        hstring HostDetail() const { return m_hostDetail; }
+        hstring HostDuration() const { return m_hostDuration; }
+        bool CanDisconnectHost() const noexcept { return m_canDisconnectHost; }
+        bool CanBlacklistHost() const noexcept { return m_canBlacklistHost; }
+        void UpdateHostPresentation(hstring const& headline, hstring const& detail, hstring const& duration, bool canDisconnect, bool canBlacklist);
         bool ServicePromptVisible() const noexcept { return m_serviceKnown && !m_serviceReady && !m_servicePromptDismissed; }
         bool CanInstallService() const noexcept { return ServicePromptVisible() && !m_serviceBusy && !m_isHosting; }
         bool CanRenameDevice() const noexcept { return m_canRenameDevice; }
@@ -67,6 +73,8 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_hostAudio{ true };
         bool m_isConnected{};
         bool m_isHosting{};
+        hstring m_hostHeadline, m_hostDetail, m_hostDuration;
+        bool m_canDisconnectHost{}, m_canBlacklistHost{};
         bool m_accessCodeVisible{};
         bool m_serviceKnown{}, m_serviceReady{}, m_serviceBusy{}, m_servicePromptDismissed{};
         bool m_hasAccount{}, m_canRenameDevice{}, m_requiresApproval{}, m_canReconnect{};

@@ -53,14 +53,22 @@
                 </InfoBar.ActionButton>
             </InfoBar>
 
-            <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="16,10"
-                    Visibility="{x:Bind HostingVisibility(ViewModel.IsHosting), Mode=OneWay}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                    <TextBlock x:Uid="Xaml_Home_HostControllingOverlay_Text" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <Button x:Uid="Xaml_Home_DisconnectBtn_Content" Grid.Column="1"
-                            Click="HostAction_Click" Tag="DisconnectHost" />
-                </Grid>
-            </Border>
+            <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False" Padding="16,10"
+                      Visibility="{x:Bind HostingVisibility(ViewModel.IsHosting), Mode=OneWay}">
+                <Expander.Header>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <TextBlock Text="{x:Bind ViewModel.HostHeadline, Mode=OneWay}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <Button x:Uid="Xaml_Home_DisconnectBtn_Content" Tag="DisconnectHost" Click="HostAction_Click"
+                                    IsEnabled="{x:Bind ViewModel.CanDisconnectHost, Mode=OneWay}" />
+                            <Button x:Uid="Xaml_Home_BlacklistController_Content" Tag="BlacklistHost" Click="HostAction_Click"
+                                    Visibility="{x:Bind HostingVisibility(ViewModel.CanBlacklistHost), Mode=OneWay}" />
+                        </StackPanel>
+                    </Grid>
+                </Expander.Header>
+                <TextBlock Text="{x:Bind ViewModel.HostDetail, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Expander>
 
             <Grid>
                 <Border x:Name="HeroShadowHost" IsHitTestVisible="False" />
@@ -71,8 +79,10 @@
                             <Image x:Name="HeroWallpaper" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
                             <Border Visibility="{x:Bind HostingVisibility(ViewModel.IsHosting), Mode=OneWay}"
                                     Background="#59000000" IsHitTestVisible="False">
-                                <TextBlock x:Uid="Xaml_Home_HostControllingOverlay_Text" Foreground="White" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="16" />
+                                <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
+                                    <TextBlock Text="{x:Bind ViewModel.HostHeadline, Mode=OneWay}" Foreground="White" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" />
+                                    <TextBlock Text="{x:Bind ViewModel.HostDuration, Mode=OneWay}" Foreground="White" FontSize="18" HorizontalAlignment="Center" />
+                                </StackPanel>
                             </Border>
                         </Grid>
                         <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*,Auto,*,Auto,*,Auto,52">

@@ -16,6 +16,12 @@ namespace Osmium.ViewModels
         Boolean HostAudioEnabled { get; };
         Boolean IsConnected { get; };
         Boolean IsHosting { get; };
+        String HostHeadline { get; };
+        String HostDetail { get; };
+        String HostDuration { get; };
+        Boolean CanDisconnectHost { get; };
+        Boolean CanBlacklistHost { get; };
+        void UpdateHostPresentation(String headline, String detail, String duration, Boolean canDisconnect, Boolean canBlacklist);
         Boolean ServicePromptVisible { get; };
         Boolean CanInstallService { get; };
         Boolean CanRenameDevice { get; };

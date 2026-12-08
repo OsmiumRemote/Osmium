@@ -223,8 +223,9 @@ namespace winrt::Osmium::implementation
                 self->RefreshConnectCooldown();
                 self->RefreshFileWorkspaceQueue();
                 self->m_overviewViewModel.UpdateHostState(self->m_signaling && self->m_signaling->IsConnected(),
-                    self->m_remoteSessions && self->m_remoteSessions->IsHostStreaming());
+                    (self->m_remoteSessions && self->m_remoteSessions->IsHostStreaming()) || ::Osmium::Core::IsServiceHostStreaming());
                 self->RefreshHomeActions();
+                self->RefreshHomeHostPresentation();
                 self->RefreshPeerActions();
                 self->ShowNextAnnouncement();
                 if (self->m_pendingQuickLaunch && std::chrono::steady_clock::now() >= self->m_pendingQuickLaunch->Deadline)
