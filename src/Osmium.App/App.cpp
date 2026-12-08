@@ -112,9 +112,6 @@ namespace
             recoveryEmail_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"recoveryEmail_");
             recoveryEmailCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"recoveryEmailCode_");
             accountLockCode_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"accountLockCode_");
-            quickLaunchPath_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.QuickLaunchPageRoot(), L"quickLaunchPath_");
-            quickLaunchItems_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.QuickLaunchPageRoot(), L"quickLaunchItems_");
-            quickLaunchStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.QuickLaunchPageRoot(), L"quickLaunchStatus_");
 
             workspaceRemotePath_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.FileTransferPageRoot(), L"workspaceRemotePath_");
             workspaceEntries_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.FileTransferPageRoot(), L"workspaceEntries_");
@@ -136,6 +133,11 @@ namespace
             overviewViewModel_ = window_.OverviewViewModel();
             portMappingViewModel_ = window_.PortMappingViewModel();
             remoteConnectViewModel_ = window_.RemoteConnectViewModel();
+            quickLaunchViewModel_ = window_.QuickLaunchViewModel();
+            quickLaunchViewModel_.ActionRequested([weak = get_weak()](auto const&, auto const& args)
+            {
+                if (auto self = weak.get()) self->HandleQuickLaunchAction(winrt::unbox_value<winrt::hstring>(args));
+            });
 
             accountEmail_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"accountEmail_");
             recoveryChannel_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ComboBox>(window_.AccountPageRoot(), L"recoveryChannel_");
@@ -160,11 +162,6 @@ namespace
             qrStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.AccountPageRoot(), L"qrStatus_");
             qrImage_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::Image>(window_.AccountPageRoot(), L"qrImage_");
             accountUsername_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.AccountPageRoot(), L"accountUsername_");
-            quickLaunchAppDeviceId_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.QuickLaunchPageRoot(), L"quickLaunchAppDeviceId_");
-            quickLaunchAppName_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.QuickLaunchPageRoot(), L"quickLaunchAppName_");
-            quickLaunchAppPath_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBox>(window_.QuickLaunchPageRoot(), L"quickLaunchAppPath_");
-            accountQuickLaunchApps_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.QuickLaunchPageRoot(), L"accountQuickLaunchApps_");
-            accountQuickLaunchStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.QuickLaunchPageRoot(), L"accountQuickLaunchStatus_");
             blacklist_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.AccountPageRoot(), L"blacklist_");
             blacklistStatus_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::TextBlock>(window_.AccountPageRoot(), L"blacklistStatus_");
             loginHistory_ = FindControl<winrt::Microsoft::UI::Xaml::Controls::ListView>(window_.AccountPageRoot(), L"loginHistory_");
@@ -262,6 +259,15 @@ namespace
                                          if (auto self = weak.get()) self->SynchronizeClipboard();
                                      });
             clipboardSyncTimer_.Start();
+            quickLaunchTimer_ = window_.DispatcherQueue().CreateTimer();
+            quickLaunchTimer_.Interval(std::chrono::milliseconds(500));
+            quickLaunchTimer_.IsRepeating(true);
+            quickLaunchTimer_.Tick([weak = get_weak()](auto const&, auto const&)
+            {
+                if (auto self = weak.get(); self && self->pendingQuickLaunch_ && std::chrono::steady_clock::now() >= self->pendingQuickLaunch_->Deadline)
+                    self->CancelQuickLaunch(L"Quick-launch request timed out.");
+            });
+            quickLaunchTimer_.Start();
             auto root = window_.Content().as<winrt::Microsoft::UI::Xaml::FrameworkElement>();
             Osmium::Core::SetCustomTitleBar(window_, FindControl<winrt::Microsoft::UI::Xaml::UIElement>(root, L"AppTitleBar"));
             Osmium::UI::Shell::AttachPopupCornerBehavior(window_);
@@ -271,26 +277,6 @@ namespace
                 tooltip->Enable(textBlock);
                 trimmedToolTips_.push_back(std::move(tooltip));
             }
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.QuickLaunchPageRoot(), L"browseQuickLaunchButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                              {
-                                                                                                                  if (auto self = weak.get()) self->BrowseQuickLaunchDirectory();
-                                                                                                              });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.QuickLaunchPageRoot(), L"browseRemoteQuickLaunchButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                    {
-                                                                                                                        if (auto self = weak.get()) self->BrowseRemoteQuickLaunchDirectory();
-                                                                                                                    });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.QuickLaunchPageRoot(), L"validateRemoteQuickLaunchButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                      {
-                                                                                                                          if (auto self = weak.get()) self->ValidateRemoteQuickLaunchPath();
-                                                                                                                      });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.QuickLaunchPageRoot(), L"openQuickLaunchButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                            {
-                                                                                                                if (auto self = weak.get()) self->OpenQuickLaunchSelection();
-                                                                                                            });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.QuickLaunchPageRoot(), L"sendQuickLaunchButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                            {
-                                                                                                                if (auto self = weak.get()) self->SendQuickLaunchSelection();
-                                                                                                            });
             portMappingViewModel_.StartRequested([weak = get_weak()](auto const&, auto const&)
             {
                 if (auto self = weak.get()) self->StartPortMapping(false);
@@ -425,18 +411,6 @@ namespace
                                                                                                                {
                                                                                                                    if (auto app = weak.get()) app->UpdateAccountProfile();
                                                                                                                });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.QuickLaunchPageRoot(), L"refreshQuickLaunchAppsButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                   {
-                                                                                                                       if (auto self = weak.get()) self->RefreshQuickLaunchApps();
-                                                                                                                   });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.QuickLaunchPageRoot(), L"addQuickLaunchAppButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                              {
-                                                                                                                  if (auto self = weak.get()) self->AddQuickLaunchApp();
-                                                                                                              });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.QuickLaunchPageRoot(), L"deleteQuickLaunchAppButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                 {
-                                                                                                                     if (auto self = weak.get()) self->DeleteQuickLaunchApp();
-                                                                                                                 });
             FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"refreshBlacklistButton").Click([weak = get_weak()](auto&&, auto&&)
                                                                                                              {
                                                                                                                  if (auto self = weak.get()) self->RefreshBlacklist();
@@ -720,36 +694,6 @@ namespace
             if (account_) return;
             const Osmium::Core::SettingsService settings(Osmium::Core::ExecutableDirectory());
             account_ = std::make_unique<Osmium::Core::AccountService>(settings);
-        }
-
-        void BrowseQuickLaunchDirectory()
-        {
-            const std::wstring requested(quickLaunchPath_.Text());
-            const auto result = Osmium::Core::BrowseLocalDirectory(requested.empty() ? std::nullopt :
-                                                                   std::optional<std::wstring_view>(requested));
-            quickLaunchItems_.Items().Clear();
-            if (!result.Ok)
-            {
-                quickLaunchStatus_.Text(result.Reason);
-                return;
-            }
-            quickLaunchPath_.Text(result.CurrentPath);
-            for (auto const& entry : result.Directories)
-            {
-                winrt::Microsoft::UI::Xaml::Controls::ListViewItem item;
-                item.Content(winrt::box_value(L"📁 " + entry.Name));
-                item.Tag(winrt::box_value(entry.Path));
-                quickLaunchItems_.Items().Append(item);
-            }
-            for (auto const& entry : result.Executables)
-            {
-                winrt::Microsoft::UI::Xaml::Controls::ListViewItem item;
-                item.Content(winrt::box_value(L"▶ " + entry.Name));
-                item.Tag(winrt::box_value(entry.Path));
-                quickLaunchItems_.Items().Append(item);
-            }
-            quickLaunchStatus_.Text(L"Found " + std::to_wstring(result.Directories.size()) + L" folders and " +
-                                    std::to_wstring(result.Executables.size()) + L" applications.");
         }
 
         void SynchronizeClipboard()
@@ -1112,158 +1056,277 @@ namespace
             fileTransferQueueStatus_.Text(jobs.empty() ? L"No file transfers" : std::to_wstring(jobs.size()) + L" file transfers");
         }
 
-        void BrowseRemoteQuickLaunchDirectory()
+        enum class QuickLaunchOperation { Browse, Validate, Launch };
+
+        struct PendingQuickLaunch
         {
-            if (!signaling_ || !signaling_->IsConnected() || selectedAccountDevice_.empty())
-            {
-                quickLaunchStatus_.Text(L"Sign in and select an online device first.");
-                return;
-            }
-            GUID requestGuid{};
-            if (FAILED(CoCreateGuid(&requestGuid)))
-            {
-                quickLaunchStatus_.Text(L"Could not create a browse request.");
-                return;
-            }
-            wchar_t buffer[40]{};
-            StringFromGUID2(requestGuid, buffer, static_cast<int>(std::size(buffer)));
-            pendingQuickLaunchBrowseRequestId_ = std::wstring(buffer + 1, 36);
-            signaling_->SendQuickLaunchBrowseRequest(pendingQuickLaunchBrowseRequestId_, selectedAccountDevice_, quickLaunchPath_.Text());
-            quickLaunchStatus_.Text(L"Browsing the selected device…");
+            QuickLaunchOperation Operation;
+            std::wstring Id, Target;
+            std::chrono::steady_clock::time_point Deadline;
+        };
+
+        std::wstring QuickLaunchTarget() const
+        {
+            auto id = Osmium::Core::DeviceIdentity::NormalizeDeviceId(quickLaunchViewModel_.TargetDeviceId());
+            if (quickLaunchViewModel_.TargetDeviceId().empty()) return std::wstring(deviceId_);
+            return id;
         }
 
-        void ValidateRemoteQuickLaunchPath()
+        bool IsLocalQuickLaunchTarget(std::wstring_view target) const
         {
-            if (!signaling_ || !signaling_->IsConnected() || selectedAccountDevice_.empty())
+            return !target.empty() && target == std::wstring_view(deviceId_);
+        }
+
+        bool BeginQuickLaunch(QuickLaunchOperation operation, std::wstring const& target)
+        {
+            if (pendingQuickLaunch_ || !signaling_ || !signaling_->IsConnected() || target.empty())
             {
-                quickLaunchStatus_.Text(L"Sign in and select an online device first.");
-                return;
+                quickLaunchViewModel_.Status(L"Sign in and choose a reachable device.");
+                return false;
             }
-            GUID requestGuid{};
-            if (FAILED(CoCreateGuid(&requestGuid)))
-            {
-                quickLaunchStatus_.Text(L"Could not create an executable validation request.");
-                return;
-            }
+            GUID guid{};
+            if (FAILED(CoCreateGuid(&guid))) return false;
             wchar_t buffer[40]{};
-            StringFromGUID2(requestGuid, buffer, static_cast<int>(std::size(buffer)));
-            pendingQuickLaunchValidateRequestId_ = std::wstring(buffer + 1, 36);
-            signaling_->SendQuickLaunchValidateRequest(pendingQuickLaunchValidateRequestId_, selectedAccountDevice_, quickLaunchPath_.Text());
-            quickLaunchStatus_.Text(L"Validating the selected device path…");
+            if (!StringFromGUID2(guid, buffer, static_cast<int>(std::size(buffer)))) return false;
+            pendingQuickLaunch_ = PendingQuickLaunch{operation, std::wstring(buffer + 1, 36), target,
+                std::chrono::steady_clock::now() + (operation == QuickLaunchOperation::Launch ? std::chrono::seconds(90) : std::chrono::seconds(30))};
+            quickLaunchViewModel_.IsBusy(true);
+            return true;
+        }
+
+        void CompleteQuickLaunch(winrt::hstring const& status)
+        {
+            pendingQuickLaunch_.reset();
+            quickLaunchViewModel_.IsBusy(false);
+            quickLaunchViewModel_.Status(status);
+        }
+
+        void CancelQuickLaunch(winrt::hstring const& status)
+        {
+            if (!pendingQuickLaunch_) return;
+            auto pending = std::move(*pendingQuickLaunch_);
+            CompleteQuickLaunch(status);
+            if (pending.Operation == QuickLaunchOperation::Launch && signaling_ && signaling_->IsConnected())
+            {
+                try { signaling_->SendQuickLaunchCancel(pending.Id, pending.Target); } catch (...) {}
+            }
+        }
+
+        bool MatchesQuickLaunch(QuickLaunchOperation operation, winrt::Windows::Data::Json::JsonObject const& message) const
+        {
+            if (!pendingQuickLaunch_ || pendingQuickLaunch_->Operation != operation ||
+                message.GetNamedString(L"requestId", L"") != pendingQuickLaunch_->Id) return false;
+            const auto host = message.GetNamedString(L"hostDeviceId", L"");
+            return host.empty() || host == pendingQuickLaunch_->Target;
+        }
+
+        void ShowQuickLaunchEntries(std::wstring const& target, std::vector<Osmium::Core::QuickLaunchBrowseEntry> const& directories,
+                                    std::vector<Osmium::Core::QuickLaunchBrowseEntry> const& executables)
+        {
+            quickLaunchViewModel_.SelectedEntry(nullptr);
+            auto entries = quickLaunchViewModel_.BrowserEntries();
+            entries.Clear();
+            for (auto const& entry : directories)
+                entries.Append(winrt::Osmium::ViewModels::QuickLaunchEntry(L"", target, entry.Name, entry.Path, L"[Folder] " + entry.Name, true));
+            for (auto const& entry : executables)
+                entries.Append(winrt::Osmium::ViewModels::QuickLaunchEntry(L"", target, entry.Name, entry.Path, entry.Name, false));
+        }
+
+        void BrowseQuickLaunchDirectory()
+        {
+            auto target = QuickLaunchTarget();
+            auto path = std::wstring(quickLaunchViewModel_.Path());
+            if (IsLocalQuickLaunchTarget(target))
+            {
+                const auto result = Osmium::Core::BrowseLocalDirectory(path.empty() ? std::nullopt : std::optional<std::wstring_view>(path));
+                if (!result.Ok) { quickLaunchViewModel_.Status(result.Reason); return; }
+                ShowQuickLaunchEntries(target, result.Directories, result.Executables);
+                quickLaunchViewModel_.Path(result.CurrentPath);
+                quickLaunchViewModel_.ParentPath(result.ParentPath);
+                quickLaunchViewModel_.Status(L"Directory loaded.");
+                return;
+            }
+            if (!BeginQuickLaunch(QuickLaunchOperation::Browse, target)) return;
+            try
+            {
+                signaling_->SendQuickLaunchBrowseRequest(pendingQuickLaunch_->Id, target, path);
+                quickLaunchViewModel_.Status(L"Browsing remote device...");
+            }
+            catch (...) { CompleteQuickLaunch(L"Could not send browse request."); }
+        }
+
+        void AcceptQuickLaunchValidation(std::wstring const& target, std::wstring const& path, std::wstring const& name, std::wstring const& icon)
+        {
+            validatedQuickLaunchTarget_ = target;
+            validatedQuickLaunchPath_ = path;
+            validatedQuickLaunchIcon_ = icon;
+            quickLaunchViewModel_.Path(path);
+            quickLaunchViewModel_.AppName(name);
+            quickLaunchViewModel_.Status(L"Executable validated.");
+        }
+
+        void ValidateQuickLaunchPath()
+        {
+            auto target = QuickLaunchTarget();
+            auto path = std::wstring(quickLaunchViewModel_.Path());
+            validatedQuickLaunchPath_.clear();
+            if (IsLocalQuickLaunchTarget(target))
+            {
+                const auto result = Osmium::Core::ValidateLocalExecutablePath(path);
+                if (!result.Ok) { quickLaunchViewModel_.Status(result.Reason); return; }
+                if (result.NeedsExeSelection)
+                {
+                    ShowQuickLaunchEntries(target, {}, result.Candidates);
+                    quickLaunchViewModel_.Status(L"Choose an executable and validate it.");
+                }
+                else AcceptQuickLaunchValidation(target, result.ResolvedExePath, result.SuggestedName, result.IconData.value_or(L""));
+                return;
+            }
+            if (!BeginQuickLaunch(QuickLaunchOperation::Validate, target)) return;
+            try
+            {
+                signaling_->SendQuickLaunchValidateRequest(pendingQuickLaunch_->Id, target, path);
+                quickLaunchViewModel_.Status(L"Validating remote executable...");
+            }
+            catch (...) { CompleteQuickLaunch(L"Could not send validation request."); }
+        }
+
+        static std::vector<Osmium::Core::QuickLaunchBrowseEntry> ReadQuickLaunchEntries(winrt::Windows::Data::Json::JsonObject const& message, winrt::hstring const& key)
+        {
+            std::vector<Osmium::Core::QuickLaunchBrowseEntry> entries;
+            if (message.HasKey(key))
+                for (auto const& value : message.GetNamedArray(key))
+                {
+                    auto entry = value.GetObject();
+                    entries.push_back({std::wstring(entry.GetNamedString(L"name", L"")), std::wstring(entry.GetNamedString(L"path", L""))});
+                }
+            return entries;
         }
 
         void HandleQuickLaunchBrowseResponse(winrt::Windows::Data::Json::JsonObject const& message)
         {
-            if (message.GetNamedString(L"requestId", L"") != pendingQuickLaunchBrowseRequestId_) return;
-            pendingQuickLaunchBrowseRequestId_.clear();
-            quickLaunchItems_.Items().Clear();
-            if (!message.GetNamedBoolean(L"ok", false))
+            if (!MatchesQuickLaunch(QuickLaunchOperation::Browse, message)) return;
+            const auto target = pendingQuickLaunch_->Target;
+            try
             {
-                quickLaunchStatus_.Text(message.GetNamedString(L"reason", L"Remote directory browsing failed."));
-                return;
+                if (!message.GetNamedBoolean(L"ok", false)) { CompleteQuickLaunch(message.GetNamedString(L"reason", L"Browse failed.")); return; }
+                ShowQuickLaunchEntries(target, ReadQuickLaunchEntries(message, L"directories"), ReadQuickLaunchEntries(message, L"executables"));
+                quickLaunchViewModel_.Path(message.GetNamedString(L"currentPath", L""));
+                quickLaunchViewModel_.ParentPath(message.GetNamedString(L"parentPath", L""));
+                CompleteQuickLaunch(L"Remote directory loaded.");
             }
-            quickLaunchPath_.Text(message.GetNamedString(L"currentPath", L""));
-            const auto appendEntries = [this, &message](std::wstring_view key, std::wstring_view marker)
-                {
-                    if (!message.HasKey(winrt::hstring(key))) return;
-                    for (auto const& value : message.GetNamedArray(winrt::hstring(key)))
-                    {
-                        const auto entry = value.GetObject();
-                        winrt::Microsoft::UI::Xaml::Controls::ListViewItem item;
-                        item.Content(winrt::box_value(std::wstring(marker) + entry.GetNamedString(L"name", L"")));
-                        item.Tag(winrt::box_value(entry.GetNamedString(L"path", L"")));
-                        quickLaunchItems_.Items().Append(item);
-                    }
-                };
-            appendEntries(L"directories", L"📁 ");
-            appendEntries(L"executables", L"▶ ");
-            quickLaunchStatus_.Text(L"Remote device directory loaded.");
+            catch (...) { CompleteQuickLaunch(L"Invalid directory response."); }
         }
 
         void HandleQuickLaunchValidateResponse(winrt::Windows::Data::Json::JsonObject const& message)
         {
-            if (message.GetNamedString(L"requestId", L"") != pendingQuickLaunchValidateRequestId_) return;
-            pendingQuickLaunchValidateRequestId_.clear();
-            if (!message.GetNamedBoolean(L"ok", false))
+            if (!MatchesQuickLaunch(QuickLaunchOperation::Validate, message)) return;
+            const auto target = pendingQuickLaunch_->Target;
+            try
             {
-                quickLaunchStatus_.Text(message.GetNamedString(L"reason", L"Remote path validation failed."));
-                return;
+                if (!message.GetNamedBoolean(L"ok", false)) { CompleteQuickLaunch(message.GetNamedString(L"reason", L"Validation failed.")); return; }
+                if (message.GetNamedBoolean(L"needsExeSelection", false))
+                {
+                    ShowQuickLaunchEntries(target, {}, ReadQuickLaunchEntries(message, L"candidates"));
+                    CompleteQuickLaunch(L"Choose an executable and validate it.");
+                    return;
+                }
+                auto icon = message.HasKey(L"iconData") && message.GetNamedValue(L"iconData").ValueType() == winrt::Windows::Data::Json::JsonValueType::String
+                    ? std::wstring(message.GetNamedString(L"iconData")) : std::wstring{};
+                AcceptQuickLaunchValidation(target, std::wstring(message.GetNamedString(L"resolvedExePath", L"")),
+                    std::wstring(message.GetNamedString(L"suggestedName", L"")), icon);
+                CompleteQuickLaunch(L"Executable validated.");
             }
-            if (message.GetNamedBoolean(L"needsExeSelection", false))
-            {
-                quickLaunchItems_.Items().Clear();
-                if (message.HasKey(L"candidates"))
-                    for (auto const& value : message.GetNamedArray(L"candidates"))
-                    {
-                        const auto entry = value.GetObject();
-                        winrt::Microsoft::UI::Xaml::Controls::ListViewItem item;
-                        item.Content(winrt::box_value(entry.GetNamedString(L"name", L"")));
-                        item.Tag(winrt::box_value(entry.GetNamedString(L"path", L"")));
-                        quickLaunchItems_.Items().Append(item);
-                    }
-                quickLaunchStatus_.Text(L"Choose an executable on the selected device.");
-                return;
-            }
-            quickLaunchPath_.Text(message.GetNamedString(L"resolvedExePath", L""));
-            quickLaunchStatus_.Text(L"Validated: " + message.GetNamedString(L"suggestedName", L"Application"));
+            catch (...) { CompleteQuickLaunch(L"Invalid validation response."); }
         }
 
-        void OpenQuickLaunchSelection()
+        void StartQuickLaunch(std::wstring const& target, std::wstring const& appId, std::wstring const& path, std::wstring const& name)
         {
-            const auto selected = quickLaunchItems_.SelectedItem();
-            if (!selected)
+            if (path.empty() || target.empty()) { quickLaunchViewModel_.Status(L"Choose an executable and device."); return; }
+            if (IsLocalQuickLaunchTarget(target))
             {
-                quickLaunchStatus_.Text(L"Select a folder or application first.");
+                std::wstring error;
+                quickLaunchViewModel_.Status(Osmium::Core::LaunchLocalExecutable(path, nullptr, nullptr, &error) ? L"Application launched." : error);
                 return;
             }
-            const auto path = std::filesystem::path(winrt::unbox_value<winrt::hstring>(
-                selected.as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>().Tag()).c_str());
-            std::error_code error;
-            if (std::filesystem::is_directory(path, error))
+            if (!remoteSessions_ || remoteConnectViewModel_.IsConnecting() || remoteSessions_->HasActiveSessions())
             {
-                quickLaunchPath_.Text(path.native());
+                quickLaunchViewModel_.Status(L"Close the current remote session first.");
+                return;
+            }
+            if (!BeginQuickLaunch(QuickLaunchOperation::Launch, target)) return;
+            try
+            {
+                signaling_->SendQuickLaunchStartRequest(pendingQuickLaunch_->Id, target, appId, path, name);
+                quickLaunchViewModel_.Status(L"Waiting for remote application...");
+            }
+            catch (...) { CompleteQuickLaunch(L"Could not send launch request."); }
+        }
+
+        void HandleQuickLaunchStartResponse(winrt::Windows::Data::Json::JsonObject const& message)
+        {
+            if (!MatchesQuickLaunch(QuickLaunchOperation::Launch, message)) return;
+            if (!message.GetNamedBoolean(L"ok", false)) { CompleteQuickLaunch(message.GetNamedString(L"reason", L"Launch failed.")); return; }
+            const auto status = message.GetNamedString(L"status", L"");
+            if (status == L"launching") { quickLaunchViewModel_.Status(L"Waiting for application readiness..."); return; }
+            if (status != L"ready") return;
+            const auto target = pendingQuickLaunch_->Target;
+            if (!remoteSessions_ || remoteConnectViewModel_.IsConnecting() || remoteSessions_->HasActiveSessions())
+            {
+                CancelQuickLaunch(L"Another remote session is active.");
+                return;
+            }
+            CompleteQuickLaunch(L"Application ready. Connecting...");
+            remoteConnectViewModel_.TargetDeviceId(target);
+            remoteConnectViewModel_.AccessCode(L"");
+            remoteConnectViewModel_.ViewOnly(false);
+            remoteConnectViewModel_.RelayOnly(false);
+            window_.NavigateTo(L"RemoteConnect");
+            ConnectSelectedDevice();
+        }
+
+        void HandleQuickLaunchAction(winrt::hstring const& action)
+        {
+            if (action == L"Cancel") { CancelQuickLaunch(L"Request canceled."); return; }
+            if (pendingQuickLaunch_) return;
+            if (action == L"Local" || action == L"Selected")
+            {
+                if (action == L"Selected" && selectedAccountDevice_.empty())
+                {
+                    quickLaunchViewModel_.Status(L"Select an account device on the remote connect page first.");
+                    return;
+                }
+                quickLaunchViewModel_.SelectedEntry(nullptr);
+                quickLaunchViewModel_.BrowserEntries().Clear();
+                quickLaunchViewModel_.TargetDeviceId(action == L"Local" ? deviceId_ : selectedAccountDevice_);
+                quickLaunchViewModel_.Path(L"");
+                quickLaunchViewModel_.ParentPath(L"");
                 BrowseQuickLaunchDirectory();
-                return;
             }
-            std::wstring launchError;
-            if (!Osmium::Core::LaunchLocalExecutable(path.native(), nullptr, nullptr, &launchError))
-                quickLaunchStatus_.Text(launchError == L"INVALID_EXECUTABLE" ? L"Selected item is not a Windows executable." : L"Could not launch the selected application.");
-            else quickLaunchStatus_.Text(L"Application launched.");
-        }
-
-        void SendQuickLaunchSelection()
-        {
-            if (!signaling_ || !signaling_->IsConnected() || selectedAccountDevice_.empty())
+            else if (action == L"Browse") BrowseQuickLaunchDirectory();
+            else if (action == L"Up")
             {
-                quickLaunchStatus_.Text(L"Sign in, select an online device, and connect to signaling first.");
-                return;
+                quickLaunchViewModel_.Path(quickLaunchViewModel_.ParentPath());
+                BrowseQuickLaunchDirectory();
             }
-            const auto selected = quickLaunchItems_.SelectedItem();
-            if (!selected)
+            else if (action == L"Drives") { quickLaunchViewModel_.Path(L""); BrowseQuickLaunchDirectory(); }
+            else if (action == L"Open")
             {
-                quickLaunchStatus_.Text(L"Select an executable first.");
-                return;
+                auto entry = quickLaunchViewModel_.SelectedEntry();
+                if (!entry || entry.DeviceId() != QuickLaunchTarget()) return;
+                quickLaunchViewModel_.Path(entry.Path());
+                if (entry.IsDirectory()) BrowseQuickLaunchDirectory(); else ValidateQuickLaunchPath();
             }
-            const std::filesystem::path path(winrt::unbox_value<winrt::hstring>(
-                selected.as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>().Tag()).c_str());
-            const auto validation = Osmium::Core::ValidateLocalExecutablePath(path.native());
-            if (!validation.Ok || validation.NeedsExeSelection)
+            else if (action == L"Validate") ValidateQuickLaunchPath();
+            else if (action == L"Launch") StartQuickLaunch(QuickLaunchTarget(), L"", std::wstring(quickLaunchViewModel_.Path()), std::wstring(quickLaunchViewModel_.AppName()));
+            else if (action == L"LaunchSaved")
             {
-                quickLaunchStatus_.Text(validation.Reason.empty() ? L"Select an executable file, not a folder." : validation.Reason);
-                return;
+                if (auto entry = quickLaunchViewModel_.SelectedApp())
+                    StartQuickLaunch(std::wstring(entry.DeviceId()), std::wstring(entry.Id()), std::wstring(entry.Path()), std::wstring(entry.Name()));
             }
-            GUID requestGuid{};
-            if (FAILED(CoCreateGuid(&requestGuid)))
-            {
-                quickLaunchStatus_.Text(L"Could not create a launch request.");
-                return;
-            }
-            wchar_t requestBuffer[40]{};
-            StringFromGUID2(requestGuid, requestBuffer, static_cast<int>(std::size(requestBuffer)));
-            std::wstring requestId(requestBuffer + 1, 36);
-            const auto appName = validation.SuggestedName.empty() ? path.stem().native() : validation.SuggestedName;
-            signaling_->SendQuickLaunchStartRequest(requestId, selectedAccountDevice_, L"", validation.ResolvedExePath, appName);
-            quickLaunchStatus_.Text(L"Quick Launch request sent.");
+            else if (action == L"Save") AddQuickLaunchApp();
+            else if (action == L"Refresh") RefreshQuickLaunchApps();
+            else if (action == L"Delete") DeleteQuickLaunchApp();
         }
 
         void CheckForUpdates()
@@ -1496,6 +1559,8 @@ namespace
             if (remoteSessions_) remoteSessions_->StopClientSessions();
             if (captchaPresenter_) captchaPresenter_->CloseAll();
             if (clipboardSyncTimer_) clipboardSyncTimer_.Stop();
+            if (quickLaunchTimer_) quickLaunchTimer_.Stop();
+            CancelQuickLaunch(L"Application exiting.");
             qrWorker_.request_stop();
             if (qrWorker_.joinable()) qrWorker_.join();
             qrWorker_.request_stop();
@@ -2152,13 +2217,13 @@ namespace
             }
             catch (...)
             {
-                accountQuickLaunchStatus_.Text(L"Could not initialize the account service."); return;
+                quickLaunchViewModel_.SavedStatus(L"Could not initialize the account service."); return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            accountQuickLaunchStatus_.Text(L"Loading saved quick-launch apps…");
+            quickLaunchViewModel_.SavedStatus(L"Loading saved quick-launch apps…");
             std::thread([weak = get_weak(), dispatcher]
                         {
-                            std::vector<std::tuple<std::wstring, std::wstring, std::wstring>> apps;
+                            std::vector<Osmium::Core::QuickLaunchAppDto> apps;
                             int code{ Osmium::Core::OsmiumErrorCode::NetworkError };
                             if (auto app = weak.get())
                             {
@@ -2173,11 +2238,13 @@ namespace
                                         {
                                             if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
                                             const auto item = value.GetObject();
-                                            apps.emplace_back(std::wstring(item.GetNamedString(L"id", L"")),
-                                                              std::wstring(item.GetNamedString(L"device_id", L"")),
-                                                              std::wstring(item.GetNamedString(L"device_name", L"")) + L" · " +
-                                                              std::wstring(item.GetNamedString(L"name", L"")) + L" · " +
-                                                              std::wstring(item.GetNamedString(L"exe_path", L"")));
+                                            Osmium::Core::QuickLaunchAppDto entry;
+                                            entry.Id = item.GetNamedString(L"id", L"");
+                                            entry.DeviceId = item.GetNamedString(L"device_id", L"");
+                                            entry.DeviceName = item.GetNamedString(L"device_name", L"");
+                                            entry.Name = item.GetNamedString(L"name", L"");
+                                            entry.ExePath = item.GetNamedString(L"exe_path", L"");
+                                            apps.push_back(std::move(entry));
                                         }
                                     }
                                 }
@@ -2189,15 +2256,12 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->accountQuickLaunchApps_.Items().Clear();
-                                                                          for (auto const& [id, deviceId, description] : apps)
-                                                                          {
-                                                                              winrt::Microsoft::UI::Xaml::Controls::ListViewItem item;
-                                                                              item.Content(winrt::box_value(description));
-                                                                              item.Tag(winrt::box_value(id));
-                                                                              app->accountQuickLaunchApps_.Items().Append(item);
-                                                                          }
-                                                                          app->accountQuickLaunchStatus_.Text(code == Osmium::Core::OsmiumErrorCode::Ok
+                                                                          app->quickLaunchViewModel_.SelectedApp(nullptr);
+                                                                          auto entries = app->quickLaunchViewModel_.SavedApps();
+                                                                          entries.Clear();
+                                                                          for (auto const& entry : apps)
+                                                                              entries.Append(winrt::Osmium::ViewModels::QuickLaunchEntry(entry.Id, entry.DeviceId, entry.Name, entry.ExePath, entry.DeviceName + L" · " + entry.Name, false));
+                                                                          app->quickLaunchViewModel_.SavedStatus(code == Osmium::Core::OsmiumErrorCode::Ok
                                                                                                               ? L"Saved applications refreshed." : L"Could not load saved apps (" + std::to_wstring(code) + L")");
                                                                       }
                                                                   });
@@ -2206,13 +2270,18 @@ namespace
 
         void AddQuickLaunchApp()
         {
-            auto deviceId = std::wstring(quickLaunchAppDeviceId_.Text());
-            if (deviceId.empty()) deviceId = std::wstring(selectedAccountDevice_);
-            const auto name = std::wstring(quickLaunchAppName_.Text());
-            const auto path = std::wstring(quickLaunchAppPath_.Text());
+            auto deviceId = QuickLaunchTarget();
+            const auto name = std::wstring(quickLaunchViewModel_.AppName());
+            const auto path = std::wstring(quickLaunchViewModel_.Path());
+            if (deviceId != validatedQuickLaunchTarget_ || path != validatedQuickLaunchPath_ || path.empty())
+            {
+                quickLaunchViewModel_.SavedStatus(L"Validate this executable on the target device before saving.");
+                return;
+            }
+            const auto icon = validatedQuickLaunchIcon_;
             if (deviceId.empty() || name.empty() || path.empty())
             {
-                accountQuickLaunchStatus_.Text(L"Enter a device ID, app name, and executable path.");
+                quickLaunchViewModel_.SavedStatus(L"Enter a device ID, app name, and executable path.");
                 return;
             }
             try
@@ -2221,11 +2290,11 @@ namespace
             }
             catch (...)
             {
-                accountQuickLaunchStatus_.Text(L"Could not initialize the account service."); return;
+                quickLaunchViewModel_.SavedStatus(L"Could not initialize the account service."); return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-            accountQuickLaunchStatus_.Text(L"Saving quick-launch app…");
-            std::thread([weak = get_weak(), dispatcher, deviceId, name, path]
+            quickLaunchViewModel_.SavedStatus(L"Saving quick-launch app…");
+            std::thread([weak = get_weak(), dispatcher, deviceId, name, path, icon]
                         {
                             bool ok{};
                             int code{ Osmium::Core::OsmiumErrorCode::NetworkError };
@@ -2233,7 +2302,7 @@ namespace
                             {
                                 try
                                 {
-                                    const auto result = app->account_->AddQuickLaunchApp(deviceId, name, path);
+                                    const auto result = app->account_->AddQuickLaunchApp(deviceId, name, path, icon.empty() ? std::nullopt : std::optional<std::wstring_view>(icon));
                                     ok = result.ok;
                                     code = result.code;
                                 }
@@ -2245,10 +2314,10 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->accountQuickLaunchStatus_.Text(ok ? L"Quick-launch app saved." : L"Could not save app (" + std::to_wstring(code) + L")");
+                                                                          app->quickLaunchViewModel_.SavedStatus(ok ? L"Quick-launch app saved." : L"Could not save app (" + std::to_wstring(code) + L")");
                                                                           if (ok)
                                                                           {
-                                                                              app->quickLaunchAppName_.Text(L""); app->quickLaunchAppPath_.Text(L""); app->RefreshQuickLaunchApps();
+                                                                              app->RefreshQuickLaunchApps();
                                                                           }
                                                                       }
                                                                   });
@@ -2257,16 +2326,16 @@ namespace
 
         void DeleteQuickLaunchApp()
         {
-            auto item = accountQuickLaunchApps_.SelectedItem().try_as<winrt::Microsoft::UI::Xaml::Controls::ListViewItem>();
+            auto item = quickLaunchViewModel_.SelectedApp();
             if (!item) return;
-            const auto id = std::wstring(winrt::unbox_value<winrt::hstring>(item.Tag()));
+            const auto id = std::wstring(item.Id());
             try
             {
                 InitializeAccount();
             }
             catch (...)
             {
-                accountQuickLaunchStatus_.Text(L"Could not initialize the account service."); return;
+                quickLaunchViewModel_.SavedStatus(L"Could not initialize the account service."); return;
             }
             const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
             std::thread([weak = get_weak(), dispatcher, id]
@@ -2287,7 +2356,7 @@ namespace
                                                                   {
                                                                       if (auto app = weak.get())
                                                                       {
-                                                                          app->accountQuickLaunchStatus_.Text(ok ? L"Quick-launch app deleted." : L"Could not delete app (" + std::to_wstring(code) + L")");
+                                                                          app->quickLaunchViewModel_.SavedStatus(ok ? L"Quick-launch app deleted." : L"Could not delete app (" + std::to_wstring(code) + L")");
                                                                           if (ok) app->RefreshQuickLaunchApps();
                                                                       }
                                                                   });
@@ -4000,14 +4069,8 @@ namespace
                                                           else if (type == L"connect_challenge") app->accountStatus_.Text(L"Incoming remote connection challenge");
                                                           else if (type == L"connect_reject") app->accountStatus_.Text(L"Remote connection rejected");
                                                           else if (type == L"bridge_ready") app->accountStatus_.Text(L"Remote transport bridge ready");
-                                                          else if (type == L"quick_launch_start_res")
-                                                          {
-                                                              const bool ok = message.GetNamedBoolean(L"ok", false);
-                                                              const auto reason = message.GetNamedString(L"reason", L"");
-                                                              const auto status = message.GetNamedString(L"status", L"");
-                                                              app->quickLaunchStatus_.Text(ok ? (status == L"launching" ? L"Waiting for the remote application to become ready..." : L"Application launched on the selected device.") :
-                                                                                           reason.empty() ? L"Remote application launch failed." : reason);
-                                                          }
+                                                          else if (type == L"quick_launch_start_res") app->HandleQuickLaunchStartResponse(message);
+                                                          else if (type == L"quick_launch_apps_sync") app->RefreshQuickLaunchApps();
                                                           else if (type == L"quick_launch_browse_res") app->HandleQuickLaunchBrowseResponse(message);
                                                           else if (type == L"quick_launch_validate_res") app->HandleQuickLaunchValidateResponse(message);
                                                       }
@@ -4335,11 +4398,6 @@ namespace
         winrt::Microsoft::UI::Xaml::Controls::Image qrImage_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBox accountUsername_{ nullptr };
         std::vector<winrt::Microsoft::UI::Xaml::Controls::Button> oauthButtons_;
-        winrt::Microsoft::UI::Xaml::Controls::TextBox quickLaunchAppDeviceId_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox quickLaunchAppName_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox quickLaunchAppPath_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ListView accountQuickLaunchApps_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock accountQuickLaunchStatus_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ListView blacklist_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock blacklistStatus_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ListView loginHistory_{ nullptr };
@@ -4354,8 +4412,10 @@ namespace
         std::unique_ptr<Osmium::Core::QuickLaunchHostService> quickLaunchHost_;
         bool quickLaunchSigningOut_{};
         winrt::hstring selectedAccountDevice_;
-        std::wstring pendingQuickLaunchBrowseRequestId_;
-        std::wstring pendingQuickLaunchValidateRequestId_;
+        winrt::Osmium::ViewModels::QuickLaunchViewModel quickLaunchViewModel_{nullptr};
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer quickLaunchTimer_{nullptr};
+        std::optional<PendingQuickLaunch> pendingQuickLaunch_;
+        std::wstring validatedQuickLaunchTarget_, validatedQuickLaunchPath_, validatedQuickLaunchIcon_;
         std::wstring twoFaToken_;
         std::wstring twoFaSetupToken_;
         std::wstring recoveryToken_;
@@ -4409,9 +4469,6 @@ namespace
         winrt::hstring deviceId_;
         winrt::Microsoft::UI::Xaml::Controls::TextBlock profile_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::TextBlock status_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBox quickLaunchPath_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::ListView quickLaunchItems_{ nullptr };
-        winrt::Microsoft::UI::Xaml::Controls::TextBlock quickLaunchStatus_{ nullptr };
 
         winrt::Microsoft::UI::Xaml::Controls::TextBox workspaceRemotePath_{ nullptr };
         winrt::Microsoft::UI::Xaml::Controls::ListView workspaceEntries_{ nullptr };

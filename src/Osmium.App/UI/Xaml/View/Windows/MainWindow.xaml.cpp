@@ -30,7 +30,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     FrameworkElement MainWindow::OverviewPageRoot() { return OverviewPage(); }
     winrt::Osmium::ViewModels::RemoteConnectViewModel MainWindow::RemoteConnectViewModel() { return RemoteConnectPage().ViewModel(); }
-    FrameworkElement MainWindow::QuickLaunchPageRoot() { return QuickLaunchPage(); }
+    winrt::Osmium::ViewModels::QuickLaunchViewModel MainWindow::QuickLaunchViewModel() { return QuickLaunchPage().ViewModel(); }
     winrt::Osmium::ViewModels::PortMappingViewModel MainWindow::PortMappingViewModel() { return PortMappingPage().ViewModel(); }
     FrameworkElement MainWindow::FileTransferPageRoot() { return FileTransferPage(); }
     FrameworkElement MainWindow::TouchLayoutsPageRoot() { return TouchLayoutsPage(); }

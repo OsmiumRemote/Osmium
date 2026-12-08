@@ -21,7 +21,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         winrt::Osmium::ViewModels::RemoteHomeViewModel OverviewViewModel();
         Microsoft::UI::Xaml::FrameworkElement OverviewPageRoot();
         winrt::Osmium::ViewModels::RemoteConnectViewModel RemoteConnectViewModel();
-        Microsoft::UI::Xaml::FrameworkElement QuickLaunchPageRoot();
+        winrt::Osmium::ViewModels::QuickLaunchViewModel QuickLaunchViewModel();
         winrt::Osmium::ViewModels::PortMappingViewModel PortMappingViewModel();
         Microsoft::UI::Xaml::FrameworkElement FileTransferPageRoot();
         Microsoft::UI::Xaml::FrameworkElement TouchLayoutsPageRoot();

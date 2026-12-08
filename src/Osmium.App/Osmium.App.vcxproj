@@ -297,6 +297,12 @@
     <Midl Include="ViewModels\RemoteConnectViewModel.idl" />
     <ClInclude Include="ViewModels\RemoteConnectViewModel.h" />
     <ClCompile Include="ViewModels\RemoteConnectViewModel.cpp" />
+    <Midl Include="ViewModels\QuickLaunchEntry.idl" />
+    <ClInclude Include="ViewModels\QuickLaunchEntry.h" />
+    <ClCompile Include="ViewModels\QuickLaunchEntry.cpp" />
+    <Midl Include="ViewModels\QuickLaunchViewModel.idl" />
+    <ClInclude Include="ViewModels\QuickLaunchViewModel.h" />
+    <ClCompile Include="ViewModels\QuickLaunchViewModel.cpp" />
     <Midl Include="ViewModels\PortMappingViewModel.idl" />
     <ClInclude Include="ViewModels\PortMappingViewModel.h" />
     <ClCompile Include="ViewModels\PortMappingViewModel.cpp" />
