@@ -1,4 +1,5 @@
 #include "XamlWorkaround.h"
+#include "UI/Xaml/Control/TogglePasswordBox.xaml.h"
 #include "UI/Xaml/View/Pages/SettingsPage.xaml.h"
 #include "Generated Files/UI/Xaml/View/Pages/SettingsPage.xaml.g.hpp"
 #if __has_include("UI/Xaml/View/Pages/SettingsPage.g.cpp")
