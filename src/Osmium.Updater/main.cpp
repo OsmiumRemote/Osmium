@@ -227,16 +227,6 @@ namespace
                                           window.SetVersion(text);
                                       });
             };
-        const auto publishProgress = [window, dispatcher](Osmium::Update::UpdateProgress const& progress)
-            {
-                if (!dispatcher || progress.Total <= 0) return;
-                const double percentage = 100.0 * static_cast<double>(progress.Current) / static_cast<double>(progress.Total);
-                dispatcher.TryEnqueue([window, percentage]
-                                      {
-                                          window.SetProgress(percentage);
-                                      });
-            };
-
         if (arguments.size() == 1 && arguments[0] == L"--recover")
         {
             if (Osmium::Update::IsProtectedInstall(root) && !IsElevated())

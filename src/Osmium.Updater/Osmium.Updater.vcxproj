@@ -87,6 +87,8 @@
     </ClCompile>
     <ClCompile Include="..\Osmium.App\Core\AppVersionInfo.ixx" />
     <ClCompile Include="..\Osmium.App\Core\UpdateModels.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\DpapiStorage.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\DpapiStorage.cpp" />
     <ClCompile Include="..\Osmium.App\Core\UpdatePathPolicy.ixx" />
     <ClCompile Include="..\Osmium.App\Core\UpdatePathPolicy.cpp" />
     <ClCompile Include="..\Osmium.App\Core\UpdateHandoff.ixx" />

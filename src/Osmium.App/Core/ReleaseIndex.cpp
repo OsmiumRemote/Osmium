@@ -6,6 +6,8 @@ module;
 #include <winhttp.h>
 #include <objbase.h>
 
+#undef GetObject
+
 module Osmium.Update.ReleaseIndex;
 
 import std;

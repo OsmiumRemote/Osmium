@@ -3,6 +3,8 @@ module;
 #include <windows.h>
 #include <winver.h>
 
+#undef GetObject
+
 module Osmium.Update.Transaction;
 
 import std;

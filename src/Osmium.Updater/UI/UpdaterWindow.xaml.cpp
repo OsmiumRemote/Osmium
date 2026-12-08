@@ -1,4 +1,4 @@
-﻿#include "UI/UpdaterWindow.xaml.h"
+﻿#include "UpdaterWindow.xaml.h"
 #if __has_include("UI/UpdaterWindow.g.cpp")
 #include "UI/UpdaterWindow.g.cpp"
 #endif
