@@ -8,5 +8,6 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     AccountPage::AccountPage()
     {
         InitializeComponent();
+        accountStatusToolTip_.Enable(accountStatus_());
     }
 }

@@ -14,16 +14,15 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24" Spacing="12">
             <TextBlock FontSize="24" Text="Account" />
-            <controls:VerticallyAlignedTextBox x:Name="accountEmail_" Header="Account email" />
-            <controls:TogglePasswordBox x:Name="accountPassword_" Header="Account password" />
-            <controls:VerticallyAlignedTextBox x:Name="registrationUsername_" Header="New account username" />
-            <controls:VerticallyAlignedTextBox x:Name="registrationCode_" Header="Email verification code" />
-            <controls:VerticallyAlignedTextBox x:Name="loginKey_" Header="Login key" />
+            <controls:VerticallyAlignedTextBox Header="Account email" Text="{x:Bind ViewModel.AccountEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:TogglePasswordBox Header="Account password" Password="{x:Bind ViewModel.AccountPassword, Mode=TwoWay}" />
+            <controls:VerticallyAlignedTextBox Header="New account username" Text="{x:Bind ViewModel.RegistrationUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Email verification code" Text="{x:Bind ViewModel.RegistrationCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Login key" Text="{x:Bind ViewModel.LoginKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <controls:VerticallyAlignedTextBox
-                x:Name="twoFaCode_"
                 Header="Two-factor authentication code"
                 MaxLength="16"
-                Visibility="Collapsed" />
+                Visibility="{x:Bind ViewModel.TwoFaCodeVisibility, Mode=OneWay}" Text="{x:Bind ViewModel.TwoFaCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="loginButton" Content="Sign in" Tag="SignIn" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="sendRegistrationCodeButton" Content="Send registration code" Tag="SendRegistrationCode" Click="{x:Bind ViewModel.RequestAction}" />
@@ -33,46 +32,42 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button
-                    x:Name="oauthGoogleButton"
                     Content="Sign in with Google"
                     Tag="OAuth:google"
                     Click="{x:Bind ViewModel.RequestAction}"
-                    Visibility="Collapsed" />
+                    Visibility="{x:Bind ViewModel.OAuthGoogleVisibility, Mode=OneWay}" />
                 <Button
-                    x:Name="oauthQqButton"
                     Content="Sign in with QQ"
                     Tag="OAuth:qq"
                     Click="{x:Bind ViewModel.RequestAction}"
-                    Visibility="Collapsed" />
+                    Visibility="{x:Bind ViewModel.OAuthQqVisibility, Mode=OneWay}" />
                 <Button
-                    x:Name="oauthWechatButton"
                     Content="Sign in with WeChat"
                     Tag="OAuth:wechat"
                     Click="{x:Bind ViewModel.RequestAction}"
-                    Visibility="Collapsed" />
+                    Visibility="{x:Bind ViewModel.OAuthWechatVisibility, Mode=OneWay}" />
             </StackPanel>
             <TextBlock FontSize="20" Text="QR sign-in" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="startQrLoginButton" Content="Create sign-in QR code" Tag="StartQrLogin" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="cancelQrLoginButton" Content="Cancel QR sign-in" Tag="CancelQrLogin" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
-            <TextBlock x:Name="qrStatus_" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.QrStatus, Mode=OneWay}" />
             <Image
-                x:Name="qrImage_"
                 Width="260"
                 Height="260"
-                Visibility="Collapsed" />
+                Visibility="{x:Bind ViewModel.QrImageVisibility, Mode=OneWay}" Source="{x:Bind ViewModel.QrImageSource, Mode=OneWay}" />
 
             <TextBlock FontSize="20" Text="Account recovery" />
             <Button x:Name="lookupRecoveryButton" Content="Find recovery options" Tag="LookupRecovery" Click="{x:Bind ViewModel.RequestAction}" />
-            <TextBlock x:Name="recoveryTokenStatus_" TextWrapping="Wrap" />
-            <ComboBox x:Name="recoveryChannel_" SelectedIndex="0">
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.RecoveryTokenStatus, Mode=OneWay}" />
+            <ComboBox SelectedIndex="{x:Bind ViewModel.RecoveryChannelIndex, Mode=TwoWay}">
                 <ComboBoxItem Content="Primary email" Tag="primary" />
                 <ComboBoxItem Content="Recovery email" Tag="recovery" />
             </ComboBox>
-            <controls:VerticallyAlignedTextBox x:Name="confirmEmail_" Header="Confirm email address" />
-            <controls:VerticallyAlignedTextBox x:Name="recoveryCode_" Header="Recovery code" />
-            <controls:TogglePasswordBox x:Name="newPassword_" Header="New password" />
+            <controls:VerticallyAlignedTextBox Header="Confirm email address" Text="{x:Bind ViewModel.ConfirmEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Recovery code" Text="{x:Bind ViewModel.RecoveryCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:TogglePasswordBox Header="New password" Password="{x:Bind ViewModel.NewPassword, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="sendResetCodeButton" Content="Send password reset code" Tag="SendPasswordResetCode" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="sendRecoveryLoginCodeButton" Content="Send recovery login code" Tag="SendRecoveryLoginCode" Click="{x:Bind ViewModel.RequestAction}" />
@@ -81,34 +76,31 @@
             </StackPanel>
 
             <TextBlock FontSize="20" Text="Two-factor authentication" />
-            <controls:TogglePasswordBox x:Name="twoFaPassword_" Header="Account password for 2FA" />
+            <controls:TogglePasswordBox Header="Account password for 2FA" Password="{x:Bind ViewModel.TwoFaPassword, Mode=TwoWay}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="startTwoFaSetupButton" Content="Set up 2FA" Tag="StartTwoFaSetup" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="confirmTwoFaSetupButton" Content="Confirm 2FA setup" Tag="ConfirmTwoFaSetup" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="removeTwoFaButton" Content="Remove 2FA" Tag="RemoveTwoFa" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock
-                x:Name="twoFaSetupInfo_"
                 IsTextSelectionEnabled="True"
-                TextWrapping="Wrap" />
+                TextWrapping="Wrap" Text="{x:Bind ViewModel.TwoFaSetupInfo, Mode=OneWay}" />
             <controls:VerticallyAlignedTextBox
-                x:Name="twoFaSetupCode_"
                 Header="Authenticator code"
-                MaxLength="16" />
+                MaxLength="16" Text="{x:Bind ViewModel.TwoFaSetupCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
             <TextBlock FontSize="20" Text="Login keys" />
-            <controls:VerticallyAlignedTextBox x:Name="loginKeyConfirmEmail_" Header="Confirm account email" />
-            <controls:VerticallyAlignedTextBox x:Name="loginKeyCreateCode_" Header="Email verification code" />
-            <controls:VerticallyAlignedTextBox x:Name="loginKeyCreateName_" Header="New key name" />
+            <controls:VerticallyAlignedTextBox Header="Confirm account email" Text="{x:Bind ViewModel.LoginKeyConfirmEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Email verification code" Text="{x:Bind ViewModel.LoginKeyCreateCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="New key name" Text="{x:Bind ViewModel.LoginKeyCreateName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="sendLoginKeyCodeButton" Content="Send key creation code" Tag="SendLoginKeyCreationCode" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="createLoginKeyButton" Content="Create login key" Tag="CreateLoginKey" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="deleteLoginKeyButton" Content="Delete selected key" Tag="DeleteLoginKey" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock
-                x:Name="newLoginKeyValue_"
                 IsTextSelectionEnabled="True"
-                TextWrapping="Wrap" />
+                TextWrapping="Wrap" Text="{x:Bind ViewModel.NewLoginKeyValue, Mode=OneWay}" />
             <ListView
                 ItemsSource="{x:Bind ViewModel.LoginKeys}"
                 ItemTemplate="{StaticResource ListEntryTemplate}"
@@ -116,8 +108,8 @@
                 Height="140"
                 SelectionMode="Single" />
 
-            <TextBlock x:Name="accountStatus_" TextWrapping="Wrap" />
-            <controls:VerticallyAlignedTextBox x:Name="accountUsername_" Header="Account username" />
+            <TextBlock x:Name="accountStatus_" TextWrapping="Wrap" Text="{x:Bind ViewModel.AccountStatus, Mode=OneWay}" />
+            <controls:VerticallyAlignedTextBox Header="Account username" Text="{x:Bind ViewModel.AccountUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="saveAccountProfileButton" Content="Save account profile" Tag="UpdateAccountProfile" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="logoutButton" Content="Sign out" Tag="SignOut" Click="{x:Bind ViewModel.RequestAction}" />
@@ -133,7 +125,7 @@
                 SelectedItem="{x:Bind ViewModel.SelectedBlacklist, Mode=TwoWay}"
                 Height="140"
                 SelectionMode="Single" />
-            <TextBlock x:Name="blacklistStatus_" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.BlacklistStatus, Mode=OneWay}" />
             <TextBlock FontSize="20" Text="Account history" />
             <Button x:Name="refreshAccountHistoryButton" Content="Refresh account history" Tag="RefreshAccountHistory" Click="{x:Bind ViewModel.RequestAction}" />
             <ListView
@@ -144,20 +136,20 @@
                 ItemsSource="{x:Bind ViewModel.RemoteHistory}"
                 Height="160"
                 SelectionMode="None" />
-            <TextBlock x:Name="accountHistoryStatus_" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.AccountHistoryStatus, Mode=OneWay}" />
             <Button x:Name="settingsButton" Content="Settings" Tag="NavigateSettings" Click="{x:Bind ViewModel.RequestAction}" />
             <TextBlock FontSize="20" Text="Account security" />
-            <TextBlock x:Name="accountSecurityStatus_" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.AccountSecurityStatus, Mode=OneWay}" />
             <Button x:Name="refreshAccountStatusButton" Content="Refresh account status" Tag="RefreshNativeAccountStatus" Click="{x:Bind ViewModel.RequestAction}" />
-            <controls:VerticallyAlignedTextBox x:Name="newAccountEmail_" Header="New account email" />
-            <controls:TogglePasswordBox x:Name="currentAccountPassword_" Header="Current password" />
-            <controls:VerticallyAlignedTextBox x:Name="emailChangeCode_" Header="Email change code" />
-            <controls:VerticallyAlignedTextBox x:Name="passwordConfirmEmail_" Header="Confirm email address" />
-            <controls:VerticallyAlignedTextBox x:Name="passwordSetCode_" Header="Password set code" />
-            <controls:TogglePasswordBox x:Name="newAccountPassword_" Header="New account password" />
-            <controls:VerticallyAlignedTextBox x:Name="recoveryEmail_" Header="Recovery email" />
-            <controls:VerticallyAlignedTextBox x:Name="recoveryEmailCode_" Header="Recovery email code" />
-            <controls:VerticallyAlignedTextBox x:Name="accountLockCode_" Header="Account verification code" />
+            <controls:VerticallyAlignedTextBox Header="New account email" Text="{x:Bind ViewModel.NewAccountEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:TogglePasswordBox Header="Current password" Password="{x:Bind ViewModel.CurrentAccountPassword, Mode=TwoWay}" />
+            <controls:VerticallyAlignedTextBox Header="Email change code" Text="{x:Bind ViewModel.EmailChangeCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Confirm email address" Text="{x:Bind ViewModel.PasswordConfirmEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Password set code" Text="{x:Bind ViewModel.PasswordSetCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:TogglePasswordBox Header="New account password" Password="{x:Bind ViewModel.NewAccountPassword, Mode=TwoWay}" />
+            <controls:VerticallyAlignedTextBox Header="Recovery email" Text="{x:Bind ViewModel.RecoveryEmail, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Recovery email code" Text="{x:Bind ViewModel.RecoveryEmailCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <controls:VerticallyAlignedTextBox Header="Account verification code" Text="{x:Bind ViewModel.AccountLockCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button x:Name="sendEmailCodeButton" Content="Send email change code" Tag="SendEmailChangeCode" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Name="confirmEmailChangeButton" Content="Change email" Tag="ConfirmEmailChange" Click="{x:Bind ViewModel.RequestAction}" />
@@ -171,7 +163,7 @@
                 <Button x:Name="unlockAccountButton" Content="Unlock account" Tag="UnlockAccount" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock FontSize="20" Text="OAuth providers" />
-            <ComboBox x:Name="oauthProvider_" SelectedIndex="0">
+            <ComboBox SelectedIndex="{x:Bind ViewModel.OauthProviderIndex, Mode=TwoWay}">
                 <ComboBoxItem Content="Google" Tag="google" />
                 <ComboBoxItem Content="QQ" Tag="qq" />
                 <ComboBoxItem Content="WeChat" Tag="wechat" />

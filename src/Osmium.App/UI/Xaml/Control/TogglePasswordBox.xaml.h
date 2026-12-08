@@ -16,6 +16,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
         TogglePasswordBox();
         winrt::hstring Password();
         void Password(winrt::hstring const& value);
+        static Microsoft::UI::Xaml::DependencyProperty PasswordProperty();
         winrt::hstring PlaceholderText();
         void PlaceholderText(winrt::hstring const& value);
         winrt::hstring Header();
@@ -42,6 +43,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
         void InnerPasswordBox_PasswordChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
 
     private:
+        static void OnPasswordPropertyChanged(Microsoft::UI::Xaml::DependencyObject const&, Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs const&);
         static void OnRevealPropertyChanged(Microsoft::UI::Xaml::DependencyObject const& sender, Microsoft::UI::Xaml::DependencyPropertyChangedEventArgs const&);
         void BindVerticalContentAlignment(Windows::Foundation::IInspectable const& part);
         winrt::event<Microsoft::UI::Xaml::RoutedEventHandler> passwordChanged_;

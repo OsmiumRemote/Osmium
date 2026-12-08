@@ -15,15 +15,32 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
         InitializeComponent();
     }
 
+    DependencyProperty TogglePasswordBox::PasswordProperty()
+    {
+        static auto const property = DependencyProperty::Register(
+            L"Password", winrt::xaml_typename<winrt::hstring>(), winrt::xaml_typename<class_type>(),
+            PropertyMetadata{winrt::box_value(winrt::hstring{}), PropertyChangedCallback{&TogglePasswordBox::OnPasswordPropertyChanged}});
+        return property;
+    }
+
     winrt::hstring TogglePasswordBox::Password()
     {
-        if (auto box = InnerPasswordBox()) return box.Password();
-        return {};
+        return winrt::unbox_value_or<winrt::hstring>(GetValue(PasswordProperty()), L"");
     }
 
     void TogglePasswordBox::Password(winrt::hstring const& value)
     {
-        if (auto box = InnerPasswordBox()) box.Password(value);
+        if (Password() != value) SetValue(PasswordProperty(), winrt::box_value(value));
+    }
+
+    void TogglePasswordBox::OnPasswordPropertyChanged(DependencyObject const& sender, DependencyPropertyChangedEventArgs const& args)
+    {
+        if (auto control = sender.try_as<class_type>())
+        {
+            auto self = winrt::get_self<TogglePasswordBox>(control);
+            auto const value = winrt::unbox_value_or<winrt::hstring>(args.NewValue(), L"");
+            if (auto box = self->InnerPasswordBox(); box && box.Password() != value) box.Password(value);
+        }
     }
 
     winrt::hstring TogglePasswordBox::PlaceholderText()
@@ -180,6 +197,7 @@ namespace winrt::Osmium::UI::Xaml::Control::implementation
 
     void TogglePasswordBox::InnerPasswordBox_PasswordChanged(IInspectable const&, RoutedEventArgs const& args)
     {
+        if (auto box = InnerPasswordBox(); box && Password() != box.Password()) Password(box.Password());
         passwordChanged_(*this, args);
     }
 }
