@@ -1,8 +1,11 @@
+import "ViewModels/PageActionViewModel.idl";
+
 namespace Osmium.UI.Xaml.View.Pages
 {
     [default_interface]
     runtimeclass AccountPage : Microsoft.UI.Xaml.Controls.Page
     {
         AccountPage();
+        Osmium.ViewModels.PageActionViewModel ViewModel { get; };
     }
 }

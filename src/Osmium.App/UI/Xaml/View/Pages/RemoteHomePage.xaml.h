@@ -9,10 +9,10 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct RemoteHomePage : RemoteHomePageT<RemoteHomePage>
     {
         RemoteHomePage();
-        winrt::Osmium::ViewModels::RemoteHomeViewModel ViewModel() const { return viewModel_; }
+        winrt::Osmium::ViewModels::RemoteHomeViewModel ViewModel() const { return m_viewModel; }
 
     private:
-        winrt::Osmium::ViewModels::RemoteHomeViewModel viewModel_;
+        winrt::Osmium::ViewModels::RemoteHomeViewModel m_viewModel;
     };
 }
 

@@ -130,7 +130,27 @@ namespace
                                               });
 
             panel_ = root;
-            overviewViewModel_ = window_.OverviewViewModel();
+            m_overviewViewModel = window_.OverviewViewModel();
+            m_overviewViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
+            {
+                if (auto self = weak.get())
+                {
+                    const auto action = winrt::unbox_value<winrt::hstring>(args);
+                    if (action == L"Save") self->SaveDeviceName();
+                    else if (action == L"CopyId") self->CopyDeviceId();
+                    else if (action == L"Refresh") self->Refresh();
+                }
+            });
+            m_accountPageActions = window_.AccountPageActions();
+            m_accountPageActions.ActionRequested([weak = get_weak()](auto const&, auto const& args)
+            {
+                if (auto self = weak.get()) self->HandleAccountAction(winrt::unbox_value<winrt::hstring>(args));
+            });
+            m_settingsPageActions = window_.SettingsPageActions();
+            m_settingsPageActions.ActionRequested([weak = get_weak()](auto const&, auto const& args)
+            {
+                if (auto self = weak.get()) self->HandleSettingsAction(winrt::unbox_value<winrt::hstring>(args));
+            });
             portMappingViewModel_ = window_.PortMappingViewModel();
             remoteConnectViewModel_ = window_.RemoteConnectViewModel();
             quickLaunchViewModel_ = window_.QuickLaunchViewModel();
@@ -319,110 +339,6 @@ namespace
                                                                                                                        self->fileWorkspaceQueue_->ClearFinished(); self->RefreshFileWorkspaceQueue();
                                                                                                                    }
                                                                                                                });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"checkUpdateButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                        {
-                                                                                                            if (auto self = weak.get()) self->CheckForUpdates();
-                                                                                                        });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.OverviewPageRoot(), L"saveNameButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                     {
-                                                                                                         if (auto self = weak.get()) self->SaveDeviceName();
-                                                                                                     });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.OverviewPageRoot(), L"copyId_").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                              {
-                                                                                                  if (auto self = weak.get()) self->CopyDeviceId();
-                                                                                              });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"loginButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                  {
-                                                                                                      if (auto self = weak.get()) self->SignIn();
-                                                                                                  });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"sendRegistrationCodeButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                 {
-                                                                                                                     if (auto self = weak.get()) self->SendRegistrationCode();
-                                                                                                                 });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"completeRegistrationButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                 {
-                                                                                                                     if (auto self = weak.get()) self->CompleteRegistration();
-                                                                                                                 });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"loginWithKeyButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                         {
-                                                                                                             if (auto self = weak.get()) self->SignInWithKey();
-                                                                                                         });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"verifyTwoFaButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                        {
-                                                                                                            if (auto self = weak.get()) self->VerifyTwoFa();
-                                                                                                        });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"startTwoFaSetupButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                            {
-                                                                                                                if (auto self = weak.get()) self->StartTwoFaSetup();
-                                                                                                            });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"confirmTwoFaSetupButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                              {
-                                                                                                                  if (auto self = weak.get()) self->ConfirmTwoFaSetup();
-                                                                                                              });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"removeTwoFaButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                        {
-                                                                                                            if (auto self = weak.get()) self->RemoveTwoFa();
-                                                                                                        });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"sendLoginKeyCodeButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                             {
-                                                                                                                 if (auto self = weak.get()) self->SendLoginKeyCreationCode();
-                                                                                                             });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"createLoginKeyButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                           {
-                                                                                                               if (auto self = weak.get()) self->CreateLoginKey();
-                                                                                                           });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"deleteLoginKeyButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                           {
-                                                                                                               if (auto self = weak.get()) self->DeleteLoginKey();
-                                                                                                           });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"startQrLoginButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                         {
-                                                                                                             if (auto self = weak.get()) self->StartQrLogin();
-                                                                                                         });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"cancelQrLoginButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                          {
-                                                                                                              if (auto self = weak.get()) self->CancelQrLogin();
-                                                                                                          });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"lookupRecoveryButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                           {
-                                                                                                               if (auto self = weak.get()) self->LookupRecovery();
-                                                                                                           });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"sendResetCodeButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                          {
-                                                                                                              if (auto self = weak.get()) self->SendPasswordResetCode();
-                                                                                                          });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"sendRecoveryLoginCodeButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                  {
-                                                                                                                      if (auto self = weak.get()) self->SendRecoveryLoginCode();
-                                                                                                                  });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"confirmPasswordResetButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                 {
-                                                                                                                     if (auto self = weak.get()) self->ConfirmPasswordReset();
-                                                                                                                 });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"confirmRecoveryLoginButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                 {
-                                                                                                                     if (auto self = weak.get()) self->ConfirmRecoveryLogin();
-                                                                                                                 });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"logoutButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                   {
-                                                                                                       if (auto self = weak.get()) self->SignOut();
-                                                                                                   });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"saveAccountProfileButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                               {
-                                                                                                                   if (auto app = weak.get()) app->UpdateAccountProfile();
-                                                                                                               });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"refreshBlacklistButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                             {
-                                                                                                                 if (auto self = weak.get()) self->RefreshBlacklist();
-                                                                                                             });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"removeBlacklistButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                            {
-                                                                                                                if (auto self = weak.get()) self->RemoveBlacklistUser();
-                                                                                                            });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"refreshAccountHistoryButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                  {
-                                                                                                                      if (auto self = weak.get()) self->RefreshAccountHistory();
-                                                                                                                  });
             FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.TouchLayoutsPageRoot(), L"refreshTouchLayoutsButton").Click([weak = get_weak()](auto&&, auto&&)
                                                                                                                 {
                                                                                                                     if (auto self = weak.get()) self->LoadTouchLayouts(true);
@@ -440,117 +356,7 @@ namespace
                                                                                                                   if (auto self = weak.get()) self->ImportSelectedTouchLayout();
                                                                                                               });
 
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"regenerateAccessCodeButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                 {
-                                                                                                                     if (auto self = weak.get()) self->RegenerateAccessCode();
-                                                                                                                 });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"installServiceButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                           {
-                                                                                                               if (auto app = weak.get()) app->RunServiceInstaller(true);
-                                                                                                           });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"uninstallServiceButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                             {
-                                                                                                                 if (auto app = weak.get()) app->RunServiceInstaller(false);
-                                                                                                             });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"choosePrivacyWallpaperButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                   {
-                                                                                                                       if (auto app = weak.get()) app->ChoosePrivacyWallpaper();
-                                                                                                                   });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"resetPrivacyWallpaperButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                  {
-                                                                                                                      if (auto app = weak.get()) app->ResetPrivacyWallpaper();
-                                                                                                                  });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"savePreferencesButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                            {
-                                                                                                                if (auto self = weak.get()) self->SavePreferences();
-                                                                                                            });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"refreshAccountStatusButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                 {
-                                                                                                                     if (auto app = weak.get()) app->RefreshNativeAccountStatus();
-                                                                                                                 });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"sendEmailCodeButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                          {
-                                                                                                              if (auto app = weak.get()) app->SendEmailChangeCode();
-                                                                                                          });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"confirmEmailChangeButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                               {
-                                                                                                                   if (auto app = weak.get()) app->ConfirmEmailChange();
-                                                                                                               });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"sendPasswordCodeButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                             {
-                                                                                                                 if (auto app = weak.get()) app->SendPasswordSetupCode();
-                                                                                                             });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"confirmPasswordButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                            {
-                                                                                                                if (auto app = weak.get()) app->ConfirmPasswordSetup();
-                                                                                                            });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"sendRecoveryEmailCodeButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                  {
-                                                                                                                      if (auto app = weak.get()) app->SendRecoveryEmailCode();
-                                                                                                                  });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"confirmRecoveryEmailButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                 {
-                                                                                                                     if (auto app = weak.get()) app->ConfirmRecoveryEmail();
-                                                                                                                 });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"removeRecoveryEmailButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                                {
-                                                                                                                    if (auto app = weak.get()) app->RemoveRecoveryEmail();
-                                                                                                                });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"sendLockCodeButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                         {
-                                                                                                             if (auto app = weak.get()) app->SendAccountLockCode();
-                                                                                                         });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"lockAccountButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                        {
-                                                                                                            if (auto app = weak.get()) app->LockAccount();
-                                                                                                        });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"unlockAccountButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                          {
-                                                                                                              if (auto app = weak.get()) app->UnlockAccount();
-                                                                                                          });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"bindOAuthButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                      {
-                                                                                                          if (auto app = weak.get()) app->BindOAuthProvider();
-                                                                                                      });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"unbindOAuthButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                        {
-                                                                                                            if (auto app = weak.get()) app->UnbindOAuthProvider();
-                                                                                                        });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"showWallpaperButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                          {
-                                                                                                              if (auto self = weak.get()) self->ShowCachedWallpaper();
-                                                                                                          });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"deleteWallpaperButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                            {
-                                                                                                                if (auto self = weak.get()) self->DeleteCachedWallpaper();
-                                                                                                            });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"saveCredentialButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                           {
-                                                                                                               if (auto self = weak.get()) self->SaveShellCredential();
-                                                                                                           });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"loadCredentialButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                           {
-                                                                                                               if (auto self = weak.get()) self->LoadShellCredential();
-                                                                                                           });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"clearLogsButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                      {
-                                                                                                          if (auto self = weak.get()) self->ClearLogs();
-                                                                                                      });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.SettingsPageRoot(), L"wakeButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                 {
-                                                                                                     if (auto self = weak.get()) self->WakeDevice();
-                                                                                                 });
-            FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.OverviewPageRoot(), L"refreshButton").Click([weak = get_weak()](auto&&, auto&&)
-                                                                                                    {
-                                                                                                        if (auto self = weak.get()) self->Refresh();
-                                                                                                    });
-            const std::array<std::wstring, 3> providers{ L"google", L"qq", L"wechat" };
             oauthButtons_ = { FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"oauthGoogleButton"), FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"oauthQqButton"), FindControl<winrt::Microsoft::UI::Xaml::Controls::Button>(window_.AccountPageRoot(), L"oauthWechatButton") };
-            for (std::size_t i = 0; i < oauthButtons_.size(); ++i)
-                oauthButtons_[i].Click([weak = get_weak(), provider = providers[i]](auto&&, auto&&)
-                                       {
-                                           if (auto self = weak.get()) self->SignInWithOAuth(provider);
-                                       });
             remoteConnectViewModel_.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
             {
                 if (args.PropertyName() != L"SelectedDeviceId") return;
@@ -1283,6 +1089,67 @@ namespace
             remoteConnectViewModel_.RelayOnly(false);
             window_.NavigateTo(L"RemoteConnect");
             ConnectSelectedDevice();
+        }
+
+        void HandleAccountAction(winrt::hstring const& action)
+        {
+            if (action == L"SignIn") SignIn();
+            else if (action == L"SendRegistrationCode") SendRegistrationCode();
+            else if (action == L"CompleteRegistration") CompleteRegistration();
+            else if (action == L"SignInWithKey") SignInWithKey();
+            else if (action == L"VerifyTwoFa") VerifyTwoFa();
+            else if (action == L"StartTwoFaSetup") StartTwoFaSetup();
+            else if (action == L"ConfirmTwoFaSetup") ConfirmTwoFaSetup();
+            else if (action == L"RemoveTwoFa") RemoveTwoFa();
+            else if (action == L"SendLoginKeyCreationCode") SendLoginKeyCreationCode();
+            else if (action == L"CreateLoginKey") CreateLoginKey();
+            else if (action == L"DeleteLoginKey") DeleteLoginKey();
+            else if (action == L"StartQrLogin") StartQrLogin();
+            else if (action == L"CancelQrLogin") CancelQrLogin();
+            else if (action == L"LookupRecovery") LookupRecovery();
+            else if (action == L"SendPasswordResetCode") SendPasswordResetCode();
+            else if (action == L"SendRecoveryLoginCode") SendRecoveryLoginCode();
+            else if (action == L"ConfirmPasswordReset") ConfirmPasswordReset();
+            else if (action == L"ConfirmRecoveryLogin") ConfirmRecoveryLogin();
+            else if (action == L"SignOut") SignOut();
+            else if (action == L"UpdateAccountProfile") UpdateAccountProfile();
+            else if (action == L"RefreshBlacklist") RefreshBlacklist();
+            else if (action == L"RemoveBlacklistUser") RemoveBlacklistUser();
+            else if (action == L"RefreshAccountHistory") RefreshAccountHistory();
+            else if (action == L"RefreshNativeAccountStatus") RefreshNativeAccountStatus();
+            else if (action == L"SendEmailChangeCode") SendEmailChangeCode();
+            else if (action == L"ConfirmEmailChange") ConfirmEmailChange();
+            else if (action == L"SendPasswordSetupCode") SendPasswordSetupCode();
+            else if (action == L"ConfirmPasswordSetup") ConfirmPasswordSetup();
+            else if (action == L"SendRecoveryEmailCode") SendRecoveryEmailCode();
+            else if (action == L"ConfirmRecoveryEmail") ConfirmRecoveryEmail();
+            else if (action == L"RemoveRecoveryEmail") RemoveRecoveryEmail();
+            else if (action == L"SendAccountLockCode") SendAccountLockCode();
+            else if (action == L"LockAccount") LockAccount();
+            else if (action == L"UnlockAccount") UnlockAccount();
+            else if (action == L"BindOAuthProvider") BindOAuthProvider();
+            else if (action == L"UnbindOAuthProvider") UnbindOAuthProvider();
+            else if (action == L"NavigateSettings") window_.NavigateTo(L"Settings");
+            else if (action == L"OAuth:google") SignInWithOAuth(L"google");
+            else if (action == L"OAuth:qq") SignInWithOAuth(L"qq");
+            else if (action == L"OAuth:wechat") SignInWithOAuth(L"wechat");
+        }
+
+        void HandleSettingsAction(winrt::hstring const& action)
+        {
+            if (action == L"CheckForUpdates") CheckForUpdates();
+            else if (action == L"RegenerateAccessCode") RegenerateAccessCode();
+            else if (action == L"InstallService") RunServiceInstaller(true);
+            else if (action == L"UninstallService") RunServiceInstaller(false);
+            else if (action == L"ChoosePrivacyWallpaper") ChoosePrivacyWallpaper();
+            else if (action == L"ResetPrivacyWallpaper") ResetPrivacyWallpaper();
+            else if (action == L"SavePreferences") SavePreferences();
+            else if (action == L"ShowCachedWallpaper") ShowCachedWallpaper();
+            else if (action == L"DeleteCachedWallpaper") DeleteCachedWallpaper();
+            else if (action == L"SaveShellCredential") SaveShellCredential();
+            else if (action == L"LoadShellCredential") LoadShellCredential();
+            else if (action == L"ClearLogs") ClearLogs();
+            else if (action == L"WakeDevice") WakeDevice();
         }
 
         void HandleQuickLaunchAction(winrt::hstring const& action)
@@ -3742,7 +3609,7 @@ namespace
                     std::filesystem::path(file.Path().c_str()));
                 if (jpeg.empty())
                 {
-                    self->overviewViewModel_.Status(L"The selected privacy wallpaper could not be decoded.");
+                    self->m_overviewViewModel.Status(L"The selected privacy wallpaper could not be decoded.");
                     co_return;
                 }
                 const Osmium::Core::SettingsService settings(Osmium::Core::ExecutableDirectory());
@@ -3753,15 +3620,15 @@ namespace
                 settings.SaveSettings(self->settingsModel_);
                 self->hostUsePrivacyWallpaper_.IsChecked(true);
                 if (self->remoteSessions_) self->remoteSessions_->UpdateProfile(settings.ReadLocalProfile());
-                self->overviewViewModel_.Status(L"Privacy wallpaper saved.");
+                self->m_overviewViewModel.Status(L"Privacy wallpaper saved.");
             }
             catch (winrt::hresult_error const& error)
             {
-                self->overviewViewModel_.Status(error.message());
+                self->m_overviewViewModel.Status(error.message());
             }
             catch (std::exception const& error)
             {
-                self->overviewViewModel_.Status(winrt::to_hstring(error.what()));
+                self->m_overviewViewModel.Status(winrt::to_hstring(error.what()));
             }
         }
 
@@ -3783,11 +3650,11 @@ namespace
                 settings.SaveSettings(settingsModel_);
                 hostUsePrivacyWallpaper_.IsChecked(false);
                 if (remoteSessions_) remoteSessions_->UpdateProfile(settings.ReadLocalProfile());
-                overviewViewModel_.Status(L"Privacy wallpaper reset.");
+                m_overviewViewModel.Status(L"Privacy wallpaper reset.");
             }
             catch (std::exception const& error)
             {
-                overviewViewModel_.Status(winrt::to_hstring(error.what()));
+                m_overviewViewModel.Status(winrt::to_hstring(error.what()));
             }
         }
 
@@ -3986,7 +3853,7 @@ namespace
                 panel_.RequestedTheme(theme == L"Dark" ? winrt::Microsoft::UI::Xaml::ElementTheme::Dark :
                                       theme == L"Light" ? winrt::Microsoft::UI::Xaml::ElementTheme::Light : winrt::Microsoft::UI::Xaml::ElementTheme::Default);
                 window_.NavigateTo(L"Overview");
-                overviewViewModel_.Status(L"Settings saved");
+                m_overviewViewModel.Status(L"Settings saved");
             }
             catch (winrt::hresult_error const& error)
             {
@@ -4019,7 +3886,7 @@ namespace
             try
             {
                 const Osmium::Core::SettingsService settings(Osmium::Core::ExecutableDirectory());
-                settings.SaveDeviceName(overviewViewModel_.DeviceName());
+                settings.SaveDeviceName(m_overviewViewModel.DeviceName());
                 Refresh();
             }
             catch (winrt::hresult_error const& error)
@@ -4030,7 +3897,7 @@ namespace
 
         void Refresh()
         {
-            overviewViewModel_.HasDeviceId(false);
+            m_overviewViewModel.HasDeviceId(false);
             deviceId_.clear();
             try
             {
@@ -4272,41 +4139,41 @@ namespace
                 std::wstring info(profile.deviceName);
                 info += L"\nVersion " + Osmium::Core::AppVersionInfo::Current();
                 info += L" · " + Osmium::Core::AppVersionInfo::BuildIdentifier();
-                overviewViewModel_.DeviceName(profile.deviceName);
+                m_overviewViewModel.DeviceName(profile.deviceName);
                 if (!profile.deviceId.empty())
                 {
                     deviceId_ = profile.deviceId;
                     info += profile.language == L"zh-CN" ? L"\n设备 ID  " : L"\nDevice ID  ";
                     info += profile.deviceId.c_str();
-                    overviewViewModel_.HasDeviceId(true);
+                    m_overviewViewModel.HasDeviceId(true);
                 }
-                overviewViewModel_.AccessCode(profile.temporaryAccessCode);
+                m_overviewViewModel.AccessCode(profile.temporaryAccessCode);
                 accountEmail_.Text(account_->Email());
                 accountUsername_.Text(account_->Username());
                 accountStatus_.Text(account_->IsLoggedIn()
                                     ? L"Signed in as " + (account_->Username().empty() ? account_->Email() : account_->Username())
                                     : L"Not signed in");
-                overviewViewModel_.ProfileText(winrt::hstring(info));
+                m_overviewViewModel.ProfileText(winrt::hstring(info));
             }
             catch (winrt::hresult_error const& error)
             {
-                overviewViewModel_.ProfileText(L"Could not read the local profile. " + error.message());
+                m_overviewViewModel.ProfileText(L"Could not read the local profile. " + error.message());
             }
             catch (std::filesystem::filesystem_error const&)
             {
-                overviewViewModel_.ProfileText(L"Could not read the local profile.");
+                m_overviewViewModel.ProfileText(L"Could not read the local profile.");
             }
 
             try
             {
                 if (!engine_) engine_ = std::make_unique<Osmium::Core::Engine>(&LogNative);
-                overviewViewModel_.Status(engine_->DeviceSummary());
+                m_overviewViewModel.Status(engine_->DeviceSummary());
                 systemServiceStatus_.Text(engine_->IsSystemServiceRunning()
                                           ? L"Windows service is installed and running" : L"Windows service is not running");
             }
             catch (winrt::hresult_error const& error)
             {
-                overviewViewModel_.Status(L"Could not read local devices. " + error.message());
+                m_overviewViewModel.Status(L"Could not read local devices. " + error.message());
             }
         }
 
@@ -4367,7 +4234,9 @@ namespace
         std::set<std::wstring, std::less<>> queuedAnnouncementIds_;
         winrt::Osmium::UI::Xaml::View::Windows::MainWindow window_{ nullptr };
         winrt::Microsoft::UI::Xaml::FrameworkElement panel_{ nullptr };
-        winrt::Osmium::ViewModels::RemoteHomeViewModel overviewViewModel_{nullptr};
+        winrt::Osmium::ViewModels::RemoteHomeViewModel m_overviewViewModel{nullptr};
+        winrt::Osmium::ViewModels::PageActionViewModel m_accountPageActions{nullptr};
+        winrt::Osmium::ViewModels::PageActionViewModel m_settingsPageActions{nullptr};
         winrt::Osmium::ViewModels::PortMappingViewModel portMappingViewModel_{nullptr};
         winrt::Osmium::ViewModels::RemoteConnectViewModel remoteConnectViewModel_{nullptr};
         std::jthread connectWorker_;

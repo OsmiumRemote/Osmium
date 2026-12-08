@@ -2,6 +2,7 @@ import "ViewModels/RemoteHomeViewModel.idl";
 import "ViewModels/PortMappingViewModel.idl";
 import "ViewModels/RemoteConnectViewModel.idl";
 import "ViewModels/QuickLaunchViewModel.idl";
+import "ViewModels/PageActionViewModel.idl";
 
 namespace Osmium.UI.Xaml.View.Windows
 {
@@ -16,6 +17,8 @@ namespace Osmium.UI.Xaml.View.Windows
         Microsoft.UI.Xaml.FrameworkElement OverviewPageRoot { get; };
         Osmium.ViewModels.RemoteConnectViewModel RemoteConnectViewModel { get; };
         Osmium.ViewModels.QuickLaunchViewModel QuickLaunchViewModel { get; };
+        Osmium.ViewModels.PageActionViewModel AccountPageActions { get; };
+        Osmium.ViewModels.PageActionViewModel SettingsPageActions { get; };
         Osmium.ViewModels.PortMappingViewModel PortMappingViewModel { get; };
         Microsoft.UI.Xaml.FrameworkElement FileTransferPageRoot { get; };
         Microsoft.UI.Xaml.FrameworkElement TouchLayoutsPageRoot { get; };

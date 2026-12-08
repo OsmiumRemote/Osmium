@@ -10,5 +10,9 @@ namespace Osmium.ViewModels
         String Status;
         Boolean HasDeviceId;
         Microsoft.UI.Xaml.Visibility CopyIdVisibility { get; };
+        void RequestSave();
+        void RequestCopyId();
+        void RequestRefresh();
+        event Windows.Foundation.EventHandler<Object> ActionRequested;
     }
 }

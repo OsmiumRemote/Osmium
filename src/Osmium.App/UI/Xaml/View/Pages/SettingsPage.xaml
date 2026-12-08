@@ -36,7 +36,7 @@
                 <ComboBoxItem Content="After each session" />
                 <ComboBoxItem Content="On app startup" />
             </ComboBox>
-            <Button x:Name="regenerateAccessCodeButton" Content="Generate a new temporary code" />
+            <Button x:Name="regenerateAccessCodeButton" Content="Generate a new temporary code"  Tag="RegenerateAccessCode" Click="{x:Bind ViewModel.RequestAction}" />
             <TextBlock FontSize="20" Text="Remote session and host" />
             <ComboBox
                 x:Name="connectionMode_"
@@ -60,20 +60,20 @@
             <CheckBox x:Name="hostAllowVirtualKeyboard_" Content="Allow virtual keyboard input" />
             <CheckBox x:Name="hostAllowPrivacyScreen_" Content="Allow privacy screen" />
             <CheckBox x:Name="hostUsePrivacyWallpaper_" Content="Use a privacy wallpaper" />
-            <Button x:Name="choosePrivacyWallpaperButton" Content="Choose privacy wallpaper" />
-            <Button x:Name="resetPrivacyWallpaperButton" Content="Reset privacy wallpaper" />
+            <Button x:Name="choosePrivacyWallpaperButton" Content="Choose privacy wallpaper"  Tag="ChoosePrivacyWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
+            <Button x:Name="resetPrivacyWallpaperButton" Content="Reset privacy wallpaper"  Tag="ResetPrivacyWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
             <CheckBox x:Name="enableSharedClipboard_" Content="Share clipboard" />
             <CheckBox x:Name="sharedClipboardImages_" Content="Synchronize clipboard images" />
             <controls:VerticallyAlignedTextBox x:Name="hostMaxWidth_" Header="Maximum host width" />
             <controls:VerticallyAlignedTextBox x:Name="hostMaxHeight_" Header="Maximum host height" />
             <controls:VerticallyAlignedTextBox x:Name="hostMaxFps_" Header="Maximum host FPS" />
             <controls:VerticallyAlignedTextBox x:Name="hostMaxBitrate_" Header="Maximum host bitrate (Kbps)" />
-            <Button x:Name="savePreferencesButton" Content="Save settings" />
+            <Button x:Name="savePreferencesButton" Content="Save settings"  Tag="SavePreferences" Click="{x:Bind ViewModel.RequestAction}" />
             <controls:SettingsRowCard Title="Windows system service" Glyph="&#xEABB;">
                 <controls:SettingsRowCard.ActionContent>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="installServiceButton" Content="Install service" />
-                        <Button x:Name="uninstallServiceButton" Content="Uninstall service" />
+                        <Button x:Name="installServiceButton" Content="Install service"  Tag="InstallService" Click="{x:Bind ViewModel.RequestAction}" />
+                        <Button x:Name="uninstallServiceButton" Content="Uninstall service"  Tag="UninstallService" Click="{x:Bind ViewModel.RequestAction}" />
                     </StackPanel>
                 </controls:SettingsRowCard.ActionContent>
                 <controls:SettingsRowCard.FooterContent>
@@ -94,18 +94,18 @@
                 Header="Private key" />
             <controls:VerticallyAlignedTextBox x:Name="credentialHostKey_" Header="Trusted host fingerprint" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="saveCredentialButton" Content="Save credential" />
-                <Button x:Name="loadCredentialButton" Content="Load credential" />
+                <Button x:Name="saveCredentialButton" Content="Save credential"  Tag="SaveShellCredential" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="loadCredentialButton" Content="Load credential"  Tag="LoadShellCredential" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock x:Name="storedCredentials_" TextWrapping="Wrap" />
             <controls:VerticallyAlignedTextBox x:Name="wallpaperDeviceId_" Header="Wallpaper device ID" />
             <TextBlock x:Name="wallpaperPath_" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="showWallpaperButton" Content="Show cached wallpaper" />
-                <Button x:Name="deleteWallpaperButton" Content="Delete cached wallpaper" />
+                <Button x:Name="showWallpaperButton" Content="Show cached wallpaper"  Tag="ShowCachedWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="deleteWallpaperButton" Content="Delete cached wallpaper"  Tag="DeleteCachedWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock FontSize="20" Text="Updates" />
-            <Button x:Name="checkUpdateButton" Content="Check for updates" />
+            <Button x:Name="checkUpdateButton" Content="Check for updates"  Tag="CheckForUpdates" Click="{x:Bind ViewModel.RequestAction}" />
             <TextBlock x:Name="updateStatus_" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <HyperlinkButton
@@ -119,10 +119,10 @@
             </StackPanel>
             <TextBlock FontSize="20" Text="Logs" />
             <TextBlock x:Name="logStatus_" TextWrapping="Wrap" />
-            <Button x:Name="clearLogsButton" Content="Clear logs" />
+            <Button x:Name="clearLogsButton" Content="Clear logs"  Tag="ClearLogs" Click="{x:Bind ViewModel.RequestAction}" />
             <controls:VerticallyAlignedTextBox x:Name="wakeMac_" Header="MAC address" />
             <controls:VerticallyAlignedTextBox x:Name="wakeBroadcast_" Header="Optional broadcast address" />
-            <Button x:Name="wakeButton" Content="Send Wake-on-LAN packet" />
+            <Button x:Name="wakeButton" Content="Send Wake-on-LAN packet"  Tag="WakeDevice" Click="{x:Bind ViewModel.RequestAction}" />
             <TextBlock x:Name="wakeResult_" TextWrapping="Wrap" />
         </StackPanel>
     </ScrollViewer>

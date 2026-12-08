@@ -18,30 +18,36 @@
                 MaxLength="16"
                 Visibility="Collapsed" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="loginButton" Content="Sign in" />
-                <Button x:Name="sendRegistrationCodeButton" Content="Send registration code" />
-                <Button x:Name="completeRegistrationButton" Content="Create account" />
-                <Button x:Name="loginWithKeyButton" Content="Sign in with login key" />
-                <Button x:Name="verifyTwoFaButton" Content="Verify 2FA code" />
+                <Button x:Name="loginButton" Content="Sign in" Tag="SignIn" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="sendRegistrationCodeButton" Content="Send registration code" Tag="SendRegistrationCode" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="completeRegistrationButton" Content="Create account" Tag="CompleteRegistration" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="loginWithKeyButton" Content="Sign in with login key" Tag="SignInWithKey" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="verifyTwoFaButton" Content="Verify 2FA code" Tag="VerifyTwoFa" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <Button
                     x:Name="oauthGoogleButton"
                     Content="Sign in with Google"
+                    Tag="OAuth:google"
+                    Click="{x:Bind ViewModel.RequestAction}"
                     Visibility="Collapsed" />
                 <Button
                     x:Name="oauthQqButton"
                     Content="Sign in with QQ"
+                    Tag="OAuth:qq"
+                    Click="{x:Bind ViewModel.RequestAction}"
                     Visibility="Collapsed" />
                 <Button
                     x:Name="oauthWechatButton"
                     Content="Sign in with WeChat"
+                    Tag="OAuth:wechat"
+                    Click="{x:Bind ViewModel.RequestAction}"
                     Visibility="Collapsed" />
             </StackPanel>
             <TextBlock FontSize="20" Text="QR sign-in" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="startQrLoginButton" Content="Create sign-in QR code" />
-                <Button x:Name="cancelQrLoginButton" Content="Cancel QR sign-in" />
+                <Button x:Name="startQrLoginButton" Content="Create sign-in QR code" Tag="StartQrLogin" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="cancelQrLoginButton" Content="Cancel QR sign-in" Tag="CancelQrLogin" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock x:Name="qrStatus_" TextWrapping="Wrap" />
             <Image
@@ -51,7 +57,7 @@
                 Visibility="Collapsed" />
 
             <TextBlock FontSize="20" Text="Account recovery" />
-            <Button x:Name="lookupRecoveryButton" Content="Find recovery options" />
+            <Button x:Name="lookupRecoveryButton" Content="Find recovery options" Tag="LookupRecovery" Click="{x:Bind ViewModel.RequestAction}" />
             <TextBlock x:Name="recoveryTokenStatus_" TextWrapping="Wrap" />
             <ComboBox x:Name="recoveryChannel_" SelectedIndex="0">
                 <ComboBoxItem Content="Primary email" Tag="primary" />
@@ -61,18 +67,18 @@
             <controls:VerticallyAlignedTextBox x:Name="recoveryCode_" Header="Recovery code" />
             <controls:TogglePasswordBox x:Name="newPassword_" Header="New password" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="sendResetCodeButton" Content="Send password reset code" />
-                <Button x:Name="sendRecoveryLoginCodeButton" Content="Send recovery login code" />
-                <Button x:Name="confirmPasswordResetButton" Content="Reset password" />
-                <Button x:Name="confirmRecoveryLoginButton" Content="Sign in with recovery code" />
+                <Button x:Name="sendResetCodeButton" Content="Send password reset code" Tag="SendPasswordResetCode" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="sendRecoveryLoginCodeButton" Content="Send recovery login code" Tag="SendRecoveryLoginCode" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="confirmPasswordResetButton" Content="Reset password" Tag="ConfirmPasswordReset" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="confirmRecoveryLoginButton" Content="Sign in with recovery code" Tag="ConfirmRecoveryLogin" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
 
             <TextBlock FontSize="20" Text="Two-factor authentication" />
             <controls:TogglePasswordBox x:Name="twoFaPassword_" Header="Account password for 2FA" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="startTwoFaSetupButton" Content="Set up 2FA" />
-                <Button x:Name="confirmTwoFaSetupButton" Content="Confirm 2FA setup" />
-                <Button x:Name="removeTwoFaButton" Content="Remove 2FA" />
+                <Button x:Name="startTwoFaSetupButton" Content="Set up 2FA" Tag="StartTwoFaSetup" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="confirmTwoFaSetupButton" Content="Confirm 2FA setup" Tag="ConfirmTwoFaSetup" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="removeTwoFaButton" Content="Remove 2FA" Tag="RemoveTwoFa" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock
                 x:Name="twoFaSetupInfo_"
@@ -88,9 +94,9 @@
             <controls:VerticallyAlignedTextBox x:Name="loginKeyCreateCode_" Header="Email verification code" />
             <controls:VerticallyAlignedTextBox x:Name="loginKeyCreateName_" Header="New key name" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="sendLoginKeyCodeButton" Content="Send key creation code" />
-                <Button x:Name="createLoginKeyButton" Content="Create login key" />
-                <Button x:Name="deleteLoginKeyButton" Content="Delete selected key" />
+                <Button x:Name="sendLoginKeyCodeButton" Content="Send key creation code" Tag="SendLoginKeyCreationCode" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="createLoginKeyButton" Content="Create login key" Tag="CreateLoginKey" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="deleteLoginKeyButton" Content="Delete selected key" Tag="DeleteLoginKey" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock
                 x:Name="newLoginKeyValue_"
@@ -104,13 +110,13 @@
             <TextBlock x:Name="accountStatus_" TextWrapping="Wrap" />
             <controls:VerticallyAlignedTextBox x:Name="accountUsername_" Header="Account username" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="saveAccountProfileButton" Content="Save account profile" />
-                <Button x:Name="logoutButton" Content="Sign out" />
+                <Button x:Name="saveAccountProfileButton" Content="Save account profile" Tag="UpdateAccountProfile" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="logoutButton" Content="Sign out" Tag="SignOut" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock FontSize="20" Text="Blocked accounts" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="refreshBlacklistButton" Content="Refresh blocked accounts" />
-                <Button x:Name="removeBlacklistButton" Content="Unblock selected account" />
+                <Button x:Name="refreshBlacklistButton" Content="Refresh blocked accounts" Tag="RefreshBlacklist" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="removeBlacklistButton" Content="Unblock selected account" Tag="RemoveBlacklistUser" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <ListView
                 x:Name="blacklist_"
@@ -118,7 +124,7 @@
                 SelectionMode="Single" />
             <TextBlock x:Name="blacklistStatus_" TextWrapping="Wrap" />
             <TextBlock FontSize="20" Text="Account history" />
-            <Button x:Name="refreshAccountHistoryButton" Content="Refresh account history" />
+            <Button x:Name="refreshAccountHistoryButton" Content="Refresh account history" Tag="RefreshAccountHistory" Click="{x:Bind ViewModel.RequestAction}" />
             <ListView
                 x:Name="loginHistory_"
                 Height="140"
@@ -128,10 +134,10 @@
                 Height="160"
                 SelectionMode="None" />
             <TextBlock x:Name="accountHistoryStatus_" TextWrapping="Wrap" />
-            <Button x:Name="settingsButton" Content="Settings" />
+            <Button x:Name="settingsButton" Content="Settings" Tag="NavigateSettings" Click="{x:Bind ViewModel.RequestAction}" />
             <TextBlock FontSize="20" Text="Account security" />
             <TextBlock x:Name="accountSecurityStatus_" TextWrapping="Wrap" />
-            <Button x:Name="refreshAccountStatusButton" Content="Refresh account status" />
+            <Button x:Name="refreshAccountStatusButton" Content="Refresh account status" Tag="RefreshNativeAccountStatus" Click="{x:Bind ViewModel.RequestAction}" />
             <controls:VerticallyAlignedTextBox x:Name="newAccountEmail_" Header="New account email" />
             <controls:TogglePasswordBox x:Name="currentAccountPassword_" Header="Current password" />
             <controls:VerticallyAlignedTextBox x:Name="emailChangeCode_" Header="Email change code" />
@@ -142,16 +148,16 @@
             <controls:VerticallyAlignedTextBox x:Name="recoveryEmailCode_" Header="Recovery email code" />
             <controls:VerticallyAlignedTextBox x:Name="accountLockCode_" Header="Account verification code" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="sendEmailCodeButton" Content="Send email change code" />
-                <Button x:Name="confirmEmailChangeButton" Content="Change email" />
-                <Button x:Name="sendPasswordCodeButton" Content="Send password code" />
-                <Button x:Name="confirmPasswordButton" Content="Set password" />
-                <Button x:Name="sendRecoveryEmailCodeButton" Content="Send recovery email code" />
-                <Button x:Name="confirmRecoveryEmailButton" Content="Set recovery email" />
-                <Button x:Name="removeRecoveryEmailButton" Content="Remove recovery email" />
-                <Button x:Name="sendLockCodeButton" Content="Send lock code" />
-                <Button x:Name="lockAccountButton" Content="Lock account" />
-                <Button x:Name="unlockAccountButton" Content="Unlock account" />
+                <Button x:Name="sendEmailCodeButton" Content="Send email change code" Tag="SendEmailChangeCode" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="confirmEmailChangeButton" Content="Change email" Tag="ConfirmEmailChange" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="sendPasswordCodeButton" Content="Send password code" Tag="SendPasswordSetupCode" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="confirmPasswordButton" Content="Set password" Tag="ConfirmPasswordSetup" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="sendRecoveryEmailCodeButton" Content="Send recovery email code" Tag="SendRecoveryEmailCode" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="confirmRecoveryEmailButton" Content="Set recovery email" Tag="ConfirmRecoveryEmail" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="removeRecoveryEmailButton" Content="Remove recovery email" Tag="RemoveRecoveryEmail" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="sendLockCodeButton" Content="Send lock code" Tag="SendAccountLockCode" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="lockAccountButton" Content="Lock account" Tag="LockAccount" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="unlockAccountButton" Content="Unlock account" Tag="UnlockAccount" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <TextBlock FontSize="20" Text="OAuth providers" />
             <ComboBox x:Name="oauthProvider_" SelectedIndex="0">
@@ -160,8 +166,8 @@
                 <ComboBoxItem Content="WeChat" Tag="wechat" />
             </ComboBox>
             <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="bindOAuthButton" Content="Bind provider" />
-                <Button x:Name="unbindOAuthButton" Content="Unbind provider" />
+                <Button x:Name="bindOAuthButton" Content="Bind provider" Tag="BindOAuthProvider" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="unbindOAuthButton" Content="Unbind provider" Tag="UnbindOAuthProvider" Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

@@ -1,6 +1,7 @@
 #pragma once
 
 import winrt.base;
+import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Data;
 #include "ViewModels/RemoteHomeViewModel.g.h"
@@ -10,28 +11,34 @@ namespace winrt::Osmium::ViewModels::implementation
     struct RemoteHomeViewModel : RemoteHomeViewModelT<RemoteHomeViewModel>
     {
         RemoteHomeViewModel() = default;
-        hstring ProfileText() const { return profileText_; }
+        hstring ProfileText() const { return m_profileText; }
         void ProfileText(hstring const& value);
-        hstring DeviceName() const { return deviceName_; }
+        hstring DeviceName() const { return m_deviceName; }
         void DeviceName(hstring const& value);
-        hstring AccessCode() const { return accessCode_; }
+        hstring AccessCode() const { return m_accessCode; }
         void AccessCode(hstring const& value);
-        hstring Status() const { return status_; }
+        hstring Status() const { return m_status; }
         void Status(hstring const& value);
-        bool HasDeviceId() const noexcept { return hasDeviceId_; }
+        bool HasDeviceId() const noexcept { return m_hasDeviceId; }
         void HasDeviceId(bool value);
         Microsoft::UI::Xaml::Visibility CopyIdVisibility() const noexcept;
+        void RequestSave();
+        void RequestCopyId();
+        void RequestRefresh();
+        event_token ActionRequested(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler);
+        void ActionRequested(event_token const& token) noexcept;
         event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler);
         void PropertyChanged(event_token const& token) noexcept;
 
     private:
         void Notify(hstring const& name);
-        hstring profileText_;
-        hstring deviceName_;
-        hstring accessCode_;
-        hstring status_;
-        bool hasDeviceId_{};
-        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> propertyChanged_;
+        hstring m_profileText;
+        hstring m_deviceName;
+        hstring m_accessCode;
+        hstring m_status;
+        bool m_hasDeviceId{};
+        event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> m_actionRequested;
+        event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };
 }
 

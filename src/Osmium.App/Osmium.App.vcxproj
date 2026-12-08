@@ -303,6 +303,9 @@
     <Midl Include="ViewModels\QuickLaunchViewModel.idl" />
     <ClInclude Include="ViewModels\QuickLaunchViewModel.h" />
     <ClCompile Include="ViewModels\QuickLaunchViewModel.cpp" />
+    <Midl Include="ViewModels\PageActionViewModel.idl" />
+    <ClInclude Include="ViewModels\PageActionViewModel.h" />
+    <ClCompile Include="ViewModels\PageActionViewModel.cpp" />
     <Midl Include="ViewModels\PortMappingViewModel.idl" />
     <ClInclude Include="ViewModels\PortMappingViewModel.h" />
     <ClCompile Include="ViewModels\PortMappingViewModel.cpp" />
