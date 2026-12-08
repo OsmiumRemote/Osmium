@@ -12,8 +12,8 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Padding="24" Spacing="12">
             <TextBlock Text="Remote connect" FontSize="28" />
-            <TextBox Header="Target device ID" Text="{x:Bind ViewModel.TargetDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MaxLength="24" />
-            <PasswordBox Header="Access code (leave blank for same-account access)" Password="{x:Bind ViewModel.AccessCode, Mode=TwoWay}" />
+            <TextBox Header="Target device ID" Text="{x:Bind ViewModel.TargetDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MaxLength="24" KeyDown="ConnectInput_KeyDown" />
+            <PasswordBox Header="Access code (leave blank for same-account access)" Password="{x:Bind ViewModel.AccessCode, Mode=TwoWay}" KeyDown="ConnectInput_KeyDown" />
             <StackPanel Orientation="Horizontal" Spacing="12">
                 <CheckBox Content="View only" IsChecked="{x:Bind ViewModel.ViewOnly, Mode=TwoWay}" />
                 <CheckBox Content="Relay only" IsChecked="{x:Bind ViewModel.RelayOnly, Mode=TwoWay}" />
