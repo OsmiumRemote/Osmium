@@ -102,8 +102,8 @@ namespace Osmium::Core
         void AddWorker(std::function<void(std::stop_token)> body)
         {
             std::scoped_lock lock(Mutex);
-            std::erase_if(Workers, [](Worker const& worker) { return worker.Done->load(std::memory_order_acquire); });
             if (Stopped) return;
+            std::erase_if(Workers, [](Worker const& worker) { return worker.Done->load(std::memory_order_acquire); });
             auto done = std::make_shared<std::atomic_bool>();
             std::jthread thread([task = std::move(body), done](std::stop_token stop)
             {
@@ -165,7 +165,7 @@ namespace Osmium::Core
                     auto connection = std::make_shared<Connection>();
                     {
                         std::scoped_lock lock(Mutex);
-                    if (!Stopped && Connections.size() < 16)
+                        if (!Stopped && !mapping->Stop.stop_requested() && Connections.size() < 16)
                         {
                             admitted = true;
                         connectionId = NextId;
@@ -464,13 +464,13 @@ namespace Osmium::Core
 
         void StopMapping(std::shared_ptr<Mapping> const& mapping, bool notify)
         {
-            mapping->Stop.request_stop();
-            mapping->Listening = false;
-            CloseSocket(mapping->Listener);
             std::vector<std::uint32_t> ids;
             {
                 std::scoped_lock lock(Mutex);
-                std::erase_if(Mappings, [&](auto const& item) { return item == mapping; });
+                if (std::erase_if(Mappings, [&](auto const& item) { return item == mapping; }) == 0) return;
+                mapping->Stop.request_stop();
+                mapping->Listening = false;
+                CloseSocket(mapping->Listener);
                 ClientMappings.erase(mapping->Id);
                 for (auto const& [id, connection] : Connections) if (connection->RuleId == mapping->Id) ids.push_back(id);
             }
@@ -505,6 +505,7 @@ namespace Osmium::Core
     {
         auto& state = *impl_;
         if (state.IsHost) return PortMappingError::SessionEnded;
+        if (cancellation.stop_requested()) return PortMappingError::MappingClosed;
         const bool shell = rule.LocalPort == 0;
         if ((!shell && (rule.LocalPort < 1 || rule.LocalPort > 65535)) || rule.TargetPort < 1 ||
             rule.TargetPort > 65535 || !IsValidPortMappingAddress(rule.TargetAddress)) return PortMappingError::InvalidAddress;
@@ -531,13 +532,22 @@ namespace Osmium::Core
             state.StopMapping(mapping, false);
             return shell ? PortMappingError::ShellUnavailable : PortMappingError::MappingUnavailable;
         }
+        if (cancellation.stop_requested() || mapping->Stop.stop_requested())
+        {
+            const bool alreadyStopped = mapping->Stop.stop_requested();
+            state.StopMapping(mapping, true);
+            // A concurrent stop may have preceded the allow packet.
+            if (alreadyStopped) state.SendCommand(PortMappingCommand::Stop, mapping->Id);
+            return PortMappingError::MappingClosed;
+        }
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
         while (!cancellation.stop_requested() && !mapping->Stop.stop_requested() && mapping->Approval.load() < 0 &&
             std::chrono::steady_clock::now() < deadline) std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        if (cancellation.stop_requested() || mapping->Approval.load() < 0)
+        if (cancellation.stop_requested() || mapping->Stop.stop_requested() || mapping->Approval.load() < 0)
         {
+            const bool cancelled = cancellation.stop_requested() || mapping->Stop.stop_requested();
             state.StopMapping(mapping, true);
-            return cancellation.stop_requested() ? PortMappingError::MappingClosed : PortMappingError::ApprovalTimeout;
+            return cancelled ? PortMappingError::MappingClosed : PortMappingError::ApprovalTimeout;
         }
         const auto approval = mapping->Approval.load();
         if (approval != 0)
@@ -561,8 +571,22 @@ namespace Osmium::Core
         }
         int addressLength = sizeof(address);
         getsockname(listener, reinterpret_cast<sockaddr*>(&address), &addressLength);
-        mapping->Listener.store(listener);
-        mapping->Listening = true;
+        bool published{};
+        {
+            std::scoped_lock lock(state.Mutex);
+            if (!state.Stopped && !mapping->Stop.stop_requested() && !cancellation.stop_requested())
+            {
+                mapping->Listener.store(listener);
+                mapping->Listening = true;
+                published = true;
+            }
+        }
+        if (!published)
+        {
+            closesocket(listener);
+            state.StopMapping(mapping, true);
+            return PortMappingError::MappingClosed;
+        }
         if (boundLocalPort) *boundLocalPort = ntohs(address.sin_port);
         state.StartAcceptLoop(mapping);
         return PortMappingError::None;
