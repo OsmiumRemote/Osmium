@@ -37,7 +37,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         Title(L"Secure shell");
         dispatcher_ = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         hostKeyDialog_ = winrt::Microsoft::UI::Xaml::Controls::ContentDialog{};
-        hostKeyDialog_.Title(L"Verify SSH host key");
+        hostKeyDialog_.Title(winrt::box_value(L"Verify SSH host key"));
         hostKeyDialog_.PrimaryButtonText(L"Trust and connect");
         hostKeyDialog_.CloseButtonText(L"Cancel");
         hostKeyFingerprintText_ = winrt::Microsoft::UI::Xaml::Controls::TextBlock{};
