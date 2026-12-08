@@ -869,18 +869,26 @@ class AccountService {
     String path, {
     Map<String, dynamic>? body,
     Map<String, String>? extraHeaders,
+    String? expectedUserId,
   }) async {
+    final expectedBaseUrl = _apiBaseUrl;
     await ensureAuthenticated();
     final userId = _session?.userId;
     final baseUrl = _apiBaseUrl;
-    Future<Response<dynamic>> sendOnce() => _dio.request<dynamic>(
-      path,
-      data: body,
-      options: Options(
-        method: method,
-        headers: {...?extraHeaders, 'X-LToken': currentLtoken},
-      ),
-    );
+    Future<Response<dynamic>> sendOnce() {
+      if (expectedUserId != null &&
+          (_session?.userId != expectedUserId || _apiBaseUrl != expectedBaseUrl)) {
+        throw StateError('Account changed');
+      }
+      return _dio.request<dynamic>(
+        path,
+        data: body,
+        options: Options(
+          method: method,
+          headers: {...?extraHeaders, 'X-LToken': currentLtoken},
+        ),
+      );
+    }
 
     var resp = await sendOnce();
     if ((resp.statusCode == 401 || resp.statusCode == 403) && isLoggedIn) {
@@ -2087,6 +2095,26 @@ class AccountService {
       return '登录状态无效或无权操作该设备';
     }
     return fallback.isNotEmpty ? fallback : '远程电源操作失败($status)';
+  }
+
+  Future<String> requestDeviceUpdate(String deviceId, String userId) async {
+    try {
+      final response = await _sendAuthed(
+        'POST',
+        '/api/account/devices/update',
+        body: {'device_id': DeviceIdentity.normalizeDeviceId(deviceId)},
+        expectedUserId: userId,
+      );
+      final result = _parseEnvelope<String>(response, (data) {
+        final status = data['status'];
+        return status is String ? status : 'failed';
+      });
+      return result.ok ? result.data ?? 'failed' : 'failed';
+    } on DioException {
+      return 'unconfirmed';
+    } on StateError {
+      return 'unavailable';
+    }
   }
 
   Future<AccountApiResult<DevicePowerResultData>> sendDevicePowerCommand({

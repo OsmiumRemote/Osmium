@@ -407,6 +407,7 @@ export namespace Osmium::Core
             config.captureCursor = settings.hostCaptureCursor ? 1 : 0;
             config.allowRemoteDriverMgmt = settings.hostAllowRemoteDriverMgmt && !viewOnly ? 1 : 0;
             config.requireLocalDriverConfirm = settings.hostRequireDriverConfirm ? 1 : 0;
+            config.wakeDisplayOnConnect = 1;
             void* host = StartHostSession(transport, config, negotiatedProfile);
             if (!host) return nullptr;
             Export<decltype(&Osmium_HostSetVirtualKeyboardPermission)>("Osmium_HostSetVirtualKeyboardPermission")(

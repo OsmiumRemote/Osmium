@@ -155,12 +155,12 @@ class OsmiumFieldDefaults {
   );
 }
 
-/// Crisp hairline-bordered surface card unified across all tabs.
+/// Crisp clean surface card unified across all tabs.
 class OsmiumSurfaceCard extends StatelessWidget {
   const OsmiumSurfaceCard({
     super.key,
     required this.child,
-    this.cornerRadius = 18,
+    this.cornerRadius = 14,
     this.padding = EdgeInsets.zero,
     this.color,
     this.onPressed,
@@ -179,10 +179,9 @@ class OsmiumSurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = MiuixTheme.of(context);
-    final colors = theme.colors;
     final isDark = theme.brightness == Brightness.dark;
     final radius = BorderRadius.circular(cornerRadius);
-    final surface = color ?? colors.surfaceContainer;
+    final surface = color ?? OsmiumColors.cardBg(isDark);
 
     Widget content = Padding(padding: padding, child: child);
     if (onPressed != null || onLongPress != null) {
@@ -200,14 +199,10 @@ class OsmiumSurfaceCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: surface,
         borderRadius: radius,
-        border: Border.all(
-          color: OsmiumColors.cardBorder(isDark),
-          width: 0.9,
-        ),
         boxShadow: [
           BoxShadow(
             color: OsmiumColors.cardShadow(isDark),
-            blurRadius: 10,
+            blurRadius: 12,
             offset: const Offset(0, 2),
           ),
         ],
@@ -734,48 +729,39 @@ class OsmiumStatusPill extends StatelessWidget {
       container: true,
       excludeSemantics: true,
       label: label,
-      child: AnimatedContainer(
-        duration: duration,
-        curve: MiuixMotion.standardDecelerate,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: ShapeDecoration(
-          color: background,
-          shape: const StadiumBorder(),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              TweenAnimationBuilder<Color?>(
-                tween: ColorTween(end: foreground),
-                duration: duration,
-                curve: MiuixMotion.standardDecelerate,
-                builder: (context, color, _) =>
-                    Icon(icon, size: fontSize + 2, color: color),
-              ),
-              const SizedBox(width: 5),
-            ],
-            AnimatedSwitcher(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: foreground),
               duration: duration,
-              switchInCurve: MiuixMotion.standardDecelerate,
-              switchOutCurve: MiuixMotion.standardAccelerate,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(
-                  scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
-                  child: child,
-                ),
-              ),
-              child: AnimatedDefaultTextStyle(
-                key: ValueKey(label),
-                duration: duration,
-                curve: MiuixMotion.standardDecelerate,
-                style: textStyle,
-                child: Text(label),
+              curve: MiuixMotion.standardDecelerate,
+              builder: (context, color, _) =>
+                  Icon(icon, size: fontSize + 2, color: color),
+            ),
+            const SizedBox(width: 4),
+          ],
+          AnimatedSwitcher(
+            duration: duration,
+            switchInCurve: MiuixMotion.standardDecelerate,
+            switchOutCurve: MiuixMotion.standardAccelerate,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+                child: child,
               ),
             ),
-          ],
-        ),
+            child: AnimatedDefaultTextStyle(
+              key: ValueKey(label),
+              duration: duration,
+              curve: MiuixMotion.standardDecelerate,
+              style: textStyle,
+              child: Text(label),
+            ),
+          ),
+        ],
       ),
     );
   }

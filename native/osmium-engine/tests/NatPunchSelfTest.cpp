@@ -69,6 +69,18 @@ int main()
     CHECK(NatCandidatePort({Obs(0, 1, ip, 5000), Obs(1, 2, ip, 5000)}, 5000) == 0);
     CHECK(NatCandidatePort({Obs(0, 1, ip, 5000), Obs(1, 2, ip, 5001)}, 5000, ip, 5006) == 5006);
 
+    const auto backgroundCone = PlanBackgroundPunch(cone, NatKind::SymHard, 0, 41020, 41080);
+    CHECK(backgroundCone.mode == PunchMode::SymToCone_ConeSide);
+    CHECK(backgroundCone.sweepPortsPerSocket == 320 && backgroundCone.extraSockets == 0);
+    const auto backgroundSymmetric = PlanBackgroundPunch(jumpedHard, NatKind::Unknown, 0, 41000, 0);
+    CHECK(backgroundSymmetric.mode == PunchMode::SymToCone_SymSide);
+    CHECK(backgroundSymmetric.extraSockets == 16 && !backgroundSymmetric.sweepPorts);
+    CHECK(PlanBackgroundPunch(cone, NatKind::SymHard, 0, 41020, 0).IsDefault());
+    CHECK(PlanBackgroundPunch(cone, NatKind::SymHard, 0, 41020, 41500).IsDefault());
+    CHECK(PlanBackgroundPunch(cone, NatKind::SymHard, 0, 41020, 41020).IsDefault());
+    CHECK(PlanBackgroundPunch(jumpedHard, NatKind::SymHard, 0, 41020, 41080).IsDefault());
+    CHECK(PlanBackgroundPunch(NatInfo{}, NatKind::SymHard, 0, 41020, 41080).IsDefault());
+
     NatKind k{};
     int d = 0;
     CHECK(EncodeNatType(cone).empty());

@@ -606,10 +606,29 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
         "input": "Privacy_Accessibility",
         "microphone": "Privacy_Microphone",
       ]
-      if let key = args["permission"] as? String, let pane = panes[key],
-         let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
+      guard let key = args["permission"] as? String, let pane = panes[key],
+            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else {
+        result(false); return
+      }
+      // Register the app with TCC before opening the pane. Without an actual
+      // request macOS never lists the app, so the user cannot grant it there.
+      switch key {
+      case "screen":
+        _ = hasHostScreenAccess(request: true)
         result(NSWorkspace.shared.open(url))
-      } else { result(false) }
+      case "input":
+        _ = hasHostInputAccess(request: true)
+        result(NSWorkspace.shared.open(url))
+      case "microphone":
+        if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+          AVCaptureDevice.requestAccess(for: .audio) { granted in
+            DispatchQueue.main.async { result(granted ? true : NSWorkspace.shared.open(url)) }
+          }
+        } else {
+          result(NSWorkspace.shared.open(url))
+        }
+      default: result(false)
+      }
     case "hostPermissions":
       guard #available(macOS 12.3, *) else { result("unsupported"); return }
       let request = args["request"] as? Bool ?? false

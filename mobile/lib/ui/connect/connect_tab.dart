@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 import 'package:osmium_mobile/core/models/device_identity.dart';
 import 'package:osmium_mobile/core/models/osmium_settings.dart';
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
@@ -12,9 +13,10 @@ import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/services/session/remote_session_controller.dart';
 import 'package:osmium_mobile/state/app_controller.dart';
 import 'package:osmium_mobile/ui/shared/home_widgets.dart';
+import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 import 'package:osmium_mobile/ui/shared/session_launcher.dart';
+import 'package:osmium_mobile/ui/shared/osmium_ui_kit.dart';
 import 'package:osmium_mobile/ui/widgets/osmium_motion_widgets.dart';
-import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 
 class ConnectTab extends ConsumerStatefulWidget {
   const ConnectTab({
@@ -36,12 +38,13 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
   final _deviceIdShake = GlobalKey<OsmiumShakeState>();
   final _connectButtonKey = GlobalKey();
   final Map<String, GlobalKey> _historyKeys = {};
-  bool _scrolled = false;
+
   bool _viewOnly = false;
   bool _obscureAccess = true;
   bool _formattingDeviceId = false;
   bool _formattingAccessCode = false;
   bool _launching = false;
+  bool _showPasswordField = false;
   String? _error;
 
   GlobalKey _historyKey(String deviceId) =>
@@ -107,6 +110,7 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
     final text = data?.text ?? '';
     final digits = DeviceIdentity.normalizeDeviceId(text);
     if (digits.isNotEmpty) {
+      OsmiumHaptics.selection();
       final clipped = digits.length > 9 ? digits.substring(0, 9) : digits;
       _deviceIdCtrl.text = DeviceIdentity.formatDeviceId(clipped);
     }
@@ -165,398 +169,493 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
     });
   }
 
+  void _openHistorySheet(AppController app) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    OsmiumHaptics.selection();
+    showMiuixModalSheet<void>(
+      context: context,
+      title: context.l10n.recentConnections,
+      builder: (ctx) {
+        if (app.history.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 36),
+            child: Center(
+              child: Text(
+                isZh ? '暂无最近连接记录' : 'No recent connections yet',
+                style: TextStyle(
+                  fontFamily: OsmiumTheme.fontFamily,
+                  fontSize: 14,
+                  color: OsmiumColors.textSecondary(isDark),
+                ),
+              ),
+            ),
+          );
+        }
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.52,
+          ),
+          child: ListView.separated(
+            shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 12),
+            itemCount: app.history.length,
+            separatorBuilder: (_, _) => const MobileDivider(),
+            itemBuilder: (_, i) {
+              final entry = app.history[i];
+              final matched = app.accountDevices
+                  .where((d) => d.deviceId == entry.deviceId)
+                  .firstOrNull;
+              return _HistoryRow(
+                entry: entry,
+                wallpaperPath: app.wallpaperPathFor(entry.deviceId),
+                offline: matched != null && !matched.isOnline,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _connectHistory(entry);
+                },
+                onDelete: () {
+                  app.removeHistoryEntry(entry.deviceId);
+                  Navigator.of(ctx).pop();
+                },
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(appControllerProvider);
-    final theme = MiuixTheme.of(context);
-    final colors = theme.colors;
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final topPad = MediaQuery.paddingOf(context).top;
-    final headerHeight = topPad + OsmiumTopHeader.barHeight;
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final scrollBottom = keyboardInset > 0 ? 20.0 : widget.bottomInset + 24;
 
     final digits = DeviceIdentity.normalizeDeviceId(_deviceIdCtrl.text);
-    final matched = digits.length == 9
+    final ready = digits.length == 9;
+    final matched = ready
         ? app.accountDevices.where((d) => d.deviceId == digits).firstOrNull
         : null;
     final accessCodeEmpty = DeviceIdentity.normalizeAccessCode(
       _accessCodeCtrl.text,
     ).isEmpty;
     final sameAccount = matched != null && accessCodeEmpty;
-    final encryptionOn =
-        app.signaling.encryptionRequired || app.settings.enableEncryption;
 
-    return MiuixScaffold(
-      content: (_) {
-        return Stack(
-          children: [
-            Padding(
-              padding: EdgeInsets.only(bottom: keyboardInset),
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (n) {
-                  if (n.metrics.axis == Axis.vertical) {
-                    final next = n.metrics.pixels > 4;
-                    if (next != _scrolled) {
-                      setState(() => _scrolled = next);
-                    }
-                  }
-                  return false;
-                },
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final hPad = responsiveHorizontalPadding(
-                      constraints.maxWidth,
-                    );
-                    return ListView(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
+    return Container(
+      color: OsmiumColors.pageBg(isDark),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: keyboardInset),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final hPad = responsiveHorizontalPadding(constraints.maxWidth);
+            return ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                hPad,
+                topPad + 8,
+                hPad,
+                scrollBottom,
+              ),
+              children: [
+                // Top left bold header ("远程协助")
+                MobilePageHeader(
+                  title: context.l10n.tabConnect,
+                  padding: const EdgeInsets.fromLTRB(0, 10, 0, 18),
+                ),
+
+                // Main white assist card copied directly from Image 3
+                MobileCard(
+                  radius: 16,
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        isZh ? '远控伙伴设备' : 'Control a partner device',
+                        style: TextStyle(
+                          fontFamily: OsmiumTheme.fontFamily,
+                          fontSize: 17.5,
+                          fontWeight: FontWeight.w600,
+                          color: OsmiumColors.textPrimary(isDark),
+                        ),
                       ),
-                      padding: EdgeInsets.fromLTRB(
-                        hPad,
-                        headerHeight + 8,
-                        hPad,
-                        scrollBottom,
+                      const SizedBox(height: 8),
+                      Text(
+                        isZh
+                            ? '通过其他设备的【设备ID】及【访问密码】启动远程控制'
+                            : 'Enter another device\'s ID and access code to start remote control.',
+                        style: TextStyle(
+                          fontFamily: OsmiumTheme.fontFamily,
+                          fontSize: 13.5,
+                          height: 1.5,
+                          color: OsmiumColors.textSecondary(isDark),
+                        ),
                       ),
-                      children: [
-                        OsmiumSurfaceCard(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          Text(
+                            isZh ? '伙伴的设备ID' : context.l10n.str9DigitDeviceCode,
+                            style: TextStyle(
+                              fontFamily: OsmiumTheme.fontFamily,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: OsmiumColors.textPrimary(isDark),
+                            ),
+                          ),
+                          const Spacer(),
+                          if (sameAccount)
+                            Text(
+                              context.l10n.noPassword,
+                              style: TextStyle(
+                                fontFamily: OsmiumTheme.fontFamily,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: OsmiumColors.onlineFg(isDark),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      OsmiumShake(
+                        key: _deviceIdShake,
+                        child: Container(
+                          height: 50,
+                          decoration: BoxDecoration(
+                            color: OsmiumColors.inputFill(isDark),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.only(left: 16, right: 8),
+                          alignment: Alignment.center,
+                          child: Row(
                             children: [
-                              OsmiumShake(
-                                key: _deviceIdShake,
-                                child: MiuixTextField(
-                                  cornerRadius:
-                                      OsmiumFieldDefaults.cornerRadius,
+                              Expanded(
+                                child: TextField(
                                   controller: _deviceIdCtrl,
-                                  label: context.l10n.str9DigitDeviceCode,
-                                  singleLine: true,
                                   keyboardType: TextInputType.number,
                                   textInputAction: TextInputAction.next,
-                                  insideMargin: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 11,
-                                  ),
-                                  textStyle: OsmiumTheme.monoStyle(
-                                    fontSize: 20,
+                                  style: OsmiumTheme.monoStyle(
+                                    fontSize: 17,
                                     fontWeight: FontWeight.w600,
-                                    letterSpacing: 1.8,
-                                    color: colors.onSurface,
+                                    letterSpacing: 1.2,
+                                    color: OsmiumColors.textPrimary(isDark),
                                   ),
-                                  trailingIcon: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      MiuixIconButton(
-                                        onPressed: _pasteDeviceId,
-                                        minWidth: 34,
-                                        minHeight: 34,
-                                        child: Icon(
-                                          Icons.content_paste_rounded,
-                                          size: 18,
-                                          color: colors.onSurfaceVariantSummary,
-                                        ),
-                                      ),
-                                      if (_deviceIdCtrl.text.isNotEmpty)
-                                        MiuixIconButton(
-                                          onPressed: () {
-                                            _deviceIdCtrl.clear();
-                                            OsmiumHaptics.selection();
-                                          },
-                                          minWidth: 34,
-                                          minHeight: 34,
-                                          child: Icon(
-                                            Icons.close_rounded,
-                                            size: 18,
-                                            color:
-                                                colors.onSurfaceVariantSummary,
-                                          ),
-                                        ),
-                                    ],
+                                  decoration: InputDecoration(
+                                    border: InputBorder.none,
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    hintText: isZh
+                                        ? '请输入设备ID'
+                                        : context.l10n.str9DigitDeviceCode,
+                                    hintStyle: TextStyle(
+                                      fontFamily: OsmiumTheme.fontFamily,
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w400,
+                                      letterSpacing: 0,
+                                      color: OsmiumColors.textMuted(isDark),
+                                    ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 12),
-                              MiuixTextField(
-                                cornerRadius: OsmiumFieldDefaults.cornerRadius,
-                                insideMargin:
-                                    OsmiumFieldDefaults.floatingMargin,
-                                controller: _accessCodeCtrl,
-                                label: context.l10n.accessPassword,
-                                singleLine: true,
-                                obscureText: _obscureAccess,
-                                textCapitalization:
-                                    TextCapitalization.characters,
-                                textInputAction: TextInputAction.done,
-                                onSubmitted: (_) => _connectNow(),
-                                textStyle: OsmiumTheme.monoStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w500,
-                                  letterSpacing: 1.2,
-                                  color: colors.onSurface,
-                                ),
-                                trailingIcon: MiuixIconButton(
+                              if (_deviceIdCtrl.text.isNotEmpty)
+                                IconButton(
                                   onPressed: () {
-                                    setState(
-                                      () => _obscureAccess = !_obscureAccess,
-                                    );
+                                    _deviceIdCtrl.clear();
                                     OsmiumHaptics.selection();
                                   },
-                                  minWidth: 34,
-                                  minHeight: 34,
-                                  child: Icon(
-                                    _obscureAccess
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(
+                                    Icons.cancel_rounded,
                                     size: 18,
-                                    color: colors.onSurfaceVariantSummary,
+                                    color: OsmiumColors.textMuted(isDark),
+                                  ),
+                                )
+                              else
+                                IconButton(
+                                  onPressed: _pasteDeviceId,
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(
+                                    Icons.content_paste_rounded,
+                                    size: 18,
+                                    color: OsmiumColors.textSecondary(isDark),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      // Access password (clean compact toggle or inline field)
+                      if (_showPasswordField ||
+                          _accessCodeCtrl.text.isNotEmpty ||
+                          (ready && !sameAccount)) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          isZh
+                              ? '访问密码（选填，同账号设备免密）'
+                              : context.l10n.accessPassword,
+                          style: TextStyle(
+                            fontFamily: OsmiumTheme.fontFamily,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                            color: OsmiumColors.textSecondary(isDark),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: OsmiumColors.inputFill(isDark),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.only(left: 16, right: 8),
+                          alignment: Alignment.center,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _accessCodeCtrl,
+                                  obscureText: _obscureAccess,
+                                  textCapitalization:
+                                      TextCapitalization.characters,
+                                  textInputAction: TextInputAction.done,
+                                  onSubmitted: (_) => _connectNow(),
+                                  style: OsmiumTheme.monoStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w500,
+                                    letterSpacing: 1.0,
+                                    color: OsmiumColors.textPrimary(isDark),
+                                  ),
+                                  decoration: InputDecoration(
+                                    border: InputBorder.none,
+                                    isDense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    hintText: isZh
+                                        ? '请输入访问密码'
+                                        : context.l10n.accessPassword,
+                                    hintStyle: TextStyle(
+                                      fontFamily: OsmiumTheme.fontFamily,
+                                      fontSize: 15,
+                                      letterSpacing: 0,
+                                      color: OsmiumColors.textMuted(isDark),
+                                    ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 14),
-                              Row(
-                                children: [
-                                  _ViewOnlyChip(
-                                    selected: _viewOnly,
-                                    onTap: () {
-                                      OsmiumHaptics.selection();
-                                      setState(() => _viewOnly = !_viewOnly);
-                                    },
-                                  ),
-                                  const Spacer(),
-                                  if (sameAccount) ...[
-                                    OsmiumStatusPill(
-                                      label: context.l10n.noPassword,
-                                      icon: Icons.lock_open_rounded,
-                                      background: colors.tertiaryContainer,
-                                      foreground: colors.onTertiaryContainer,
-                                    ),
-                                    const SizedBox(width: 8),
-                                  ],
-                                  Tooltip(
-                                    message: encryptionOn
-                                        ? context.l10n.endToEndEncryptionIsOn
-                                        : context.l10n.endToEndEncryptionIsOff,
-                                    child: OsmiumIconTile(
-                                      icon: encryptionOn
-                                          ? Icons.lock_rounded
-                                          : Icons.lock_open_rounded,
-                                      size: 34,
-                                      radius: 11,
-                                      background: encryptionOn
-                                          ? colors.tertiaryContainer
-                                          : OsmiumColors.warnBg(isDark),
-                                      foreground: encryptionOn
-                                          ? colors.onTertiaryContainer
-                                          : OsmiumColors.warnFg(isDark),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              OsmiumAnimatedReveal(
-                                visible: _error != null,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 12),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: OsmiumColors.dangerBg(isDark),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: MiuixText(
-                                      _error ?? context.l10n.enterThe9DigitDeviceCode,
-                                      style: theme.textStyles.body2,
-                                      color: OsmiumColors.dangerFg(isDark),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              SizedBox(
-                                key: _connectButtonKey,
-                                width: double.infinity,
-                                child: MiuixButton(
-                                  onPressed: _connectNow,
-                                  colors:
-                                      MiuixButtonDefaults.buttonColorsPrimary(
-                                        context,
-                                      ),
-                                  minWidth: 0,
-                                  minHeight: 44,
-                                  child: AnimatedSwitcher(
-                                    duration: OsmiumMotion.durationOr(
-                                      context,
-                                      OsmiumMotion.small,
-                                    ),
-                                    switchInCurve:
-                                        MiuixMotion.standardDecelerate,
-                                    switchOutCurve:
-                                        MiuixMotion.standardAccelerate,
-                                    transitionBuilder: (child, animation) =>
-                                        FadeTransition(
-                                          opacity: animation,
-                                          child: ScaleTransition(
-                                            scale: Tween<double>(
-                                              begin: 0.9,
-                                              end: 1,
-                                            ).animate(animation),
-                                            child: child,
-                                          ),
-                                        ),
-                                    child: _launching
-                                        ? SizedBox(
-                                            key: const ValueKey('launching'),
-                                            width: 20,
-                                            height: 20,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2.2,
-                                              color: colors.onPrimary,
-                                            ),
-                                          )
-                                        : Row(
-                                            key: const ValueKey('idle'),
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                Icons.bolt_rounded,
-                                                size: 19,
-                                                color: colors.onPrimary,
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                context.l10n.connectNow,
-                                                style: TextStyle(
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                  ),
+                              IconButton(
+                                onPressed: () {
+                                  OsmiumHaptics.selection();
+                                  setState(
+                                    () => _obscureAccess = !_obscureAccess,
+                                  );
+                                },
+                                visualDensity: VisualDensity.compact,
+                                icon: Icon(
+                                  _obscureAccess
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  size: 18,
+                                  color: OsmiumColors.textSecondary(isDark),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        if (app.history.isNotEmpty) ...[
-                          OsmiumSectionHeader(context.l10n.recentConnections),
-                          OsmiumSurfaceCard(
-                            child: Column(
-                              children: [
-                                for (
-                                  int i = 0;
-                                  i < app.history.length;
-                                  i++
-                                ) ...[
-                                  if (i > 0) const OsmiumCardDivider(),
-                                  Builder(
-                                    builder: (_) {
-                                      final entry = app.history[i];
-                                      final matched = app.accountDevices
-                                          .where(
-                                            (d) =>
-                                                d.deviceId == entry.deviceId,
-                                          )
-                                          .firstOrNull;
-                                      return _HistoryRow(
-                                        key: _historyKey(entry.deviceId),
-                                        entry: entry,
-                                        wallpaperPath: app.wallpaperPathFor(
-                                          entry.deviceId,
-                                        ),
-                                        offline:
-                                            matched != null &&
-                                            !matched.isOnline,
-                                        onTap: () => _connectHistory(entry),
-                                        onDelete: () => app.removeHistoryEntry(
-                                          entry.deviceId,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ],
+                      ],
+
+                      OsmiumAnimatedReveal(
+                        visible: _error != null,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
                             ),
+                            decoration: BoxDecoration(
+                              color: OsmiumColors.dangerBg(isDark),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              _error ?? context.l10n.enterThe9DigitDeviceCode,
+                              style: TextStyle(
+                                fontFamily: OsmiumTheme.fontFamily,
+                                fontSize: 13,
+                                color: OsmiumColors.dangerFg(isDark),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Primary CTA button matching Image 3 (soft sky-blue until ready,
+                      // vibrant cobalt blue once 9 digits entered)
+                      SizedBox(
+                        key: _connectButtonKey,
+                        height: 50,
+                        child: GestureDetector(
+                          onTap: _connectNow,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            decoration: BoxDecoration(
+                              color: ready
+                                  ? OsmiumColors.brand(isDark)
+                                  : OsmiumColors.brandSoftDisabled(isDark),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            alignment: Alignment.center,
+                            child: _launching
+                                ? const MiuixCircularProgressIndicator(
+                                    size: 20,
+                                    strokeWidth: 2.2,
+                                    colors: MiuixProgressIndicatorColors(
+                                      foregroundColor: Colors.white,
+                                      disabledForegroundColor: Colors.white54,
+                                      backgroundColor: Color(0x40FFFFFF),
+                                    ),
+                                  )
+                                : Text(
+                                    context.l10n.connectNow,
+                                    style: const TextStyle(
+                                      fontFamily: OsmiumTheme.fontFamily,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          _CardTextLink(
+                            label: context.l10n.recentConnections,
+                            color: OsmiumColors.brand(isDark),
+                            onTap: () => _openHistorySheet(app),
+                          ),
+                          _CardTextLink(
+                            label: _viewOnly
+                                ? '${context.l10n.viewOnly} ✓'
+                                : context.l10n.viewOnly,
+                            color: OsmiumColors.brand(isDark),
+                            bold: _viewOnly,
+                            onTap: () {
+                              OsmiumHaptics.selection();
+                              setState(() => _viewOnly = !_viewOnly);
+                            },
+                          ),
+                          if (!_showPasswordField &&
+                              _accessCodeCtrl.text.isEmpty &&
+                              !(ready && !sameAccount))
+                            _CardTextLink(
+                              label: context.l10n.accessPassword,
+                              color: OsmiumColors.brand(isDark),
+                              onTap: () {
+                                OsmiumHaptics.selection();
+                                setState(() => _showPasswordField = true);
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Inline recent connections preview below the card if non-empty
+                if (app.history.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
+                    child: Text(
+                      context.l10n.recentConnections,
+                      style: TextStyle(
+                        fontFamily: OsmiumTheme.fontFamily,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: OsmiumColors.textSecondary(isDark),
+                      ),
+                    ),
+                  ),
+                  MobileCard(
+                    child: Column(
+                      children: [
+                        for (int i = 0; i < app.history.length; i++) ...[
+                          if (i > 0) const MobileDivider(indent: 72),
+                          Builder(
+                            builder: (_) {
+                              final entry = app.history[i];
+                              final matchedDev = app.accountDevices
+                                  .where((d) => d.deviceId == entry.deviceId)
+                                  .firstOrNull;
+                              return _HistoryRow(
+                                key: _historyKey(entry.deviceId),
+                                entry: entry,
+                                wallpaperPath: app.wallpaperPathFor(
+                                  entry.deviceId,
+                                ),
+                                offline:
+                                    matchedDev != null && !matchedDev.isOnline,
+                                onTap: () => _connectHistory(entry),
+                                onDelete: () =>
+                                    app.removeHistoryEntry(entry.deviceId),
+                              );
+                            },
                           ),
                         ],
                       ],
-                    );
-                  },
-                ),
-              ),
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: OsmiumTopHeader(title: context.l10n.tabConnect, scrolled: _scrolled),
-            ),
-          ],
-        );
-      },
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }
 
-class _ViewOnlyChip extends StatelessWidget {
-  const _ViewOnlyChip({required this.selected, required this.onTap});
+class _CardTextLink extends StatelessWidget {
+  const _CardTextLink({
+    required this.label,
+    required this.color,
+    required this.onTap,
+    this.bold = false,
+  });
 
-  final bool selected;
+  final String label;
+  final Color color;
   final VoidCallback onTap;
+  final bool bold;
 
   @override
   Widget build(BuildContext context) {
-    final colors = MiuixTheme.of(context).colors;
-    final background = selected ? colors.primary : colors.secondaryContainer;
-    final foreground = selected
-        ? colors.onPrimary
-        : colors.onSecondaryContainer;
-    final reduced = OsmiumMotion.reduced(context);
-
-    return MiuixPressable(
-      onPressed: onTap,
-      borderRadius: BorderRadius.circular(999),
-      feedbackType: MiuixPressFeedbackType.sink,
-      sinkAmount: 0.96,
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey(selected),
-        tween: Tween<double>(begin: reduced ? 1 : 0.92, end: 1),
-        duration: reduced ? Duration.zero : const Duration(milliseconds: 300),
-        curve: SpringCurve(damping: 0.55, response: 0.3),
-        builder: (context, scale, child) =>
-            Transform.scale(scale: scale, child: child),
-        child: AnimatedContainer(
-          duration: OsmiumMotion.durationOr(context, OsmiumMotion.small),
-          curve: MiuixMotion.standardDecelerate,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: ShapeDecoration(
-            color: background,
-            shape: const StadiumBorder(),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                selected ? Icons.visibility_rounded : Icons.visibility_outlined,
-                size: 16,
-                color: foreground,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                context.l10n.viewOnly,
-                style: TextStyle(
-                  fontFamily: OsmiumTheme.fontFamily,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: foreground,
-                ),
-              ),
-            ],
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: OsmiumTheme.fontFamily,
+            fontSize: 14,
+            fontWeight: bold ? FontWeight.w600 : FontWeight.w500,
+            color: color,
           ),
         ),
       ),
@@ -595,70 +694,64 @@ class _HistoryRowState extends State<_HistoryRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = MiuixTheme.of(context);
-    final colors = theme.colors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final entry = widget.entry;
     final offline = widget.offline;
     final hasWallpaper =
         widget.wallpaperPath != null && widget.wallpaperPath!.isNotEmpty;
-
-    Widget buildFallbackIcon() => OsmiumIconTile(
-      icon: Icons.desktop_windows_rounded,
-      size: 40,
-      radius: 12,
-      background: offline
-          ? colors.onSurface.withValues(alpha: 0.08)
-          : colors.secondaryContainer,
-      foreground: offline
-          ? colors.onSurfaceVariantSummary.withValues(alpha: 0.72)
-          : colors.onSecondaryContainer,
+    final defaultWallpaper = MobileWallpaperBackdrop(
+      online: !offline,
+      isDesktop: true,
     );
 
-    Widget leading = hasWallpaper
-        ? ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Image.file(
-              File(widget.wallpaperPath!),
-              width: 44,
-              height: 36,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => buildFallbackIcon(),
-            ),
+    Widget thumb = hasWallpaper
+        ? Image.file(
+            File(widget.wallpaperPath!),
+            width: 48,
+            height: 36,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => defaultWallpaper,
           )
-        : buildFallbackIcon();
+        : defaultWallpaper;
 
     if (offline && hasWallpaper) {
-      leading = ColorFiltered(
+      thumb = ColorFiltered(
         colorFilter: OsmiumColors.grayscaleFilter,
-        child: Opacity(opacity: 0.78, child: leading),
+        child: Opacity(opacity: 0.78, child: thumb),
       );
     }
 
     return OsmiumCollapse(
       collapsed: _removing,
       onCollapsed: widget.onDelete,
-      child: MiuixPressable(
-        onPressed: widget.onTap,
+      child: InkWell(
+        onTap: widget.onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
           child: Row(
             children: [
-              leading,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(width: 48, height: 36, child: thumb),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    MiuixText(
+                    Text(
                       entry.deviceName,
-                      style: offline
-                          ? theme.textStyles.body1.copyWith(
-                              color: colors.onSurfaceVariantSummary,
-                            )
-                          : theme.textStyles.body1,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: OsmiumTheme.fontFamily,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: offline
+                            ? OsmiumColors.textSecondary(isDark)
+                            : OsmiumColors.textPrimary(isDark),
+                      ),
                     ),
                     const SizedBox(height: 3),
                     Row(
@@ -670,28 +763,26 @@ class _HistoryRowState extends State<_HistoryRow> {
                             overflow: TextOverflow.ellipsis,
                             style: OsmiumTheme.monoStyle(
                               fontSize: 12,
-                              color: offline
-                                  ? colors.onSurfaceVariantSummary.withValues(
-                                      alpha: 0.72,
-                                    )
-                                  : colors.onSurfaceVariantSummary,
+                              color: OsmiumColors.textSecondary(isDark),
                             ),
                           ),
                         ),
                         if (entry.sameAccount) ...[
                           const SizedBox(width: 8),
-                          OsmiumStatusPill(
-                            label: context.l10n.noPassword,
-                            icon: Icons.lock_open_rounded,
-                            background: offline
-                                ? colors.onSurface.withValues(alpha: 0.08)
-                                : colors.tertiaryContainer,
-                            foreground: offline
-                                ? colors.onSurfaceVariantSummary.withValues(
-                                    alpha: 0.78,
-                                  )
-                                : colors.onTertiaryContainer,
-                            fontSize: 10,
+                          Container(
+                            width: 1,
+                            height: 10,
+                            color: OsmiumColors.divider(isDark),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            context.l10n.noPassword,
+                            style: TextStyle(
+                              fontFamily: OsmiumTheme.fontFamily,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: OsmiumColors.directFg(isDark),
+                            ),
                           ),
                         ],
                       ],
@@ -699,17 +790,14 @@ class _HistoryRowState extends State<_HistoryRow> {
                   ],
                 ),
               ),
-              Tooltip(
-                message: context.l10n.deleteRecord,
-                child: MiuixIconButton(
-                  onPressed: _delete,
-                  minWidth: 36,
-                  minHeight: 36,
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 18,
-                    color: colors.onSurfaceVariantSummary,
-                  ),
+              IconButton(
+                onPressed: _delete,
+                visualDensity: VisualDensity.compact,
+                tooltip: context.l10n.deleteRecord,
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: OsmiumColors.textMuted(isDark),
                 ),
               ),
             ],

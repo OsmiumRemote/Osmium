@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 class CrashLog {
+  static const _maxFileBytes = 256 * 1024;
+
   static Future<void> initialize() async {
     late final File log;
     try {
@@ -15,7 +17,13 @@ class CrashLog {
 
     final previousFlutterHandler = FlutterError.onError;
     FlutterError.onError = (details) {
-      _write(log, 'FlutterError', details.exception, details.stack);
+      _write(
+        log,
+        'FlutterError',
+        details.exception,
+        details.stack,
+        context: details.context,
+      );
       previousFlutterHandler?.call(details);
     };
 
@@ -27,10 +35,22 @@ class CrashLog {
     };
   }
 
-  static void _write(File log, String source, Object error, StackTrace? stack) {
+  static void _write(
+    File log,
+    String source,
+    Object error,
+    StackTrace? stack, {
+    DiagnosticsNode? context,
+  }) {
     try {
+      if (log.existsSync() && log.lengthSync() >= _maxFileBytes) {
+        log.renameSync('${log.path}.previous');
+      }
+      final description = context?.toDescription();
       log.writeAsStringSync(
-        '[${DateTime.now().toIso8601String()}] $source\n$error\n${stack ?? ''}\n',
+        '[${DateTime.now().toIso8601String()}] $source\n'
+        '${description == null ? '' : '$description\n'}$error\n${stack ?? ''}\n',
+        mode: FileMode.append,
         flush: true,
       );
     } catch (_) {

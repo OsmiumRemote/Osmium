@@ -87,6 +87,8 @@ class VirtualDisplayCreateResult {
 }
 
 class OsmiumEngine {
+  static const int _hostFixedFrameRateFlag = 1 << 4;
+
   OsmiumEngine() : _bindings = NativeBindings.tryLoad();
 
   final NativeBindings? _bindings;
@@ -590,7 +592,10 @@ class OsmiumEngine {
         (viewOnly ? 1 : 0) |
             (showCursor ? 0 : 2) |
             (captureAudio ? 0 : 4) |
-            (capture.allowPrivacyScreen ? 8 : 0),
+            (capture.allowPrivacyScreen ? 8 : 0) |
+            (Platform.isMacOS && capture.fixedFrameRate
+                ? _hostFixedFrameRateFlag
+                : 0),
         timeoutMs,
         handle,
         options,
@@ -696,7 +701,10 @@ class OsmiumEngine {
       final result = b.startHostExtended(
         transport,
         expected,
-        (viewOnly ? 1 : 0) | (showCursor ? 0 : 2) | 4,
+        (viewOnly ? 1 : 0) |
+            (showCursor ? 0 : 2) |
+            4 |
+            (capture.fixedFrameRate ? _hostFixedFrameRateFlag : 0),
         timeoutMs,
         handle,
         options,

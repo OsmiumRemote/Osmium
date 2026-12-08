@@ -42,6 +42,8 @@ class HostSessionStatusDto {
     this.streamHeight = 1080,
     this.fps = 60,
     this.transportRoute = 0,
+    this.bitrateCeilingKbps,
+    this.encoderBitrateKbps,
     this.hostHdrEnabled = false,
     this.hdr = false,
     this.yuv444 = false,
@@ -53,6 +55,8 @@ class HostSessionStatusDto {
     this.allowPrivacyScreen = false,
     this.privacyScreenActive = false,
     this.touchInput = false,
+    this.touchTap = false,
+    this.mouseClick = false,
     this.extendedDisplay = false,
     this.lastAction = '',
     this.lastActionSeq = 0,
@@ -66,6 +70,8 @@ class HostSessionStatusDto {
   final int streamHeight;
   final int fps;
   final int transportRoute;
+  final int? bitrateCeilingKbps;
+  final int? encoderBitrateKbps;
   final bool hostHdrEnabled;
   final bool hdr;
   final bool yuv444;
@@ -81,6 +87,8 @@ class HostSessionStatusDto {
   /// The host injects Windows touch input (protocol `InputTouch`); older
   /// hosts only take mouse events.
   final bool touchInput;
+  final bool touchTap;
+  final bool mouseClick;
   final bool extendedDisplay;
   final String lastAction;
   final int lastActionSeq;
@@ -104,6 +112,8 @@ class HostSessionStatusDto {
       streamHeight: (json['streamHeight'] as num?)?.toInt() ?? 1080,
       fps: (json['fps'] as num?)?.toInt() ?? 60,
       transportRoute: (json['transportRoute'] as num?)?.toInt() ?? 0,
+      bitrateCeilingKbps: (json['bitrateKbps'] as num?)?.toInt(),
+      encoderBitrateKbps: (json['encoderBitrateKbps'] as num?)?.toInt(),
       hostHdrEnabled: json['hostHdrEnabled'] == true,
       hdr: json['hdr'] == true,
       yuv444: json['yuv444'] == true,
@@ -115,6 +125,8 @@ class HostSessionStatusDto {
       allowPrivacyScreen: json['allowPrivacyScreen'] == true,
       privacyScreenActive: json['privacyScreenActive'] == true,
       touchInput: json['touchInput'] == true,
+      touchTap: json['touchTap'] == true,
+      mouseClick: json['mouseClick'] == true,
       extendedDisplay: json['extendedDisplay'] == true,
       lastAction: (json['lastAction'] ?? '').toString(),
       lastActionSeq: (json['lastActionSeq'] as num?)?.toInt() ?? 0,
@@ -168,7 +180,7 @@ class HostTextFocus {
 }
 
 /// Protocol `TouchPhase` order, offset by one on the wire.
-enum TouchPhase { down, move, up, cancel }
+enum TouchPhase { down, move, up, cancel, tap }
 
 /// One finger in an `InputTouch` frame; [x] and [y] are normalized to the
 /// streamed display.
@@ -248,7 +260,7 @@ class SessionStatsSnapshot {
     1 => 'LAN',
     2 => 'IPv6',
     3 => 'P2P',
-    4 => relayLocation.isNotEmpty ? 'Relay · $relayLocation' : 'Relay',
+    4 => relayLocation.isNotEmpty ? 'Relay | $relayLocation' : 'Relay',
     _ => '--',
   };
 

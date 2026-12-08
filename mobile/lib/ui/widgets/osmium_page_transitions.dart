@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -90,7 +92,27 @@ class _OsmiumBackGestureDetectorState extends State<OsmiumBackGestureDetector>
   void handleCancelBackGesture() => widget.route.handleCancelBackGesture();
 
   @override
-  void handleCommitBackGesture() => widget.route.handleCommitBackGesture();
+  void handleCommitBackGesture() {
+    final route = widget.route;
+    final navigator = route.navigator;
+    if (navigator == null) return;
+    if (!route.isCurrent) {
+      route.handleCancelBackGesture();
+      return;
+    }
+    if (route.willHandlePopInternally ||
+        route.popDisposition != RoutePopDisposition.pop) {
+      route.handleCancelBackGesture();
+      unawaited(navigator.maybePop());
+      return;
+    }
+    navigator.pop();
+    unawaited(
+      route.completed.then((_) {
+        if (navigator.mounted) navigator.didStopUserGesture();
+      }),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => widget.child;
@@ -117,7 +139,7 @@ class _OsmiumPushTransition extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (OsmiumMotion.reduced(context)) return child;
+    final reduceMotion = OsmiumMotion.reduced(context);
 
     final bool rtl = Directionality.of(context) == TextDirection.rtl;
     final double direction = rtl ? -1 : 1;
@@ -129,8 +151,12 @@ class _OsmiumPushTransition extends StatelessWidget {
         final bool gesture =
             route.popGestureInProgress ||
             (route.navigator?.userGestureInProgress ?? false);
-        final double rawEnter = animation.value.clamp(0.0, 1.0);
-        final double rawCover = secondaryAnimation.value.clamp(0.0, 1.0);
+        final double rawEnter = reduceMotion
+            ? 1.0
+            : animation.value.clamp(0.0, 1.0);
+        final double rawCover = reduceMotion
+            ? 0.0
+            : secondaryAnimation.value.clamp(0.0, 1.0);
         final double enter = gesture
             ? rawEnter
             : OsmiumMotion.pushCurve.transform(rawEnter);
@@ -140,20 +166,34 @@ class _OsmiumPushTransition extends StatelessWidget {
 
         final double dx = (1 - enter) * direction;
         final double underDx = -cover * _parallax * direction;
+        final bool slidingIn = enter > 0.0 && enter < 1.0;
 
         return FractionalTranslation(
           translation: Offset(dx + underDx, 0),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              child!,
-              if (cover > 0)
-                IgnorePointer(
-                  child: ColoredBox(
-                    color: Colors.black.withValues(alpha: _dim * cover),
+          child: DecoratedBox(
+            decoration: slidingIn
+                ? const BoxDecoration(
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x24000000),
+                        blurRadius: 20,
+                        offset: Offset(-4, 0),
+                      ),
+                    ],
+                  )
+                : const BoxDecoration(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                child!,
+                if (cover > 0)
+                  IgnorePointer(
+                    child: ColoredBox(
+                      color: Colors.black.withValues(alpha: _dim * cover),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         );
       },

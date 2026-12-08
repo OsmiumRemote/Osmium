@@ -39,6 +39,14 @@
   "deletePresetShort": "Delete",
   "exportConfig": "Export layout",
   "importConfig": "Import layout",
+  "sessionDebugMode": "Debug mode",
+  "sessionDebugModeHint": "Automatically record remote session diagnostics and save them on this device.",
+  "sessionDebugLogs": "Remote session logs",
+  "sessionDebugLogsHint": "View and share saved session logs",
+  "sessionDebugLogsEmpty": "No remote session logs yet",
+  "sessionDebugLogsLoadFailed": "Couldn't read the remote session logs",
+  "sessionDebugLogShare": "Share log",
+  "sessionDebugLogShareFailed": "Couldn't open the system share sheet",
   "exportDialogTitle": "Save key layout",
   "importDialogTitle": "Choose a key layout file",
   "configFileName": "osmium-touch-layout.json",
@@ -166,6 +174,9 @@
   "mousePointer": "Mouse pointer",
   "pointerSpeed": "Pointer speed",
   "pointerSize": "Pointer size",
+  "pointerSizeSource": "Size source",
+  "pointerSizeHost": "Host size",
+  "pointerSizeController": "Controller size",
   "magnifier": "Magnifier",
   "bottomMouseBar": "Bottom mouse bar",
   "pinchToZoom": "Pinch to zoom",
@@ -173,9 +184,17 @@
   "captureExternalMouse": "Capture external mouse",
   "externalMouseSensitivity": "External mouse sensitivity",
   "ime": "IME",
+  "phoneIme": "Phone keyboard",
+  "keyboardShortcuts": "Shortcuts",
+  "expandFloatingKeyboard": "Expand floating keyboard",
+  "collapseFloatingKeyboard": "Collapse floating keyboard",
+  "closeKeyboard": "Close keyboard",
+  "sendDraftText": "Send text",
   "pcKeyboard": "PC keyboard",
   "display2": "Display",
   "streamResolution": "Stream resolution",
+  "followHostDisplay": "Follow host",
+  "followControllerDisplay": "Follow controller",
   "frameRate": "Frame rate",
   "autoBitrate": "Auto bitrate",
   "unlock500MbpsCap": "Unlock 500 Mbps cap",
@@ -229,13 +248,14 @@
   "waitingForTheFirstFrame": "Waiting for the first frame",
   "connectionLost": "Connection lost",
   "reconnect": "Reconnect",
+  "weakNetworkNotice": "Unstable network. Video and input may be delayed.",
   "failureTitle": "{title} failed",
   "remotePowerRequiredBody": "{device} hasn't enabled remote power yet. Turn it on in Settings → Remote power on that PC, and make sure Wake-on-LAN is enabled in the BIOS.",
   "wakeNoMacBody": "Couldn't read the MAC address of {device}. Enable remote power on the target PC while it is online.",
   "confirmRemoteRestartBody": "Restart {device} remotely? The target PC will force-restart in about 3 seconds; unsaved work may be lost.",
   "confirmRemoteShutdownBody": "Shut down {device} remotely? The target PC will force-shut down in about 3 seconds; unsaved work may be lost.",
-  "deviceIdOffline": "{id} · Offline",
-  "deviceIdControlled": "{id} · In session",
+  "deviceIdOffline": "{id} | Offline",
+  "deviceIdControlled": "{id} | In session",
   "onlineFirst": "Online first",
   "wake": "Wake",
   "restart2": "Restart",
@@ -260,6 +280,14 @@
   "renameDevice": "Rename device",
   "deviceName": "Device name",
   "confirmRemoteRestart": "Confirm remote restart",
+  "remoteUpdate": "Update remotely",
+  "confirmRemoteUpdateBody": "Check for and install the latest available version on {device}? The device will go offline during the update.",
+  "remoteUpdateStarted": "The device has started updating.",
+  "remoteUpdateCurrent": "The device is already running the latest available version.",
+  "remoteUpdateBusy": "The device is busy. Try again when it is idle.",
+  "remoteUpdateUnavailable": "The device is offline or does not support remote updates.",
+  "remoteUpdateUnconfirmed": "The device did not confirm the request. Check its status again in a moment.",
+  "remoteUpdateFailed": "The remote update could not be started. Try again later.",
   "confirmRemoteShutdown": "Confirm remote shutdown",
   "restartNow": "Restart now",
   "shutDownNow": "Shut down now",
@@ -396,6 +424,11 @@
   "punchOnly": "Punch only",
   "directOnly": "Direct only",
   "relayOnly": "Relay only",
+  "sessionUseRelay": "Use relay",
+  "sessionUseRelayHint": "Switch the current session to a relay.",
+  "sessionRelaySwitching": "Connecting to a relay",
+  "sessionRelaySwitched": "Using relay",
+  "sessionRelaySwitchFailed": "Could not switch to a relay. Continuing on the current connection.",
   "conservativePunching": "Conservative punching",
   "turnOnWhenTheRouterDropsOrStuttersLowersP2pProbe": "Turn on when the router drops or stutters; lowers P2P probe concurrency",
   "clipboardSync": "Clipboard sync",
@@ -404,6 +437,16 @@
   "securityAppearance": "Security & appearance",
   "endToEndEncryption": "End-to-end encryption",
   "performanceOverlay": "Performance overlay",
+  "networkOsd": "Network status OSD",
+  "networkOsdTitle": "Network status",
+  "networkOsdSize": "Network OSD size",
+  "networkOsdSmall": "Small",
+  "networkOsdMedium": "Medium",
+  "networkOsdLarge": "Large",
+  "networkOsdBitrate": "Bitrate {value} Mbps",
+  "@networkOsdBitrate": {"placeholders": {"value": {"type": "String"}}},
+  "networkOsdLoss": "Loss {value}%",
+  "@networkOsdLoss": {"placeholders": {"value": {"type": "String"}}},
   "compact2": "Compact",
   "standard2": "Standard",
   "detailed2": "Detailed",
@@ -477,7 +520,7 @@
   "linkProviderAccount": "Link {provider} account",
   "completeProviderLinkInBrowser": "Complete the {provider} account authorization in the browser you opened",
   "confirmUnlinkProvider": "Unlink your {provider} account? You won't be able to sign in to this account with {provider} afterwards.",
-  "lastUsedSuffix": " · Last used {time}",
+  "lastUsedSuffix": " | Last used {time}",
   "currentRecoveryEmailValue": "Current recovery email: {email}",
   "serverAddressHint": "Leave empty to use the official server ({url}). Accepts wss://, ws://, https://, http:// or a domain.",
   "auto": "Auto",
@@ -575,6 +618,7 @@
   "theHostAccountBlockedYouSoYouCanTStartARemoteSes": "The host account blocked you, so you can't start a remote session",
   "theTargetDeviceIsOffline": "The target device is offline",
   "remoteControlIsDisabledOnTheTargetDevice": "Remote control is disabled on the target device",
+  "incompatibleRemoteVersions": "The two devices use incompatible Osmium versions. Update Osmium on both devices and try again.",
   "youCanTConnectToThisDeviceItself": "You can't connect to this device itself",
   "encryptionSettingsDonTMatchTheHostAndTheControll": "Encryption settings don't match: the host and the controller must both enable or disable it",
   "incorrectAccessCodeTheHostDeclinedTheConnection": "Incorrect access code; the host declined the connection",
@@ -679,6 +723,19 @@
   "jump": "Jump",
   "engineIsnTReady": "Engine isn't ready",
   "theHostRefusedTheTransfer": "The host refused the transfer",
+  "transferTimedOut": "Transfer timed out",
+  "fileTooLarge": "File is too large (max {maxMb} MB)",
+  "@fileTooLarge": {
+    "placeholders": {
+      "maxMb": {
+        "type": "int"
+      }
+    }
+  },
+  "couldnTReadSelectedFile": "Couldn't read the selected file",
+  "hostDisabledFileTransfer": "File transfer is disabled on the host",
+  "receiverFailedToSaveFile": "The host couldn't save the file",
+  "grantStorageAccess": "Please grant file access permission",
   "sessionEnded": "Session ended",
   "portMappingSummary": "Local :{localPort} → {targetAddress}:{targetPort}",
   "touchLayoutLimit": "You can save up to {limit} layouts.",
@@ -697,7 +754,18 @@
   "touchLayoutToggle": "Tap to toggle",
   "touchLayoutAimDrag": "Aim while holding",
   "touchLayoutConfirmDelete": "Delete this layout?",
+  "touchLayoutSaved": "Layout saved.",
+  "touchLayoutDeleted": "Layout deleted.",
   "@touchLayoutLimit": {"placeholders":{"limit":{"type":"int"}}},
+  "touchEditorBlank": "New blank layout",
+  "touchEditorCopyAndEdit": "Make a copy and edit",
+  "touchEditorDiscard": "Discard unsaved edits?",
+  "touchEditorDiscardAction": "Discard",
+  "touchEditorNameLength": "Enter a name with 1 to {max} characters.",
+  "@touchEditorNameLength": {"placeholders":{"max":{"type":"int"}}},
+  "touchToolbarMove": "Drag toolbar",
+  "touchToolbarExpand": "Expand toolbar",
+  "touchToolbarCollapse": "Collapse toolbar",
   "layoutExchangeTitle": "Key layouts",
   "layoutExchangeInbox": "Inbox",
   "layoutExchangeMarket": "Marketplace",
@@ -717,6 +785,9 @@
   "layoutExchangeImported": "Added to your layouts.",
   "layoutExchangePublished": "Published",
   "layoutExchangeRejected": "Rejected in review",
+  "layoutExchangeDelete": "Delete listing",
+  "layoutExchangeDeleteConfirm": "Delete this public submission?",
+  "layoutExchangeDeleted": "Listing deleted.",
   "layoutExchangeShareSubmitted": "Share request submitted.",
   "layoutExchangeShareLimit": "You have reached the daily limit of 1,000 shares.",
   "layoutExchangeMarketLimit": "You have reached the daily limit of five marketplace submissions.",
@@ -744,5 +815,53 @@
         "type": "int"
       }
     }
-  }
+  },
+  "extendedDisplayResolution": "Extended display resolution",
+  "extendedDisplayCustomResolution": "Custom resolution",
+  "extendedDisplayConfigureInvite": "{device} wants to use this phone as a Windows extended display.",
+  "@extendedDisplayConfigureInvite": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "extendedDisplayNativeResolution": "Phone resolution {width}×{height}",
+  "@extendedDisplayNativeResolution": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
+  "extendedDisplayInvalidResolution": "Enter even pixel values. Width 320–8192, height 320–4320.",
+  "extendedDisplayWidth": "Width (px)",
+  "extendedDisplayHeight": "Height (px)",
+  "extendedDisplayApplyAndReconnect": "Apply and reconnect",
+  "extendedDisplayChange": "Change",
+  "layoutWorkshopCloudQuota": "Cloud quota",
+  "layoutWorkshopCloudUsage": "{used}/{limit} used - {remaining} remaining",
+  "@layoutWorkshopCloudUsage": {
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      },
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "layoutWorkshopQuotaSignIn": "Sign in to see your cloud quota",
+  "layoutWorkshopQuotaLoading": "Checking cloud quota…",
+  "layoutWorkshopQuotaUnavailable": "Cloud quota unavailable",
+  "layoutWorkshopBuiltIn": "Built-in layout",
+  "layoutWorkshopOnCloud": "Saved to cloud",
+  "layoutWorkshopLocalOnly": "Local only",
+  "layoutWorkshopCloudStatusUnknown": "Cloud status unconfirmed"
 }

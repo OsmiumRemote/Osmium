@@ -46,6 +46,7 @@ class SessionSignals {
   final ValueNotifier<String?> errorMessage = ValueNotifier(null);
   final ValueNotifier<String> hostName = ValueNotifier('');
   final ValueNotifier<String?> toast = ValueNotifier(null);
+  final ValueNotifier<bool> weakNetwork = ValueNotifier(false);
   final ValueNotifier<SessionStatsSnapshot> stats = ValueNotifier(
     const SessionStatsSnapshot(),
   );
@@ -57,6 +58,7 @@ class SessionSignals {
     HostTextFocus.none,
   );
   final ValueNotifier<int> cursorShape = ValueNotifier(32512);
+  final ValueNotifier<bool> showsControllerCursor = ValueNotifier(true);
   final ValueNotifier<SessionVideoInfo> video = ValueNotifier(
     const SessionVideoInfo(),
   );
@@ -98,6 +100,7 @@ class SessionSignals {
 
     final nextStats = _controller.stats;
     if (!_statsEqual(stats.value, nextStats)) stats.value = nextStats;
+    weakNetwork.value = _controller.weakNetwork;
 
     final nextTransfer = _controller.lastTransferProgress;
     if (!_transferEqual(transfer.value, nextTransfer)) {
@@ -110,6 +113,7 @@ class SessionSignals {
     final nextFocus = _controller.textFocus;
     if (textFocus.value != nextFocus) textFocus.value = nextFocus;
 
+    showsControllerCursor.value = _controller.showsControllerCursor;
     final nextCursor = _controller.pointerCaptureActive
         ? 0
         : _controller.remoteCursorShape;
@@ -141,6 +145,7 @@ class SessionSignals {
       nextHost.allowPrivacyScreen,
       nextHost.privacyScreenActive,
       nextHost.requiresSecureDesktopInput,
+      _controller.canChooseCursorSize,
     );
     if (misc != _lastMisc) {
       _lastMisc = misc;
@@ -148,7 +153,7 @@ class SessionSignals {
     }
   }
 
-  (bool, double, bool, bool, bool, int, bool, int, int, bool, bool, bool)?
+  (bool, double, bool, bool, bool, int, bool, int, int, bool, bool, bool, bool)?
   _lastMisc;
 
   bool _disposed = false;
@@ -164,11 +169,13 @@ class SessionSignals {
     errorMessage.dispose();
     hostName.dispose();
     toast.dispose();
+    weakNetwork.dispose();
     stats.dispose();
     transfer.dispose();
     hostStatus.dispose();
     textFocus.dispose();
     cursorShape.dispose();
+    showsControllerCursor.dispose();
     video.dispose();
     revision.dispose();
   }
@@ -215,6 +222,8 @@ class SessionSignals {
           a.screenLocked == b.screenLocked &&
           a.secureDesktopActive == b.secureDesktopActive &&
           a.touchInput == b.touchInput &&
+          a.touchTap == b.touchTap &&
+          a.mouseClick == b.mouseClick &&
           a.displays.length == b.displays.length &&
           a.mouseMode == b.mouseMode);
 }

@@ -55,6 +55,41 @@ final class OsmiumMobileStatsStruct extends Struct {
   external int sessionActive;
 }
 
+final class OsmiumMobileSessionDiagnosticsStruct extends Struct {
+  @Uint32()
+  external int videoPackets;
+  @Uint32()
+  external int parityPackets;
+  @Uint32()
+  external int completedKeyframes;
+  @Uint32()
+  external int framesPassedToDecoder;
+  @Uint32()
+  external int renderedFrames;
+  @Uint32()
+  external int idrRequests;
+  @Uint32()
+  external int keyframeNacks;
+  @Uint32()
+  external int pipelineRecoveries;
+  @Uint32()
+  external int hardRecoveries;
+  @Uint32()
+  external int queuedFrames;
+  @Uint32()
+  external int waitingForKeyframe;
+  @Uint32()
+  external int decoderWaitingForKeyframe;
+  @Uint32()
+  external int surfaceReady;
+  @Int32()
+  external int lastTrafficAgeMs;
+  @Int32()
+  external int lastVideoPacketAgeMs;
+  @Int32()
+  external int lastRenderAgeMs;
+}
+
 final class OsmiumMobileGamepadStateStruct extends Struct {
   @Uint8()
   external int controllerIndex;
@@ -176,6 +211,13 @@ class NativeBindings {
           Int32 Function(Pointer<Void>),
           int Function(Pointer<Void>)
         >('OsmiumMobile_GetTransportRoute');
+    try {
+      setTransportRelayPreference = _lib.lookupFunction<
+          Int32 Function(Pointer<Void>, Int32),
+          int Function(Pointer<Void>, int)>('OsmiumMobile_SetTransportRelayPreference');
+    } on ArgumentError {
+      setTransportRelayPreference = null;
+    }
 
     connectPeerP2P = _lib
         .lookupFunction<
@@ -571,6 +613,7 @@ class NativeBindings {
   late final void Function(Pointer<Void>, int, Pointer<Utf8>, int, int, int)
   configureTransportP2pUpgrade;
   late final int Function(Pointer<Void>) getTransportRoute;
+  late final int Function(Pointer<Void>, int)? setTransportRelayPreference;
   late final int Function(
     Pointer<Void>,
     Pointer<Uint8>,
@@ -594,6 +637,23 @@ class NativeBindings {
   late final void Function(Pointer<Void>, int) updateSurface;
   late final int Function(Pointer<Void>, Pointer<OsmiumMobileStatsStruct>)
   getStats;
+  late final int Function(Pointer<Void>, Pointer<OsmiumMobileSessionDiagnosticsStruct>)?
+      getSessionDiagnostics = _lookupSessionDiagnostics();
+
+  late final int Function(Pointer<Void>)? getStalledVideoRoute =
+      Platform.isAndroid ? _lookupStalledVideoRoute() : null;
+
+  late final void Function(Pointer<Void>)? enableIpv4Standby =
+      Platform.isAndroid ? _lookupEnableIpv4Standby() : null;
+
+  late final void Function(Pointer<Void>, int)? requestIpv4StandbySwitch =
+      Platform.isAndroid ? _lookupRequestIpv4StandbySwitch() : null;
+
+  late final int Function(Pointer<Void>)? getDirectStandbyStatus =
+      Platform.isAndroid ? _lookupDirectStandbyStatus() : null;
+
+  late final void Function(Pointer<Void>)? requestRecoveryKeyframe =
+      Platform.isAndroid ? _lookupRecoveryKeyframe() : null;
   late final int Function(
     Pointer<Void>,
     Pointer<OsmiumMobileEventStruct>,
@@ -604,6 +664,8 @@ class NativeBindings {
 
   late final void Function(Pointer<Void>, int, double, double) sendMouseMove;
   late final void Function(Pointer<Void>, int, int) sendMouseButton;
+  late final void Function(Pointer<Void>, int, int, double, double)?
+      sendMouseClick = _lookupSendMouseClick();
   late final void Function(Pointer<Void>, int, int) sendMouseWheel;
   late final void Function(Pointer<Void>, int, int, int, int) sendKey;
   late final void Function(Pointer<Void>, Pointer<Utf8>, int) sendUnicodeText;
@@ -624,6 +686,82 @@ class NativeBindings {
   /// nothing there. Resolved lazily so it can never break [tryLoad].
   late final void Function(Pointer<Void>, double)? setAudioVolume =
       _lookupSetAudioVolume();
+
+  int Function(Pointer<Void>, Pointer<OsmiumMobileSessionDiagnosticsStruct>)?
+  _lookupSessionDiagnostics() {
+    try {
+      return _lib.lookupFunction<
+        Int32 Function(Pointer<Void>, Pointer<OsmiumMobileSessionDiagnosticsStruct>),
+        int Function(Pointer<Void>, Pointer<OsmiumMobileSessionDiagnosticsStruct>)
+      >('OsmiumMobile_GetSessionDiagnostics');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  int Function(Pointer<Void>)? _lookupStalledVideoRoute() {
+    try {
+      return _lib.lookupFunction<Int32 Function(Pointer<Void>), int Function(Pointer<Void>)>(
+        'OsmiumMobile_GetStalledVideoRoute',
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  void Function(Pointer<Void>)? _lookupEnableIpv4Standby() {
+    try {
+      return _lib.lookupFunction<
+        Void Function(Pointer<Void>),
+        void Function(Pointer<Void>)
+      >('OsmiumMobile_EnableIpv4Standby');
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  void Function(Pointer<Void>, int)? _lookupRequestIpv4StandbySwitch() {
+    try {
+      return _lib.lookupFunction<
+        Void Function(Pointer<Void>, Int32),
+        void Function(Pointer<Void>, int)
+      >('OsmiumMobile_RequestIpv4StandbySwitch');
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  int Function(Pointer<Void>)? _lookupDirectStandbyStatus() {
+    try {
+      return _lib.lookupFunction<
+        Int32 Function(Pointer<Void>),
+        int Function(Pointer<Void>)
+      >('OsmiumMobile_GetDirectStandbyStatus');
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  void Function(Pointer<Void>)? _lookupRecoveryKeyframe() {
+    try {
+      return _lib.lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>(
+        'OsmiumMobile_RequestRecoveryKeyframe',
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  void Function(Pointer<Void>, int, int, double, double)? _lookupSendMouseClick() {
+    try {
+      return _lib.lookupFunction<
+        Void Function(Pointer<Void>, Uint8, Int32, Float, Float),
+        void Function(Pointer<Void>, int, int, double, double)
+      >('OsmiumMobile_SendMouseClick');
+    } catch (_) {
+      return null;
+    }
+  }
 
   void Function(Pointer<Void>, double)? _lookupSetAudioVolume() {
     try {

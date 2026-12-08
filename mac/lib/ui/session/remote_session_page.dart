@@ -42,8 +42,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
   bool _closing = false;
   bool _starting = false;
   int _buttons = 0;
-  double _scrollX = 0;
-  double _scrollY = 0;
+  Offset _scrollRemainder = Offset.zero;
   String? _shownToast;
 
   @override
@@ -123,6 +122,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
   Future<void> _connect() async {
     if (_starting) return;
     _starting = true;
+    _scrollRemainder = Offset.zero;
     final app = ref.read(appControllerProvider);
     final request = widget.request;
     try {
@@ -150,7 +150,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
 
   void _releaseInput() {
     _buttons = 0;
-    _scrollX = _scrollY = 0;
+    _scrollRemainder = Offset.zero;
     _session.releaseHeldInput();
   }
 
@@ -219,31 +219,48 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
   void _updateButtons(int buttons) {
     final map = [
       kPrimaryMouseButton,
-      kSecondaryMouseButton,
       kMiddleMouseButton,
+      kSecondaryMouseButton,
       kBackMouseButton,
       kForwardMouseButton,
     ];
     for (var i = 0; i < map.length; ++i) {
       if (((_buttons ^ buttons) & map[i]) == 0) continue;
-      final button = _session.settings.swapMouseButtons && i < 2
-          ? 2 - i
-          : i + 1;
+      var button = i + 1;
+      if (_session.settings.swapMouseButtons) {
+        if (button == 1) {
+          button = 3;
+        } else if (button == 3) {
+          button = 1;
+        }
+      }
       _session.sendMouseButton(button, buttons & map[i] != 0);
     }
     _buttons = buttons;
   }
 
   void _scroll(Offset delta) {
+    if (_closing ||
+        _session.phase != SessionPhase.streaming ||
+        _session.viewOnly) {
+      _scrollRemainder = Offset.zero;
+      return;
+    }
+    final platform = _session.hostStatus.platform;
+    final windowsHost = platform.isEmpty || platform == 'windows';
+    final pointsPerStep = windowsHost ? 40.0 : 1.0;
+    final unitsPerStep = windowsHost ? 120 : 1;
+    final maxSteps = windowsHost ? 127 : 32767;
     final sign = _session.settings.reverseScroll ? -1 : 1;
-    _scrollX += delta.dx * sign;
-    _scrollY -= delta.dy * sign;
-    final dx = _scrollX.truncate().clamp(-32768, 32767);
-    final dy = _scrollY.truncate().clamp(-32768, 32767);
-    if (dx == 0 && dy == 0) return;
-    _scrollX -= dx;
-    _scrollY -= dy;
-    _session.sendMouseWheel(dx: dx, dy: dy);
+    _scrollRemainder += Offset(delta.dx * sign, -delta.dy * sign);
+    final stepsX = (_scrollRemainder.dx / pointsPerStep).truncate();
+    final stepsY = (_scrollRemainder.dy / pointsPerStep).truncate();
+    if (stepsX == 0 && stepsY == 0) return;
+    _scrollRemainder -= Offset(pointsPerStep * stepsX, pointsPerStep * stepsY);
+    _session.sendMouseWheel(
+      dx: stepsX.clamp(-maxSteps, maxSteps) * unitsPerStep,
+      dy: stepsY.clamp(-maxSteps, maxSteps) * unitsPerStep,
+    );
   }
 
   MouseCursor _remoteMouseCursor() {
@@ -312,6 +329,9 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
                   onPointerCancel: (_) => _releaseInput(),
                   onPointerSignal: (e) {
                     if (e is PointerScrollEvent) _scroll(e.scrollDelta);
+                  },
+                  onPointerPanZoomUpdate: (e) {
+                    if (e.panDelta != Offset.zero) _scroll(-e.panDelta);
                   },
                   child: RepaintBoundary(
                     child: Texture(textureId: _session.textureId!),
@@ -766,6 +786,49 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
                 ListenableBuilder(
                   listenable: _session,
                   builder: (_, _) => _status(),
+                ),
+                Positioned(
+                  top: _fullScreen ? 52 : 12,
+                  left: 12,
+                  right: 12,
+                  child: IgnorePointer(
+                    child: ListenableBuilder(
+                      listenable: _session,
+                      builder: (context, _) {
+                        if (!_session.weakNetwork) return const SizedBox.shrink();
+                        final isChinese =
+                            Localizations.localeOf(context).languageCode == 'zh';
+                        return Center(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: const Color(0xE0241C12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  isChinese
+                                      ? '网络不稳定，画面和操作可能延迟'
+                                      : 'Unstable network. Video and input may be delayed.',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Color(0xFFFFD890),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ),
                 Positioned(
                   bottom: 12,

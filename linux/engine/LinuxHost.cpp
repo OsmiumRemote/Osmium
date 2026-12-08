@@ -1,3 +1,4 @@
+#include "AdaptiveAudioEncoding.h"
 #include "AndroidAudioEngine.h"
 #include "MobileTransport.h"
 #include "PulseStream.h"
@@ -47,7 +48,8 @@ void ReplyAuth(MobileTransport& transport, int error, const char* message) {
     proto::AuthResponsePayload response{};
     if (!error)
         response.hdr.flags = proto::kPeerCapInputStateSync | proto::kPeerCapP2pUpgrade |
-                             proto::kPeerCapAdaptiveRoute | proto::kPeerCapPersistentRoutes;
+                             proto::kPeerCapAdaptiveRoute | proto::kPeerCapPersistentRoutes |
+                             proto::kPeerCapDirectRecovery;
     response.accepted = error == 0;
     response.errorCode = error;
     std::strncpy(response.message, message, sizeof(response.message) - 1);
@@ -275,7 +277,8 @@ private:
     AndroidAudioEngine mic_;
     OpusEncoder* opus_ = nullptr;
     std::atomic<bool> audioMuted_{false};
-    std::atomic<int> audioBitrate_{128};
+    osmium::audio::AdaptiveAudioEncoding audioEncoding_{128};
+    osmium::audio::PreviousOpusFrame audioPrevious_;
     std::array<float, kAudioSamples * 2> pcm_{};
     int audioUsed_ = 0;
     uint32_t audioSequence_ = 0;
@@ -611,13 +614,14 @@ void Host::ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& pa
         if (const auto* ping = Packet<proto::AudioPingPongPayload>(packet)) {
             auto pong = *ping;
             pong.hostTimeUs = MobileTransport::NowMicros();
+            audioEncoding_.Observe(pong, pong.hostTimeUs);
             channel.SendEncrypted(Type::AudioPong, &pong, sizeof(pong));
         }
         break;
     case Type::AudioControl:
         if (const auto* control = Packet<proto::AudioControlPayload>(packet)) {
             audioMuted_.store(control->muted != 0);
-            if (control->targetBitrateKbps) audioBitrate_.store(std::clamp<int>(control->targetBitrateKbps, 32, 320));
+            audioEncoding_.SetRequestedQuality(control->targetBitrateKbps, control->qualityPreset);
         }
         break;
     case Type::ClientMicAudioFrame:
@@ -655,12 +659,14 @@ void Host::Audio(const float* samples, uint32_t frames) {
         frames -= copy;
         if (audioUsed_ < kAudioSamples) continue;
         audioUsed_ = 0;
-        std::array<uint8_t, sizeof(proto::AudioFrameHeader) + 1100> packet{};
+        std::array<uint8_t, sizeof(proto::AudioFrameHeader) + proto::kMaxAudioOpusBytes> packet{};
         auto* audio = reinterpret_cast<proto::AudioFrameHeader*>(packet.data());
-        opus_encoder_ctl(opus_, OPUS_SET_BITRATE(audioBitrate_.load() * 1000));
+        const auto tuning = audioEncoding_.Desired();
+        osmium::audio::ConfigureOpusEncoder(opus_, tuning);
         const int bytes = opus_encode_float(opus_, pcm_.data(), kAudioSamples,
                                              packet.data() + sizeof(*audio), packet.size() - sizeof(*audio));
         if (bytes <= 0) continue;
+        if (audioStreamStart_) audioPrevious_.Reset();
         audio->hdr.flags = audioStreamStart_ ? proto::kAudioFlagStreamStart : 0;
         audioStreamStart_ = false;
         audio->sequence = ++audioSequence_;
@@ -670,7 +676,16 @@ void Host::Audio(const float* samples, uint32_t frames) {
         audio->codecFlags = proto::kAudioCodecFlagOpusAudioMode;
         audio->sampleCount = kAudioSamples;
         audio->payloadBytes = bytes;
-        channel->SendEncrypted(Type::AudioFrame, packet.data(), sizeof(*audio) + bytes);
+        const auto [previous, previousBytes] = audioPrevious_.Data(tuning.redundancy, bytes, proto::kMaxAudioOpusBytes);
+        auto* payload = packet.data() + sizeof(*audio);
+        if (previousBytes > 0)
+        {
+            audio->hdr.flags |= proto::kAudioFlagHasPrevRedundant;
+            audio->redundantBytes = static_cast<uint16_t>(previousBytes);
+            std::copy_n(previous, previousBytes, payload + bytes);
+        }
+        audioPrevious_.Store(payload, bytes);
+        channel->SendEncrypted(Type::AudioFrame, packet.data(), sizeof(*audio) + bytes + previousBytes);
     }
 }
 

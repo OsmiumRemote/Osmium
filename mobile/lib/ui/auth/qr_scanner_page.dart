@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -28,12 +31,57 @@ class _QrScannerPageState extends ConsumerState<QrScannerPage> {
   bool _handling = false;
   String? _invalidNotice;
   Timer? _noticeTimer;
+  double _pinchScale = 1.0;
+  double _pinchZoom = 0.0;
+  double? _pendingZoom;
+  bool _applyingZoom = false;
+
+  bool get _canAdjustCamera =>
+      mounted && !_handling && _controller.value.isRunning;
 
   @override
   void dispose() {
     _noticeTimer?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _startPinch(ScaleStartDetails _) {
+    _pinchScale = 1.0;
+    if (!_applyingZoom) _pinchZoom = _controller.value.zoomScale;
+  }
+
+  void _updatePinch(ScaleUpdateDetails details) {
+    if (!_canAdjustCamera ||
+        details.pointerCount < 2 ||
+        !details.scale.isFinite ||
+        details.scale <= 0.0) {
+      return;
+    }
+    final delta = math.log(details.scale / _pinchScale) / (2 * math.ln2);
+    _pinchScale = details.scale;
+    final zoom = (_pinchZoom + delta).clamp(0.0, 1.0);
+    if (zoom == _pinchZoom) return;
+
+    _pinchZoom = zoom;
+    _pendingZoom = zoom;
+    if (!_applyingZoom) unawaited(_applyZoom());
+  }
+
+  Future<void> _applyZoom() async {
+    _applyingZoom = true;
+    try {
+      while (_canAdjustCamera && _pendingZoom != null) {
+        final zoom = _pendingZoom!;
+        _pendingZoom = null;
+        await _controller.setZoomScale(zoom);
+      }
+    } on PlatformException {
+      _pinchZoom = _controller.value.zoomScale;
+    } finally {
+      _pendingZoom = null;
+      _applyingZoom = false;
+    }
   }
 
   Future<void> _onDetect(BarcodeCapture capture) async {
@@ -85,44 +133,51 @@ class _QrScannerPageState extends ConsumerState<QrScannerPage> {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final colors = MiuixTheme.of(context).colors;
+    final isAndroid =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          MobileScanner(
-            controller: _controller,
-            onDetect: _onDetect,
-            errorBuilder: (context, error) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.videocam_off_rounded,
-                        size: 40,
-                        color: Colors.white70,
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        error.errorCode ==
-                                MobileScannerErrorCode.permissionDenied
-                            ? context.l10n.cameraAccessIsRequiredToScanQrCodes
-                            : context.l10n.canTStartTheCamera,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
+          GestureDetector(
+            onScaleStart: isAndroid ? _startPinch : null,
+            onScaleUpdate: isAndroid ? _updatePinch : null,
+            child: MobileScanner(
+              controller: _controller,
+              tapToFocus: isAndroid,
+              onDetect: _onDetect,
+              errorBuilder: (context, error) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.videocam_off_rounded,
+                          size: 40,
+                          color: Colors.white70,
                         ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
+                        const SizedBox(height: 14),
+                        Text(
+                          error.errorCode ==
+                                  MobileScannerErrorCode.permissionDenied
+                              ? context.l10n.cameraAccessIsRequiredToScanQrCodes
+                              : context.l10n.canTStartTheCamera,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
           IgnorePointer(
             child: CustomPaint(
@@ -166,25 +221,27 @@ class _QrScannerPageState extends ConsumerState<QrScannerPage> {
             left: 24,
             right: 24,
             bottom: media.padding.bottom + 56,
-            child: AnimatedOpacity(
-              opacity: _invalidNotice != null ? 1 : 0,
-              duration: const Duration(milliseconds: 180),
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    _invalidNotice ?? '',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: _invalidNotice != null ? 1 : 0,
+                duration: const Duration(milliseconds: 180),
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      _invalidNotice ?? '',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),

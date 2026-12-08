@@ -90,7 +90,14 @@ class SettingsRepository {
   Future<OsmiumSettings> loadSettings() async {
     final prefs = await _ensurePrefs();
     final raw = prefs.getString(_kSettings);
-    if (raw == null || raw.isEmpty) return const OsmiumSettings();
+    if (raw == null || raw.isEmpty) {
+      return Platform.isAndroid
+          ? const OsmiumSettings(
+              resolutionSource: StreamDisplaySource.host,
+              frameRateSource: StreamDisplaySource.controller,
+            )
+          : const OsmiumSettings();
+    }
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       return OsmiumSettings.fromJson(map);

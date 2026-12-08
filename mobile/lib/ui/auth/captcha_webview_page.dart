@@ -211,7 +211,7 @@ class _CaptchaWebViewPageState extends State<CaptchaWebViewPage> {
                     const Duration(milliseconds: 180),
                   ),
                   curve: MiuixMotion.standardDecelerate,
-                  child: const LinearProgressIndicator(minHeight: 2),
+                  child: const MiuixLinearProgressIndicator(height: 2.5),
                 ),
               ),
               Positioned.fill(

@@ -132,6 +132,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportDialogTitle => 'Save key layout';
 
   @override
+  String get sessionDebugMode => 'Debug mode';
+
+  @override
+  String get sessionDebugModeHint => 'Automatically record remote session diagnostics and save them on this device.';
+
+  @override
+  String get sessionDebugLogs => 'Remote session logs';
+
+  @override
+  String get sessionDebugLogsHint => 'View and share saved session logs';
+
+  @override
+  String get sessionDebugLogsEmpty => 'No remote session logs yet';
+
+  @override
+  String get sessionDebugLogsLoadFailed => 'Couldn\'t read the remote session logs';
+
+  @override
+  String get sessionDebugLogShare => 'Share log';
+
+  @override
+  String get sessionDebugLogShareFailed => 'Couldn\'t open the system share sheet';
+
+  @override
   String get importDialogTitle => 'Choose a key layout file';
 
   @override
@@ -544,6 +568,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pointerSize => 'Pointer size';
 
   @override
+  String get pointerSizeSource => 'Size source';
+
+  @override
+  String get pointerSizeHost => 'Host size';
+
+  @override
+  String get pointerSizeController => 'Controller size';
+
+  @override
   String get magnifier => 'Magnifier';
 
   @override
@@ -565,6 +598,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ime => 'IME';
 
   @override
+  String get phoneIme => 'Phone keyboard';
+
+  @override
+  String get keyboardShortcuts => 'Shortcuts';
+
+  @override
+  String get expandFloatingKeyboard => 'Expand floating keyboard';
+
+  @override
+  String get collapseFloatingKeyboard => 'Collapse floating keyboard';
+
+  @override
+  String get closeKeyboard => 'Close keyboard';
+
+  @override
+  String get sendDraftText => 'Send text';
+
+  @override
   String get pcKeyboard => 'PC keyboard';
 
   @override
@@ -572,6 +623,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get streamResolution => 'Stream resolution';
+
+  @override
+  String get followHostDisplay => 'Follow host';
+
+  @override
+  String get followControllerDisplay => 'Follow controller';
 
   @override
   String get frameRate => 'Frame rate';
@@ -738,6 +795,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reconnect => 'Reconnect';
 
   @override
+  String get weakNetworkNotice =>
+      'Unstable network. Video and input may be delayed.';
+
+  @override
   String failureTitle(Object title) {
     return '$title failed';
   }
@@ -764,12 +825,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deviceIdOffline(Object id) {
-    return '$id · Offline';
+    return '$id | Offline';
   }
 
   @override
   String deviceIdControlled(Object id) {
-    return '$id · In session';
+    return '$id | In session';
   }
 
   @override
@@ -844,6 +905,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get confirmRemoteRestart => 'Confirm remote restart';
+
+  @override
+  String get remoteUpdate => 'Update remotely';
+
+  @override
+  String confirmRemoteUpdateBody(Object device) {
+    return 'Check for and install the latest available version on $device? The device will go offline during the update.';
+  }
+
+  @override
+  String get remoteUpdateStarted => 'The device has started updating.';
+
+  @override
+  String get remoteUpdateCurrent =>
+      'The device is already running the latest available version.';
+
+  @override
+  String get remoteUpdateBusy =>
+      'The device is busy. Try again when it is idle.';
+
+  @override
+  String get remoteUpdateUnavailable =>
+      'The device is offline or does not support remote updates.';
+
+  @override
+  String get remoteUpdateUnconfirmed =>
+      'The device did not confirm the request. Check its status again in a moment.';
+
+  @override
+  String get remoteUpdateFailed =>
+      'The remote update could not be started. Try again later.';
 
   @override
   String get confirmRemoteShutdown => 'Confirm remote shutdown';
@@ -1287,6 +1379,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get relayOnly => 'Relay only';
 
   @override
+  String get sessionUseRelay => 'Use relay';
+
+  @override
+  String get sessionUseRelayHint => 'Switch the current session to a relay.';
+
+  @override
+  String get sessionRelaySwitching => 'Connecting to a relay';
+
+  @override
+  String get sessionRelaySwitched => 'Using relay';
+
+  @override
+  String get sessionRelaySwitchFailed => 'Could not switch to a relay. Continuing on the current connection.';
+
+  @override
   String get conservativePunching => 'Conservative punching';
 
   @override
@@ -1310,6 +1417,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get performanceOverlay => 'Performance overlay';
+
+  @override
+  String get networkOsd => 'Network status OSD';
+
+  @override
+  String get networkOsdTitle => 'Network status';
+
+  @override
+  String get networkOsdSize => 'Network OSD size';
+
+  @override
+  String get networkOsdSmall => 'Small';
+
+  @override
+  String get networkOsdMedium => 'Medium';
+
+  @override
+  String get networkOsdLarge => 'Large';
+
+  @override
+  String networkOsdBitrate(String value) => 'Bitrate ${value} Mbps';
+
+  @override
+  String networkOsdLoss(String value) => 'Loss ${value}%';
 
   @override
   String get compact2 => 'Compact';
@@ -1552,7 +1683,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String lastUsedSuffix(Object time) {
-    return ' · Last used $time';
+    return ' | Last used $time';
   }
 
   @override
@@ -1933,6 +2064,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get remoteControlIsDisabledOnTheTargetDevice =>
       'Remote control is disabled on the target device';
+
+  @override
+  String get incompatibleRemoteVersions =>
+      'The two devices use incompatible Osmium versions. Update Osmium on both devices and try again.';
 
   @override
   String get youCanTConnectToThisDeviceItself =>
@@ -2333,6 +2468,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get theHostRefusedTheTransfer => 'The host refused the transfer';
 
   @override
+  String get transferTimedOut => 'Transfer timed out';
+
+  @override
+  String fileTooLarge(int maxMb) {
+    return 'File is too large (max $maxMb MB)';
+  }
+
+  @override
+  String get couldnTReadSelectedFile => 'Couldn\'t read the selected file';
+
+  @override
+  String get hostDisabledFileTransfer =>
+      'File transfer is disabled on the host';
+
+  @override
+  String get receiverFailedToSaveFile => 'The host couldn\'t save the file';
+
+  @override
+  String get grantStorageAccess => 'Please grant file access permission';
+
+  @override
   String get sessionEnded => 'Session ended';
 
   @override
@@ -2345,7 +2501,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String touchLayoutLimit(int limit) => 'You can save up to $limit layouts.';
+  String touchLayoutLimit(int limit) {
+    return 'You can save up to $limit layouts.';
+  }
 
   @override
   String get touchLayoutTooLarge => 'Each layout must fit within 16 KB.';
@@ -2398,6 +2556,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get touchLayoutConfirmDelete => 'Delete this layout?';
 
   @override
+  String get touchLayoutSaved => 'Layout saved.';
+
+  @override
+  String get touchLayoutDeleted => 'Layout deleted.';
+
+  @override
+  String get touchEditorBlank => 'New blank layout';
+
+  @override
+  String get touchEditorCopyAndEdit => 'Make a copy and edit';
+
+  @override
+  String get touchEditorDiscard => 'Discard unsaved edits?';
+
+  @override
+  String get touchEditorDiscardAction => 'Discard';
+
+  @override
+  String touchEditorNameLength(int max) {
+    return 'Enter a name with 1 to $max characters.';
+  }
+
+  @override
+  String get touchToolbarMove => 'Drag toolbar';
+
+  @override
+  String get touchToolbarExpand => 'Expand toolbar';
+
+  @override
+  String get touchToolbarCollapse => 'Collapse toolbar';
+
+  @override
   String get layoutExchangeTitle => 'Key layouts';
 
   @override
@@ -2431,7 +2621,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get layoutExchangeIcon => 'Choose an icon';
 
   @override
-  String get layoutExchangeIconInvalid => 'Select a JPG or PNG image under 8 MB.';
+  String get layoutExchangeIconInvalid =>
+      'Select a JPG or PNG image under 8 MB.';
 
   @override
   String get layoutExchangeRemoveIcon => 'Remove icon';
@@ -2440,7 +2631,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get layoutExchangeAccept => 'Accept layout';
 
   @override
-  String get layoutExchangeAcceptPrompt => 'Accept this layout and add it to your account?';
+  String get layoutExchangeAcceptPrompt =>
+      'Accept this layout and add it to your account?';
 
   @override
   String get layoutExchangeAdd => 'Add to my layouts';
@@ -2455,13 +2647,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get layoutExchangeRejected => 'Rejected in review';
 
   @override
+  String get layoutExchangeDelete => 'Delete listing';
+
+  @override
+  String get layoutExchangeDeleteConfirm => 'Delete this public submission?';
+
+  @override
+  String get layoutExchangeDeleted => 'Listing deleted.';
+
+  @override
   String get layoutExchangeShareSubmitted => 'Share request submitted.';
 
   @override
-  String get layoutExchangeShareLimit => 'You have reached the daily limit of 1,000 shares.';
+  String get layoutExchangeShareLimit =>
+      'You have reached the daily limit of 1,000 shares.';
 
   @override
-  String get layoutExchangeMarketLimit => 'You have reached the daily limit of five marketplace submissions.';
+  String get layoutExchangeMarketLimit =>
+      'You have reached the daily limit of five marketplace submissions.';
 
   @override
   String get layoutExchangeMore => 'Next page';
@@ -2473,7 +2676,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get layoutExchangeGame => 'Official game name';
 
   @override
-  String get layoutExchangeGameRequired => 'Enter the official name of the game.';
+  String get layoutExchangeGameRequired =>
+      'Enter the official name of the game.';
 
   @override
   String get layoutExchangeGameFilter => 'Filter by game';
@@ -2485,8 +2689,67 @@ class AppLocalizationsEn extends AppLocalizations {
   String get layoutExchangeSearch => 'Search by name or ID';
 
   @override
-  String layoutExchangeIdentifier(String id) => 'ID: ${id}';
+  String layoutExchangeIdentifier(String id) {
+    return 'ID: $id';
+  }
 
   @override
-  String layoutExchangeEngagement(int uses, int shares) => '${uses} users - ${shares} accepted shares';
+  String layoutExchangeEngagement(int uses, int shares) {
+    return '$uses users - $shares accepted shares';
+  }
+
+  @override
+  String get extendedDisplayResolution => 'Extended display resolution';
+
+  @override
+  String get extendedDisplayCustomResolution => 'Custom resolution';
+
+  @override
+  String extendedDisplayConfigureInvite(String device) =>
+      '$device wants to use this phone as a Windows extended display.';
+
+  @override
+  String extendedDisplayNativeResolution(int width, int height) => 'Phone resolution $width×$height';
+
+  @override
+  String get extendedDisplayInvalidResolution => 'Enter even pixel values. Width 320–8192, height 320–4320.';
+
+  @override
+  String get extendedDisplayWidth => 'Width (px)';
+
+  @override
+  String get extendedDisplayHeight => 'Height (px)';
+
+  @override
+  String get extendedDisplayApplyAndReconnect => 'Apply and reconnect';
+
+  @override
+  String get extendedDisplayChange => 'Change';
+
+  @override
+  String get layoutWorkshopCloudQuota => 'Cloud quota';
+
+  @override
+  String layoutWorkshopCloudUsage(int used, int limit, int remaining) => '$used/$limit used - $remaining remaining';
+
+  @override
+  String get layoutWorkshopQuotaSignIn => 'Sign in to see your cloud quota';
+
+  @override
+  String get layoutWorkshopQuotaLoading => 'Checking cloud quota…';
+
+  @override
+  String get layoutWorkshopQuotaUnavailable => 'Cloud quota unavailable';
+
+  @override
+  String get layoutWorkshopBuiltIn => 'Built-in layout';
+
+  @override
+  String get layoutWorkshopOnCloud => 'Saved to cloud';
+
+  @override
+  String get layoutWorkshopLocalOnly => 'Local only';
+
+  @override
+  String get layoutWorkshopCloudStatusUnknown => 'Cloud status unconfirmed';
 }

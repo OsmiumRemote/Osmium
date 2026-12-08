@@ -110,6 +110,8 @@
   <data name="Host_RowMaxResDesc" xml:space="preserve"><value>Caps the stream encoding size (scales down proportionally; does not change display resolution)</value></data>
   <data name="Host_ResNative" xml:space="preserve"><value>Native Display Resolution</value></data>
   <data name="Host_LimitVideoRates" xml:space="preserve"><value>Limit Remote Frame Rate and Bitrate</value></data>
+  <data name="Host_FixedFrameRate" xml:space="preserve"><value>Fixed Frame Rate</value></data>
+  <data name="Host_FixedFrameRateDesc" xml:space="preserve"><value>Send frames at the target rate even when the screen is unchanged.</value></data>
   <data name="Host_RowMaxFps" xml:space="preserve"><value>Max Frame Rate Cap</value></data>
   <data name="Host_RowMaxBitrate" xml:space="preserve"><value>Max Bitrate Cap</value></data>
   <data name="Host_RowCodec" xml:space="preserve"><value>Preferred Video Codec</value></data>
@@ -129,6 +131,10 @@
   <data name="Host_RowAudio" xml:space="preserve"><value>Stream System Audio</value></data>
   <data name="Host_RowInput" xml:space="preserve"><value>Allow Remote Input Control</value></data>
   <data name="Host_RowCursor" xml:space="preserve"><value>Capture Local Cursor</value></data>
+  <data name="Host_RowWakeDisplayOnConnect" xml:space="preserve"><value>Wake display automatically on connect</value></data>
+  <data name="Host_RowWakeDisplayOnConnectDesc" xml:space="preserve"><value>Automatically wake sleeping physical monitors when a remote session starts and keep the display awake while connected</value></data>
+  <data name="Host_RowDisableEnergySaver" xml:space="preserve"><value>Turn off Windows energy saver during remote control</value></data>
+  <data name="Host_RowDisableEnergySaverDesc" xml:space="preserve"><value>Turn off energy saver when an incoming remote session starts and restore the previous setting when it ends</value></data>
   <data name="Host_AllowPrivacyScreen" xml:space="preserve"><value>Allow Remote Privacy Screen</value></data>
   <data name="Host_PrivacyScreenExitHint" xml:space="preserve"><value>Press Ctrl+Alt+Shift+P on this PC to exit the privacy screen</value></data>
   <data name="Host_PrivacyWallpaper" xml:space="preserve"><value>Privacy Screen Wallpaper</value></data>
@@ -161,7 +167,7 @@
   <data name="Set_UiMaximized" xml:space="preserve"><value>Maximized</value></data>
   <data name="Set_UiFullscreen" xml:space="preserve"><value>Fullscreen</value></data>
   <data name="Set_KeepAwake" xml:space="preserve"><value>Prevent Computer Sleep</value></data>
-  <data name="Set_KeepAwakeDesc" xml:space="preserve"><value>Sleep prevents incoming remote access</value></data>
+  <data name="Set_KeepAwakeDesc" xml:space="preserve"><value>Keep this PC available for remote access by preventing automatic sleep while Osmium is running</value></data>
   <data name="Set_CloseToTray" xml:space="preserve"><value>Hide to System Tray on Close</value></data>
   <data name="Set_HideToTrayOnMinimize" xml:space="preserve"><value>Hide Directly to System Tray on Minimize</value></data>
   <data name="Set_AutoStart" xml:space="preserve"><value>Launch at Windows Startup</value></data>
@@ -181,6 +187,11 @@
   <data name="Set_FpsFollowHost" xml:space="preserve"><value>Follow host refresh rate</value></data>
   <data name="Set_FpsLocalDisplay" xml:space="preserve"><value>Cap at local display refresh rate</value></data>
   <data name="Session_TitlePacketLossFmt" xml:space="preserve"><value>{0:F2}% loss</value></data>
+  <data name="Session_WeakNetworkNotice" xml:space="preserve"><value>Poor network connection. Audio and video may stutter, and input may be delayed.</value></data>
+  <data name="Session_UseRelay" xml:space="preserve"><value>Use relay</value></data>
+  <data name="Session_RelaySwitching" xml:space="preserve"><value>Connecting to a relay</value></data>
+  <data name="Session_RelaySwitched" xml:space="preserve"><value>Using relay</value></data>
+  <data name="Session_RelaySwitchFailed" xml:space="preserve"><value>Could not switch to a relay. Continuing on the current connection.</value></data>
   <data name="Set_CustomBtn" xml:space="preserve"><value>Custom</value></data>
   <data name="Set_CustomResWidth" xml:space="preserve"><value>Width - 256 - 8192</value></data>
   <data name="Set_CustomResHeight" xml:space="preserve"><value>Height - 144 - 4320</value></data>
@@ -297,6 +308,12 @@
   <data name="Layouts_Back" xml:space="preserve"><value>Back to list</value></data>
   <data name="Layouts_Delete" xml:space="preserve"><value>Delete layout</value></data>
   <data name="Layouts_DeletePrompt" xml:space="preserve"><value>Delete this layout from your account?</value></data>
+  <data name="Layouts_Mine" xml:space="preserve"><value>Your listings</value></data>
+  <data name="Layouts_Published" xml:space="preserve"><value>Published</value></data>
+  <data name="Layouts_Rejected" xml:space="preserve"><value>Rejected in review</value></data>
+  <data name="Layouts_DeleteListing" xml:space="preserve"><value>Delete listing</value></data>
+  <data name="Layouts_DeleteListingPrompt" xml:space="preserve"><value>Delete this public submission?</value></data>
+  <data name="Layouts_ListingDeleted" xml:space="preserve"><value>Listing deleted.</value></data>
   <data name="Layouts_Accept" xml:space="preserve"><value>Accept layout</value></data>
   <data name="Layouts_AcceptPrompt" xml:space="preserve"><value>Accept this layout and add it to your account?</value></data>
   <data name="Layouts_Add" xml:space="preserve"><value>Add to my layouts</value></data>
@@ -317,7 +334,7 @@
   <data name="Conn_EncryptionMismatch" xml:space="preserve"><value>Encryption setting mismatch: both host and controller must enable or disable encrypted transport</value></data>
   <data name="Conn_VerifyingAuth" xml:space="preserve"><value>Verifying access code...</value></data>
   <data name="Conn_CheckingVersion" xml:space="preserve"><value>Checking version compatibility with server...</value></data>
-  <data name="Conn_VersionIncompatible" xml:space="preserve"><value>Incompatible versions: {0}</value></data>
+  <data name="Conn_VersionIncompatible" xml:space="preserve"><value>The two devices use incompatible Osmium versions. Update Osmium on both devices and try again.</value></data>
   <data name="Conn_VersionTimeout" xml:space="preserve"><value>Version compatibility check timed out</value></data>
   <data name="Conn_BridgeTimeout" xml:space="preserve"><value>Timed out establishing connection bridge</value></data>
   <data name="Conn_Punching" xml:space="preserve"><value>Establishing direct channel...</value></data>
@@ -462,6 +479,14 @@
   <data name="Session_OsdDetailHeader" xml:space="preserve"><value>HUD Detail Level</value></data>
   <data name="Session_OsdCompact" xml:space="preserve"><value>Compact</value></data>
   <data name="Session_OsdStandard" xml:space="preserve"><value>Standard</value></data>
+  <data name="Session_NetworkOsd" xml:space="preserve"><value>Network status OSD</value></data>
+  <data name="Session_NetworkOsdTitle" xml:space="preserve"><value>Network status</value></data>
+  <data name="Session_NetworkOsdSize" xml:space="preserve"><value>Network OSD size</value></data>
+  <data name="Session_NetworkOsdSmall" xml:space="preserve"><value>Small</value></data>
+  <data name="Session_NetworkOsdMedium" xml:space="preserve"><value>Medium</value></data>
+  <data name="Session_NetworkOsdLarge" xml:space="preserve"><value>Large</value></data>
+  <data name="Session_NetworkOsdBitrateFmt" xml:space="preserve"><value>Bitrate {0:F1} Mbps</value></data>
+  <data name="Session_NetworkOsdLossFmt" xml:space="preserve"><value>Loss {0:F1}%</value></data>
   <data name="Session_OsdDetailed" xml:space="preserve"><value>Detailed</value></data>
   <data name="Session_SysControlTitle" xml:space="preserve"><value>System Control</value></data>
   <data name="Session_ScreenLocked" xml:space="preserve"><value>Screen Locked</value></data>
@@ -762,6 +787,25 @@
   <data name="Conn_VerifyingRelay" xml:space="preserve"><value>Cloud relay active, verifying access code...</value></data>
   <data name="Session_ControlCenter" xml:space="preserve"><value>Control Center</value></data>
   <data name="Session_MenuDisplay" xml:space="preserve"><value>Display</value></data>
+  <data name="Session_VirtualDisplay" xml:space="preserve"><value>Virtual screen</value></data>
+  <data name="Session_CreateVirtualDisplay" xml:space="preserve"><value>Create virtual screen</value></data>
+  <data name="Session_ConfigureVirtualDisplay" xml:space="preserve"><value>Adjust virtual screen</value></data>
+  <data name="Session_RemoveVirtualDisplay" xml:space="preserve"><value>Close virtual screen</value></data>
+  <data name="Session_VirtualDisplayWidth" xml:space="preserve"><value>Width (px)</value></data>
+  <data name="Session_VirtualDisplayHeight" xml:space="preserve"><value>Height (px)</value></data>
+  <data name="Session_VirtualDisplayRefresh" xml:space="preserve"><value>Refresh rate (Hz)</value></data>
+  <data name="Session_VirtualDisplayLimits" xml:space="preserve"><value>Up to 3840 × 2160 at 240 Hz. The stream also follows the host and connection limits.</value></data>
+  <data name="Session_VirtualDisplayAdjustHint" xml:space="preserve"><value>Adjusting the mode reconnects the virtual screen. Windows may move open apps to another display.</value></data>
+  <data name="Session_VirtualDisplayInvalidMode" xml:space="preserve"><value>Use even dimensions of at least 320 px. The longer side can be up to 3840 px and the shorter side up to 2160 px. Enter a whole refresh rate from 30 to 240 Hz.</value></data>
+  <data name="Session_VirtualDisplayDriverRequired" xml:space="preserve"><value>Install the Virtual Extended Display Driver in the remote Windows device's settings, then try again.</value></data>
+  <data name="Session_VirtualDisplayApplying" xml:space="preserve"><value>Setting up the virtual screen…</value></data>
+  <data name="Session_VirtualDisplayRemoving" xml:space="preserve"><value>Closing the virtual screen…</value></data>
+  <data name="Session_VirtualDisplayReadyFmt" xml:space="preserve"><value>Virtual screen ready at {0} × {1}, {2} Hz</value></data>
+  <data name="Session_VirtualDisplayRemoved" xml:space="preserve"><value>Virtual screen closed</value></data>
+  <data name="Session_VirtualDisplayFailed" xml:space="preserve"><value>The remote device could not apply the virtual screen change.</value></data>
+  <data name="Session_VirtualDisplayStreamFailed" xml:space="preserve"><value>The virtual screen could not be streamed. The session returned to another display.</value></data>
+  <data name="Session_VirtualDisplayRestricted" xml:space="preserve"><value>Virtual screens require an unlocked remote Windows device and both devices signed in to the same account.</value></data>
+  <data name="Session_VirtualDisplayTimedOut" xml:space="preserve"><value>The remote device has not confirmed the virtual screen change. Check the display list before retrying.</value></data>
   <data name="Session_MenuAspect" xml:space="preserve"><value>Picture layout</value></data>
   <data name="Session_AspectFit" xml:space="preserve"><value>Fit (show the entire screen)</value></data>
   <data name="Session_AspectStretch" xml:space="preserve"><value>Stretch (use the entire window)</value></data>
@@ -1199,6 +1243,49 @@
   <data name="Acc_ClientUpdateRequiredTitle" xml:space="preserve"><value>Update Osmium to sign in</value></data>
   <data name="Acc_OpenReleasesBtn" xml:space="preserve"><value>Open downloads</value></data>
   <data name="Nav_PortMapping" xml:space="preserve"><value>Port Mapping</value></data>
+  <data name="Lan_Title" xml:space="preserve"><value>Local network devices</value></data>
+  <data name="Lan_Manage" xml:space="preserve"><value>Add and manage</value></data>
+  <data name="Lan_AllowHosting" xml:space="preserve"><value>Allow control over the local network</value></data>
+  <data name="Lan_HostEnabled" xml:space="preserve"><value>On</value></data>
+  <data name="Lan_HostDisabled" xml:space="preserve"><value>Off</value></data>
+  <data name="Lan_ListenPort" xml:space="preserve"><value>Local listening port</value></data>
+  <data name="Lan_ApplyPort" xml:space="preserve"><value>Apply port</value></data>
+  <data name="Lan_OpenPairing" xml:space="preserve"><value>Allow a new pairing</value></data>
+  <data name="Lan_PairingWindowOpen" xml:space="preserve"><value>Waiting for a new pairing for up to 90 seconds</value></data>
+  <data name="Lan_HostControlDisabled" xml:space="preserve"><value>Incoming remote control is turned off on this PC</value></data>
+  <data name="Lan_ManualTitle" xml:space="preserve"><value>Find a device manually</value></data>
+  <data name="Lan_HostAddress" xml:space="preserve"><value>Host local IPv4 address</value></data>
+  <data name="Lan_Port" xml:space="preserve"><value>Port</value></data>
+  <data name="Lan_Probe" xml:space="preserve"><value>Find device</value></data>
+  <data name="Lan_AuthorizedTitle" xml:space="preserve"><value>Devices allowed to control this PC</value></data>
+  <data name="Lan_NoAuthorizedControllers" xml:space="preserve"><value>No devices have been authorized</value></data>
+  <data name="Lan_Paired" xml:space="preserve"><value>Paired</value></data>
+  <data name="Lan_Unpaired" xml:space="preserve"><value>Unpaired</value></data>
+  <data name="Lan_Connect" xml:space="preserve"><value>Connect</value></data>
+  <data name="Lan_ConnectHint" xml:space="preserve"><value>The saved device identity is checked when connecting</value></data>
+  <data name="Lan_Pair" xml:space="preserve"><value>Pair</value></data>
+  <data name="Lan_PairHint" xml:space="preserve"><value>Enable local network access and allow a new pairing on the host, then compare the codes on both PCs</value></data>
+  <data name="Lan_Forget" xml:space="preserve"><value>Forget pairing</value></data>
+  <data name="Lan_Revoke" xml:space="preserve"><value>Revoke access</value></data>
+  <data name="Lan_ForgetPromptFmt" xml:space="preserve"><value>Remove the pairing with {0}? A new pairing will be required to connect again.</value></data>
+  <data name="Lan_PairTitle" xml:space="preserve"><value>Local network pairing</value></data>
+  <data name="Lan_MatchingCodes" xml:space="preserve"><value>Codes match</value></data>
+  <data name="Lan_PairIncomingFmt" xml:space="preserve"><value>{0} ({1}) is requesting permission to control this PC. Compare the codes on both PCs before approving.&#10;&#10;Pairing code {2}</value></data>
+  <data name="Lan_PairOutgoingFmt" xml:space="preserve"><value>Pairing with {0} ({1}). Compare the codes on both PCs before approving.&#10;&#10;Pairing code {2}</value></data>
+  <data name="Lan_AccessPromptFmt" xml:space="preserve"><value>Allow the paired device {0} ({1}) to control this PC over the local network?</value></data>
+  <data name="Lan_ErrorAddress" xml:space="preserve"><value>Enter an IPv4 address on the local subnet and a valid port</value></data>
+  <data name="Lan_ErrorBusy" xml:space="preserve"><value>A session or pairing request is already in progress</value></data>
+  <data name="Lan_ErrorIdentityChanged" xml:space="preserve"><value>The device identity differs from the saved or discovered identity. Verify the host before pairing again.</value></data>
+  <data name="Lan_ErrorListen" xml:space="preserve"><value>Could not start local network access. Check the local listening port.</value></data>
+  <data name="Lan_ErrorListenPort" xml:space="preserve"><value>Enter a listening port between 1024 and 65535</value></data>
+  <data name="Lan_ErrorMedia" xml:space="preserve"><value>Could not establish an encrypted local stream</value></data>
+  <data name="Lan_ErrorNotPaired" xml:space="preserve"><value>Pairing is missing or was revoked. Pair the devices again.</value></data>
+  <data name="Lan_ErrorPairDeclined" xml:space="preserve"><value>Both devices must approve the pairing</value></data>
+  <data name="Lan_ErrorPairingClosed" xml:space="preserve"><value>Allow a new pairing on the host first</value></data>
+  <data name="Lan_ErrorStorage" xml:space="preserve"><value>Could not read or save the local pairing records</value></data>
+  <data name="Lan_ErrorTimeout" xml:space="preserve"><value>The local network request timed out</value></data>
+  <data name="Lan_ErrorTrustFull" xml:space="preserve"><value>The pairing list is full. Remove an unused device to continue.</value></data>
+  <data name="Lan_ErrorUnavailable" xml:space="preserve"><value>Connection failed. Check that both PCs are on the same local network and local access is enabled on the host.</value></data>
   <data name="Peer_UploadFilesAction" xml:space="preserve"><value>Upload files</value></data>
   <data name="FileTransfer_Title" xml:space="preserve"><value>File transfer</value></data>
   <data name="FileTransfer_LocalComputer" xml:space="preserve"><value>This computer</value></data>
@@ -1407,4 +1494,17 @@
   <data name="FastUpdate_Cancelling" xml:space="preserve"><value>Exiting safely</value></data>
   <data name="FastUpdate_Retry" xml:space="preserve"><value>Retry</value></data>
   <data name="FastUpdate_Failed" xml:space="preserve"><value>Update incomplete. Error code {0}</value></data>
+  <data name="Peer_RemoteUpdate" xml:space="preserve"><value>Update remotely</value></data>
+  <data name="Peer_RemoteUpdateConfirm" xml:space="preserve"><value>Check for and install the latest available version on {0}? The device will go offline during the update.</value></data>
+  <data name="Peer_RemoteUpdateStarted" xml:space="preserve"><value>The device has started updating.</value></data>
+  <data name="Peer_RemoteUpdateCurrent" xml:space="preserve"><value>The device is already running the latest available version.</value></data>
+  <data name="Peer_RemoteUpdateBusy" xml:space="preserve"><value>The device is busy. Try again when it is idle.</value></data>
+  <data name="Peer_RemoteUpdateUnavailable" xml:space="preserve"><value>The device is offline or does not support remote updates.</value></data>
+  <data name="Peer_RemoteUpdateUnconfirmed" xml:space="preserve"><value>The device did not confirm the request. Check its status again in a moment.</value></data>
+  <data name="Peer_RemoteUpdateFailed" xml:space="preserve"><value>The remote update could not be started. Try again later.</value></data>
+  <data name="Host_DisplayBehavior" xml:space="preserve"><value>Display behavior when streaming</value></data>
+  <data name="Host_DisplayBehaviorUnchanged" xml:space="preserve"><value>Do not change</value></data>
+  <data name="Host_DisplayBehaviorExtend" xml:space="preserve"><value>Activate this display</value></data>
+  <data name="Host_DisplayBehaviorPrimary" xml:space="preserve"><value>Make this the primary display</value></data>
+  <data name="Host_DisplayBehaviorOnly" xml:space="preserve"><value>Use only this display</value></data>
 </root>

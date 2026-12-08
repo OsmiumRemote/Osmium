@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AdaptiveAudioEncoding.h"
+
 #include "OsmiumCommon.h"
 #include "OsmiumProtocol.h"
 #include <audioclient.h>
@@ -34,18 +36,27 @@ namespace osmium
             uint64_t captureTimeUs,
             uint8_t audioFlags,
             const uint8_t* prevOpusData,
-            int prevBytes)>;
+            int prevBytes,
+            const uint8_t* earlierOpusData,
+            int earlierBytes)>;
 
         void SetVirtualDevices(UsbIpVirtualDevices* virtualDevices) { m_VirtualDevices = virtualDevices; }
 
-        bool Start(EncodedAudioCallback callback);
+        bool Start(EncodedAudioCallback callback, bool musicProfile);
         void RequestStop() { m_StopFlag.store(true, std::memory_order_release); }
         void Stop();
 
         void SetPaused(bool paused) { m_Paused.store(paused, std::memory_order_release); }
-        void SetTargetBitrateKbps(int kbps);
-        void SetRedundancyEnabled(bool enabled) { m_RedundancyEnabled.store(enabled, std::memory_order_release); }
-        void SetExpectedLossPerc(int perc);
+        void ApplyAudioControl(const proto::AudioControlPayload& control)
+        {
+            m_Encoding.SetRequestedQuality(control.targetBitrateKbps, control.qualityPreset);
+            SetPaused(control.muted != 0);
+        }
+
+        void ObserveAudioNetwork(const proto::AudioPingPongPayload& report, uint64_t nowUs)
+        {
+            m_Encoding.Observe(report, nowUs);
+        }
 
         void PushClientMicOpus(const uint8_t* opusData, int len, int sampleRate, int channels, int sampleCount);
 
@@ -59,9 +70,7 @@ namespace osmium
         std::thread m_Thread;
         std::atomic<bool> m_StopFlag{false};
         std::atomic<bool> m_Paused{false};
-        std::atomic<int> m_TargetBitrateKbps{192};
-        std::atomic<bool> m_RedundancyEnabled{true};
-        std::atomic<int> m_ExpectedLossPerc{5};
+        audio::AdaptiveAudioEncoding m_Encoding;
 
         OpusEncoder* m_Opus = nullptr;
         SwrContext* m_Swr = nullptr;

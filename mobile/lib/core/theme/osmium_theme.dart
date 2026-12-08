@@ -3,16 +3,62 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 
-/// HyperOS palette, the one Miuix components are drawn for: neutral surfaces
-/// and a single blue accent, so custom pieces never fight the library.
+/// Clean crisp light/dark palette modeled directly on the mobile reference design:
+/// cool ice-gray page canvas (#F4F6FA), pure white rounded cards (#FFFFFF),
+/// vibrant cobalt-blue primary accent (#2E7CF6), and high-contrast charcoal
+/// in-session controls docked beside a solid pure-black rail.
 class OsmiumColors {
   OsmiumColors._();
 
-  static const Color brandLight = Color(0xFF3482FF);
-  static const Color brandDark = Color(0xFF277AF7);
+  static const Color brandLight = Color(0xFF2E7CF6);
+  static const Color brandDark = Color(0xFF3B82F6);
+  static const Color brandSoftDisabledLight = Color(0xFFB5D1FA);
+  static const Color brandSoftDisabledDark = Color(0xFF233A63);
 
-  /// Accent for text, strokes and fills on the always-dark session glass.
-  static const Color accentOnGlass = Color(0xFF5DAAFF);
+  /// Accent for text, strokes and fills on the always-dark session HUD.
+  static const Color accentOnGlass = Color(0xFF3B82F6);
+
+  // Page & card surfaces
+  static const Color pageBgLight = Color(0xFFF4F6FA);
+  static const Color pageBgDark = Color(0xFF101218);
+  static const Color cardBgLight = Color(0xFFFFFFFF);
+  static const Color cardBgDark = Color(0xFF1B1E26);
+  static const Color cardSubtleBgLight = Color(0xFFEAEEF4);
+  static const Color cardSubtleBgDark = Color(0xFF232732);
+  static const Color inputFillLight = Color(0xFFF3F4F8);
+  static const Color inputFillDark = Color(0xFF242834);
+  static const Color pillBgLight = Color(0xFFE9EDF4);
+  static const Color pillBgDark = Color(0xFF252A36);
+  static const Color dividerLight = Color(0xFFF0F2F6);
+  static const Color dividerDark = Color(0xFF272B36);
+  static const Color navBarBgLight = Color(0xFFFFFFFF);
+  static const Color navBarBgDark = Color(0xFF161920);
+  static const Color navBarBorderLight = Color(0xFFECEFF4);
+  static const Color navBarBorderDark = Color(0xFF252933);
+
+  // Typography
+  static const Color textPrimaryLight = Color(0xFF1A1D26);
+  static const Color textPrimaryDark = Color(0xFFF2F4F8);
+  static const Color textSecondaryLight = Color(0xFF6E7480);
+  static const Color textSecondaryDark = Color(0xFF9AA1B0);
+  static const Color textMutedLight = Color(0xFF9EA4B2);
+  static const Color textMutedDark = Color(0xFF6E7482);
+  static const Color chevronLight = Color(0xFFB4B9C5);
+  static const Color chevronDark = Color(0xFF5D6372);
+
+  // Champagne-gold banner on Me tab
+  static const Color goldBannerStart = Color(0xFFFDE9B4);
+  static const Color goldBannerEnd = Color(0xFFF5D384);
+  static const Color goldBannerBorder = Color(0xFFEAC873);
+  static const Color goldBannerTitle = Color(0xFF3A2A10);
+  static const Color goldBannerSub = Color(0xFF6E5326);
+  static const Color goldBannerCtaBg = Color(0xFF2C2F36);
+  static const Color goldBannerCtaFg = Color(0xFFF7D58B);
+
+  // Status badges
+  static const Color onlineDot = Color(0xFF22C55E);
+  static const Color busyDot = Color(0xFFF59E0B);
+  static const Color offlineDot = Color(0xFF9EA4B2);
 
   static const Color onlineBgLight = Color(0xFFE6F6EC);
   static const Color onlineFgLight = Color(0xFF13934A);
@@ -20,7 +66,7 @@ class OsmiumColors {
   static const Color onlineFgDark = Color(0xFF4CD07D);
 
   static const Color directBgLight = Color(0xFFEAF2FF);
-  static const Color directFgLight = Color(0xFF3482FF);
+  static const Color directFgLight = Color(0xFF2E7CF6);
   static const Color directBgDark = Color(0xFF1E2C44);
   static const Color directFgDark = Color(0xFF5DAAFF);
 
@@ -30,16 +76,16 @@ class OsmiumColors {
   static const Color warnFgDark = Color(0xFFFFB347);
 
   static const Color dangerBgLight = Color(0xFFFDEEEC);
-  static const Color dangerFgLight = Color(0xFFE94634);
+  static const Color dangerFgLight = Color(0xFFD94436);
   static const Color dangerBgDark = Color(0xFF3A1714);
   static const Color dangerFgDark = Color(0xFFFF6E61);
 
-  static const Color cardBorderLight = Color(0x16000000);
-  static const Color cardBorderDark = Color(0x20FFFFFF);
-  static const Color cardShadowLight = Color(0x0B000000);
+  static const Color cardBorderLight = Color(0x0A000000);
+  static const Color cardBorderDark = Color(0x1AFFFFFF);
+  static const Color cardShadowLight = Color(0x09000000);
   static const Color cardShadowDark = Color(0x28000000);
 
-  // Translucent crystalline frosted-glass tokens.
+  // Translucent crystalline frosted-glass tokens (kept for compatibility).
   static const Color frostedOverlayLight = Color(0x5CF8FAFF);
   static const Color frostedOverlayBottomLight = Color(0x80F3F7FD);
   static const Color frostedOverlayDark = Color(0x5212161F);
@@ -60,22 +106,57 @@ class OsmiumColors {
     0, 0, 0, 1, 0,
   ]);
 
-  static const Color glassSurfaceTopLight = Color(0x61FFFFFF);
-  static const Color glassSurfaceBottomLight = Color(0x42F4F8FF);
-  static const Color glassSurfaceTopDark = Color(0x57181E2B);
-  static const Color glassSurfaceBottomDark = Color(0x3D111621);
-  static const Color glassBorderLight = Color(0xB3FFFFFF);
-  static const Color glassBorderDark = Color(0x29FFFFFF);
+  static const Color glassSurfaceTopLight = Color(0xF5FFFFFF);
+  static const Color glassSurfaceBottomLight = Color(0xF0FFFFFF);
+  static const Color glassSurfaceTopDark = Color(0xE81B1E26);
+  static const Color glassSurfaceBottomDark = Color(0xE0161920);
+  static const Color glassBorderLight = Color(0x14000000);
+  static const Color glassBorderDark = Color(0x1FFFFFFF);
 
-  // Session dark smoked-glass HUD tokens (translucent, never muddy/opaque).
-  static const Color sessionGlassFill = Color(0x5C0D111A);
-  static const Color sessionGlassRailFill = Color(0xB3090C13);
-  static const Color sessionGlassPanelFill = Color(0x8C1D2534);
-  static const Color sessionGlassBorder = Color(0x2EFFFFFF);
+  // Session dark HUD tokens matching reference screenshots 5, 6, 7, 8.
+  static const Color sessionGlassFill = Color(0xCC181B22);
+  static const Color sessionGlassRailFill = Color(0xFF000000);
+  static const Color sessionGlassPanelFill = Color(0xE61F222A);
+  static const Color sessionCardFill = Color(0xFF474C57);
+  static const Color sessionCardInactiveTab = Color(0xFF2B2E36);
+  static const Color sessionTileFill = Color(0xFF3E424C);
+  static const Color sessionGlassBorder = Color(0x1FFFFFFF);
   static const Color sessionGlassHairline = Color(0x18FFFFFF);
 
-  static const Color profileCircleLight = Color(0xFF1565C0);
-  static const Color profileCircleDark = Color(0xFF277AF7);
+  // Session keyboard & virtual mouse tokens (screenshots 5 & 6)
+  static const Color keyboardHeaderBg = Color(0xFF23252D);
+  static const Color keyboardBodyBg = Color(0xFF14161B);
+  static const Color keyboardKeyBg = Color(0xFF2B2D35);
+  static const Color keyboardKeyPressed = Color(0xFF3C404C);
+  static const Color virtualMouseFill = Color(0xE8E5EEFA);
+  static const Color virtualMousePressed = Color(0xFFD0E1FA);
+  static const Color virtualMouseStroke = Color(0xFF7B8392);
+  static const Color virtualMouseWheelBg = Color(0xFFF6F9FE);
+
+  static const Color profileCircleLight = Color(0xFF3682FF);
+  static const Color profileCircleDark = Color(0xFF2E7CF6);
+
+  static Color pageBg(bool isDark) => isDark ? pageBgDark : pageBgLight;
+  static Color cardBg(bool isDark) => isDark ? cardBgDark : cardBgLight;
+  static Color cardSubtleBg(bool isDark) =>
+      isDark ? cardSubtleBgDark : cardSubtleBgLight;
+  static Color inputFill(bool isDark) =>
+      isDark ? inputFillDark : inputFillLight;
+  static Color pillBg(bool isDark) => isDark ? pillBgDark : pillBgLight;
+  static Color divider(bool isDark) => isDark ? dividerDark : dividerLight;
+  static Color navBarBg(bool isDark) => isDark ? navBarBgDark : navBarBgLight;
+  static Color navBarBorder(bool isDark) =>
+      isDark ? navBarBorderDark : navBarBorderLight;
+  static Color brand(bool isDark) => isDark ? brandDark : brandLight;
+  static Color brandSoftDisabled(bool isDark) =>
+      isDark ? brandSoftDisabledDark : brandSoftDisabledLight;
+  static Color textPrimary(bool isDark) =>
+      isDark ? textPrimaryDark : textPrimaryLight;
+  static Color textSecondary(bool isDark) =>
+      isDark ? textSecondaryDark : textSecondaryLight;
+  static Color textMuted(bool isDark) =>
+      isDark ? textMutedDark : textMutedLight;
+  static Color chevron(bool isDark) => isDark ? chevronDark : chevronLight;
 
   static Color onlineBg(bool isDark) => isDark ? onlineBgDark : onlineBgLight;
   static Color onlineFg(bool isDark) => isDark ? onlineFgDark : onlineFgLight;
@@ -118,7 +199,7 @@ class OsmiumGlass {
   static final Map<(double, double), ImageFilter> _cache =
       <(double, double), ImageFilter>{};
 
-  static ImageFilter filter(double sigma, {double saturation = 1.6}) =>
+  static ImageFilter filter(double sigma, {double saturation = 1.4}) =>
       _cache.putIfAbsent((sigma, saturation), () {
         const lr = 0.2126, lg = 0.7152, lb = 0.0722;
         final s = saturation, i = 1 - s;
@@ -141,15 +222,33 @@ class OsmiumGlass {
 class OsmiumTheme {
   OsmiumTheme._();
 
-  static const String fontFamily = 'MiSans';
+  static const String fontFamily = 'OsmiumGlobalFont';
 
   static const List<FontFeature> tabularFeatures = [
     FontFeature.tabularFigures(),
   ];
 
-  static MiuixColors lightColors() => lightColorScheme();
+  static MiuixColors lightColors() => lightColorScheme().copy(
+    primary: OsmiumColors.brandLight,
+    onPrimary: Colors.white,
+    background: OsmiumColors.pageBgLight,
+    surface: OsmiumColors.pageBgLight,
+    surfaceContainer: OsmiumColors.cardBgLight,
+    onSurface: OsmiumColors.textPrimaryLight,
+    onSurfaceVariantSummary: OsmiumColors.textSecondaryLight,
+    dividerLine: OsmiumColors.dividerLight,
+  );
 
-  static MiuixColors darkColors() => darkColorScheme();
+  static MiuixColors darkColors() => darkColorScheme().copy(
+    primary: OsmiumColors.brandDark,
+    onPrimary: Colors.white,
+    background: OsmiumColors.pageBgDark,
+    surface: OsmiumColors.pageBgDark,
+    surfaceContainer: OsmiumColors.cardBgDark,
+    onSurface: OsmiumColors.textPrimaryDark,
+    onSurfaceVariantSummary: OsmiumColors.textSecondaryDark,
+    dividerLine: OsmiumColors.dividerDark,
+  );
 
   static MiuixTextStyles textStyles() => const MiuixTextStyles(
     main: TextStyle(
@@ -211,7 +310,7 @@ class OsmiumTheme {
     ),
     title2: TextStyle(
       fontFamily: fontFamily,
-      fontSize: 22,
+      fontSize: 24,
       fontWeight: FontWeight.w700,
       height: 1.25,
     ),

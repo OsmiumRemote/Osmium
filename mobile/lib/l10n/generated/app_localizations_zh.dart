@@ -13,13 +13,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appTitle => 'Osmium';
 
   @override
-  String get tabDevices => '设备';
+  String get tabDevices => '我的设备';
 
   @override
-  String get tabLaunch => '启动';
+  String get tabLaunch => '快速启动';
 
   @override
-  String get tabConnect => '连接';
+  String get tabConnect => '远程协助';
 
   @override
   String get tabMe => '我的';
@@ -128,6 +128,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get exportDialogTitle => '保存键位配置';
+
+  @override
+  String get sessionDebugMode => '调试模式';
+
+  @override
+  String get sessionDebugModeHint => '开启后自动记录远程会话诊断信息并保存到本机。';
+
+  @override
+  String get sessionDebugLogs => '远程调试日志';
+
+  @override
+  String get sessionDebugLogsHint => '查看和分享已保存的会话日志';
+
+  @override
+  String get sessionDebugLogsEmpty => '暂无远程调试日志';
+
+  @override
+  String get sessionDebugLogsLoadFailed => '无法读取远程调试日志';
+
+  @override
+  String get sessionDebugLogShare => '分享日志';
+
+  @override
+  String get sessionDebugLogShareFailed => '无法打开系统分享';
 
   @override
   String get importDialogTitle => '选择键位配置文件';
@@ -274,7 +298,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get endToEndEncryptionIsOff => '端到端加密已关闭';
 
   @override
-  String get connectNow => '立即连接';
+  String get connectNow => '开始远控';
 
   @override
   String get recentConnections => '最近连接';
@@ -535,6 +559,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pointerSize => '指针大小';
 
   @override
+  String get pointerSizeSource => '大小来源';
+
+  @override
+  String get pointerSizeHost => '被控端大小';
+
+  @override
+  String get pointerSizeController => '主控端大小';
+
+  @override
   String get magnifier => '放大镜';
 
   @override
@@ -556,13 +589,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ime => '输入法';
 
   @override
-  String get pcKeyboard => 'PC键盘';
+  String get phoneIme => '手机输入法';
+
+  @override
+  String get keyboardShortcuts => '快捷键';
+
+  @override
+  String get expandFloatingKeyboard => '展开悬浮键盘';
+
+  @override
+  String get collapseFloatingKeyboard => '折叠悬浮键盘';
+
+  @override
+  String get closeKeyboard => '关闭键盘';
+
+  @override
+  String get sendDraftText => '发送文字';
+
+  @override
+  String get pcKeyboard => '电脑键盘';
 
   @override
   String get display2 => '显示器';
 
   @override
   String get streamResolution => '串流分辨率';
+
+  @override
+  String get followHostDisplay => '跟随被控端';
+
+  @override
+  String get followControllerDisplay => '跟随控制端';
 
   @override
   String get frameRate => '帧率';
@@ -687,10 +744,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get keyboard => '键盘';
 
   @override
-  String get desktop => '桌面';
+  String get desktop => '显示桌面';
 
   @override
-  String get taskView => '多任务';
+  String get taskView => '展示所有窗口';
 
   @override
   String get dragging => '拖拽中';
@@ -726,6 +783,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reconnect => '重连';
 
   @override
+  String get weakNetworkNotice => '网络不稳定，画面和操作可能延迟';
+
+  @override
   String failureTitle(Object title) {
     return '$title失败';
   }
@@ -752,12 +812,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String deviceIdOffline(Object id) {
-    return '$id · 离线';
+    return '$id | 离线';
   }
 
   @override
   String deviceIdControlled(Object id) {
-    return '$id · 受控中';
+    return '$id | 受控中';
   }
 
   @override
@@ -832,6 +892,32 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get confirmRemoteRestart => '确认远程重启';
+
+  @override
+  String get remoteUpdate => '远程更新';
+
+  @override
+  String confirmRemoteUpdateBody(Object device) {
+    return '让$device检查并安装最新可用版本？更新期间，该设备会暂时离线。';
+  }
+
+  @override
+  String get remoteUpdateStarted => '目标设备已启动更新。';
+
+  @override
+  String get remoteUpdateCurrent => '目标设备已是最新可用版本。';
+
+  @override
+  String get remoteUpdateBusy => '目标设备正在使用中，请等设备空闲后重试。';
+
+  @override
+  String get remoteUpdateUnavailable => '目标设备已离线或暂不支持远程更新。';
+
+  @override
+  String get remoteUpdateUnconfirmed => '未收到目标设备的确认，请稍后查看设备状态。';
+
+  @override
+  String get remoteUpdateFailed => '未能启动远程更新，请稍后重试。';
 
   @override
   String get confirmRemoteShutdown => '确认远程关机';
@@ -1257,6 +1343,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get relayOnly => '仅中转';
 
   @override
+  String get sessionUseRelay => '使用中转';
+
+  @override
+  String get sessionUseRelayHint => '将当前会话切换到中转连接。';
+
+  @override
+  String get sessionRelaySwitching => '正在连接中转';
+
+  @override
+  String get sessionRelaySwitched => '已使用中转';
+
+  @override
+  String get sessionRelaySwitchFailed => '暂时无法切换中转，继续使用当前连接';
+
+  @override
   String get conservativePunching => '保守打洞模式';
 
   @override
@@ -1280,6 +1381,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get performanceOverlay => '性能浮窗';
+
+  @override
+  String get networkOsd => '网络状态OSD';
+
+  @override
+  String get networkOsdTitle => '网络状态';
+
+  @override
+  String get networkOsdSize => '网络状态OSD大小';
+
+  @override
+  String get networkOsdSmall => '小';
+
+  @override
+  String get networkOsdMedium => '中';
+
+  @override
+  String get networkOsdLarge => '大';
+
+  @override
+  String networkOsdBitrate(String value) => '码率${value} Mbps';
+
+  @override
+  String networkOsdLoss(String value) => '丢包${value}%';
 
   @override
   String get compact2 => '精简';
@@ -1521,7 +1646,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String lastUsedSuffix(Object time) {
-    return ' · 最近使用$time';
+    return ' | 最近使用$time';
   }
 
   @override
@@ -1861,6 +1986,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get remoteControlIsDisabledOnTheTargetDevice => '目标设备已关闭允许远程控制';
+
+  @override
+  String get incompatibleRemoteVersions => '两台设备的Osmium版本不兼容，请更新两端的Osmium后重试。';
 
   @override
   String get youCanTConnectToThisDeviceItself => '不能连接本机自身';
@@ -2231,6 +2359,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get theHostRefusedTheTransfer => '主机拒绝接收';
 
   @override
+  String get transferTimedOut => '传输超时';
+
+  @override
+  String fileTooLarge(int maxMb) {
+    return '文件过大（最大 $maxMb MB）';
+  }
+
+  @override
+  String get couldnTReadSelectedFile => '无法读取所选文件';
+
+  @override
+  String get hostDisabledFileTransfer => '被控端未开启文件传输';
+
+  @override
+  String get receiverFailedToSaveFile => '接收端未能保存文件';
+
+  @override
+  String get grantStorageAccess => '请授予文件访问权限';
+
+  @override
   String get sessionEnded => '会话已结束';
 
   @override
@@ -2243,7 +2391,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String touchLayoutLimit(int limit) => '最多可保存${limit}个方案。';
+  String touchLayoutLimit(int limit) {
+    return '最多可保存$limit个方案。';
+  }
 
   @override
   String get touchLayoutTooLarge => '每个方案不得超过16KB。';
@@ -2277,7 +2427,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String touchLayoutsCount(int count, int limit) {
-    return '$count/${limit}个方案';
+    return '$count/$limit个方案';
   }
 
   @override
@@ -2291,6 +2441,38 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get touchLayoutConfirmDelete => '删除此方案？';
+
+  @override
+  String get touchLayoutSaved => '方案已保存。';
+
+  @override
+  String get touchLayoutDeleted => '方案已删除。';
+
+  @override
+  String get touchEditorBlank => '新建空白方案';
+
+  @override
+  String get touchEditorCopyAndEdit => '创建副本并编辑';
+
+  @override
+  String get touchEditorDiscard => '放弃未保存的修改？';
+
+  @override
+  String get touchEditorDiscardAction => '放弃修改';
+
+  @override
+  String touchEditorNameLength(int max) {
+    return '请输入1至$max个字符。';
+  }
+
+  @override
+  String get touchToolbarMove => '拖动工具栏';
+
+  @override
+  String get touchToolbarExpand => '展开工具栏';
+
+  @override
+  String get touchToolbarCollapse => '收起工具栏';
 
   @override
   String get layoutExchangeTitle => '键位模板';
@@ -2350,6 +2532,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get layoutExchangeRejected => '未通过审核';
 
   @override
+  String get layoutExchangeDelete => '删除发布';
+
+  @override
+  String get layoutExchangeDeleteConfirm => '删除已提交的公共方案？';
+
+  @override
+  String get layoutExchangeDeleted => '公共方案已删除。';
+
+  @override
   String get layoutExchangeShareSubmitted => '分享请求已提交。';
 
   @override
@@ -2380,8 +2571,67 @@ class AppLocalizationsZh extends AppLocalizations {
   String get layoutExchangeSearch => '搜索名称或ID';
 
   @override
-  String layoutExchangeIdentifier(String id) => '模板ID-$id';
+  String layoutExchangeIdentifier(String id) {
+    return '模板ID-$id';
+  }
 
   @override
-  String layoutExchangeEngagement(int uses, int shares) => '${uses}人使用 - ${shares}人接收分享';
+  String layoutExchangeEngagement(int uses, int shares) {
+    return '$uses人使用 - $shares人接收分享';
+  }
+
+  @override
+  String get extendedDisplayResolution => '副屏分辨率';
+
+  @override
+  String get extendedDisplayCustomResolution => '自定义分辨率';
+
+  @override
+  String extendedDisplayConfigureInvite(String device) =>
+      '$device请求将本设备用作Windows无线扩展显示器。';
+
+  @override
+  String extendedDisplayNativeResolution(int width, int height) => '手机原生分辨率$width×$height';
+
+  @override
+  String get extendedDisplayInvalidResolution => '请输入偶数像素值，宽度320至8192，高度320至4320。';
+
+  @override
+  String get extendedDisplayWidth => '宽度（像素）';
+
+  @override
+  String get extendedDisplayHeight => '高度（像素）';
+
+  @override
+  String get extendedDisplayApplyAndReconnect => '应用并重连';
+
+  @override
+  String get extendedDisplayChange => '更改';
+
+  @override
+  String get layoutWorkshopCloudQuota => '云端配额';
+
+  @override
+  String layoutWorkshopCloudUsage(int used, int limit, int remaining) => '已用$used/$limit套 - 剩余$remaining套';
+
+  @override
+  String get layoutWorkshopQuotaSignIn => '登录后查看云端配额';
+
+  @override
+  String get layoutWorkshopQuotaLoading => '正在读取云端配额…';
+
+  @override
+  String get layoutWorkshopQuotaUnavailable => '暂无法获取云端配额';
+
+  @override
+  String get layoutWorkshopBuiltIn => '系统内置';
+
+  @override
+  String get layoutWorkshopOnCloud => '已上云';
+
+  @override
+  String get layoutWorkshopLocalOnly => '未上云';
+
+  @override
+  String get layoutWorkshopCloudStatusUnknown => '上云状态待确认';
 }

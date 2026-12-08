@@ -25,6 +25,9 @@ export class Wire {
   static readonly APP_AUTH_REQUEST: number = 0x10;
   static readonly APP_AUTH_RESPONSE: number = 0x11;
   static readonly APP_PING: number = 0x12;
+  static readonly APP_AUDIO_FRAME: number = 0x22;
+  static readonly APP_AUDIO_PING: number = 0x24;
+  static readonly APP_AUDIO_CONTROL: number = 0x26;
   static readonly APP_PONG: number = 0x13;
   static readonly APP_DISCONNECT: number = 0x14;
   static readonly APP_VIDEO_CHUNK: number = 0x20;

@@ -220,12 +220,13 @@ class _ProgressBody extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox(
-          width: 22,
-          height: 22,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.2,
-            valueColor: AlwaysStoppedAnimation(OsmiumColors.accentOnGlass),
+        const MiuixCircularProgressIndicator(
+          size: 22,
+          strokeWidth: 2.2,
+          colors: MiuixProgressIndicatorColors(
+            foregroundColor: OsmiumColors.accentOnGlass,
+            disabledForegroundColor: Color(0x663B82F6),
+            backgroundColor: Color(0x28FFFFFF),
           ),
         ),
         const SizedBox(height: 12),

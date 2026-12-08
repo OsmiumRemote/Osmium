@@ -6,6 +6,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "libosmiumdec.so": "file:./src/main/cpp/types/libosmiumdec"
+    "libosmiumdec.so": "file:./src/main/cpp/types/libosmiumdec",
+    "libosmiumaudio.so": "file:./src/main/cpp/types/libosmiumaudio"
   }
 }

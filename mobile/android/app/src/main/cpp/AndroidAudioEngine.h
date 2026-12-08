@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AudioPlayoutPolicy.h"
 #include "OsmiumProtocol.h"
 #include <aaudio/AAudio.h>
 #include <opus.h>
@@ -45,7 +46,9 @@ namespace osmium::mobile
             uint64_t captureTimeUs = 0,
             uint8_t flags = 0,
             const uint8_t* redundantData = nullptr,
-            uint16_t redundantBytes = 0);
+            uint16_t redundantBytes = 0,
+            const uint8_t* earlierData = nullptr,
+            uint16_t earlierLength = 0);
 
         // Video-Master A/V synchronization hooks
         void NotifyVideoFrameRendered(uint64_t hostCaptureTimeUs, uint64_t clientRenderTimeUs);
@@ -69,24 +72,24 @@ namespace osmium::mobile
             uint8_t channels = 2;
             uint16_t sampleCount = 960;
             uint8_t flags = 0;
+            bool redundant = false;
             std::vector<uint8_t> data;
         };
 
         void EnsureDecodeThreadLocked();
         int ComputeMinSafeRingMsLocked() const;
-        int ComputeTargetPrimeMsLocked() const;
-        int ComputeMaxFeedRingMsLocked() const;
+        uint32_t TargetRingFrames(uint32_t sampleRate) const;
+        bool CanFeedRing(uint32_t bufferedFrames, uint32_t sampleRate) const;
         void DecodeWorkerLoop();
         void DecodeSlot(const JitterSlot& slot);
-        void ConcealMissingFrame();
+        void ConcealMissingFrame(const JitterSlot& following);
         bool EnsurePlayback(uint16_t sampleRate, uint8_t channels);
         void StopPlayback();
         void WriteFloatFrames(const float* samples, uint32_t frameCount, uint8_t ch);
         void UpdateHardwareLatencyEstimate();
         void UpdateAvSyncRate(uint64_t audioCaptureTimeUs, uint32_t ringFramesAvail);
         void ApplyFadeIn(float* pcm, int sampleCount, uint8_t ch);
-        void ApplySoftLimiter(float* pcm, int totalFloats);
-        void ApplyGain(float* pcm, int totalFloats);
+        void PrepareOutput(float* pcm, int frames, uint8_t channels);
 
         static aaudio_data_callback_result_t PlaybackCallback(
             AAudioStream* stream,
@@ -116,12 +119,8 @@ namespace osmium::mobile
         std::map<uint32_t, JitterSlot> m_JitterMap;
         bool m_HasExpectedSeq = false;
         uint32_t m_ExpectedSeq = 0;
-        bool m_Priming = true;
-        uint64_t m_FirstArrivalUs = 0;
-        uint64_t m_LastFramePopUs = 0;
         uint64_t m_LastPacketReceivedUs = 0;
         int m_ConsecutivePlc = 0;
-        int m_EmptyBridgePlc = 0;
         bool m_NeedFadeIn = true;
         bool m_DecodeResetRequested = false;
         bool m_DecodeStop = false;
@@ -133,7 +132,8 @@ namespace osmium::mobile
         uint64_t m_LastCaptureUs = 0;
         double m_JitterUs = 8000.0;
         double m_PeakExcursionUs = 12000.0;
-        std::atomic<int64_t> m_AdaptiveMinRingUs{42000};
+        audio::PlaybackReserve m_PlaybackReserve;
+        std::atomic<int> m_TargetRingMs{44};
         uint32_t m_StatsExpected = 0;
         uint32_t m_StatsLost = 0;
         uint64_t m_StatsWindowStartMs = 0;
@@ -167,8 +167,11 @@ namespace osmium::mobile
         std::atomic<bool> m_PendingRingReset{false};
         std::atomic<uint32_t> m_DiscardRingBefore{0};
         std::atomic<uint32_t> m_PendingTrimKeepFrames{0};
-        std::atomic<bool> m_StreamActiveForUnderrun{false};
+        std::atomic<uint32_t> m_OutputCallbackFrames{0};
+        std::atomic<bool> m_PlayingPcm{false};
+        std::atomic<bool> m_DrainPlayback{false};
         std::atomic<bool> m_HadUnderrun{false};
+        int32_t m_LastHardwareXRunCount = 0;
 
         // Interleaved float ring buffer [kRingFrames * 2]
         std::vector<float> m_PcmRing;
@@ -180,9 +183,9 @@ namespace osmium::mobile
         float m_FadeAnchorSample[2]{0.0f, 0.0f};
         int32_t m_CallbackFadeInLeft = 0;
         bool m_HasRingPrev = false;
-        bool m_InUnderrun = false;
 
         std::vector<float> m_DecodeScratch;
+        float m_OutputClipMemory[2]{};
 
         std::mutex m_MicMutex;
         OpusEncoder* m_Encoder = nullptr;

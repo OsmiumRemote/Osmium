@@ -51,8 +51,11 @@ namespace osmium
 
         void SetHdrRequested(bool hdr)
         {
-            m_WantHdr.store(hdr);
-            m_ForceHdrRefresh.store(true);
+            if (m_WantHdr.exchange(hdr) != hdr)
+            {
+                m_ForceHdrRefresh.store(true);
+                m_NeedsRepaint.store(true);
+            }
         }
 
         void SetOverlayVisible(bool visible) { m_ShowOverlay.store(visible); }
@@ -91,6 +94,8 @@ namespace osmium
             size_t len,
             const OsmiumClientStats& statsSnapshot,
             double& outDecodeMs,
+            bool& outVideoFailure,
+            bool& outPresented,
             bool forceImmediatePresent = false);
 
         void UpdateOverlayStats(const OsmiumClientStats& statsSnapshot);
@@ -136,7 +141,7 @@ namespace osmium
         bool CreateD3DDeviceForCandidate(const RenderDeviceCandidate& cand, bool requireVideoSupport);
         void ResetD3DDeviceResources();
         bool InitD3D11Hwnd(HWND hwnd);
-        bool InitD3D11Composition(IUnknown* panelUnk, bool hdr);
+        bool InitD3D11Composition(IUnknown* panelUnk);
         bool TryOpenHwDecoderOnDevice(const AVCodec* decoder, ID3D11Device* dev, ID3D11DeviceContext* ctx,
                                       int width, int height);
         bool InitVideoProcessor(int srcW, int srcH, DXGI_FORMAT srcFmt, bool srcHdr, bool outputHdr,
@@ -160,7 +165,6 @@ namespace osmium
         void DrawOverlay(const OsmiumClientStats& stats);
         void ResizeSwapChainIfNeeded(bool srcHdr);
         void RefreshClientHdrState(bool force = false);
-        void ApplySwapChainHdrMetadata(bool enableHdrMeta);
 
         static enum AVPixelFormat GetHwFormat(AVCodecContext* ctx, const enum AVPixelFormat* pixFmts);
 
@@ -173,6 +177,9 @@ namespace osmium
         std::atomic<bool> m_ForceHdrRefresh{false};
         bool m_SwapChainIsHdr = false;
         bool m_ClientOutputIsHdr = false;
+        bool m_HdrOutputRejected = false;
+        HMONITOR m_ClientHdrMonitor = nullptr;
+        uint64_t m_NextSwapChainResizeMs = 0;
         float m_ClientSdrWhiteScale = 1.0f;
         uint64_t m_LastClientHdrQueryMs = 0;
         bool m_LastSrcHdr = false;

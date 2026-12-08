@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart';
 
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 import 'package:osmium_mobile/core/models/layout_exchange.dart';
@@ -77,64 +78,85 @@ class _LayoutGameDialogState extends State<LayoutGameDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final page = _page;
-    return AlertDialog(
-      title: Text(l10n.layoutExchangeGameFilter),
-      content: SizedBox(
-        width: 400,
-        height: 360,
-        child: Column(
-          children: [
-            TextField(
-              controller: _input,
-              maxLength: 80,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _load(0),
-              decoration: InputDecoration(
-                labelText: l10n.layoutExchangeGame,
-                counterText: '',
-                suffixIcon: IconButton(
-                  onPressed: _loading ? null : () => _load(0),
-                  icon: const Icon(Icons.search),
+    return SizedBox(
+      height: 390,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MiuixTextField(
+            controller: _input,
+            label: l10n.layoutExchangeGame,
+            useLabelAsPlaceholder: true,
+            singleLine: true,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _load(0),
+            trailingIcon: MiuixIconButton(
+              onPressed: _loading ? null : () => _load(0),
+              minWidth: 36,
+              minHeight: 36,
+              child: const Icon(Icons.search_rounded, size: 19),
+            ),
+          ),
+          if (_loading) ...[
+            const SizedBox(height: 8),
+            const MiuixLinearProgressIndicator(height: 3),
+          ],
+          if (_error case final error?) ...[
+            const SizedBox(height: 8),
+            Text(error),
+          ],
+          const SizedBox(height: 8),
+          Expanded(
+            child: ListView(
+              children: [
+                ListTile(
+                  title: Text(l10n.layoutExchangeAllGames),
+                  onTap: () => Navigator.pop(
+                    context,
+                    LayoutGameChoice('', l10n.layoutExchangeAllGames),
+                  ),
+                ),
+                for (final game in page?.items ?? const <LayoutGameChoice>[])
+                  ListTile(
+                    title: Text(game.name),
+                    onTap: () => Navigator.pop(context, game),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: MiuixTextButton(
+                  l10n.layoutExchangePrevious,
+                  enabled: !(_loading || _previous.isEmpty),
+                  onPressed: _loading || _previous.isEmpty
+                      ? null
+                      : () => _load(-1),
                 ),
               ),
-            ),
-            if (_loading) const LinearProgressIndicator(),
-            if (_error case final error?) Text(error),
-            Expanded(
-              child: ListView(
-                children: [
-                  ListTile(
-                    title: Text(l10n.layoutExchangeAllGames),
-                    onTap: () => Navigator.pop(
-                      context,
-                      LayoutGameChoice('', l10n.layoutExchangeAllGames),
-                    ),
-                  ),
-                  for (final game in page?.items ?? const <LayoutGameChoice>[])
-                    ListTile(
-                      title: Text(game.name),
-                      onTap: () => Navigator.pop(context, game),
-                    ),
-                ],
+              const SizedBox(width: 8),
+              Expanded(
+                child: MiuixTextButton(
+                  l10n.layoutExchangeMore,
+                  enabled: !(_loading || page?.next == null),
+                  onPressed: _loading || page?.next == null
+                      ? null
+                      : () => _load(1),
+                ),
               ),
-            ),
-          ],
-        ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: MiuixTextButton(
+                  l10n.actionCancel,
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _loading || _previous.isEmpty ? null : () => _load(-1),
-          child: Text(l10n.layoutExchangePrevious),
-        ),
-        TextButton(
-          onPressed: _loading || page?.next == null ? null : () => _load(1),
-          child: Text(l10n.layoutExchangeMore),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.actionCancel),
-        ),
-      ],
     );
   }
 }

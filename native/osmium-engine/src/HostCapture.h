@@ -48,7 +48,7 @@ namespace osmium
 
         ID3D11Device* GetDevice() const { return m_Device.Get(); }
         bool CaptureNextFrame(CapturedFrame& outFrame, int initialWaitMs, bool preferPqHdr = false,
-                              const std::atomic<bool>* privacyScreenActive = nullptr);
+                              const std::atomic<bool>* privacyScreenActive = nullptr, int cachedFrameWaitMs = -1);
         bool OnSecureDesktop() const { return m_OnSecureDesktop.load(std::memory_order_relaxed); }
         bool HasDesktopDuplication() const { return m_Duplication != nullptr; }
         void RefreshOutputHdrState();
@@ -82,12 +82,16 @@ namespace osmium
         bool CaptureSecureDesktop(CapturedFrame& outFrame, bool captureCursor);
         void OverlayCursor(CapturedFrame& frame);
         bool EnsureHdrTonemapPipeline(UINT width, UINT height, DXGI_FORMAT srcFmt, DXGI_FORMAT dstFmt);
+        bool IsHdrCaptureFormat(DXGI_FORMAT format) const;
         bool ConvertAcquiredTexture(ID3D11Texture2D* srcTex, const D3D11_TEXTURE2D_DESC& srcDesc, bool outputPqHdr,
                                     bool copyToStaging = true);
+        bool QueueHdrReadback(ID3D11Texture2D* source, const D3D11_TEXTURE2D_DESC& desc);
+        HRESULT ReadPendingHdrFrame();
         bool PrepareNv12Conversion(int sourceWidth, int sourceHeight);
         bool CaptureNv12(ID3D11Texture2D* source, bool keepOnGpu, bool captureCursor);
         bool FlushPendingNv12Readback();
         bool ReadStagingPixels(ID3D11Texture2D* texture, size_t rowBytes, size_t rows);
+        HRESULT MapStagingPixels(ID3D11Texture2D* texture, size_t rowBytes, size_t rows, UINT flags);
         void QueryOutputHdrStateAndWhite(const wchar_t* gdiDeviceName, DXGI_COLOR_SPACE_TYPE dxgiColorSpace,
                                          bool& outIsHdr, float& outSdrScale) const;
 
@@ -141,16 +145,20 @@ namespace osmium
 
         Microsoft::WRL::ComPtr<ID3D11Device> m_Device;
         Microsoft::WRL::ComPtr<ID3D11DeviceContext> m_Context;
+        Microsoft::WRL::ComPtr<IDXGIOutput6> m_CaptureOutput;
         Microsoft::WRL::ComPtr<IDXGIOutputDuplication> m_Duplication;
+        bool m_DuplicationOpenedForHdr = false;
         bool m_DuplicationFrameHeld = false;
         Microsoft::WRL::ComPtr<ID3D11Texture2D> m_StagingTex;
         DXGI_FORMAT m_StagingFmt = DXGI_FORMAT_UNKNOWN;
+        uint64_t m_HdrReadbackQueuedUs = 0;
 
         Microsoft::WRL::ComPtr<ID3D11Texture2D> m_SrcCopyTex;
         DXGI_FORMAT m_SrcCopyFmt = DXGI_FORMAT_UNKNOWN;
         UINT m_SrcCopyW = 0;
         UINT m_SrcCopyH = 0;
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_SrcCopySrv;
+        bool m_HasTonemapSource = false;
         Microsoft::WRL::ComPtr<ID3D11Texture2D> m_TonemapRtTex;
         DXGI_FORMAT m_TonemapFmt = DXGI_FORMAT_UNKNOWN;
         UINT m_TonemapW = 0;

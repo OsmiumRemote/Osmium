@@ -372,6 +372,7 @@ class AccountDeviceDto {
     this.allowRemote = true,
     this.allowRemotePower = false,
     this.allowQuickLaunch = false,
+    this.supportsRemoteUpdate = false,
     this.wolMacs = const [],
     this.wolBroadcasts = const [],
     this.wolReady = false,
@@ -396,6 +397,7 @@ class AccountDeviceDto {
   final bool allowRemote;
   final bool allowRemotePower;
   final bool allowQuickLaunch;
+  final bool supportsRemoteUpdate;
   final List<String> wolMacs;
   final List<String> wolBroadcasts;
   final bool wolReady;
@@ -473,6 +475,7 @@ class AccountDeviceDto {
       allowQuickLaunch:
           json['allow_quick_launch'] == true ||
           json['allowQuickLaunch'] == true,
+      supportsRemoteUpdate: json['supports_remote_update'] == true,
       wolMacs: parseStringList(json['wol_macs'] ?? json['wolMacs']),
       wolBroadcasts: parseStringList(
         json['wol_broadcasts'] ?? json['wolBroadcasts'],

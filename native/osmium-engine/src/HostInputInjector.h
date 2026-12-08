@@ -68,6 +68,7 @@ namespace osmium
         void InjectKey(const proto::InputKeyPayload& pkt);
         void InjectKeyboardKey(const proto::InputKeyboardKeyPayload& pkt);
         void InjectMouseButton(const proto::InputMouseButtonPayload& pkt);
+        void InjectMouseClick(const proto::InputMouseClickPayload& pkt);
         void ReleaseMouseButton(uint8_t button, HeldMouseButton& held);
         HeldInputRoute RouteKey(const proto::InputKeyPayload& pkt, HeldInputRoute forced);
         HeldInputRoute RouteKeyboardKey(const proto::InputKeyboardKeyPayload& pkt, HeldInputRoute route);
@@ -107,6 +108,7 @@ namespace osmium
         bool m_AllowAgentForwarding = true;
         std::mutex m_AgentMutex;
         HANDLE m_AgentPipe = INVALID_HANDLE_VALUE;
+        AgentInputProtocol m_AgentProtocol = AgentInputProtocol::Unavailable;
         uint64_t m_LastAgentProbeMs = 0;
         std::atomic<bool> m_AgentRectDirty{true};
         bool m_LoggedAgentErr = false;

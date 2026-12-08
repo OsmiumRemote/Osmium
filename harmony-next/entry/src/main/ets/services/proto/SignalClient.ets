@@ -288,7 +288,7 @@ export class SignalClient {
       authTag: authTagBase64,
       candidates: candidates,
       audioCandidates: audioCandidates,
-      transportCaps: ['audio-sep-v2', 'community-relay-v2', 'community-relay-queue', 'chat-v1']
+      transportCaps: ['community-relay-v2', 'community-relay-queue', 'chat-v1']
     };
     return this.sendJson(message);
   }
@@ -299,7 +299,7 @@ export class SignalClient {
       sessionId: sessionId,
       candidates: candidates,
       audioCandidates: audioCandidates,
-      transportCaps: ['audio-sep-v2', 'community-relay-v2', 'community-relay-queue', 'chat-v1']
+      transportCaps: ['community-relay-v2', 'community-relay-queue', 'chat-v1']
     };
     return this.sendJson(message);
   }

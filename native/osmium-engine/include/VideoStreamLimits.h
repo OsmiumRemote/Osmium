@@ -31,6 +31,19 @@ namespace osmium::video
         return mode;
     }
 
+    inline VideoMode LowerH264Resolution(VideoMode mode)
+    {
+        for (const auto& limit : {VideoMode{3840, 2160, 120}, VideoMode{2560, 1440, 120},
+                                  VideoMode{1920, 1080, 120}, VideoMode{1280, 720, 60}})
+        {
+            auto reduced = FitVideoMode(mode, limit.width, limit.height);
+            if (reduced.width == mode.width && reduced.height == mode.height) continue;
+            reduced.fps = (std::min)(mode.fps, limit.fps);
+            return reduced;
+        }
+        return mode;
+    }
+
     template<class Open>
     bool OpenVideoMode(VideoMode& mode, Open open)
     {
@@ -63,5 +76,37 @@ namespace osmium::video
 
         mode = candidate;
         return true;
+    }
+
+    template<class Open>
+    bool OpenH264VideoMode(VideoMode& mode, Open open)
+    {
+        if (OpenVideoMode(mode, open)) return true;
+        auto current = FitVideoMode(mode, 3840, 2160);
+        const bool triedLowerFpsAtCurrentSize = mode.fps > 240 ||
+            current.width != mode.width || current.height != mode.height;
+        if (!triedLowerFpsAtCurrentSize && current.fps > 60)
+        {
+            const VideoMode candidate{current.width, current.height, 60};
+            if (open(candidate))
+            {
+                mode = candidate;
+                return true;
+            }
+        }
+        for (;;)
+        {
+            auto candidate = LowerH264Resolution(current);
+            if (candidate.width == current.width && candidate.height == current.height) return false;
+            current = candidate;
+            if (!open(candidate))
+            {
+                if (candidate.fps <= 60) continue;
+                candidate.fps = 60;
+                if (!open(candidate)) continue;
+            }
+            mode = candidate;
+            return true;
+        }
     }
 }

@@ -10,7 +10,12 @@ enum ControlMode {
   precisionMouse,
 }
 
+enum CursorSizeMode { host, controller }
+
 enum OsdLevel { off, compact, standard, detailed }
+enum NetworkOsdSize { small, medium, large }
+
+enum StreamDisplaySource { fixed, host, controller }
 
 /// Picture placement inside the session surface (#9).
 enum DisplayMode {
@@ -76,6 +81,7 @@ class OsmiumSettings {
     this.gameLookSensitivity = 1.0,
     this.touchTapMode = false,
     this.capturedMouseSensitivity = 1.0,
+    this.cursorSizeMode = CursorSizeMode.controller,
     this.cursorScale = 1.0,
     this.precisionMagnifierEnabled = true,
     this.precisionDockEnabled = true,
@@ -85,6 +91,8 @@ class OsmiumSettings {
     this.desiredWidth = 1920,
     this.desiredHeight = 1080,
     this.desiredFps = 60,
+    this.resolutionSource = StreamDisplaySource.fixed,
+    this.frameRateSource = StreamDisplaySource.fixed,
     this.desiredBitrateKbps = 12000,
     this.autoBitrate = true,
     this.unlockBitrate = false,
@@ -93,10 +101,13 @@ class OsmiumSettings {
     this.enableYuv444 = false,
     this.enableAudio = true,
     this.enableEncryption = true,
+    this.sessionDebugLogging = false,
     this.connectionMode = RemoteConnectionMode.auto,
     this.conservativeNatPunch = false,
     this.signalingServerOverride = '',
     this.osdLevel = OsdLevel.compact,
+    this.showNetworkOsd = false,
+    this.networkOsdSize = NetworkOsdSize.medium,
     this.themePreference = ThemePreference.system,
     this.languagePreference = AppLanguage.system,
     this.sharedClipboardEnabled = true,
@@ -116,6 +127,7 @@ class OsmiumSettings {
   final bool touchTapMode;
 
   final double capturedMouseSensitivity;
+  final CursorSizeMode cursorSizeMode;
   final double cursorScale;
   final bool precisionMagnifierEnabled;
   final bool precisionDockEnabled;
@@ -125,6 +137,8 @@ class OsmiumSettings {
   final int desiredWidth;
   final int desiredHeight;
   final int desiredFps;
+  final StreamDisplaySource resolutionSource;
+  final StreamDisplaySource frameRateSource;
   final int desiredBitrateKbps;
   final bool autoBitrate;
   final bool unlockBitrate;
@@ -194,6 +208,7 @@ class OsmiumSettings {
   final bool enableYuv444;
   final bool enableAudio;
   final bool enableEncryption;
+  final bool sessionDebugLogging;
   final RemoteConnectionMode connectionMode;
 
   /// Legacy view used by the connection pipeline.
@@ -201,6 +216,8 @@ class OsmiumSettings {
   final bool conservativeNatPunch;
   final String signalingServerOverride;
   final OsdLevel osdLevel;
+  final bool showNetworkOsd;
+  final NetworkOsdSize networkOsdSize;
 
   String get signalingServerUrl => signalingServerOverride.trim().isEmpty
       ? OsmiumConstants.defaultSignalingUrl
@@ -223,6 +240,7 @@ class OsmiumSettings {
     double? gameLookSensitivity,
     bool? touchTapMode,
     double? capturedMouseSensitivity,
+    CursorSizeMode? cursorSizeMode,
     double? cursorScale,
     bool? precisionMagnifierEnabled,
     bool? precisionDockEnabled,
@@ -232,6 +250,8 @@ class OsmiumSettings {
     int? desiredWidth,
     int? desiredHeight,
     int? desiredFps,
+    StreamDisplaySource? resolutionSource,
+    StreamDisplaySource? frameRateSource,
     int? desiredBitrateKbps,
     bool? autoBitrate,
     bool? unlockBitrate,
@@ -240,10 +260,13 @@ class OsmiumSettings {
     bool? enableYuv444,
     bool? enableAudio,
     bool? enableEncryption,
+    bool? sessionDebugLogging,
     RemoteConnectionMode? connectionMode,
     bool? conservativeNatPunch,
     String? signalingServerOverride,
     OsdLevel? osdLevel,
+    bool? showNetworkOsd,
+    NetworkOsdSize? networkOsdSize,
     ThemePreference? themePreference,
     AppLanguage? languagePreference,
     bool? sharedClipboardEnabled,
@@ -259,6 +282,7 @@ class OsmiumSettings {
       touchTapMode: touchTapMode ?? this.touchTapMode,
       capturedMouseSensitivity:
           capturedMouseSensitivity ?? this.capturedMouseSensitivity,
+      cursorSizeMode: cursorSizeMode ?? this.cursorSizeMode,
       cursorScale: cursorScale ?? this.cursorScale,
       precisionMagnifierEnabled:
           precisionMagnifierEnabled ?? this.precisionMagnifierEnabled,
@@ -269,6 +293,8 @@ class OsmiumSettings {
       desiredWidth: desiredWidth ?? this.desiredWidth,
       desiredHeight: desiredHeight ?? this.desiredHeight,
       desiredFps: desiredFps ?? this.desiredFps,
+      resolutionSource: resolutionSource ?? this.resolutionSource,
+      frameRateSource: frameRateSource ?? this.frameRateSource,
       desiredBitrateKbps: desiredBitrateKbps ?? this.desiredBitrateKbps,
       autoBitrate: autoBitrate ?? this.autoBitrate,
       unlockBitrate: unlockBitrate ?? this.unlockBitrate,
@@ -277,11 +303,14 @@ class OsmiumSettings {
       enableYuv444: enableYuv444 ?? this.enableYuv444,
       enableAudio: enableAudio ?? this.enableAudio,
       enableEncryption: enableEncryption ?? this.enableEncryption,
+      sessionDebugLogging: sessionDebugLogging ?? this.sessionDebugLogging,
       connectionMode: connectionMode ?? this.connectionMode,
       conservativeNatPunch: conservativeNatPunch ?? this.conservativeNatPunch,
       signalingServerOverride:
           signalingServerOverride ?? this.signalingServerOverride,
       osdLevel: osdLevel ?? this.osdLevel,
+      showNetworkOsd: showNetworkOsd ?? this.showNetworkOsd,
+      networkOsdSize: networkOsdSize ?? this.networkOsdSize,
       themePreference: themePreference ?? this.themePreference,
       languagePreference: languagePreference ?? this.languagePreference,
       sharedClipboardEnabled:
@@ -299,6 +328,7 @@ class OsmiumSettings {
     'gameLookSensitivity': gameLookSensitivity,
     'touchTapMode': touchTapMode,
     'capturedMouseSensitivity': capturedMouseSensitivity,
+    'cursorSizeMode': cursorSizeMode.index,
     'cursorScale': cursorScale,
     'precisionMagnifierEnabled': precisionMagnifierEnabled,
     'precisionDockEnabled': precisionDockEnabled,
@@ -308,6 +338,8 @@ class OsmiumSettings {
     'desiredWidth': desiredWidth,
     'desiredHeight': desiredHeight,
     'desiredFps': desiredFps,
+    'resolutionSource': resolutionSource.name,
+    'frameRateSource': frameRateSource.name,
     'desiredBitrateKbps': desiredBitrateKbps,
     'autoBitrate': autoBitrate,
     'unlockBitrate': unlockBitrate,
@@ -316,11 +348,14 @@ class OsmiumSettings {
     'enableYuv444': enableYuv444,
     'enableAudio': enableAudio,
     'enableEncryption': enableEncryption,
+    'sessionDebugLogging': sessionDebugLogging,
     'relayOnly': relayOnly,
     'connectionMode': connectionMode.name,
     'conservativeNatPunch': conservativeNatPunch,
     'signalingServerOverride': signalingServerOverride,
     'osdLevel': osdLevel.index,
+    'showNetworkOsd': showNetworkOsd,
+    'networkOsdSize': networkOsdSize.index,
     'themePreference': themePreference.index,
     'languagePreference': languagePreference.name,
     'sharedClipboardEnabled': sharedClipboardEnabled,
@@ -356,6 +391,12 @@ class OsmiumSettings {
       return values[i];
     }
 
+    StreamDisplaySource displaySource(Object? name) =>
+        StreamDisplaySource.values.firstWhere(
+          (source) => source.name == name,
+          orElse: () => StreamDisplaySource.fixed,
+        );
+
     return OsmiumSettings(
       controlMode: enumAt(
         ControlMode.values,
@@ -373,6 +414,11 @@ class OsmiumSettings {
       capturedMouseSensitivity:
           ((json['capturedMouseSensitivity'] as num?)?.toDouble() ?? 1.0)
               .clamp(0.4, 2.5),
+      cursorSizeMode: enumAt(
+        CursorSizeMode.values,
+        json['cursorSizeMode'],
+        CursorSizeMode.controller,
+      ),
       cursorScale: ((json['cursorScale'] as num?)?.toDouble() ?? 1.0)
           .clamp(minCursorScale, maxCursorScale),
       precisionMagnifierEnabled: json['precisionMagnifierEnabled'] != false,
@@ -386,6 +432,8 @@ class OsmiumSettings {
         OsmiumConstants.minStreamFps,
         OsmiumConstants.maxStreamFps,
       ),
+      resolutionSource: displaySource(json['resolutionSource']),
+      frameRateSource: displaySource(json['frameRateSource']),
       desiredBitrateKbps:
           (json['desiredBitrateKbps'] as num?)?.toInt() ?? 12000,
       autoBitrate: json['autoBitrate'] != false,
@@ -399,11 +447,16 @@ class OsmiumSettings {
       enableYuv444: json['enableYuv444'] == true,
       enableAudio: json['enableAudio'] != false,
       enableEncryption: json['enableEncryption'] != false,
+      sessionDebugLogging: json['sessionDebugLogging'] == true,
       connectionMode: _connectionModeFromJson(json),
       conservativeNatPunch: json['conservativeNatPunch'] == true,
       signalingServerOverride:
           (json['signalingServerOverride'] ?? '').toString().trim(),
       osdLevel: enumAt(OsdLevel.values, json['osdLevel'], OsdLevel.compact),
+      showNetworkOsd: json['showNetworkOsd'] == true,
+      networkOsdSize: enumAt(
+        NetworkOsdSize.values, json['networkOsdSize'], NetworkOsdSize.medium,
+      ),
       themePreference: enumAt(
         ThemePreference.values,
         json['themePreference'],

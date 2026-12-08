@@ -48,9 +48,15 @@ $osmiumUpdaterArguments = @(
 if ($env:OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE) {
     $osmiumUpdaterArguments += "/p:OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE=$env:OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE"
 }
-& $osmiumUpdaterMsbuild @osmiumUpdaterArguments
-if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $osmiumUpdaterOutput 'Osmium.Updater.exe'))) {
-    throw 'The native standalone updater did not build successfully.'
+Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+try {
+    & $osmiumUpdaterMsbuild @osmiumUpdaterArguments
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $osmiumUpdaterOutput 'Osmium.Updater.exe'))) {
+        throw 'The native standalone updater did not build successfully.'
+    }
+}
+finally {
+    Pop-Location
 }
 
 $osmiumUpdateFiles = @(Get-ChildItem -LiteralPath $osmiumUpdateApp -File -Recurse | ForEach-Object {

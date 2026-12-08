@@ -14,6 +14,7 @@ class GamepadMouse {
 
   static const start = 0x10;
   static const _mouseButtons = [0x1000, 0x2000];
+  static const _mouseButtonIds = [1, 3];
   static const holdDuration = Duration(milliseconds: 500);
   static const _tick = Duration(milliseconds: 16);
 
@@ -63,7 +64,9 @@ class GamepadMouse {
   void _updateButtons(int mask) {
     for (var i = 0; i < _mouseButtons.length; i++) {
       final bit = _mouseButtons[i];
-      if ((_buttons ^ mask) & bit != 0) button(i + 1, mask & bit != 0);
+      if ((_buttons ^ mask) & bit != 0) {
+        button(_mouseButtonIds[i], mask & bit != 0);
+      }
     }
     _buttons = mask;
   }

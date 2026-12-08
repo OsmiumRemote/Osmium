@@ -3,20 +3,12 @@ import 'package:flutter_miuix/miuix.dart';
 
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
+import 'package:osmium_mobile/ui/shared/osmium_ui_kit.dart';
 
-/// Building blocks shared by the glass panels docked beside the session rail.
-///
-/// The control panel and the touch-layout editor are two faces of the same
-/// surface: one frosted shell, section titles, grouped rows, quick tiles,
-/// segmented choices, sliders and switches. Keeping the pieces here is what
-/// stops the two panels from drifting apart visually.
+/// Building blocks shared by the dark charcoal panels docked beside the black
+/// session rail (matching Images 7 & 8).
 
 /// Forces the dark session palette on everything below it.
-///
-/// Both panels and the modal routes they open (key picker, rule dialog) are
-/// inserted above the session page, so they do not inherit the dark Miuix
-/// theme the session uses. Without this wrapper the plain Material widgets
-/// render in the app's light theme — a light block on top of the dark session.
 class SessionDarkTheme extends StatelessWidget {
   const SessionDarkTheme({super.key, required this.child});
 
@@ -33,15 +25,15 @@ class SessionDarkTheme extends StatelessWidget {
         data: ThemeData(
           useMaterial3: true,
           brightness: Brightness.dark,
-          colorScheme: ColorScheme.dark(
+          colorScheme: const ColorScheme.dark(
             primary: OsmiumColors.accentOnGlass,
-            surface: const Color(0xFF171C26),
+            surface: Color(0xFF1D2028),
             onSurface: Colors.white,
           ),
-          canvasColor: const Color(0xFF171C26),
-          cardColor: const Color(0xFF1D2534),
+          canvasColor: const Color(0xFF1D2028),
+          cardColor: OsmiumColors.sessionCardFill,
           dialogTheme: const DialogThemeData(
-            backgroundColor: Color(0xFF171C26),
+            backgroundColor: Color(0xFF1D2028),
           ),
         ),
         child: child,
@@ -50,11 +42,8 @@ class SessionDarkTheme extends StatelessWidget {
   }
 }
 
-/// Frosted surface of a session panel.
-///
-/// [docked] draws the flush, square-cornered variant that sits against the
-/// rail; the floating variant is rounded and casts a shadow, and is used by
-/// dialogs such as the power confirmation.
+/// Dark translucent charcoal surface of a session panel docked flush against
+/// the solid black rail (Images 7 & 8).
 class SessionPanelShell extends StatelessWidget {
   const SessionPanelShell({
     super.key,
@@ -74,40 +63,13 @@ class SessionPanelShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (docked) {
-      final border = isLandscape
-          ? const Border(
-              left: BorderSide(
-                color: OsmiumColors.sessionGlassBorder,
-                width: 0.75,
-              ),
-            )
-          : const Border(
-              top: BorderSide(
-                color: OsmiumColors.sessionGlassBorder,
-                width: 0.75,
-              ),
-            );
       return ClipRect(
         key: surfaceKey,
         child: BackdropFilter(
-          filter: OsmiumGlass.filter(28),
+          filter: OsmiumGlass.filter(24, saturation: 1.15),
           child: ColoredBox(
             color: OsmiumColors.sessionGlassPanelFill,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.06),
-                    Colors.transparent,
-                  ],
-                  stops: const [0, 0.35],
-                ),
-                border: border,
-              ),
-              child: child,
-            ),
+            child: child,
           ),
         ),
       );
@@ -120,8 +82,8 @@ class SessionPanelShell extends StatelessWidget {
         borderRadius: shape,
         boxShadow: const [
           BoxShadow(
-            color: Color(0x5A000000),
-            blurRadius: 30,
+            color: Color(0x66000000),
+            blurRadius: 28,
             offset: Offset(0, 10),
           ),
         ],
@@ -129,21 +91,12 @@ class SessionPanelShell extends StatelessWidget {
       child: ClipRRect(
         borderRadius: shape,
         child: BackdropFilter(
-          filter: OsmiumGlass.filter(28),
+          filter: OsmiumGlass.filter(24, saturation: 1.15),
           child: ColoredBox(
             color: OsmiumColors.sessionGlassPanelFill,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: shape,
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.08),
-                    Colors.transparent,
-                  ],
-                  stops: const [0, 0.4],
-                ),
                 border: Border.all(
                   color: OsmiumColors.sessionGlassBorder,
                   width: 0.85,
@@ -158,7 +111,7 @@ class SessionPanelShell extends StatelessWidget {
   }
 }
 
-/// Small dim caption that opens a group of rows inside a scroll area.
+/// Small muted caption opening a section inside the session panel.
 class SessionSectionTitle extends StatelessWidget {
   const SessionSectionTitle(this.text, {super.key, this.first = false});
 
@@ -168,42 +121,40 @@ class SessionSectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(4, first ? 2 : 18, 4, 8),
+      padding: EdgeInsets.fromLTRB(2, first ? 4 : 18, 2, 10),
       child: Text(
         text,
         style: TextStyle(
           fontFamily: OsmiumTheme.fontFamily,
-          fontSize: 12.5,
-          fontWeight: FontWeight.w600,
-          color: Colors.white.withValues(alpha: 0.5),
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: Colors.white.withValues(alpha: 0.56),
         ),
       ),
     );
   }
 }
 
-/// A rounded glass card holding one section's rows.
+/// Rounded charcoal card holding one section's controls (matching Images 7 & 8).
 class SessionGroup extends StatelessWidget {
   const SessionGroup({
     super.key,
     required this.children,
-    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+    this.color,
   });
 
   final List<Widget> children;
   final EdgeInsetsGeometry padding;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.055),
+        color: color ?? OsmiumColors.sessionCardFill.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: OsmiumColors.sessionGlassHairline,
-          width: 0.75,
-        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -213,7 +164,8 @@ class SessionGroup extends StatelessWidget {
   }
 }
 
-/// One square action in the row of tiles under a panel header.
+/// Square quick-action tile matching Image 8: dark charcoal (#3E424C) when
+/// inactive, solid cobalt blue (#2E7CF6) with crisp white icon/text when active.
 class SessionQuickTile extends StatelessWidget {
   const SessionQuickTile({
     super.key,
@@ -228,11 +180,7 @@ class SessionQuickTile extends StatelessWidget {
 
   final IconData icon;
   final String label;
-
-  /// Null shows the tile in its current state without taking taps.
   final VoidCallback? onTap;
-
-  /// Secondary action, e.g. unveiling an extra control for this tile.
   final VoidCallback? onLongPress;
   final bool active;
   final bool danger;
@@ -242,26 +190,19 @@ class SessionQuickTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final off = onTap == null;
     final bg = off
-        ? Colors.white.withValues(alpha: 0.03)
-        : danger
-        ? OsmiumColors.dangerBgDark.withValues(alpha: 0.6)
+        ? Colors.white.withValues(alpha: 0.05)
         : active
-        ? OsmiumColors.accentOnGlass.withValues(alpha: 0.2)
-        : Colors.white.withValues(alpha: compact ? 0.06 : 0.075);
-    final borderColor = off
-        ? OsmiumColors.sessionGlassHairline
+        ? OsmiumColors.brandLight
         : danger
-        ? OsmiumColors.dangerFgDark.withValues(alpha: 0.28)
-        : active
-        ? OsmiumColors.accentOnGlass.withValues(alpha: 0.5)
-        : OsmiumColors.sessionGlassHairline;
+        ? OsmiumColors.sessionTileFill.withValues(alpha: 0.9)
+        : OsmiumColors.sessionTileFill.withValues(alpha: 0.9);
     final fg = off
-        ? Colors.white.withValues(alpha: 0.32)
-        : danger
-        ? OsmiumColors.dangerFgDark
+        ? Colors.white.withValues(alpha: 0.34)
         : active
-        ? OsmiumColors.accentOnGlass
-        : Colors.white.withValues(alpha: 0.9);
+        ? Colors.white
+        : danger
+        ? Colors.white.withValues(alpha: 0.92)
+        : Colors.white.withValues(alpha: 0.92);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -279,26 +220,28 @@ class SessionQuickTile extends StatelessWidget {
             },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        height: compact ? 54 : 62,
+        height: compact ? 58 : 74,
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(compact ? 10 : 13),
-          border: Border.all(color: borderColor, width: 0.75),
+          borderRadius: BorderRadius.circular(compact ? 12 : 14),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: compact ? 18 : 21, color: fg),
-            SizedBox(height: compact ? 4 : 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: OsmiumTheme.fontFamily,
-                fontSize: compact ? 11 : 10.5,
-                fontWeight: FontWeight.w500,
-                color: fg,
+            Icon(icon, size: compact ? 20 : 24, color: fg),
+            SizedBox(height: compact ? 4 : 7),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: OsmiumTheme.fontFamily,
+                  fontSize: compact ? 11 : 12,
+                  fontWeight: FontWeight.w500,
+                  color: fg,
+                ),
               ),
             ),
           ],
@@ -308,7 +251,7 @@ class SessionQuickTile extends StatelessWidget {
   }
 }
 
-/// Flat button row inside a [SessionGroup]; a null [onTap] dims and disables it.
+/// Flat button row inside a [SessionGroup].
 class SessionGroupButton extends StatelessWidget {
   const SessionGroupButton({
     super.key,
@@ -321,8 +264,6 @@ class SessionGroupButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
-
-  /// Destructive actions keep the red tint of the panel's danger tiles.
   final bool danger;
 
   @override
@@ -332,7 +273,7 @@ class SessionGroupButton extends StatelessWidget {
         ? Colors.white.withValues(alpha: 0.34)
         : danger
         ? OsmiumColors.dangerFgDark
-        : Colors.white.withValues(alpha: 0.82);
+        : Colors.white.withValues(alpha: 0.92);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: off
@@ -342,23 +283,17 @@ class SessionGroupButton extends StatelessWidget {
               onTap!();
             },
       child: Container(
-        height: 40,
+        height: 42,
         decoration: BoxDecoration(
           color: danger && !off
-              ? OsmiumColors.dangerBgDark.withValues(alpha: 0.5)
-              : Colors.white.withValues(alpha: off ? 0.03 : 0.07),
+              ? OsmiumColors.dangerBgDark.withValues(alpha: 0.65)
+              : Colors.white.withValues(alpha: off ? 0.04 : 0.10),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: danger && !off
-                ? OsmiumColors.dangerFgDark.withValues(alpha: 0.26)
-                : OsmiumColors.sessionGlassHairline,
-            width: 0.75,
-          ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 16, color: fg),
+            Icon(icon, size: 17, color: fg),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
@@ -367,9 +302,9 @@ class SessionGroupButton extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: OsmiumTheme.fontFamily,
-                  fontSize: 12.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: off ? fg : danger ? fg : Colors.white,
+                  color: fg,
                 ),
               ),
             ),
@@ -380,7 +315,7 @@ class SessionGroupButton extends StatelessWidget {
   }
 }
 
-/// Small round icon button for destructive or navigational actions.
+/// Small round icon button for navigational or destructive actions.
 class SessionIconButton extends StatelessWidget {
   const SessionIconButton({
     super.key,
@@ -396,8 +331,6 @@ class SessionIconButton extends StatelessWidget {
   final VoidCallback? onTap;
   final double size;
   final double iconSize;
-
-  /// Renders in the panel's red danger tint instead of white.
   final bool danger;
   final String? tooltip;
 
@@ -406,7 +339,7 @@ class SessionIconButton extends StatelessWidget {
     final off = onTap == null;
     final fg = danger
         ? OsmiumColors.dangerFgDark.withValues(alpha: off ? 0.4 : 1)
-        : Colors.white.withValues(alpha: off ? 0.24 : 0.72);
+        : Colors.white.withValues(alpha: off ? 0.24 : 0.80);
     final button = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: off
@@ -422,14 +355,8 @@ class SessionIconButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: danger
               ? OsmiumColors.dangerBgDark.withValues(alpha: off ? 0.2 : 0.55)
-              : Colors.white.withValues(alpha: off ? 0.03 : 0.08),
+              : Colors.white.withValues(alpha: off ? 0.03 : 0.10),
           shape: BoxShape.circle,
-          border: Border.all(
-            color: danger
-                ? OsmiumColors.dangerFgDark.withValues(alpha: off ? 0.1 : 0.24)
-                : OsmiumColors.sessionGlassHairline,
-            width: 0.75,
-          ),
         ),
         child: Icon(icon, size: iconSize, color: fg),
       ),
@@ -439,7 +366,7 @@ class SessionIconButton extends StatelessWidget {
   }
 }
 
-/// Equal-width segmented choice; [selected] of -1 highlights nothing.
+/// Equal-width segmented choice; active segment uses solid cobalt blue.
 class SessionSegmented extends StatelessWidget {
   const SessionSegmented({
     super.key,
@@ -447,7 +374,7 @@ class SessionSegmented extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     this.icons,
-    this.height = 32,
+    this.height = 34,
     this.mono = false,
   });
 
@@ -464,12 +391,8 @@ class SessionSegmented extends StatelessWidget {
       height: height,
       padding: const EdgeInsets.all(2.5),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.22),
+        color: OsmiumColors.sessionCardInactiveTab,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: OsmiumColors.sessionGlassHairline,
-          width: 0.75,
-        ),
       ),
       child: Row(
         children: [
@@ -487,19 +410,13 @@ class SessionSegmented extends StatelessWidget {
                     context,
                     OsmiumMotion.quick,
                   ),
-                  curve: MiuixMotion.standardDecelerate,
+                  curve: Curves.easeOutCubic,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: i == selected
-                        ? Colors.white.withValues(alpha: 0.16)
+                        ? OsmiumColors.brandLight
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(7.5),
-                    border: Border.all(
-                      color: i == selected
-                          ? Colors.white.withValues(alpha: 0.1)
-                          : Colors.transparent,
-                      width: 0.75,
-                    ),
                   ),
                   child: _segmentLabel(i),
                 ),
@@ -512,7 +429,7 @@ class SessionSegmented extends StatelessWidget {
 
   Widget _segmentLabel(int i) {
     final on = i == selected;
-    final color = on ? Colors.white : Colors.white.withValues(alpha: 0.58);
+    final color = on ? Colors.white : Colors.white.withValues(alpha: 0.64);
     final text = Text(
       labels[i],
       maxLines: 1,
@@ -535,19 +452,15 @@ class SessionSegmented extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(icon, size: 15, color: on ? OsmiumColors.accentOnGlass : color),
-        const SizedBox(width: 6),
+        Icon(icon, size: 15, color: color),
+        const SizedBox(width: 5),
         Flexible(child: text),
       ],
     );
   }
 }
 
-/// Caption row with a blue mono readout above a Miuix slider.
-///
-/// Miuix already draws the thick accent track and the white knob, so this only
-/// adds the label/value header. [enabled] false dims the row and drops input,
-/// which is how read-only built-in presets are shown.
+/// Caption row with a blue mono readout above a smooth slider.
 class SessionSliderRow extends StatelessWidget {
   const SessionSliderRow({
     super.key,
@@ -573,9 +486,8 @@ class SessionSliderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
-        // The slider sizes to its constraints; loose ones collapse it to zero.
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -584,22 +496,23 @@ class SessionSliderRow extends StatelessWidget {
                 label,
                 style: TextStyle(
                   fontFamily: OsmiumTheme.fontFamily,
-                  fontSize: 13.5,
-                  color: Colors.white.withValues(alpha: 0.86),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white.withValues(alpha: 0.90),
                 ),
               ),
               const Spacer(),
               Text(
                 valueText,
                 style: OsmiumTheme.monoStyle(
-                  fontSize: 12,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                   color: OsmiumColors.accentOnGlass,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           MiuixSlider(
             value: value.clamp(min, max),
             min: min,
@@ -616,38 +529,60 @@ class SessionSliderRow extends StatelessWidget {
   }
 }
 
-/// Label on the left, switch on the right.
+/// Label (+ optional description) on the left, crisp pill switch on the right
+/// (matching Images 7 & 8).
 class SessionToggleRow extends StatelessWidget {
   const SessionToggleRow({
     super.key,
     required this.label,
+    this.subtitle,
     required this.value,
     required this.onChanged,
   });
 
   final String label;
+  final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 46,
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: subtitle != null ? 10 : 9),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: OsmiumTheme.fontFamily,
-                fontSize: 13.5,
-                color: Colors.white.withValues(alpha: 0.92),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: OsmiumTheme.fontFamily,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.white.withValues(alpha: 0.94),
+                  ),
+                ),
+                if (subtitle != null && subtitle!.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle!,
+                    style: TextStyle(
+                      fontFamily: OsmiumTheme.fontFamily,
+                      fontSize: 12,
+                      height: 1.4,
+                      color: Colors.white.withValues(alpha: 0.56),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-          MiuixSwitch(value: value, onChanged: onChanged),
+          const SizedBox(width: 12),
+          MobileSwitch(value: value, onChanged: onChanged, darkSurface: true),
         ],
       ),
     );

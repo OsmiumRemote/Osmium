@@ -810,6 +810,10 @@ class HostSessionController extends ChangeNotifier {
       final audioFallback = Completer<RelayFallbackEvent>();
       relaySub = _signaling.relayFallbackStream.listen((event) {
         if (event.sessionId.toUpperCase() != sid) return;
+        if (tunnelReady && event.channel == 'video') {
+          if (request.encrypted) _acceptLiveRelay(event, transport, token, attempt);
+          return;
+        }
         final pending = event.channel == 'audio' ? audioFallback : fallback;
         if (!pending.isCompleted) pending.complete(event);
       });
@@ -853,7 +857,9 @@ class HostSessionController extends ChangeNotifier {
         punchDelayMs: route.punchDelayMs,
         samePublicNetwork: route.samePublicNetwork,
       );
-      final audioTransport = attempt.audioTransport;
+      final audioTransport = route.separateAudioNegotiated
+          ? attempt.audioTransport
+          : null;
       if (audioTransport != null) {
         _engine.setTransportPunchHint(
           transport: audioTransport,
@@ -1506,6 +1512,10 @@ class HostSessionController extends ChangeNotifier {
         if (event.sessionId.toUpperCase() != sid || event.channel == 'audio') {
           return;
         }
+        if (tunnelReady) {
+          if (request.encrypted) _acceptLiveRelay(event, transport, token, rt);
+          return;
+        }
         if (!fallback.isCompleted) fallback.complete(event);
       });
       final bridge = rt.waitFor(
@@ -1685,6 +1695,7 @@ class HostSessionController extends ChangeNotifier {
                 HostCaptureConfig.minUdpVideoMtu,
                 HostCaptureConfig.maxUdpVideoMtu,
               ),
+        fixedFrameRate: settings.hostFixedFrameRate,
         allowPrivacyScreen: false,
       );
       final viewOnly = request.viewOnly || !perms.hasInput;
@@ -1804,6 +1815,28 @@ class HostSessionController extends ChangeNotifier {
     }
   }
 
+  void _acceptLiveRelay(RelayFallbackEvent offer, Pointer<Void> transport,
+      Uint8List token, _ActiveSignal attempt) {
+    if (!attempt.active || attempt.relay != null || offer.unavailable ||
+        offer.routeId.isEmpty || offer.relayToken.isEmpty) {
+      return;
+    }
+    final relay = attempt.relay = _HostRelay(_engine, transport, _signaling);
+    unawaited(() async {
+      var ready = false;
+      try {
+        ready = await relay.follow(_signaling, offer, token, attempt);
+      } on Exception catch (error) {
+        debugPrint('[OsmiumRelay] Host live switch failed: ${error.runtimeType}');
+      } finally {
+        if (!ready && identical(attempt.relay, relay)) {
+          attempt.relay = null;
+          relay.close();
+        }
+      }
+    }());
+  }
+
   @override
   void dispose() {
     _disposed = true;
@@ -1820,6 +1853,8 @@ class HostSessionController extends ChangeNotifier {
 
 abstract class _ActiveSignal {
   bool get active;
+  _HostRelay? get relay;
+  set relay(_HostRelay? value);
   Future<T?> race<T>(Future<T> future, Duration timeout);
 }
 
@@ -1840,6 +1875,7 @@ class _ExtendedDisplayRuntime implements _ActiveSignal {
   bool vddCreated = false;
   bool notifyPeerOnCleanup = true;
   Pointer<Void>? transport;
+  @override
   _HostRelay? relay;
 
   @override
@@ -1874,6 +1910,7 @@ class _HostAttempt implements _ActiveSignal {
   bool lockWindow = false;
   DateTime? streamingSince;
   Pointer<Void>? transport;
+  @override
   _HostRelay? relay;
   Pointer<Void>? audioTransport;
   _HostRelay? audioRelay;
@@ -2003,6 +2040,7 @@ class _HostRelay {
       offer,
       cancelled,
       lost,
+      commit,
     ) {
       final audio = offer.channel == 'audio';
       final ticket = audio ? offer.audioRelayToken : offer.relayToken;
@@ -2021,8 +2059,9 @@ class _HostRelay {
         connectionLost: lost,
         allocation: offer,
         ticket: ticket,
+        commit: commit,
       );
-    }, _closeSocket);
+    }, (defer) => _closeSocket(defer: defer));
     return connection.start(initial);
   }
 
@@ -2033,6 +2072,7 @@ class _HostRelay {
     bool Function()? cancelled,
     void Function(String reason)? connectionLost,
     RelayFallbackEvent? allocation,
+    CommitRelay? commit,
     String ticket = '',
   }) async {
     bool closed() => !attempt.active || _closed || cancelled?.call() == true;
@@ -2050,12 +2090,7 @@ class _HostRelay {
         return false;
       }
       opened = ws;
-      _ws = ws;
-      final inbound = await authenticateRelayNode(_signaling, ws, allocation);
-      if (closed() || !identical(_ws, ws)) {
-        await ws.close();
-        return false;
-      }
+      if (commit == null) _ws = ws;
       bool bindNative() {
         if (!_bound &&
             !engine.enableRelay(transport: transport, sessionToken16: token)) {
@@ -2065,9 +2100,24 @@ class _HostRelay {
         return true;
       }
 
+      final inbound = await openRelayInbound(
+        _signaling, ws, allocation,
+        commit: commit == null ? null : () => commit(
+          () => !closed() && ws.readyState == WebSocket.open && bindNative(),
+        ),
+      );
+      if (inbound == null || closed() ||
+          (commit == null && !identical(_ws, ws))) {
+        await ws.close();
+        return false;
+      }
+      _ws = ws;
+
       final ready = Completer<bool>();
-      var mediaAllowed = allocation == null;
-      var flow = false, sent = 0, acked = 0, received = 0;
+      if (commit != null) ready.complete(true);
+      var mediaAllowed = allocation == null || commit != null;
+      var flow = inbound.flowControl ?? false;
+      var sent = 0, acked = 0, received = 0;
       final rxClock = Stopwatch()..start();
       var lastRxMs = rxClock.elapsedMilliseconds;
       void ended(String reason) {
@@ -2078,7 +2128,7 @@ class _HostRelay {
         }
       }
 
-      inbound.listen(
+      inbound.stream.listen(
         (dynamic raw) {
           if (closed() || !identical(_ws, ws)) return;
           lastRxMs = rxClock.elapsedMilliseconds;
@@ -2184,10 +2234,10 @@ class _HostRelay {
     _closeSocket();
   }
 
-  void _closeSocket() {
+  void _closeSocket({bool defer = false}) {
     _pump?.cancel();
     _silenceTimer?.cancel();
-    unawaited(_ws?.close());
+    closeRelaySocket(_ws, defer);
     _ws = null;
   }
 }

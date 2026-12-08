@@ -8,16 +8,50 @@
 namespace osmium::audio
 {
     constexpr uint64_t kFrameUs = 20'000;
+    constexpr int kFrameMs = static_cast<int>(kFrameUs / 1000);
+    constexpr uint64_t kUnsignaledIdleUs = 350'000;
+
+    class PlaybackReserve
+    {
+    public:
+        int TargetMs(double jitterUs, double lateBurstUs, int deviceMinimumMs = 0) const
+        {
+            const auto networkMs = static_cast<int>(std::clamp(std::ceil(std::max(jitterUs * 0.003 + 20.0,
+                lateBurstUs * 0.00075 + 22.0)), 24.0, 118.0));
+            return std::max({40, networkMs, deviceMinimumMs}) + m_UnderrunMs;
+        }
+
+        bool OnUnderrun(uint64_t nowUs)
+        {
+            m_LastAdjustmentUs = nowUs;
+            if (m_UnderrunMs >= 3 * kFrameMs) return false;
+            m_UnderrunMs += kFrameMs;
+            return true;
+        }
+
+        bool Recover(uint64_t nowUs)
+        {
+            if (m_UnderrunMs == 0 || nowUs - m_LastAdjustmentUs < 10'000'000) return false;
+            m_UnderrunMs -= kFrameMs;
+            m_LastAdjustmentUs = nowUs;
+            return true;
+        }
+
+    private:
+        int m_UnderrunMs = 0;
+        uint64_t m_LastAdjustmentUs = 0;
+    };
 
     inline uint64_t FrameDurationUs(uint32_t samples, uint32_t rate)
     {
         return rate && samples ? std::clamp(samples * 1'000'000ULL / rate, 2'500ULL, 120'000ULL) : kFrameUs;
     }
 
-    inline int TargetBufferMs(double jitterUs, double lateBurstUs)
+    inline uint64_t GapWaitUs(double jitterUs, double lateBurstUs)
     {
-        return static_cast<int>(std::clamp(std::ceil(std::max(jitterUs * 0.003 + 20.0,
-            lateBurstUs * 0.00075 + 22.0)), 24.0, 90.0));
+        return static_cast<uint64_t>(std::clamp(
+            std::max(jitterUs * 2.5 + 17'000.0, lateBurstUs * 0.7 + 20'000.0),
+            27'000.0, 86'000.0));
     }
 
     inline int BacklogWindowMs(int targetBufferMs)
@@ -25,46 +59,23 @@ namespace osmium::audio
         return targetBufferMs + 60;
     }
 
-    inline bool Expired(uint64_t captureUs, uint64_t nowUs, uint64_t videoRenderUs,
-        int64_t videoOffsetUs, int64_t targetBufferUs)
-    {
-        if (!captureUs || !videoRenderUs || nowUs < videoRenderUs || nowUs - videoRenderUs > 500'000) return false;
-        const auto latenessUs = static_cast<int64_t>(nowUs) - static_cast<int64_t>(captureUs) - videoOffsetUs;
-        return latenessUs > std::max<int64_t>(95'000, targetBufferUs + 38'000);
-    }
-
     template<typename Queue>
-    bool TrimBacklog(Queue& queue, uint64_t newestUs, int targetBufferMs, uint32_t& expected)
+    bool TrimBacklog(Queue& queue, int targetBufferMs, uint32_t& expected)
     {
         const uint64_t windowUs = static_cast<uint64_t>(BacklogWindowMs(targetBufferMs)) * 1000;
         const auto slotLimit = std::max<std::size_t>(6, (windowUs + kFrameUs - 1) / kFrameUs);
-        bool trimmed = false;
-        while (queue.size() > 1)
-        {
-            const auto oldest = queue.begin();
-            const uint64_t captureUs = oldest->second.captureTimeUs;
-            if (queue.size() <= slotLimit && (!captureUs || newestUs <= captureUs || newestUs - captureUs <= windowUs))
-                break;
-            queue.erase(oldest);
-            trimmed = true;
-        }
-        if (trimmed) expected = queue.begin()->first;
-        return trimmed;
+        if (queue.size() <= slotLimit) return false;
+        while (queue.size() > slotLimit) queue.erase(queue.begin());
+        expected = queue.begin()->first;
+        return true;
     }
 
     inline double PlaybackRate(int64_t bufferedUs, int64_t targetBufferUs, bool synchronized, int64_t avErrorUs)
     {
-        const int64_t reserveUs = std::max<int64_t>(20'000, targetBufferUs - 12'000);
-        if (bufferedUs < reserveUs)
-            return std::clamp(1.0 - (reserveUs - bufferedUs) / 1'600'000.0, 0.982, 1.0);
-
-        const int64_t excessUs = bufferedUs - targetBufferUs;
-        if (!synchronized || std::abs(avErrorUs) <= 8'000 || (avErrorUs < 0 && excessUs > 22'000))
-            return std::clamp(1.0 + excessUs / 3'000'000.0, 0.990, 1.018);
-        if (avErrorUs < 0)
-            return std::clamp(1.0 + (avErrorUs + 8'000) / 2'400'000.0, 0.982, 1.0);
-        const auto recoverableUs = std::min(avErrorUs - 8'000, bufferedUs - reserveUs);
-        return std::clamp(1.0 + recoverableUs / 1'800'000.0, 1.0, 1.028);
+        const int64_t syncAdjustmentUs = synchronized ? std::clamp<int64_t>(avErrorUs / 8, -6'000, 6'000) : 0;
+        const int64_t bufferErrorUs = bufferedUs - targetBufferUs + syncAdjustmentUs;
+        return std::abs(bufferErrorUs) <= 4'000 ? 1.0
+            : std::clamp(1.0 + bufferErrorUs / 3'000'000.0, 0.996, 1.004);
     }
 
     inline int64_t TrackVideoOffset(int64_t offsetUs, int64_t sampleUs, bool hasOffset)

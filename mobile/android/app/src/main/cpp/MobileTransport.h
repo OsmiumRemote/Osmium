@@ -58,7 +58,8 @@ namespace osmium::mobile
             const char* stunHost,
             uint16_t stunPort,
             std::string& outCandidatesJson,
-            bool probeStun = true);
+            bool probeStun = true,
+            bool ipv4Only = false);
 
         bool ConnectPeerP2P(
             const uint8_t sessionToken[16],
@@ -88,7 +89,21 @@ namespace osmium::mobile
         {
             m_VideoReassemblyStalled.store(stalled, std::memory_order_relaxed);
         }
+#if defined(__ANDROID__)
+        bool IsVideoReassemblyStalled() const
+        {
+            const auto changedAt = m_DirectPathChangedAt.load(std::memory_order_acquire);
+            return m_VideoReassemblyStalled.load(std::memory_order_relaxed) &&
+                (changedAt == 0 || NowMillis() >= changedAt + 1500ULL);
+        }
+        void SetReceivingVideo(bool enabled) { m_ReceivingVideo.store(enabled, std::memory_order_relaxed); }
+        void EnableIpv4Standby() { m_Ipv4StandbyEnabled.store(true, std::memory_order_release); }
+        void RequestIpv4StandbySwitch(bool enabled);
+        int32_t GetDirectStandbyStatus();
+        bool ManagesDirectRecovery() const { return m_Ipv4StandbyActive.load(std::memory_order_acquire); }
+#endif
         uint8_t GetPeerCaps() const { return m_PeerCaps.load(std::memory_order_acquire); }
+        int32_t SetRelayPreference(bool enabled);
         void ConfigureP2pUpgrade(
             bool enabled,
             const char* stunHost,
@@ -129,6 +144,7 @@ namespace osmium::mobile
             m_RttMs.store(rttMs, std::memory_order_relaxed);
             m_RttSampleSeq.fetch_add(1, std::memory_order_release);
         }
+        bool RecordPongRtt(uint64_t sentAtUs, uint64_t receivedAtUs);
         uint32_t GetRttMs() const { return m_RttMs.load(std::memory_order_relaxed); }
         uint64_t GetRttSampleSeq() const { return m_RttSampleSeq.load(std::memory_order_acquire); }
         uint32_t GetPacketLossPercentX100() const;
@@ -157,9 +173,10 @@ namespace osmium::mobile
         void AdoptPeerAddress(int sock, const sockaddr_storage& from, socklen_t fromLen, bool allowChange);
         bool EncryptFrame(const uint8_t* plain, size_t plainLen, uint8_t* outWire, size_t& outWireLen);
         bool FramePlaintext(const uint8_t* plain, size_t plainLen, uint8_t* outWire, size_t& outWireLen);
-        bool DecryptFrame(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain);
-        bool UnframePlaintext(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain);
-        bool RecordReceivedSequence(uint64_t seq);
+        bool DecryptFrame(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain, bool viaRelay);
+        bool UnframePlaintext(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain, bool viaRelay);
+        bool RecordReceivedSequence(uint64_t seq, bool viaRelay);
+        void SwitchMediaPath(int32_t route, bool resetPacketTotals = false);
         bool SendRawEncrypted(proto::AppPacketType type, const void* appPayload, size_t len, bool forceRelay = false);
         void SendKcpSegments(const std::vector<std::vector<uint8_t>>& segments);
         bool HandleIncomingKcpSegment(const uint8_t* segData, size_t segLen, std::vector<uint8_t>& outPlain);
@@ -174,7 +191,7 @@ namespace osmium::mobile
             proto::P2pUpgradeOp op,
             uint16_t roundId,
             const uint8_t probeToken[16],
-            const std::string& candidatesJson, bool standby = false);
+            const std::string& candidatesJson, bool standby = false, uint8_t flags = 0);
         bool VerifyProbeDirectEncrypted(MobileTransport& probe, bool separateKey);
         bool UsesPersistentRoutes() const;
         bool WaitForAlternateDirect(MobileTransport& probe, int32_t fromRoute);
@@ -225,10 +242,13 @@ namespace osmium::mobile
         std::atomic<bool> m_Closed{false};
         std::atomic<bool> m_HostCancelled{false};
         std::atomic<bool> m_Connected{false};
+        std::atomic<bool> m_RelayRebinding{false};
         std::atomic<bool> m_RelayMode{false};
         std::atomic<uint64_t> m_DirectPromotedAt{0};
         uint64_t m_LastStandbyTxMs = 0;
-        uint64_t m_LastStandbyRxMs = 0;
+        std::atomic<uint64_t> m_LastDirectTxMs{0};
+        uint64_t m_LastDirectKeepaliveAttemptMs = 0;
+        std::atomic<uint64_t> m_LastStandbyRxMs{0};
         relaypath::DirectHealth m_DirectHealth;
         relaypath::MediaPathHealth m_MediaPathHealth;
         std::atomic<uint64_t> m_DirectBadSince{0};
@@ -239,6 +259,14 @@ namespace osmium::mobile
         bool m_BackgroundProbe = false;
         std::atomic<bool> m_ProbeCancelled{false};
         std::atomic<bool> m_VideoReassemblyStalled{false};
+#if defined(__ANDROID__)
+        std::atomic<bool> m_ReceivingVideo{false};
+        std::atomic<bool> m_Ipv4StandbyEnabled{false};
+        std::atomic<bool> m_Ipv4StandbyActive{false};
+        std::atomic<bool> m_Ipv4StandbySwitchRequested{false};
+        bool m_Ipv4StandbyProbeUrgent = false;
+        uint16_t m_ActiveIpv4ProbeRound = 0;
+#endif
         std::atomic<bool> m_EncryptionEnabled{true};
         std::atomic<int32_t> m_Route{0};
         std::atomic<int32_t> m_PunchDelayMs{0};
@@ -258,6 +286,7 @@ namespace osmium::mobile
         uint64_t m_MaxRecvSeq = 0;
         uint64_t m_RecvWindowMask = 0;
         PacketReplayWindow m_ReplayWindow;
+        uint64_t m_MediaPathChangedAtUs = 0;
         uint64_t m_WinStartMs = 0;
         uint64_t m_WinRecv = 0;
         uint64_t m_WinLost = 0;
@@ -290,6 +319,7 @@ namespace osmium::mobile
         std::mutex m_UpgradeMutex;
         std::condition_variable m_UpgradeCv;
         bool m_UpgradeEnabled = false;
+        bool m_RelayPreferred = false;
         bool m_UpgradeStop = false;
         bool m_UpgradeDeclined = false;
         relaypath::RelayCycleBudget m_RelayCycles;

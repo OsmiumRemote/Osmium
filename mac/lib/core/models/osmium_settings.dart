@@ -115,6 +115,7 @@ class OsmiumSettings {
     this.hostMaxWidth = 0,
     this.hostMaxHeight = 0,
     this.hostLimitVideoRates = false,
+    this.hostFixedFrameRate = false,
     this.hostMaxFps = 120,
     this.hostMaxBitrateKbps = 60000,
     this.hostCodec = VideoCodecPref.auto,
@@ -257,6 +258,7 @@ class OsmiumSettings {
 
   /// [hostMaxFps] and [hostMaxBitrateKbps] apply only while this is on.
   final bool hostLimitVideoRates;
+  final bool hostFixedFrameRate;
   final int hostMaxFps;
   final int hostMaxBitrateKbps;
 
@@ -331,6 +333,7 @@ class OsmiumSettings {
     int? hostMaxWidth,
     int? hostMaxHeight,
     bool? hostLimitVideoRates,
+    bool? hostFixedFrameRate,
     int? hostMaxFps,
     int? hostMaxBitrateKbps,
     VideoCodecPref? hostCodec,
@@ -405,6 +408,7 @@ class OsmiumSettings {
       hostMaxWidth: hostMaxWidth ?? this.hostMaxWidth,
       hostMaxHeight: hostMaxHeight ?? this.hostMaxHeight,
       hostLimitVideoRates: hostLimitVideoRates ?? this.hostLimitVideoRates,
+      hostFixedFrameRate: hostFixedFrameRate ?? this.hostFixedFrameRate,
       hostMaxFps: hostMaxFps ?? this.hostMaxFps,
       hostMaxBitrateKbps: hostMaxBitrateKbps ?? this.hostMaxBitrateKbps,
       hostCodec: hostCodec ?? this.hostCodec,
@@ -478,6 +482,7 @@ class OsmiumSettings {
     'hostMaxWidth': hostMaxWidth,
     'hostMaxHeight': hostMaxHeight,
     'hostLimitVideoRates': hostLimitVideoRates,
+    'hostFixedFrameRate': hostFixedFrameRate,
     'hostMaxFps': hostMaxFps,
     'hostMaxBitrateKbps': hostMaxBitrateKbps,
     'hostCodec': hostCodec.index,
@@ -590,6 +595,7 @@ class OsmiumSettings {
       hostMaxWidth: math.max(0, (json['hostMaxWidth'] as num?)?.toInt() ?? 0),
       hostMaxHeight: math.max(0, (json['hostMaxHeight'] as num?)?.toInt() ?? 0),
       hostLimitVideoRates: json['hostLimitVideoRates'] == true,
+      hostFixedFrameRate: json['hostFixedFrameRate'] == true,
       hostMaxFps: ((json['hostMaxFps'] as num?)?.toInt() ?? 120).clamp(
         OsmiumConstants.minStreamFps,
         OsmiumConstants.maxStreamFps,

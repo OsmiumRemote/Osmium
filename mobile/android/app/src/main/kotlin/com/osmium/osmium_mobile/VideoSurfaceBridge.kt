@@ -5,10 +5,12 @@ import io.flutter.view.TextureRegistry
 
 class VideoSurfaceBridge(
     private val textureRegistry: TextureRegistry,
+    private val onFrameRateChanged: (Float) -> Unit,
     private val onSurfaceHandleChanged: (Long) -> Unit
 ) {
     private var producer: TextureRegistry.SurfaceProducer? = null
     private var rendering = true
+    private var requestedFrameRate = 0f
     private var currentSurfaceHandle: Long = 0L
     private var boundSurface: Surface? = null
 
@@ -33,6 +35,7 @@ class VideoSurfaceBridge(
             override fun onSurfaceCleanup() {
                 if (producer !== prod) return
                 releaseNativeHandle()
+                updateFrameRate()
                 onSurfaceHandleChanged(0L)
             }
         })
@@ -51,6 +54,7 @@ class VideoSurfaceBridge(
         releaseNativeHandle()
         boundSurface = surf
         currentSurfaceHandle = nativeRegisterSurface(surf)
+        updateFrameRate()
         onSurfaceHandleChanged(currentSurfaceHandle)
     }
 
@@ -61,6 +65,7 @@ class VideoSurfaceBridge(
             producer?.let { rebindSurface(it) }
         } else {
             releaseNativeHandle()
+            updateFrameRate()
             onSurfaceHandleChanged(0L)
         }
     }
@@ -77,6 +82,16 @@ class VideoSurfaceBridge(
         rebindSurface(prod)
     }
 
+    fun setFrameRate(textureId: Long, fps: Int) {
+        if (producer?.id() != textureId) return
+        requestedFrameRate = fps.coerceAtLeast(0).toFloat()
+        updateFrameRate()
+    }
+
+    private fun updateFrameRate() {
+        onFrameRateChanged(if (currentSurfaceHandle != 0L) requestedFrameRate else 0f)
+    }
+
     private fun releaseNativeHandle() {
         val h = currentSurfaceHandle
         currentSurfaceHandle = 0L
@@ -86,10 +101,13 @@ class VideoSurfaceBridge(
         }
     }
 
-    fun destroySurface() {
+    fun destroySurface(textureId: Long? = null) {
         val old = producer
+        if (textureId != null && old?.id() != textureId) return
         producer = null
+        requestedFrameRate = 0f
         releaseNativeHandle()
+        updateFrameRate()
         old?.release()
     }
 }

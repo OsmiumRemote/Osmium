@@ -554,6 +554,9 @@ namespace osmium::mobile
     bool AppleVideoDecoder::EnsureSessionLocked(const AssembledVideoFrame& frame, const std::vector<Nal>& units)
     {
         const bool isHdr = (frame.colorFlags & proto::kVideoFlagHdr) != 0;
+        if (!frame.isKeyFrame &&
+            (!m_Session || m_CodecId.load(std::memory_order_relaxed) != frame.codecId || m_IsHdr != isHdr))
+            return false;
         if (m_Session && (m_CodecId.load(std::memory_order_relaxed) != frame.codecId || m_IsHdr != isHdr))
         {
             DestroySessionLocked();

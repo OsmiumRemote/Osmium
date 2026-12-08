@@ -13,6 +13,7 @@ class HostCaptureConfig {
     this.codec = 0,
     this.encoder = 0,
     this.udpVideoMtu = 0,
+    this.fixedFrameRate = false,
     this.allowPrivacyScreen = false,
     this.privacyWallpaperPath,
   });
@@ -38,6 +39,7 @@ class HostCaptureConfig {
   final int udpVideoMtu;
   static const minUdpVideoMtu = 1000;
   static const maxUdpVideoMtu = 1280;
+  final bool fixedFrameRate;
   final bool allowPrivacyScreen;
   final String? privacyWallpaperPath;
 
@@ -83,6 +85,7 @@ class HostCaptureConfig {
       udpVideoMtu: s.udpVideoMtu == 0
           ? 0
           : s.udpVideoMtu.clamp(minUdpVideoMtu, maxUdpVideoMtu),
+      fixedFrameRate: s.hostFixedFrameRate,
       allowPrivacyScreen: allowPrivacy,
       privacyWallpaperPath: allowPrivacy && s.hostUsePrivacyWallpaper
           ? privacyWallpaperPath

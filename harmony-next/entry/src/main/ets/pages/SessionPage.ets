@@ -128,6 +128,7 @@ struct SessionPage {
     this.forceLandscape();
 
     const params = this.sessionParams;
+    this.audioOn = Store.getBool('audio', true);
     const ctrl = new SessionController();
     this.controller = ctrl;
     this.startedAt = Date.now();
@@ -708,6 +709,7 @@ struct SessionPage {
           isDark: this.isDark,
           onToggle: (value: boolean) => {
             this.audioOn = value;
+            this.controller?.setAudioEnabled(value);
           }
         })
         ToggleRow({

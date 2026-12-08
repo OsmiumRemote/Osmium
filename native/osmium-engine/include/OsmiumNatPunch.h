@@ -853,6 +853,29 @@ namespace osmium::natpunch
     
     
     
+    inline PunchPlan PlanBackgroundPunch(const NatInfo& local, NatKind peerKind, int peerDelta,
+                                         uint16_t peerBasePort, uint16_t peerAltPort)
+    {
+        const bool localSymmetric = local.kind == NatKind::SymEasy || local.kind == NatKind::SymHard;
+        const bool peerSymmetric = peerKind == NatKind::SymEasy || peerKind == NatKind::SymHard;
+        if (peerBasePort < 1024 || localSymmetric == peerSymmetric || local.kind == NatKind::Unknown)
+            return {};
+
+        // Sweep only when two mappings agree on a narrow range. The symmetric peer
+        // can instead try several local sockets against the advertised endpoint.
+        if (peerSymmetric && (peerAltPort < 1024 || peerAltPort == peerBasePort ||
+            std::abs(static_cast<int>(peerBasePort) - static_cast<int>(peerAltPort)) > 256))
+            return {};
+
+        PunchPlan plan = PlanPunch(local, peerKind, peerDelta, peerBasePort, peerAltPort,
+                                   PunchBudgetProfile::Conservative);
+        plan.extraSockets = (std::min)(plan.extraSockets, 16);
+        plan.sweepPortsPerSocket = (std::min)(plan.sweepPortsPerSocket, 320);
+        plan.sweepPortsPerSocketRetry = plan.sweepPortsPerSocket;
+        if (plan.peerPorts.size() > 32) plan.peerPorts.resize(32);
+        return plan;
+    }
+
     class PortSweep
     {
     public:

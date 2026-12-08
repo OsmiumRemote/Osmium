@@ -224,6 +224,7 @@
         <ClInclude Include="src\HostCapture.h"/>
         <ClInclude Include="src\HostDisplaySettings.h"/>
         <ClInclude Include="src\HostInputInjector.h"/>
+        <ClInclude Include="src\HostMouseInput.h"/>
         <ClInclude Include="src\HostPrivacyScreen.h"/>
         <ClInclude Include="src\HostSmartMouse.h"/>
         <ClInclude Include="src\HostTouchInjector.h"/>

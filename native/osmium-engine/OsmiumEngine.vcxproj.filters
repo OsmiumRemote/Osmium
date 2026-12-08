@@ -45,6 +45,9 @@
     <ClInclude Include="src\HostInputInjector.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\HostMouseInput.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\HostPrivacyScreen.h">
       <Filter>Header Files</Filter>
     </ClInclude>

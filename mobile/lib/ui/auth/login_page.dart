@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +10,7 @@ import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/state/app_controller.dart';
 import 'package:osmium_mobile/ui/shared/home_widgets.dart';
+import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 import 'package:osmium_mobile/ui/widgets/osmium_motion_widgets.dart';
 import 'package:osmium_mobile/ui/widgets/social_brand_icons.dart';
 import 'package:osmium_mobile/ui/auth/captcha_webview_page.dart';
@@ -85,14 +84,36 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   bool get _canLogin => _authApiReachable && !_checkingAuthApi;
 
+  bool get _hasRequiredInput {
+    final hasEmail = _emailCtrl.text.trim().isNotEmpty;
+    final hasPassword = _passwordCtrl.text.isNotEmpty;
+    if (!hasEmail || !hasPassword) return false;
+    if (_isRegister &&
+        _registrationVerifyEmail &&
+        _codeCtrl.text.trim().isEmpty) {
+      return false;
+    }
+    return true;
+  }
+
+  void _onFieldChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    _emailCtrl.addListener(_onFieldChanged);
+    _passwordCtrl.addListener(_onFieldChanged);
+    _codeCtrl.addListener(_onFieldChanged);
     unawaited(_checkAuthAvailability());
   }
 
   @override
   void dispose() {
+    _emailCtrl.removeListener(_onFieldChanged);
+    _passwordCtrl.removeListener(_onFieldChanged);
+    _codeCtrl.removeListener(_onFieldChanged);
     _stopOAuthPolling(cancelRemote: true);
     _cooldownTimer?.cancel();
     _recoveryCooldownTimer?.cancel();
@@ -722,8 +743,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             _error = null;
             _passwordCtrl.clear();
           });
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(content: Text(context.l10n.passwordResetSignInWithYourNewPassword)),
+          showMiuixToast(
+            context,
+            context.l10n.passwordResetSignInWithYourNewPassword,
           );
           return;
         }
@@ -856,33 +878,62 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   Widget _buildAvailableOAuthRow(bool isDark) {
     final items = <Widget>[];
-    void addBtn(String provider, String label, Widget icon) {
+    void addCircle({
+      required String provider,
+      required String tooltip,
+      required Color bg,
+      Color? borderColor,
+      required Widget icon,
+    }) {
       if (items.isNotEmpty) {
-        items.add(const SizedBox(width: 8));
+        items.add(const SizedBox(width: 22));
       }
       items.add(
-        Expanded(
-          child: _OAuthProviderButton(
-            label: label,
-            icon: icon,
-            enabled: _canLogin && !_submitting && !_oauthBusy,
-            isDark: isDark,
-            onPressed: () => _startOAuthLogin(provider),
-          ),
+        _OAuthCircleButton(
+          tooltip: tooltip,
+          backgroundColor: bg,
+          borderColor: borderColor,
+          icon: icon,
+          enabled: _canLogin && !_submitting && !_oauthBusy,
+          onPressed: () => _startOAuthLogin(provider),
         ),
       );
     }
 
-    if (_oauthProviders.google) {
-      addBtn('google', 'Google', const GoogleBrandIcon(size: 18));
+    if (_oauthProviders.wechat) {
+      addCircle(
+        provider: 'wechat',
+        tooltip: context.l10n.wechat,
+        bg: const Color(0xFF07C160),
+        icon: const ColorFiltered(
+          colorFilter: ColorFilter.mode(Colors.white, BlendMode.srcIn),
+          child: WechatBrandIcon(size: 26),
+        ),
+      );
     }
     if (_oauthProviders.qq) {
-      addBtn('qq', 'QQ', const QqBrandIcon(size: 18));
+      addCircle(
+        provider: 'qq',
+        tooltip: 'QQ',
+        bg: isDark ? const Color(0xFF1F2430) : Colors.white,
+        borderColor: isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : const Color(0xFFE4E8F0),
+        icon: const QqBrandIcon(size: 24),
+      );
     }
-    if (_oauthProviders.wechat) {
-      addBtn('wechat', context.l10n.wechat, const WechatBrandIcon(size: 18));
+    if (_oauthProviders.google) {
+      addCircle(
+        provider: 'google',
+        tooltip: 'Google',
+        bg: isDark ? const Color(0xFF1F2430) : Colors.white,
+        borderColor: isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : const Color(0xFFE4E8F0),
+        icon: const GoogleBrandIcon(size: 23),
+      );
     }
-    return Row(children: items);
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: items);
   }
 
   @override
@@ -890,472 +941,529 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final theme = MiuixTheme.of(context);
     final colors = theme.colors;
     final isDark = theme.brightness == Brightness.dark;
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final pad = MediaQuery.paddingOf(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-
-    final fieldColors = MiuixTextFieldColors(
-      backgroundColor: isDark
-          ? Colors.white.withValues(alpha: 0.07)
-          : Colors.white.withValues(alpha: 0.62),
-      labelColor: colors.onSurfaceVariantSummary,
-      borderColor: colors.primary,
-    );
+    final brandColor = OsmiumColors.brand(isDark);
+    final ctaReady =
+        _canLogin && !_submitting && !_oauthBusy && _hasRequiredInput;
+    final canTapCta = _canLogin && !_submitting && !_oauthBusy;
 
     return MiuixScaffold(
       content: (_) {
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            _LoginBackdrop(isDark: isDark, background: colors.background),
-            LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                // Anchored from the top, not centred: revealing the register
-                // fields grows the card downwards and the toggle stays put.
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  pad.top + (constraints.maxHeight * 0.13).clamp(56.0, 132.0),
-                  20,
-                  pad.bottom + keyboard + 24,
-                ),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 400),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(9),
-                              child: Image.asset(
-                                'assets/images/osmium_logo.png',
-                                width: 36,
-                                height: 36,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              context.l10n.appTitle,
-                              style: TextStyle(
-                                fontFamily: OsmiumTheme.fontFamily,
-                                fontSize: 24,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.2,
-                                color: colors.onSurface,
-                              ),
-                            ),
-                          ],
+        return ColoredBox(
+          color: OsmiumColors.pageBg(isDark),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final topHeroGap = (constraints.maxHeight * 0.15).clamp(
+                    52.0,
+                    128.0,
+                  );
+                  return SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.only(bottom: keyboard),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: (constraints.maxHeight - keyboard).clamp(
+                          0.0,
+                          double.infinity,
                         ),
-                        const SizedBox(height: 22),
-                        OsmiumGlassSurface(
-                          cornerRadius: 24,
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _ModeToggle(
-                                isRegister: _isRegister,
-                                onChanged: (v) => setState(() {
-                                  _isRegister = v;
-                                  if (v) unawaited(_loadRegistrationPolicy());
-                                  _error = null;
-                                }),
-                              ),
-                              const SizedBox(height: 16),
-                              MiuixTextField(
-                                controller: _emailCtrl,
-                                label: context.l10n.email,
-                                singleLine: true,
-                                colors: fieldColors,
-                                cornerRadius: OsmiumFieldDefaults.cornerRadius,
-                                insideMargin:
-                                    OsmiumFieldDefaults.floatingMargin,
-                                keyboardType: TextInputType.emailAddress,
-                                textInputAction: TextInputAction.next,
-                              ),
-                              OsmiumAnimatedReveal(
-                                visible: _isRegister,
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    const SizedBox(height: 10),
-                                    MiuixTextField(
-                                      controller: _usernameCtrl,
-                                      label: context.l10n.displayName,
-                                      singleLine: true,
-                                      colors: fieldColors,
-                                      cornerRadius:
-                                          OsmiumFieldDefaults.cornerRadius,
-                                      insideMargin:
-                                          OsmiumFieldDefaults.floatingMargin,
-                                      textInputAction: TextInputAction.next,
-                                    ),
-                                    if (_registrationVerifyEmail) ...[
-                                      const SizedBox(height: 10),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: MiuixTextField(
-                                              controller: _codeCtrl,
-                                              label: context.l10n.code,
-                                              singleLine: true,
-                                              colors: fieldColors,
-                                              cornerRadius: OsmiumFieldDefaults
-                                                  .cornerRadius,
-                                              insideMargin: OsmiumFieldDefaults
-                                                  .floatingMargin,
-                                              keyboardType: TextInputType.number,
-                                              textInputAction:
-                                                  TextInputAction.next,
-                                            ),
+                      ),
+                      child: IntrinsicHeight(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            32,
+                            pad.top + topHeroGap,
+                            32,
+                            pad.bottom + 28,
+                          ),
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 380),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  // Centered minimalist Osmium brand lockup
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(11),
+                                        child: Image.asset(
+                                          'assets/images/osmium_logo.png',
+                                          width: 44,
+                                          height: 44,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(
+                                        context.l10n.appTitle,
+                                        style: TextStyle(
+                                          fontFamily: OsmiumTheme.fontFamily,
+                                          fontSize: 30,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.4,
+                                          color: OsmiumColors.textPrimary(
+                                            isDark,
                                           ),
-                                          const SizedBox(width: 8),
-                                          MiuixTextButton(
-                                            _codeCooldown > 0
-                                                ? '${_codeCooldown}s'
-                                                : context.l10n.getCode,
-                                            enabled:
-                                                _canLogin &&
-                                                !_sendingCode &&
-                                                _codeCooldown == 0,
-                                            onPressed: _sendRegisterCode,
-                                            minHeight: 44,
-                                            colors: MiuixButtonColors(
-                                              color: fieldColors.backgroundColor,
-                                              disabledColor:
-                                                  fieldColors.backgroundColor,
-                                              contentColor: colors.primary,
-                                              disabledContentColor:
-                                                  colors.onSurfaceVariantSummary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 54),
+
+                                  // Clean frameless underline email input
+                                  _MinimalUnderlineField(
+                                    controller: _emailCtrl,
+                                    hintText: context.l10n.email,
+                                    keyboardType: TextInputType.emailAddress,
+                                    textInputAction: TextInputAction.next,
+                                    trailing: _emailCtrl.text.isNotEmpty
+                                        ? GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () {
+                                              _emailCtrl.clear();
+                                              setState(() => _error = null);
+                                            },
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(6),
+                                              child: Icon(
+                                                Icons.cancel_rounded,
+                                                size: 18,
+                                                color: OsmiumColors.textMuted(
+                                                  isDark,
+                                                ),
+                                              ),
+                                            ),
+                                          )
+                                        : null,
+                                  ),
+
+                                  // Smooth register fields reveal
+                                  OsmiumAnimatedReveal(
+                                    visible: _isRegister,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        const SizedBox(height: 16),
+                                        _MinimalUnderlineField(
+                                          controller: _usernameCtrl,
+                                          hintText: context.l10n.displayName,
+                                          textInputAction: TextInputAction.next,
+                                        ),
+                                        if (_registrationVerifyEmail) ...[
+                                          const SizedBox(height: 16),
+                                          _MinimalUnderlineField(
+                                            controller: _codeCtrl,
+                                            hintText: context.l10n.code,
+                                            keyboardType: TextInputType.number,
+                                            textInputAction:
+                                                TextInputAction.next,
+                                            trailing: GestureDetector(
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap:
+                                                  (_canLogin &&
+                                                      !_sendingCode &&
+                                                      _codeCooldown == 0)
+                                                  ? _sendRegisterCode
+                                                  : null,
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 4,
+                                                      vertical: 6,
+                                                    ),
+                                                child: Text(
+                                                  _codeCooldown > 0
+                                                      ? '${_codeCooldown}s'
+                                                      : context.l10n.getCode,
+                                                  style: TextStyle(
+                                                    fontFamily:
+                                                        OsmiumTheme.fontFamily,
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w500,
+                                                    color:
+                                                        (_canLogin &&
+                                                            !_sendingCode &&
+                                                            _codeCooldown == 0)
+                                                        ? brandColor
+                                                        : OsmiumColors.textMuted(
+                                                            isDark,
+                                                          ),
+                                                  ),
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         ],
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              MiuixTextField(
-                                controller: _passwordCtrl,
-                                label: context.l10n.password,
-                                singleLine: true,
-                                colors: fieldColors,
-                                cornerRadius: OsmiumFieldDefaults.cornerRadius,
-                                insideMargin:
-                                    OsmiumFieldDefaults.floatingMargin,
-                                obscureText: _obscurePassword,
-                                textInputAction: TextInputAction.done,
-                                onSubmitted: (_) => _submit(),
-                                trailingIcon: MiuixIconButton(
-                                  onPressed: () {
-                                    OsmiumHaptics.selection();
-                                    setState(
-                                      () =>
-                                          _obscurePassword = !_obscurePassword,
-                                    );
-                                  },
-                                  minWidth: 40,
-                                  minHeight: 36,
-                                  child: Icon(
-                                    _obscurePassword
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                    size: 18,
-                                    color: colors.onSurfaceVariantSummary,
-                                  ),
-                                ),
-                              ),
-                              OsmiumAnimatedReveal(
-                                visible: _authApiFailed,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 10),
-                                  child: Container(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      12,
-                                      10,
-                                      10,
-                                      10,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: OsmiumColors.dangerBg(isDark)
-                                          .withValues(alpha: 0.85),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: MiuixText(
-                                            context.l10n.canTReachTheServerRightNowSoSigningInIsnTPossibl,
-                                            style: theme.textStyles.body2,
-                                            color: OsmiumColors.dangerFg(
-                                              isDark,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        MiuixTextButton(
-                                          context.l10n.actionRetry,
-                                          enabled: !_checkingAuthApi,
-                                          onPressed: _checkAuthAvailability,
-                                          minHeight: 32,
-                                        ),
                                       ],
                                     ),
                                   ),
-                                ),
-                              ),
-                              OsmiumAnimatedReveal(
-                                visible: _error != null,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 10),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: OsmiumColors.dangerBg(isDark)
-                                          .withValues(alpha: 0.85),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: MiuixText(
-                                      _error ?? '',
-                                      style: theme.textStyles.body2,
-                                      color: OsmiumColors.dangerFg(isDark),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              MiuixButton(
-                                onPressed:
-                                    (_canLogin && !_submitting && !_oauthBusy)
-                                    ? _submit
-                                    : null,
-                                colors: MiuixButtonDefaults.buttonColorsPrimary(
-                                  context,
-                                ),
-                                minHeight: 44,
-                                child: AnimatedSwitcher(
-                                  duration: OsmiumMotion.durationOr(
-                                    context,
-                                    OsmiumMotion.small,
-                                  ),
-                                  switchInCurve: MiuixMotion.standardDecelerate,
-                                  switchOutCurve:
-                                      MiuixMotion.standardAccelerate,
-                                  transitionBuilder: (child, animation) =>
-                                      FadeTransition(
-                                        opacity: animation,
-                                        child: ScaleTransition(
-                                          scale: Tween<double>(
-                                            begin: 0.9,
-                                            end: 1,
-                                          ).animate(animation),
-                                          child: child,
+
+                                  const SizedBox(height: 16),
+
+                                  // Clean frameless underline password input
+                                  _MinimalUnderlineField(
+                                    controller: _passwordCtrl,
+                                    hintText: context.l10n.password,
+                                    obscureText: _obscurePassword,
+                                    textInputAction: TextInputAction.done,
+                                    onSubmitted: (_) => _submit(),
+                                    trailing: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        OsmiumHaptics.selection();
+                                        setState(
+                                          () => _obscurePassword =
+                                              !_obscurePassword,
+                                        );
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(6),
+                                        child: Icon(
+                                          _obscurePassword
+                                              ? Icons.visibility_off_outlined
+                                              : Icons.visibility_outlined,
+                                          size: 19,
+                                          color: OsmiumColors.textMuted(isDark),
                                         ),
                                       ),
-                                  child: (_submitting || _checkingAuthApi)
-                                      ? SizedBox(
-                                          key: const ValueKey('submitting'),
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: colors.onPrimary,
+                                    ),
+                                  ),
+
+                                  // Server unreachable / validation error
+                                  OsmiumAnimatedReveal(
+                                    visible: _authApiFailed,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(top: 14),
+                                      child: Container(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          12,
+                                          10,
+                                          10,
+                                          10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: OsmiumColors.dangerBg(isDark),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
                                           ),
-                                        )
-                                      : Text(
-                                          _isRegister ? context.l10n.signUpAndSignIn : context.l10n.signIn3,
-                                          key: const ValueKey('idle'),
                                         ),
-                                ),
-                              ),
-                              OsmiumAnimatedReveal(
-                                visible: !_isRegister,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 10),
-                                  child: MiuixTextButton(
-                                    context.l10n.signInWithALoginKey,
-                                    enabled:
-                                        _canLogin &&
-                                        !_submitting &&
-                                        !_oauthBusy,
-                                    onPressed: _openLoginKeyDialog,
-                                    minHeight: 40,
-                                    colors: MiuixButtonColors(
-                                      color: fieldColors.backgroundColor,
-                                      disabledColor: fieldColors.backgroundColor
-                                          .withValues(alpha: 0.45),
-                                      contentColor: colors.onSurface,
-                                      disabledContentColor:
-                                          colors.disabledOnSecondaryVariant,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              OsmiumAnimatedReveal(
-                                visible: !_isRegister,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Align(
-                                    alignment: Alignment.centerRight,
-                                    child: MiuixTextButton(
-                                      context.l10n.canTSignIn,
-                                      enabled:
-                                          _canLogin &&
-                                          !_submitting &&
-                                          !_oauthBusy,
-                                      onPressed: _openRecoveryDialog,
-                                      minHeight: 34,
-                                      colors: MiuixButtonColors(
-                                        color: Colors.transparent,
-                                        disabledColor: Colors.transparent,
-                                        contentColor: colors.primary,
-                                        disabledContentColor:
-                                            colors.onSurfaceVariantSummary,
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: MiuixText(
+                                                context
+                                                    .l10n
+                                                    .canTReachTheServerRightNowSoSigningInIsnTPossibl,
+                                                style: theme.textStyles.body2,
+                                                color: OsmiumColors.dangerFg(
+                                                  isDark,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            MiuixTextButton(
+                                              context.l10n.actionRetry,
+                                              enabled: !_checkingAuthApi,
+                                              onPressed: _checkAuthAvailability,
+                                              minHeight: 32,
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ),
-                              if (_authApiReachable &&
-                                  _oauthProviders.hasAny) ...[
-                                const SizedBox(height: 18),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Divider(
-                                        height: 1,
-                                        color: colors.onSurface.withValues(
-                                          alpha: isDark ? 0.14 : 0.1,
+                                  OsmiumAnimatedReveal(
+                                    visible: _error != null,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(top: 12),
+                                      child: Text(
+                                        _error ?? '',
+                                        style: TextStyle(
+                                          fontFamily: OsmiumTheme.fontFamily,
+                                          fontSize: 13,
+                                          color: OsmiumColors.dangerFg(isDark),
                                         ),
                                       ),
                                     ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
+                                  ),
+
+                                  const SizedBox(height: 26),
+
+                                  // Full-width rounded-12 soft-gray-to-cobalt CTA button
+                                  GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: canTapCta ? _submit : null,
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 180,
                                       ),
-                                      child: MiuixText(
-                                        context.l10n.otherSignInOptions,
-                                        style: theme.textStyles.footnote1,
-                                        color: colors.onSurfaceVariantSummary,
+                                      height: 50,
+                                      decoration: BoxDecoration(
+                                        color: ctaReady
+                                            ? brandColor
+                                            : (isDark
+                                                  ? const Color(0xFF232733)
+                                                  : const Color(0xFFE2E6EC)),
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
+                                      alignment: Alignment.center,
+                                      child: (_submitting || _checkingAuthApi)
+                                          ? MiuixCircularProgressIndicator(
+                                              size: 20,
+                                              strokeWidth: 2.2,
+                                              colors:
+                                                  MiuixProgressIndicatorColors(
+                                                    foregroundColor: ctaReady
+                                                        ? Colors.white
+                                                        : OsmiumColors.textMuted(
+                                                            isDark,
+                                                          ),
+                                                    disabledForegroundColor:
+                                                        Colors.white54,
+                                                    backgroundColor:
+                                                        const Color(0x33FFFFFF),
+                                                  ),
+                                            )
+                                          : Text(
+                                              _isRegister
+                                                  ? context.l10n.signUpAndSignIn
+                                                  : context.l10n.signIn3,
+                                              style: TextStyle(
+                                                fontFamily:
+                                                    OsmiumTheme.fontFamily,
+                                                fontSize: 16.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: ctaReady
+                                                    ? Colors.white
+                                                    : OsmiumColors.textMuted(
+                                                        isDark,
+                                                      ),
+                                              ),
+                                            ),
                                     ),
-                                    Expanded(
-                                      child: Divider(
-                                        height: 1,
-                                        color: colors.onSurface.withValues(
-                                          alpha: isDark ? 0.14 : 0.1,
+                                  ),
+
+                                  const SizedBox(height: 18),
+
+                                  // Clean inline links under the CTA button
+                                  Wrap(
+                                    alignment: WrapAlignment.center,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: 16,
+                                    runSpacing: 8,
+                                    children: [
+                                      GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () {
+                                          OsmiumHaptics.selection();
+                                          setState(() {
+                                            _isRegister = !_isRegister;
+                                            if (_isRegister) {
+                                              unawaited(
+                                                _loadRegistrationPolicy(),
+                                              );
+                                            }
+                                            _error = null;
+                                          });
+                                        },
+                                        child: Text(
+                                          _isRegister
+                                              ? (isZh
+                                                    ? '已有账号？去登录'
+                                                    : context.l10n.signIn3)
+                                              : context.l10n.signUp,
+                                          style: TextStyle(
+                                            fontFamily: OsmiumTheme.fontFamily,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: brandColor,
+                                          ),
                                         ),
                                       ),
-                                    ),
+                                      if (!_isRegister) ...[
+                                        Container(
+                                          width: 1,
+                                          height: 12,
+                                          color: isDark
+                                              ? const Color(0xFF343946)
+                                              : const Color(0xFFD5DAE4),
+                                        ),
+                                        GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: canTapCta
+                                              ? _openLoginKeyDialog
+                                              : null,
+                                          child: Text(
+                                            context.l10n.signInWithALoginKey,
+                                            style: TextStyle(
+                                              fontFamily:
+                                                  OsmiumTheme.fontFamily,
+                                              fontSize: 13.5,
+                                              color: canTapCta
+                                                  ? OsmiumColors.textSecondary(
+                                                      isDark,
+                                                    )
+                                                  : OsmiumColors.textMuted(
+                                                      isDark,
+                                                    ),
+                                            ),
+                                          ),
+                                        ),
+                                        Container(
+                                          width: 1,
+                                          height: 12,
+                                          color: isDark
+                                              ? const Color(0xFF343946)
+                                              : const Color(0xFFD5DAE4),
+                                        ),
+                                        GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: canTapCta
+                                              ? _openRecoveryDialog
+                                              : null,
+                                          child: Text(
+                                            context.l10n.canTSignIn,
+                                            style: TextStyle(
+                                              fontFamily:
+                                                  OsmiumTheme.fontFamily,
+                                              fontSize: 13.5,
+                                              color: canTapCta
+                                                  ? OsmiumColors.textSecondary(
+                                                      isDark,
+                                                    )
+                                                  : OsmiumColors.textMuted(
+                                                      isDark,
+                                                    ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+
+                                  const Spacer(),
+                                  const SizedBox(height: 36),
+
+                                  // Bottom centered circular OAuth buttons + muted 2-line footnote
+                                  if (_authApiReachable &&
+                                      _oauthProviders.hasAny) ...[
+                                    _buildAvailableOAuthRow(isDark),
+                                    const SizedBox(height: 16),
                                   ],
-                                ),
-                                const SizedBox(height: 14),
-                                _buildAvailableOAuthRow(isDark),
-                              ],
-                            ],
+                                  Text(
+                                    isZh
+                                        ? '登录 Osmium 账号\n同步我的设备与远控配置'
+                                        : 'Sign in with your Osmium account\nto sync devices and preferences',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: OsmiumTheme.fontFamily,
+                                      fontSize: 12.5,
+                                      height: 1.55,
+                                      color: OsmiumColors.textMuted(isDark),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              if (Navigator.of(context).canPop())
+                Positioned(
+                  top: pad.top + 6,
+                  left: 8,
+                  child: MiuixIconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    minWidth: 40,
+                    minHeight: 40,
+                    child: Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 19,
+                      color: colors.onSurface,
+                      semanticLabel: context.l10n.back,
+                    ),
+                  ),
+                ),
+              MiuixOverlayDialog(
+                show: _oauthDialogVisible,
+                title: context.l10n.signInWithProvider(
+                  _oauthProviderLabel(_oauthProvider),
+                ),
+                onDismissRequest: _cancelOAuthFlow,
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: MiuixCircularProgressIndicator(
+                          size: 28,
+                          strokeWidth: 2.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    MiuixText(
+                      context.l10n.completeProviderAuthInBrowser(
+                        _oauthProviderLabel(_oauthProvider),
+                      ),
+                      style: theme.textStyles.body2,
+                      color: colors.onSurfaceVariantSummary,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: MiuixTextButton(
+                            context.l10n.actionCancel,
+                            onPressed: _cancelOAuthFlow,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: MiuixTextButton(
+                            context.l10n.reopen,
+                            onPressed: () {
+                              final url = _oauthSession?.authorizeUrl;
+                              if (url != null && url.isNotEmpty) {
+                                unawaited(
+                                  ref
+                                      .read(platformBridgeProvider)
+                                      .openExternalUrl(url),
+                                );
+                              }
+                            },
+                            colors: MiuixButtonDefaults.buttonColorsPrimary(
+                              context,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ),
-            Positioned(
-              top: pad.top + 6,
-              left: 8,
-              child: MiuixIconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                minWidth: 40,
-                minHeight: 40,
-                child: Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  size: 19,
-                  color: colors.onSurface,
-                  semanticLabel: context.l10n.back,
-                ),
-              ),
-            ),
-            MiuixOverlayDialog(
-              show: _oauthDialogVisible,
-              title: context.l10n.signInWithProvider(
-                _oauthProviderLabel(_oauthProvider),
-              ),
-              onDismissRequest: _cancelOAuthFlow,
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: colors.primary,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  MiuixText(
-                    context.l10n.completeProviderAuthInBrowser(
-                      _oauthProviderLabel(_oauthProvider),
-                    ),
-                    style: theme.textStyles.body2,
-                    color: colors.onSurfaceVariantSummary,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: MiuixTextButton(
-                          context.l10n.actionCancel,
-                          onPressed: _cancelOAuthFlow,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: MiuixTextButton(
-                          context.l10n.reopen,
-                          onPressed: () {
-                            final url = _oauthSession?.authorizeUrl;
-                            if (url != null && url.isNotEmpty) {
-                              unawaited(
-                                ref
-                                    .read(platformBridgeProvider)
-                                    .openExternalUrl(url),
-                              );
-                            }
-                          },
-                          colors: MiuixButtonDefaults.buttonColorsPrimary(
-                            context,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            _buildLoginKeyDialog(context),
-            _buildTwoFaDialog(context),
-            _buildRecoveryDialog(context),
-          ],
+              _buildLoginKeyDialog(context),
+              _buildTwoFaDialog(context),
+              _buildRecoveryDialog(context),
+            ],
+          ),
         );
       },
     );
@@ -1822,335 +1930,157 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 }
 
-class _OAuthProviderButton extends StatelessWidget {
-  const _OAuthProviderButton({
-    required this.label,
-    required this.icon,
-    required this.enabled,
-    required this.isDark,
-    required this.onPressed,
+class _MinimalUnderlineField extends StatefulWidget {
+  const _MinimalUnderlineField({
+    required this.controller,
+    required this.hintText,
+    this.obscureText = false,
+    this.keyboardType,
+    this.textInputAction,
+    this.onSubmitted,
+    this.trailing,
   });
 
-  final String label;
-  final Widget icon;
-  final bool enabled;
-  final bool isDark;
-  final VoidCallback onPressed;
+  final TextEditingController controller;
+  final String hintText;
+  final bool obscureText;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
+  final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = MiuixTheme.of(context).colors;
-    final bg = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.white.withValues(alpha: 0.72);
-    return MiuixButton(
-      onPressed: enabled ? onPressed : null,
-      minHeight: 40,
-      insideMargin: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      colors: MiuixButtonColors(
-        color: bg,
-        disabledColor: bg.withValues(alpha: 0.45),
-        contentColor: colors.onSurface,
-        disabledContentColor: colors.disabledOnSecondaryVariant,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          icon,
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: OsmiumTheme.fontFamily,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  State<_MinimalUnderlineField> createState() => _MinimalUnderlineFieldState();
+}
+
+class _MinimalUnderlineFieldState extends State<_MinimalUnderlineField> {
+  final FocusNode _focus = FocusNode();
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocusChange);
   }
-}
 
-/// Soft drifting colour fields behind the login glass, so the frost has
-/// something to refract.
-class _LoginBackdrop extends StatefulWidget {
-  const _LoginBackdrop({required this.isDark, required this.background});
-
-  final bool isDark;
-  final Color background;
-
-  @override
-  State<_LoginBackdrop> createState() => _LoginBackdropState();
-}
-
-class _LoginBackdropState extends State<_LoginBackdrop>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _drift = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 18),
-    value: 0.5,
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (OsmiumMotion.reduced(context)) {
-      _drift
-        ..stop()
-        ..value = 0.5;
-    } else if (!_drift.isAnimating) {
-      _drift.repeat(reverse: true);
+  void _onFocusChange() {
+    if (mounted && _focused != _focus.hasFocus) {
+      setState(() => _focused = _focus.hasFocus);
     }
   }
 
   @override
   void dispose() {
-    _drift.dispose();
+    _focus.removeListener(_onFocusChange);
+    _focus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: CustomPaint(
-        painter: _BlobPainter(
-          drift: _drift,
-          isDark: widget.isDark,
-          background: widget.background,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final lineColor = _focused
+        ? OsmiumColors.brand(isDark)
+        : (isDark ? const Color(0xFF2D3240) : const Color(0xFFDCE1EB));
+
+    return Material(
+      type: MaterialType.transparency,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.only(bottom: 6),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: lineColor, width: _focused ? 1.5 : 1.0),
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: widget.controller,
+                focusNode: _focus,
+                obscureText: widget.obscureText,
+                keyboardType: widget.keyboardType,
+                textInputAction: widget.textInputAction,
+                onSubmitted: widget.onSubmitted,
+                style: TextStyle(
+                  fontFamily: OsmiumTheme.fontFamily,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w500,
+                  color: OsmiumColors.textPrimary(isDark),
+                ),
+                cursorColor: OsmiumColors.brand(isDark),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  hintText: widget.hintText,
+                  hintStyle: TextStyle(
+                    fontFamily: OsmiumTheme.fontFamily,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w400,
+                    color: OsmiumColors.textMuted(isDark),
+                  ),
+                ),
+              ),
+            ),
+            ?widget.trailing,
+          ],
         ),
       ),
     );
   }
 }
 
-class _BlobPainter extends CustomPainter {
-  _BlobPainter({
-    required this.drift,
-    required this.isDark,
-    required this.background,
-  }) : super(repaint: drift);
-
-  final Animation<double> drift;
-  final bool isDark;
-  final Color background;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = background);
-    final t = Curves.easeInOutSine.transform(drift.value) * 2 * math.pi;
-    final w = size.width, h = size.height;
-    final k = isDark ? 0.62 : 1.0;
-
-    void blob(Offset c, double r, Color color) {
-      final rect = Rect.fromCircle(center: c, radius: r);
-      canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..shader = RadialGradient(colors: [color, color.withValues(alpha: 0)])
-              .createShader(rect),
-      );
-    }
-
-    blob(
-      Offset(w * (0.12 + 0.05 * math.sin(t)), h * (0.2 + 0.03 * math.cos(t))),
-      w * 0.78,
-      const Color(0xFF3482FF).withValues(alpha: 0.5 * k),
-    );
-    blob(
-      Offset(w * (0.96 - 0.04 * math.cos(t)), h * (0.44 + 0.04 * math.sin(t))),
-      w * 0.62,
-      const Color(0xFF2FC6E0).withValues(alpha: 0.42 * k),
-    );
-    blob(
-      Offset(w * (0.3 + 0.04 * math.cos(t)), h * (0.86 - 0.03 * math.sin(t))),
-      w * 0.7,
-      const Color(0xFF8A7DFF).withValues(alpha: 0.34 * k),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_BlobPainter oldDelegate) =>
-      oldDelegate.isDark != isDark || oldDelegate.background != background;
-}
-
-class _ModeToggle extends StatefulWidget {
-  const _ModeToggle({required this.isRegister, required this.onChanged});
-
-  final bool isRegister;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  State<_ModeToggle> createState() => _ModeToggleState();
-}
-
-class _ModeToggleState extends State<_ModeToggle>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _slide = AnimationController.unbounded(
-    vsync: this,
-    value: widget.isRegister ? 1 : 0,
-  );
-
-  bool _reduced = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reduced = OsmiumMotion.reduced(context);
-  }
-
-  @override
-  void didUpdateWidget(_ModeToggle oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.isRegister == widget.isRegister) return;
-    final target = widget.isRegister ? 1.0 : 0.0;
-    if (_reduced) {
-      _slide.value = target;
-    } else {
-      _slide.animateWith(
-        SpringSimulation(OsmiumMotion.emphasized, _slide.value, target, 0),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _slide.dispose();
-    super.dispose();
-  }
-
-  void _select(bool register) {
-    if (register == widget.isRegister) return;
-    OsmiumHaptics.selection();
-    widget.onChanged(register);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = MiuixTheme.of(context);
-    final colors = theme.colors;
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Container(
-      height: 36,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: colors.onSurface.withValues(alpha: isDark ? 0.07 : 0.05),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _slide,
-              builder: (context, child) => Align(
-                // A half-width pill inside a full-width parent only travels
-                // between the edges when the alignment spans -1 ... +1.
-                alignment: Alignment(
-                  (-1 + 2 * _slide.value).clamp(-1.0, 1.0),
-                  0,
-                ),
-                child: FractionallySizedBox(
-                  widthFactor: 0.5,
-                  heightFactor: 1,
-                  child: child,
-                ),
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.14)
-                      : Colors.white.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(9),
-                  boxShadow: isDark
-                      ? null
-                      : const [
-                          BoxShadow(
-                            color: Color(0x14000000),
-                            blurRadius: 6,
-                            offset: Offset(0, 1),
-                          ),
-                        ],
-                ),
-              ),
-            ),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: _TabPill(
-                  label: context.l10n.signIn3,
-                  register: false,
-                  animation: _slide,
-                  onTap: () => _select(false),
-                ),
-              ),
-              Expanded(
-                child: _TabPill(
-                  label: context.l10n.signUp,
-                  register: true,
-                  animation: _slide,
-                  onTap: () => _select(true),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TabPill extends StatelessWidget {
-  const _TabPill({
-    required this.label,
-    required this.register,
-    required this.animation,
-    required this.onTap,
+class _OAuthCircleButton extends StatelessWidget {
+  const _OAuthCircleButton({
+    required this.tooltip,
+    required this.backgroundColor,
+    this.borderColor,
+    required this.icon,
+    required this.enabled,
+    required this.onPressed,
   });
 
-  final String label;
-
-  /// Whether this pill is the register side of the toggle.
-  final bool register;
-  final Animation<double> animation;
-  final VoidCallback onTap;
+  final String tooltip;
+  final Color backgroundColor;
+  final Color? borderColor;
+  final Widget icon;
+  final bool enabled;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final colors = MiuixTheme.of(context).colors;
-    final reduced = OsmiumMotion.reduced(context);
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedBuilder(
-        animation: animation,
-        builder: (context, child) {
-          final value = animation.value.clamp(0.0, 1.0);
-          final double active = register ? value : 1 - value;
-          return Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontFamily: OsmiumTheme.fontFamily,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Color.lerp(
-                  colors.onSurfaceVariantSummary,
-                  colors.onSurface,
-                  reduced ? (active > 0.5 ? 1 : 0) : active,
+    return Tooltip(
+      message: tooltip,
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.45,
+        child: MiuixPressable(
+          enabled: enabled,
+          onPressed: enabled ? onPressed : null,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              shape: BoxShape.circle,
+              border: borderColor != null
+                  ? Border.all(color: borderColor!, width: 1)
+                  : null,
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 10,
+                  offset: Offset(0, 3),
                 ),
-              ),
+              ],
             ),
-          );
-        },
+            alignment: Alignment.center,
+            child: icon,
+          ),
+        ),
       ),
     );
   }

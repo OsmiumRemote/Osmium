@@ -20,6 +20,9 @@ enum TouchButtonAction {
 
 /// One virtual button of a touch layout.
 class TouchButtonSpec {
+  static const double minSize = 0.04;
+  static const double maxSize = 0.4;
+
   const TouchButtonSpec({
     required this.id,
     required this.label,
@@ -148,7 +151,7 @@ class TouchButtonSpec {
       x: ((json['x'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0).toDouble(),
       y: ((json['y'] as num?)?.toDouble() ?? 0.85).clamp(0.0, 1.0).toDouble(),
       size: ((json['size'] as num?)?.toDouble() ?? 0.12)
-          .clamp(0.04, 0.4)
+          .clamp(minSize, maxSize)
           .toDouble(),
       opacity: ((json['opacity'] as num?)?.toDouble() ?? 0.85)
           .clamp(0.2, 1.0)
@@ -169,6 +172,7 @@ class TouchLayoutPreset {
   static const int cloudPageSize = 30;
   static const int maxBytes = 16 * 1024;
   static const int maxButtons = 100;
+  static const int maxNameLength = 48;
 
   const TouchLayoutPreset({
     required this.id,
@@ -247,6 +251,7 @@ class TouchLayoutSnapshot {
     required this.total,
     required this.paged,
     this.nextCursor,
+    this.degraded = false,
   });
 
   final int revision;
@@ -254,6 +259,7 @@ class TouchLayoutSnapshot {
   final int total;
   final bool paged;
   final String? nextCursor;
+  final bool degraded;
 
   factory TouchLayoutSnapshot.fromJson(Map<String, dynamic> json) {
     final revision = json['revision'];
@@ -278,6 +284,7 @@ class TouchLayoutSnapshot {
       total: total is int ? total : presets.length,
       paged: paged,
       nextCursor: cursor as String?,
+      degraded: json['degraded'] == true,
     );
   }
 }

@@ -131,7 +131,7 @@ class RelayNodeInfo {
         parts.add(v);
       }
     }
-    final location = parts.isNotEmpty ? parts.join(' · ') : read('country');
+    final location = parts.isNotEmpty ? parts.join(' | ') : read('country');
     return RelayNodeInfo(
       label: read('label'),
       location: location,
@@ -145,6 +145,8 @@ class RelayFallbackEvent {
   const RelayFallbackEvent({
     this.routeId = '',
     this.unavailable = false,
+    this.replacement = false,
+    this.bitrateKbps,
     required this.sessionId,
     this.channel = 'video',
     required this.relayToken,
@@ -156,6 +158,8 @@ class RelayFallbackEvent {
 
   final String routeId;
   final bool unavailable;
+  final bool replacement;
+  final int? bitrateKbps;
   final String sessionId;
   final String channel;
   final String relayToken;
@@ -216,6 +220,15 @@ class ExtendedDisplayInviteEvent {
 }
 
 class SignalingClient {
+  static const _relayTransportCaps = [
+    'kcp-v1',
+    'community-relay-v2',
+    'community-relay-queue',
+    'community-relay-quality-v1',
+    'community-relay-path-v1',
+    'community-relay-overlap-v1',
+  ];
+
   /// session_end reason when the server tore the session down only because the
   /// peer's signaling socket dropped; a direct media path may still be alive.
   static const peerOfflineReason = 'PEER_SIGNALING_OFFLINE';
@@ -1100,6 +1113,16 @@ class SignalingClient {
         }
         break;
 
+      case 'relay_switch_commit':
+        final session = root['sessionId'];
+        final channel = root['channel'];
+        final route = root['routeId'];
+        if (session is String && channel is String && route is String) {
+          final commit = _relaySwitchCommits[(session.toUpperCase(), channel, route)];
+          if (commit != null && !commit.isCompleted) commit.complete(true);
+        }
+        break;
+
       case 'relay_fallback':
         final allocation = RelayFallbackEvent(
           sessionId: (root['sessionId'] ?? '').toString(),
@@ -1117,9 +1140,12 @@ class SignalingClient {
               : '/relay-audio',
           routeId: (root['routeId'] ?? '').toString(),
           unavailable: root['unavailable'] == true,
+          replacement: root['replacement'] == true,
+          bitrateKbps: root['bitrateKbps'] is int ? root['bitrateKbps'] as int : null,
           node: RelayNodeInfo.fromJson(root['relayNode'] ?? root['node']),
         );
-        if (allocation.routeId.isNotEmpty || allocation.unavailable) {
+        if (!allocation.replacement &&
+            (allocation.routeId.isNotEmpty || allocation.unavailable)) {
           _relayQueues.remove(_routeKey(allocation));
           if (allocation.unavailable) {
             _releaseRelayChannel(allocation.sessionId, allocation.channel);
@@ -1129,16 +1155,8 @@ class SignalingClient {
               unavailable: true, relayToken: '', relayPath: '',
             ));
             break;
-          } else if (allocation.channel == 'video') {
-            _setRelayBitrate(allocation.sessionId, allocation.routeId, root['bitrateKbps'], initial: true);
           }
-          final now = DateTime.now();
-          _relayRoutes.removeWhere(
-            (_, entry) => now.difference(entry.$2).inSeconds >= 60,
-          );
-          if (_relayRoutes.length < 256) {
-            _relayRoutes[_routeKey(allocation)] = (allocation, now);
-          }
+          _rememberRelayRoute(allocation);
         }
         _relayFallbackCtrl.add(allocation);
         break;
@@ -1329,14 +1347,7 @@ class SignalingClient {
       } catch (_) {}
       payload['candidates'] = parsed;
       payload['audioCandidates'] = parsedAudio;
-      payload['transportCaps'] = const [
-        'kcp-v1',
-        'audio-sep-v2',
-        'community-relay-v2',
-        'community-relay-queue',
-        'community-relay-quality-v1',
-        'community-relay-path-v1',
-      ];
+      payload['transportCaps'] = _relayTransportCaps;
     }
     return sendJson(payload);
   }
@@ -1359,19 +1370,15 @@ class SignalingClient {
       'sessionId': sessionId,
       'candidates': parsed,
       'audioCandidates': parsedAudio,
-      'transportCaps': const [
-        'kcp-v1',
-        'audio-sep-v2',
-        'community-relay-v2',
-        'community-relay-queue',
-        'community-relay-quality-v1',
-        'community-relay-path-v1',
-      ],
+      'transportCaps': _relayTransportCaps,
     });
   }
 
+  int? relayBitrateQuotaKbps(String sessionId) =>
+      _relayBitrates[sessionId.toUpperCase()]?.$2;
+
   int relayBitrateLimitKbps(String sessionId) =>
-      _relayBitrates[sessionId.toUpperCase()]?.$2 ?? 16000;
+      relayBitrateQuotaKbps(sessionId) ?? 16000;
 
   void _setRelayBitrate(String sessionId, String route, Object? kbps, {bool initial = false}) {
     if (sessionId.length != 32 || route.isEmpty || kbps is! int || kbps < 1 || kbps > 100000) return;
@@ -1457,9 +1464,36 @@ class SignalingClient {
   }
 
   final _relayRoutes = <String, (RelayFallbackEvent, DateTime)>{};
+  final _relaySwitchCommits = <(String, String, String), Completer<bool>>{};
 
   String _routeKey(RelayFallbackEvent route) =>
       '${route.sessionId.toUpperCase()}:${route.channel}';
+
+  void _rememberRelayRoute(RelayFallbackEvent route) {
+    if (route.channel == 'video' && route.bitrateKbps != null) {
+      _setRelayBitrate(route.sessionId, route.routeId, route.bitrateKbps, initial: true);
+    }
+    final now = DateTime.now();
+    _relayRoutes.removeWhere((_, entry) => now.difference(entry.$2).inSeconds >= 60);
+    final key = _routeKey(route);
+    if (_relayRoutes.containsKey(key) || _relayRoutes.length < 256) {
+      _relayRoutes[key] = (route, now);
+    }
+  }
+
+  Future<bool> waitForRelaySwitchCommit(RelayFallbackEvent route) async {
+    final key = (route.sessionId.toUpperCase(), route.channel, route.routeId);
+    if (_relaySwitchCommits.containsKey(key)) return false;
+    final commit = _relaySwitchCommits[key] = Completer<bool>();
+    try {
+      sendRelayRouteStatus(route, 'prepared');
+      return await commit.future.timeout(const Duration(seconds: 7), onTimeout: () => false);
+    } finally {
+      _relaySwitchCommits.remove(key);
+    }
+  }
+
+  void activatePreparedRelay(RelayFallbackEvent route) => _rememberRelayRoute(route);
 
   RelayFallbackEvent latestRelayRoute(RelayFallbackEvent route) {
     final current = _relayRoutes[_routeKey(route)];
@@ -1651,6 +1685,9 @@ class SignalingClient {
 
   void dispose() {
     stop();
+    for (final commit in _relaySwitchCommits.values) {
+      if (!commit.isCompleted) commit.complete(false);
+    }
     _stateCtrl.close();
     _devicesCtrl.close();
     _challengeCtrl.close();

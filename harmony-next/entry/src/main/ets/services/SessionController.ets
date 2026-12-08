@@ -2,6 +2,7 @@ import { connection } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AccountSession } from '../models/Models';
 import { Store } from './Store';
+import { AudioPlayout } from './AudioPlayout';
 import { DeviceIdentity } from './DeviceIdentity';
 import { OsmiumApi } from './OsmiumApi';
 import { Bytes } from './proto/Bytes';
@@ -97,6 +98,8 @@ export class SessionController {
   private config: ConnectConfig = new ConnectConfig();
   private signal: SignalClient | null = null;
   private transport: UdpTransport | null = null;
+  private readonly audio = new AudioPlayout();
+  private audioEnabled: boolean = Store.getBool('audio', true);
   private session: AccountSession | null = null;
   private keyPair: EcdhKeyPair | null = null;
   private token: Uint8Array = new Uint8Array(16);
@@ -595,6 +598,7 @@ export class SessionController {
     }
 
     this.negotiated = true;
+    this.setAudioEnabled(this.audioEnabled);
     this.phase('streaming', '已连接');
     this.startRuntime();
   }
@@ -634,6 +638,7 @@ export class SessionController {
     }
     this.pingSentAt = nowUs();
     transport.sendApp(WireCodec.buildPing(this.pingSentAt));
+    if (this.audioEnabled) transport.sendApp(this.audio.feedback(this.pingSentAt));
   }
 
   private requestKeyFrame(): void {
@@ -670,6 +675,10 @@ export class SessionController {
     }
     this.lastPeerPacketAt = Date.now();
     const type = payload[0];
+    if (type === Wire.APP_AUDIO_FRAME) {
+      this.audio.push(payload);
+      return;
+    }
     if (type === Wire.APP_VIDEO_CHUNK) {
       this.handleVideoChunk(payload);
       return;
@@ -991,6 +1000,17 @@ export class SessionController {
     this.requestKeyFrame();
   }
 
+  setAudioEnabled(enabled: boolean): void {
+    this.audioEnabled = enabled;
+    this.audio.setEnabled(enabled);
+    const transport = this.transport;
+    if (transport === null || this.closing || !this.negotiated) return;
+    const command = new Uint8Array(8);
+    command[0] = Wire.APP_AUDIO_CONTROL;
+    command[4] = enabled ? 0 : 1;
+    transport.sendApp(command);
+  }
+
   stop(): void {
     if (this.closing) return;
     this.closing = true;
@@ -1001,6 +1021,7 @@ export class SessionController {
   }
 
   private shutdown(notifyServer: boolean, failed: boolean): void {
+    this.audio.close();
     this.negotiated = false;
     if (this.bridgeResendTimer !== -1) {
       clearInterval(this.bridgeResendTimer);

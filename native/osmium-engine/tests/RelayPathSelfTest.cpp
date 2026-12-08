@@ -56,6 +56,14 @@ int main()
     assert(osmium::relaypath::IsNewProbeRound(1, UINT16_MAX));
     assert(!osmium::relaypath::IsNewProbeRound(UINT16_MAX, 1));
 
+    using osmium::relaypath::IdleDirectKeepaliveDue;
+    assert(!IdleDirectKeepaliveDue(2000, 0, 0));
+    assert(!IdleDirectKeepaliveDue(1999, 1000, 0));
+    assert(IdleDirectKeepaliveDue(2000, 1000, 0));
+    assert(!IdleDirectKeepaliveDue(2500, 1000, 2000));
+    assert(IdleDirectKeepaliveDue(3000, 1000, 2000));
+    assert(!IdleDirectKeepaliveDue(1800, 2100, 0));
+
     constexpr uint64_t promotedAt = 1000;
     osmium::relaypath::DirectHealth loss;
     assert(!loss.ShouldReturn(2000, promotedAt, 2000, 2000, 1500, false));
@@ -67,6 +75,13 @@ int main()
     osmium::relaypath::DirectHealth noMedia;
     assert(!noMedia.ShouldReturn(2800, promotedAt, 1000, 0, 0, false));
     assert(noMedia.ShouldReturn(2800, promotedAt, 1000, 2600, 0, false));
+    assert(!noMedia.ShouldReturn(2600, promotedAt, 0, 2500, 0, false));
+    assert(noMedia.ShouldReturn(2700, promotedAt, 0, 2600, 0, false));
+    assert(!noMedia.ShouldReturn(2700, 2750, 1000, 2600, 0, false));
+
+    osmium::relaypath::DirectHealth afterSwitch{2000};
+    assert(!afterSwitch.ShouldReturn(4600, 3000, 4600, 4600, 1500, false));
+    assert(afterSwitch.ShouldReturn(6800, 3000, 6800, 6800, 1500, false));
 
     osmium::relaypath::DirectHealth reassembly;
     assert(!reassembly.ShouldReturn(3000, promotedAt, 3000, 3000, 0, true));

@@ -1,20 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_miuix/miuix.dart';
 
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 
-/// Keeps every tab mounted (state preserved) but only paints the active one.
-///
-/// Switching runs a short fade-through: the outgoing tab fades fast in place,
-/// the incoming tab fades in while drifting a few pixels from the side it sits
-/// on in the dock. Only those two subtrees are rebuilt per frame; the third
-/// stays offstage with its tickers muted.
+/// Keeps every tab mounted (state preserved) and performs a seamless
+/// WeChat-style direct full-width horizontal slide between the outgoing and
+/// incoming tabs — zero fade-in/fade-out, zero gap.
 class OsmiumTabSwitcher extends StatefulWidget {
   const OsmiumTabSwitcher({
     super.key,
     required this.index,
     required this.children,
-    this.duration = OsmiumMotion.tabSwitch,
+    this.duration = const Duration(milliseconds: 260),
   });
 
   final int index;
@@ -33,28 +29,15 @@ class _OsmiumTabSwitcherState extends State<OsmiumTabSwitcher>
     value: 1,
   )..addStatusListener(_onStatus);
 
-  /// How far the incoming tab drifts. A hint of direction, not a page slide.
-  static const double _drift = 20;
-
-  late final CurvedAnimation _incomingCurve = CurvedAnimation(
+  late final CurvedAnimation _slideCurve = CurvedAnimation(
     parent: _controller,
-    curve: MiuixMotion.standardDecelerate,
-  );
-
-  // The incoming fade starts a beat late so the two tabs barely overlap.
-  late final CurvedAnimation _incomingFade = CurvedAnimation(
-    parent: _controller,
-    curve: const Interval(0.2, 1, curve: MiuixMotion.standardDecelerate),
-  );
-
-  late final CurvedAnimation _outgoingCurve = CurvedAnimation(
-    parent: _controller,
-    curve: const Interval(0, 0.35, curve: MiuixMotion.standardAccelerate),
+    curve: Curves.easeOutCubic,
   );
 
   late int _current = widget.index;
   int? _previous;
-  // 1 when moving to a tab on the right, -1 when moving left.
+
+  /// +1 when moving to a tab on the right, -1 when moving left.
   double _direction = 1;
   bool _reduced = false;
 
@@ -88,9 +71,7 @@ class _OsmiumTabSwitcherState extends State<OsmiumTabSwitcher>
 
   @override
   void dispose() {
-    _incomingCurve.dispose();
-    _incomingFade.dispose();
-    _outgoingCurve.dispose();
+    _slideCurve.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -100,12 +81,14 @@ class _OsmiumTabSwitcherState extends State<OsmiumTabSwitcher>
     final bool animating = _previous != null;
     final int? previous = _previous;
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        for (int i = 0; i < widget.children.length; i++)
-          _tab(i, animating, previous),
-      ],
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (int i = 0; i < widget.children.length; i++)
+            _tab(i, animating, previous),
+        ],
+      ),
     );
   }
 
@@ -114,10 +97,8 @@ class _OsmiumTabSwitcherState extends State<OsmiumTabSwitcher>
     final bool leaving = animating && index == previous;
     final bool visible = active || leaving;
 
-    // The shape of this subtree must never change between states: swapping the
-    // AnimatedBuilder in or out reparents the tab and would re-create its state
-    // on every switch. So every tab is always wrapped the same way and only the
-    // animated values differ.
+    // Preserve identical wrapper structure across states so every tab retains
+    // its scroll offset and internal State without reparenting.
     return Positioned.fill(
       child: Offstage(
         offstage: !visible,
@@ -125,23 +106,23 @@ class _OsmiumTabSwitcherState extends State<OsmiumTabSwitcher>
           enabled: active,
           child: RepaintBoundary(
             child: AnimatedBuilder(
-              animation: _controller,
+              animation: _slideCurve,
               child: widget.children[index],
               builder: (context, child) {
-                double opacity = active ? 1.0 : 0.0;
-                double dx = 0;
-                if (active && animating) {
-                  opacity = _incomingFade.value;
-                  dx = (1 - _incomingCurve.value) * _drift * _direction;
-                } else if (leaving) {
-                  opacity = 1 - _outgoingCurve.value;
+                double dxFraction = 0.0;
+                if (animating) {
+                  final t = _slideCurve.value;
+                  if (active) {
+                    // Incoming page slides straight in from full off-screen edge
+                    dxFraction = (1.0 - t) * _direction;
+                  } else if (leaving) {
+                    // Outgoing page slides straight out edge-to-edge alongside it
+                    dxFraction = -t * _direction;
+                  }
                 }
-                return Opacity(
-                  opacity: opacity.clamp(0.0, 1.0),
-                  child: Transform.translate(
-                    offset: Offset(dx, 0),
-                    child: child,
-                  ),
+                return FractionalTranslation(
+                  translation: Offset(dxFraction, 0),
+                  child: child,
                 );
               },
             ),

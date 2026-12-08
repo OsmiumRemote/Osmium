@@ -18,12 +18,14 @@ import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/services/session/remote_session_controller.dart';
 import 'package:osmium_mobile/ui/session/widgets/connect_transition_overlay.dart';
 import 'package:osmium_mobile/ui/session/widgets/control_panel_sheet.dart';
+import 'package:osmium_mobile/ui/session/widgets/network_osd.dart';
 import 'package:osmium_mobile/ui/session/widgets/osd_capsule.dart';
 import 'package:osmium_mobile/ui/session/widgets/port_mapping_panel.dart';
 import 'package:osmium_mobile/ui/session/widgets/session_rail.dart';
 import 'package:osmium_mobile/ui/session/widgets/session_signals.dart';
 import 'package:osmium_mobile/ui/session/widgets/touch_control_layer.dart';
 import 'package:osmium_mobile/ui/session/widgets/touch_key_overlay.dart';
+import 'package:osmium_mobile/ui/session/widgets/touch_layout_toolbar.dart';
 import 'package:osmium_mobile/ui/session/widgets/virtual_keyboard_overlay.dart';
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 
@@ -38,6 +40,7 @@ class SessionView extends StatefulWidget {
     required this.controller,
     required this.signals,
     required this.settings,
+    this.initialRailFolded,
     required this.panelOpen,
     required this.keyboardMode,
     required this.onOpenPanel,
@@ -45,17 +48,24 @@ class SessionView extends StatefulWidget {
     required this.onToggleControlMode,
     required this.onKeyboardModeChanged,
     required this.onSettingsChanged,
+    this.onChangeExtendedDisplayResolution,
     required this.touchButtons,
     required this.touchEnabled,
+    this.onTouchEnabledChanged,
     required this.touchGameMode,
     required this.touchEditing,
     required this.onTouchButtonsChanged,
     required this.onTouchEditingChanged,
     required this.onOpenTouchEditor,
-    this.onEditTouchButton,
+    required this.onSelectTouchButton,
+    this.selectedTouchButtonId,
+    this.touchEditBusy = false,
     this.onApplyTouchEditing,
     this.touchEditorOpen = false,
     this.onCloseTouchEditor,
+    this.touchSchemePickerOpen = false,
+    this.onOpenTouchSchemePicker,
+    this.activeTouchPresetName,
     this.touchTapMode = false,
     this.onTapModeChanged,
     required this.onDisconnect,
@@ -68,6 +78,7 @@ class SessionView extends StatefulWidget {
   final RemoteSessionController controller;
   final SessionSignals signals;
   final OsmiumSettings settings;
+  final bool? initialRailFolded;
   final bool panelOpen;
   final KeyboardOverlayMode keyboardMode;
   final VoidCallback onOpenPanel;
@@ -75,12 +86,14 @@ class SessionView extends StatefulWidget {
   final VoidCallback onToggleControlMode;
   final ValueChanged<KeyboardOverlayMode> onKeyboardModeChanged;
   final ValueChanged<OsmiumSettings> onSettingsChanged;
+  final VoidCallback? onChangeExtendedDisplayResolution;
 
   /// Virtual touch buttons of the active layout (#11).
   final List<TouchButtonSpec> touchButtons;
 
   /// The layout is opt-in: nothing is drawn until the user enables it.
   final bool touchEnabled;
+  final ValueChanged<bool>? onTouchEnabledChanged;
 
   /// Right-finger aim/click pad used while a virtual stick moves the player.
   final bool touchGameMode;
@@ -90,10 +103,15 @@ class SessionView extends StatefulWidget {
   final ValueChanged<List<TouchButtonSpec>> onTouchButtonsChanged;
   final ValueChanged<bool> onTouchEditingChanged;
   final VoidCallback onOpenTouchEditor;
-  final ValueChanged<TouchButtonSpec>? onEditTouchButton;
+  final ValueChanged<String?> onSelectTouchButton;
+  final String? selectedTouchButtonId;
+  final bool touchEditBusy;
   final VoidCallback? onApplyTouchEditing;
   final bool touchEditorOpen;
   final VoidCallback? onCloseTouchEditor;
+  final bool touchSchemePickerOpen;
+  final VoidCallback? onOpenTouchSchemePicker;
+  final String? activeTouchPresetName;
   final bool touchTapMode;
   final ValueChanged<bool>? onTapModeChanged;
   final VoidCallback onDisconnect;
@@ -115,7 +133,7 @@ class _SessionViewState extends State<SessionView>
   late final AnimationController _videoReveal;
   final ValueNotifier<double> _keyboardBar = ValueNotifier(0);
   final GlobalKey _precisionDockBoundsKey = GlobalKey();
-  bool _railFolded = _savedRailFolded;
+  late bool _railFolded = widget.initialRailFolded ?? _savedRailFolded;
 
   // The last host focus the IME came up for, and whether the IME is up only
   // because of it (so focus leaving may take it down again).
@@ -125,6 +143,11 @@ class _SessionViewState extends State<SessionView>
   // two; the IME waits that out instead of flickering.
   Timer? _lowerTimer;
   final Map<PhysicalKeyboardKey, WinKeySpec> _heldPhysicalKeys = {};
+
+  bool get _androidKeyboard => defaultTargetPlatform == TargetPlatform.android;
+  KeyboardOverlayMode get _automaticKeyboardMode => _androidKeyboard
+      ? KeyboardOverlayMode.floatingIme
+      : KeyboardOverlayMode.systemIme;
 
   @override
   void initState() {
@@ -184,26 +207,23 @@ class _SessionViewState extends State<SessionView>
       _lowerTimer?.cancel();
       final wasAutoRaised = _imeRaisedByFocus;
       _imeRaisedByFocus = false;
-      if (wasAutoRaised &&
-          widget.keyboardMode == KeyboardOverlayMode.systemIme) {
+      if (wasAutoRaised && widget.keyboardMode == _automaticKeyboardMode) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted &&
               !widget.settings.autoShowIme &&
-              widget.keyboardMode == KeyboardOverlayMode.systemIme) {
+              widget.keyboardMode == _automaticKeyboardMode) {
             widget.onKeyboardModeChanged(KeyboardOverlayMode.none);
           }
         });
       }
     }
-    if (widget.panelOpen && !oldWidget.panelOpen && _railFolded) {
-      _railFolded = false;
-      _savedRailFolded = false;
-    }
+    final panelOpened = widget.panelOpen && !oldWidget.panelOpen;
     // Dragging the layout puts its Apply action in the rail, which only helps
     // if the rail is actually unfolded.
-    if (widget.touchEditing && !oldWidget.touchEditing && _railFolded) {
+    final startedEditing = widget.touchEditing && !oldWidget.touchEditing;
+    if (_railFolded && (panelOpened || startedEditing)) {
       _railFolded = false;
-      _savedRailFolded = false;
+      if (widget.initialRailFolded == null) _savedRailFolded = false;
     }
   }
 
@@ -238,7 +258,7 @@ class _SessionViewState extends State<SessionView>
     if (_railFolded == folded) return;
     setState(() {
       _railFolded = folded;
-      _savedRailFolded = folded;
+      if (widget.initialRailFolded == null) _savedRailFolded = folded;
     });
   }
 
@@ -267,13 +287,13 @@ class _SessionViewState extends State<SessionView>
         return;
       }
       _imeRaisedByFocus = true;
-      widget.onKeyboardModeChanged(KeyboardOverlayMode.systemIme);
+      widget.onKeyboardModeChanged(_automaticKeyboardMode);
     } else if (_imeRaisedByFocus) {
       _lowerTimer?.cancel();
       _lowerTimer = Timer(const Duration(milliseconds: 400), () {
         if (!mounted || !_imeRaisedByFocus) return;
         _imeRaisedByFocus = false;
-        if (widget.keyboardMode == KeyboardOverlayMode.systemIme) {
+        if (widget.keyboardMode == _automaticKeyboardMode) {
           widget.onKeyboardModeChanged(KeyboardOverlayMode.none);
         }
       });
@@ -307,6 +327,9 @@ class _SessionViewState extends State<SessionView>
     final pad = MediaQuery.paddingOf(context);
     final isLandscape = size.width > size.height;
     final phase = widget.signals.phase.value;
+    final phoneIme =
+        _androidKeyboard &&
+        widget.keyboardMode == KeyboardOverlayMode.systemIme;
     final railVisible =
         phase == SessionPhase.streaming &&
         widget.keyboardMode == KeyboardOverlayMode.none;
@@ -351,148 +374,195 @@ class _SessionViewState extends State<SessionView>
                   sensitivity: settings.cursorSensitivity,
                   cursorScale: settings.cursorScale,
                   magnifierEnabled: settings.precisionMagnifierEnabled,
-                  showPrecisionDock: settings.precisionDockEnabled,
+                  showPrecisionDock: settings.precisionDockEnabled && !phoneIme,
+                  onClosePrecisionDock: () => widget.onSettingsChanged(
+                    settings.copyWith(precisionDockEnabled: false),
+                  ),
                   precisionDockBoundsKey: _precisionDockBoundsKey,
                   pinchZoomEnabled: settings.pinchZoomEnabled,
                   enableHaptics: settings.enableHaptics,
                   onUserInteraction: () {},
                   keyboardBar: _keyboardBar,
+                  gesturesEnabled: !widget.touchEditing,
+                  inputOverlay: phoneIme
+                      ? null
+                      : TouchKeyOverlay(
+                          controller: widget.controller,
+                          buttons: widget.touchButtons,
+                          enabled: widget.touchEnabled,
+                          inputEnabled:
+                              phase == SessionPhase.streaming &&
+                              !widget.panelOpen &&
+                              !widget.portMappingOpen &&
+                              widget.keyboardMode == KeyboardOverlayMode.none,
+                          gameMode: widget.touchGameMode,
+                          lookSpeed: settings.gameLookSpeed,
+                          lookSensitivity: settings.gameLookSensitivity,
+                          displayMode: settings.displayMode,
+                          devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                            context,
+                          ),
+                          editing: widget.touchEditing,
+                          onButtonsChanged: widget.onTouchButtonsChanged,
+                          onEditButton: (button) =>
+                              widget.onSelectTouchButton(button.id),
+                          selectedButtonId: widget.touchEditing
+                              ? widget.selectedTouchButtonId
+                              : null,
+                          editorOpen: widget.touchEditorOpen,
+                          onCloseEditor: widget.onCloseTouchEditor,
+                          tapAsTouch: widget.touchTapMode,
+                          onTapModeChanged: widget.onTapModeChanged,
+                        ),
                 ),
               ),
-            ),
-          ),
-
-          // Virtual touch buttons drawn over the picture (#11)
-          Positioned.fill(
-            right: isLandscape ? railExtent : 0,
-            bottom: isLandscape ? 0 : railExtent,
-            child: TouchKeyOverlay(
-              controller: widget.controller,
-              buttons: widget.touchButtons,
-              enabled: widget.touchEnabled,
-              inputEnabled: phase == SessionPhase.streaming &&
-                  !widget.panelOpen && !widget.portMappingOpen &&
-                  widget.keyboardMode == KeyboardOverlayMode.none,
-              gameMode: widget.touchGameMode,
-              lookSpeed: settings.gameLookSpeed,
-              lookSensitivity: settings.gameLookSensitivity,
-              displayMode: settings.displayMode,
-              devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-              editing: widget.touchEditing,
-              onButtonsChanged: widget.onTouchButtonsChanged,
-              onEditButton: widget.onEditTouchButton,
-              editorOpen: widget.touchEditorOpen,
-              onCloseEditor: widget.onCloseTouchEditor,
-              tapAsTouch: widget.touchTapMode,
-              onTapModeChanged: widget.onTapModeChanged,
             ),
           ),
 
           // Draggable OSD telemetry capsule, avoiding the docked rail
-          _DraggableOsd(
-            keyboardBar: _keyboardBar,
-            precisionDockBoundsKey: _precisionDockBoundsKey,
-            rightInset: railRightInset,
-            bottomInset: railBottomInset,
-            onTap: _cycleOsdLevel,
-            child: RepaintBoundary(
-              child: _OsdHost(
-                signals: widget.signals,
-                level: settings.osdLevel,
+          if (settings.osdLevel != OsdLevel.off || settings.showNetworkOsd)
+            _DraggableOsd(
+              controller: widget.controller,
+              keyboardBar: _keyboardBar,
+              precisionDockBoundsKey: _precisionDockBoundsKey,
+              rightInset: railRightInset,
+              bottomInset: railBottomInset,
+              onTap: _cycleOsdLevel,
+              performance: settings.osdLevel != OsdLevel.off
+                  ? RepaintBoundary(
+                      child: _OsdHost(
+                        signals: widget.signals,
+                        level: settings.osdLevel,
+                      ),
+                    )
+                  : null,
+              network: settings.showNetworkOsd
+                  ? RepaintBoundary(
+                      child: NetworkOsd(
+                        stats: widget.signals.stats,
+                        size: settings.networkOsdSize,
+                      ),
+                    )
+                  : null,
+              networkSize: NetworkOsd.dimensions(settings.networkOsdSize),
+            ),
+
+          if (widget.touchEditing &&
+              !widget.touchEditorOpen &&
+              !widget.touchSchemePickerOpen &&
+              !widget.panelOpen &&
+              !widget.portMappingOpen &&
+              widget.keyboardMode == KeyboardOverlayMode.none &&
+              widget.onApplyTouchEditing != null)
+            Positioned.fill(
+              right: isLandscape ? railExtent : 0,
+              bottom: isLandscape ? 0 : railExtent,
+              child: TouchLayoutToolbar(
+                buttons: widget.touchButtons,
+                selectedId: widget.selectedTouchButtonId,
+                onSelect: widget.onSelectTouchButton,
+                onChanged: widget.onTouchButtonsChanged,
+                onSave: widget.onApplyTouchEditing!,
+                busy: widget.touchEditBusy,
               ),
             ),
-          ),
 
-          // Frosted control panel docked flush beside/above the primary rail
-          RepaintBoundary(
-            child: ControlPanelSheet(
-              controller: widget.controller,
-              signals: widget.signals,
-              settings: settings,
-              railInset: railExtent,
-              visible: widget.panelOpen,
-              onSettingsChanged: widget.onSettingsChanged,
-              onOpenKeyboard: _setKeyboardMode,
-              onClose: widget.onClosePanel,
-              onDisconnect: widget.onDisconnect,
-              onOpenPortMapping: widget.onOpenPortMapping,
+          // Docked dark charcoal control panel flush beside the primary rail
+          if (!phoneIme)
+            RepaintBoundary(
+              child: ControlPanelSheet(
+                controller: widget.controller,
+                signals: widget.signals,
+                settings: settings,
+                railInset: railExtent,
+                visible: widget.panelOpen,
+                touchEnabled: widget.touchEnabled,
+                activeTouchPresetName: widget.activeTouchPresetName,
+                onTouchEnabledChanged: widget.onTouchEnabledChanged,
+                onOpenTouchSchemePicker: widget.onOpenTouchSchemePicker,
+                onOpenTouchEditor: widget.onOpenTouchEditor,
+                onSettingsChanged: widget.onSettingsChanged,
+                onChangeExtendedDisplayResolution: widget.onChangeExtendedDisplayResolution,
+                onOpenKeyboard: _setKeyboardMode,
+                onClose: widget.onClosePanel,
+                onDisconnect: widget.onDisconnect,
+                onOpenPortMapping: widget.onOpenPortMapping,
+              ),
             ),
-          ),
 
           // Second-level page over the control panel, same glass and dock
-          RepaintBoundary(
-            child: PortMappingPanel(
-              controller: widget.controller,
-              visible: widget.portMappingOpen,
-              onClose: () => widget.onClosePortMapping?.call(),
-              onBack: () {
-                widget.onClosePortMapping?.call();
-                widget.onOpenPanel();
-              },
+          if (!phoneIme)
+            RepaintBoundary(
+              child: PortMappingPanel(
+                controller: widget.controller,
+                visible: widget.portMappingOpen,
+                onClose: () => widget.onClosePortMapping?.call(),
+                onBack: () {
+                  widget.onClosePortMapping?.call();
+                  widget.onOpenPanel();
+                },
+              ),
             ),
-          ),
 
-          // Docked primary action rail (right in landscape, bottom in portrait)
-          SessionRail(
-            visible: railVisible,
-            folded: _railFolded,
-            onFoldChanged: _setRailFolded,
-            actions: [
-              SessionRailAction(
-                icon: Icons.tune_rounded,
-                label: context.l10n.controls,
-                active: widget.panelOpen || widget.portMappingOpen,
-                onTap: widget.panelOpen
-                    ? widget.onClosePanel
-                    : widget.onOpenPanel,
-              ),
-              SessionRailAction(
-                icon: Icons.keyboard_alt_outlined,
-                label: context.l10n.keyboard,
-                onTap: () => _setKeyboardMode(KeyboardOverlayMode.systemIme),
-              ),
-              SessionRailAction(
-                icon: Icons.near_me_rounded,
-                label: context.l10n.mouse,
-                active: settings.controlMode == ControlMode.precisionMouse,
-                onTap: widget.onToggleControlMode,
-              ),
-              SessionRailAction(
-                icon: Icons.desktop_windows_outlined,
-                label: context.l10n.desktop,
-                onTap: () => widget.controller.sendCombo([
-                  WinKeys.lWin,
-                  WinKeys.byLabel['D']!,
-                ]),
-              ),
-              SessionRailAction(
-                icon: Icons.grid_view_rounded,
-                label: context.l10n.taskView,
-                onTap: () => widget.controller.sendCombo([
-                  WinKeys.lWin,
-                  WinKeys.tab,
-                ]),
-              ),
-              SessionRailAction(
-                icon: Icons.gamepad_outlined,
-                label: OsmiumStrings.keys,
-                active:
-                    widget.touchEditorOpen ||
-                    widget.touchEnabled ||
-                    widget.touchEditing,
-                onTap: widget.onOpenTouchEditor,
-              ),
-              // While the layout is being dragged the commit sits here, so it
-              // never covers the buttons being placed.
-              if (widget.touchEditing && widget.onApplyTouchEditing != null)
+          // Docked solid black primary action rail (Images 5, 7, 8)
+          if (!phoneIme)
+            SessionRail(
+              visible: railVisible,
+              folded: _railFolded,
+              onFoldChanged: _setRailFolded,
+              actions: [
                 SessionRailAction(
-                  icon: Icons.check_rounded,
-                  label: OsmiumStrings.apply,
-                  active: true,
-                  onTap: widget.onApplyTouchEditing!,
+                  icon: Icons.tune_rounded,
+                  label: context.l10n.controls,
+                  active:
+                      widget.panelOpen ||
+                      widget.portMappingOpen ||
+                      widget.touchEditorOpen,
+                  onTap: widget.panelOpen
+                      ? widget.onClosePanel
+                      : widget.onOpenPanel,
                 ),
-            ],
-          ),
+                SessionRailAction(
+                  icon: Icons.keyboard_alt_outlined,
+                  label: context.l10n.keyboard,
+                  onTap: () => _setKeyboardMode(
+                    _androidKeyboard
+                        ? KeyboardOverlayMode.floatingIme
+                        : KeyboardOverlayMode.pcFull,
+                  ),
+                ),
+                if (widget.onOpenTouchSchemePicker != null)
+                  SessionRailAction(
+                    icon: Icons.gamepad_outlined,
+                    label: Localizations.localeOf(context).languageCode == 'zh'
+                        ? '操控方案'
+                        : 'Schemes',
+                    active: widget.touchSchemePickerOpen || widget.touchEnabled,
+                    onTap: widget.onOpenTouchSchemePicker!,
+                  ),
+                SessionRailAction(
+                  icon: Icons.desktop_windows_outlined,
+                  label: context.l10n.desktop,
+                  onTap: () => widget.controller.sendCombo([
+                    WinKeys.lWin,
+                    WinKeys.byLabel['D']!,
+                  ]),
+                ),
+                SessionRailAction(
+                  icon: Icons.grid_view_outlined,
+                  label: context.l10n.taskView,
+                  onTap: () =>
+                      widget.controller.sendCombo([WinKeys.lWin, WinKeys.tab]),
+                ),
+                if (widget.touchEditing && widget.onApplyTouchEditing != null)
+                  SessionRailAction(
+                    icon: Icons.check_rounded,
+                    label: OsmiumStrings.apply,
+                    active: true,
+                    onTap: widget.onApplyTouchEditing!,
+                  ),
+              ],
+            ),
 
           // Keyboard overlay (sticky modifiers + system IME / full PC keyboard)
           VirtualKeyboardOverlay(
@@ -515,9 +585,11 @@ class _SessionViewState extends State<SessionView>
           // Floating status toast pill
           Positioned(
             top: pad.top + 54,
-            left: 0,
-            right: 0,
-            child: RepaintBoundary(child: _ToastHost(signals: widget.signals)),
+            left: 12,
+            right: 12,
+            child: IgnorePointer(
+              child: RepaintBoundary(child: _ToastHost(signals: widget.signals)),
+            ),
           ),
         ],
       ),
@@ -531,13 +603,18 @@ class _SessionViewState extends State<SessionView>
 /// rides above it, then settles back.
 class _DraggableOsd extends StatefulWidget {
   const _DraggableOsd({
+    required this.controller,
     required this.keyboardBar,
     required this.precisionDockBoundsKey,
     required this.rightInset,
     required this.bottomInset,
     required this.onTap,
-    required this.child,
+    required this.performance,
+    required this.network,
+    required this.networkSize,
   });
+
+  final RemoteSessionController controller;
 
   /// Visible height of the keyboard bar above the system IME.
   final ValueListenable<double> keyboardBar;
@@ -545,41 +622,85 @@ class _DraggableOsd extends StatefulWidget {
   final double rightInset;
   final double bottomInset;
   final VoidCallback onTap;
-  final Widget child;
+  final Widget? performance;
+  final Widget? network;
+  final Size networkSize;
 
   @override
   State<_DraggableOsd> createState() => _DraggableOsdState();
 }
 
 class _DraggableOsdState extends State<_DraggableOsd> {
-  // Shared across sessions, like the orb's resting spot.
-  static Alignment _alignment = Alignment.bottomRight;
-  final GlobalKey _capsuleKey = GlobalKey();
-  final PanGestureRecognizer _overlapPan = PanGestureRecognizer();
+  late Alignment _alignment =
+      _restorePosition(widget.controller.profile.performanceOsdPosition) ??
+      Alignment.topLeft;
+  late Alignment? _networkAlignment = _restorePosition(
+    widget.controller.profile.networkOsdPosition,
+  );
+  final _layoutKey = GlobalKey();
+  final _capsuleKeys = {for (final item in _OsdChild.values) item: GlobalKey()};
+  final _overlapPans = {
+    for (final item in _OsdChild.values) item: PanGestureRecognizer(),
+  };
+
+  Alignment? _restorePosition(({double x, double y})? position) =>
+      position == null ? null : Alignment(position.x, position.y);
 
   @override
   void dispose() {
-    _overlapPan.dispose();
+    for (final pan in _overlapPans.values) {
+      pan.dispose();
+    }
     super.dispose();
   }
 
-  void _drag(DragUpdateDetails d, BoxConstraints area, double covered) {
-    final box = _capsuleKey.currentContext?.findRenderObject() as RenderBox?;
-    final size = box?.size ?? Size.zero;
+  void _drag(
+    _OsdChild item,
+    DragUpdateDetails d,
+    BoxConstraints area,
+    double covered,
+  ) {
+    final box = _capsuleKeys[item]?.currentContext?.findRenderObject();
+    final layout = _layoutKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || layout is! RenderBox) return;
+    final size = box.size;
     final freeW = area.maxWidth - size.width;
     final freeH = area.maxHeight - size.height;
     // Never park it under the keyboard, or dragging back up hits a dead zone.
     final maxY = freeH > 0 ? (1 - 2 * covered / freeH).clamp(-1.0, 1.0) : 1.0;
+    final current = layout.globalToLocal(box.localToGlobal(Offset.zero));
+    final anchor = item == _OsdChild.performance
+        ? _alignment
+        : _networkAlignment ??
+              Alignment(
+                freeW > 0 ? current.dx * 2 / freeW - 1 : -1,
+                freeH > 0 ? current.dy * 2 / freeH - 1 : -1,
+              );
     setState(() {
-      _alignment = Alignment(
+      final next = Alignment(
         freeW > 0
-            ? (_alignment.x + d.delta.dx * 2 / freeW).clamp(-1.0, 1.0)
-            : _alignment.x,
+            ? (anchor.x + d.delta.dx * 2 / freeW).clamp(-1.0, 1.0)
+            : anchor.x,
         freeH > 0
-            ? (_alignment.y + d.delta.dy * 2 / freeH).clamp(-1.0, maxY)
-            : _alignment.y,
+            ? (anchor.y + d.delta.dy * 2 / freeH).clamp(-1.0, maxY)
+            : anchor.y,
       );
+      if (item == _OsdChild.performance) {
+        _alignment = next;
+      } else {
+        _networkAlignment = next;
+      }
     });
+  }
+
+  void _savePosition(_OsdChild item) {
+    final network = item == _OsdChild.network;
+    final position = network ? _networkAlignment : _alignment;
+    if (position == null) return;
+    widget.controller.saveOsdPosition((
+      x: position.x,
+      y: position.y,
+    ), network: network);
   }
 
   @override
@@ -592,35 +713,70 @@ class _DraggableOsdState extends State<_DraggableOsd> {
       child: AnimatedPadding(
         duration: OsmiumMotion.durationOr(context, OsmiumMotion.small),
         curve: Curves.easeOutCubic,
-        padding: EdgeInsets.fromLTRB(pad.left + 14, pad.top + 10, right, bottom),
+        padding: EdgeInsets.fromLTRB(pad.left + 8, pad.top + 8, right, bottom),
         child: ValueListenableBuilder<double>(
           valueListenable: widget.keyboardBar,
-          builder: (context, bar, capsule) {
+          builder: (context, bar, _) {
             final keyboard = ime + bar;
             // How far the keyboard (plus a 10dp gap) reaches into the area.
             final covered = keyboard > 0
                 ? math.max(0.0, keyboard + 10 - bottom)
                 : 0.0;
             return LayoutBuilder(
-              builder: (context, area) => CustomSingleChildLayout(
-                delegate: _OsdLayout(_alignment, covered),
-                child: _OsdDockOverlap(
+              builder: (context, area) {
+                Widget dragHandle(
+                  _OsdChild item,
+                  Widget child, {
+                  VoidCallback? onTap,
+                }) => _OsdDockOverlap(
                   dockKey: widget.precisionDockBoundsKey,
                   onPointerDown: (event) {
-                    _overlapPan.onUpdate = (d) => _drag(d, area, covered);
-                    _overlapPan.addPointer(event);
+                    final pan = _overlapPans[item]!;
+                    pan.onUpdate = (d) => _drag(item, d, area, covered);
+                    pan.onEnd = (_) => _savePosition(item);
+                    pan.onCancel = () => _savePosition(item);
+                    pan.addPointer(event);
                   },
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: widget.onTap,
-                    onPanUpdate: (d) => _drag(d, area, covered),
-                    child: capsule,
+                    onTap: onTap,
+                    onPanUpdate: (d) => _drag(item, d, area, covered),
+                    onPanEnd: (_) => _savePosition(item),
+                    onPanCancel: () => _savePosition(item),
+                    child: KeyedSubtree(key: _capsuleKeys[item], child: child),
                   ),
-                ),
-              ),
+                );
+
+                final performance = widget.performance;
+                final network = widget.network;
+                return CustomMultiChildLayout(
+                  key: _layoutKey,
+                  delegate: _OsdLayout(
+                    _alignment,
+                    _networkAlignment,
+                    covered,
+                    widget.networkSize,
+                  ),
+                  children: [
+                    if (performance != null)
+                      LayoutId(
+                        id: _OsdChild.performance,
+                        child: dragHandle(
+                          _OsdChild.performance,
+                          performance,
+                          onTap: widget.onTap,
+                        ),
+                      ),
+                    if (network != null)
+                      LayoutId(
+                        id: _OsdChild.network,
+                        child: dragHandle(_OsdChild.network, network),
+                      ),
+                  ],
+                );
+              },
             );
           },
-          child: KeyedSubtree(key: _capsuleKey, child: widget.child),
         ),
       ),
     );
@@ -674,29 +830,87 @@ class _OsdDockHitBox extends RenderProxyBox {
   }
 }
 
-/// Places the capsule at its [alignment], lifted clear of the bottom
-/// [covered] strip.
-class _OsdLayout extends SingleChildLayoutDelegate {
-  const _OsdLayout(this.alignment, this.covered);
+enum _OsdChild { performance, network }
+enum _OsdSide { right, left, below, above }
 
+class _OsdLayout extends MultiChildLayoutDelegate {
+  _OsdLayout(this.alignment, this.networkAlignment, this.covered, this.networkSize);
   final Alignment alignment;
+  final Alignment? networkAlignment;
   final double covered;
+  final Size networkSize;
 
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      constraints.loosen();
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
+  Offset _anchor(Size size, Size childSize, double visibleHeight, Alignment anchor) {
     final freeW = math.max(0.0, size.width - childSize.width);
     final freeH = math.max(0.0, size.height - childSize.height);
-    final top = math.min((alignment.y + 1) / 2 * freeH, freeH - covered);
-    return Offset((alignment.x + 1) / 2 * freeW, math.max(0.0, top));
+    final top = math.min((anchor.y + 1) / 2 * freeH, visibleHeight - childSize.height);
+    return Offset((anchor.x + 1) / 2 * freeW, math.max(0.0, top));
+  }
+
+  @override
+  void performLayout(Size size) {
+    final visibleHeight = math.max(0.0, size.height - covered);
+    Rect? performance;
+    if (hasChild(_OsdChild.performance)) {
+      final dimensions = layoutChild(_OsdChild.performance, BoxConstraints.loose(size));
+      final offset = _anchor(size, dimensions, visibleHeight, alignment);
+      positionChild(_OsdChild.performance, offset);
+      if (!dimensions.isEmpty) performance = offset & dimensions;
+    }
+    if (!hasChild(_OsdChild.network)) return;
+
+    if (performance == null || networkAlignment != null) {
+      final chart = layoutChild(
+        _OsdChild.network,
+        BoxConstraints.loose(Size(size.width, visibleHeight)),
+      );
+      positionChild(
+        _OsdChild.network,
+        _anchor(
+          size,
+          chart,
+          visibleHeight,
+          networkAlignment ?? Alignment.topLeft,
+        ),
+      );
+      return;
+    }
+
+    const gap = 8.0;
+    final slots = <(_OsdSide, Size)>[
+      (_OsdSide.right, Size(math.max(0.0, size.width - performance.right - gap), visibleHeight)),
+      (_OsdSide.left, Size(math.max(0.0, performance.left - gap), visibleHeight)),
+      (_OsdSide.below, Size(size.width, math.max(0.0, visibleHeight - performance.bottom - gap))),
+      (_OsdSide.above, Size(size.width, math.max(0.0, performance.top - gap))),
+    ];
+    var bestSlot = slots.first;
+    var bestFit = -1.0;
+    for (final slot in slots) {
+      final fit = math.min(slot.$2.width / networkSize.width, slot.$2.height / networkSize.height);
+      if (fit > bestFit) {
+        bestSlot = slot;
+        bestFit = fit;
+      }
+      if (fit >= 1) break;
+    }
+    final chart = layoutChild(_OsdChild.network, BoxConstraints.loose(bestSlot.$2));
+    final alignedX = performance.left
+        .clamp(0.0, math.max(0.0, size.width - chart.width)).toDouble();
+    final alignedY = performance.top
+        .clamp(0.0, math.max(0.0, visibleHeight - chart.height)).toDouble();
+    final chartOffset = switch (bestSlot.$1) {
+      _OsdSide.right => Offset(performance.right + gap, alignedY),
+      _OsdSide.left => Offset(performance.left - gap - chart.width, alignedY),
+      _OsdSide.below => Offset(alignedX, performance.bottom + gap),
+      _OsdSide.above => Offset(alignedX, performance.top - gap - chart.height),
+    };
+    positionChild(_OsdChild.network, chartOffset);
   }
 
   @override
   bool shouldRelayout(_OsdLayout oldDelegate) =>
-      oldDelegate.alignment != alignment || oldDelegate.covered != covered;
+      oldDelegate.alignment != alignment || oldDelegate.covered != covered ||
+      oldDelegate.networkAlignment != networkAlignment || oldDelegate.networkSize != networkSize;
 }
 
 class _OsdHost extends StatelessWidget {
@@ -743,9 +957,13 @@ class _ToastHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<String?>(
-      valueListenable: signals.toast,
-      builder: (context, message, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([signals.toast, signals.weakNetwork]),
+      builder: (context, _) {
+        final weak = signals.toast.value == null && signals.weakNetwork.value;
+        final message = weak
+            ? context.l10n.weakNetworkNotice
+            : signals.toast.value;
         return AnimatedSwitcher(
           duration: OsmiumMotion.durationOr(context, OsmiumMotion.small),
           switchInCurve: Curves.easeOutCubic,
@@ -781,13 +999,19 @@ class _ToastHost extends StatelessWidget {
                             width: 0.75,
                           ),
                         ),
-                        child: Text(
-                          message,
-                          style: const TextStyle(
-                            fontFamily: OsmiumTheme.fontFamily,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.white,
+                        child: Semantics(
+                          liveRegion: weak,
+                          child: Text(
+                            message,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: OsmiumTheme.fontFamily,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                              color: weak
+                                  ? const Color(0xFFFFD890)
+                                  : Colors.white,
+                            ),
                           ),
                         ),
                       ),

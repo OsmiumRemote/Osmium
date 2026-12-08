@@ -12,6 +12,7 @@ import 'package:osmium_mobile/services/session/remote_session_controller.dart';
 import 'package:osmium_mobile/services/storage/port_mapping_store.dart';
 import 'package:osmium_mobile/ui/session/widgets/session_panel_widgets.dart';
 import 'package:osmium_mobile/ui/session/widgets/session_rail.dart';
+import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 
 /// Port mapping for the current session: listen on a loopback port here and
@@ -139,9 +140,14 @@ class _PortMappingPanelState extends State<PortMappingPanel>
 
   Future<void> _addOrEdit([PortMappingRule? existing]) async {
     OsmiumHaptics.selection();
-    final result = await showDialog<PortMappingRule>(
+    final result = await showMiuixModalDialog<PortMappingRule>(
       context: context,
-      builder: (_) => _RuleDialog(existing: existing, deviceId: _deviceId),
+      title: existing == null
+          ? context.l10n.newPortMapping
+          : context.l10n.editPortMapping,
+      contentBuilder: (_) => SessionDarkTheme(
+        child: _RuleDialog(existing: existing, deviceId: _deviceId),
+      ),
     );
     if (result == null || !mounted) return;
     final rules = List<PortMappingRule>.of(_rules);
@@ -318,23 +324,12 @@ class _PortMappingPanelState extends State<PortMappingPanel>
           ),
         ),
         const SizedBox(width: 10),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: OsmiumColors.accentOnGlass.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(
-              color: OsmiumColors.accentOnGlass.withValues(alpha: 0.28),
-              width: 0.75,
-            ),
-          ),
-          child: Text(
-            context.l10n.portMappingListening(running, _rules.length),
-            style: OsmiumTheme.monoStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: OsmiumColors.accentOnGlass,
-            ),
+        Text(
+          context.l10n.portMappingListening(running, _rules.length),
+          style: OsmiumTheme.monoStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: OsmiumColors.accentOnGlass,
           ),
         ),
       ],
@@ -394,10 +389,9 @@ class _PortMappingPanelState extends State<PortMappingPanel>
                     Padding(
                       padding: EdgeInsets.symmetric(vertical: 18),
                       child: Center(
-                        child: SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                        child: MiuixCircularProgressIndicator(
+                          size: 20,
+                          strokeWidth: 2,
                         ),
                       ),
                     ),
@@ -526,10 +520,9 @@ class _PortMappingPanelState extends State<PortMappingPanel>
                   width: 40,
                   height: 18,
                   child: Center(
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                    child: MiuixCircularProgressIndicator(
+                      size: 16,
+                      strokeWidth: 2,
                     ),
                   ),
                 ),
@@ -621,98 +614,75 @@ class _RuleDialogState extends State<_RuleDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return SessionDarkTheme(
-      child: AlertDialog(
-        backgroundColor: const Color(0xFF171C26),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(
-            color: OsmiumColors.sessionGlassBorder,
-            width: 0.75,
-          ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _field(
+          controller: _localPort,
+          label: context.l10n.localPort,
+          hint: context.l10n.eG8080,
+          digits: true,
         ),
-        title: Text(
-          widget.existing == null ? context.l10n.newPortMapping : context.l10n.editPortMapping,
-          style: const TextStyle(
-            fontFamily: OsmiumTheme.fontFamily,
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-            color: Colors.white,
-          ),
+        const SizedBox(height: 10),
+        _field(controller: _targetAddress, label: context.l10n.targetAddress),
+        const SizedBox(height: 10),
+        _field(
+          controller: _targetPort,
+          label: context.l10n.targetPort,
+          hint: context.l10n.eG80,
+          digits: true,
         ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _field(
-                controller: _localPort,
-                label: context.l10n.localPort,
-                hint: context.l10n.eG8080,
-                digits: true,
-              ),
-              const SizedBox(height: 10),
-              _field(controller: _targetAddress, label: context.l10n.targetAddress),
-              const SizedBox(height: 10),
-              _field(
-                controller: _targetPort,
-                label: context.l10n.targetPort,
-                hint: context.l10n.eG80,
-                digits: true,
-              ),
-              const SizedBox(height: 10),
-              _field(
-                controller: _name,
-                label: context.l10n.nameOptional,
-                hint: context.l10n.eGHomeDashboard,
-              ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.error_outline_rounded,
-                        size: 15,
-                        color: OsmiumColors.dangerFgDark,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          _error!,
-                          style: TextStyle(
-                            fontFamily: OsmiumTheme.fontFamily,
-                            fontSize: 11.5,
-                            color: OsmiumColors.dangerFgDark,
-                          ),
-                        ),
-                      ),
-                    ],
+        const SizedBox(height: 10),
+        _field(
+          controller: _name,
+          label: context.l10n.nameOptional,
+          hint: context.l10n.eGHomeDashboard,
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.error_outline_rounded,
+                  size: 15,
+                  color: OsmiumColors.dangerFgDark,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      fontFamily: OsmiumTheme.fontFamily,
+                      fontSize: 11.5,
+                      color: OsmiumColors.dangerFgDark,
+                    ),
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(
-              context.l10n.actionCancel,
-              style: TextStyle(
-                fontFamily: OsmiumTheme.fontFamily,
-                color: Colors.white.withValues(alpha: 0.6),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: MiuixTextButton(
+                context.l10n.actionCancel,
+                onPressed: () => Navigator.of(context).pop(),
               ),
             ),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: OsmiumColors.accentOnGlass,
-              foregroundColor: const Color(0xFF0A1018),
+            const SizedBox(width: 12),
+            Expanded(
+              child: MiuixTextButton(
+                context.l10n.actionSave,
+                onPressed: _submit,
+                colors: MiuixButtonDefaults.buttonColorsPrimary(context),
+              ),
             ),
-            onPressed: _submit,
-            child: Text(context.l10n.actionSave),
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 

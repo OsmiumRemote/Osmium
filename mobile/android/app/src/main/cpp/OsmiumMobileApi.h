@@ -43,6 +43,26 @@ typedef struct OsmiumMobileStats
     int32_t sessionActive;
 } OsmiumMobileStats;
 
+typedef struct OsmiumMobileSessionDiagnostics
+{
+    uint32_t videoPackets;
+    uint32_t parityPackets;
+    uint32_t completedKeyframes;
+    uint32_t framesPassedToDecoder;
+    uint32_t renderedFrames;
+    uint32_t idrRequests;
+    uint32_t keyframeNacks;
+    uint32_t pipelineRecoveries;
+    uint32_t hardRecoveries;
+    uint32_t queuedFrames;
+    uint32_t waitingForKeyframe;
+    uint32_t decoderWaitingForKeyframe;
+    uint32_t surfaceReady;
+    int32_t lastTrafficAgeMs;
+    int32_t lastVideoPacketAgeMs;
+    int32_t lastRenderAgeMs;
+} OsmiumMobileSessionDiagnostics;
+
 typedef struct OsmiumMobileGamepadState
 {
     uint8_t controllerIndex;
@@ -124,6 +144,7 @@ OSMIUM_MOBILE_API void OsmiumMobile_ConfigureTransportP2pUpgrade(
     int32_t initialDelayMs,
     int32_t intervalMs);
 
+OSMIUM_MOBILE_API int32_t OsmiumMobile_SetTransportRelayPreference(void* transport, int32_t enabled);
 OSMIUM_MOBILE_API int32_t OsmiumMobile_GetTransportRoute(
     void* transport);
 
@@ -225,7 +246,19 @@ OSMIUM_MOBILE_API int32_t OsmiumMobile_GetStats(
     void* session,
     OsmiumMobileStats* outStats);
 
+#if defined(__ANDROID__)
+OSMIUM_MOBILE_API void OsmiumMobile_EnableIpv4Standby(void* transport);
+OSMIUM_MOBILE_API void OsmiumMobile_RequestIpv4StandbySwitch(void* transport, int32_t enabled);
+OSMIUM_MOBILE_API int32_t OsmiumMobile_GetDirectStandbyStatus(void* transport);
+OSMIUM_MOBILE_API int32_t OsmiumMobile_GetStalledVideoRoute(void* session);
+OSMIUM_MOBILE_API void OsmiumMobile_RequestRecoveryKeyframe(void* session);
+#endif
+
 // Returns >0 if event written, 0 if queue empty, -1 if buffer too small (outEvent->payloadLen set)
+OSMIUM_MOBILE_API int32_t OsmiumMobile_GetSessionDiagnostics(
+    void* session,
+    OsmiumMobileSessionDiagnostics* outDiagnostics);
+
 OSMIUM_MOBILE_API int32_t OsmiumMobile_PollEvent(
     void* session,
     OsmiumMobileEvent* outEvent,
@@ -245,6 +278,13 @@ OSMIUM_MOBILE_API void OsmiumMobile_SendMouseButton(
     void* session,
     uint8_t button,
     int32_t isDown);
+
+OSMIUM_MOBILE_API void OsmiumMobile_SendMouseClick(
+    void* session,
+    uint8_t button,
+    int32_t hasPosition,
+    float x,
+    float y);
 
 OSMIUM_MOBILE_API void OsmiumMobile_SendMouseWheel(
     void* session,

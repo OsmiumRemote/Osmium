@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 import 'package:osmium_mobile/core/models/account_models.dart';
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
@@ -22,11 +24,11 @@ import 'package:osmium_mobile/ui/quick_launch/quick_launch_tab.dart';
 import 'package:osmium_mobile/ui/session/remote_session_page.dart';
 import 'package:osmium_mobile/ui/shared/announcement_dialog.dart';
 import 'package:osmium_mobile/ui/shared/extended_display_invite_dialog.dart';
+import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 import 'package:osmium_mobile/ui/shared/update_dialog.dart';
 import 'package:osmium_mobile/ui/widgets/osmium_container_route.dart';
 import 'package:osmium_mobile/ui/widgets/osmium_dock_scope.dart';
 import 'package:osmium_mobile/ui/widgets/osmium_tab_switcher.dart';
-import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 
 const double _dockHeight = 52;
 const double _dockBottomGap = 12;
@@ -126,20 +128,19 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   Future<void> _drainAnnouncementQueue() async {
     if (_showingAnnouncement || _remoteSessionOpen || !mounted) return;
-    while (_announcementQueue.isNotEmpty && !_remoteSessionOpen && mounted) {
-      final next = _announcementQueue.removeAt(0);
-      _queuedAnnouncementIds.remove(next.id);
-      final dismissed = await MobileAnnouncementService.loadDismissedIds();
-      if (!mounted || dismissed.contains(next.id)) continue;
-      _showingAnnouncement = true;
-      try {
-        final confirmed = await showServerAnnouncementDialog(context, next);
+    if (_announcementQueue.isEmpty) return;
+    _showingAnnouncement = true;
+    try {
+      while (_announcementQueue.isNotEmpty && mounted && !_remoteSessionOpen) {
+        final item = _announcementQueue.removeAt(0);
+        if (!mounted) break;
+        final confirmed = await showServerAnnouncementDialog(context, item);
         if (confirmed) {
-          await MobileAnnouncementService.markDismissed(next.id);
+          await MobileAnnouncementService.markDismissed(item.id);
         }
-      } finally {
-        _showingAnnouncement = false;
       }
+    } finally {
+      _showingAnnouncement = false;
     }
   }
 
@@ -160,17 +161,17 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
     _showingExtDisplayInvite = true;
     try {
-      final spec = RemoteSessionController.resolveNativeExtendedDisplaySpec();
-      final accepted = await showExtendedDisplayInviteDialog(
+      final request = await chooseExtendedDisplaySession(
         context,
-        invite,
-        width: spec.width,
-        height: spec.height,
-        refreshRate: spec.refreshRate,
+        app: app,
+        platformBridge: ref.read(platformBridgeProvider),
+        deviceId: invite.hostDeviceId,
+        deviceName: invite.hostDeviceName,
+        invite: invite,
       );
       if (!mounted) return;
 
-      if (!accepted) {
+      if (request == null) {
         app.signaling.sendExtendedDisplayInviteReply(
           inviteId: invite.inviteId,
           hostDeviceId: invite.hostDeviceId,
@@ -185,25 +186,18 @@ class _HomeShellState extends ConsumerState<HomeShell>
         hostDeviceId: invite.hostDeviceId,
         accepted: true,
         displaySpec: {
-          'width': spec.width,
-          'height': spec.height,
-          'refreshRate': spec.refreshRate,
+          'width': request.extendedDisplayWidth,
+          'height': request.extendedDisplayHeight,
+          'refreshRate': request.extendedDisplayRefreshRate,
+          if (request.extendedDisplayPhysicalWidthMm > 0)
+            'physicalWidthMm': request.extendedDisplayPhysicalWidthMm,
+          if (request.extendedDisplayPhysicalHeightMm > 0)
+            'physicalHeightMm': request.extendedDisplayPhysicalHeightMm,
           'inviteId': invite.inviteId,
         },
       );
 
-      await _openSession(
-        SessionConnectRequest(
-          targetDeviceId: invite.hostDeviceId,
-          targetDeviceName: invite.hostDeviceName,
-          sameAccount: true,
-          extendedDisplay: true,
-          extendedDisplayWidth: spec.width,
-          extendedDisplayHeight: spec.height,
-          extendedDisplayRefreshRate: spec.refreshRate,
-          extendedDisplayInviteId: invite.inviteId,
-        ),
-      );
+      await _openSession(request);
     } finally {
       _showingExtDisplayInvite = false;
     }
@@ -326,8 +320,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
         !_remoteSessionOpen) {
       final opened = await bridge.openExternalUrl(download.toString());
       if (!opened && mounted && !_remoteSessionOpen) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(context.l10n.unableToOpenTheDownloadLink)));
+        showMiuixToast(context, context.l10n.unableToOpenTheDownloadLink);
       }
     }
   }
@@ -370,7 +363,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final keyboardOpen = media.viewInsets.bottom > 0;
     final colors = MiuixTheme.of(context).colors;
 
-    // The server came back on its own while the alert was up.
     ref.listen(appControllerProvider.select((c) => c.signalingState), (
       _,
       next,
@@ -378,9 +370,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
       if (next == SignalingConnectionState.connected) _dismissUnreachable();
     });
 
-    // Root scaffold: paints the solid page colour under the tab fade-through
-    // (so a switch only fades page content, never dips to the black window)
-    // and hosts root popups above the dock.
     return MiuixScaffold(
       content: (_) => OsmiumDockScope(
         hidden: _dockHidden,
@@ -448,19 +437,31 @@ class _HomeShellState extends ConsumerState<HomeShell>
                             onSelect: _selectTab,
                             items: [
                               MiuixGlassNavigationItem(
-                                icon: Icon(Icons.devices_rounded),
+                                icon: _RoundedNavIcon(
+                                  kind: _NavIconKind.devices,
+                                  selected: _tabIndex == 0,
+                                ),
                                 label: context.l10n.tabDevices,
                               ),
                               MiuixGlassNavigationItem(
-                                icon: Icon(Icons.apps_rounded),
+                                icon: _RoundedNavIcon(
+                                  kind: _NavIconKind.launch,
+                                  selected: _tabIndex == 1,
+                                ),
                                 label: context.l10n.tabLaunch,
                               ),
                               MiuixGlassNavigationItem(
-                                icon: Icon(Icons.bolt_rounded),
+                                icon: _RoundedNavIcon(
+                                  kind: _NavIconKind.assist,
+                                  selected: _tabIndex == 2,
+                                ),
                                 label: context.l10n.tabConnect,
                               ),
                               MiuixGlassNavigationItem(
-                                icon: Icon(Icons.person_rounded),
+                                icon: _RoundedNavIcon(
+                                  kind: _NavIconKind.me,
+                                  selected: _tabIndex == 3,
+                                ),
                                 label: context.l10n.tabMe,
                               ),
                             ],
@@ -522,4 +523,201 @@ class _HomeShellState extends ConsumerState<HomeShell>
       ),
     );
   }
+}
+
+enum _NavIconKind { devices, launch, assist, me }
+
+/// Soft, plump, generously rounded custom vector icons for the floating glass
+/// bottom navigation bar — smooth rounded outline when unselected, soft filled
+/// silhouette when selected.
+class _RoundedNavIcon extends StatelessWidget {
+  const _RoundedNavIcon({required this.kind, required this.selected});
+
+  final _NavIconKind kind;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final color =
+        IconTheme.of(context).color ?? MiuixTheme.of(context).colors.onSurface;
+    return SizedBox(
+      width: 22,
+      height: 22,
+      child: CustomPaint(
+        painter: _RoundedNavIconPainter(
+          kind: kind,
+          selected: selected,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+class _RoundedNavIconPainter extends CustomPainter {
+  const _RoundedNavIconPainter({
+    required this.kind,
+    required this.selected,
+    required this.color,
+  });
+
+  final _NavIconKind kind;
+  final bool selected;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.85
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    switch (kind) {
+      case _NavIconKind.devices:
+        // Soft rounded monitor + overlapping plump rounded phone (transparent cutout works on light & dark glass)
+        final monitor = RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.08, h * 0.14, w * 0.66, h * 0.50),
+          Radius.circular(w * 0.17),
+        );
+        final phone = RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.60, h * 0.36, w * 0.32, h * 0.50),
+          Radius.circular(w * 0.11),
+        );
+        final clearPaint = Paint()..blendMode = BlendMode.clear;
+        canvas.saveLayer(Offset.zero & size, Paint());
+        if (selected) {
+          canvas.drawRRect(monitor, fill);
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(w * 0.24, h * 0.75, w * 0.28, h * 0.10),
+              Radius.circular(h * 0.05),
+            ),
+            fill,
+          );
+          canvas.drawRRect(phone.inflate(1.4), clearPaint);
+          canvas.drawRRect(phone, fill);
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(w * 0.68, h * 0.46, w * 0.16, h * 0.28),
+              Radius.circular(w * 0.05),
+            ),
+            clearPaint,
+          );
+        } else {
+          canvas.drawRRect(monitor, stroke);
+          canvas.drawLine(
+            Offset(w * 0.26, h * 0.79),
+            Offset(w * 0.48, h * 0.79),
+            stroke,
+          );
+          canvas.drawRRect(phone.inflate(1.1), clearPaint);
+          canvas.drawRRect(phone, stroke);
+        }
+        canvas.restore();
+        break;
+
+      case _NavIconKind.launch:
+        // Soft 2x2 plump squircles (top-right softly circular for a playful rounded touch)
+        final r = Radius.circular(w * 0.16);
+        final tl = RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.11, h * 0.11, w * 0.34, h * 0.34),
+          r,
+        );
+        final bl = RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.11, h * 0.55, w * 0.34, h * 0.34),
+          r,
+        );
+        final br = RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.55, h * 0.55, w * 0.34, h * 0.34),
+          r,
+        );
+        final trCenter = Offset(w * 0.72, h * 0.28);
+        final trRadius = w * 0.175;
+        final paint = selected ? fill : stroke;
+        canvas.drawRRect(tl, paint);
+        canvas.drawRRect(bl, paint);
+        canvas.drawRRect(br, paint);
+        canvas.drawCircle(trCenter, trRadius, paint);
+        break;
+
+      case _NavIconKind.assist:
+        // Two plump rounded squares linked by smooth curved arcs
+        final r = Radius.circular(w * 0.14);
+        final topRight = RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.54, h * 0.12, w * 0.34, h * 0.34),
+          r,
+        );
+        final bottomLeft = RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.12, h * 0.54, w * 0.34, h * 0.34),
+          r,
+        );
+        final arcRect = Rect.fromLTWH(w * 0.14, h * 0.14, w * 0.72, h * 0.72);
+        canvas.drawArc(arcRect, math.pi * 1.06, math.pi * 0.42, false, stroke);
+        canvas.drawArc(arcRect, math.pi * 0.06, math.pi * 0.42, false, stroke);
+        if (selected) {
+          canvas.drawRRect(topRight, fill);
+          canvas.drawRRect(bottomLeft, fill);
+        } else {
+          canvas.drawRRect(topRight, stroke);
+          canvas.drawRRect(bottomLeft, stroke);
+        }
+        break;
+
+      case _NavIconKind.me:
+        // Plump circular head + soft continuous pill-dome shoulders
+        final headCenter = Offset(w * 0.50, h * 0.30);
+        final headRadius = w * 0.17;
+        final bodyPath = Path()
+          ..moveTo(w * 0.20, h * 0.80)
+          ..cubicTo(
+            w * 0.20,
+            h * 0.59,
+            w * 0.34,
+            h * 0.54,
+            w * 0.50,
+            h * 0.54,
+          )
+          ..cubicTo(
+            w * 0.66,
+            h * 0.54,
+            w * 0.80,
+            h * 0.59,
+            w * 0.80,
+            h * 0.80,
+          )
+          ..arcToPoint(
+            Offset(w * 0.72, h * 0.88),
+            radius: Radius.circular(w * 0.08),
+            clockwise: true,
+          )
+          ..lineTo(w * 0.28, h * 0.88)
+          ..arcToPoint(
+            Offset(w * 0.20, h * 0.80),
+            radius: Radius.circular(w * 0.08),
+            clockwise: true,
+          )
+          ..close();
+        if (selected) {
+          canvas.drawCircle(headCenter, headRadius + 0.5, fill);
+          canvas.drawPath(bodyPath, fill);
+        } else {
+          canvas.drawCircle(headCenter, headRadius, stroke);
+          canvas.drawPath(bodyPath, stroke);
+        }
+        break;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RoundedNavIconPainter oldDelegate) =>
+      oldDelegate.kind != kind ||
+      oldDelegate.selected != selected ||
+      oldDelegate.color != color;
 }

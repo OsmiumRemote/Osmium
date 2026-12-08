@@ -49,11 +49,17 @@ namespace osmium
         OsmiumTransport(const OsmiumTransport&) = delete;
         OsmiumTransport& operator=(const OsmiumTransport&) = delete;
 
+        static bool ResolveRelayProbeIpv4Route(uint32_t destination, uint32_t& interfaceIndex, uint32_t& source);
+
         bool InitializeAndProbeStun(
             const char* stunHost,
             uint16_t stunPort,
             std::string& outCandidatesJson,
-            bool probePublic = true);
+            bool probePublic = true,
+            bool ipv4Only = false);
+
+        bool InitializeLan(uint32_t localAddress, uint16_t& outPort);
+        bool ConnectLanPeer(uint32_t peerAddress, uint16_t peerPort, proto::PeerRole role, const uint8_t key[32]);
 
         bool ConnectPeer(
             const uint8_t sessionToken[16],
@@ -73,7 +79,7 @@ namespace osmium
         bool PushRelayBatch(const uint8_t* batchData, size_t batchLen);
 
         bool SetSessionKey(const uint8_t aesKey[32]);
-        void SetEncryptionEnabled(bool enabled) { m_EncryptionEnabled.store(enabled, std::memory_order_release); }
+        void SetEncryptionEnabled(bool enabled) { m_EncryptionEnabled.store(m_LanOnly || enabled, std::memory_order_release); }
         bool IsEncryptionEnabled() const { return m_EncryptionEnabled.load(std::memory_order_acquire); }
         void SetKcpEnabled(bool enabled);
         bool IsKcpActive() const { return m_KcpActive.load(std::memory_order_acquire); }
@@ -111,7 +117,12 @@ namespace osmium
         }
 
         int32_t GetTransportRoute() const { return m_Route.load(); }
+        bool PeerManagesDirectRecovery() const { return m_PeerManagesDirectRecovery.load(std::memory_order_acquire); }
+        bool ManagesDirectRecovery() const { return m_AutomaticVideoRecovery.load(std::memory_order_acquire); }
+        void EnableVideoRecovery() { m_AutomaticVideoRecovery.store(true, std::memory_order_release); }
+        void UpdateVideoRecovery(uint64_t now, double fps, double bitrateMbps, bool hasRenderedVideo);
         int32_t GetDirectRecoveryState() const;
+        int32_t SetRelayPreference(bool enabled);
 
         void SetPunchHint(int32_t punchDelayMs, bool samePublicNetwork)
         {
@@ -130,9 +141,10 @@ namespace osmium
             m_LastRttMs.store(rttMs, std::memory_order_relaxed);
             m_RttSampleSeq.fetch_add(1, std::memory_order_release);
         }
+        bool RecordPongRtt(uint64_t sentAtUs, uint64_t receivedAtUs);
 
         uint32_t GetLastRttMs() const { return m_LastRttMs.load(std::memory_order_relaxed); }
-        uint32_t GetPathMigrationCount() const { return m_PathMigrations.load(std::memory_order_relaxed); }
+        uint32_t GetPathMigrationCount() const { return m_PathMigrations.load(std::memory_order_acquire); }
         uint64_t GetRttSampleSeq() const { return m_RttSampleSeq.load(std::memory_order_acquire); }
         void GetPacketStats(uint64_t& outReceived, uint64_t& outLost) const;
         uint32_t GetRecentLossPercentX100() const { return m_RecentLossX100.load(std::memory_order_relaxed); }
@@ -177,13 +189,14 @@ namespace osmium
             proto::P2pUpgradeOp op,
             uint16_t roundId,
             const uint8_t probeToken[16],
-            const std::string& candidatesJson, bool standby = false);
+            const std::string& candidatesJson, bool standby = false, uint8_t flags = 0);
         bool VerifyProbeDirectEncrypted(OsmiumTransport& probe, bool separateKey);
         bool ConfirmProbeOnRelay(uint16_t round, const uint8_t token[16]);
         bool WaitForAlternateDirect(OsmiumTransport& probe, int32_t fromRoute);
         bool UsesPersistentRoutes() const;
         bool CanProbeOnDirect() const;
         void TickDirectPath();
+        bool TryReturnToRelay();
         void ReturnToRelay(uint16_t epoch);
         bool PromoteFromProbeTransport(OsmiumTransport& probe, int32_t fromRoute, uint16_t round);
         SOCKET DetachWinningDirectSocket(
@@ -199,11 +212,14 @@ namespace osmium
 
         void OpenPathForMigrationIfSilent(SOCKET sock, uint64_t nowMs);
         void AdoptPeerAddress(SOCKET sock, const sockaddr_storage& from, int fromLen, bool allowChange);
+        bool BindIpv4Socket(uint32_t localAddress);
+        static void ConfigureUdpSocket(SOCKET sock);
         bool EncryptFrameWithEncKey(const uint8_t* plain, size_t plainLen, uint8_t* outWire, size_t& outWireLen);
         bool FramePlaintext(const uint8_t* plain, size_t plainLen, uint8_t* outWire, size_t& outWireLen);
-        bool DecryptFrame(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain);
-        bool UnframePlaintext(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain);
-        bool RecordReceivedSequence(uint64_t seq);
+        bool DecryptFrame(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain, bool viaRelay);
+        bool UnframePlaintext(const uint8_t* wire, size_t wireLen, std::vector<uint8_t>& outPlain, bool viaRelay);
+        bool RecordReceivedSequence(uint64_t seq, bool viaRelay);
+        void SwitchMediaPath(int32_t route, bool resetPacketTotals = false);
         void RefreshSessionKeyForRole();
         bool SendRawEncrypted(proto::AppPacketType pktType, const void* payload, size_t payloadLen,
                               bool forceRelay = false);
@@ -218,6 +234,7 @@ namespace osmium
         std::atomic<SOCKET> m_ActiveSock{INVALID_SOCKET};
         uint16_t m_LocalPort4 = 0;
         uint16_t m_LocalPort6 = 0;
+        bool m_LanOnly = false;
         std::atomic<uint16_t> m_ActiveLocalPort{0};
         bool m_HasPublicV6 = false;
         sockaddr_in m_StunKeepaliveAddr{};
@@ -274,6 +291,7 @@ namespace osmium
         uint64_t m_MaxRecvSeq = 0;
         uint64_t m_RecvWindowMask = 0;
         PacketReplayWindow m_ReplayWindow;
+        uint64_t m_MediaPathChangedAtUs = 0;
         uint64_t m_WinStartMs = 0;
         uint64_t m_WinRecv = 0;
         uint64_t m_WinLost = 0;
@@ -302,9 +320,33 @@ namespace osmium
         std::atomic<bool> m_RelayMode{false};
         std::atomic<bool> m_RelayRebinding{false};
         std::atomic<uint64_t> m_DirectPromotedAt{0};
+        std::atomic<bool> m_PeerManagesDirectRecovery{false};
+        std::atomic<bool> m_AutomaticVideoRecovery{false};
+        std::atomic<int32_t> m_VideoRelayRecoveryRoute{0};
+        std::atomic<uint64_t> m_RelayProbeHoldUntil{0};
+        std::atomic<bool> m_Ipv4StandbyActive{false};
+        std::atomic<bool> m_Ipv4StandbySwitchRequested{false};
+        bool m_Ipv4StandbyProbeUrgent = false;
+        uint16_t m_ActiveIpv4ProbeRound = 0;
+        struct VideoRecoveryMonitor
+        {
+            uint64_t sampledAt = 0;
+            uint64_t lowFpsSince = 0;
+            uint64_t stalledSince = 0;
+            uint64_t lossyLowFpsEvidenceMs = 0;
+            uint64_t ipv4RequestedAt = 0;
+            uint32_t migration = 0;
+            uint16_t ipv4ProbeRound = 0;
+            int32_t route = 0;
+            double previousFps = 0;
+            unsigned largeFpsChanges = 0;
+            bool sustainedLowFpsWithLoss = false;
+        } m_VideoRecovery;
         std::atomic<uint64_t> m_DirectPathChangedAt{0};
         uint64_t m_LastStandbyTxMs = 0;
-        uint64_t m_LastStandbyRxMs = 0;
+        std::atomic<uint64_t> m_LastDirectTxMs{0};
+        uint64_t m_LastDirectKeepaliveAttemptMs = 0;
+        std::atomic<uint64_t> m_LastStandbyRxMs{0};
         relaypath::DirectHealth m_DirectHealth;
         relaypath::MediaPathHealth m_MediaPathHealth;
         std::atomic<uint64_t> m_DirectBadSince{0};
@@ -326,6 +368,7 @@ namespace osmium
         std::mutex m_UpgradeMutex;
         std::condition_variable m_UpgradeCv;
         bool m_UpgradeEnabled = false;
+        bool m_RelayPreferred = false;
         bool m_UpgradeStop = false;
         bool m_UpgradeDeclined = false;
         relaypath::RelayCycleBudget m_RelayCycles;

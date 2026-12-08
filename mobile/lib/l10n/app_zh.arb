@@ -1,9 +1,9 @@
 {
   "@@locale": "zh",
   "appTitle": "Osmium",
-  "tabDevices": "设备",
-  "tabLaunch": "启动",
-  "tabConnect": "连接",
+  "tabDevices": "我的设备",
+  "tabLaunch": "快速启动",
+  "tabConnect": "远程协助",
   "tabMe": "我的",
   "actionCancel": "取消",
   "actionConfirm": "确定",
@@ -39,6 +39,14 @@
   "deletePresetShort": "删除方案",
   "exportConfig": "导出配置",
   "importConfig": "导入配置",
+  "sessionDebugMode": "调试模式",
+  "sessionDebugModeHint": "开启后自动记录远程会话诊断信息并保存到本机。",
+  "sessionDebugLogs": "远程调试日志",
+  "sessionDebugLogsHint": "查看和分享已保存的会话日志",
+  "sessionDebugLogsEmpty": "暂无远程调试日志",
+  "sessionDebugLogsLoadFailed": "无法读取远程调试日志",
+  "sessionDebugLogShare": "分享日志",
+  "sessionDebugLogShareFailed": "无法打开系统分享",
   "exportDialogTitle": "保存键位配置",
   "importDialogTitle": "选择键位配置文件",
   "configFileName": "osmium-touch-layout.json",
@@ -88,7 +96,7 @@
   "noPassword": "免密",
   "endToEndEncryptionIsOn": "端到端加密已开启",
   "endToEndEncryptionIsOff": "端到端加密已关闭",
-  "connectNow": "立即连接",
+  "connectNow": "开始远控",
   "recentConnections": "最近连接",
   "viewOnly": "仅观看",
   "deleteRecord": "删除记录",
@@ -166,6 +174,9 @@
   "mousePointer": "鼠标指针",
   "pointerSpeed": "指针速度",
   "pointerSize": "指针大小",
+  "pointerSizeSource": "大小来源",
+  "pointerSizeHost": "被控端大小",
+  "pointerSizeController": "主控端大小",
   "magnifier": "放大镜",
   "bottomMouseBar": "底部鼠标栏",
   "pinchToZoom": "双指缩放",
@@ -173,9 +184,17 @@
   "captureExternalMouse": "外接鼠标捕获",
   "externalMouseSensitivity": "外接鼠标灵敏度",
   "ime": "输入法",
-  "pcKeyboard": "PC键盘",
+  "phoneIme": "手机输入法",
+  "keyboardShortcuts": "快捷键",
+  "expandFloatingKeyboard": "展开悬浮键盘",
+  "collapseFloatingKeyboard": "折叠悬浮键盘",
+  "closeKeyboard": "关闭键盘",
+  "sendDraftText": "发送文字",
+  "pcKeyboard": "电脑键盘",
   "display2": "显示器",
   "streamResolution": "串流分辨率",
+  "followHostDisplay": "跟随被控端",
+  "followControllerDisplay": "跟随控制端",
   "frameRate": "帧率",
   "autoBitrate": "自动码率",
   "unlock500MbpsCap": "解锁 500M 上限",
@@ -216,8 +235,8 @@
   "nameOptional": "名称（可选）",
   "eGHomeDashboard": "例如 内网面板",
   "keyboard": "键盘",
-  "desktop": "桌面",
-  "taskView": "多任务",
+  "desktop": "显示桌面",
+  "taskView": "展示所有窗口",
   "dragging": "拖拽中",
   "drag": "拖拽",
   "currentKey": "当前按键",
@@ -229,13 +248,14 @@
   "waitingForTheFirstFrame": "等待首帧画面",
   "connectionLost": "连接已断开",
   "reconnect": "重连",
+  "weakNetworkNotice": "网络不稳定，画面和操作可能延迟",
   "failureTitle": "{title}失败",
   "remotePowerRequiredBody": "目标电脑「{device}」尚未开启远程开关机功能。请先在该电脑的设置->远程开关机中开启，并确认主板BIOS已开启Wake-on-LAN。",
   "wakeNoMacBody": "尚未获取到「{device}」的网卡MAC地址，请先在目标电脑在线时开启远程开关机功能。",
   "confirmRemoteRestartBody": "确定要远程重启「{device}」吗？目标电脑将在约3秒后强制重启，未保存的工作可能会丢失。",
   "confirmRemoteShutdownBody": "确定要远程关闭「{device}」吗？目标电脑将在约3秒后强制关机，未保存的工作可能会丢失。",
-  "deviceIdOffline": "{id} · 离线",
-  "deviceIdControlled": "{id} · 受控中",
+  "deviceIdOffline": "{id} | 离线",
+  "deviceIdControlled": "{id} | 受控中",
   "onlineFirst": "在线优先",
   "wake": "远程开机",
   "restart2": "远程重启",
@@ -260,6 +280,14 @@
   "renameDevice": "重命名设备",
   "deviceName": "设备名称",
   "confirmRemoteRestart": "确认远程重启",
+  "remoteUpdate": "远程更新",
+  "confirmRemoteUpdateBody": "让{device}检查并安装最新可用版本？更新期间，该设备会暂时离线。",
+  "remoteUpdateStarted": "目标设备已启动更新。",
+  "remoteUpdateCurrent": "目标设备已是最新可用版本。",
+  "remoteUpdateBusy": "目标设备正在使用中，请等设备空闲后重试。",
+  "remoteUpdateUnavailable": "目标设备已离线或暂不支持远程更新。",
+  "remoteUpdateUnconfirmed": "未收到目标设备的确认，请稍后查看设备状态。",
+  "remoteUpdateFailed": "未能启动远程更新，请稍后重试。",
   "confirmRemoteShutdown": "确认远程关机",
   "restartNow": "立即重启",
   "shutDownNow": "立即关机",
@@ -396,6 +424,11 @@
   "punchOnly": "仅打洞",
   "directOnly": "仅直连",
   "relayOnly": "仅中转",
+  "sessionUseRelay": "使用中转",
+  "sessionUseRelayHint": "将当前会话切换到中转连接。",
+  "sessionRelaySwitching": "正在连接中转",
+  "sessionRelaySwitched": "已使用中转",
+  "sessionRelaySwitchFailed": "暂时无法切换中转，继续使用当前连接",
   "conservativePunching": "保守打洞模式",
   "turnOnWhenTheRouterDropsOrStuttersLowersP2pProbe": "路由器易断流或卡顿时开启，降低 P2P 探测并发",
   "clipboardSync": "剪贴板同步",
@@ -404,6 +437,16 @@
   "securityAppearance": "安全与外观",
   "endToEndEncryption": "端到端加密",
   "performanceOverlay": "性能浮窗",
+  "networkOsd": "网络状态OSD",
+  "networkOsdTitle": "网络状态",
+  "networkOsdSize": "网络状态OSD大小",
+  "networkOsdSmall": "小",
+  "networkOsdMedium": "中",
+  "networkOsdLarge": "大",
+  "networkOsdBitrate": "码率{value} Mbps",
+  "@networkOsdBitrate": {"placeholders": {"value": {"type": "String"}}},
+  "networkOsdLoss": "丢包{value}%",
+  "@networkOsdLoss": {"placeholders": {"value": {"type": "String"}}},
   "compact2": "精简",
   "standard2": "标准",
   "detailed2": "详细",
@@ -477,7 +520,7 @@
   "linkProviderAccount": "绑定{provider}账号",
   "completeProviderLinkInBrowser": "请在打开的浏览器中完成{provider}账号授权",
   "confirmUnlinkProvider": "确定要解除{provider}账号的绑定吗？解除后将无法通过{provider}登录当前账号。",
-  "lastUsedSuffix": " · 最近使用{time}",
+  "lastUsedSuffix": " | 最近使用{time}",
   "currentRecoveryEmailValue": "当前保密邮箱：{email}",
   "serverAddressHint": "留空使用默认官方服 ({url})，支持 wss://、ws://、https://、http:// 或域名。",
   "auto": "自动",
@@ -575,6 +618,7 @@
   "theHostAccountBlockedYouSoYouCanTStartARemoteSes": "被控端账户已将您拉黑，无法发起远程控制",
   "theTargetDeviceIsOffline": "目标设备当前不在线",
   "remoteControlIsDisabledOnTheTargetDevice": "目标设备已关闭允许远程控制",
+  "incompatibleRemoteVersions": "两台设备的Osmium版本不兼容，请更新两端的Osmium后重试。",
   "youCanTConnectToThisDeviceItself": "不能连接本机自身",
   "encryptionSettingsDonTMatchTheHostAndTheControll": "加密传输设置不一致，需被控端与主控端同时开启或关闭",
   "incorrectAccessCodeTheHostDeclinedTheConnection": "远控代码不正确，对方拒绝接入",
@@ -679,6 +723,19 @@
   "jump": "跳",
   "engineIsnTReady": "引擎未就绪",
   "theHostRefusedTheTransfer": "主机拒绝接收",
+  "transferTimedOut": "传输超时",
+  "fileTooLarge": "文件过大（最大 {maxMb} MB）",
+  "@fileTooLarge": {
+    "placeholders": {
+      "maxMb": {
+        "type": "int"
+      }
+    }
+  },
+  "couldnTReadSelectedFile": "无法读取所选文件",
+  "hostDisabledFileTransfer": "被控端未开启文件传输",
+  "receiverFailedToSaveFile": "接收端未能保存文件",
+  "grantStorageAccess": "请授予文件访问权限",
   "sessionEnded": "会话已结束",
   "portMappingSummary": "本机 :{localPort} → {targetAddress}:{targetPort}",
   "touchLayoutLimit": "最多可保存{limit}个方案。",
@@ -697,6 +754,17 @@
   "touchLayoutToggle": "点按锁定或松开",
   "touchLayoutAimDrag": "按住时可拖动视角",
   "touchLayoutConfirmDelete": "删除此方案？",
+  "touchLayoutSaved": "方案已保存。",
+  "touchLayoutDeleted": "方案已删除。",
+  "touchEditorBlank": "新建空白方案",
+  "touchEditorCopyAndEdit": "创建副本并编辑",
+  "touchEditorDiscard": "放弃未保存的修改？",
+  "touchEditorDiscardAction": "放弃修改",
+  "touchEditorNameLength": "请输入1至{max}个字符。",
+  "@touchEditorNameLength": {"placeholders":{"max":{"type":"int"}}},
+  "touchToolbarMove": "拖动工具栏",
+  "touchToolbarExpand": "展开工具栏",
+  "touchToolbarCollapse": "收起工具栏",
   "layoutExchangeTitle": "键位模板",
   "layoutExchangeInbox": "收件箱",
   "layoutExchangeMarket": "模板商城",
@@ -716,6 +784,9 @@
   "layoutExchangeImported": "已加入我的模板。",
   "layoutExchangePublished": "已发布",
   "layoutExchangeRejected": "未通过审核",
+  "layoutExchangeDelete": "删除发布",
+  "layoutExchangeDeleteConfirm": "删除已提交的公共方案？",
+  "layoutExchangeDeleted": "公共方案已删除。",
   "layoutExchangeShareSubmitted": "分享请求已提交。",
   "layoutExchangeShareLimit": "今日已达1000次分享上限。",
   "layoutExchangeMarketLimit": "今日已达5个商城模板的提交上限。",
@@ -743,5 +814,53 @@
         "type": "int"
       }
     }
-  }
+  },
+  "extendedDisplayResolution": "副屏分辨率",
+  "extendedDisplayCustomResolution": "自定义分辨率",
+  "extendedDisplayConfigureInvite": "{device}请求将本设备用作Windows无线扩展显示器。",
+  "@extendedDisplayConfigureInvite": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "extendedDisplayNativeResolution": "手机原生分辨率{width}×{height}",
+  "@extendedDisplayNativeResolution": {
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
+  },
+  "extendedDisplayInvalidResolution": "请输入偶数像素值，宽度320至8192，高度320至4320。",
+  "extendedDisplayWidth": "宽度（像素）",
+  "extendedDisplayHeight": "高度（像素）",
+  "extendedDisplayApplyAndReconnect": "应用并重连",
+  "extendedDisplayChange": "更改",
+  "layoutWorkshopCloudQuota": "云端配额",
+  "layoutWorkshopCloudUsage": "已用{used}/{limit}套 - 剩余{remaining}套",
+  "@layoutWorkshopCloudUsage": {
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      },
+      "remaining": {
+        "type": "int"
+      }
+    }
+  },
+  "layoutWorkshopQuotaSignIn": "登录后查看云端配额",
+  "layoutWorkshopQuotaLoading": "正在读取云端配额…",
+  "layoutWorkshopQuotaUnavailable": "暂无法获取云端配额",
+  "layoutWorkshopBuiltIn": "系统内置",
+  "layoutWorkshopOnCloud": "已上云",
+  "layoutWorkshopLocalOnly": "未上云",
+  "layoutWorkshopCloudStatusUnknown": "上云状态待确认"
 }

@@ -103,21 +103,22 @@ class _ContainerTransform extends StatelessWidget {
   /// Growth at which the page behind the container starts fading in.
   static const double _fadeStart = 0.5;
 
-  Rect? _resolveSource(BuildContext context) {
-    final BuildContext? sourceContext = sourceKey?.currentContext;
-    if (sourceContext != null && sourceContext.mounted) {
-      final RenderObject? object = sourceContext.findRenderObject();
-      if (object is RenderBox && object.hasSize && !object.size.isEmpty) {
-        return object.localToGlobal(Offset.zero) & object.size;
-      }
+  Rect? _resolveSource() {
+    final sourceContext = sourceKey?.currentContext;
+    final object = sourceContext is Element ? sourceContext.renderObject : null;
+    if (object is RenderBox &&
+        object.attached &&
+        object.hasSize &&
+        !object.size.isEmpty) {
+      final origin = object.localToGlobal(Offset.zero);
+      if (origin.isFinite) return origin & object.size;
     }
     return sourceRect;
   }
 
   @override
   Widget build(BuildContext context) {
-    if (OsmiumMotion.reduced(context)) return child;
-
+    final reduceMotion = OsmiumMotion.reduced(context);
     final Size screen = MediaQuery.sizeOf(context);
     final Rect target = Offset.zero & screen;
 
@@ -125,53 +126,43 @@ class _ContainerTransform extends StatelessWidget {
       animation: animation,
       child: child,
       builder: (context, child) {
-        final Rect? source = _resolveSource(context);
-        if (source == null) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: MiuixMotion.standardDecelerate,
-            reverseCurve: MiuixMotion.standardAccelerate,
-          );
-          return FadeTransition(
-            opacity: curved,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.94, end: 1).animate(curved),
-              child: child,
-            ),
-          );
-        }
-
+        final Rect? source = reduceMotion ? null : _resolveSource();
         final bool gesture = route.popGestureInProgress;
-        final double raw = animation.value.clamp(0.0, 1.0);
-        final double grow = (gesture ? raw : _growCurve.transform(raw)).clamp(
-          0.0,
-          1.0,
-        );
-        final double fade = ((grow - _fadeStart) / (1 - _fadeStart)).clamp(
-          0.0,
-          1.0,
-        );
-
-        final Rect rect = Rect.lerp(source, target, grow)!;
+        final double raw = reduceMotion ? 1.0 : animation.value.clamp(0.0, 1.0);
+        final double grow = gesture ? raw : _growCurve.transform(raw);
+        final fallbackCurve = animation.status == AnimationStatus.reverse
+            ? MiuixMotion.standardAccelerate
+            : MiuixMotion.standardDecelerate;
+        final double fallbackProgress = fallbackCurve.transform(raw);
+        final double fade = source == null
+            ? fallbackProgress
+            : ((grow - _fadeStart) / (1 - _fadeStart)).clamp(0.0, 1.0);
+        final double scale = source == null
+            ? 0.94 + 0.06 * fallbackProgress
+            : 1;
         final double radius = sourceCornerRadius * (1 - grow);
 
         return Stack(
           fit: StackFit.expand,
           children: [
-            // Slight scrim so the source screen recedes while the card grows.
-            IgnorePointer(
-              child: ColoredBox(
-                color: Colors.black.withValues(alpha: 0.22 * grow),
+            if (source != null) ...[
+              IgnorePointer(
+                child: ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.22 * grow),
+                ),
               ),
-            ),
-            Positioned.fromRect(
-              rect: rect,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(radius),
-                child: const ColoredBox(color: _containerColor),
+              Positioned.fromRect(
+                rect: Rect.lerp(source, target, grow)!,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(radius),
+                  child: const ColoredBox(color: _containerColor),
+                ),
               ),
+            ],
+            Opacity(
+              opacity: fade,
+              child: Transform.scale(scale: scale, child: child),
             ),
-            Opacity(opacity: fade, child: child),
           ],
         );
       },

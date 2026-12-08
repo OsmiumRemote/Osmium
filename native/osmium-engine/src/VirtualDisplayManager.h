@@ -4,12 +4,22 @@
 #include "OsmiumNative.h"
 #include <atomic>
 #include <mutex>
-#include <set>
+#include <map>
+#include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace osmium
 {
+    enum class HostDisplayBehavior : int32_t { Unchanged, Extend, Primary, Only };
+
+    struct VirtualDisplayTopology
+    {
+        std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+        std::vector<DISPLAYCONFIG_MODE_INFO> modes;
+    };
+
     class VirtualDisplayManager
     {
     public:
@@ -28,8 +38,13 @@ namespace osmium
             int physicalHeightMm,
             OsmiumVirtualDisplayInfo& outInfo);
 
-        bool UnplugDisplay(uint32_t slotId);
+        bool UnplugDisplay(uint32_t slotId, bool releaseOnFailure = true);
         void UnplugAll();
+        bool GetDisplayPlacement(uint32_t slotId, OsmiumVirtualDisplayPlacement& placement);
+        bool RestoreDisplayPlacement(uint32_t slotId, const OsmiumVirtualDisplayPlacement& placement);
+        bool BeginHostDisplayBehavior(HostDisplayBehavior behavior, int width, int height, int refreshHz,
+                                      OsmiumVirtualDisplayInfo& outInfo);
+        bool EndHostDisplayBehavior(uint32_t slotId);
 
     private:
         VirtualDisplayManager() = default;
@@ -40,6 +55,22 @@ namespace osmium
         void StopHeartbeatThread();
         void HeartbeatLoop();
 
+        struct DisplayTarget
+        {
+            LUID adapterId;
+            UINT32 id;
+        };
+
+        struct HostDisplayLease
+        {
+            uint32_t slotId;
+            HostDisplayBehavior behavior;
+            VirtualDisplayTopology before;
+        };
+
+        std::optional<DisplayTarget> GetTarget(uint32_t slotId);
+        bool PlugDisplayLocked(int width, int height, int refreshHz, int physicalWidthMm, int physicalHeightMm,
+                               OsmiumVirtualDisplayInfo& outInfo);
         bool ActivateAndLocateDisplay(
             LUID adapterLuid,
             UINT targetId,
@@ -48,8 +79,12 @@ namespace osmium
             int refreshHz,
             OsmiumVirtualDisplayInfo& outInfo);
 
+        bool UnplugDisplayLocked(uint32_t slotId, bool releaseOnFailure);
+        bool EndHostDisplayBehaviorLocked(uint32_t slotId);
+        std::mutex m_TopologyMutex;
         std::mutex m_Mutex;
-        std::set<uint32_t> m_ActiveSlots;
+        std::map<uint32_t, DisplayTarget> m_ActiveSlots;
+        std::optional<HostDisplayLease> m_HostDisplayLease;
         std::atomic<bool> m_HeartbeatStop{false};
         HANDLE m_HeartbeatWakeEvent = nullptr;
         std::thread m_HeartbeatThread;

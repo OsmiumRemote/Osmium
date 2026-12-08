@@ -82,6 +82,20 @@ namespace
     void RaiseThreadPriority(int nice) { setpriority(PRIO_PROCESS, 0, nice); }
 #endif
 
+    struct SessionDiagnostics
+    {
+        std::atomic<bool> enabled{false};
+        std::atomic<uint32_t> videoPackets{0};
+        std::atomic<uint32_t> parityPackets{0};
+        std::atomic<uint32_t> completedKeyframes{0};
+        std::atomic<uint32_t> framesPassedToDecoder{0};
+        std::atomic<uint32_t> renderedFrames{0};
+        std::atomic<uint32_t> idrRequests{0};
+        std::atomic<uint32_t> keyframeNacks{0};
+        std::atomic<uint32_t> pipelineRecoveries{0};
+        std::atomic<uint32_t> hardRecoveries{0};
+    };
+
     struct QueuedEvent
     {
         int32_t type = 0;
@@ -97,6 +111,10 @@ namespace
         std::atomic<bool> audioMuted{false};
         OsmiumMobileClientConfig config{};
         PlatformVideoDecoder decoder;
+#if defined(__ANDROID__)
+        std::mutex videoParamsMutex;
+        uint64_t lastHdrFallbackRequestMs = 0;
+#endif
         AndroidAudioEngine audio;
         VideoReassembler reassembler;
 
@@ -113,6 +131,7 @@ namespace
         std::deque<QueuedEvent> eventQueue;
         uint32_t lastRumbleSequence = 0;
 
+        SessionDiagnostics diagnostics;
         std::atomic<uint32_t> receivedFrames{0};
         std::atomic<uint32_t> droppedFrames{0};
         std::atomic<uint32_t> fps{0};
@@ -128,6 +147,7 @@ namespace
         // so a lost release can never leave the host stuck.
         std::mutex inputStateMutex;
         uint8_t heldMouseButtons = 0;
+        uint16_t mousePressIds[osmium::proto::kMouseButtonCount]{};
         uint8_t heldKeys[32] = {};
         uint16_t heldKeyScan[256] = {};
         uint8_t heldKeyExt[256] = {};
@@ -177,6 +197,22 @@ namespace
             }
         }
 
+#if defined(__ANDROID__)
+        void RequestSdrStreamForHdr(uint64_t nowMs)
+        {
+            std::lock_guard<std::mutex> lock(videoParamsMutex);
+            if (lastHdrFallbackRequestMs != 0 && nowMs - lastHdrFallbackRequestMs < 1500) return;
+            if (lastHdrFallbackRequestMs == 0)
+                LOGW("Android HDR playback unavailable; requesting SDR from the host");
+            lastHdrFallbackRequestMs = nowMs;
+            osmium::proto::ControlVideoParamsPayload params{};
+            params.targetWidth = -1;
+            params.targetHeight = -1;
+            params.enableYuv444 = config.enableYuv444;
+            SendMustExecuteAction(osmium::proto::AppPacketType::ControlVideoParams, &params, sizeof(params));
+        }
+#endif
+
         // Caller holds inputStateMutex.
         void ScheduleInputSyncBurstLocked()
         {
@@ -205,7 +241,8 @@ namespace
             transport->SendEncrypted(osmium::proto::AppPacketType::InputStateSync, &sync, sizeof(sync));
         }
 
-        void RequestIdr(uint64_t minGapMs, bool useBackoff = true)
+        void RequestIdr(uint64_t minGapMs, bool useBackoff = true,
+                        const AssembledVideoFrame* rejectedFrame = nullptr)
         {
             uint64_t nowMs = MobileTransport::NowMillis();
             if (minGapMs > 0 && nowMs < activeKeyNackUntilMs.load(std::memory_order_relaxed))
@@ -233,17 +270,33 @@ namespace
             {
                 idrRetryCount.fetch_add(1, std::memory_order_relaxed);
             }
-            osmium::proto::AppPacketHeader idrReq{};
-            transport->SendEncrypted(osmium::proto::AppPacketType::VideoIdrRequest, &idrReq, sizeof(idrReq));
+            if (diagnostics.enabled.load(std::memory_order_relaxed))
+                diagnostics.idrRequests.fetch_add(1, std::memory_order_relaxed);
+            osmium::proto::VideoDecoderFailurePayload idrReq{};
+            size_t requestSize = sizeof(idrReq.hdr);
+            if (rejectedFrame)
+            {
+                idrReq.hdr.flags = osmium::proto::kVideoIdrFlagDecoderFailure;
+                idrReq.frameId = rejectedFrame->frameId;
+                idrReq.width = rejectedFrame->width;
+                idrReq.height = rejectedFrame->height;
+                requestSize = sizeof(idrReq);
+            }
+            transport->SendEncrypted(osmium::proto::AppPacketType::VideoIdrRequest, &idrReq, requestSize);
             if (!transport->IsKcpActive() &&
                 transport->GetRoute() != static_cast<int32_t>(TransportRoute::CloudRelay))
             {
-                transport->SendEncrypted(osmium::proto::AppPacketType::VideoIdrRequest, &idrReq, sizeof(idrReq));
+                transport->SendEncrypted(osmium::proto::AppPacketType::VideoIdrRequest, &idrReq, requestSize);
             }
         }
 
         void ResetVideoPipelineForRecovery(bool hardRebuildDecoder)
         {
+            if (diagnostics.enabled.load(std::memory_order_relaxed))
+            {
+                diagnostics.pipelineRecoveries.fetch_add(1, std::memory_order_relaxed);
+                if (hardRebuildDecoder) diagnostics.hardRecoveries.fetch_add(1, std::memory_order_relaxed);
+            }
             {
                 std::lock_guard<std::mutex> lock(frameQueueMutex);
                 frameQueue.clear();
@@ -280,6 +333,7 @@ namespace
     {
         RaiseThreadPriority(-10);
         uint64_t lastPingMs = 0;
+        uint64_t lastMuxAudioPingMs = 0;
         uint64_t lastReportedRttSeq = 0;
         uint64_t lastStatsMs = MobileTransport::NowMillis();
         uint64_t lastStalePurgeMs = lastStatsMs;
@@ -310,6 +364,8 @@ namespace
                 const size_t nackBytes = ctx->reassembler.CollectKeyframeNack(nowMs, rttMs, nack, firstAttempt);
                 if (nackBytes > 0)
                 {
+                    if (ctx->diagnostics.enabled.load(std::memory_order_relaxed))
+                        ctx->diagnostics.keyframeNacks.fetch_add(1, std::memory_order_relaxed);
                     ctx->transport->SendEncrypted(osmium::proto::AppPacketType::VideoKeyChunkNack, &nack, nackBytes);
                     if (firstAttempt)
                     {
@@ -327,20 +383,36 @@ namespace
                 const uint32_t lossX100 = ctx->transport->GetPacketLossPercentX100();
                 const uint8_t lossSteps = static_cast<uint8_t>(std::min<uint32_t>(63U, (lossX100 + 19U) / 20U));
                 const uint64_t rttSeq = ctx->transport->GetRttSampleSeq();
-                const bool hasFreshRtt = (rttSeq != lastReportedRttSeq);
-                if (hasFreshRtt) lastReportedRttSeq = rttSeq;
+                const uint32_t rttMs = ctx->transport->GetRttMs();
+                const bool hasFreshRtt = rttMs != 0 && rttSeq != lastReportedRttSeq;
+                lastReportedRttSeq = rttSeq;
                 osmium::proto::PingPongPayload ping{};
                 ping.hdr.type = static_cast<uint8_t>(osmium::proto::AppPacketType::Ping);
                 if (hasFreshRtt || lossSteps > 0)
                 {
                     ping.hdr.flags = osmium::proto::kPingFlagHasTelemetry | static_cast<uint8_t>(lossSteps << 1);
                     ping.hdr.reserved = hasFreshRtt
-                        ? static_cast<uint16_t>(std::clamp<uint32_t>(ctx->transport->GetRttMs(), 1U, 65535U))
+                        ? static_cast<uint16_t>(std::min(rttMs, 65535U))
                         : 0;
                 }
                 ping.timestampUs = MobileTransport::NowMicros();
                 ctx->transport->SendEncrypted(osmium::proto::AppPacketType::Ping, &ping, sizeof(ping));
                 lastPingMs = nowMs;
+            }
+
+            if (!ctx->audioTransport.load(std::memory_order_acquire) &&
+                nowMs - lastMuxAudioPingMs >= 300ULL)
+            {
+                lastMuxAudioPingMs = nowMs;
+                uint16_t lossPermille = 0, jitterMs = 0, bufferMs = 0;
+                ctx->audio.GetAudioTelemetry(lossPermille, jitterMs, bufferMs);
+                osmium::proto::AudioPingPongPayload report{};
+                report.hdr.flags = osmium::proto::kAudioPingFlagHasTelemetry;
+                report.hdr.reserved = jitterMs;
+                report.clientTimeUs = MobileTransport::NowMicros();
+                report.audioLossPermille = lossPermille;
+                report.playoutBufferMs = bufferMs;
+                ctx->transport->SendEncrypted(osmium::proto::AppPacketType::AudioPing, &report, sizeof(report));
             }
 
             // Update 1-second stats window
@@ -354,8 +426,12 @@ namespace
                 lastStatsMs = nowMs;
             }
 
-            const auto timeoutMs = ctx->transport->GetRoute() == static_cast<int32_t>(TransportRoute::CloudRelay)
-                ? 35000ULL : 20000ULL;
+            const bool routeMayRecover = ctx->transport->GetRoute() == static_cast<int32_t>(TransportRoute::CloudRelay)
+#if defined(__ANDROID__)
+                || ctx->transport->ManagesDirectRecovery()
+#endif
+                ;
+            const auto timeoutMs = routeMayRecover ? 35000ULL : 20000ULL;
             if (nowMs - lastRxMs > timeoutMs)
             {
                 ctx->sessionActive.store(false, std::memory_order_release);
@@ -416,6 +492,12 @@ namespace
                     plain.size() > sizeof(osmium::proto::VideoFecHeader);
                 if (isVideoData || isVideoParity)
                 {
+                    const bool logVideo = ctx->diagnostics.enabled.load(std::memory_order_relaxed);
+                    if (logVideo)
+                    {
+                        auto& count = isVideoData ? ctx->diagnostics.videoPackets : ctx->diagnostics.parityPackets;
+                        count.fetch_add(1, std::memory_order_relaxed);
+                    }
                     ctx->lastVideoChunkMs.store(nowMs, std::memory_order_relaxed);
                     AssembledVideoFrame frame;
                     const bool assembled = isVideoData
@@ -433,6 +515,8 @@ namespace
                               frame);
                     if (assembled)
                     {
+                        if (logVideo && frame.isKeyFrame)
+                            ctx->diagnostics.completedKeyframes.fetch_add(1, std::memory_order_relaxed);
                         ctx->receivedFrames.fetch_add(1, std::memory_order_relaxed);
                         ctx->colorFlags.store(frame.colorFlags, std::memory_order_relaxed);
                         uint32_t queueDropped;
@@ -487,11 +571,10 @@ namespace
                          plain.size() >= sizeof(osmium::proto::PingPongPayload))
                 {
                     const auto* pong = reinterpret_cast<const osmium::proto::PingPongPayload*>(plain.data());
-                    uint64_t nowUs = MobileTransport::NowMicros();
-                    if (nowUs >= pong->timestampUs)
+                    const uint64_t nowUs = MobileTransport::NowMicros();
+                    if (ctx->transport->RecordPongRtt(pong->timestampUs, nowUs))
                     {
                         const uint64_t rttUs = nowUs - pong->timestampUs;
-                        ctx->transport->RecordRttMs(static_cast<uint32_t>(rttUs / 1000ULL));
                         if (pong->hostTimeUs > 0)
                         {
                             const int64_t midClientUs = static_cast<int64_t>(pong->timestampUs + (rttUs / 2ULL));
@@ -499,6 +582,19 @@ namespace
                                 midClientUs - static_cast<int64_t>(pong->hostTimeUs),
                                 static_cast<uint32_t>(std::min<uint64_t>(rttUs, UINT32_MAX)));
                         }
+                    }
+                }
+                else if (type == osmium::proto::AppPacketType::AudioPong &&
+                         plain.size() >= sizeof(osmium::proto::AudioPingPongPayload))
+                {
+                    const auto* pong = reinterpret_cast<const osmium::proto::AudioPingPongPayload*>(plain.data());
+                    const uint64_t nowUs = MobileTransport::NowMicros();
+                    if (nowUs >= pong->clientTimeUs && pong->hostTimeUs > 0)
+                    {
+                        const uint64_t rttUs = nowUs - pong->clientTimeUs;
+                        const auto offset = static_cast<int64_t>(pong->clientTimeUs + rttUs / 2) -
+                            static_cast<int64_t>(pong->hostTimeUs);
+                        ctx->audio.RecordClockOffset(offset, static_cast<uint32_t>(std::min<uint64_t>(rttUs, UINT32_MAX)));
                     }
                 }
                 else if (type == osmium::proto::AppPacketType::AudioFrame &&
@@ -519,6 +615,8 @@ namespace
                                 redPtr = plain.data() + primaryEnd;
                                 redLen = hdr->redundantBytes;
                             }
+                            const auto earlierBytes = redLen > 0
+                                ? osmium::proto::EarlierAudioRepairBytes(*hdr, plain.size()) : uint16_t{0};
                             ctx->audio.PushOpusFrame(
                                 plain.data() + sizeof(osmium::proto::AudioFrameHeader),
                                 hdr->payloadBytes,
@@ -529,7 +627,9 @@ namespace
                                 hdr->captureTimeUs,
                                 hdr->hdr.flags,
                                 redPtr,
-                                redLen);
+                                redLen,
+                                earlierBytes ? plain.data() + primaryEnd + redLen : nullptr,
+                                earlierBytes);
                         }
                     }
                 }
@@ -627,6 +727,8 @@ namespace
                                 redPtr = plain.data() + primaryEnd;
                                 redLen = hdr->redundantBytes;
                             }
+                            const auto earlierBytes = redLen > 0
+                                ? osmium::proto::EarlierAudioRepairBytes(*hdr, plain.size()) : uint16_t{0};
                             ctx->audio.PushOpusFrame(
                                 plain.data() + sizeof(osmium::proto::AudioFrameHeader),
                                 hdr->payloadBytes,
@@ -637,7 +739,9 @@ namespace
                                 hdr->captureTimeUs,
                                 hdr->hdr.flags,
                                 redPtr,
-                                redLen);
+                                redLen,
+                                earlierBytes ? plain.data() + primaryEnd + redLen : nullptr,
+                                earlierBytes);
                         }
                     }
                 }
@@ -674,6 +778,10 @@ namespace
         uint32_t watchdogRecoverCount = 0;
         uint64_t lastSurfaceRebindReqMs = 0;
         uint64_t lastBacklogIdrMs = 0;
+#if defined(__ANDROID__)
+        uint64_t lastDecodableFrameMs = 0;
+        uint64_t lastDecodeFailureReportMs = 0;
+#endif
         bool needsVideoAfterLinkGap = false;
 
         auto onRendered = [&](uint32_t rendered, uint32_t decUs, uint64_t renderedCaptureUs, bool resetIdrBackoff)
@@ -694,6 +802,8 @@ namespace
             watchdogRecoverCount = 0;
             ctx->decodeTimeUs.store(decUs, std::memory_order_relaxed);
             ctx->renderedFramesWindow.fetch_add(rendered, std::memory_order_relaxed);
+            if (ctx->diagnostics.enabled.load(std::memory_order_relaxed))
+                ctx->diagnostics.renderedFrames.fetch_add(rendered, std::memory_order_relaxed);
             if (!ctx->firstFrameRendered.exchange(true, std::memory_order_acq_rel))
             {
                 ctx->PushEvent(1, 0, nullptr, 0);
@@ -777,16 +887,24 @@ namespace
                     onRendered(drained, drainDecUs, drainCaptureUs, !gateWaiting && queuedAfterPop <= osmium::kVideoMaxOrderedBacklog);
                 }
 
-                // Self-healing 0-FPS watchdog: if video bandwidth is actively flowing
-                // yet 0 frames have rendered for >= 1800ms, rebuild codec + reset gate/reassembler.
                 const uint64_t nowMs = MobileTransport::NowMillis();
+#if defined(__ANDROID__)
+                if (ctx->decoder.RequiresSdrStream()) ctx->RequestSdrStreamForHdr(nowMs);
+#endif
                 const uint64_t lastChunk = ctx->lastVideoChunkMs.load(std::memory_order_relaxed);
                 const uint64_t lastRender = ctx->lastRenderedMs.load(std::memory_order_relaxed);
                 const bool keyNackActive = nowMs < ctx->activeKeyNackUntilMs.load(std::memory_order_relaxed);
-                const bool reassemblyStalled =
+                const bool renderStalled =
                     lastChunk != 0 && nowMs - lastChunk < 1500ULL && nowMs - lastRender >= 2400ULL;
-                ctx->transport->SetVideoReassemblyStalled(reassemblyStalled);
-                if (!keyNackActive && reassemblyStalled && nowMs - lastWatchdogRecoverMs >= 2400ULL)
+#if defined(__ANDROID__)
+                ctx->transport->SetVideoReassemblyStalled(renderStalled && nowMs - lastDecodableFrameMs >= 2400ULL);
+                const bool shouldRecoverCodec = renderStalled && lastDecodableFrameMs > lastWatchdogRecoverMs &&
+                    (lastDecodableFrameMs > lastRender || ctx->decoder.HasInFlightFrames());
+#else
+                ctx->transport->SetVideoReassemblyStalled(renderStalled);
+                const bool shouldRecoverCodec = renderStalled;
+#endif
+                if (!keyNackActive && shouldRecoverCodec && nowMs - lastWatchdogRecoverMs >= 2400ULL)
                 {
                     lastWatchdogRecoverMs = nowMs;
                     watchdogRecoverCount++;
@@ -824,20 +942,45 @@ namespace
 
             uint32_t decUs = 0;
             uint64_t renderedCaptureUs = 0;
+            bool h264DecodeFailure = false;
+            bool needsSdrStream = false;
+#if defined(__ANDROID__)
+            lastDecodableFrameMs = MobileTransport::NowMillis();
+#endif
+            if (ctx->diagnostics.enabled.load(std::memory_order_relaxed))
+                ctx->diagnostics.framesPassedToDecoder.fetch_add(1, std::memory_order_relaxed);
+#if defined(__ANDROID__)
+            const uint32_t rendered = ctx->decoder.DecodeAndRender(
+                frame, decUs, queuedAfterPop > 0, &renderedCaptureUs, &h264DecodeFailure);
+            needsSdrStream = ctx->decoder.RequiresSdrStream();
+            if (needsSdrStream) ctx->RequestSdrStreamForHdr(MobileTransport::NowMillis());
+#else
             const uint32_t rendered = ctx->decoder.DecodeAndRender(
                 frame, decUs, queuedAfterPop > 0, &renderedCaptureUs);
+#endif
             if (rendered != 0)
             {
                 const bool resetBackoff = frame.isKeyFrame ||
                     (!gateWaiting && queuedAfterPop <= osmium::kVideoMaxOrderedBacklog);
                 onRendered(rendered, decUs, renderedCaptureUs > 0 ? renderedCaptureUs : frame.captureTimeUs, resetBackoff);
             }
-            else if (ctx->decoder.IsWaitingForKeyFrame())
+            if (h264DecodeFailure || needsSdrStream || (rendered == 0 && ctx->decoder.IsWaitingForKeyFrame()))
             {
                 {
                     std::lock_guard<std::mutex> lock(ctx->frameQueueMutex);
-                    ctx->decodeGate.waitingForKeyframe = true;
+                    if (h264DecodeFailure || needsSdrStream) ctx->decodeGate.RequireKeyframe();
+                    else ctx->decodeGate.waitingForKeyframe = true;
                 }
+#if defined(__ANDROID__)
+                const uint64_t nowMs = MobileTransport::NowMillis();
+                if (h264DecodeFailure &&
+                    (lastDecodeFailureReportMs == 0 || nowMs - lastDecodeFailureReportMs >= 250))
+                {
+                    lastDecodeFailureReportMs = nowMs;
+                    ctx->RequestIdr(0, false, &frame);
+                    continue;
+                }
+#endif
                 ctx->RequestIdr(220);
             }
         }
@@ -1029,6 +1172,11 @@ extern "C"
             enabled != 0, stunHost, stunPort, initMs, ivMs);
     }
 
+    int32_t OsmiumMobile_SetTransportRelayPreference(void* transport, int32_t enabled)
+    {
+        return transport ? static_cast<MobileTransport*>(transport)->SetRelayPreference(enabled != 0) : 0;
+    }
+
     int32_t OsmiumMobile_GetTransportRoute(void* transport)
     {
         if (!transport) return 0;
@@ -1196,6 +1344,10 @@ extern "C"
     {
         if (!transport || !profile) return 0;
         std::string err;
+        int32_t hdr = profile->enableHdr;
+#if defined(__ANDROID__)
+        if (!AndroidVideoDecoder::CanRequestHdrToneMapping()) hdr = 0;
+#endif
         int32_t status = static_cast<MobileTransport*>(transport)->AuthenticateClient(
             authTag32,
             profile->desiredWidth,
@@ -1203,7 +1355,7 @@ extern "C"
             profile->desiredFps,
             profile->desiredBitrateKbps,
             profile->codecPreference,
-            profile->enableHdr,
+            hdr,
             timeoutMs,
             err);
         if (status <= 0 && outErrorMsg && errorCap > 0)
@@ -1234,6 +1386,7 @@ extern "C"
         ctx->config = *cfg;
 
 #if defined(__ANDROID__)
+        ctx->transport->SetReceivingVideo(true);
         ctx->decoder.SetRequestedFps(cfg->desiredFps);
         ANativeWindow* win = AcquireSurfaceById(surfaceHandleId);
         if (win)
@@ -1314,6 +1467,9 @@ extern "C"
         if (ctx->recvThread.joinable()) ctx->recvThread.join();
         if (ctx->audioRecvThread.joinable()) ctx->audioRecvThread.join();
         if (ctx->decodeThread.joinable()) ctx->decodeThread.join();
+#if defined(__ANDROID__)
+        ctx->transport->SetReceivingVideo(false);
+#endif
 
         ctx->audio.StopAll();
         ctx->decoder.Release();
@@ -1372,6 +1528,82 @@ extern "C"
         return 1;
     }
 
+#if defined(__ANDROID__)
+    void OsmiumMobile_EnableIpv4Standby(void* transport)
+    {
+        if (transport) static_cast<MobileTransport*>(transport)->EnableIpv4Standby();
+    }
+
+    void OsmiumMobile_RequestIpv4StandbySwitch(void* transport, int32_t enabled)
+    {
+        if (transport) static_cast<MobileTransport*>(transport)->RequestIpv4StandbySwitch(enabled != 0);
+    }
+
+    int32_t OsmiumMobile_GetDirectStandbyStatus(void* transport)
+    {
+        return transport ? static_cast<MobileTransport*>(transport)->GetDirectStandbyStatus() : 0;
+    }
+
+    int32_t OsmiumMobile_GetStalledVideoRoute(void* session)
+    {
+        if (!session) return 0;
+        const auto* ctx = static_cast<MobileSessionContext*>(session);
+        const auto* transport = ctx->transport;
+        if (!transport || !ctx->sessionActive.load(std::memory_order_acquire) || !ctx->decoder.HasSurface() ||
+            !transport->IsConnected() || !transport->IsEncryptionEnabled() ||
+            (transport->GetPeerCaps() & osmium::proto::kPeerCapDirectRecovery) == 0 ||
+            !transport->IsVideoReassemblyStalled()) return 0;
+
+        const auto route = transport->GetRoute();
+        return route == static_cast<int32_t>(TransportRoute::CloudRelay) ? 0 : route;
+    }
+
+    void OsmiumMobile_RequestRecoveryKeyframe(void* session)
+    {
+        if (!session) return;
+        auto* ctx = static_cast<MobileSessionContext*>(session);
+        ctx->idrRetryCount.store(0, std::memory_order_relaxed);
+        ctx->RequestIdr(0, false);
+    }
+#endif
+
+    int32_t OsmiumMobile_GetSessionDiagnostics(void* session, OsmiumMobileSessionDiagnostics* outDiagnostics)
+    {
+        if (!session || !outDiagnostics) return 0;
+        auto* ctx = static_cast<MobileSessionContext*>(session);
+        auto& diagnostics = ctx->diagnostics;
+        diagnostics.enabled.store(true, std::memory_order_relaxed);
+
+        const auto load = [](const auto& value) { return value.load(std::memory_order_relaxed); };
+        outDiagnostics->videoPackets = load(diagnostics.videoPackets);
+        outDiagnostics->parityPackets = load(diagnostics.parityPackets);
+        outDiagnostics->completedKeyframes = load(diagnostics.completedKeyframes);
+        outDiagnostics->framesPassedToDecoder = load(diagnostics.framesPassedToDecoder);
+        outDiagnostics->renderedFrames = load(diagnostics.renderedFrames);
+        outDiagnostics->idrRequests = load(diagnostics.idrRequests);
+        outDiagnostics->keyframeNacks = load(diagnostics.keyframeNacks);
+        outDiagnostics->pipelineRecoveries = load(diagnostics.pipelineRecoveries);
+        outDiagnostics->hardRecoveries = load(diagnostics.hardRecoveries);
+        {
+            std::lock_guard<std::mutex> lock(ctx->frameQueueMutex);
+            outDiagnostics->queuedFrames = static_cast<uint32_t>(ctx->frameQueue.size());
+            outDiagnostics->waitingForKeyframe = ctx->decodeGate.waitingForKeyframe;
+        }
+        outDiagnostics->decoderWaitingForKeyframe = ctx->decoder.IsWaitingForKeyFrame();
+        outDiagnostics->surfaceReady = ctx->decoder.HasSurface();
+
+        const uint64_t now = MobileTransport::NowMillis();
+        const auto ageMs = [now](uint64_t time) -> int32_t
+        {
+            if (time == 0) return -1;
+            return static_cast<int32_t>(std::min<uint64_t>(now >= time ? now - time : 0, INT32_MAX));
+        };
+        outDiagnostics->lastTrafficAgeMs = ageMs(load(ctx->lastRecvAnyPktMs));
+        outDiagnostics->lastVideoPacketAgeMs = ageMs(load(ctx->lastVideoChunkMs));
+        outDiagnostics->lastRenderAgeMs = load(ctx->firstFrameRendered) ? ageMs(load(ctx->lastRenderedMs)) : -1;
+        return 1;
+    }
+
     int32_t OsmiumMobile_PollEvent(
         void* session,
         OsmiumMobileEvent* outEvent,
@@ -1424,22 +1656,23 @@ extern "C"
 
     void OsmiumMobile_SendMouseButton(void* session, uint8_t button, int32_t isDown)
     {
-        if (!session) return;
+        if (!session || button == 0 || button > osmium::proto::kMouseButtonCount) return;
         auto* ctx = static_cast<MobileSessionContext*>(session);
         std::lock_guard<std::mutex> il(ctx->inputStateMutex);
-        if (button >= 1 && button <= 8)
+        const auto bit = static_cast<uint8_t>(1U << (button - 1));
+        const bool down = isDown != 0;
+        if (down == ((ctx->heldMouseButtons & bit) != 0)) return;
+
+        auto& pressId = ctx->mousePressIds[button - 1];
+        if (down)
         {
-            const uint8_t bit = static_cast<uint8_t>(1U << (button - 1));
-            if (isDown)
-            {
-                ctx->heldMouseButtons |= bit;
-            }
-            else
-            {
-                if ((ctx->heldMouseButtons & bit) == 0) return;
-                ctx->heldMouseButtons &= static_cast<uint8_t>(~bit);
-                ctx->ScheduleInputSyncBurstLocked();
-            }
+            ctx->heldMouseButtons |= bit;
+            if (++pressId == 0) ++pressId;
+        }
+        else
+        {
+            ctx->heldMouseButtons &= static_cast<uint8_t>(~bit);
+            ctx->ScheduleInputSyncBurstLocked();
         }
         if (ctx->hasLastAbsMouse.load(std::memory_order_relaxed) &&
             ctx->transport->GetRoute() != static_cast<int32_t>(TransportRoute::CloudRelay))
@@ -1452,8 +1685,22 @@ extern "C"
         }
         osmium::proto::InputMouseButtonPayload pkt{};
         pkt.button = button;
-        pkt.isDown = isDown ? 1 : 0;
+        pkt.isDown = down ? 1 : 0;
+        pkt.pressId = pressId;
         ctx->SendMustExecuteAction(osmium::proto::AppPacketType::InputMouseButton, &pkt, sizeof(pkt));
+    }
+
+    void OsmiumMobile_SendMouseClick(void* session, uint8_t button, int32_t hasPosition, float x, float y)
+    {
+        if (!session || button == 0 || button > 5) return;
+
+        auto* ctx = static_cast<MobileSessionContext*>(session);
+        osmium::proto::InputMouseClickPayload pkt{};
+        pkt.button = button;
+        pkt.hasPosition = hasPosition != 0;
+        pkt.x = x;
+        pkt.y = y;
+        ctx->SendMustExecuteAction(osmium::proto::AppPacketType::InputMouseClick, &pkt, sizeof(pkt));
     }
 
     void OsmiumMobile_SendMouseWheel(void* session, int16_t dx, int16_t dy)
@@ -1502,7 +1749,7 @@ extern "C"
         auto* ctx = static_cast<MobileSessionContext*>(session);
         std::lock_guard<std::mutex> il(ctx->inputStateMutex);
         bool released = false;
-        for (uint8_t button = 1; button <= 8; ++button)
+        for (uint8_t button = 1; button <= osmium::proto::kMouseButtonCount; ++button)
         {
             const uint8_t bit = static_cast<uint8_t>(1U << (button - 1));
             if ((ctx->heldMouseButtons & bit) == 0) continue;
@@ -1510,6 +1757,7 @@ extern "C"
             osmium::proto::InputMouseButtonPayload pkt{};
             pkt.button = button;
             pkt.isDown = 0;
+            pkt.pressId = ctx->mousePressIds[button - 1];
             ctx->SendMustExecuteAction(osmium::proto::AppPacketType::InputMouseButton, &pkt, sizeof(pkt));
             released = true;
         }
@@ -1603,7 +1851,7 @@ extern "C"
         if (!session) return;
         auto* ctx = static_cast<MobileSessionContext*>(session);
 #if defined(__ANDROID__)
-        ctx->decoder.SetRequestedFps(fps);
+        if (fps > 0) ctx->decoder.SetRequestedFps(fps);
 #endif
         osmium::proto::ControlVideoParamsPayload pkt{};
         pkt.targetWidth = w;
@@ -1612,6 +1860,12 @@ extern "C"
         pkt.bitrateKbps = bitrateKbps;
         pkt.enableHdr = hdr;
         pkt.enableYuv444 = yuv444;
+#if defined(__ANDROID__)
+        std::lock_guard<std::mutex> lock(ctx->videoParamsMutex);
+        ctx->config.enableYuv444 = yuv444;
+        if (ctx->lastHdrFallbackRequestMs != 0 || !AndroidVideoDecoder::CanRequestHdrToneMapping())
+            pkt.enableHdr = 0;
+#endif
         ctx->SendMustExecuteAction(osmium::proto::AppPacketType::ControlVideoParams, &pkt, sizeof(pkt));
     }
 

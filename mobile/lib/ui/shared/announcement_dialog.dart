@@ -1,34 +1,38 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart';
 
-import 'package:osmium_mobile/services/signaling/signaling_client.dart';
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
+import 'package:osmium_mobile/core/theme/osmium_theme.dart';
+import 'package:osmium_mobile/services/signaling/signaling_client.dart';
+import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 
 Future<bool> showServerAnnouncementDialog(
   BuildContext context,
   ServerAnnouncement announcement,
 ) async {
   final isImportant = announcement.important && announcement.closeDelaySec > 0;
-  final result = await showDialog<bool>(
+  final result = await showMiuixModalDialog<bool>(
     context: context,
     barrierDismissible: !isImportant,
-    builder: (context) => _ServerAnnouncementDialog(announcement: announcement),
+    canPop: !isImportant,
+    contentBuilder: (ctx) => _ServerAnnouncementBody(announcement: announcement),
   );
   return result == true;
 }
 
-class _ServerAnnouncementDialog extends StatefulWidget {
-  const _ServerAnnouncementDialog({required this.announcement});
+class _ServerAnnouncementBody extends StatefulWidget {
+  const _ServerAnnouncementBody({required this.announcement});
 
   final ServerAnnouncement announcement;
 
   @override
-  State<_ServerAnnouncementDialog> createState() =>
-      _ServerAnnouncementDialogState();
+  State<_ServerAnnouncementBody> createState() =>
+      _ServerAnnouncementBodyState();
 }
 
-class _ServerAnnouncementDialogState extends State<_ServerAnnouncementDialog> {
+class _ServerAnnouncementBodyState extends State<_ServerAnnouncementBody> {
   Timer? _timer;
   late int _remaining;
 
@@ -63,64 +67,72 @@ class _ServerAnnouncementDialogState extends State<_ServerAnnouncementDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = MiuixTheme.of(context);
+    final colors = theme.colors;
+    final isDark = theme.brightness == Brightness.dark;
     final locked = _remaining > 0;
+
     return PopScope(
       canPop: !locked,
-      child: AlertDialog(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Text(
+              _isImportant
+                  ? context.l10n.importantNotice
+                  : context.l10n.announcement,
+              style: TextStyle(
+                fontFamily: OsmiumTheme.fontFamily,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
                 color: _isImportant
-                    ? theme.colorScheme.errorContainer
-                    : theme.colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(999),
+                    ? OsmiumColors.dangerFg(isDark)
+                    : colors.primary,
               ),
-              child: Text(
-                _isImportant ? context.l10n.importantNotice : context.l10n.announcement,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: _isImportant
-                      ? theme.colorScheme.onErrorContainer
-                      : theme.colorScheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(widget.announcement.title),
-          ],
-        ),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 320),
-          child: SingleChildScrollView(
-            child: SelectableText(
-              widget.announcement.content,
-              style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
             ),
           ),
-        ),
-        actions: [
-          if (_isImportant && locked)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Text(
-                context.l10n.pleaseReadThisAnnouncement,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+          const SizedBox(height: 10),
+          Text(
+            widget.announcement.title,
+            textAlign: TextAlign.center,
+            style: theme.textStyles.title4.copyWith(
+              fontWeight: FontWeight.w600,
+              color: colors.onBackground,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 300),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                widget.announcement.content,
+                style: theme.textStyles.body1.copyWith(
+                  height: 1.5,
+                  color: colors.onSurfaceSecondary,
                 ),
               ),
             ),
-          FilledButton(
-            onPressed: locked ? null : () => Navigator.of(context).pop(true),
-            child: Text(
-              locked
-                  ? context.l10n.closeCountdown(_remaining)
-                  : context.l10n.gotIt2,
+          ),
+          if (_isImportant && locked) ...[
+            const SizedBox(height: 10),
+            Text(
+              context.l10n.pleaseReadThisAnnouncement,
+              textAlign: TextAlign.center,
+              style: theme.textStyles.footnote1.copyWith(
+                color: colors.onSurfaceVariantSummary,
+              ),
             ),
+          ],
+          const SizedBox(height: 18),
+          MiuixTextButton(
+            locked
+                ? context.l10n.closeCountdown(_remaining)
+                : context.l10n.gotIt2,
+            enabled: !locked,
+            onPressed: locked ? null : () => Navigator.of(context).pop(true),
+            colors: MiuixButtonDefaults.buttonColorsPrimary(context),
           ),
         ],
       ),

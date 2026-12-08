@@ -111,6 +111,8 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
       }
     case "getDeviceBrandModel":
       result(UIDevice.current.model)
+    case "shareSessionDebugLog":
+      result((args?["name"] as? String).map(shareSessionDebugLog) ?? false)
     case "getAppVersionCode":
       let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
       result(build.flatMap { Int($0) })
@@ -131,6 +133,36 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  private func shareSessionDebugLog(_ name: String) -> Bool {
+    guard name.range(of: #"^osmium-session-[0-9]{1,18}\.log$"#, options: .regularExpression) != nil,
+          let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+          let root = inputEvents.bridge.scene?.windows.first(where: \.isKeyWindow)?.rootViewController
+    else { return false }
+
+    let directory = documents.appendingPathComponent("session-logs", isDirectory: true)
+      .resolvingSymlinksInPath()
+    let file = directory.appendingPathComponent(name).resolvingSymlinksInPath()
+    var isDirectory: ObjCBool = false
+    guard file.deletingLastPathComponent().path == directory.path,
+          FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory),
+          !isDirectory.boolValue
+    else { return false }
+
+    var presenter = root
+    while let presented = presenter.presentedViewController {
+      presenter = presented
+    }
+    let activity = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    if let popover = activity.popoverPresentationController {
+      let bounds = presenter.view.bounds
+      popover.sourceView = presenter.view
+      popover.sourceRect = CGRect(x: bounds.midX, y: bounds.midY, width: 1, height: 1)
+      popover.permittedArrowDirections = []
+    }
+    presenter.present(activity, animated: true)
+    return true
   }
 
   private func compressAvatar(_ data: Data) -> String? {

@@ -25,9 +25,16 @@ namespace osmium
         void Reset()
         {
             waitingForKeyframe = true;
+            m_RequiresKeyframe = false;
             m_HasFedFrame = false;
             m_LastFedFrameId = 0;
             m_GapSinceMs = 0;
+        }
+
+        void RequireKeyframe()
+        {
+            waitingForKeyframe = true;
+            m_RequiresKeyframe = true;
         }
 
         
@@ -144,7 +151,8 @@ namespace osmium
         {
             if (queue.empty()) return false;
 
-            if (waitingForKeyframe && m_HasFedFrame && queue.front().frameId == m_LastFedFrameId + 1)
+            if (waitingForKeyframe && !m_RequiresKeyframe && m_HasFedFrame &&
+                queue.front().frameId == m_LastFedFrameId + 1)
             {
                 
                 waitingForKeyframe = false;
@@ -181,6 +189,7 @@ namespace osmium
             m_LastFedFrameId = outFrame.frameId;
             m_GapSinceMs = 0;
             waitingForKeyframe = false;
+            m_RequiresKeyframe = false;
             return true;
         }
 
@@ -189,6 +198,7 @@ namespace osmium
         std::uint64_t GapSinceMs() const { return m_GapSinceMs; }
 
     private:
+        bool m_RequiresKeyframe = false;
         bool m_HasFedFrame = false;
         std::uint32_t m_LastFedFrameId = 0;
         std::uint64_t m_GapSinceMs = 0;

@@ -52,6 +52,14 @@ typedef struct OsmiumVirtualDisplayInfo
     char deviceName[128];
 } OsmiumVirtualDisplayInfo;
 
+typedef struct OsmiumVirtualDisplayPlacement
+{
+    int32_t left;
+    int32_t top;
+    int32_t width;
+    int32_t height;
+} OsmiumVirtualDisplayPlacement;
+
 typedef struct OsmiumAudioDeviceInfo
 {
     int32_t index;
@@ -147,6 +155,13 @@ typedef struct OsmiumHostStats
     char peerEndpoint[64];
 } OsmiumHostStats;
 
+typedef enum OsmiumHostAudioMode
+{
+    OSMIUM_HOST_AUDIO_DISABLED = 0,
+    OSMIUM_HOST_AUDIO_MIXED = 1,
+    OSMIUM_HOST_AUDIO_MUSIC = 2
+} OsmiumHostAudioMode;
+
 typedef struct OsmiumHostConfig
 {
     int32_t displayIndex;
@@ -165,6 +180,7 @@ typedef struct OsmiumHostConfig
     const char* targetDisplayDeviceName;
     int32_t isExtendedDisplay;
     int32_t relayMaxBitrateKbps;
+    int32_t wakeDisplayOnConnect;
 } OsmiumHostConfig;
 
 typedef struct OsmiumClientConfig
@@ -268,6 +284,11 @@ OSMIUM_API int32_t Osmium_PlugVirtualDisplay(
     OsmiumVirtualDisplayInfo* outInfo);
 OSMIUM_API int32_t Osmium_UnplugVirtualDisplay(uint32_t slotId);
 OSMIUM_API void Osmium_UnplugAllVirtualDisplays(void);
+OSMIUM_API int32_t Osmium_GetVirtualDisplayPlacement(uint32_t slotId, OsmiumVirtualDisplayPlacement* placement);
+OSMIUM_API int32_t Osmium_RestoreVirtualDisplayPlacement(uint32_t slotId, const OsmiumVirtualDisplayPlacement* placement);
+OSMIUM_API int32_t Osmium_BeginHostDisplayBehavior(
+    int32_t behavior, int32_t width, int32_t height, int32_t refreshHz, OsmiumVirtualDisplayInfo* outInfo);
+OSMIUM_API int32_t Osmium_EndHostDisplayBehavior(uint32_t slotId);
 OSMIUM_API int32_t Osmium_RunSystemService(void);
 OSMIUM_API int32_t Osmium_RunOneShotSasService(void);
 OSMIUM_API int32_t Osmium_RunInputAgent(void);
@@ -291,6 +312,13 @@ OSMIUM_API int32_t Osmium_CreateTransport(
 OSMIUM_API int32_t Osmium_CreateLocalTransport(
     void** outTransport, char* outLocalCandidatesJson, int32_t jsonBufLen);
 
+OSMIUM_API int32_t Osmium_CreateLanTransport(uint32_t localAddress, void** outTransport, uint16_t* outPort);
+
+OSMIUM_API int32_t Osmium_ConnectLanTransport(
+    void* transport, uint32_t peerAddress, uint16_t peerPort, int32_t localRole, const uint8_t* key32);
+
+OSMIUM_API int32_t Osmium_ResolveRelayProbeIpv4Route(
+    uint32_t destination, uint32_t* outInterfaceIndex, uint32_t* outSource);
 
 OSMIUM_API void Osmium_SetNatPunchConservative(int32_t enabled);
 OSMIUM_API void Osmium_SetAdvancedTuning(const OsmiumAdvancedTuning* tuning);
@@ -302,6 +330,8 @@ OSMIUM_API void Osmium_ConfigureTransportP2pUpgrade(
 
 
 OSMIUM_API int32_t Osmium_GetTransportRoute(void* transport);
+OSMIUM_API void Osmium_EnableVideoRecovery(void* transport);
+OSMIUM_API int32_t Osmium_SetTransportRelayPreference(void* transport, int32_t enabled);
 OSMIUM_API int32_t Osmium_GetDirectRecoveryState(void* transport);
 
 
@@ -378,6 +408,7 @@ OSMIUM_API int32_t Osmium_StartHostSession(
 
 OSMIUM_API void Osmium_StopHostSession(void* hostHandle);
 OSMIUM_API int32_t Osmium_AttachHostAudioTransport(void* hostHandle, void* audioTransport);
+OSMIUM_API void Osmium_HostSetFixedFrameRate(void* hostHandle, int32_t enabled);
 OSMIUM_API void Osmium_HostAllowPrivacyScreen(void* hostHandle, const wchar_t* wallpaperPath);
 OSMIUM_API void Osmium_HostSetVirtualKeyboardPermission(void* hostHandle, int32_t allowed);
 OSMIUM_API int32_t Osmium_HostSendAuxData(void* hostHandle, const uint8_t* data, int32_t length);
@@ -405,6 +436,9 @@ OSMIUM_API void Osmium_ClientSetDisplayMode(void* clientHandle, int32_t mode);
 OSMIUM_API void Osmium_ClientSetViewPan(void* clientHandle, float panX, float panY);
 OSMIUM_API void Osmium_ClientSetViewRotation(void* clientHandle, int32_t quarterTurns);
 OSMIUM_API void Osmium_ClientSwitchDisplay(void* clientHandle, int32_t displayIndex);
+OSMIUM_API void Osmium_ClientSetSessionVirtualDisplay(
+    void* clientHandle, uint32_t requestId, int32_t width, int32_t height, int32_t refreshRate);
+OSMIUM_API void Osmium_HostSetSessionVirtualDisplayPermission(void* hostHandle, int32_t allowed);
 OSMIUM_API void Osmium_ClientSetHostDisplaySetting(void* clientHandle, uint32_t displayToken,
                                                   int32_t displayIndex, int32_t setting, int32_t value);
 OSMIUM_API void Osmium_ClientUpdateVideoParams(
@@ -451,4 +485,5 @@ OSMIUM_API int32_t Osmium_RunClientSession(
     const OsmiumClientCallbacks* callbacks);
 
 OSMIUM_API void Osmium_StopClientSession(void);
+OSMIUM_API int32_t Osmium_ClientSendSessionAuxData(const uint8_t* data, int32_t length);
 OSMIUM_API void Osmium_ToggleClientOverlay(void);

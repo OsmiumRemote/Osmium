@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart';
 
 import 'package:osmium_mobile/core/constants/osmium_constants.dart';
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
@@ -194,80 +195,98 @@ class _LayoutSubmissionDialogState extends State<LayoutSubmissionDialog> {
     final icon = _icon;
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
-        title: Text(label),
-        content: SingleChildScrollView(
-          child: SizedBox(
-            width: 400,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 10,
-              children: [
-                Text(widget.preset.name),
-                if (widget.market)
-                  TextField(
-                    controller: _game,
-                    enabled: !_busy,
-                    maxLength: 80,
-                    decoration: InputDecoration(
-                      labelText: l10n.layoutExchangeGame,
-                    ),
-                  ),
-                TextField(
-                  controller: _text,
-                  enabled: !_busy,
-                  keyboardType: widget.market
-                      ? TextInputType.multiline
-                      : TextInputType.emailAddress,
-                  maxLength: widget.market ? 300 : 254,
-                  maxLines: widget.market ? 3 : 1,
-                  autocorrect: widget.market,
-                  decoration: InputDecoration(
-                    labelText: widget.market
-                        ? l10n.layoutExchangeDescription
-                        : l10n.layoutExchangeRecipient,
-                  ),
-                ),
-                if (widget.market)
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    children: [
-                      if (icon != null)
-                        Image.memory(icon, width: 42, height: 42),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _pickIcon,
-                        icon: const Icon(Icons.image_outlined),
-                        label: Text(l10n.layoutExchangeIcon),
-                      ),
-                      if (icon != null)
-                        IconButton(
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() => _icon = null),
-                          icon: const Icon(Icons.close),
-                          tooltip: l10n.layoutExchangeRemoveIcon,
-                        ),
-                    ],
-                  ),
-                if (_error case final error?)
-                  Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                if (_busy) const LinearProgressIndicator(),
-              ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Text(
+            widget.preset.name,
+            style: MiuixTheme.of(context).textStyles.body1.copyWith(
+              fontWeight: FontWeight.w600,
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context),
-            child: Text(l10n.actionCancel),
+          if (widget.market)
+            MiuixTextField(
+              controller: _game,
+              enabled: !_busy,
+              singleLine: true,
+              label: l10n.layoutExchangeGame,
+              useLabelAsPlaceholder: true,
+            ),
+          MiuixTextField(
+            controller: _text,
+            enabled: !_busy,
+            keyboardType: widget.market
+                ? TextInputType.multiline
+                : TextInputType.emailAddress,
+            singleLine: !widget.market,
+            maxLines: widget.market ? 3 : 1,
+            label: widget.market
+                ? l10n.layoutExchangeDescription
+                : l10n.layoutExchangeRecipient,
+            useLabelAsPlaceholder: true,
           ),
-          FilledButton(onPressed: _busy ? null : _submit, child: Text(label)),
+          if (widget.market)
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                if (icon != null) Image.memory(icon, width: 42, height: 42),
+                MiuixButton(
+                  enabled: !_busy,
+                  onPressed: _busy ? null : _pickIcon,
+                  minHeight: 38,
+                  cornerRadius: 12,
+                  insideMargin: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.image_outlined, size: 17),
+                      const SizedBox(width: 6),
+                      Text(l10n.layoutExchangeIcon),
+                    ],
+                  ),
+                ),
+                if (icon != null)
+                  MiuixIconButton(
+                    onPressed: _busy ? null : () => setState(() => _icon = null),
+                    minWidth: 34,
+                    minHeight: 34,
+                    child: const Icon(Icons.close_rounded, size: 18),
+                  ),
+              ],
+            ),
+          if (_error case final error?)
+            Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          if (_busy) const MiuixLinearProgressIndicator(height: 3),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: MiuixTextButton(
+                  l10n.actionCancel,
+                  enabled: !_busy,
+                  onPressed: _busy ? null : () => Navigator.pop(context),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: MiuixTextButton(
+                  label,
+                  enabled: !_busy,
+                  onPressed: _busy ? null : _submit,
+                  colors: MiuixButtonDefaults.buttonColorsPrimary(context),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

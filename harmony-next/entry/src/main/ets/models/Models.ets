@@ -20,6 +20,7 @@ export interface DeviceJson {
   allowRemotePower?: boolean;
   allow_quick_launch?: boolean;
   allowQuickLaunch?: boolean;
+  supports_remote_update?: boolean;
   is_being_controlled?: boolean;
   isBeingControlled?: boolean;
   last_active_at?: number | string;
@@ -54,6 +55,10 @@ export interface ApiEnvelope {
 
 export interface DevicesData {
   devices?: Object;
+}
+
+export interface DeviceUpdateData {
+  status?: string;
 }
 
 export interface AppsData {
@@ -221,6 +226,7 @@ export class Device {
   allowRemote: boolean = true;
   allowRemotePower: boolean = false;
   allowQuickLaunch: boolean = false;
+  supportsRemoteUpdate: boolean = false;
   isBeingControlled: boolean = false;
   lastActiveAt: number = 0;
   isDemo: boolean = false;
@@ -302,6 +308,7 @@ export class Device {
     device.allowRemote = !(json.allow_remote === false || json.allowRemote === false);
     device.allowRemotePower = json.allow_remote_power === true || json.allowRemotePower === true;
     device.allowQuickLaunch = json.allow_quick_launch === true || json.allowQuickLaunch === true;
+    device.supportsRemoteUpdate = json.supports_remote_update === true;
     device.isBeingControlled = json.is_being_controlled === true || json.isBeingControlled === true;
     const rawActive = json.last_active_at !== undefined ? json.last_active_at : json.lastActiveAt;
     device.lastActiveAt = Device.parseTimestamp(rawActive);
@@ -323,6 +330,7 @@ export class Device {
       allow_remote: this.allowRemote,
       allow_remote_power: this.allowRemotePower,
       allow_quick_launch: this.allowQuickLaunch,
+      supports_remote_update: this.supportsRemoteUpdate,
       is_being_controlled: this.isBeingControlled,
       last_active_at: this.lastActiveAt
     };

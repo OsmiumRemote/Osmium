@@ -18,16 +18,17 @@ class SessionRailAction {
   final bool active;
 }
 
-/// Edge-docked frosted toolbar during a remote session.
+/// Edge-docked solid black toolbar during a remote session (matching Images
+/// 5, 7, 8).
 ///
 /// Landscape docks full-height along the right edge; portrait docks full-width
 /// along the bottom edge. Collapses down to a bare edge arrow when folded.
 class SessionRail extends StatefulWidget {
   /// Content width in landscape (excluding right safe-area padding).
-  static const double landscapeWidth = 74;
+  static const double landscapeWidth = 76;
 
   /// Content height in portrait (excluding bottom safe-area padding).
-  static const double portraitHeight = 58;
+  static const double portraitHeight = 60;
 
   static const Key railKey = ValueKey('session-rail');
   static const Key foldButtonKey = ValueKey('session-rail-fold');
@@ -191,37 +192,30 @@ class _DockedRailBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final border = isLandscape
-        ? const Border(
-            left: BorderSide(color: OsmiumColors.sessionGlassBorder, width: 0.75),
-          )
-        : const Border(
-            top: BorderSide(color: OsmiumColors.sessionGlassBorder, width: 0.75),
-          );
-
-    return ClipRect(
-      child: BackdropFilter(
-        filter: OsmiumGlass.filter(24),
-        child: Container(
-          width: isLandscape
-              ? SessionRail.landscapeWidth + pad.right
-              : screen.width,
-          height: isLandscape
-              ? screen.height
-              : SessionRail.portraitHeight + pad.bottom,
-          decoration: BoxDecoration(
-            color: OsmiumColors.sessionGlassRailFill,
-            border: border,
-          ),
-          child: isLandscape ? _buildLandscape() : _buildPortrait(),
-        ),
+    return Container(
+      width: isLandscape
+          ? SessionRail.landscapeWidth + pad.right
+          : screen.width,
+      height: isLandscape
+          ? screen.height
+          : SessionRail.portraitHeight + pad.bottom,
+      decoration: BoxDecoration(
+        color: OsmiumColors.sessionGlassRailFill,
+        border: isLandscape
+            ? const Border(
+                left: BorderSide(color: Color(0x18FFFFFF), width: 0.6),
+              )
+            : const Border(
+                top: BorderSide(color: Color(0x18FFFFFF), width: 0.6),
+              ),
       ),
+      child: isLandscape ? _buildLandscape() : _buildPortrait(),
     );
   }
 
   Widget _buildLandscape() {
     return Padding(
-      padding: EdgeInsets.fromLTRB(4, pad.top, pad.right, pad.bottom),
+      padding: EdgeInsets.fromLTRB(4, pad.top + 8, pad.right, pad.bottom + 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -236,7 +230,7 @@ class _DockedRailBody extends StatelessWidget {
                       onTap: () => onAction(action),
                     ),
                 ];
-                if (constraints.maxHeight < actions.length * 52) {
+                if (constraints.maxHeight < actions.length * 60) {
                   return SingleChildScrollView(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -257,12 +251,12 @@ class _DockedRailBody extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: onFold,
               child: SizedBox(
-                width: 18,
+                width: 14,
                 height: 72,
                 child: Icon(
                   Icons.keyboard_arrow_right_rounded,
-                  size: 18,
-                  color: Colors.white.withValues(alpha: 0.56),
+                  size: 16,
+                  color: Colors.white.withValues(alpha: 0.36),
                 ),
               ),
             ),
@@ -291,12 +285,12 @@ class _DockedRailBody extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: onFold,
             child: SizedBox(
-              width: 28,
+              width: 24,
               height: SessionRail.portraitHeight,
               child: Icon(
                 Icons.keyboard_arrow_down_rounded,
-                size: 18,
-                color: Colors.white.withValues(alpha: 0.56),
+                size: 17,
+                color: Colors.white.withValues(alpha: 0.42),
               ),
             ),
           ),
@@ -333,7 +327,7 @@ class _RailButtonState extends State<_RailButton> {
     final action = widget.action;
     final fg = action.active
         ? OsmiumColors.accentOnGlass
-        : Colors.white.withValues(alpha: 0.9);
+        : Colors.white.withValues(alpha: 0.92);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _press(true),
@@ -342,8 +336,11 @@ class _RailButtonState extends State<_RailButton> {
       onTap: widget.onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        height: widget.landscape ? 52 : SessionRail.portraitHeight - 8,
-        margin: EdgeInsets.symmetric(horizontal: widget.landscape ? 2 : 3),
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.landscape ? 3 : 2,
+          vertical: widget.landscape ? 8 : 5,
+        ),
+        margin: EdgeInsets.symmetric(horizontal: widget.landscape ? 1 : 2),
         decoration: BoxDecoration(
           color: _pressed
               ? Colors.white.withValues(alpha: 0.12)
@@ -351,23 +348,24 @@ class _RailButtonState extends State<_RailButton> {
           borderRadius: BorderRadius.circular(10),
         ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(action.icon, size: 21, color: fg),
-            const SizedBox(height: 3),
+            Icon(action.icon, size: 23, color: fg),
+            const SizedBox(height: 5),
             Text(
               action.label,
-              maxLines: 1,
-              overflow: TextOverflow.fade,
-              softWrap: false,
+              maxLines: widget.landscape ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: OsmiumTheme.fontFamily,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w500,
+                fontSize: 11,
+                fontWeight: FontWeight.w400,
                 height: 1.2,
                 color: action.active
                     ? OsmiumColors.accentOnGlass
-                    : Colors.white.withValues(alpha: 0.76),
+                    : Colors.white.withValues(alpha: 0.80),
               ),
             ),
           ],
@@ -389,9 +387,7 @@ class _FoldedArrow extends StatelessWidget {
   final double edgeInset;
   final VoidCallback onTap;
 
-  static const _shadow = [
-    Shadow(color: Color(0xA6000000), blurRadius: 8),
-  ];
+  static const _shadow = [Shadow(color: Color(0xA6000000), blurRadius: 8)];
 
   @override
   Widget build(BuildContext context) {

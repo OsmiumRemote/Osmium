@@ -110,6 +110,8 @@
   <data name="Host_RowMaxResDesc" xml:space="preserve"><value>仅限制串流编码尺寸上限，超出时等比缩小，不会改变显示器物理分辨率</value></data>
   <data name="Host_ResNative" xml:space="preserve"><value>保持显示器原生分辨率</value></data>
   <data name="Host_LimitVideoRates" xml:space="preserve"><value>限制远程帧率和码率</value></data>
+  <data name="Host_FixedFrameRate" xml:space="preserve"><value>固定帧率传输</value></data>
+  <data name="Host_FixedFrameRateDesc" xml:space="preserve"><value>画面静止时也按目标帧率发送。</value></data>
   <data name="Host_RowMaxFps" xml:space="preserve"><value>最高帧率上限</value></data>
   <data name="Host_RowMaxBitrate" xml:space="preserve"><value>最大码率上限</value></data>
   <data name="Host_RowCodec" xml:space="preserve"><value>编码格式偏好</value></data>
@@ -129,6 +131,10 @@
   <data name="Host_RowAudio" xml:space="preserve"><value>传输系统声音</value></data>
   <data name="Host_RowInput" xml:space="preserve"><value>允许远端键鼠与手柄操作</value></data>
   <data name="Host_RowCursor" xml:space="preserve"><value>采集本地鼠标指针</value></data>
+  <data name="Host_RowWakeDisplayOnConnect" xml:space="preserve"><value>远程连入时自动唤醒显示器</value></data>
+  <data name="Host_RowWakeDisplayOnConnectDesc" xml:space="preserve"><value>当物理显示器处于息屏待机状态时，在建立远控会话时自动点亮屏幕并在会话期间保持常亮</value></data>
+  <data name="Host_RowDisableEnergySaver" xml:space="preserve"><value>被控时关闭Windows省电模式</value></data>
+  <data name="Host_RowDisableEnergySaverDesc" xml:space="preserve"><value>建立被控会话时关闭省电模式，断开后恢复原设置</value></data>
   <data name="Host_AllowPrivacyScreen" xml:space="preserve"><value>允许远程开启隐私屏</value></data>
   <data name="Host_PrivacyScreenExitHint" xml:space="preserve"><value>本机按Ctrl+Alt+Shift+P退出隐私屏</value></data>
   <data name="Host_PrivacyWallpaper" xml:space="preserve"><value>隐私屏壁纸</value></data>
@@ -161,7 +167,7 @@
   <data name="Set_UiMaximized" xml:space="preserve"><value>最大化</value></data>
   <data name="Set_UiFullscreen" xml:space="preserve"><value>全屏</value></data>
   <data name="Set_KeepAwake" xml:space="preserve"><value>防止电脑休眠</value></data>
-  <data name="Set_KeepAwakeDesc" xml:space="preserve"><value>休眠将导致电脑无法远程控制</value></data>
+  <data name="Set_KeepAwakeDesc" xml:space="preserve"><value>Osmium运行时阻止电脑因空闲自动休眠，保持远程访问可用</value></data>
   <data name="Set_CloseToTray" xml:space="preserve"><value>关闭时隐藏到系统托盘</value></data>
   <data name="Set_HideToTrayOnMinimize" xml:space="preserve"><value>最小化时直接隐藏到系统托盘</value></data>
   <data name="Set_AutoStart" xml:space="preserve"><value>开机自动启动</value></data>
@@ -181,6 +187,11 @@
   <data name="Set_FpsFollowHost" xml:space="preserve"><value>跟随被控端刷新率</value></data>
   <data name="Set_FpsLocalDisplay" xml:space="preserve"><value>本机显示器刷新率上限</value></data>
   <data name="Session_TitlePacketLossFmt" xml:space="preserve"><value>{0:F2}% 丢包</value></data>
+  <data name="Session_WeakNetworkNotice" xml:space="preserve"><value>网络连接质量不佳，音视频可能卡顿，操作可能延迟</value></data>
+  <data name="Session_UseRelay" xml:space="preserve"><value>使用中转</value></data>
+  <data name="Session_RelaySwitching" xml:space="preserve"><value>正在连接中转</value></data>
+  <data name="Session_RelaySwitched" xml:space="preserve"><value>已使用中转</value></data>
+  <data name="Session_RelaySwitchFailed" xml:space="preserve"><value>暂时无法切换中转，继续使用当前连接</value></data>
   <data name="Set_CustomBtn" xml:space="preserve"><value>自定义</value></data>
   <data name="Set_CustomResWidth" xml:space="preserve"><value>宽度 - 256 - 8192</value></data>
   <data name="Set_CustomResHeight" xml:space="preserve"><value>高度 - 144 - 4320</value></data>
@@ -297,6 +308,12 @@
   <data name="Layouts_Back" xml:space="preserve"><value>返回列表</value></data>
   <data name="Layouts_Delete" xml:space="preserve"><value>删除模板</value></data>
   <data name="Layouts_DeletePrompt" xml:space="preserve"><value>从账户中删除此模板？</value></data>
+  <data name="Layouts_Mine" xml:space="preserve"><value>发布记录</value></data>
+  <data name="Layouts_Published" xml:space="preserve"><value>已发布</value></data>
+  <data name="Layouts_Rejected" xml:space="preserve"><value>未通过审核</value></data>
+  <data name="Layouts_DeleteListing" xml:space="preserve"><value>删除发布</value></data>
+  <data name="Layouts_DeleteListingPrompt" xml:space="preserve"><value>删除已提交的公共方案？</value></data>
+  <data name="Layouts_ListingDeleted" xml:space="preserve"><value>公共方案已删除。</value></data>
   <data name="Layouts_Accept" xml:space="preserve"><value>确认接收</value></data>
   <data name="Layouts_AcceptPrompt" xml:space="preserve"><value>接收此键位模板并加入我的模板？</value></data>
   <data name="Layouts_Add" xml:space="preserve"><value>加入我的模板</value></data>
@@ -317,7 +334,7 @@
   <data name="Conn_EncryptionMismatch" xml:space="preserve"><value>加密传输设置不一致，需被控端与主控端同时开启或关闭</value></data>
   <data name="Conn_VerifyingAuth" xml:space="preserve"><value>正在校验远控验证码...</value></data>
   <data name="Conn_CheckingVersion" xml:space="preserve"><value>正在向服务器校验版本兼容性...</value></data>
-  <data name="Conn_VersionIncompatible" xml:space="preserve"><value>版本不兼容，无法建立连接：{0}</value></data>
+  <data name="Conn_VersionIncompatible" xml:space="preserve"><value>两台设备的Osmium版本不兼容，请更新两端的Osmium后重试。</value></data>
   <data name="Conn_VersionTimeout" xml:space="preserve"><value>版本兼容性校验超时</value></data>
   <data name="Conn_BridgeTimeout" xml:space="preserve"><value>建立连接搭桥超时</value></data>
   <data name="Conn_Punching" xml:space="preserve"><value>正在建立直连通道...</value></data>
@@ -462,6 +479,14 @@
   <data name="Session_OsdDetailHeader" xml:space="preserve"><value>OSD详细程度</value></data>
   <data name="Session_OsdCompact" xml:space="preserve"><value>简洁</value></data>
   <data name="Session_OsdStandard" xml:space="preserve"><value>标准</value></data>
+  <data name="Session_NetworkOsd" xml:space="preserve"><value>网络状态OSD</value></data>
+  <data name="Session_NetworkOsdTitle" xml:space="preserve"><value>网络状态</value></data>
+  <data name="Session_NetworkOsdSize" xml:space="preserve"><value>网络状态OSD大小</value></data>
+  <data name="Session_NetworkOsdSmall" xml:space="preserve"><value>小</value></data>
+  <data name="Session_NetworkOsdMedium" xml:space="preserve"><value>中</value></data>
+  <data name="Session_NetworkOsdLarge" xml:space="preserve"><value>大</value></data>
+  <data name="Session_NetworkOsdBitrateFmt" xml:space="preserve"><value>码率{0:F1} Mbps</value></data>
+  <data name="Session_NetworkOsdLossFmt" xml:space="preserve"><value>丢包{0:F1}%</value></data>
   <data name="Session_OsdDetailed" xml:space="preserve"><value>详细</value></data>
   <data name="Session_SysControlTitle" xml:space="preserve"><value>系统控制</value></data>
   <data name="Session_ScreenLocked" xml:space="preserve"><value>当前已锁屏</value></data>
@@ -762,6 +787,25 @@
   <data name="Conn_VerifyingRelay" xml:space="preserve"><value>云端中继通道已建立，正在校验访问凭证...</value></data>
   <data name="Session_ControlCenter" xml:space="preserve"><value>控制中心</value></data>
   <data name="Session_MenuDisplay" xml:space="preserve"><value>显示器</value></data>
+  <data name="Session_VirtualDisplay" xml:space="preserve"><value>虚拟屏幕</value></data>
+  <data name="Session_CreateVirtualDisplay" xml:space="preserve"><value>创建虚拟屏幕</value></data>
+  <data name="Session_ConfigureVirtualDisplay" xml:space="preserve"><value>调整虚拟屏幕</value></data>
+  <data name="Session_RemoveVirtualDisplay" xml:space="preserve"><value>关闭虚拟屏幕</value></data>
+  <data name="Session_VirtualDisplayWidth" xml:space="preserve"><value>宽度（像素）</value></data>
+  <data name="Session_VirtualDisplayHeight" xml:space="preserve"><value>高度（像素）</value></data>
+  <data name="Session_VirtualDisplayRefresh" xml:space="preserve"><value>刷新率（Hz）</value></data>
+  <data name="Session_VirtualDisplayLimits" xml:space="preserve"><value>最高3840×2160、240 Hz。实际串流受被控端性能和连接条件限制。</value></data>
+  <data name="Session_VirtualDisplayAdjustHint" xml:space="preserve"><value>调整时会重新连接虚拟屏幕，Windows可能将已打开的应用移到其他屏幕。</value></data>
+  <data name="Session_VirtualDisplayInvalidMode" xml:space="preserve"><value>宽和高都必须是至少320像素的偶数，长边最多3840像素，短边最多2160像素。刷新率须为30至240 Hz的整数。</value></data>
+  <data name="Session_VirtualDisplayDriverRequired" xml:space="preserve"><value>请在被控Windows设备的设置中安装虚拟扩展显示器驱动后重试。</value></data>
+  <data name="Session_VirtualDisplayApplying" xml:space="preserve"><value>正在设置虚拟屏幕…</value></data>
+  <data name="Session_VirtualDisplayRemoving" xml:space="preserve"><value>正在关闭虚拟屏幕…</value></data>
+  <data name="Session_VirtualDisplayReadyFmt" xml:space="preserve"><value>虚拟屏幕已就绪，{0}×{1}，{2} Hz</value></data>
+  <data name="Session_VirtualDisplayRemoved" xml:space="preserve"><value>虚拟屏幕已关闭</value></data>
+  <data name="Session_VirtualDisplayFailed" xml:space="preserve"><value>被控设备未能应用虚拟屏幕更改。</value></data>
+  <data name="Session_VirtualDisplayStreamFailed" xml:space="preserve"><value>虚拟屏幕串流启动失败，已切回其他显示器。</value></data>
+  <data name="Session_VirtualDisplayRestricted" xml:space="preserve"><value>只有两台设备登录同一账号且被控Windows设备已解锁时，才能操作虚拟屏幕。</value></data>
+  <data name="Session_VirtualDisplayTimedOut" xml:space="preserve"><value>被控设备尚未确认虚拟屏幕更改。请先查看显示器列表，再重试。</value></data>
   <data name="Session_MenuAspect" xml:space="preserve"><value>画面布局</value></data>
   <data name="Session_AspectFit" xml:space="preserve"><value>适应</value></data>
   <data name="Session_AspectStretch" xml:space="preserve"><value>拉伸</value></data>
@@ -1199,6 +1243,49 @@
   <data name="Acc_ClientUpdateRequiredTitle" xml:space="preserve"><value>登录前需要更新Osmium</value></data>
   <data name="Acc_OpenReleasesBtn" xml:space="preserve"><value>打开下载页</value></data>
   <data name="Nav_PortMapping" xml:space="preserve"><value>端口映射</value></data>
+  <data name="Lan_Title" xml:space="preserve"><value>局域网设备</value></data>
+  <data name="Lan_Manage" xml:space="preserve"><value>添加与管理</value></data>
+  <data name="Lan_AllowHosting" xml:space="preserve"><value>允许局域网设备控制本机</value></data>
+  <data name="Lan_HostEnabled" xml:space="preserve"><value>已开启</value></data>
+  <data name="Lan_HostDisabled" xml:space="preserve"><value>已关闭</value></data>
+  <data name="Lan_ListenPort" xml:space="preserve"><value>本机接入端口</value></data>
+  <data name="Lan_ApplyPort" xml:space="preserve"><value>应用端口</value></data>
+  <data name="Lan_OpenPairing" xml:space="preserve"><value>允许新设备配对</value></data>
+  <data name="Lan_PairingWindowOpen" xml:space="preserve"><value>等待新设备配对，90秒内有效</value></data>
+  <data name="Lan_HostControlDisabled" xml:space="preserve"><value>本机远程控制总开关已关闭</value></data>
+  <data name="Lan_ManualTitle" xml:space="preserve"><value>手动探测</value></data>
+  <data name="Lan_HostAddress" xml:space="preserve"><value>主机局域网IPv4地址</value></data>
+  <data name="Lan_Port" xml:space="preserve"><value>端口</value></data>
+  <data name="Lan_Probe" xml:space="preserve"><value>探测</value></data>
+  <data name="Lan_AuthorizedTitle" xml:space="preserve"><value>允许控制本机的设备</value></data>
+  <data name="Lan_NoAuthorizedControllers" xml:space="preserve"><value>暂无已授权的设备</value></data>
+  <data name="Lan_Paired" xml:space="preserve"><value>已配对</value></data>
+  <data name="Lan_Unpaired" xml:space="preserve"><value>未配对</value></data>
+  <data name="Lan_Connect" xml:space="preserve"><value>连接</value></data>
+  <data name="Lan_ConnectHint" xml:space="preserve"><value>连接时会验证已保存的设备身份</value></data>
+  <data name="Lan_Pair" xml:space="preserve"><value>配对</value></data>
+  <data name="Lan_PairHint" xml:space="preserve"><value>在被控电脑上开启局域网接入并允许新设备配对，然后在两台电脑上核对配对码</value></data>
+  <data name="Lan_Forget" xml:space="preserve"><value>取消配对</value></data>
+  <data name="Lan_Revoke" xml:space="preserve"><value>撤销授权</value></data>
+  <data name="Lan_ForgetPromptFmt" xml:space="preserve"><value>确定删除与{0}的配对？下次连接需要重新配对。</value></data>
+  <data name="Lan_PairTitle" xml:space="preserve"><value>局域网设备配对</value></data>
+  <data name="Lan_MatchingCodes" xml:space="preserve"><value>配对码一致</value></data>
+  <data name="Lan_PairIncomingFmt" xml:space="preserve"><value>{0}（{1}）请求控制这台电脑。确认前，请在两台电脑上核对配对码。&#10;&#10;配对码 {2}</value></data>
+  <data name="Lan_PairOutgoingFmt" xml:space="preserve"><value>正在与{0}（{1}）配对。确认前，请在两台电脑上核对配对码。&#10;&#10;配对码 {2}</value></data>
+  <data name="Lan_AccessPromptFmt" xml:space="preserve"><value>允许已配对的设备{0}（{1}）通过局域网控制本机？</value></data>
+  <data name="Lan_ErrorAddress" xml:space="preserve"><value>请输入本机所在局域网内的IPv4地址和有效端口</value></data>
+  <data name="Lan_ErrorBusy" xml:space="preserve"><value>当前有会话或配对请求正在处理，请稍后重试</value></data>
+  <data name="Lan_ErrorIdentityChanged" xml:space="preserve"><value>设备身份与已保存或探测到的身份不一致，请在被控电脑上核实后重新配对</value></data>
+  <data name="Lan_ErrorListen" xml:space="preserve"><value>无法启动局域网接入，请检查本机监听端口</value></data>
+  <data name="Lan_ErrorListenPort" xml:space="preserve"><value>监听端口应在1024至65535之间</value></data>
+  <data name="Lan_ErrorMedia" xml:space="preserve"><value>无法建立加密的局域网串流</value></data>
+  <data name="Lan_ErrorNotPaired" xml:space="preserve"><value>设备尚未配对或授权已撤销，请重新配对</value></data>
+  <data name="Lan_ErrorPairDeclined" xml:space="preserve"><value>配对未获双方确认</value></data>
+  <data name="Lan_ErrorPairingClosed" xml:space="preserve"><value>请先在被控电脑上允许新设备配对</value></data>
+  <data name="Lan_ErrorStorage" xml:space="preserve"><value>无法读取或保存本机的配对记录</value></data>
+  <data name="Lan_ErrorTimeout" xml:space="preserve"><value>局域网请求超时</value></data>
+  <data name="Lan_ErrorTrustFull" xml:space="preserve"><value>配对名额已满，请先移除不再使用的设备</value></data>
+  <data name="Lan_ErrorUnavailable" xml:space="preserve"><value>连接失败，请确认两台电脑在同一局域网，且被控电脑已开启局域网接入</value></data>
   <data name="Peer_UploadFilesAction" xml:space="preserve"><value>上传文件</value></data>
   <data name="FileTransfer_Title" xml:space="preserve"><value>文件传输</value></data>
   <data name="FileTransfer_LocalComputer" xml:space="preserve"><value>本机</value></data>
@@ -1407,4 +1494,17 @@
   <data name="FastUpdate_Cancelling" xml:space="preserve"><value>正在安全退出</value></data>
   <data name="FastUpdate_Retry" xml:space="preserve"><value>重试</value></data>
   <data name="FastUpdate_Failed" xml:space="preserve"><value>更新未完成。错误码{0}</value></data>
+  <data name="Peer_RemoteUpdate" xml:space="preserve"><value>远程更新</value></data>
+  <data name="Peer_RemoteUpdateConfirm" xml:space="preserve"><value>让{0}检查并安装最新可用版本？更新期间，该设备会暂时离线。</value></data>
+  <data name="Peer_RemoteUpdateStarted" xml:space="preserve"><value>目标设备已启动更新。</value></data>
+  <data name="Peer_RemoteUpdateCurrent" xml:space="preserve"><value>目标设备已是最新可用版本。</value></data>
+  <data name="Peer_RemoteUpdateBusy" xml:space="preserve"><value>目标设备正在使用中，请等设备空闲后重试。</value></data>
+  <data name="Peer_RemoteUpdateUnavailable" xml:space="preserve"><value>目标设备已离线或暂不支持远程更新。</value></data>
+  <data name="Peer_RemoteUpdateUnconfirmed" xml:space="preserve"><value>未收到目标设备的确认，请稍后查看设备状态。</value></data>
+  <data name="Peer_RemoteUpdateFailed" xml:space="preserve"><value>未能启动远程更新，请稍后重试。</value></data>
+  <data name="Host_DisplayBehavior" xml:space="preserve"><value>串流后显示器行为</value></data>
+  <data name="Host_DisplayBehaviorUnchanged" xml:space="preserve"><value>不更改</value></data>
+  <data name="Host_DisplayBehaviorExtend" xml:space="preserve"><value>激活此显示器</value></data>
+  <data name="Host_DisplayBehaviorPrimary" xml:space="preserve"><value>设为主显示器</value></data>
+  <data name="Host_DisplayBehaviorOnly" xml:space="preserve"><value>仅使用此显示器</value></data>
 </root>

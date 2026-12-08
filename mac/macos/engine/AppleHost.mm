@@ -1,3 +1,4 @@
+#include "AdaptiveAudioEncoding.h"
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
@@ -74,6 +75,27 @@ enum class CaptureResult { Ended, Reconfigure, Interrupted, Failed };
 
 bool HasHostInputAccess() {
     return AXIsProcessTrusted() || CGPreflightPostEventAccess();
+}
+
+struct DisplayModeInfo {
+    int width = 0;
+    int height = 0;
+    double refreshRate = 0;
+};
+
+DisplayModeInfo ReadDisplayMode(CGDirectDisplayID display) {
+    DisplayModeInfo info;
+    if (auto mode = CGDisplayCopyDisplayMode(display)) {
+        info.width = static_cast<int>(CGDisplayModeGetPixelWidth(mode));
+        info.height = static_cast<int>(CGDisplayModeGetPixelHeight(mode));
+        info.refreshRate = CGDisplayModeGetRefreshRate(mode);
+        CGDisplayModeRelease(mode);
+    }
+    if (info.width <= 0 || info.height <= 0) {
+        info.width = static_cast<int>(CGDisplayPixelsWide(display));
+        info.height = static_cast<int>(CGDisplayPixelsHigh(display));
+    }
+    return info;
 }
 
 struct VirtualDisplayRegistry {
@@ -323,7 +345,8 @@ bool SameTag(const uint8_t* a, const uint8_t* b) {
 
 void ReplyAuth(MobileTransport& t, bool accept) {
     proto::AuthResponsePayload response{};
-    response.hdr.flags = accept ? (proto::kPeerCapInputStateSync | proto::kPeerCapP2pUpgrade | proto::kPeerCapAdaptiveRoute | proto::kPeerCapPersistentRoutes) : 0;
+    response.hdr.flags = accept ? (proto::kPeerCapInputStateSync | proto::kPeerCapP2pUpgrade |
+        proto::kPeerCapAdaptiveRoute | proto::kPeerCapPersistentRoutes | proto::kPeerCapDirectRecovery) : 0;
     response.accepted = accept;
     response.errorCode = accept ? 0 : 403;
     std::strcpy(response.message, accept ? "Authenticated" : "Invalid remote access code");
@@ -473,8 +496,11 @@ private:
     bool active_ = false;
 };
 
+constexpr int32_t kHostFixedFrameRateFlag = 1 << 4;
+
 struct CaptureConfig {
     int displayIndex, maxWidth, maxHeight, maxFps, maxBitrate, codec, encoder, udpVideoMtu;
+    bool fixedFrameRate;
 };
 
 struct Host {
@@ -513,6 +539,7 @@ struct Host {
     bool hostHdrEnabled = false;
     bool hdrActive = false;
     bool hdrFallback = false;
+    std::atomic<bool> hdrCaptureMismatch{false};
     bool lowLatencyActive = false;
     bool lowLatencyFallback = false;
     proto::AuthRequestPayload profile;
@@ -535,7 +562,7 @@ struct Host {
         dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0));
     dispatch_queue_t audioSamples = dispatch_queue_create("osmium.host.audio", DISPATCH_QUEUE_SERIAL);
     std::atomic<MobileTransport*> audioTransport{nullptr};
-    std::atomic<int> audioBitrate{128};
+    osmium::audio::AdaptiveAudioEncoding audioEncoding{128};
     std::atomic<bool> audioMuted{false};
     SpeakerMute speakerMute;
     uint16_t lastVirtualAudioAction = 0;
@@ -547,7 +574,7 @@ struct Host {
     uint64_t audioCaptureUs = 0;
     bool audioStreamStart = true;
     uint32_t audioSequence = 0;
-    int lastAudioBitrate = 0;
+    osmium::audio::PreviousOpusFrame audioPrevious;
     VTCompressionSessionRef encoder = nullptr;
     CVPixelBufferRef lastImage = nullptr; // sample queue only
     CMTime lastPts = kCMTimeInvalid;
@@ -923,6 +950,24 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             }
         }
         auto* stream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:output];
+        dispatch_source_t frameTimer = nullptr;
+        if (this->config.fixedFrameRate) {
+            frameTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, samples);
+            if (!frameTimer) {
+                ResetEncoder();
+                return CaptureResult::Failed;
+            }
+            const uint64_t interval = NSEC_PER_SEC / static_cast<uint64_t>(fps);
+            dispatch_source_set_timer(frameTimer, dispatch_time(DISPATCH_TIME_NOW, interval),
+                                      interval, interval / 10);
+            dispatch_source_set_event_handler(frameTimer, ^{
+                if (!output.captureError && lastImage &&
+                    encodesInFlight.load(std::memory_order_seq_cst) < maxEncodesInFlight) {
+                    Encode(lastImage, pendingPts);
+                }
+            });
+            dispatch_activate(frameTimer);
+        }
         auto started = dispatch_semaphore_create(0);
         hasCaptureFrame.store(false);
         __block BOOL captureOK = NO;
@@ -978,8 +1023,12 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                         break;
                     }
                     // Rebuild without low-latency rate control if the encoder keeps dropping frames.
-                    if (lowLatencyActive && emptyOutputs.load(std::memory_order_relaxed) >= 8) {
-                        lowLatencyFallback = true;
+                    if (hdrCaptureMismatch.load(std::memory_order_relaxed) ||
+                        ((lowLatencyActive || hdrActive) && emptyOutputs.load(std::memory_order_relaxed) >= 8)) {
+                        if (!hdrCaptureMismatch.load(std::memory_order_relaxed) && lowLatencyActive)
+                            lowLatencyFallback = true;
+                        else
+                            hdrFallback = true;
                         reconfigure = true;
                         break;
                     }
@@ -1044,6 +1093,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                 result = CaptureResult::Reconfigure;
             }
         }
+        if (frameTimer) dispatch_source_cancel(frameTimer);
         @synchronized (output) { output.host = nullptr; }
         [stream stopCaptureWithCompletionHandler:nil];
         dispatch_sync(audioSamples, ^{ audioUsed = 0; });
@@ -1066,6 +1116,7 @@ void Host::ResetEncoder() {
         }
         encodesInFlight.store(0, std::memory_order_seq_cst);
         emptyOutputs.store(0, std::memory_order_relaxed);
+        hdrCaptureMismatch.store(false, std::memory_order_relaxed);
         encoderClosing.store(false, std::memory_order_seq_cst);
         if (lastImage) {
             CVPixelBufferRelease(lastImage);
@@ -1095,9 +1146,8 @@ void Host::ResetBitratePath(int route, uint64_t now) {
 }
 
 bool Host::SetupEncoder() {
-    const int nativeW = static_cast<int>(CGDisplayPixelsWide(display));
-    const int nativeH = static_cast<int>(CGDisplayPixelsHigh(display));
-    if (nativeW <= 1 || nativeH <= 1) return false;
+    const auto displayMode = ReadDisplayMode(display);
+    if (displayMode.width <= 1 || displayMode.height <= 1) return false;
     const auto cap = [](int setting, int minimum, int maximum) {
         return setting > 0 ? std::clamp(setting, minimum, maximum) : maximum;
     };
@@ -1106,16 +1156,13 @@ bool Host::SetupEncoder() {
     encoderUsesRelay = relay;
     int targetFps = cap(profile.desiredFps > 0 ? profile.desiredFps : 60, 10,
         cap(config.maxFps, 10, relay ? 60 : video::kMaxStreamFps));
-    if (auto displayMode = CGDisplayCopyDisplayMode(display)) {
-        const double refreshRate = CGDisplayModeGetRefreshRate(displayMode);
-        if (refreshRate >= 24.0 && refreshRate < targetFps)
-            targetFps = static_cast<int>(std::lround(refreshRate));
-        CGDisplayModeRelease(displayMode);
+    if (displayMode.refreshRate >= 24.0 && displayMode.refreshRate < targetFps) {
+        targetFps = static_cast<int>(std::lround(displayMode.refreshRate));
     }
     const auto nonzeroMinimum = [](int requested, int minimum) {
         return requested > 0 ? std::max(requested, minimum) : 0;
     };
-    auto mode = video::FitVideoMode({nativeW, nativeH, targetFps},
+    auto mode = video::FitVideoMode({displayMode.width, displayMode.height, targetFps},
         relay ? 1920 : video::kMaxStreamWidth, relay ? 1080 : video::kMaxStreamHeight);
     mode = video::FitVideoMode(mode, nonzeroMinimum(config.maxWidth, 320), nonzeroMinimum(config.maxHeight, 240));
     mode = video::FitVideoMode(mode, nonzeroMinimum(profile.desiredWidth, 320), nonzeroMinimum(profile.desiredHeight, 240));
@@ -1139,7 +1186,7 @@ bool Host::SetupEncoder() {
     const bool wantHdr = profile.enableHdr != 0 && hostHdrEnabled && !hdrFallback;
     const auto preferred = profile.codecPreference > 0 ? profile.codecPreference : config.codec;
     const auto tryCodec = [&](const video::VideoMode& candidate, CMVideoCodecType format) {
-        const auto openConfigured = [&](NSDictionary* spec) {
+        const auto openConfigured = [&](NSDictionary* spec, bool useHdr) {
             const auto result = VTCompressionSessionCreate(nullptr, candidate.width, candidate.height, format,
                 (__bridge CFDictionaryRef)spec, nullptr, nullptr,
                 [](void* ctx, void*, OSStatus status, VTEncodeInfoFlags, CMSampleBufferRef sample) {
@@ -1176,14 +1223,13 @@ bool Host::SetupEncoder() {
             // On direct paths, avoid periodic multi-frame-sized keyframes; recover from loss via IDR/NACK requests.
             VTSessionSetProperty(encoder, kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration,
                                  (__bridge CFNumberRef)@(relay ? 2 : 0));
-            hdrActive = wantHdr && format == kCMVideoCodecType_HEVC &&
-                VTSessionSetProperty(encoder, kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_HEVC_Main10_AutoLevel) == noErr;
-            if (hdrActive) {
-                VTSessionSetProperty(encoder, kVTCompressionPropertyKey_ColorPrimaries, kCVImageBufferColorPrimaries_ITU_R_2020);
-                VTSessionSetProperty(encoder, kVTCompressionPropertyKey_TransferFunction, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ);
-                VTSessionSetProperty(encoder, kVTCompressionPropertyKey_YCbCrMatrix, kCVImageBufferYCbCrMatrix_ITU_R_2020);
-            }
-            if ((rateResult != noErr && candidate.fps > 240) || VTCompressionSessionPrepareToEncodeFrames(encoder) != noErr) {
+            hdrActive = useHdr &&
+                VTSessionSetProperty(encoder, kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_HEVC_Main10_AutoLevel) == noErr &&
+                VTSessionSetProperty(encoder, kVTCompressionPropertyKey_ColorPrimaries, kCVImageBufferColorPrimaries_ITU_R_2020) == noErr &&
+                VTSessionSetProperty(encoder, kVTCompressionPropertyKey_TransferFunction, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ) == noErr &&
+                VTSessionSetProperty(encoder, kVTCompressionPropertyKey_YCbCrMatrix, kCVImageBufferYCbCrMatrix_ITU_R_2020) == noErr;
+            if ((useHdr && !hdrActive) || (rateResult != noErr && candidate.fps > 240) ||
+                VTCompressionSessionPrepareToEncodeFrames(encoder) != noErr) {
                 VTCompressionSessionInvalidate(encoder);
                 CFRelease(encoder);
                 encoder = nullptr;
@@ -1192,14 +1238,21 @@ bool Host::SetupEncoder() {
             }
             return true;
         };
-        lowLatencyActive = false;
         // Low-latency rate control removes lookahead buffering on HEVC; skip H.264 where Apple Silicon drops frames.
-        if (!lowLatencyFallback && config.encoder != 2 && format == kCMVideoCodecType_HEVC) {
-            NSMutableDictionary* lowLatencySpec = [specification mutableCopy];
-            lowLatencySpec[(__bridge NSString*)kVTVideoEncoderSpecification_EnableLowLatencyRateControl] = @YES;
-            lowLatencyActive = openConfigured(lowLatencySpec);
+        const auto openCodec = [&](bool useHdr) {
+            lowLatencyActive = false;
+            if (!lowLatencyFallback && config.encoder != 2 && format == kCMVideoCodecType_HEVC) {
+                NSMutableDictionary* lowLatencySpec = [specification mutableCopy];
+                lowLatencySpec[(__bridge NSString*)kVTVideoEncoderSpecification_EnableLowLatencyRateControl] = @YES;
+                lowLatencyActive = openConfigured(lowLatencySpec, useHdr);
+            }
+            return lowLatencyActive || openConfigured(specification.count ? specification : nil, useHdr);
+        };
+        const bool tryHdr = wantHdr && format == kCMVideoCodecType_HEVC;
+        if (!openCodec(tryHdr)) {
+            if (!tryHdr || !openCodec(false)) return false;
+            hdrFallback = true;
         }
-        if (!lowLatencyActive && !openConfigured(specification.count ? specification : nil)) return false;
         codec = format;
         return true;
     };
@@ -1219,19 +1272,40 @@ bool Host::SetupEncoder() {
 
 void Host::OnSample(CMSampleBufferRef sample) {
     if (Stopping() || !CMSampleBufferIsValid(sample)) return;
-    auto image = CMSampleBufferGetImageBuffer(sample);
-    if (!image) return;
     auto attachments = CMSampleBufferGetSampleAttachmentsArray(sample, false);
     if (attachments && CFArrayGetCount(attachments)) {
         auto* info = (__bridge NSDictionary*)CFArrayGetValueAtIndex(attachments, 0);
         auto* status = (NSNumber*)info[SCStreamFrameInfoStatus];
-        if (status && status.integerValue != SCFrameStatusComplete) return;
+        if (status && status.integerValue != SCFrameStatusComplete) {
+            if (config.fixedFrameRate && status.integerValue != SCFrameStatusIdle && lastImage) {
+                CVPixelBufferRelease(lastImage);
+                lastImage = nullptr;
+                pendingPts = kCMTimeInvalid;
+                forceKey.store(true);
+            }
+            return;
+        }
+    }
+    auto image = CMSampleBufferGetImageBuffer(sample);
+    if (!image) return;
+    if (hdrActive) {
+        const auto transfer = CVBufferCopyAttachment(image, kCVImageBufferTransferFunctionKey, nullptr);
+        const bool isPq = !transfer || CFEqual(transfer, kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ);
+        if (transfer) CFRelease(transfer);
+        if (!isPq || CVPixelBufferGetPixelFormatType(image) != kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange) {
+            hdrCaptureMismatch.store(true, std::memory_order_relaxed);
+            return;
+        }
     }
     hasCaptureFrame.store(true);
     CVPixelBufferRetain(image);
     if (lastImage) CVPixelBufferRelease(lastImage);
     lastImage = image;
     const CMTime pts = CMSampleBufferGetPresentationTimeStamp(sample);
+    if (config.fixedFrameRate) {
+        pendingPts = pts;
+        return;
+    }
     // Keep at most maxEncodesInFlight frames inside VideoToolbox; coalesce newer captures into lastImage.
     if (encodesInFlight.load(std::memory_order_seq_cst) >= maxEncodesInFlight &&
         !forceKey.load(std::memory_order_relaxed)) {
@@ -1262,11 +1336,6 @@ void Host::OnAudioSample(CMSampleBufferRef sample) {
         audioEncoder = opus_encoder_create(48000, 2, OPUS_APPLICATION_AUDIO, nullptr);
         if (!audioEncoder) return;
         opus_encoder_ctl(audioEncoder, OPUS_SET_COMPLEXITY(5));
-    }
-    const int target = audioBitrate.load();
-    if (target != lastAudioBitrate) {
-        opus_encoder_ctl(audioEncoder, OPUS_SET_BITRATE(target * 1000));
-        lastAudioBitrate = target;
     }
     alignas(AudioBufferList) std::array<uint8_t, sizeof(AudioBufferList) + sizeof(AudioBuffer)> storage{};
     auto* list = reinterpret_cast<AudioBufferList*>(storage.data());
@@ -1299,11 +1368,14 @@ void Host::OnAudioSample(CMSampleBufferRef sample) {
             audioFrame[2 * audioUsed + 1] = right[planar ? i : 2 * i + 1];
             if (++audioUsed != audioFrameSize) continue;
             audioUsed = 0;
-            std::array<uint8_t, sizeof(proto::AudioFrameHeader) + 1100> packet{};
+            std::array<uint8_t, sizeof(proto::AudioFrameHeader) + proto::kMaxAudioOpusBytes> packet{};
             auto* header = reinterpret_cast<proto::AudioFrameHeader*>(packet.data());
+            const auto tuning = audioEncoding.Desired();
+            osmium::audio::ConfigureOpusEncoder(audioEncoder, tuning);
             const int bytes = opus_encode_float(audioEncoder, audioFrame.data(), audioFrameSize,
                 packet.data() + sizeof(*header), packet.size() - sizeof(*header));
             if (bytes <= 0) continue;
+            if (audioStreamStart) audioPrevious.Reset();
             header->hdr.flags = audioStreamStart ? proto::kAudioFlagStreamStart : 0;
             audioStreamStart = false;
             header->sequence = ++audioSequence;
@@ -1313,7 +1385,16 @@ void Host::OnAudioSample(CMSampleBufferRef sample) {
             header->codecFlags = proto::kAudioCodecFlagOpusAudioMode;
             header->sampleCount = audioFrameSize;
             header->payloadBytes = static_cast<uint16_t>(bytes);
-            channel->SendEncrypted(Type::AudioFrame, packet.data(), sizeof(*header) + bytes);
+            const auto [previous, previousBytes] = audioPrevious.Data(tuning.redundancy, bytes, proto::kMaxAudioOpusBytes);
+            auto* payload = packet.data() + sizeof(*header);
+            if (previousBytes > 0)
+            {
+                header->hdr.flags |= proto::kAudioFlagHasPrevRedundant;
+                header->redundantBytes = static_cast<uint16_t>(previousBytes);
+                std::copy_n(previous, previousBytes, payload + bytes);
+            }
+            audioPrevious.Store(payload, bytes);
+            channel->SendEncrypted(Type::AudioFrame, packet.data(), sizeof(*header) + bytes + previousBytes);
         }
     }
     if (block) CFRelease(block);
@@ -1325,11 +1406,12 @@ void Host::ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& pa
     if (type == Type::AudioPing && packet.size() == sizeof(proto::AudioPingPongPayload)) {
         auto pong = *reinterpret_cast<const proto::AudioPingPongPayload*>(packet.data());
         pong.hostTimeUs = MobileTransport::NowMicros();
+        audioEncoding.Observe(pong, pong.hostTimeUs);
         channel.SendEncrypted(Type::AudioPong, &pong, sizeof(pong));
     } else if (type == Type::AudioControl && packet.size() == sizeof(proto::AudioControlPayload)) {
         const auto* control = reinterpret_cast<const proto::AudioControlPayload*>(packet.data());
         audioMuted.store(control->muted != 0);
-        if (control->targetBitrateKbps) audioBitrate.store(std::clamp<int>(control->targetBitrateKbps, 32, 320));
+        audioEncoding.SetRequestedQuality(control->targetBitrateKbps, control->qualityPreset);
     } else if (!viewOnly && type == Type::ClientMicAudioFrame && packet.size() >= sizeof(proto::AudioFrameHeader)) {
         const auto* header = reinterpret_cast<const proto::AudioFrameHeader*>(packet.data());
         if (header->sampleRate != 48000 || header->channels < 1 || header->channels > 2 ||
@@ -1398,8 +1480,12 @@ void Host::Encode(CVPixelBufferRef image, CMTime pts) {
     if (VTCompressionSessionEncodeFrame(encoder, image, pts, CMTimeMake(1, fps),
             (__bridge CFDictionaryRef)options, nullptr, nullptr) != noErr) {
         encodesInFlight.fetch_sub(1, std::memory_order_seq_cst);
-        status.store(-2);
-        stop.store(true);
+        if (hdrActive) {
+            emptyOutputs.store(8, std::memory_order_relaxed);
+        } else {
+            status.store(-2);
+            stop.store(true);
+        }
     }
 }
 
@@ -1496,32 +1582,26 @@ void Host::SendFrame(CMSampleBufferRef sample) {
 void Host::SendStatus() {
     speakerMute.Refresh(CanMuteSpeaker());
     bounds = CGDisplayBounds(display);
-    const auto nativeW = CGDisplayPixelsWide(display);
-    const auto nativeH = CGDisplayPixelsHigh(display);
+    const auto activeMode = ReadDisplayMode(display);
     const auto primary = CGMainDisplayID();
     auto* screens = [NSMutableArray arrayWithCapacity:isExtendedDisplay ? 1 : displays.size()];
+    const auto addScreen = [&](size_t index, CGDirectDisplayID id, const DisplayModeInfo& mode) {
+        [screens addObject:@{@"index": @(index), @"width": @(mode.width), @"height": @(mode.height),
+            @"refreshRate": @(mode.refreshRate > 0 ? std::lround(mode.refreshRate) : 60),
+            @"isPrimary": @(id == primary)}];
+    };
     if (isExtendedDisplay) {
-        auto mode = CGDisplayCopyDisplayMode(display);
-        const auto hz = mode ? CGDisplayModeGetRefreshRate(mode) : 0;
-        if (mode) CGDisplayModeRelease(mode);
-        [screens addObject:@{@"index": @(0), @"width": @(nativeW),
-            @"height": @(nativeH), @"refreshRate": @(hz > 0 ? std::lround(hz) : 60),
-            @"isPrimary": @(display == primary)}];
+        addScreen(0, display, activeMode);
     } else {
         for (size_t i = 0; i < displays.size(); ++i) {
             const auto id = displays[i];
-            auto mode = CGDisplayCopyDisplayMode(id);
-            const auto hz = mode ? CGDisplayModeGetRefreshRate(mode) : 0;
-            if (mode) CGDisplayModeRelease(mode);
-            [screens addObject:@{@"index": @(i), @"width": @(CGDisplayPixelsWide(id)),
-                @"height": @(CGDisplayPixelsHigh(id)), @"refreshRate": @(hz > 0 ? std::lround(hz) : 60),
-                @"isPrimary": @(id == primary)}];
+            addScreen(i, id, id == display ? activeMode : ReadDisplayMode(id));
         }
     }
     auto* json = [NSJSONSerialization dataWithJSONObject:@{
         @"platform": @"macos", @"inputAllowed": @(!viewOnly),
         @"activeDisplayIndex": @(isExtendedDisplay ? 0 : activeDisplay),
-        @"nativeWidth": @(nativeW), @"nativeHeight": @(nativeH),
+        @"nativeWidth": @(activeMode.width), @"nativeHeight": @(activeMode.height),
         @"streamWidth": @(width), @"streamHeight": @(height), @"fps": @(fps),
         @"transportRoute": @(transport.GetRoute()),
         @"bitrateKbps": @(bitrate.load()), @"displays": screens,
@@ -1848,7 +1928,7 @@ int32_t StartHostInternal(void* handle, const uint8_t* tag, int32_t flags,
     if (!handle || !tag || !outHost || !settings) return -2;
     if (isExtendedDisplay && targetDisplayId == kCGNullDirectDisplay) return -2;
     const CaptureConfig capture{settings[0], settings[1], settings[2], settings[3],
-        settings[4], settings[5], settings[6], settings[7]};
+        settings[4], settings[5], settings[6], settings[7], (flags & kHostFixedFrameRateFlag) != 0};
     *outHost = nullptr;
     const bool viewOnly = (flags & 1) != 0;
     const bool showCursor = (flags & 2) == 0;
@@ -1979,13 +2059,33 @@ EXPORT int32_t OsmiumMac_CreateVirtualDisplay(
         CGVirtualDisplay* vd = [[displayClass alloc] initWithDescriptor:desc];
         if (!vd || vd.displayID == kCGNullDirectDisplay) return 0;
 
-        CGVirtualDisplayMode* mode = [[modeClass alloc] initWithWidth:static_cast<unsigned int>(clampedW)
-                                                               height:static_cast<unsigned int>(clampedH)
-                                                          refreshRate:static_cast<double>(clampedHz)];
+        CGVirtualDisplayMode* nativeMode = [[modeClass alloc] initWithWidth:static_cast<unsigned int>(clampedW)
+                                                                     height:static_cast<unsigned int>(clampedH)
+                                                                refreshRate:static_cast<double>(clampedHz)];
         CGVirtualDisplaySettings* settings = [[settingsClass alloc] init];
-        if (!mode || !settings) return 0;
-        settings.hiDPI = 0;
-        settings.modes = @[mode];
+        if (!nativeMode || !settings) return 0;
+
+        const double ppi = physicalWidthMm > 0
+            ? (static_cast<double>(clampedW) / (static_cast<double>(physicalWidthMm) / 25.4))
+            : 0.0;
+        const bool enableHiDpi = (ppi >= 180.0 && clampedW >= 1400 && clampedH >= 800);
+        if (enableHiDpi) {
+            const unsigned int logicalW = std::max<unsigned int>(320U, (static_cast<unsigned int>(clampedW) / 2U) & ~1U);
+            const unsigned int logicalH = std::max<unsigned int>(320U, (static_cast<unsigned int>(clampedH) / 2U) & ~1U);
+            CGVirtualDisplayMode* hiDpiMode = [[modeClass alloc] initWithWidth:logicalW
+                                                                        height:logicalH
+                                                                   refreshRate:static_cast<double>(clampedHz)];
+            if (hiDpiMode) {
+                settings.hiDPI = 1;
+                settings.modes = @[hiDpiMode, nativeMode];
+            } else {
+                settings.hiDPI = 0;
+                settings.modes = @[nativeMode];
+            }
+        } else {
+            settings.hiDPI = 0;
+            settings.modes = @[nativeMode];
+        }
         if (![vd applySettings:settings]) return 0;
 
         const CGDirectDisplayID did = vd.displayID;
@@ -1998,8 +2098,15 @@ EXPORT int32_t OsmiumMac_CreateVirtualDisplay(
             reg.displayIds.insert(did);
         }
 
-        const int32_t actualW = static_cast<int32_t>(CGDisplayPixelsWide(did));
-        const int32_t actualH = static_cast<int32_t>(CGDisplayPixelsHigh(did));
+        int32_t actualW = 0;
+        int32_t actualH = 0;
+        if (auto modeRef = CGDisplayCopyDisplayMode(did)) {
+            actualW = static_cast<int32_t>(CGDisplayModeGetPixelWidth(modeRef));
+            actualH = static_cast<int32_t>(CGDisplayModeGetPixelHeight(modeRef));
+            CGDisplayModeRelease(modeRef);
+        }
+        if (actualW <= 0) actualW = static_cast<int32_t>(CGDisplayPixelsWide(did));
+        if (actualH <= 0) actualH = static_cast<int32_t>(CGDisplayPixelsHigh(did));
         if (outDisplayId) *outDisplayId = did;
         if (outActualWidth) *outActualWidth = actualW > 0 ? actualW : clampedW;
         if (outActualHeight) *outActualHeight = actualH > 0 ? actualH : clampedH;

@@ -12,6 +12,7 @@ import {
   DeviceJson,
   DeviceListOutcome,
   DevicesData,
+  DeviceUpdateData,
   LoginData,
   LoginOutcome,
   LtokenData,
@@ -561,6 +562,17 @@ export class OsmiumApi {
       'device_id': deviceId
     };
     return OsmiumApi.action('/api/account/devices/remove', payload, session, '移除设备失败');
+  }
+
+  static async requestDeviceUpdate(session: AccountSession, deviceId: string): Promise<string> {
+    if (session.isDemo) return 'unavailable';
+    const payload: Record<string, string> = { 'device_id': deviceId };
+    const reply = await OsmiumApi.authedSend('/api/account/devices/update', http.RequestMethod.POST,
+      JSON.stringify(payload), session);
+    if (!reply.reachable) return 'unconfirmed';
+    const envelope = OsmiumApi.envelope(reply.body);
+    if (envelope === null || envelope.ok !== true || envelope.data === undefined) return 'failed';
+    return (envelope.data as DeviceUpdateData).status ?? 'failed';
   }
 
   static async powerDevice(session: AccountSession, deviceId: string, action: string): Promise<ActionResult> {

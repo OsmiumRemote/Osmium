@@ -268,6 +268,32 @@ class OsmiumEngine {
     return b.getTransportRoute(transport);
   }
 
+  int setTransportRelayPreference(Pointer<Void> transport, bool enabled) {
+    return _bindings?.setTransportRelayPreference?.call(transport, enabled ? 1 : 0) ?? 0;
+  }
+
+  void enableIpv4Standby(Pointer<Void> transport) {
+    _bindings?.enableIpv4Standby?.call(transport);
+  }
+
+  void requestIpv4StandbySwitch(Pointer<Void>? transport, bool enabled) {
+    if (transport == null || transport == nullptr) return;
+    _bindings?.requestIpv4StandbySwitch?.call(transport, enabled ? 1 : 0);
+  }
+
+  ({int probeRound, bool trafficSilent, bool canProbeIpv4}) getDirectStandbyStatus(
+    Pointer<Void>? transport,
+  ) {
+    final status = transport == null || transport == nullptr
+        ? 0
+        : _bindings?.getDirectStandbyStatus?.call(transport) ?? 0;
+    return (
+      probeRound: status & 0xffff,
+      trafficSilent: status & (1 << 16) != 0,
+      canProbeIpv4: status & (1 << 17) != 0,
+    );
+  }
+
   P2PConnectResult connectPeerP2P({
     required Pointer<Void> transport,
     required Uint8List sessionToken16,
@@ -604,6 +630,47 @@ class OsmiumEngine {
     }
   }
 
+  int getStalledVideoRoute(Pointer<Void>? session) {
+    if (session == null || session == nullptr) return 0;
+    return _bindings?.getStalledVideoRoute?.call(session) ?? 0;
+  }
+
+  void requestRecoveryKeyframe(Pointer<Void>? session) {
+    if (session == null || session == nullptr) return;
+    _bindings?.requestRecoveryKeyframe?.call(session);
+  }
+
+  Map<String, Object?>? getSessionDiagnostics(Pointer<Void>? session) {
+    final get = _bindings?.getSessionDiagnostics;
+    if (get == null || session == null || session == nullptr) return null;
+
+    final data = calloc<OsmiumMobileSessionDiagnosticsStruct>();
+    try {
+      if (get(session, data) == 0) return null;
+      final r = data.ref;
+      return {
+        'videoPackets': r.videoPackets,
+        'parityPackets': r.parityPackets,
+        'completedKeyframes': r.completedKeyframes,
+        'framesPassedToDecoder': r.framesPassedToDecoder,
+        'renderedFrames': r.renderedFrames,
+        'idrRequests': r.idrRequests,
+        'keyframeNacks': r.keyframeNacks,
+        'pipelineRecoveries': r.pipelineRecoveries,
+        'hardRecoveries': r.hardRecoveries,
+        'queuedFrames': r.queuedFrames,
+        'waitingForKeyframe': r.waitingForKeyframe != 0,
+        'decoderWaitingForKeyframe': r.decoderWaitingForKeyframe != 0,
+        'surfaceReady': r.surfaceReady != 0,
+        'lastTrafficAgeMs': r.lastTrafficAgeMs,
+        'lastVideoPacketAgeMs': r.lastVideoPacketAgeMs,
+        'lastRenderAgeMs': r.lastRenderAgeMs,
+      };
+    } finally {
+      calloc.free(data);
+    }
+  }
+
   NativeEngineEvent? pollEvent(Pointer<Void>? session) {
     final b = _bindings;
     if (b == null || session == null || session == nullptr) return null;
@@ -653,6 +720,26 @@ class OsmiumEngine {
   }) {
     if (session == null || session == nullptr) return;
     _bindings?.sendMouseButton(session, button, isDown ? 1 : 0);
+  }
+
+  bool sendMouseClick(
+    Pointer<Void>? session, {
+    required int button,
+    double? x,
+    double? y,
+  }) {
+    final send = _bindings?.sendMouseClick;
+    if (send == null || session == null || session == nullptr ||
+        button < 1 || button > 5) {
+      return false;
+    }
+
+    if (x != null && y != null) {
+      send(session, button, 1, x, y);
+    } else {
+      send(session, button, 0, 0, 0);
+    }
+    return true;
   }
 
   void sendMouseWheel(

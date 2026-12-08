@@ -19,7 +19,14 @@ namespace osmium::relaypath
     constexpr uint64_t kStandbyKeepaliveMs = 600;
     constexpr uint64_t kStandbyFreshMs = 3000;
     constexpr uint64_t kDirectStandbyKeepaliveMs = 900;
+    constexpr uint64_t kIdleDirectKeepaliveMs = 1000;
     constexpr unsigned kMaxRelayCycles = 6;
+
+    inline bool IdleDirectKeepaliveDue(uint64_t now, uint64_t lastSend, uint64_t lastAttempt)
+    {
+        const auto last = (std::max)(lastSend, lastAttempt);
+        return last != 0 && now >= last && now - last >= kIdleDirectKeepaliveMs;
+    }
 
     struct RelayCycleBudget
     {
@@ -172,11 +179,12 @@ namespace osmium::relaypath
         bool ShouldReturn(uint64_t now, uint64_t promotedAt, uint64_t directRx, uint64_t relayRx,
                           uint32_t lossX100, bool videoStalled)
         {
-            if (now - promotedAt < 1600) return false;
-            const bool silent = now >= directRx && now - directRx >= 1700;
+            if (now < promotedAt || now - promotedAt < 1600) return false;
+            const auto lastDirect = (std::max)(directRx, promotedAt);
+            const bool silent = now >= lastDirect && now - lastDirect >= 1700;
             if (lossX100 < 1200 && !videoStalled) badSince = 0;
-            else if (badSince == 0) badSince = now;
-            const bool poor = badSince != 0 && now - badSince >= 2200;
+            else if (badSince == 0 || badSince < promotedAt) badSince = now;
+            const bool poor = badSince != 0 && now >= badSince && now - badSince >= 2200;
             const bool standbyReady = relayRx != 0 && now >= relayRx && now - relayRx < kStandbyFreshMs;
             return standbyReady && (silent || poor);
         }

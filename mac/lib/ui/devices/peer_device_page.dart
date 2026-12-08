@@ -27,6 +27,7 @@ class PeerDevicePage extends ConsumerStatefulWidget {
 
 class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
   bool _invitingExtDisplay = false;
+  bool _requestingRemoteUpdate = false;
 
   String get deviceId => widget.deviceId;
 
@@ -77,6 +78,33 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
     }
   }
 
+  Future<void> _remoteUpdate(AppController app, AccountDeviceDto device) async {
+    final userId = app.account?.userId;
+    if (_requestingRemoteUpdate || userId == null) return;
+    setState(() => _requestingRemoteUpdate = true);
+    try {
+      final confirmed = await showOsmiumConfirm(
+        context,
+        title: '远程更新',
+        message: '让${device.displayName}检查并安装最新可用版本？更新期间，该设备会暂时离线。',
+        confirmLabel: '更新',
+      );
+      if (!mounted || !confirmed || app.account?.userId != userId) return;
+      final status = await app.accountService.requestDeviceUpdate(device.deviceId, userId);
+      if (!mounted || app.account?.userId != userId) return;
+      OsmiumToast.show(context, switch (status) {
+        'started' => '目标设备已启动更新。',
+        'current' => '目标设备已是最新可用版本。',
+        'busy' => '目标设备正在使用中，请等设备空闲后重试。',
+        'unavailable' => '目标设备已离线或暂不支持远程更新。',
+        'unconfirmed' => '未收到目标设备的确认，请稍后查看设备状态。',
+        _ => '未能启动远程更新，请稍后重试。',
+      });
+    } finally {
+      if (mounted) setState(() => _requestingRemoteUpdate = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(appControllerProvider);
@@ -116,6 +144,8 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
         (d.controllerUserId ?? '').toLowerCase() == uid.toLowerCase();
     final supportsPower = d.isComputerDevice && d.allowRemotePower;
     final canPower = !hostStreaming && app.isLoggedIn;
+    final canUpdate = d.isOnline && d.supportsRemoteUpdate &&
+        d.deviceId != app.identity.deviceId && app.isLoggedIn && app.account?.locked == false;
 
     void connect(bool viewOnly) => ShellScope.of(context).openSession(
       SessionConnectRequest(
@@ -224,6 +254,12 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
                 onTap: extDisplayActive
                     ? () => app.host.disconnectExtendedDisplayByDevice(deviceId)
                     : () => _inviteAsLocalExtendedDisplay(context, app, d),
+              ),
+            if (canUpdate)
+              MacosPulldownMenuItem(
+                title: const Text('远程更新'),
+                enabled: !_requestingRemoteUpdate,
+                onTap: () => _remoteUpdate(app, d),
               ),
             const MacosPulldownMenuDivider(),
             MacosPulldownMenuItem(

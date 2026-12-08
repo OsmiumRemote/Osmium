@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.16)
+project(osmiumaudio LANGUAGES C)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(OPUS_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../../native/deps/opus" opus EXCLUDE_FROM_ALL)
+add_library(osmiumaudio SHARED osmiumaudio.c)
+target_link_libraries(osmiumaudio PRIVATE opus libace_napi.z.so)
+
+if(OHOS_ARCH STREQUAL "arm64-v8a")
+    add_library(osmiumdec SHARED osmiumdec.c)
+    target_link_libraries(osmiumdec PRIVATE libace_napi.z.so libhilog_ndk.z.so libnative_window.so
+        libnative_media_vdec.so libnative_media_codecbase.so libnative_media_core.so)
+endif()

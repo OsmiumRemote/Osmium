@@ -52,6 +52,7 @@ struct Index {
   @State showActions: boolean = false;
   @State actionDevice: Device = new Device();
   @State renaming: boolean = false;
+  @State requestingRemoteUpdate: boolean = false;
   @State renameText: string = '';
   @State showSplash: boolean = true;
   @State vpWidth: number = 360;
@@ -356,6 +357,43 @@ struct Index {
     this.toast(action === 'wake' ? this.tr('已发送开机指令') : this.tr('已发送关机指令'));
   }
 
+  private confirmRemoteUpdate(): void {
+    const session = this.session;
+    const device = this.actionDevice;
+    if (this.requestingRemoteUpdate || session === null || session.isDemo ||
+      !device.isOnline || !device.supportsRemoteUpdate || device.deviceId === DeviceIdentity.getDeviceId()) return;
+    this.showActions = false;
+    AlertDialog.show({
+      title: this.tr('远程更新'),
+      message: this.trf('让{0}检查并安装最新可用版本？更新期间，该设备会暂时离线。', device.displayName()),
+      autoCancel: true,
+      primaryButton: { value: this.tr('取消'), action: () => {} },
+      secondaryButton: {
+        value: this.tr('远程更新'),
+        action: () => { this.requestRemoteUpdate(session, device.deviceId); }
+      }
+    });
+  }
+
+  private async requestRemoteUpdate(session: AccountSession, deviceId: string): Promise<void> {
+    if (this.requestingRemoteUpdate || this.session?.userId !== session.userId) return;
+    this.requestingRemoteUpdate = true;
+    try {
+      const result = await OsmiumApi.requestDeviceUpdate(session, deviceId);
+      if (this.session?.userId !== session.userId) return;
+      switch (result) {
+        case 'started': this.toast(this.tr('目标设备已启动更新。')); break;
+        case 'current': this.toast(this.tr('目标设备已是最新可用版本。')); break;
+        case 'busy': this.toast(this.tr('目标设备正在使用中，请等设备空闲后重试。')); break;
+        case 'unavailable': this.toast(this.tr('目标设备已离线或暂不支持远程更新。')); break;
+        case 'unconfirmed': this.toast(this.tr('未收到目标设备的确认，请稍后查看设备状态。')); break;
+        default: this.toast(this.tr('未能启动远程更新，请稍后重试。'));
+      }
+    } finally {
+      this.requestingRemoteUpdate = false;
+    }
+  }
+
   private removeDevice(): void {
     const device = this.actionDevice;
     AlertDialog.show({
@@ -549,6 +587,13 @@ struct Index {
             '通过主机端执行电源操作', C.brand, false, () => {
               this.powerDevice();
             })
+        }
+        if (this.actionDevice.isOnline && this.actionDevice.supportsRemoteUpdate &&
+          this.actionDevice.deviceId !== DeviceIdentity.getDeviceId() && !this.requestingRemoteUpdate &&
+          this.session !== null && !this.session.isDemo) {
+          this.sheetAction('download', '远程更新', '检查并安装最新可用版本', C.brand, false, () => {
+            this.confirmRemoteUpdate();
+          })
         }
         this.sheetAction('trash', '移除设备', '从账号设备列表中删除', C.red, true, () => {
           this.removeDevice();

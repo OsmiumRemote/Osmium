@@ -24,6 +24,8 @@ class TouchInputRouter {
     if (next.isNotEmpty) _keysByOwner[owner] = next;
   }
 
+  bool isMouseButtonHeld(int button) => _mouseByOwner.containsValue(button);
+
   void setMouseButton(Object owner, int button) {
     if (_mouseByOwner[owner] == button) return;
     final previous = _mouseByOwner.remove(owner);

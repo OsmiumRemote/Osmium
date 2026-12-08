@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 import 'package:osmium_mobile/core/models/account_models.dart';
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
@@ -11,9 +12,10 @@ import 'package:osmium_mobile/services/session/remote_session_controller.dart';
 import 'package:osmium_mobile/state/app_controller.dart';
 import 'package:osmium_mobile/ui/auth/login_page.dart';
 import 'package:osmium_mobile/ui/shared/home_widgets.dart';
+import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 import 'package:osmium_mobile/ui/shared/session_launcher.dart';
+import 'package:osmium_mobile/ui/shared/osmium_ui_kit.dart';
 import 'package:osmium_mobile/ui/widgets/osmium_dock_scope.dart';
-import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 
 class QuickLaunchTab extends ConsumerStatefulWidget {
   const QuickLaunchTab({
@@ -31,7 +33,6 @@ class QuickLaunchTab extends ConsumerStatefulWidget {
 
 class _QuickLaunchTabState extends ConsumerState<QuickLaunchTab> {
   final Map<String, GlobalKey> _tileKeys = {};
-  bool _scrolled = false;
 
   bool _launchDialogVisible = false;
   String _launchTitle = '';
@@ -137,241 +138,235 @@ class _QuickLaunchTabState extends ConsumerState<QuickLaunchTab> {
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(appControllerProvider);
-    final theme = MiuixTheme.of(context);
-    final colors = theme.colors;
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final topPad = MediaQuery.paddingOf(context).top;
-    final headerHeight = topPad + OsmiumTopHeader.barHeight;
     final apps = app.quickLaunchApps;
 
-    return MiuixScaffold(
-      content: (_) {
-        return Stack(
-          children: [
-            NotificationListener<ScrollNotification>(
-              onNotification: (n) {
-                if (n.metrics.axis == Axis.vertical) {
-                  final next = n.metrics.pixels > 4;
-                  if (next != _scrolled) {
-                    setState(() => _scrolled = next);
-                  }
-                }
-                return false;
-              },
-              child: MiuixPullToRefresh(
-                isRefreshing: app.refreshingQuickLaunch,
-                onRefresh: () async {
-                  if (app.isLoggedIn) {
-                    await Future.wait([
-                      app.refreshAccountDevices(),
-                      app.refreshQuickLaunchApps(),
-                    ]);
-                  }
-                },
-                color: colors.primary,
-                contentPadding: EdgeInsets.only(top: headerHeight + 14),
-                refreshTexts: [context.l10n.pullToRefresh, context.l10n.releaseToRefresh, context.l10n.refreshing, context.l10n.refreshed],
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final hPad = responsiveHorizontalPadding(
-                      constraints.maxWidth,
-                    );
-                    return CustomScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
+    return Container(
+      color: OsmiumColors.pageBg(isDark),
+      child: Stack(
+        children: [
+          RefreshIndicator(
+            color: OsmiumColors.brand(isDark),
+            onRefresh: () async {
+              if (app.isLoggedIn) {
+                await Future.wait([
+                  app.refreshAccountDevices(),
+                  app.refreshQuickLaunchApps(),
+                ]);
+              }
+            },
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final hPad = responsiveHorizontalPadding(constraints.maxWidth);
+                return CustomScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  slivers: [
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        hPad,
+                        topPad + 8,
+                        hPad,
+                        widget.bottomInset + 24,
                       ),
-                      slivers: [
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            hPad,
-                            headerHeight + 10,
-                            hPad,
-                            widget.bottomInset + 24,
-                          ),
-                          sliver: !app.isLoggedIn
-                              ? SliverToBoxAdapter(
-                                  child: _EmptyPromptCard(
-                                    icon: Icons.apps_rounded,
-                                    title: context.l10n.signInToUseQuickLaunch,
-                                    subtitle:
-                                        context.l10n.onceYouReSignedInToTheSameAccountLaunchTheGamesA,
-                                    actionLabel: context.l10n.signIn,
-                                    onAction: _openLogin,
-                                  ),
-                                )
-                              : apps.isEmpty && app.refreshingQuickLaunch
-                              ? SliverToBoxAdapter(
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(top: 72),
-                                    child: Center(
-                                      child: SizedBox(
-                                        width: 28,
-                                        height: 28,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.5,
-                                          color: colors.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              : apps.isEmpty
-                              ? SliverToBoxAdapter(
-                                  child: _EmptyPromptCard(
-                                    icon: Icons.rocket_launch_rounded,
-                                    title: context.l10n.noQuickLaunchAppsYet,
-                                    subtitle:
-                                        context.l10n.onYourPcOpenQuickLaunchPickAComputerWithTheFeatu,
-                                    actionLabel: context.l10n.refreshList,
-                                    onAction: () {
+                      sliver: SliverList(
+                        delegate: SliverChildListDelegate([
+                          MobilePageHeader(
+                            title: context.l10n.quickLaunch,
+                            padding: const EdgeInsets.fromLTRB(0, 10, 0, 16),
+                            trailing: app.isLoggedIn
+                                ? MobilePillButton(
+                                    label: context.l10n.refreshList,
+                                    icon: Icons.refresh_rounded,
+                                    onTap: () {
+                                      if (app.refreshingQuickLaunch) return;
+                                      unawaited(app.refreshAccountDevices());
                                       unawaited(app.refreshQuickLaunchApps());
                                     },
-                                  ),
-                                )
-                              : SliverLayoutBuilder(
-                                  builder: (context, constraints) {
-                                    final w = constraints.crossAxisExtent;
-                                    final cols = w >= 580
-                                        ? 6
-                                        : (w >= 430 ? 5 : 4);
-                                    return SliverGrid(
-                                      gridDelegate:
-                                          SliverGridDelegateWithFixedCrossAxisCount(
-                                            crossAxisCount: cols,
-                                            mainAxisSpacing: 18,
-                                            crossAxisSpacing: 10,
-                                            childAspectRatio: 0.72,
-                                          ),
-                                      delegate: SliverChildBuilderDelegate((
-                                        context,
-                                        index,
-                                      ) {
-                                        final item = apps[index];
-                                        final liveDev = app.findAccountDevice(
-                                          item.deviceId,
-                                        );
-                                        final isCached =
-                                            liveDev != null ||
-                                            (app.refreshingDevices &&
-                                                item.deviceCached);
-                                        final online =
-                                            liveDev?.isOnline ??
-                                            (isCached && item.deviceOnline);
-                                        final enabled =
-                                            liveDev?.allowQuickLaunch ??
-                                            (isCached && item.allowQuickLaunch);
-                                        final allowRemote =
-                                            liveDev?.allowRemote ??
-                                            (isCached && item.allowRemote);
-                                        final busy =
-                                            liveDev?.isBeingControlled ?? false;
-                                        final deviceName =
-                                            liveDev?.displayName ??
-                                            item.deviceName;
-                                        return _LauncherIconTile(
-                                          key: _tileKey(item.id),
-                                          app: item,
-                                          deviceName: deviceName,
-                                          isCached: isCached,
-                                          isOnline: online,
-                                          isEnabled: enabled,
-                                          allowRemote: allowRemote,
-                                          isBusy: busy,
-                                          isDark: isDark,
-                                          onTap: () => _handleAppTap(item),
-                                        );
-                                      }, childCount: apps.length),
-                                    );
-                                  },
+                                  )
+                                : null,
+                          ),
+                          if (!app.isLoggedIn)
+                            _EmptyQuickLaunchCard(
+                              title: context.l10n.signInToUseQuickLaunch,
+                              subtitle: context
+                                  .l10n
+                                  .onceYouReSignedInToTheSameAccountLaunchTheGamesA,
+                              actionLabel: context.l10n.signIn,
+                              onAction: _openLogin,
+                            )
+                          else if (apps.isEmpty && app.refreshingQuickLaunch)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 88),
+                              child: Center(
+                                child: MiuixCircularProgressIndicator(
+                                  size: 28,
+                                  strokeWidth: 2.5,
                                 ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: OsmiumTopHeader(
-                title: context.l10n.quickLaunch,
-                scrolled: _scrolled,
-                actions: [
-                  if (app.isLoggedIn)
-                    IconButton(
-                      onPressed: app.refreshingQuickLaunch
-                          ? null
-                          : () {
-                              OsmiumHaptics.selection();
-                              unawaited(app.refreshAccountDevices());
-                              unawaited(app.refreshQuickLaunchApps());
-                            },
-                      icon: Icon(
-                        Icons.refresh_rounded,
-                        color: colors.onSurface,
-                        size: 22,
+                              ),
+                            )
+                          else if (apps.isEmpty)
+                            MobileDashedEmptyBox(
+                              minHeight: 300,
+                              label: context.l10n.noQuickLaunchAppsYet,
+                              onTap: () {
+                                showMiuixModalDialog<void>(
+                                  context: context,
+                                  title: context.l10n.noQuickLaunchAppsYet,
+                                  summary: context
+                                      .l10n
+                                      .onYourPcOpenQuickLaunchPickAComputerWithTheFeatu,
+                                  contentBuilder: (ctx) => Row(
+                                    children: [
+                                      Expanded(
+                                        child: MiuixTextButton(
+                                          ctx.l10n.refreshList,
+                                          onPressed: () {
+                                            Navigator.of(ctx).pop();
+                                            unawaited(
+                                              app.refreshQuickLaunchApps(),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: MiuixTextButton(
+                                          ctx.l10n.gotIt,
+                                          onPressed: () =>
+                                              Navigator.of(ctx).pop(),
+                                          colors: MiuixButtonDefaults
+                                              .buttonColorsPrimary(ctx),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            )
+                          else
+                            MobileCard(
+                              padding: const EdgeInsets.fromLTRB(12, 18, 12, 16),
+                              child: LayoutBuilder(
+                                builder: (context, gridBox) {
+                                  final w = gridBox.maxWidth;
+                                  final cols = w >= 540
+                                      ? 6
+                                      : (w >= 400 ? 5 : 4);
+                                  return GridView.builder(
+                                    shrinkWrap: true,
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: cols,
+                                          mainAxisSpacing: 18,
+                                          crossAxisSpacing: 8,
+                                          childAspectRatio: 0.72,
+                                        ),
+                                    itemCount: apps.length,
+                                    itemBuilder: (context, index) {
+                                      final item = apps[index];
+                                      final liveDev = app.findAccountDevice(
+                                        item.deviceId,
+                                      );
+                                      final isCached =
+                                          liveDev != null ||
+                                          (app.refreshingDevices &&
+                                              item.deviceCached);
+                                      final online =
+                                          liveDev?.isOnline ??
+                                          (isCached && item.deviceOnline);
+                                      final enabled =
+                                          liveDev?.allowQuickLaunch ??
+                                          (isCached && item.allowQuickLaunch);
+                                      final allowRemote =
+                                          liveDev?.allowRemote ??
+                                          (isCached && item.allowRemote);
+                                      final busy =
+                                          liveDev?.isBeingControlled ?? false;
+                                      final deviceName =
+                                          liveDev?.displayName ??
+                                          item.deviceName;
+                                      return QuickLaunchAppTile(
+                                        key: _tileKey(item.id),
+                                        app: item,
+                                        deviceName: deviceName,
+                                        isCached: isCached,
+                                        isOnline: online,
+                                        isEnabled: enabled,
+                                        allowRemote: allowRemote,
+                                        isBusy: busy,
+                                        isDark: isDark,
+                                        onTap: () => _handleAppTap(item),
+                                      );
+                                    },
+                                  );
+                                },
+                              ),
+                            ),
+                        ]),
                       ),
                     ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
-            MiuixOverlayDialog(
-              show: _launchDialogVisible,
-              title: _launchTitle,
-              onDismissRequest: _dismissLaunchDialog,
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      if (!_launchError) ...[
-                        SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.3,
-                            color: colors.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: Text(
-                          _launchStage,
-                          style: TextStyle(
-                            fontFamily: OsmiumTheme.fontFamily,
-                            fontSize: 14,
-                            height: 1.45,
-                            color: colors.onSurface.withValues(alpha: 0.84),
-                          ),
+          ),
+          MiuixOverlayDialog(
+            show: _launchDialogVisible,
+            title: _launchTitle,
+            onDismissRequest: _dismissLaunchDialog,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (!_launchError) ...[
+                      const MiuixCircularProgressIndicator(
+                        size: 20,
+                        strokeWidth: 2.3,
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: Text(
+                        _launchStage,
+                        style: TextStyle(
+                          fontFamily: OsmiumTheme.fontFamily,
+                          fontSize: 14,
+                          height: 1.45,
+                          color: OsmiumColors.textSecondary(isDark),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  MiuixTextButton(
-                    _launchError ? context.l10n.gotIt : context.l10n.actionCancel,
-                    onPressed: _dismissLaunchDialog,
-                    colors: _launchError
-                        ? MiuixButtonDefaults.buttonColorsPrimary(context)
-                        : null,
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                MiuixTextButton(
+                  _launchError ? context.l10n.gotIt : context.l10n.actionCancel,
+                  onPressed: _dismissLaunchDialog,
+                  colors: _launchError
+                      ? MiuixButtonDefaults.buttonColorsPrimary(context)
+                      : null,
+                ),
+              ],
             ),
-          ],
-        );
-      },
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _LauncherIconTile extends StatelessWidget {
-  const _LauncherIconTile({
+/// Reusable Quick Launch app icon tile shared by [QuickLaunchTab] and
+/// [DeviceDetailPage].
+class QuickLaunchAppTile extends StatelessWidget {
+  const QuickLaunchAppTile({
     super.key,
     required this.app,
     required this.deviceName,
@@ -382,6 +377,7 @@ class _LauncherIconTile extends StatelessWidget {
     required this.isBusy,
     required this.isDark,
     required this.onTap,
+    this.showDeviceName = true,
   });
 
   final QuickLaunchAppDto app;
@@ -393,47 +389,43 @@ class _LauncherIconTile extends StatelessWidget {
   final bool isBusy;
   final bool isDark;
   final VoidCallback onTap;
+  final bool showDeviceName;
 
   @override
   Widget build(BuildContext context) {
-    final colors = MiuixTheme.of(context).colors;
     final iconBytes = decodeAvatarDataUri(app.iconData);
     final isCacheLost = !isOnline && !isCached;
     final ready = isOnline && isEnabled && allowRemote && !isBusy;
 
     final Color dotColor;
     if (!isOnline || !isEnabled) {
-      dotColor = const Color(0xFF8E8E93);
+      dotColor = OsmiumColors.offlineDot;
     } else if (isBusy) {
-      dotColor = const Color(0xFFF59E0B);
+      dotColor = OsmiumColors.busyDot;
     } else {
-      dotColor = const Color(0xFF22C55E);
+      dotColor = OsmiumColors.onlineDot;
     }
 
     Widget iconVisual = iconBytes != null
         ? ClipRRect(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             child: Image.memory(
               iconBytes,
               width: 40,
               height: 40,
               fit: BoxFit.contain,
               gaplessPlayback: true,
-              errorBuilder: (context, error, stackTrace) => Icon(
+              errorBuilder: (_, _, _) => Icon(
                 Icons.apps_rounded,
-                size: 28,
-                color: isCacheLost
-                    ? colors.onSurface.withValues(alpha: 0.72)
-                    : colors.primary,
+                size: 26,
+                color: OsmiumColors.brand(isDark),
               ),
             ),
           )
         : Icon(
             Icons.apps_rounded,
-            size: 28,
-            color: isCacheLost
-                ? colors.onSurface.withValues(alpha: 0.72)
-                : colors.primary,
+            size: 26,
+            color: OsmiumColors.brand(isDark),
           );
 
     if (isCacheLost) {
@@ -443,41 +435,26 @@ class _LauncherIconTile extends StatelessWidget {
       );
     }
 
-    return MiuixPressable(
-      onPressed: onTap,
-      borderRadius: BorderRadius.circular(18),
-      feedbackType: MiuixPressFeedbackType.sink,
-      sinkAmount: 0.93,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
       child: Opacity(
-        opacity: isCacheLost ? 1.0 : (ready ? 1.0 : 0.66),
+        opacity: isCacheLost ? 0.85 : (ready ? 1.0 : 0.62),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              width: 60,
-              height: 60,
+              width: 56,
+              height: 56,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Container(
-                    width: 60,
-                    height: 60,
+                    width: 56,
+                    height: 56,
                     decoration: BoxDecoration(
-                      color: isDark
-                          ? const Color(0xFF2B2B2E)
-                          : const Color(0xFFFFFFFF),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: OsmiumColors.cardBorder(isDark),
-                        width: 0.9,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: OsmiumColors.cardShadow(isDark),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
+                      color: OsmiumColors.inputFill(isDark),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                     alignment: Alignment.center,
                     child: iconVisual,
@@ -486,13 +463,13 @@ class _LauncherIconTile extends StatelessWidget {
                     right: -2,
                     bottom: -2,
                     child: Container(
-                      width: 13,
-                      height: 13,
+                      width: 12,
+                      height: 12,
                       decoration: BoxDecoration(
                         color: dotColor,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: colors.background,
+                          color: OsmiumColors.cardBg(isDark),
                           width: 2,
                         ),
                       ),
@@ -511,23 +488,23 @@ class _LauncherIconTile extends StatelessWidget {
                 fontFamily: OsmiumTheme.fontFamily,
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                height: 1.25,
-                color: colors.onSurface,
+                color: OsmiumColors.textPrimary(isDark),
               ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              deviceName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: OsmiumTheme.fontFamily,
-                fontSize: 10,
-                height: 1.2,
-                color: colors.onSurface.withValues(alpha: 0.54),
+            if (showDeviceName) ...[
+              const SizedBox(height: 2),
+              Text(
+                deviceName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: OsmiumTheme.fontFamily,
+                  fontSize: 10,
+                  color: OsmiumColors.textSecondary(isDark),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -535,16 +512,14 @@ class _LauncherIconTile extends StatelessWidget {
   }
 }
 
-class _EmptyPromptCard extends StatelessWidget {
-  const _EmptyPromptCard({
-    required this.icon,
+class _EmptyQuickLaunchCard extends StatelessWidget {
+  const _EmptyQuickLaunchCard({
     required this.title,
     required this.subtitle,
     required this.actionLabel,
     required this.onAction,
   });
 
-  final IconData icon;
   final String title;
   final String subtitle;
   final String actionLabel;
@@ -552,48 +527,84 @@ class _EmptyPromptCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = MiuixTheme.of(context).colors;
-    return OsmiumSurfaceCard(
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return MobileCard(
+      radius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: colors.primary.withValues(alpha: 0.12),
+          if (theme.platform == TargetPlatform.android)
+            ClipRRect(
               borderRadius: BorderRadius.circular(16),
+              child: Image.asset(
+                'assets/images/osmium_logo.png',
+                width: 56,
+                height: 56,
+                fit: BoxFit.cover,
+              ),
+            )
+          else
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: OsmiumColors.directBg(isDark),
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                Icons.cloud_outlined,
+                size: 28,
+                color: OsmiumColors.brand(isDark),
+              ),
             ),
-            child: Icon(icon, size: 26, color: colors.primary),
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Text(
             title,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: OsmiumTheme.fontFamily,
-              fontSize: 16,
+              fontSize: 16.5,
               fontWeight: FontWeight.w600,
-              color: colors.onSurface,
+              color: OsmiumColors.textPrimary(isDark),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
             subtitle,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: OsmiumTheme.fontFamily,
-              fontSize: 13,
-              height: 1.45,
-              color: colors.onSurface.withValues(alpha: 0.64),
+              fontSize: 13.5,
+              height: 1.5,
+              color: OsmiumColors.textSecondary(isDark),
             ),
           ),
-          const SizedBox(height: 18),
-          MiuixTextButton(
-            actionLabel,
-            onPressed: onAction,
-            colors: MiuixButtonDefaults.buttonColorsPrimary(context),
+          const SizedBox(height: 22),
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: GestureDetector(
+              onTap: onAction,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: OsmiumColors.brand(isDark),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  actionLabel,
+                  style: const TextStyle(
+                    fontFamily: OsmiumTheme.fontFamily,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),

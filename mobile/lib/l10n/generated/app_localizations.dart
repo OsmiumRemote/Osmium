@@ -338,6 +338,22 @@ abstract class AppLocalizations {
   /// **'Save key layout'**
   String get exportDialogTitle;
 
+  String get sessionDebugMode;
+
+  String get sessionDebugModeHint;
+
+  String get sessionDebugLogs;
+
+  String get sessionDebugLogsHint;
+
+  String get sessionDebugLogsEmpty;
+
+  String get sessionDebugLogsLoadFailed;
+
+  String get sessionDebugLogShare;
+
+  String get sessionDebugLogShareFailed;
+
   /// No description provided for @importDialogTitle.
   ///
   /// In en, this message translates to:
@@ -1099,6 +1115,24 @@ abstract class AppLocalizations {
   /// **'Pointer size'**
   String get pointerSize;
 
+  /// No description provided for @pointerSizeSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Size source'**
+  String get pointerSizeSource;
+
+  /// No description provided for @pointerSizeHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Host size'**
+  String get pointerSizeHost;
+
+  /// No description provided for @pointerSizeController.
+  ///
+  /// In en, this message translates to:
+  /// **'Controller size'**
+  String get pointerSizeController;
+
   /// No description provided for @magnifier.
   ///
   /// In en, this message translates to:
@@ -1141,6 +1175,13 @@ abstract class AppLocalizations {
   /// **'IME'**
   String get ime;
 
+  String get phoneIme;
+  String get keyboardShortcuts;
+  String get expandFloatingKeyboard;
+  String get collapseFloatingKeyboard;
+  String get closeKeyboard;
+  String get sendDraftText;
+
   /// No description provided for @pcKeyboard.
   ///
   /// In en, this message translates to:
@@ -1158,6 +1199,9 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stream resolution'**
   String get streamResolution;
+
+  String get followHostDisplay;
+  String get followControllerDisplay;
 
   /// No description provided for @frameRate.
   ///
@@ -1477,6 +1521,12 @@ abstract class AppLocalizations {
   /// **'Reconnect'**
   String get reconnect;
 
+  /// No description provided for @weakNetworkNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Unstable network. Video and input may be delayed.'**
+  String get weakNetworkNotice;
+
   /// No description provided for @failureTitle.
   ///
   /// In en, this message translates to:
@@ -1510,13 +1560,13 @@ abstract class AppLocalizations {
   /// No description provided for @deviceIdOffline.
   ///
   /// In en, this message translates to:
-  /// **'{id} · Offline'**
+  /// **'{id} | Offline'**
   String deviceIdOffline(Object id);
 
   /// No description provided for @deviceIdControlled.
   ///
   /// In en, this message translates to:
-  /// **'{id} · In session'**
+  /// **'{id} | In session'**
   String deviceIdControlled(Object id);
 
   /// No description provided for @onlineFirst.
@@ -1662,6 +1712,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Confirm remote restart'**
   String get confirmRemoteRestart;
+
+  /// No description provided for @remoteUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Update remotely'**
+  String get remoteUpdate;
+
+  /// No description provided for @confirmRemoteUpdateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for and install the latest available version on {device}? The device will go offline during the update.'**
+  String confirmRemoteUpdateBody(Object device);
+
+  /// No description provided for @remoteUpdateStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'The device has started updating.'**
+  String get remoteUpdateStarted;
+
+  /// No description provided for @remoteUpdateCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'The device is already running the latest available version.'**
+  String get remoteUpdateCurrent;
+
+  /// No description provided for @remoteUpdateBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The device is busy. Try again when it is idle.'**
+  String get remoteUpdateBusy;
+
+  /// No description provided for @remoteUpdateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The device is offline or does not support remote updates.'**
+  String get remoteUpdateUnavailable;
+
+  /// No description provided for @remoteUpdateUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'The device did not confirm the request. Check its status again in a moment.'**
+  String get remoteUpdateUnconfirmed;
+
+  /// No description provided for @remoteUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The remote update could not be started. Try again later.'**
+  String get remoteUpdateFailed;
 
   /// No description provided for @confirmRemoteShutdown.
   ///
@@ -2479,6 +2577,16 @@ abstract class AppLocalizations {
   /// **'Relay only'**
   String get relayOnly;
 
+  String get sessionUseRelay;
+
+  String get sessionUseRelayHint;
+
+  String get sessionRelaySwitching;
+
+  String get sessionRelaySwitched;
+
+  String get sessionRelaySwitchFailed;
+
   /// No description provided for @conservativePunching.
   ///
   /// In en, this message translates to:
@@ -2526,6 +2634,22 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Performance overlay'**
   String get performanceOverlay;
+
+  String get networkOsd;
+
+  String get networkOsdTitle;
+
+  String get networkOsdSize;
+
+  String get networkOsdSmall;
+
+  String get networkOsdMedium;
+
+  String get networkOsdLarge;
+
+  String networkOsdBitrate(String value);
+
+  String networkOsdLoss(String value);
 
   /// No description provided for @compact2.
   ///
@@ -2968,7 +3092,7 @@ abstract class AppLocalizations {
   /// No description provided for @lastUsedSuffix.
   ///
   /// In en, this message translates to:
-  /// **' · Last used {time}'**
+  /// **' | Last used {time}'**
   String lastUsedSuffix(Object time);
 
   /// No description provided for @currentRecoveryEmailValue.
@@ -3552,6 +3676,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remote control is disabled on the target device'**
   String get remoteControlIsDisabledOnTheTargetDevice;
+
+  /// No description provided for @incompatibleRemoteVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'The two devices use incompatible Osmium versions. Update Osmium on both devices and try again.'**
+  String get incompatibleRemoteVersions;
 
   /// No description provided for @youCanTConnectToThisDeviceItself.
   ///
@@ -4177,6 +4307,42 @@ abstract class AppLocalizations {
   /// **'The host refused the transfer'**
   String get theHostRefusedTheTransfer;
 
+  /// No description provided for @transferTimedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer timed out'**
+  String get transferTimedOut;
+
+  /// No description provided for @fileTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'File is too large (max {maxMb} MB)'**
+  String fileTooLarge(int maxMb);
+
+  /// No description provided for @couldnTReadSelectedFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read the selected file'**
+  String get couldnTReadSelectedFile;
+
+  /// No description provided for @hostDisabledFileTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'File transfer is disabled on the host'**
+  String get hostDisabledFileTransfer;
+
+  /// No description provided for @receiverFailedToSaveFile.
+  ///
+  /// In en, this message translates to:
+  /// **'The host couldn\'t save the file'**
+  String get receiverFailedToSaveFile;
+
+  /// No description provided for @grantStorageAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Please grant file access permission'**
+  String get grantStorageAccess;
+
   /// No description provided for @sessionEnded.
   ///
   /// In en, this message translates to:
@@ -4289,37 +4455,285 @@ abstract class AppLocalizations {
   /// **'Delete this layout?'**
   String get touchLayoutConfirmDelete;
 
+  String get touchLayoutSaved;
+
+  String get touchLayoutDeleted;
+
+  /// No description provided for @touchEditorBlank.
+  ///
+  /// In en, this message translates to:
+  /// **'New blank layout'**
+  String get touchEditorBlank;
+
+  /// No description provided for @touchEditorCopyAndEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a copy and edit'**
+  String get touchEditorCopyAndEdit;
+
+  /// No description provided for @touchEditorDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard unsaved edits?'**
+  String get touchEditorDiscard;
+
+  /// No description provided for @touchEditorDiscardAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get touchEditorDiscardAction;
+
+  /// No description provided for @touchEditorNameLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name with 1 to {max} characters.'**
+  String touchEditorNameLength(int max);
+
+  /// No description provided for @touchToolbarMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag toolbar'**
+  String get touchToolbarMove;
+
+  /// No description provided for @touchToolbarExpand.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand toolbar'**
+  String get touchToolbarExpand;
+
+  /// No description provided for @touchToolbarCollapse.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse toolbar'**
+  String get touchToolbarCollapse;
+
+  /// No description provided for @layoutExchangeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Key layouts'**
   String get layoutExchangeTitle;
+
+  /// No description provided for @layoutExchangeInbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
   String get layoutExchangeInbox;
+
+  /// No description provided for @layoutExchangeMarket.
+  ///
+  /// In en, this message translates to:
+  /// **'Marketplace'**
   String get layoutExchangeMarket;
+
+  /// No description provided for @layoutExchangeMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Submissions'**
   String get layoutExchangeMine;
+
+  /// No description provided for @layoutExchangeShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share by email'**
   String get layoutExchangeShare;
+
+  /// No description provided for @layoutExchangePublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish to marketplace'**
   String get layoutExchangePublish;
+
+  /// No description provided for @layoutExchangeRecipient.
+  ///
+  /// In en, this message translates to:
+  /// **'Recipient’s account email'**
   String get layoutExchangeRecipient;
+
+  /// No description provided for @layoutExchangeDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
   String get layoutExchangeDescription;
+
+  /// No description provided for @layoutExchangeDescriptionLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter up to 300 characters.'**
   String get layoutExchangeDescriptionLimit;
+
+  /// No description provided for @layoutExchangeEmailInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid email address.'**
   String get layoutExchangeEmailInvalid;
+
+  /// No description provided for @layoutExchangeIcon.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an icon'**
   String get layoutExchangeIcon;
+
+  /// No description provided for @layoutExchangeIconInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a JPG or PNG image under 8 MB.'**
   String get layoutExchangeIconInvalid;
+
+  /// No description provided for @layoutExchangeRemoveIcon.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove icon'**
   String get layoutExchangeRemoveIcon;
+
+  /// No description provided for @layoutExchangeAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept layout'**
   String get layoutExchangeAccept;
+
+  /// No description provided for @layoutExchangeAcceptPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept this layout and add it to your account?'**
   String get layoutExchangeAcceptPrompt;
+
+  /// No description provided for @layoutExchangeAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to my layouts'**
   String get layoutExchangeAdd;
+
+  /// No description provided for @layoutExchangeImported.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to your layouts.'**
   String get layoutExchangeImported;
+
+  /// No description provided for @layoutExchangePublished.
+  ///
+  /// In en, this message translates to:
+  /// **'Published'**
   String get layoutExchangePublished;
+
+  /// No description provided for @layoutExchangeRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected in review'**
   String get layoutExchangeRejected;
+
+  String get layoutExchangeDelete;
+
+  String get layoutExchangeDeleteConfirm;
+
+  String get layoutExchangeDeleted;
+
+  /// No description provided for @layoutExchangeShareSubmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Share request submitted.'**
   String get layoutExchangeShareSubmitted;
+
+  /// No description provided for @layoutExchangeShareLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You have reached the daily limit of 1,000 shares.'**
   String get layoutExchangeShareLimit;
+
+  /// No description provided for @layoutExchangeMarketLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'You have reached the daily limit of five marketplace submissions.'**
   String get layoutExchangeMarketLimit;
+
+  /// No description provided for @layoutExchangeMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
   String get layoutExchangeMore;
+
+  /// No description provided for @layoutExchangePrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
   String get layoutExchangePrevious;
+
+  /// No description provided for @layoutExchangeGame.
+  ///
+  /// In en, this message translates to:
+  /// **'Official game name'**
   String get layoutExchangeGame;
+
+  /// No description provided for @layoutExchangeGameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the official name of the game.'**
   String get layoutExchangeGameRequired;
+
+  /// No description provided for @layoutExchangeGameFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by game'**
   String get layoutExchangeGameFilter;
+
+  /// No description provided for @layoutExchangeAllGames.
+  ///
+  /// In en, this message translates to:
+  /// **'All games'**
   String get layoutExchangeAllGames;
+
+  /// No description provided for @layoutExchangeSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name or ID'**
   String get layoutExchangeSearch;
+
+  /// No description provided for @layoutExchangeIdentifier.
+  ///
+  /// In en, this message translates to:
+  /// **'ID: {id}'**
   String layoutExchangeIdentifier(String id);
+
+  /// No description provided for @layoutExchangeEngagement.
+  ///
+  /// In en, this message translates to:
+  /// **'{uses} users - {shares} accepted shares'**
   String layoutExchangeEngagement(int uses, int shares);
+
+  String get extendedDisplayResolution;
+
+  String get extendedDisplayCustomResolution;
+
+  String extendedDisplayConfigureInvite(String device);
+
+  String extendedDisplayNativeResolution(int width, int height);
+
+  String get extendedDisplayInvalidResolution;
+
+  String get extendedDisplayWidth;
+
+  String get extendedDisplayHeight;
+
+  String get extendedDisplayApplyAndReconnect;
+
+  String get extendedDisplayChange;
+
+  String get layoutWorkshopCloudQuota;
+
+  String layoutWorkshopCloudUsage(int used, int limit, int remaining);
+
+  String get layoutWorkshopQuotaSignIn;
+
+  String get layoutWorkshopQuotaLoading;
+
+  String get layoutWorkshopQuotaUnavailable;
+
+  String get layoutWorkshopBuiltIn;
+
+  String get layoutWorkshopOnCloud;
+
+  String get layoutWorkshopLocalOnly;
+
+  String get layoutWorkshopCloudStatusUnknown;
 }
 
 class _AppLocalizationsDelegate

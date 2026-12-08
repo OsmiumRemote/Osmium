@@ -15,6 +15,9 @@ class TouchLayoutStore {
   static const maxConfigBytes =
       TouchLayoutPreset.maxSaved * TouchLayoutPreset.maxBytes + 64 * 1024;
 
+  static String accountStorageScope(String baseUrl, String userId) =>
+      jsonEncode([baseUrl, userId]);
+
   String _storageKey(String? accountScope) => accountScope == null
       ? _kLayouts
       : '$_kLayouts.${base64Url.encode(utf8.encode(accountScope))}';
@@ -93,6 +96,34 @@ class TouchLayoutStore {
     );
     await prefs.setString(_storageKey(accountScope), config.encode());
   }
+
+  Future<void> changeExistingPreset(
+    String id,
+    TouchLayoutPreset? replacement, {
+    String? accountScope,
+  }) async {
+    final config = await load(accountScope: accountScope);
+    final index = config.presets.indexWhere(
+      (preset) => preset.id == id && !preset.builtIn,
+    );
+    if (index < 0) return;
+    final presets = [...config.presets];
+    if (replacement == null) {
+      presets.removeAt(index);
+    } else {
+      presets[index] = replacement;
+    }
+    final activeId = replacement == null && config.activeId == id
+        ? defaultTouchLayoutId
+        : config.activeId;
+    await save(
+      presets,
+      activeId,
+      enabled: config.enabled,
+      gameMode: config.gameMode,
+      accountScope: accountScope,
+    );
+  }
 }
 
 /// Portable representation of the whole touch layout setup.
@@ -114,7 +145,6 @@ class TouchLayoutConfig {
   final bool gameMode;
 
   static const int formatVersion = 1;
-  static const int _maxNameLength = 48;
   static const int _maxLabelLength = 32;
 
   static const String _errNotObject = 'Config is not a JSON object';
@@ -172,7 +202,7 @@ class TouchLayoutConfig {
       if (!builtIn) saved++;
       presets.add(
         preset.copyWith(
-          name: _clip(preset.name, _maxNameLength),
+          name: _clip(preset.name, TouchLayoutPreset.maxNameLength),
           builtIn: builtIn,
           buttons: [
             for (final button in preset.buttons.take(

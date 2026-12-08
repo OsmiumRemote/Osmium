@@ -1,4 +1,5 @@
 #include "HostInputInjector.h"
+#include "HostMouseInput.h"
 #include "KeyboardHidReport.h"
 #include "KeyboardInput.h"
 #include "HostSystemAgent.h"
@@ -12,6 +13,20 @@
 
 namespace osmium
 {
+    namespace
+    {
+        bool RequiresAtomicClickSupport(const uint8_t* data, size_t len)
+        {
+            const auto type = static_cast<proto::AppPacketType>(data[0]);
+            if (type == proto::AppPacketType::InputMouseClick) return true;
+            if (type != proto::AppPacketType::InputTouch ||
+                len != proto::kInputTouchHeaderSize + sizeof(proto::InputTouchContact)) return false;
+
+            const auto* touch = reinterpret_cast<const proto::InputTouchPayload*>(data);
+            return touch->count == 1 && touch->contacts[0].phase == static_cast<uint8_t>(proto::TouchPhase::Tap);
+        }
+    }
+
     HostInputInjector::HostInputInjector(bool allowAgentForwarding)
         : m_AllowAgentForwarding(allowAgentForwarding)
     {
@@ -83,6 +98,7 @@ namespace osmium
             CloseHandle(m_AgentPipe);
             m_AgentPipe = INVALID_HANDLE_VALUE;
         }
+        m_AgentProtocol = AgentInputProtocol::Unavailable;
     }
 
     bool HostInputInjector::EnsureAgentConnectedLocked()
@@ -125,7 +141,7 @@ namespace osmium
                 0,
                 nullptr,
                 OPEN_EXISTING,
-                0,
+                FILE_FLAG_OVERLAPPED,
                 nullptr);
             if (h == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY)
             {
@@ -137,7 +153,7 @@ namespace osmium
                         0,
                         nullptr,
                         OPEN_EXISTING,
-                        0,
+                        FILE_FLAG_OVERLAPPED,
                         nullptr);
                 }
             }
@@ -159,8 +175,22 @@ namespace osmium
         }
 
         DWORD mode = PIPE_READMODE_MESSAGE;
-        SetNamedPipeHandleState(h, &mode, nullptr, nullptr);
+        const auto protocol = SetNamedPipeHandleState(h, &mode, nullptr, nullptr)
+            ? HostSystemAgent::ProbeInputAgent(h)
+            : AgentInputProtocol::Unavailable;
+        if (protocol == AgentInputProtocol::Unavailable)
+        {
+            CloseHandle(h);
+            if (!m_LoggedAgentErr)
+            {
+                m_LoggedAgentErr = true;
+                OSM_LOG_WARN("SYSTEM input agent did not confirm the pipe connection, using local input");
+            }
+            return false;
+        }
+
         m_AgentPipe = h;
+        m_AgentProtocol = protocol;
         m_AgentRectDirty.store(true);
         m_LoggedAgentErr = false;
         OSM_LOG_INFO("HostInputInjector connected to SYSTEM input agent (session=%lu)", mySid);
@@ -195,9 +225,7 @@ namespace osmium
             memcpy(buf + sizeof(hdr), payload, payloadLen);
         }
 
-        DWORD written = 0;
-        BOOL ok = WriteFile(m_AgentPipe, buf, static_cast<DWORD>(totalLen), &written, nullptr);
-        if (!ok || written != static_cast<DWORD>(totalLen))
+        if (!HostSystemAgent::WriteInputAgentPipe(m_AgentPipe, buf, static_cast<DWORD>(totalLen)))
         {
             DWORD err = GetLastError();
             CloseAgentPipeLocked();
@@ -218,6 +246,10 @@ namespace osmium
     {
         std::lock_guard<std::mutex> lock(m_AgentMutex);
         if (!EnsureAgentConnectedLocked())
+        {
+            return false;
+        }
+        if (m_AgentProtocol != AgentInputProtocol::AtomicClicks && RequiresAtomicClickSupport(data, len))
         {
             return false;
         }
@@ -282,6 +314,7 @@ namespace osmium
             pktType == proto::AppPacketType::InputKeyboardKey ||
             pktType == proto::AppPacketType::InputMouseMove ||
             pktType == proto::AppPacketType::InputMouseButton ||
+            pktType == proto::AppPacketType::InputMouseClick ||
             pktType == proto::AppPacketType::InputMouseWheel ||
             pktType == proto::AppPacketType::InputUnicodeText ||
             pktType == proto::AppPacketType::InputTouch ||
@@ -308,6 +341,12 @@ namespace osmium
         if (pktType == proto::AppPacketType::InputMouseButton && len >= sizeof(proto::InputMouseButtonPayload))
         {
             InjectMouseButton(*reinterpret_cast<const proto::InputMouseButtonPayload*>(data));
+            return;
+        }
+        if (pktType == proto::AppPacketType::InputMouseClick)
+        {
+            if (len == sizeof(proto::InputMouseClickPayload))
+                InjectMouseClick(*reinterpret_cast<const proto::InputMouseClickPayload*>(data));
             return;
         }
 
@@ -420,6 +459,40 @@ namespace osmium
         held.sawPress = true;
         held.route = RouteMouseButton(pkt, HeldInputRoute::None);
         if (pkt.pressId != 0 && held.sawRelease) ReleaseMouseButton(pkt.button, held);
+    }
+
+    void HostInputInjector::InjectMouseClick(const proto::InputMouseClickPayload& pkt)
+    {
+        const uint8_t hidBit = HidButtonBit(pkt.button);
+        if (!hidBit || pkt.hasPosition > 1 ||
+            (pkt.hasPosition && (!std::isfinite(pkt.x) || !std::isfinite(pkt.y)))) return;
+
+        std::lock_guard<std::mutex> lock(m_HeldMutex);
+        if (m_HeldButtons[pkt.button - 1].route != HeldInputRoute::None) return;
+
+        if (!pkt.hasPosition && m_UseVirtualMouse.load() &&
+            m_VirtualDevices && m_VirtualDevices->HasActiveHidConsumer())
+        {
+            m_VirtualDevices->PushMouseButton(hidBit, true);
+            m_VirtualDevices->PushMouseButton(hidBit, false);
+            return;
+        }
+
+        if (m_AllowAgentForwarding &&
+            TryForwardPacketToAgent(reinterpret_cast<const uint8_t*>(&pkt), sizeof(pkt))) return;
+        if (!SyncInputDesktop()) return;
+
+        INPUT position{};
+        if (pkt.hasPosition)
+        {
+            POINT target{};
+            position = MakeAbsoluteMouseInput(GetTargetDisplayRect(), pkt.x, pkt.y, target);
+        }
+        if (!SendMouseClickInput(pkt.button, pkt.hasPosition ? &position : nullptr) && !m_LoggedSendErr)
+        {
+            m_LoggedSendErr = true;
+            OSM_LOG_WARN("Host mouse click failed (button=%u, err=%lu)", pkt.button, GetLastError());
+        }
     }
 
     void HostInputInjector::ReleaseMouseButton(uint8_t button, HeldMouseButton& held)
@@ -701,32 +774,6 @@ namespace osmium
         return false;
     }
 
-    namespace
-    {
-        INPUT AbsoluteMouseInput(const RECT& disp, float normX, float normY, POINT& target)
-        {
-            constexpr double range = 65535.0;
-            const int dispW = std::max(1L, disp.right - disp.left);
-            const int dispH = std::max(1L, disp.bottom - disp.top);
-            const int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
-            const int vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
-            const int vw = std::max(1, GetSystemMetrics(SM_CXVIRTUALSCREEN));
-            const int vh = std::max(1, GetSystemMetrics(SM_CYVIRTUALSCREEN));
-            const double x = disp.left + std::clamp<double>(normX, 0.0, 1.0) * std::max(1, dispW - 1);
-            const double y = disp.top + std::clamp<double>(normY, 0.0, 1.0) * std::max(1, dispH - 1);
-            target = {static_cast<LONG>(std::lround(x)), static_cast<LONG>(std::lround(y))};
-
-            INPUT input{};
-            input.type = INPUT_MOUSE;
-            input.mi.dx = std::clamp(std::lround((x - vx) * range / std::max(1, vw - 1)), 0L, 65535L);
-            input.mi.dy = std::clamp(std::lround((y - vy) * range / std::max(1, vh - 1)), 0L, 65535L);
-            input.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE;
-            if (vx != 0 || vy != 0 || vw != dispW || vh != dispH || disp.left != 0 || disp.top != 0)
-                input.mi.dwFlags |= MOUSEEVENTF_VIRTUALDESK;
-            return input;
-        }
-    }
-
     void HostInputInjector::HandleMouseMove(const proto::InputMouseMovePayload& pkt)
     {
         if (m_UseVirtualMouse.load() && !pkt.isAbsolute && m_VirtualDevices && m_VirtualDevices->HasActiveHidConsumer())
@@ -755,7 +802,7 @@ namespace osmium
                 std::lock_guard<std::mutex> lock(m_RectMutex);
                 disp = m_DisplayRect;
             }
-            input = AbsoluteMouseInput(disp, pkt.xOrDeltaX, pkt.yOrDeltaY, target);
+            input = MakeAbsoluteMouseInput(disp, pkt.xOrDeltaX, pkt.yOrDeltaY, target);
         }
         else
         {
@@ -823,25 +870,8 @@ namespace osmium
             return;
         }
 
-        INPUT input{};
-        input.type = INPUT_MOUSE;
-
-        switch (pkt.button)
-        {
-        case 1: input.mi.dwFlags = pkt.isDown ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP;
-            break;
-        case 2: input.mi.dwFlags = pkt.isDown ? MOUSEEVENTF_MIDDLEDOWN : MOUSEEVENTF_MIDDLEUP;
-            break;
-        case 3: input.mi.dwFlags = pkt.isDown ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP;
-            break;
-        case 4: input.mi.dwFlags = pkt.isDown ? MOUSEEVENTF_XDOWN : MOUSEEVENTF_XUP;
-            input.mi.mouseData = XBUTTON1;
-            break;
-        case 5: input.mi.dwFlags = pkt.isDown ? MOUSEEVENTF_XDOWN : MOUSEEVENTF_XUP;
-            input.mi.mouseData = XBUTTON2;
-            break;
-        default: return;
-        }
+        INPUT input = MakeMouseButtonInput(pkt.button, pkt.isDown != 0);
+        if (input.mi.dwFlags == 0) return;
 
         const UINT sent = SendInputWithDesktopRetry(input);
         const DWORD error = sent == 0 ? GetLastError() : ERROR_SUCCESS;
@@ -1008,6 +1038,7 @@ namespace osmium
         // A client can send native touch before it learns the desktop changed.
         // Click only for a complete single-finger tap on this desktop.
         const auto phase = static_cast<proto::TouchPhase>(contact.phase);
+        if (phase == proto::TouchPhase::Tap) return;
         if (m_LastSecureTouchEdge &&
             static_cast<int16_t>(pkt->seq - *m_LastSecureTouchEdge) <= 0)
         {
@@ -1042,7 +1073,7 @@ namespace osmium
             display = m_DisplayRect;
         }
         POINT target{};
-        INPUT click[2]{AbsoluteMouseInput(display, down.x, down.y, target), {}};
+        INPUT click[2]{MakeAbsoluteMouseInput(display, down.x, down.y, target), {}};
         click[0].mi.dwFlags |= MOUSEEVENTF_LEFTDOWN;
         click[1].type = INPUT_MOUSE;
         click[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;

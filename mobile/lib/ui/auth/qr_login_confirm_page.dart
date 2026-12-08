@@ -276,13 +276,9 @@ class _QrLoginConfirmPageState extends ConsumerState<QrLoginConfirmPage> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: 32,
-          height: 32,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.6,
-            color: colors.primary,
-          ),
+        const MiuixCircularProgressIndicator(
+          size: 32,
+          strokeWidth: 2.6,
         ),
         const SizedBox(height: 16),
         MiuixText(
@@ -336,21 +332,30 @@ class _QrLoginConfirmPageState extends ConsumerState<QrLoginConfirmPage> {
             ),
             const SizedBox(height: 8),
             Wrap(
-              spacing: 8,
+              spacing: 10,
               runSpacing: 6,
               alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (pc.osVersion.isNotEmpty)
                   OsmiumStatusPill(
                     label: pc.osVersion,
-                    background: colors.secondaryContainer,
+                    background: Colors.transparent,
                     foreground: colors.onSurfaceVariantSummary,
+                    fontSize: 12.5,
+                  ),
+                if (pc.osVersion.isNotEmpty && ticket.isExternal)
+                  Container(
+                    width: 1,
+                    height: 11,
+                    color: OsmiumColors.divider(isDark),
                   ),
                 if (ticket.isExternal)
                   OsmiumStatusPill(
                     label: context.l10n.externalScan,
-                    background: OsmiumColors.warnBg(isDark),
+                    background: Colors.transparent,
                     foreground: OsmiumColors.warnFg(isDark),
+                    fontSize: 12.5,
                   ),
               ],
             ),
@@ -402,12 +407,15 @@ class _QrLoginConfirmPageState extends ConsumerState<QrLoginConfirmPage> {
               disabledContentColor: colors.disabledOnSecondaryVariant,
             ),
             child: submitting
-                ? SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.2,
-                      color: colors.onPrimary,
+                ? MiuixCircularProgressIndicator(
+                    size: 20,
+                    strokeWidth: 2.2,
+                    colors: MiuixProgressIndicatorColors(
+                      foregroundColor: colors.onPrimary,
+                      disabledForegroundColor: colors.onPrimary.withValues(
+                        alpha: 0.5,
+                      ),
+                      backgroundColor: colors.onPrimary.withValues(alpha: 0.25),
                     ),
                   )
                 : Text(

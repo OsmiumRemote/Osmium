@@ -1,6 +1,24 @@
 import 'dart:convert';
 
+import 'package:osmium_mobile/core/constants/osmium_constants.dart';
 import 'package:osmium_mobile/core/models/osmium_settings.dart';
+
+typedef OsdPosition = ({double x, double y});
+typedef ExtendedDisplayResolution = ({int width, int height});
+
+ExtendedDisplayResolution? extendedDisplayResolution(int? width, int? height) {
+  if (width == null ||
+      height == null ||
+      width < 320 ||
+      width > OsmiumConstants.maxStreamWidth ||
+      height < 320 ||
+      height > OsmiumConstants.maxStreamHeight ||
+      width.isOdd ||
+      height.isOdd) {
+    return null;
+  }
+  return (width: width, height: height);
+}
 
 /// Choices made while controlling one host, restored on the next session with it.
 class RemoteSessionProfile {
@@ -13,6 +31,9 @@ class RemoteSessionProfile {
     this.virtualSpeaker,
     this.micEnabled,
     this.orientationMode,
+    this.performanceOsdPosition,
+    this.networkOsdPosition,
+    this.extendedDisplaySize,
   }) : settings = settings ?? {};
 
   /// Only the [OsmiumSettings] JSON keys changed during sessions with this host.
@@ -26,10 +47,21 @@ class RemoteSessionProfile {
   bool? virtualSpeaker;
   bool? micEnabled;
   int? orientationMode;
+  OsdPosition? performanceOsdPosition;
+  OsdPosition? networkOsdPosition;
+  ExtendedDisplayResolution? extendedDisplaySize;
 
   OsmiumSettings apply(OsmiumSettings base) => settings.isEmpty
       ? base
-      : OsmiumSettings.fromJson({...base.toJson(), ...settings});
+      : OsmiumSettings.fromJson({
+          ...base.toJson(),
+          if (settings.containsKey('desiredWidth') ||
+              settings.containsKey('desiredHeight'))
+            'resolutionSource': StreamDisplaySource.fixed.name,
+          if (settings.containsKey('desiredFps'))
+            'frameRateSource': StreamDisplaySource.fixed.name,
+          ...settings,
+        });
 
   /// Settings JSON entries in [next] that differ from [prev].
   static Map<String, dynamic> diff(OsmiumSettings prev, OsmiumSettings next) {
@@ -49,7 +81,28 @@ class RemoteSessionProfile {
     'virtualSpeaker': ?virtualSpeaker,
     'micEnabled': ?micEnabled,
     'orientationMode': ?orientationMode,
+    if (performanceOsdPosition case final position?)
+      'performanceOsdPosition': [position.x, position.y],
+    if (networkOsdPosition case final position?)
+      'networkOsdPosition': [position.x, position.y],
+    if (extendedDisplaySize case final size?)
+      'extendedDisplaySize': [size.width, size.height],
   };
+
+  static OsdPosition? _decodePosition(Object? value) {
+    if (value is! List || value.length != 2) return null;
+    final x = value[0];
+    final y = value[1];
+    if (x is! num || y is! num || !x.isFinite || !y.isFinite) return null;
+    return (x: x.toDouble().clamp(-1.0, 1.0), y: y.toDouble().clamp(-1.0, 1.0));
+  }
+
+  static ExtendedDisplayResolution? _decodeExtendedDisplaySize(Object? value) {
+    if (value case [final int width, final int height]) {
+      return extendedDisplayResolution(width, height);
+    }
+    return null;
+  }
 
   factory RemoteSessionProfile.fromJson(Map<String, dynamic> json) =>
       RemoteSessionProfile(
@@ -63,5 +116,8 @@ class RemoteSessionProfile {
         virtualSpeaker: json['virtualSpeaker'] as bool?,
         micEnabled: json['micEnabled'] as bool?,
         orientationMode: (json['orientationMode'] as num?)?.toInt(),
+        performanceOsdPosition: _decodePosition(json['performanceOsdPosition']),
+        networkOsdPosition: _decodePosition(json['networkOsdPosition']),
+        extendedDisplaySize: _decodeExtendedDisplaySize(json['extendedDisplaySize']),
       );
 }

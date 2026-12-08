@@ -4,10 +4,13 @@ import 'dart:io';
 
 import 'package:osmium_mobile/services/signaling/signaling_client.dart';
 
+typedef CommitRelay = Future<bool> Function(bool Function() canSwitch);
+
 typedef OpenRelayRoute = Future<bool> Function(
   RelayFallbackEvent route,
   bool Function() cancelled,
   void Function(String reason) connectionLost,
+  CommitRelay? commit,
 );
 
 /// Follows allocations while keeping the existing native transport and keys.
@@ -17,7 +20,7 @@ class CommunityRelayConnection {
   CommunityRelayConnection(this.signaling, this.open, this.closeSocket);
   final SignalingClient signaling;
   final OpenRelayRoute open;
-  final void Function() closeSocket;
+  final void Function(bool defer) closeSocket;
   final _initial = Completer<bool>();
   final _seen = <String>{};
   StreamSubscription<RelayFallbackEvent>? _subscription;
@@ -28,7 +31,7 @@ class CommunityRelayConnection {
   bool _queueDeadlineExtended = false;
   bool _wasConnected = false;
   bool _recovering = false;
-  int _generation = 0;
+  Object? _activeRoute, _pendingRoute;
   bool _closed = false;
 
   Future<bool> start(RelayFallbackEvent first) {
@@ -90,21 +93,39 @@ class CommunityRelayConnection {
   void _switch(RelayFallbackEvent route) {
     if (_closed) return;
     if (route.unavailable) {
-      if (_recovering) return;
-      close();
+      if (!_wasConnected) close();
       return;
     }
     if (route.routeId.isEmpty || !_seen.add(route.routeId)) return;
-    _stopRecovery();
-    final generation = ++_generation;
-    closeSocket();
-    bool cancelled() => _closed || _generation != generation;
+    final attempt = Object();
+    void activate() {
+      _activeRoute = attempt;
+      _pendingRoute = null;
+      _stopRecovery();
+      closeSocket(route.replacement);
+    }
+
+    if (route.replacement) {
+      _pendingRoute = attempt;
+    } else {
+      activate();
+    }
+    bool cancelled() =>
+        _closed || (attempt != _activeRoute && attempt != _pendingRoute);
+    Future<bool> commit(bool Function() canSwitch) async {
+      if (!await signaling.waitForRelaySwitchCommit(route)) return false;
+      if (cancelled() || !canSwitch()) return false;
+      activate();
+      return true;
+    }
     var lost = false;
     void failed(String reason) {
       if (cancelled() || lost) return;
       lost = true;
       signaling.sendRelayRouteStatus(route, 'failed', reason: reason);
-      if (_wasConnected) {
+      if (_pendingRoute == attempt) {
+        _pendingRoute = null;
+      } else if (_wasConnected) {
         _startRecovery(route, reason);
       }
     }
@@ -117,7 +138,9 @@ class CommunityRelayConnection {
       bool ready = false;
       if (endpoint?.scheme == 'wss' && endpoint?.hasAuthority == true) {
         try {
-          ready = await open(route, cancelled, failed);
+          ready = await open(
+            route, cancelled, failed, route.replacement ? commit : null,
+          );
         } catch (_) {}
       }
       if (cancelled()) return;
@@ -126,6 +149,7 @@ class CommunityRelayConnection {
         return;
       }
       _wasConnected = true;
+      if (route.replacement) signaling.activatePreparedRelay(route);
       signaling.sendRelayRouteStatus(route, 'ready');
       _deadline?.cancel();
       if (!_initial.isCompleted) _initial.complete(true);
@@ -139,8 +163,18 @@ class CommunityRelayConnection {
     _stopRecovery();
     unawaited(_subscription?.cancel());
     unawaited(_queueSubscription?.cancel());
-    closeSocket();
+    closeSocket(false);
     if (!_initial.isCompleted) _initial.complete(false);
+  }
+}
+
+void closeRelaySocket(WebSocket? socket, bool defer) {
+  if (socket == null) return;
+  // Normally the server retires the old relay after both peers are ready.
+  if (defer) {
+    unawaited(socket.done.timeout(const Duration(seconds: 7), onTimeout: socket.close));
+  } else {
+    unawaited(socket.close());
   }
 }
 
@@ -197,13 +231,15 @@ Future<WebSocket> openRelaySocket(Future<WebSocket> opening) async {
 Map<String, dynamic>? relayAdmissionHeaders(RelayFallbackEvent? route, String ticket) =>
     route == null ? null : {'Authorization': 'Bearer $ticket'};
 
-Future<Stream<dynamic>> authenticateRelayNode(
+Future<({Stream<dynamic> stream, bool? flowControl})?> openRelayInbound(
   SignalingClient signaling,
   WebSocket socket,
-  RelayFallbackEvent? route,
-) async {
-  if (route == null) return socket;
+  RelayFallbackEvent? route, {
+  Future<bool> Function()? commit,
+}) async {
+  if (route == null) return (stream: socket, flowControl: null);
   final messages = StreamIterator<dynamic>(socket);
+  var accepted = false;
   try {
     if (!await messages.moveNext().timeout(const Duration(seconds: 5))) {
       throw const FormatException('Missing relay proof');
@@ -221,21 +257,32 @@ Future<Stream<dynamic>> authenticateRelayNode(
         !await signaling.verifyRelayProof(route, proof)) {
       throw const FormatException('Relay proof rejected');
     }
-  } catch (_) {
-    unawaited(socket.close());
-    await messages.cancel();
-    rethrow;
-  }
-
-  Stream<dynamic> remaining() async* {
-    try {
-      while (await messages.moveNext()) {
-        yield messages.current;
-      }
-    } finally {
-      await messages.cancel();
+    bool? flowControl;
+    if (commit != null) {
+      if (!await messages.moveNext().timeout(const Duration(seconds: 12))) return null;
+      final ready = messages.current;
+      if (ready is! String || ready.length > 512) return null;
+      final status = jsonDecode(ready);
+      if (status is! Map || status['type'] != 'relay_peer_ready') return null;
+      if (status['routeId'] != route.routeId || !await commit()) return null;
+      flowControl = status['flowControl'] == true;
+    }
+    accepted = true;
+    return (stream: _relayMessages(messages), flowControl: flowControl);
+  } finally {
+    if (!accepted) {
+      unawaited(socket.close());
+      unawaited(messages.cancel());
     }
   }
+}
 
-  return remaining();
+Stream<dynamic> _relayMessages(StreamIterator<dynamic> messages) async* {
+  try {
+    while (await messages.moveNext()) {
+      yield messages.current;
+    }
+  } finally {
+    await messages.cancel();
+  }
 }

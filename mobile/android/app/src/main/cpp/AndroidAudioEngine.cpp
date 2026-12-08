@@ -1,5 +1,4 @@
 #include "AndroidAudioEngine.h"
-#include "AudioPlayoutPolicy.h"
 #include "MobileTransport.h"
 
 #include <android/log.h>
@@ -53,19 +52,10 @@ namespace osmium::mobile
                 std::lock_guard<std::mutex> ql(m_QueueMutex);
                 m_JitterMap.clear();
                 m_HasExpectedSeq = false;
-                m_Priming = true;
-                m_NeedFadeIn = true;
             }
             m_DiscardRingBefore.store(m_RingWriteFrame.load(std::memory_order_acquire), std::memory_order_relaxed);
             m_PendingRingReset.store(true, std::memory_order_release);
             m_QueueCv.notify_one();
-        }
-        else if (!muted && prev)
-        {
-            std::lock_guard<std::mutex> ql(m_QueueMutex);
-            m_HasExpectedSeq = false;
-            m_Priming = true;
-            m_NeedFadeIn = true;
         }
     }
 
@@ -78,14 +68,17 @@ namespace osmium::mobile
         m_Volume.store(volume, std::memory_order_relaxed);
     }
 
-    void AndroidAudioEngine::ApplyGain(float* pcm, int totalFloats)
+    void AndroidAudioEngine::PrepareOutput(float* pcm, int frames, uint8_t channels)
     {
         const float gain = m_Volume.load(std::memory_order_relaxed);
-        if (gain >= 0.999f) return;
-        for (int i = 0; i < totalFloats; ++i)
+        if (gain < 1.0f)
         {
-            pcm[i] *= gain;
+            for (int i = 0; i < frames * channels; ++i)
+            {
+                pcm[i] *= gain;
+            }
         }
+        opus_pcm_soft_clip(pcm, frames, channels, m_OutputClipMemory);
     }
 
     void AndroidAudioEngine::NotifyVideoFrameRendered(uint64_t hostCaptureTimeUs, uint64_t clientRenderTimeUs)
@@ -186,8 +179,11 @@ namespace osmium::mobile
         m_PlayChannels.store(2, std::memory_order_relaxed);
         m_RingReadFrame.store(0, std::memory_order_relaxed);
         m_RingWriteFrame.store(0, std::memory_order_relaxed);
+        m_PendingRingReset.store(false, std::memory_order_relaxed);
         m_PendingTrimKeepFrames.store(0, std::memory_order_relaxed);
-        m_StreamActiveForUnderrun.store(false, std::memory_order_relaxed);
+        m_OutputCallbackFrames.store(0, std::memory_order_relaxed);
+        m_PlayingPcm.store(false, std::memory_order_relaxed);
+        m_DrainPlayback.store(false, std::memory_order_relaxed);
         m_HadUnderrun.store(false, std::memory_order_relaxed);
         m_FracPos = 0.0;
         m_PrevOutSample[0] = 0.0f;
@@ -196,9 +192,9 @@ namespace osmium::mobile
         m_FadeAnchorSample[1] = 0.0f;
         m_CallbackFadeInLeft = 0;
         m_HasRingPrev = false;
-        m_InUnderrun = false;
         m_PlaybackRate.store(1.0, std::memory_order_relaxed);
         m_SmoothedRate = 1.0;
+        std::fill_n(m_OutputClipMemory, 2, 0.0f);
         m_NeedFadeIn = true;
     }
 
@@ -295,6 +291,8 @@ namespace osmium::mobile
             std::max<int32_t>(burst, capacity));
         AAudioStream_setBufferSizeInFrames(m_PlayStream, targetFrames);
 
+        m_PlaySampleRate = sampleRate;
+        m_LastHardwareXRunCount = 0;
         aaudio_result_t startRes = AAudioStream_requestStart(m_PlayStream);
         if (startRes != AAUDIO_OK)
         {
@@ -303,7 +301,6 @@ namespace osmium::mobile
             return false;
         }
 
-        m_PlaySampleRate = sampleRate;
         m_NeedFadeIn = true;
         m_HwDacLatencyUs = 45000.0;
         m_LastHwTimestampQueryUs = 0;
@@ -339,7 +336,7 @@ namespace osmium::mobile
 
         uint32_t r = self->m_RingReadFrame.load(std::memory_order_relaxed);
         const bool reset = self->m_PendingRingReset.exchange(false, std::memory_order_acq_rel);
-        const uint32_t w = self->m_RingWriteFrame.load(std::memory_order_acquire);
+        uint32_t w = self->m_RingWriteFrame.load(std::memory_order_acquire);
 
         if (reset)
         {
@@ -348,6 +345,7 @@ namespace osmium::mobile
             self->m_RingReadFrame.store(r, std::memory_order_release);
             self->m_FracPos = 0.0;
             self->m_HasRingPrev = false;
+            self->m_PlayingPcm.store(false, std::memory_order_relaxed);
             self->m_PendingTrimKeepFrames.store(0, std::memory_order_relaxed);
             self->m_FadeAnchorSample[0] = self->m_PrevOutSample[0];
             self->m_FadeAnchorSample[1] = self->m_PrevOutSample[1];
@@ -375,14 +373,31 @@ namespace osmium::mobile
         const bool muted = self->m_Muted.load(std::memory_order_relaxed);
         const double rate = std::clamp(self->m_PlaybackRate.load(std::memory_order_relaxed), 0.96, 1.04);
         const bool ringReady = self->m_PcmRing.size() >= static_cast<size_t>(kRingFrames) * 2;
+        const auto callbackFrames = static_cast<uint32_t>(numFrames);
+        if (callbackFrames > self->m_OutputCallbackFrames.load(std::memory_order_relaxed))
+        {
+            self->m_OutputCallbackFrames.store(callbackFrames, std::memory_order_relaxed);
+        }
+        bool playing = self->m_PlayingPcm.load(std::memory_order_relaxed);
+        const bool draining = self->m_DrainPlayback.load(std::memory_order_acquire);
+        if (!playing && !muted && ringReady &&
+            (w - r >= self->TargetRingFrames(self->m_PlaySampleRate) || (draining && w != r)))
+        {
+            playing = true;
+            self->m_PlayingPcm.store(true, std::memory_order_relaxed);
+            self->m_FadeAnchorSample[0] = self->m_PrevOutSample[0];
+            self->m_FadeAnchorSample[1] = self->m_PrevOutSample[1];
+            self->m_CallbackFadeInLeft = 192;
+        }
 
-        if (muted || !ringReady)
+        if (muted || !ringReady || !playing)
         {
             if (muted)
             {
                 self->m_RingReadFrame.store(w, std::memory_order_release);
                 self->m_FracPos = 0.0;
                 self->m_HasRingPrev = false;
+                self->m_PlayingPcm.store(false, std::memory_order_relaxed);
             }
             // Smooth exponential fade-out to silence (~2ms) instead of hard-zero click!
             for (int32_t i = 0; i < numFrames; ++i)
@@ -412,17 +427,14 @@ namespace osmium::mobile
 
         for (int32_t i = 0; i < numFrames; ++i)
         {
-            const uint32_t avail = w - r;
-            if (avail >= 1)
+            if (playing && w == r)
             {
-                if (self->m_InUnderrun)
-                {
-                    self->m_InUnderrun = false;
-                    self->m_FadeAnchorSample[0] = self->m_PrevOutSample[0];
-                    self->m_FadeAnchorSample[1] = self->m_PrevOutSample[1];
-                    self->m_CallbackFadeInLeft = 192;
-                }
+                w = self->m_RingWriteFrame.load(std::memory_order_acquire);
+            }
 
+            const uint32_t avail = w - r;
+            if (playing && avail != 0)
+            {
                 float sampleOut[2]{0.0f, 0.0f};
                 if ((rateIsUnity && frac < 1e-6) || avail == 1)
                 {
@@ -435,57 +447,54 @@ namespace osmium::mobile
                     frac = 0.0;
                     self->m_HasRingPrev = true;
                 }
-                else if (self->m_HasRingPrev && avail >= 3)
-                {
-                    // 4-point Catmull-Rom cubic Hermite interpolation eliminates high-frequency shimmer
-                    const uint32_t idxM1 = ((r - 1U) & kRingFrameMask) * 2U;
-                    const uint32_t idx0 = (r & kRingFrameMask) * 2U;
-                    const uint32_t idx1 = ((r + 1U) & kRingFrameMask) * 2U;
-                    const uint32_t idx2 = ((r + 2U) & kRingFrameMask) * 2U;
-                    const float t = static_cast<float>(frac);
-                    const float t2 = t * t;
-                    const float t3 = t2 * t;
-                    for (uint8_t c = 0; c < ch; ++c)
-                    {
-                        const float y0 = ring[idxM1 + c];
-                        const float y1 = ring[idx0 + c];
-                        const float y2 = ring[idx1 + c];
-                        const float y3 = ring[idx2 + c];
-                        const float s = 0.5f * (
-                            (2.0f * y1) +
-                            (-y0 + y2) * t +
-                            (2.0f * y0 - 5.0f * y1 + 4.0f * y2 - y3) * t2 +
-                            (-y0 + 3.0f * y1 - 3.0f * y2 + y3) * t3);
-                        sampleOut[c] = std::clamp(s, -1.0f, 1.0f);
-                    }
-                    frac += rate;
-                    const uint32_t step = static_cast<uint32_t>(frac);
-                    if (step > 0)
-                    {
-                        frac -= static_cast<double>(step);
-                        const uint32_t maxStep = avail - 1U;
-                        r += (step <= maxStep) ? step : maxStep;
-                    }
-                }
                 else
                 {
                     const uint32_t idx0 = (r & kRingFrameMask) * 2U;
                     const uint32_t idx1 = ((r + 1U) & kRingFrameMask) * 2U;
-                    const float f = static_cast<float>(frac);
-                    for (uint8_t c = 0; c < ch; ++c)
+                    const float t = static_cast<float>(frac);
+                    if (self->m_HasRingPrev && avail >= 3)
                     {
-                        const float s0 = ring[idx0 + c];
-                        const float s1 = ring[idx1 + c];
-                        sampleOut[c] = s0 + (s1 - s0) * f;
+                        const uint32_t idxM1 = ((r - 1U) & kRingFrameMask) * 2U;
+                        const uint32_t idx2 = ((r + 2U) & kRingFrameMask) * 2U;
+                        const float t2 = t * t;
+                        const float t3 = t2 * t;
+                        for (uint8_t c = 0; c < ch; ++c)
+                        {
+                            const float y0 = ring[idxM1 + c];
+                            const float y1 = ring[idx0 + c];
+                            const float y2 = ring[idx1 + c];
+                            const float y3 = ring[idx2 + c];
+                            const float s = 0.5f * (
+                                (2.0f * y1) +
+                                (-y0 + y2) * t +
+                                (2.0f * y0 - 5.0f * y1 + 4.0f * y2 - y3) * t2 +
+                                (-y0 + 3.0f * y1 - 3.0f * y2 + y3) * t3);
+                            sampleOut[c] = std::clamp(s, -1.0f, 1.0f);
+                        }
                     }
-                    frac += rate;
-                    const uint32_t step = static_cast<uint32_t>(frac);
-                    if (step > 0)
+                    else
                     {
-                        frac -= static_cast<double>(step);
-                        const uint32_t maxStep = avail - 1U;
-                        r += (step <= maxStep) ? step : maxStep;
+                        for (uint8_t c = 0; c < ch; ++c)
+                        {
+                            const float s0 = ring[idx0 + c];
+                            const float s1 = ring[idx1 + c];
+                            sampleOut[c] = s0 + (s1 - s0) * t;
+                        }
+                    }
+
+                    if (rateIsUnity)
+                    {
+                        frac = std::max(0.0, frac - 1.0 / 1024);
+                        ++r;
                         self->m_HasRingPrev = true;
+                    }
+                    else
+                    {
+                        frac += rate;
+                        const auto step = static_cast<uint32_t>(frac);
+                        frac -= static_cast<double>(step);
+                        r += std::min(step, avail - 1U);
+                        if (step > 0) self->m_HasRingPrev = true;
                     }
                 }
 
@@ -518,11 +527,12 @@ namespace osmium::mobile
             else
             {
                 // Ring underrun: smooth exponential decay from last sample -> ZERO electronic POP!
-                if (!self->m_InUnderrun)
+                if (playing)
                 {
-                    self->m_InUnderrun = true;
+                    playing = false;
+                    self->m_PlayingPcm.store(false, std::memory_order_relaxed);
                     self->m_HasRingPrev = false;
-                    if (self->m_StreamActiveForUnderrun.load(std::memory_order_relaxed))
+                    if (!self->m_DrainPlayback.load(std::memory_order_acquire))
                     {
                         self->m_HadUnderrun.store(true, std::memory_order_release);
                     }
@@ -553,17 +563,20 @@ namespace osmium::mobile
 
     int AndroidAudioEngine::ComputeMinSafeRingMsLocked() const
     {
-        return audio::TargetBufferMs(m_JitterUs, m_PeakExcursionUs);
+        return m_PlaybackReserve.TargetMs(m_JitterUs, m_PeakExcursionUs);
     }
 
-    int AndroidAudioEngine::ComputeTargetPrimeMsLocked() const
+    uint32_t AndroidAudioEngine::TargetRingFrames(uint32_t sampleRate) const
     {
-        return ComputeMinSafeRingMsLocked();
+        const auto targetMs = static_cast<uint32_t>(m_TargetRingMs.load(std::memory_order_relaxed));
+        const uint32_t callbackFrames = m_OutputCallbackFrames.load(std::memory_order_relaxed);
+        const uint32_t targetFrames = std::max(sampleRate * targetMs / 1000, callbackFrames + sampleRate / 50);
+        return std::min(targetFrames, kRingFrames / 2);
     }
 
-    int AndroidAudioEngine::ComputeMaxFeedRingMsLocked() const
+    bool AndroidAudioEngine::CanFeedRing(uint32_t bufferedFrames, uint32_t sampleRate) const
     {
-        return ComputeMinSafeRingMsLocked() + 20;
+        return bufferedFrames < TargetRingFrames(sampleRate) + sampleRate / 50;
     }
 
     void AndroidAudioEngine::EnsureDecodeThreadLocked()
@@ -586,27 +599,26 @@ namespace osmium::mobile
         uint64_t captureTimeUs,
         uint8_t flags,
         const uint8_t* redundantData,
-        uint16_t redundantBytes)
+        uint16_t redundantBytes,
+        const uint8_t* earlierData,
+        uint16_t earlierLength)
     {
         if (!data || bytes == 0 || bytes > 4096) return;
         if (m_Muted.load(std::memory_order_relaxed)) return;
 
         const uint64_t nowUs = MobileTransport::NowMicros();
-        {
-            std::lock_guard<std::mutex> sl(m_SyncMutex);
-            if (audio::Expired(captureTimeUs, nowUs, m_LastVideoRenderUs, m_VideoPresentOffsetUs,
-                m_AdaptiveMinRingUs.load(std::memory_order_relaxed))) return;
-        }
         const uint16_t sr = sampleRate > 0 ? sampleRate : kDefaultSampleRate;
         const uint8_t ch = (channels == 1 || channels == 2) ? channels : 2;
         const uint16_t sc = sampleCount > 0 ? sampleCount : kDefaultFrameSamples;
 
         {
             std::lock_guard<std::mutex> ql(m_QueueMutex);
+            if (m_Muted.load(std::memory_order_relaxed)) return;
             const bool isStreamStart = (flags & osmium::proto::kAudioFlagStreamStart) != 0;
             if (m_HasExpectedSeq && SeqDiff(sequence, m_ExpectedSeq) < 0 &&
                 (!isStreamStart || captureTimeUs <= m_LastCaptureUs)) return;
-            if (m_JitterMap.find(sequence) != m_JitterMap.end()) return;
+            const auto existing = m_JitterMap.find(sequence);
+            if (existing != m_JitterMap.end() && !existing->second.redundant) return;
             EnsureDecodeThreadLocked();
             m_LastPacketReceivedUs = nowUs;
 
@@ -637,11 +649,9 @@ namespace osmium::mobile
                     {
                         m_PeakExcursionUs *= 0.985;
                     }
-                    m_AdaptiveMinRingUs.store(
-                        static_cast<int64_t>(ComputeMinSafeRingMsLocked()) * 1000LL,
-                        std::memory_order_relaxed);
+                    m_TargetRingMs.store(ComputeMinSafeRingMsLocked(), std::memory_order_relaxed);
                     m_TelemetryJitterMs.store(
-                        static_cast<uint16_t>(std::clamp(m_JitterUs / 1000.0, 0.0, 500.0)),
+                        static_cast<uint16_t>(std::clamp(std::max(m_JitterUs, m_PeakExcursionUs * 0.5) / 1000.0, 0.0, 500.0)),
                         std::memory_order_relaxed);
                 }
             }
@@ -657,39 +667,37 @@ namespace osmium::mobile
                 m_JitterMap.clear();
                 m_ExpectedSeq = sequence;
                 m_HasExpectedSeq = true;
-                m_Priming = true;
-                m_FirstArrivalUs = nowUs;
                 m_DecodeResetRequested = true;
             }
             else if (!m_HasExpectedSeq)
             {
                 m_ExpectedSeq = sequence;
                 m_HasExpectedSeq = true;
-                m_Priming = true;
-                m_FirstArrivalUs = nowUs;
+                m_DecodeResetRequested = true;
             }
 
-            // Bit-exact redundant previous-frame recovery if (sequence - 1) was lost!
-            if (redundantData && redundantBytes > 0 && redundantBytes <= 4096 && sequence > 1 && !isStreamStart)
+            const auto insertRepair = [&](uint32_t offset, const uint8_t* repair, int length)
             {
-                const uint32_t prevSeq = sequence - 1;
-                if (SeqDiff(prevSeq, m_ExpectedSeq) >= 0 && m_JitterMap.find(prevSeq) == m_JitterMap.end())
-                {
-                    JitterSlot prevSlot;
-                    prevSlot.sequence = prevSeq;
-                    const auto durationUs = audio::FrameDurationUs(sc, sr);
-                    prevSlot.captureTimeUs = captureTimeUs > durationUs ? captureTimeUs - durationUs : captureTimeUs;
-                    prevSlot.arrivalUs = nowUs;
-                    prevSlot.sampleRate = sr;
-                    prevSlot.channels = ch;
-                    prevSlot.sampleCount = sc;
-                    prevSlot.flags = 0;
-                    prevSlot.data.assign(redundantData, redundantData + redundantBytes);
-                    m_JitterMap.emplace(prevSeq, std::move(prevSlot));
-                }
-            }
+                if (!repair || length <= 0 || length > 4096 || isStreamStart) return;
+                const uint32_t repairedSequence = sequence - offset;
+                if (SeqDiff(repairedSequence, m_ExpectedSeq) < 0 ||
+                    m_JitterMap.find(repairedSequence) != m_JitterMap.end()) return;
+                JitterSlot repaired;
+                repaired.sequence = repairedSequence;
+                const auto durationUs = audio::FrameDurationUs(sc, sr) * offset;
+                repaired.captureTimeUs = captureTimeUs > durationUs ? captureTimeUs - durationUs : 0;
+                repaired.arrivalUs = nowUs;
+                repaired.sampleRate = sr;
+                repaired.channels = ch;
+                repaired.sampleCount = sc;
+                repaired.redundant = true;
+                repaired.data.assign(repair, repair + length);
+                m_JitterMap.emplace(repairedSequence, std::move(repaired));
+            };
+            insertRepair(2, earlierData, earlierLength);
+            insertRepair(1, redundantData, redundantBytes);
 
-            if (SeqDiff(sequence, m_ExpectedSeq) >= 0 && m_JitterMap.find(sequence) == m_JitterMap.end())
+            if (SeqDiff(sequence, m_ExpectedSeq) >= 0)
             {
                 JitterSlot slot;
                 slot.sequence = sequence;
@@ -700,10 +708,10 @@ namespace osmium::mobile
                 slot.sampleCount = sc;
                 slot.flags = flags;
                 slot.data.assign(data, data + bytes);
-                m_JitterMap.emplace(sequence, std::move(slot));
+                m_JitterMap.insert_or_assign(sequence, std::move(slot));
             }
 
-            if (audio::TrimBacklog(m_JitterMap, m_LastCaptureUs, ComputeMinSafeRingMsLocked(), m_ExpectedSeq))
+            if (audio::TrimBacklog(m_JitterMap, ComputeMinSafeRingMsLocked(), m_ExpectedSeq))
             {
                 m_DecodeResetRequested = true;
             }
@@ -724,21 +732,6 @@ namespace osmium::mobile
         }
     }
 
-    void AndroidAudioEngine::ApplySoftLimiter(float* pcm, int totalFloats)
-    {
-        for (int i = 0; i < totalFloats; ++i)
-        {
-            const float x = pcm[i];
-            const float ax = std::fabs(x);
-            if (ax > 0.94f)
-            {
-                const float ex = ax - 0.94f;
-                const float y = 0.94f + 0.055f * std::tanh(ex / 0.055f);
-                pcm[i] = (x < 0.0f) ? -y : y;
-            }
-        }
-    }
-
     void AndroidAudioEngine::WriteFloatFrames(const float* samples, uint32_t frameCount, uint8_t ch)
     {
         if (!samples || frameCount == 0 || m_PcmRing.size() < static_cast<size_t>(kRingFrames) * 2) return;
@@ -748,10 +741,10 @@ namespace osmium::mobile
         const uint32_t used = w - r;
         const uint32_t rate = m_PlaySampleRate > 0 ? m_PlaySampleRate : kDefaultSampleRate;
 
-        const auto targetMs = static_cast<int>(m_AdaptiveMinRingUs.load(std::memory_order_relaxed) / 1000);
-        if (used + frameCount > rate * static_cast<uint32_t>(audio::BacklogWindowMs(targetMs)) / 1000)
+        const auto targetFrames = TargetRingFrames(rate);
+        if (used + frameCount > targetFrames + rate * 60 / 1000)
         {
-            m_PendingTrimKeepFrames.store(rate * static_cast<uint32_t>(targetMs) / 1000, std::memory_order_release);
+            m_PendingTrimKeepFrames.store(targetFrames, std::memory_order_release);
         }
         if (used + frameCount >= kRingFrames) return;
 
@@ -787,6 +780,23 @@ namespace osmium::mobile
         if (nowUs - m_LastHwTimestampQueryUs < 250000ULL) return;
         m_LastHwTimestampQueryUs = nowUs;
 
+#if defined(OSMIUM_MOBILE_ANDROID)
+        const int32_t xruns = AAudioStream_getXRunCount(m_PlayStream);
+        if (xruns > m_LastHardwareXRunCount)
+        {
+            m_LastHardwareXRunCount = xruns;
+            const int32_t burst = AAudioStream_getFramesPerBurst(m_PlayStream);
+            const int32_t current = AAudioStream_getBufferSizeInFrames(m_PlayStream);
+            const int32_t limit = std::min(AAudioStream_getBufferCapacityInFrames(m_PlayStream),
+                std::max(burst * 4, static_cast<int32_t>(m_PlaySampleRate) / 10));
+            if (burst > 0 && current > 0 && current < limit)
+            {
+                const auto actual = AAudioStream_setBufferSizeInFrames(m_PlayStream, std::min(current + burst, limit));
+                if (actual > current) LOGI("AAudio output buffer grew after xruns (%d -> %d frames)", current, actual);
+            }
+        }
+#endif
+
         int64_t framePosition = 0;
         int64_t timeNanoseconds = 0;
         if (AAudioStream_getTimestamp(m_PlayStream, CLOCK_MONOTONIC, &framePosition, &timeNanoseconds) == AAUDIO_OK)
@@ -814,7 +824,7 @@ namespace osmium::mobile
         UpdateHardwareLatencyEstimate();
         const uint64_t nowUs = MobileTransport::NowMicros();
         const int64_t bufferedUs = ringFramesAvail * 1'000'000LL / m_PlaySampleRate;
-        const auto targetUs = m_AdaptiveMinRingUs.load(std::memory_order_relaxed);
+        const int64_t targetUs = TargetRingFrames(m_PlaySampleRate) * 1'000'000LL / m_PlaySampleRate;
         int64_t targetOffsetUs = 0;
         bool haveSyncRef = false;
         {
@@ -834,6 +844,7 @@ namespace osmium::mobile
             static_cast<int64_t>(m_HwDacLatencyUs) - static_cast<int64_t>(audioCaptureTimeUs) - targetOffsetUs;
         const double rate = audio::PlaybackRate(bufferedUs, targetUs, haveSyncRef, mismatchUs);
         m_SmoothedRate += (rate - m_SmoothedRate) * 0.20;
+        if (std::abs(m_SmoothedRate - 1.0) < 0.00005) m_SmoothedRate = 1.0;
         m_PlaybackRate.store(m_SmoothedRate, std::memory_order_relaxed);
     }
 
@@ -846,20 +857,6 @@ namespace osmium::mobile
         const int maxPerCh = static_cast<int>(m_DecodeScratch.size() / std::max<uint8_t>(1, ch));
         const uint32_t ringAvail =
             m_RingWriteFrame.load(std::memory_order_relaxed) - m_RingReadFrame.load(std::memory_order_acquire);
-        const auto nowUs = MobileTransport::NowMicros();
-        const auto targetUs = m_AdaptiveMinRingUs.load(std::memory_order_relaxed);
-        const auto bufferedUs = ringAvail * 1'000'000ULL / m_PlaySampleRate;
-        bool discard = false;
-        {
-            std::lock_guard<std::mutex> sl(m_SyncMutex);
-            discard = audio::Expired(slot.captureTimeUs, nowUs, m_LastVideoRenderUs, m_VideoPresentOffsetUs, targetUs);
-            if (!discard && bufferedUs > 20'000 &&
-                audio::Expired(slot.captureTimeUs, nowUs + bufferedUs, m_LastVideoRenderUs, m_VideoPresentOffsetUs, targetUs))
-            {
-                m_PendingTrimKeepFrames.store(m_PlaySampleRate / 50, std::memory_order_release);
-            }
-        }
-
         UpdateAvSyncRate(slot.captureTimeUs, ringAvail);
 
         int decodedFrames = opus_decode_float(
@@ -870,31 +867,23 @@ namespace osmium::mobile
             maxPerCh,
             0);
         if (decodedFrames <= 0) return;
-        if (discard)
-        {
-            m_NeedFadeIn = true;
-            return;
-        }
 
         if (m_NeedFadeIn || (slot.flags & osmium::proto::kAudioFlagStreamStart) != 0)
         {
             ApplyFadeIn(m_DecodeScratch.data(), decodedFrames, ch);
             m_NeedFadeIn = false;
         }
-        ApplySoftLimiter(m_DecodeScratch.data(), decodedFrames * ch);
-        ApplyGain(m_DecodeScratch.data(), decodedFrames * ch);
+        PrepareOutput(m_DecodeScratch.data(), decodedFrames, ch);
+        const bool silenceEnd = (slot.flags & osmium::proto::kAudioFlagSilenceEnd) != 0;
+        if (!silenceEnd) m_DrainPlayback.store(false, std::memory_order_release);
         WriteFloatFrames(m_DecodeScratch.data(), static_cast<uint32_t>(decodedFrames), ch);
+        if (silenceEnd) m_DrainPlayback.store(true, std::memory_order_release);
         m_ConsecutivePlc = 0;
     }
 
-    void AndroidAudioEngine::ConcealMissingFrame()
+    void AndroidAudioEngine::ConcealMissingFrame(const JitterSlot& following)
     {
         if (!m_PlayStream || !m_Decoder || m_Muted.load(std::memory_order_relaxed)) return;
-        if (m_ConsecutivePlc >= 3)
-        {
-            m_NeedFadeIn = true;
-            return;
-        }
 
         const uint8_t ch = m_PlayChannels.load(std::memory_order_relaxed);
         const int plcFrames = m_PlaySampleRate / 50;
@@ -903,11 +892,26 @@ namespace osmium::mobile
             m_DecodeScratch.resize(static_cast<size_t>(plcFrames) * ch);
         }
 
-        // True Opus PLC (nullptr, 0)
-        int decoded = opus_decode_float(m_Decoder, nullptr, 0, m_DecodeScratch.data(), plcFrames, 0);
+        const bool hasFec = !following.data.empty() && following.sampleRate == m_PlaySampleRate &&
+            following.channels == ch && following.sampleCount == plcFrames &&
+            opus_packet_has_lbrr(following.data.data(), static_cast<opus_int32>(following.data.size())) == 1;
+        if (!hasFec && m_ConsecutivePlc >= 3)
+        {
+            m_NeedFadeIn = true;
+            return;
+        }
+        int decoded = hasFec
+            ? opus_decode_float(m_Decoder, following.data.data(),
+                static_cast<opus_int32>(following.data.size()), m_DecodeScratch.data(), plcFrames, 1)
+            : OPUS_INVALID_PACKET;
+        const bool recovered = decoded > 0;
+        if (!recovered)
+        {
+            decoded = opus_decode_float(m_Decoder, nullptr, 0, m_DecodeScratch.data(), plcFrames, 0);
+        }
         if (decoded > 0)
         {
-            if (m_ConsecutivePlc >= 1)
+            if (!recovered && m_ConsecutivePlc >= 1)
             {
                 const float startGain = (m_ConsecutivePlc == 1) ? 0.85f : 0.45f;
                 const float endGain = (m_ConsecutivePlc == 1) ? 0.45f : 0.0f;
@@ -920,21 +924,20 @@ namespace osmium::mobile
                     }
                 }
             }
-            ApplySoftLimiter(m_DecodeScratch.data(), decoded * ch);
-            ApplyGain(m_DecodeScratch.data(), decoded * ch);
+            PrepareOutput(m_DecodeScratch.data(), decoded, ch);
             WriteFloatFrames(m_DecodeScratch.data(), static_cast<uint32_t>(decoded), ch);
         }
-        m_ConsecutivePlc++;
+        m_ConsecutivePlc = recovered ? 0 : m_ConsecutivePlc + 1;
     }
 
     void AndroidAudioEngine::DecodeWorkerLoop()
     {
-        // Keep audio decode strictly below video RecvLoop (-10) and DecodeLoop (-6).
-        setpriority(PRIO_PROCESS, 0, -2);
+        setpriority(PRIO_PROCESS, 0, -6);
 
         for (;;)
         {
             JitterSlot toDecode;
+            JitterSlot fecSource;
             bool doDecode = false;
             bool doPlc = false;
             bool shouldCloseIdle = false;
@@ -944,29 +947,24 @@ namespace osmium::mobile
                 const uint32_t srWait = m_PlaySampleRate > 0 ? m_PlaySampleRate : kDefaultSampleRate;
                 auto canProcessNowLocked = [this, srWait]() -> bool
                 {
-                    if (m_DecodeStop || m_DecodeResetRequested ||
-                        m_Muted.load(std::memory_order_acquire) ||
-                        m_StreamNeedsRebuild.load(std::memory_order_acquire))
+                    if (m_DecodeStop || m_DecodeResetRequested || m_StreamNeedsRebuild.load(std::memory_order_acquire))
                     {
                         return true;
+                    }
+                    if (m_Muted.load(std::memory_order_acquire))
+                    {
+                        return m_PlayStream != nullptr;
                     }
                     if (!m_HasExpectedSeq)
                     {
                         return !m_JitterMap.empty();
-                    }
-                    if (m_Priming)
-                    {
-                        const int targetPrimeMs = ComputeTargetPrimeMsLocked();
-                        const int neededFrames = std::clamp((targetPrimeMs + 19) / 20, 2, 6);
-                        return static_cast<int>(m_JitterMap.size()) >= neededFrames;
                     }
                     if (m_JitterMap.find(m_ExpectedSeq) != m_JitterMap.end())
                     {
                         const uint32_t rf =
                             m_RingWriteFrame.load(std::memory_order_relaxed) -
                             m_RingReadFrame.load(std::memory_order_acquire);
-                        const int rms = static_cast<int>((static_cast<uint64_t>(rf) * 1000ULL) / srWait);
-                        return rms < ComputeMaxFeedRingMsLocked();
+                        return CanFeedRing(rf, srWait);
                     }
                     if (!m_JitterMap.empty())
                     {
@@ -990,37 +988,37 @@ namespace osmium::mobile
                 if (m_DecodeResetRequested)
                 {
                     m_DecodeResetRequested = false;
-                    m_DiscardRingBefore.store(m_RingWriteFrame.load(std::memory_order_relaxed), std::memory_order_relaxed);
-                    m_PendingRingReset.store(true, std::memory_order_release);
                     if (m_Decoder) opus_decoder_ctl(m_Decoder, OPUS_RESET_STATE);
+                    std::fill_n(m_OutputClipMemory, 2, 0.0f);
                     m_NeedFadeIn = true;
                     m_ConsecutivePlc = 0;
-                    m_EmptyBridgePlc = 0;
                 }
 
+                const uint64_t nowUs = MobileTransport::NowMicros();
                 if (m_HadUnderrun.exchange(false, std::memory_order_acq_rel))
                 {
-                    // Self-heal: bump peak-excursion cushion on any real mid-stream underrun
-                    m_PeakExcursionUs = std::min(90000.0, m_PeakExcursionUs + 16000.0);
-                    m_AdaptiveMinRingUs.store(
-                        static_cast<int64_t>(ComputeMinSafeRingMsLocked()) * 1000LL,
-                        std::memory_order_relaxed);
-                    m_NeedFadeIn = true;
+                    if (m_PlaybackReserve.OnUnderrun(nowUs))
+                    {
+                        const int targetMs = ComputeMinSafeRingMsLocked();
+                        m_TargetRingMs.store(targetMs, std::memory_order_relaxed);
+                        LOGI("Audio playback reserve grew to %d ms after PCM underrun", targetMs);
+                    }
+                }
+                else if (m_PlayingPcm.load(std::memory_order_relaxed) && m_PlaybackReserve.Recover(nowUs))
+                {
+                    m_TargetRingMs.store(ComputeMinSafeRingMsLocked(), std::memory_order_relaxed);
                 }
 
                 if (m_Muted.load(std::memory_order_acquire))
                 {
-                    m_StreamActiveForUnderrun.store(false, std::memory_order_relaxed);
                     shouldCloseIdle = (m_PlayStream != nullptr);
                 }
-                else if (m_StreamNeedsRebuild.load(std::memory_order_acquire) && m_JitterMap.empty())
+                else if (m_StreamNeedsRebuild.exchange(false, std::memory_order_acq_rel))
                 {
-                    m_StreamActiveForUnderrun.store(false, std::memory_order_relaxed);
                     shouldCloseIdle = true;
                 }
                 else
                 {
-                    const uint64_t nowUs = MobileTransport::NowMicros();
                     const uint64_t nowMs = nowUs / 1000ULL;
                     const uint32_t sr = m_PlaySampleRate > 0 ? m_PlaySampleRate : kDefaultSampleRate;
                     const uint32_t ringFrames =
@@ -1052,115 +1050,65 @@ namespace osmium::mobile
 
                     if (!m_HasExpectedSeq)
                     {
-                        m_StreamActiveForUnderrun.store(false, std::memory_order_relaxed);
                         if (m_PlayStream && m_LastPacketReceivedUs > 0 &&
                             (nowUs - m_LastPacketReceivedUs) >= kIdleKeepAliveUs)
                         {
                             shouldCloseIdle = true;
                         }
                     }
-                    else
+                    else if (m_JitterMap.empty())
                     {
-                        const int targetPrimeMs = ComputeTargetPrimeMsLocked();
-                        const int neededFrames = std::clamp((targetPrimeMs + 19) / 20, 2, 6);
-                        const int maxFeedRingMs = ComputeMaxFeedRingMsLocked();
-
-                        if (m_Priming)
+                        if (nowUs - m_LastPacketReceivedUs >= audio::kUnsignaledIdleUs)
                         {
-                            m_StreamActiveForUnderrun.store(false, std::memory_order_relaxed);
-                            if (static_cast<int>(m_JitterMap.size()) >= neededFrames ||
-                                (!m_JitterMap.empty() &&
-                                 (nowUs - m_FirstArrivalUs) >= static_cast<uint64_t>(targetPrimeMs) * 1000ULL))
+                            m_HasExpectedSeq = false;
+                            m_DrainPlayback.store(true, std::memory_order_release);
+                        }
+                    }
+                    else if (const auto exactIt = m_JitterMap.find(m_ExpectedSeq); exactIt != m_JitterMap.end())
+                    {
+                        if (CanFeedRing(ringFrames, sr))
+                        {
+                            toDecode = std::move(exactIt->second);
+                            m_JitterMap.erase(exactIt);
+                            ++m_ExpectedSeq;
+                            ++m_StatsExpected;
+                            if (toDecode.redundant) ++m_StatsLost;
+                            doDecode = true;
+                            if ((toDecode.flags & osmium::proto::kAudioFlagSilenceEnd) != 0 && m_JitterMap.empty())
                             {
-                                m_Priming = false;
-                                m_EmptyBridgePlc = 0;
-                                if (!m_JitterMap.empty())
-                                {
-                                    m_ExpectedSeq = m_JitterMap.begin()->first;
-                                }
+                                m_HasExpectedSeq = false;
                             }
                         }
-
-                        if (!m_Priming)
+                    }
+                    else
+                    {
+                        const auto oldest = m_JitterMap.begin();
+                        const int32_t gap = SeqDiff(oldest->first, m_ExpectedSeq);
+                        if (gap <= 0)
                         {
-                            const bool recentlyReceiving =
-                                m_LastPacketReceivedUs > 0 && (nowUs - m_LastPacketReceivedUs) < 180000ULL;
-                            m_StreamActiveForUnderrun.store(recentlyReceiving, std::memory_order_relaxed);
-
-                            auto exactIt = m_JitterMap.find(m_ExpectedSeq);
-                            if (exactIt != m_JitterMap.end())
+                            m_JitterMap.erase(oldest);
+                        }
+                        else if (gap > 6)
+                        {
+                            const auto missed = static_cast<uint32_t>(std::min<int32_t>(gap, 25));
+                            m_StatsExpected += missed;
+                            m_StatsLost += missed;
+                            m_ExpectedSeq = oldest->first;
+                            m_DecodeResetRequested = true;
+                        }
+                        else if (CanFeedRing(ringFrames, sr))
+                        {
+                            const uint32_t callbackFrames = m_OutputCallbackFrames.load(std::memory_order_relaxed);
+                            const bool aboutToUnderrun = m_PlayingPcm.load(std::memory_order_relaxed) &&
+                                ringFrames <= callbackFrames + sr / 200;
+                            const uint64_t gapBudgetUs = audio::GapWaitUs(m_JitterUs, m_PeakExcursionUs);
+                            if (aboutToUnderrun || nowUs - oldest->second.arrivalUs >= gapBudgetUs)
                             {
-                                if (ringMs < maxFeedRingMs)
-                                {
-                                    toDecode = std::move(exactIt->second);
-                                    m_JitterMap.erase(exactIt);
-                                    m_ExpectedSeq++;
-                                    m_LastFramePopUs = nowUs;
-                                    m_EmptyBridgePlc = 0;
-                                    m_StatsExpected++;
-                                    doDecode = true;
-                                    if ((toDecode.flags & osmium::proto::kAudioFlagSilenceEnd) != 0)
-                                    {
-                                        m_HasExpectedSeq = false;
-                                        m_Priming = true;
-                                        m_StreamActiveForUnderrun.store(false, std::memory_order_relaxed);
-                                    }
-                                }
-                            }
-                            else if (!m_JitterMap.empty())
-                            {
-                                const uint32_t oldestSeq = m_JitterMap.begin()->first;
-                                const int32_t gap = SeqDiff(oldestSeq, m_ExpectedSeq);
-                                if (gap <= 0)
-                                {
-                                    m_JitterMap.erase(m_JitterMap.begin());
-                                }
-                                else if (gap > 6)
-                                {
-                                    m_StatsExpected += static_cast<uint32_t>(std::min<int32_t>(gap, 25));
-                                    m_StatsLost += static_cast<uint32_t>(std::min<int32_t>(gap, 25));
-                                    m_ExpectedSeq = oldestSeq;
-                                    m_EmptyBridgePlc = 0;
-                                    m_NeedFadeIn = true;
-                                }
-                                else
-                                {
-                                    const uint64_t waitUs = nowUs - m_LastFramePopUs;
-                                    const uint64_t gapBudgetUs = static_cast<uint64_t>(
-                                        std::clamp(m_JitterUs * 2.5 + 12000.0, 26000.0, 55000.0));
-                                    if (ringMs < 20 || waitUs >= gapBudgetUs)
-                                    {
-                                        m_ExpectedSeq++;
-                                        m_LastFramePopUs = nowUs;
-                                        m_StatsExpected++;
-                                        m_StatsLost++;
-                                        doPlc = true;
-                                    }
-                                }
-                            }
-                            else
-                            {
-                                if (m_LastFramePopUs > 0 && (nowUs - m_LastFramePopUs) > 350000ULL)
-                                {
-                                    m_HasExpectedSeq = false;
-                                    m_Priming = true;
-                                    m_ConsecutivePlc = 0;
-                                    m_EmptyBridgePlc = 0;
-                                    m_NeedFadeIn = true;
-                                    m_StreamActiveForUnderrun.store(false, std::memory_order_relaxed);
-                                }
-                                else if (ringMs < 14 &&
-                                         m_EmptyBridgePlc < 3 &&
-                                         m_LastFramePopUs > 0 &&
-                                         (nowUs - m_LastFramePopUs) >= audio::kFrameUs)
-                                {
-                                    m_EmptyBridgePlc++;
-                                    m_ExpectedSeq++;
-                                    m_StatsExpected++;
-                                    m_StatsLost++;
-                                    m_LastFramePopUs = nowUs;
-                                    doPlc = true;
-                                }
+                                if (gap == 1) fecSource = oldest->second;
+                                ++m_ExpectedSeq;
+                                ++m_StatsExpected;
+                                ++m_StatsLost;
+                                doPlc = true;
                             }
                         }
                     }
@@ -1169,7 +1117,6 @@ namespace osmium::mobile
 
             if (shouldCloseIdle)
             {
-                m_StreamNeedsRebuild.store(false, std::memory_order_release);
                 StopPlayback();
             }
             else if (doDecode)
@@ -1178,7 +1125,7 @@ namespace osmium::mobile
             }
             else if (doPlc)
             {
-                ConcealMissingFrame();
+                ConcealMissingFrame(fecSource);
             }
         }
     }

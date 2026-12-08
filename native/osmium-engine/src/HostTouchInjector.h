@@ -32,6 +32,8 @@ namespace osmium
             uint8_t clientId;
             uint32_t pointerId;
             POINT pt;
+            uint64_t downAtUs = 0;
+            bool hasUpdate = false;
         };
 
         struct Frame
@@ -42,6 +44,7 @@ namespace osmium
 
         void Run();
         void Apply(const Frame& frame, bool allowRetry);
+        void InjectTap(const proto::InputTouchContact& contact);
         void Refresh();
         void CancelAll();
         bool EnsureDevice();
@@ -63,7 +66,7 @@ namespace osmium
 
         RECT m_Rect{0, 0, 1920, 1080};
         std::vector<Contact> m_Contacts;
-        uint64_t m_LastInjectMs = 0;
+        uint64_t m_LastInjectUs = 0;
         HANDLE m_Device = nullptr;
         bool m_SyntheticFailed = false;
         bool m_LegacyInitialized = false;

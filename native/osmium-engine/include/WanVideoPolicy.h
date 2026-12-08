@@ -13,12 +13,16 @@ namespace osmium::video
         int fps;
     };
 
-    // WAN keeps the user's resolution; bitrate alone adapts to the path.
     inline constexpr WanVideoProfile kWanVideoProfiles[] = {
+        {2600, 1280, 720, 30},
+        {6000, 1920, 1080, 60},
+        {11000, 2560, 1440, 90},
         {0, 0, 0, 0},
     };
-    inline constexpr int kWanFullProfile = 0;
+    inline constexpr int kWanFullProfile = sizeof(kWanVideoProfiles) / sizeof(kWanVideoProfiles[0]) - 1;
     inline constexpr int kWanMinBitrateKbps = 500;
+    inline constexpr int kRelayRecoveryCeilingKbps = 8000;
+    inline constexpr int kLanRecoveryCeilingKbps = 16000;
 
     constexpr int DecreaseWanBitrateKbps(int bitrateKbps, int percent)
     {
@@ -29,6 +33,13 @@ namespace osmium::video
     {
         return (std::min)(ceilingKbps, std::clamp(ceilingKbps / 4, 1500, 4500));
     }
+
+    constexpr int StartLanBitrateKbps(int ceilingKbps)
+    {
+        return (std::min)(ceilingKbps, std::clamp(ceilingKbps / 4, 3000, 8000));
+    }
+
+    enum class BitrateProbePath { Wan, Lan, Relay };
 
     class VideoBitrateProbe
     {
@@ -63,16 +74,31 @@ namespace osmium::video
         }
 
         int Observe(uint64_t now, uint32_t rttMs, uint32_t lossPermille, int trafficKbps,
-                    int current, int applied, int ceiling, bool disruptiveEncoder, bool pressured)
+                    int current, int applied, int ceiling, bool disruptiveEncoder, bool pressured,
+                    BitrateProbePath path = BitrateProbePath::Wan)
         {
+            const bool relay = path == BitrateProbePath::Relay;
             if (pressured || lossPermille >= 20) return Interrupt(now, current);
             if (!rttMs) return current;
             if (lastFeedbackMs && now - lastFeedbackMs > FeedbackTimeout()) {
                 current = Interrupt(now, current);
             }
             lastFeedbackMs = now;
-            if (!bestRttMs || rttMs < bestRttMs) bestRttMs = rttMs;
-            const bool risingDelay = rttMs > bestRttMs + (std::max)(25U, bestRttMs / 3);
+            if (relay) {
+                const uint32_t previousRttMs = lastRelayRttMs;
+                lastRelayRttMs = rttMs;
+                if (olderRelayRttMs) {
+                    rttMs = std::clamp(rttMs, (std::min)(olderRelayRttMs, previousRttMs),
+                                       (std::max)(olderRelayRttMs, previousRttMs));
+                } else if (previousRttMs) {
+                    const uint32_t lowRttMs = (std::min)(rttMs, previousRttMs);
+                    rttMs = (std::max)(rttMs, previousRttMs);
+                    if (rttMs > lowRttMs + (std::max)(35U, lowRttMs / 3)) return Interrupt(now, current);
+                }
+                olderRelayRttMs = previousRttMs;
+            }
+            if ((!relay || olderRelayRttMs) && (!bestRttMs || rttMs < bestRttMs)) bestRttMs = rttMs;
+            const bool risingDelay = bestRttMs && rttMs > bestRttMs + (std::max)(relay ? 35U : 25U, bestRttMs / 3);
             const bool probeDelay = previousKbps && rttMs > probeRttMs + (std::max)(20U, probeRttMs / 4);
             if (risingDelay || probeDelay || lossPermille > 6) {
                 cleanSinceMs = 0;
@@ -83,7 +109,11 @@ namespace osmium::video
 
             noisySamples = 0;
             if (!cleanSinceMs) cleanSinceMs = now;
-            if (applied != current || trafficKbps < current / 3) {
+            const bool hasEnoughTraffic = trafficKbps >= current / 3;
+            const int lowTrafficCeiling = relay ? kRelayRecoveryCeilingKbps :
+                (path == BitrateProbePath::Lan ? kLanRecoveryCeilingKbps : 0);
+            const int recoveryCeiling = (std::min)(ceiling, lowTrafficCeiling);
+            if (applied != current || (!hasEnoughTraffic && current > recoveryCeiling)) {
                 cleanSamples = 0;
                 return current;
             }
@@ -98,17 +128,25 @@ namespace osmium::video
             }
             const bool cautious = now < cautiousUntilMs;
             if (cautious) ceiling = (std::min)(ceiling, rejectedKbps * 9 / 10);
-            if (current >= ceiling || now < retryAtMs || now - lastChangeMs < settleMs ||
-                now - cleanSinceMs < 250 || cleanSamples < 2) return current;
+            const bool recovering = current < recoveryCeiling;
+            const int relayStartTarget = (std::min)(recoveryCeiling, std::clamp(ceiling / 2, 2500, 5000));
+            const bool fastRelayStart = relay && current < relayStartTarget && retryAtMs == 0;
+            if (recovering) ceiling = (std::min)(ceiling, recoveryCeiling);
+            if (!hasEnoughTraffic && (!recovering || trafficKbps == 0)) return current;
+            if (current >= ceiling || now < retryAtMs || cleanSamples < 2 ||
+                now - cleanSinceMs < (fastRelayStart ? 200U : 250U) ||
+                (!fastRelayStart && now - lastChangeMs < settleMs)) return current;
 
             const bool rapid = !cautious && failures == 0 && (!retryAtMs || now - cleanSinceMs >= 1400);
-            const int step = rapid ? std::clamp(current * 65 / 100, 500, 12000)
+            const int step = rapid ? std::clamp(current * 65 / 100,
+                                               recovering ? 1200 : 500, recovering ? 3500 : 12000)
                                    : std::clamp(current / 5, 120, 3500);
             previousKbps = current;
             lastChangeMs = now;
             probeRttMs = rttMs;
             cleanSamples = 0;
-            return (std::min)(ceiling, current + step);
+            const int probeCeiling = fastRelayStart ? (std::min)(ceiling, relayStartTarget) : ceiling;
+            return (std::min)(probeCeiling, current + step);
         }
 
         int CheckTimeout(uint64_t now, int current)
@@ -137,6 +175,8 @@ namespace osmium::video
         int rejectedKbps = 0;
         uint32_t bestRttMs = 0;
         uint32_t probeRttMs = 0;
+        uint32_t olderRelayRttMs = 0;
+        uint32_t lastRelayRttMs = 0;
         uint32_t cleanSamples = 0;
         uint32_t noisySamples = 0;
         uint32_t failures = 0;
@@ -175,7 +215,9 @@ namespace osmium::video
         constexpr void ScheduleNext(uint64_t nowUs, uint64_t wireBytes, uint64_t rateKbps)
         {
             const uint64_t spacingUs = (wireBytes * 8000 + rateKbps - 1) / rateKbps;
-            nextSendUs = nowUs + (std::max)(uint64_t{80}, spacingUs);
+            const uint64_t creditUs = (std::min)(uint64_t{6000}, uint64_t{3 * 1200 * 8000} / rateKbps);
+            const uint64_t earliestUs = nowUs - (std::min)(nowUs, creditUs);
+            nextSendUs = (std::max)(earliestUs, nextSendUs) + (std::max)(uint64_t{80}, spacingUs);
         }
     };
 }

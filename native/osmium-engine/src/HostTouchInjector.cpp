@@ -1,7 +1,9 @@
 #include "HostTouchInjector.h"
+#include "HostMouseInput.h"
 #include "HostSystemAgent.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -12,6 +14,7 @@ namespace osmium
     namespace
     {
         constexpr uint64_t kRefreshMs = 50;
+        constexpr uint64_t kMinTapDurationUs = 24000;
 
 
         constexpr uint64_t kClientTimeoutMs = 1500;
@@ -170,16 +173,16 @@ namespace osmium
             m_Rect = m_DisplayRect;
             lock.unlock();
 
-            for (const auto& frame : frames)
-            {
-                Apply(frame, true);
-            }
             if (release)
             {
                 CancelAll();
                 DestroyDevice();
             }
-            else if (!m_Contacts.empty())
+            for (const auto& frame : frames)
+            {
+                Apply(frame, true);
+            }
+            if (!m_Contacts.empty())
             {
                 const uint64_t nowMs = NowMillis();
                 if (nowMs - lastClientMs > kClientTimeoutMs)
@@ -188,7 +191,7 @@ namespace osmium
                                  nowMs - lastClientMs, m_Contacts.size());
                     CancelAll();
                 }
-                else if (nowMs - m_LastInjectMs >= kRefreshMs)
+                else if (nowMs - m_LastInjectUs / 1000 >= kRefreshMs)
                 {
                     Refresh();
                 }
@@ -209,6 +212,11 @@ namespace osmium
 
     void HostTouchInjector::Apply(const Frame& frame, bool allowRetry)
     {
+        if (frame.count == 1 && frame.contacts[0].phase == static_cast<uint8_t>(proto::TouchPhase::Tap))
+        {
+            InjectTap(frame.contacts[0]);
+            return;
+        }
         if (!EnsureDevice()) return;
 
         auto find = [&](uint8_t id) -> const proto::InputTouchContact*
@@ -225,29 +233,55 @@ namespace osmium
         };
 
 
-        bool liftMoved = false;
-        for (auto& c : m_Contacts)
+        bool needsPreparation = false;
+        uint64_t earliestReleaseUs = 0;
+        for (const auto& c : m_Contacts)
         {
             const auto* e = find(c.clientId);
-            if (e && phaseOf(*e) == proto::TouchPhase::Up)
+            if (!e) continue;
+            const auto phase = phaseOf(*e);
+            if (phase == proto::TouchPhase::Down)
             {
-                const POINT pt = MapToScreen(e->x, e->y);
-                if (!SamePoint(pt, c.pt))
+                needsPreparation = true;
+            }
+            else if (phase == proto::TouchPhase::Up)
+            {
+                const bool samePoint = SamePoint(c.pt, MapToScreen(e->x, e->y));
+                needsPreparation |= !c.hasUpdate || !samePoint;
+                if (!c.hasUpdate && samePoint)
                 {
-                    c.pt = pt;
-                    liftMoved = true;
+                    earliestReleaseUs = std::max(earliestReleaseUs, c.downAtUs + kMinTapDurationUs);
                 }
             }
         }
-        if (liftMoved)
+        if (needsPreparation)
         {
-            std::vector<POINTER_TOUCH_INFO> pre;
-            pre.reserve(m_Contacts.size());
-            for (const auto& c : m_Contacts)
+            std::vector<POINTER_TOUCH_INFO> preparation;
+            std::vector<Contact> preparedContacts;
+            preparation.reserve(m_Contacts.size());
+            preparedContacts.reserve(m_Contacts.size());
+            for (auto c : m_Contacts)
             {
-                pre.push_back(MakeInfo(c, kFlagsUpdate));
+                const auto* e = find(c.clientId);
+                if (e && phaseOf(*e) == proto::TouchPhase::Down)
+                {
+                    preparation.push_back(MakeInfo(c, kFlagsCancel));
+                    continue;
+                }
+                if (e && phaseOf(*e) == proto::TouchPhase::Up)
+                {
+                    c.pt = MapToScreen(e->x, e->y);
+                }
+                c.hasUpdate = true;
+                preparation.push_back(MakeInfo(c, kFlagsUpdate));
+                preparedContacts.push_back(c);
             }
-            Inject(pre);
+            if (Inject(preparation)) m_Contacts = std::move(preparedContacts);
+        }
+        const uint64_t nowUs = NowMicros();
+        if (nowUs < earliestReleaseUs)
+        {
+            std::this_thread::sleep_for(std::chrono::microseconds(earliestReleaseUs - nowUs));
         }
 
         std::vector<POINTER_TOUCH_INFO> infos;
@@ -270,6 +304,7 @@ namespace osmium
             {
                 Contact moved = c;
                 moved.pt = MapToScreen(e->x, e->y);
+                moved.hasUpdate = true;
                 infos.push_back(MakeInfo(moved, kFlagsUpdate));
                 next.push_back(moved);
             }
@@ -301,14 +336,39 @@ namespace osmium
         if (!infos.empty() && !Inject(infos))
         {
             const bool hadContacts = !m_Contacts.empty();
-            m_Contacts.clear();
+            CancelAll();
+            DestroyDevice();
             if (allowRetry && hadContacts)
             {
                 Apply(frame, false);
             }
             return;
         }
+        for (auto& c : next)
+        {
+            if (c.downAtUs == 0) c.downAtUs = m_LastInjectUs;
+        }
         m_Contacts = std::move(next);
+    }
+
+    void HostTouchInjector::InjectTap(const proto::InputTouchContact& contact)
+    {
+        if (!std::isfinite(contact.x) || !std::isfinite(contact.y)) return;
+        CancelAll();
+        if (!HostSystemAgent::SyncThreadDesktopToInput(&m_Desk, DESKTOP_JOURNALPLAYBACK) ||
+            HostSystemAgent::IsInputDesktopSecure()) return;
+
+        POINT target{};
+        const INPUT position = MakeAbsoluteMouseInput(m_Rect, contact.x, contact.y, target);
+        if (SendMouseClickInput(1, &position))
+        {
+            m_LoggedFail = false;
+        }
+        else if (!m_LoggedFail)
+        {
+            m_LoggedFail = true;
+            OSM_LOG_WARN("Host touch click injection failed (err=%lu)", GetLastError());
+        }
     }
 
     void HostTouchInjector::Refresh()
@@ -319,7 +379,11 @@ namespace osmium
         {
             infos.push_back(MakeInfo(c, kFlagsUpdate));
         }
-        if (!Inject(infos))
+        if (Inject(infos))
+        {
+            for (auto& c : m_Contacts) c.hasUpdate = true;
+        }
+        else
         {
             m_Contacts.clear();
         }
@@ -410,16 +474,17 @@ namespace osmium
 
         HostSystemAgent::SyncThreadDesktopToInput(&m_Desk);
         bool resynced = false;
+        DWORD error = ERROR_SUCCESS;
         for (int i = 0; i < 4; ++i)
         {
             if (attempt())
             {
-                m_LastInjectMs = NowMillis();
+                m_LastInjectUs = NowMicros();
                 m_LoggedFail = false;
                 return true;
             }
-            const DWORD err = GetLastError();
-            if (err == ERROR_NOT_READY)
+            error = GetLastError();
+            if (error == ERROR_NOT_READY)
             {
                 Sleep(1);
                 continue;
@@ -435,12 +500,12 @@ namespace osmium
                 HostSystemAgent::SyncThreadDesktopToInput(&m_Desk);
                 continue;
             }
-            if (!m_LoggedFail)
-            {
-                m_LoggedFail = true;
-                OSM_LOG_WARN("Host touch injection failed (err=%lu, contacts=%zu)", err, infos.size());
-            }
             break;
+        }
+        if (!m_LoggedFail)
+        {
+            m_LoggedFail = true;
+            OSM_LOG_WARN("Host touch injection failed (err=%lu, contacts=%zu)", error, infos.size());
         }
         return false;
     }

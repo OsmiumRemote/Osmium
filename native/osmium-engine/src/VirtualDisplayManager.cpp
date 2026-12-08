@@ -8,6 +8,8 @@
 #include <setupapi.h>
 #include <algorithm>
 #include <cstring>
+#include <limits>
+#include <utility>
 #include <vector>
 
 #pragma comment(lib, "setupapi.lib")
@@ -22,6 +24,168 @@ namespace osmium
         bool LuidsEqual(LUID a, LUID b)
         {
             return a.LowPart == b.LowPart && a.HighPart == b.HighPart;
+        }
+
+        bool SharesSource(const DISPLAYCONFIG_PATH_INFO& first, const DISPLAYCONFIG_PATH_INFO& second)
+        {
+            return first.sourceInfo.id == second.sourceInfo.id &&
+                LuidsEqual(first.sourceInfo.adapterId, second.sourceInfo.adapterId);
+        }
+
+        bool ReadTopology(UINT32 flags, VirtualDisplayTopology& topology)
+        {
+            for (int attempt = 0; attempt < 3; ++attempt)
+            {
+                UINT32 pathCount = 0, modeCount = 0;
+                if (GetDisplayConfigBufferSizes(flags, &pathCount, &modeCount) != ERROR_SUCCESS)
+                    return false;
+                topology.paths.resize(pathCount);
+                topology.modes.resize(modeCount);
+                if (pathCount == 0)
+                {
+                    topology.modes.clear();
+                    return true;
+                }
+
+                const LONG result = QueryDisplayConfig(
+                    flags, &pathCount, topology.paths.data(), &modeCount, topology.modes.data(), nullptr);
+                if (result == ERROR_INSUFFICIENT_BUFFER) continue;
+                if (result != ERROR_SUCCESS) return false;
+                topology.paths.resize(pathCount);
+                topology.modes.resize(modeCount);
+                return true;
+            }
+            return false;
+        }
+
+        bool MatchesTarget(const DISPLAYCONFIG_PATH_INFO& path, LUID adapterId, UINT32 id)
+        {
+            return path.targetInfo.id == id && LuidsEqual(path.targetInfo.adapterId, adapterId);
+        }
+
+        auto FindTarget(const VirtualDisplayTopology& topology, LUID adapterId, UINT32 id)
+        {
+            return std::find_if(topology.paths.begin(), topology.paths.end(),
+                [&](const auto& path) { return MatchesTarget(path, adapterId, id); });
+        }
+
+        const DISPLAYCONFIG_SOURCE_MODE* SourceMode(const VirtualDisplayTopology& topology,
+                                                    const DISPLAYCONFIG_PATH_INFO& path)
+        {
+            const UINT32 index = path.sourceInfo.modeInfoIdx;
+            if (index >= topology.modes.size() ||
+                topology.modes[index].infoType != DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE)
+                return nullptr;
+            return &topology.modes[index].sourceMode;
+        }
+
+        POINTL RightmostPosition(const VirtualDisplayTopology& topology)
+        {
+            POINTL position{};
+            for (const auto& path : topology.paths)
+            {
+                const auto* source = SourceMode(topology, path);
+                if (!source) continue;
+                const LONG right = source->position.x + static_cast<LONG>(source->width);
+                if (right > position.x) position = {right, source->position.y};
+            }
+            return position;
+        }
+
+        LONG ApplyTopology(VirtualDisplayTopology& topology, UINT32 extraFlags = 0)
+        {
+            return SetDisplayConfig(
+                static_cast<UINT32>(topology.paths.size()), topology.paths.data(),
+                static_cast<UINT32>(topology.modes.size()), topology.modes.data(),
+                SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | extraFlags);
+        }
+
+        UINT32 AddMode(VirtualDisplayTopology& topology, const DISPLAYCONFIG_MODE_INFO& mode)
+        {
+            const auto existing = std::find_if(topology.modes.begin(), topology.modes.end(), [&](const auto& other)
+            {
+                return mode.id == other.id && mode.infoType == other.infoType &&
+                    LuidsEqual(mode.adapterId, other.adapterId);
+            });
+            if (existing != topology.modes.end())
+                return static_cast<UINT32>(existing - topology.modes.begin());
+            topology.modes.push_back(mode);
+            return static_cast<UINT32>(topology.modes.size() - 1);
+        }
+
+        void AppendPath(VirtualDisplayTopology& topology, const VirtualDisplayTopology& from,
+                        DISPLAYCONFIG_PATH_INFO path, std::optional<POINTL> position = std::nullopt)
+        {
+            if (path.sourceInfo.modeInfoIdx < from.modes.size())
+            {
+                auto mode = from.modes[path.sourceInfo.modeInfoIdx];
+                if (position) mode.sourceMode.position = *position;
+                path.sourceInfo.modeInfoIdx = AddMode(topology, mode);
+            }
+            if (path.targetInfo.modeInfoIdx < from.modes.size())
+                path.targetInfo.modeInfoIdx = AddMode(topology, from.modes[path.targetInfo.modeInfoIdx]);
+            topology.paths.push_back(path);
+        }
+
+        bool MatchesCurrentLayout(const VirtualDisplayTopology& expected)
+        {
+            VirtualDisplayTopology current;
+            if (!ReadTopology(QDC_ONLY_ACTIVE_PATHS, current) || current.paths.size() != expected.paths.size())
+                return false;
+            return std::all_of(expected.paths.begin(), expected.paths.end(), [&](const auto& path)
+            {
+                const auto active = FindTarget(current, path.targetInfo.adapterId, path.targetInfo.id);
+                if (active == current.paths.end() || !SharesSource(*active, path) ||
+                    active->targetInfo.rotation != path.targetInfo.rotation ||
+                    active->targetInfo.scaling != path.targetInfo.scaling)
+                    return false;
+                const auto& beforeRate = path.targetInfo.refreshRate;
+                const auto& afterRate = active->targetInfo.refreshRate;
+                if (beforeRate.Denominator && afterRate.Denominator &&
+                    static_cast<uint64_t>(beforeRate.Numerator) * afterRate.Denominator !=
+                        static_cast<uint64_t>(afterRate.Numerator) * beforeRate.Denominator)
+                    return false;
+                const auto* before = SourceMode(expected, path);
+                const auto* after = SourceMode(current, *active);
+                return before && after && before->width == after->width && before->height == after->height &&
+                    before->position.x == after->position.x && before->position.y == after->position.y;
+            });
+        }
+
+        bool RestoreTopology(VirtualDisplayTopology& topology)
+        {
+            if (topology.paths.empty() || MatchesCurrentLayout(topology)) return true;
+            const LONG result = ApplyTopology(topology);
+            if (result == ERROR_SUCCESS && MatchesCurrentLayout(topology)) return true;
+            OSM_LOG_WARN("Could not restore the exact pre-stream display topology (result=%ld)", result);
+            return ApplyTopology(topology, SDC_ALLOW_CHANGES) == ERROR_SUCCESS;
+        }
+
+        bool PlacementFits(const VirtualDisplayTopology& topology, const DISPLAYCONFIG_PATH_INFO& display,
+                           const DISPLAYCONFIG_SOURCE_MODE& mode, int64_t x, int64_t y)
+        {
+            const int64_t right = x + mode.width;
+            const int64_t bottom = y + mode.height;
+            if (x < (std::numeric_limits<LONG>::min)() || right > (std::numeric_limits<LONG>::max)() ||
+                y < (std::numeric_limits<LONG>::min)() || bottom > (std::numeric_limits<LONG>::max)() ||
+                (x == 0 && y == 0))
+                return false;
+
+            bool adjacent = false;
+            for (const auto& path : topology.paths)
+            {
+                if (SharesSource(path, display)) continue;
+                const auto* source = SourceMode(topology, path);
+                if (!source) return false;
+                const int64_t left = source->position.x, top = source->position.y;
+                const int64_t otherRight = left + source->width, otherBottom = top + source->height;
+                const bool overlapsX = x < otherRight && left < right;
+                const bool overlapsY = y < otherBottom && top < bottom;
+                if (overlapsX && overlapsY) return false;
+                adjacent |= (overlapsY && (x == otherRight || right == left)) ||
+                    (overlapsX && (y == otherBottom || bottom == top));
+            }
+            return adjacent;
         }
 
         bool QuerySourceGdiName(LUID adapterId, UINT32 sourceId, std::wstring& outName)
@@ -39,115 +203,66 @@ namespace osmium
             return !outName.empty();
         }
 
-        bool FindActivePathForTarget(
-            LUID adapterLuid,
-            UINT targetId,
-            DISPLAYCONFIG_PATH_INFO& outPath,
-            std::wstring& outGdiName)
+        bool ReadDisplayInfo(const std::wstring& gdiName, int refreshHz, OsmiumVirtualDisplayInfo& outInfo)
         {
-            UINT32 numPaths = 0, numModes = 0;
-            if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &numPaths, &numModes) != ERROR_SUCCESS || numPaths == 0)
-            {
+            std::vector<std::wstring> names;
+            const auto displays = HostCapture::EnumerateDisplays(&names);
+            const auto match = std::find(names.begin(), names.end(), gdiName);
+            if (match == names.end()) return false;
+            const auto& display = displays[match - names.begin()];
+            if (display.width <= 0 || display.height <= 0) return false;
+
+            char name[sizeof(outInfo.deviceName)]{};
+            if (!WideCharToMultiByte(CP_UTF8, 0, gdiName.c_str(), -1, name, sizeof(name), nullptr, nullptr))
                 return false;
-            }
-            std::vector<DISPLAYCONFIG_PATH_INFO> paths(numPaths);
-            std::vector<DISPLAYCONFIG_MODE_INFO> modes(numModes);
-            if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &numPaths, paths.data(), &numModes, modes.data(), nullptr) != ERROR_SUCCESS)
-            {
+            outInfo.displayIndex = display.index;
+            outInfo.width = display.width;
+            outInfo.height = display.height;
+            outInfo.refreshRate = display.refreshRate > 0 ? display.refreshRate : refreshHz;
+            outInfo.left = display.left;
+            outInfo.top = display.top;
+            CopyStringSafe(outInfo.deviceName, sizeof(outInfo.deviceName), name);
+            return true;
+        }
+
+        bool FindActiveTargetGdiName(LUID adapterLuid, UINT targetId, std::wstring& outGdiName)
+        {
+            VirtualDisplayTopology topology;
+            if (!ReadTopology(QDC_ONLY_ACTIVE_PATHS, topology)) return false;
+            const auto path = FindTarget(topology, adapterLuid, targetId);
+            if (path == topology.paths.end()) return false;
+            if (std::any_of(topology.paths.begin(), topology.paths.end(),
+                [&](const auto& other) { return &other != &*path && SharesSource(*path, other); }))
                 return false;
-            }
-            for (UINT32 i = 0; i < numPaths; ++i)
-            {
-                if (LuidsEqual(paths[i].targetInfo.adapterId, adapterLuid) &&
-                    paths[i].targetInfo.id == targetId &&
-                    (paths[i].flags & DISPLAYCONFIG_PATH_ACTIVE) != 0)
-                {
-                    if (QuerySourceGdiName(paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id, outGdiName))
-                    {
-                        outPath = paths[i];
-                        return true;
-                    }
-                }
-            }
-            return false;
+            return QuerySourceGdiName(path->sourceInfo.adapterId, path->sourceInfo.id, outGdiName);
         }
 
         bool TryExtendWithTarget(LUID adapterLuid, UINT targetId, int width, int height, int refreshHz)
         {
-            UINT32 allPathCount = 0, allModeCount = 0;
-            if (GetDisplayConfigBufferSizes(QDC_ALL_PATHS, &allPathCount, &allModeCount) != ERROR_SUCCESS || allPathCount == 0)
-            {
+            VirtualDisplayTopology all, active;
+            if (!ReadTopology(QDC_ALL_PATHS, all) || !ReadTopology(QDC_ONLY_ACTIVE_PATHS, active))
                 return false;
-            }
-            std::vector<DISPLAYCONFIG_PATH_INFO> allPaths(allPathCount);
-            std::vector<DISPLAYCONFIG_MODE_INFO> allModes(allModeCount);
-            if (QueryDisplayConfig(QDC_ALL_PATHS, &allPathCount, allPaths.data(), &allModeCount, allModes.data(), nullptr) != ERROR_SUCCESS)
+            const auto target = FindTarget(active, adapterLuid, targetId);
+            if (target != active.paths.end())
             {
-                return false;
-            }
-
-            UINT32 activePathCount = 0, activeModeCount = 0;
-            if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &activePathCount, &activeModeCount) != ERROR_SUCCESS)
-            {
-                return false;
-            }
-            std::vector<DISPLAYCONFIG_PATH_INFO> activePaths(activePathCount);
-            std::vector<DISPLAYCONFIG_MODE_INFO> activeModes(activeModeCount);
-            if (activePathCount > 0 &&
-                QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &activePathCount, activePaths.data(), &activeModeCount, activeModes.data(), nullptr) != ERROR_SUCCESS)
-            {
-                return false;
-            }
-
-            for (const auto& p : activePaths)
-            {
-                if (LuidsEqual(p.targetInfo.adapterId, adapterLuid) && p.targetInfo.id == targetId)
-                {
+                if (std::none_of(active.paths.begin(), active.paths.end(),
+                    [&](const auto& other) { return &other != &*target && SharesSource(*target, other); }))
                     return true;
+                VirtualDisplayTopology reduced;
+                for (const auto& path : active.paths)
+                {
+                    if (&path != &*target) AppendPath(reduced, active, path);
                 }
+                active = std::move(reduced);
             }
 
-            auto isSourceUsed = [&](LUID srcAdapter, UINT32 srcId) -> bool
+            const auto candidate = std::find_if(all.paths.begin(), all.paths.end(), [&](const auto& path)
             {
-                for (const auto& p : activePaths)
-                {
-                    if (LuidsEqual(p.sourceInfo.adapterId, srcAdapter) && p.sourceInfo.id == srcId)
-                    {
-                        return true;
-                    }
-                }
-                return false;
-            };
-
-            const DISPLAYCONFIG_PATH_INFO* candidate = nullptr;
-            for (const auto& p : allPaths)
-            {
-                if (LuidsEqual(p.targetInfo.adapterId, adapterLuid) &&
-                    p.targetInfo.id == targetId &&
-                    p.targetInfo.targetAvailable)
-                {
-                    if (!isSourceUsed(p.sourceInfo.adapterId, p.sourceInfo.id))
-                    {
-                        candidate = &p;
-                        break;
-                    }
-                }
-            }
-            if (!candidate)
-            {
-                return false;
-            }
-
-            LONG maxRightX = 0;
-            for (const auto& p : activePaths)
-            {
-                if (p.sourceInfo.modeInfoIdx < activeModes.size() &&
-                    activeModes[p.sourceInfo.modeInfoIdx].infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE)
-                {
-                    const auto& sm = activeModes[p.sourceInfo.modeInfoIdx].sourceMode;
-                    maxRightX = std::max(maxRightX, sm.position.x + static_cast<LONG>(sm.width));
-                }
-            }
+                return MatchesTarget(path, adapterLuid, targetId) && path.targetInfo.targetAvailable &&
+                    std::none_of(active.paths.begin(), active.paths.end(),
+                        [&](const auto& other) { return SharesSource(path, other); });
+            });
+            if (candidate == all.paths.end()) return false;
 
             DISPLAYCONFIG_PATH_INFO newPath = *candidate;
             newPath.flags = DISPLAYCONFIG_PATH_ACTIVE;
@@ -165,27 +280,12 @@ namespace osmium
             newSrcMode.sourceMode.width = static_cast<UINT32>(width);
             newSrcMode.sourceMode.height = static_cast<UINT32>(height);
             newSrcMode.sourceMode.pixelFormat = DISPLAYCONFIG_PIXELFORMAT_32BPP;
-            newSrcMode.sourceMode.position.x = maxRightX;
-            newSrcMode.sourceMode.position.y = 0;
+            newSrcMode.sourceMode.position = RightmostPosition(active);
 
-            newPath.sourceInfo.modeInfoIdx = static_cast<UINT32>(activeModes.size());
-            activeModes.push_back(newSrcMode);
-            activePaths.push_back(newPath);
+            newPath.sourceInfo.modeInfoIdx = AddMode(active, newSrcMode);
+            active.paths.push_back(newPath);
 
-            LONG rc = SetDisplayConfig(
-                static_cast<UINT32>(activePaths.size()),
-                activePaths.data(),
-                static_cast<UINT32>(activeModes.size()),
-                activeModes.data(),
-                SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES | SDC_SAVE_TO_DATABASE);
-            if (rc == ERROR_SUCCESS)
-            {
-                return true;
-            }
-
-            OSM_LOG_WARN("SetDisplayConfig explicit extend returned %ld; trying SDC_TOPOLOGY_EXTEND fallback", rc);
-            rc = SetDisplayConfig(0, nullptr, 0, nullptr, SDC_TOPOLOGY_EXTEND | SDC_APPLY);
-            return rc == ERROR_SUCCESS;
+            return ApplyTopology(active) == ERROR_SUCCESS;
         }
 
         void EnsureDisplayModeMatches(const std::wstring& gdiDeviceName, int width, int height, int refreshHz)
@@ -214,14 +314,7 @@ namespace osmium
                 desired.dmFields |= DM_DISPLAYFREQUENCY;
             }
 
-            LONG rc = ChangeDisplaySettingsExW(
-                gdiDeviceName.c_str(), &desired, nullptr, CDS_UPDATEREGISTRY | CDS_GLOBAL, nullptr);
-            if (rc != DISP_CHANGE_SUCCESSFUL && (desired.dmFields & DM_DISPLAYFREQUENCY) != 0)
-            {
-                desired.dmFields &= ~DM_DISPLAYFREQUENCY;
-                rc = ChangeDisplaySettingsExW(
-                    gdiDeviceName.c_str(), &desired, nullptr, CDS_UPDATEREGISTRY | CDS_GLOBAL, nullptr);
-            }
+            const LONG rc = ChangeDisplaySettingsExW(gdiDeviceName.c_str(), &desired, nullptr, 0, nullptr);
             if (rc != DISP_CHANGE_SUCCESSFUL)
             {
                 OSM_LOG_WARN("ChangeDisplaySettingsExW(%ls, %dx%d@%d) returned %ld",
@@ -410,8 +503,9 @@ namespace osmium
             HANDLE wake = nullptr;
             {
                 std::lock_guard<std::mutex> lock(m_Mutex);
-                for (uint32_t slotId : m_ActiveSlots)
+                for (const auto& slot : m_ActiveSlots)
                 {
+                    const uint32_t slotId = slot.first;
                     if (slotId < OSMIUM_VDD_MAX_MONITORS)
                     {
                         mask |= (1U << slotId);
@@ -468,9 +562,8 @@ namespace osmium
 
         while (NowMillis() - startMs < 6000ULL)
         {
-            DISPLAYCONFIG_PATH_INFO activePath{};
             std::wstring gdiName;
-            if (!FindActivePathForTarget(adapterLuid, targetId, activePath, gdiName))
+            if (!FindActiveTargetGdiName(adapterLuid, targetId, gdiName))
             {
                 const uint64_t nowMs = NowMillis();
                 if (!triedExtend || (nowMs - lastExtendAttemptMs) >= 800ULL)
@@ -484,24 +577,10 @@ namespace osmium
             }
 
             EnsureDisplayModeMatches(gdiName, width, height, refreshHz);
-
-            char utf8Gdi[128]{};
-            WideCharToMultiByte(CP_UTF8, 0, gdiName.c_str(), -1, utf8Gdi, sizeof(utf8Gdi), nullptr, nullptr);
-
-            auto displays = HostCapture::EnumerateDisplays();
-            for (const auto& d : displays)
+            if (ReadDisplayInfo(gdiName, refreshHz, outInfo) &&
+                outInfo.width == width && outInfo.height == height && outInfo.refreshRate == refreshHz)
             {
-                if (utf8Gdi[0] != '\0' && std::strstr(d.name, utf8Gdi) != nullptr && d.width > 0 && d.height > 0)
-                {
-                    outInfo.displayIndex = d.index;
-                    outInfo.width = d.width;
-                    outInfo.height = d.height;
-                    outInfo.refreshRate = d.refreshRate > 0 ? d.refreshRate : refreshHz;
-                    outInfo.left = d.left;
-                    outInfo.top = d.top;
-                    CopyStringSafe(outInfo.deviceName, sizeof(outInfo.deviceName), utf8Gdi);
-                    return true;
-                }
+                return true;
             }
 
             Sleep(120);
@@ -516,6 +595,16 @@ namespace osmium
         int refreshHz,
         int physicalWidthMm,
         int physicalHeightMm,
+        OsmiumVirtualDisplayInfo& outInfo)
+    {
+        std::lock_guard<std::mutex> topologyLock(m_TopologyMutex);
+        if (m_HostDisplayLease && m_HostDisplayLease->behavior == HostDisplayBehavior::Only)
+            return false;
+        return PlugDisplayLocked(width, height, refreshHz, physicalWidthMm, physicalHeightMm, outInfo);
+    }
+
+    bool VirtualDisplayManager::PlugDisplayLocked(
+        int width, int height, int refreshHz, int physicalWidthMm, int physicalHeightMm,
         OsmiumVirtualDisplayInfo& outInfo)
     {
         memset(&outInfo, 0, sizeof(outInfo));
@@ -559,22 +648,21 @@ namespace osmium
             return false;
         }
 
-        {
-            std::lock_guard<std::mutex> lock(m_Mutex);
-            m_ActiveSlots.insert(resp.slotId);
-            EnsureHeartbeatStartedLocked();
-        }
-
         LUID adapterLuid{};
         adapterLuid.LowPart = resp.adapterLuidLow;
         adapterLuid.HighPart = resp.adapterLuidHigh;
+        {
+            std::lock_guard<std::mutex> lock(m_Mutex);
+            m_ActiveSlots.emplace(resp.slotId, DisplayTarget{adapterLuid, resp.targetId});
+            EnsureHeartbeatStartedLocked();
+        }
 
         outInfo.slotId = resp.slotId;
         if (!ActivateAndLocateDisplay(adapterLuid, resp.targetId, width, height, refreshHz, outInfo))
         {
             OSM_LOG_ERROR("Virtual display slot %u arrived, but failed to activate/locate in Windows display topology",
                           resp.slotId);
-            UnplugDisplay(resp.slotId);
+            UnplugDisplayLocked(resp.slotId, true);
             return false;
         }
 
@@ -585,15 +673,16 @@ namespace osmium
         return true;
     }
 
-    bool VirtualDisplayManager::UnplugDisplay(uint32_t slotId)
+    bool VirtualDisplayManager::UnplugDisplay(uint32_t slotId, bool releaseOnFailure)
     {
-        bool shouldStopHeartbeat = false;
-        {
-            std::lock_guard<std::mutex> lock(m_Mutex);
-            m_ActiveSlots.erase(slotId);
-            shouldStopHeartbeat = m_ActiveSlots.empty();
-        }
+        std::lock_guard<std::mutex> topologyLock(m_TopologyMutex);
+        if (m_HostDisplayLease && m_HostDisplayLease->slotId == slotId)
+            return EndHostDisplayBehaviorLocked(slotId);
+        return UnplugDisplayLocked(slotId, releaseOnFailure);
+    }
 
+    bool VirtualDisplayManager::UnplugDisplayLocked(uint32_t slotId, bool releaseOnFailure)
+    {
         HANDLE hDev = OpenDeviceHandle();
         bool ok = false;
         if (hDev != INVALID_HANDLE_VALUE)
@@ -612,35 +701,235 @@ namespace osmium
             CloseHandle(hDev);
         }
 
-        if (shouldStopHeartbeat)
+        if (ok || releaseOnFailure)
         {
-            StopHeartbeatThread();
+            bool shouldStopHeartbeat;
+            {
+                std::lock_guard<std::mutex> lock(m_Mutex);
+                const auto slot = m_ActiveSlots.find(slotId);
+                if (slot != m_ActiveSlots.end())
+                {
+                    if (m_HostDisplayLease)
+                    {
+                        auto& paths = m_HostDisplayLease->before.paths;
+                        const auto& target = slot->second;
+                        paths.erase(std::remove_if(paths.begin(), paths.end(), [&](const auto& path)
+                        {
+                            return MatchesTarget(path, target.adapterId, target.id);
+                        }), paths.end());
+                    }
+                    m_ActiveSlots.erase(slot);
+                }
+                shouldStopHeartbeat = m_ActiveSlots.empty();
+            }
+            if (shouldStopHeartbeat) StopHeartbeatThread();
         }
 
         OSM_LOG_INFO("Unplugged virtual extended display slot=%u (ok=%d)", slotId, ok ? 1 : 0);
         return ok;
     }
 
-    void VirtualDisplayManager::UnplugAll()
+    std::optional<VirtualDisplayManager::DisplayTarget> VirtualDisplayManager::GetTarget(uint32_t slotId)
     {
+        std::lock_guard<std::mutex> lock(m_Mutex);
+        const auto slot = m_ActiveSlots.find(slotId);
+        if (slot == m_ActiveSlots.end()) return std::nullopt;
+        return slot->second;
+    }
+
+    bool VirtualDisplayManager::GetDisplayPlacement(uint32_t slotId, OsmiumVirtualDisplayPlacement& placement)
+    {
+        std::lock_guard<std::mutex> topologyLock(m_TopologyMutex);
+        const auto target = GetTarget(slotId);
+        if (!target) return false;
+
+        VirtualDisplayTopology current;
+        const VirtualDisplayTopology* topology = nullptr;
+        if (m_HostDisplayLease && m_HostDisplayLease->behavior != HostDisplayBehavior::Extend)
+        {
+            const auto& before = m_HostDisplayLease->before;
+            if (FindTarget(before, target->adapterId, target->id) != before.paths.end())
+                topology = &before;
+        }
+        if (!topology)
+        {
+            if (!ReadTopology(QDC_ONLY_ACTIVE_PATHS, current)) return false;
+            topology = &current;
+        }
+
+        const auto path = FindTarget(*topology, target->adapterId, target->id);
+        if (path == topology->paths.end()) return false;
+        const auto* source = SourceMode(*topology, *path);
+        if (!source) return false;
+        placement = {source->position.x, source->position.y,
+                     static_cast<int32_t>(source->width), static_cast<int32_t>(source->height)};
+        return true;
+    }
+
+    bool VirtualDisplayManager::RestoreDisplayPlacement(uint32_t slotId, const OsmiumVirtualDisplayPlacement& placement)
+    {
+        if (placement.width <= 0 || placement.height <= 0) return false;
+        std::lock_guard<std::mutex> topologyLock(m_TopologyMutex);
+        const auto target = GetTarget(slotId);
+        VirtualDisplayTopology topology;
+        if (!target || !ReadTopology(QDC_ONLY_ACTIVE_PATHS, topology)) return false;
+        const auto path = FindTarget(topology, target->adapterId, target->id);
+        if (path == topology.paths.end() ||
+            std::any_of(topology.paths.begin(), topology.paths.end(),
+                [&](const auto& other) { return &other != &*path && SharesSource(*path, other); }))
+            return false;
+        const auto* source = SourceMode(topology, *path);
+        if (!source) return false;
+
+        const int64_t left = placement.left, top = placement.top;
+        const int64_t rightAligned = left + placement.width - source->width;
+        const int64_t bottomAligned = top + placement.height - source->height;
+        const POINTL original = source->position;
+        auto originalTopology = topology;
+        auto& position = topology.modes[path->sourceInfo.modeInfoIdx].sourceMode.position;
+        for (const auto& [x, y] : {std::pair{left, top}, std::pair{rightAligned, top},
+                                  std::pair{left, bottomAligned}, std::pair{rightAligned, bottomAligned}})
+        {
+            if (x == original.x && y == original.y) return true;
+            if (!PlacementFits(topology, *path, *source, x, y)) continue;
+            position = {static_cast<LONG>(x), static_cast<LONG>(y)};
+            if (ApplyTopology(topology) != ERROR_SUCCESS) continue;
+            if (MatchesCurrentLayout(topology)) return true;
+            RestoreTopology(originalTopology);
+            return false;
+        }
+        return false;
+    }
+
+    bool VirtualDisplayManager::BeginHostDisplayBehavior(
+        HostDisplayBehavior behavior, int width, int height, int refreshHz, OsmiumVirtualDisplayInfo& outInfo)
+    {
+        if (behavior != HostDisplayBehavior::Extend && behavior != HostDisplayBehavior::Primary &&
+            behavior != HostDisplayBehavior::Only)
+            return false;
+        std::lock_guard<std::mutex> topologyLock(m_TopologyMutex);
+        if (m_HostDisplayLease) return false;
+
+        VirtualDisplayTopology before;
+        if (!ReadTopology(QDC_ONLY_ACTIVE_PATHS, before)) return false;
+        if (width <= 0 || height <= 0)
+        {
+            for (const auto& path : before.paths)
+            {
+                const auto* source = SourceMode(before, path);
+                if (source && source->position.x == 0 && source->position.y == 0)
+                {
+                    width = static_cast<int>(source->width);
+                    height = static_cast<int>(source->height);
+                    break;
+                }
+            }
+        }
+
+        if (!PlugDisplayLocked(width > 0 ? width : 1920, height > 0 ? height : 1080,
+                               refreshHz, 0, 0, outInfo))
+        {
+            RestoreTopology(before);
+            return false;
+        }
+        m_HostDisplayLease.emplace(HostDisplayLease{outInfo.slotId, behavior, std::move(before)});
+        const auto& original = m_HostDisplayLease->before;
+        const auto target = GetTarget(outInfo.slotId);
+        VirtualDisplayTopology active;
+        bool applied = false;
+        if (target && ReadTopology(QDC_ONLY_ACTIVE_PATHS, active))
+        {
+            const auto path = FindTarget(active, target->adapterId, target->id);
+            if (path != active.paths.end() && SourceMode(active, *path) &&
+                std::none_of(original.paths.begin(), original.paths.end(),
+                    [&](const auto& other) { return SharesSource(*path, other); }))
+            {
+                VirtualDisplayTopology desired;
+                const POINTL append = RightmostPosition(original);
+                if (behavior != HostDisplayBehavior::Only) desired = original;
+                AppendPath(desired, active, *path, behavior == HostDisplayBehavior::Only ? POINTL{} : append);
+                if (behavior == HostDisplayBehavior::Primary)
+                {
+                    for (auto& mode : desired.modes)
+                    {
+                        if (mode.infoType != DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE) continue;
+                        mode.sourceMode.position.x -= append.x;
+                        mode.sourceMode.position.y -= append.y;
+                    }
+                    std::rotate(desired.paths.begin(), desired.paths.end() - 1, desired.paths.end());
+                }
+                const LONG result = MatchesCurrentLayout(desired) ? ERROR_SUCCESS : ApplyTopology(desired);
+                if (result == ERROR_SUCCESS)
+                {
+                    std::wstring name;
+                    for (int attempt = 0; attempt < 8; ++attempt)
+                    {
+                        if (MatchesCurrentLayout(desired) &&
+                            QuerySourceGdiName(path->sourceInfo.adapterId, path->sourceInfo.id, name) &&
+                            ReadDisplayInfo(name, outInfo.refreshRate, outInfo))
+                        {
+                            applied = true;
+                            break;
+                        }
+                        Sleep(120);
+                    }
+                }
+                if (!applied) OSM_LOG_ERROR("Could not apply host display behavior (result=%ld)", result);
+            }
+        }
+
+        if (!applied) EndHostDisplayBehaviorLocked(outInfo.slotId);
+        return applied;
+    }
+
+    bool VirtualDisplayManager::EndHostDisplayBehavior(uint32_t slotId)
+    {
+        std::lock_guard<std::mutex> topologyLock(m_TopologyMutex);
+        return EndHostDisplayBehaviorLocked(slotId);
+    }
+
+    bool VirtualDisplayManager::EndHostDisplayBehaviorLocked(uint32_t slotId)
+    {
+        if (!m_HostDisplayLease || m_HostDisplayLease->slotId != slotId) return false;
+        VirtualDisplayTopology restore;
+        const auto& before = m_HostDisplayLease->before;
+        for (const auto& path : before.paths) AppendPath(restore, before, path);
+
+        VirtualDisplayTopology active;
+        if (ReadTopology(QDC_ONLY_ACTIVE_PATHS, active))
         {
             std::lock_guard<std::mutex> lock(m_Mutex);
-            m_ActiveSlots.clear();
+            for (const auto& [id, target] : m_ActiveSlots)
+            {
+                if (id == slotId || FindTarget(restore, target.adapterId, target.id) != restore.paths.end()) continue;
+                const auto path = FindTarget(active, target.adapterId, target.id);
+                if (path != active.paths.end() && SourceMode(active, *path) &&
+                    std::none_of(restore.paths.begin(), restore.paths.end(),
+                        [&](const auto& other) { return SharesSource(*path, other); }))
+                    AppendPath(restore, active, *path, RightmostPosition(restore));
+            }
         }
-        StopHeartbeatThread();
 
-        HANDLE hDev = OpenDeviceHandle();
-        if (hDev != INVALID_HANDLE_VALUE)
+        m_HostDisplayLease.reset();
+        const bool restored = RestoreTopology(restore);
+        const bool unplugged = UnplugDisplayLocked(slotId, true);
+        if (restored && (restore.paths.empty() || MatchesCurrentLayout(restore))) return unplugged;
+        if (RestoreTopology(restore)) return unplugged;
+
+        const LONG result = SetDisplayConfig(0, nullptr, 0, nullptr, SDC_APPLY | SDC_USE_DATABASE_CURRENT);
+        if (result != ERROR_SUCCESS) OSM_LOG_ERROR("Could not restore Windows display topology (result=%ld)", result);
+        return false;
+    }
+
+    void VirtualDisplayManager::UnplugAll()
+    {
+        std::lock_guard<std::mutex> topologyLock(m_TopologyMutex);
+        if (m_HostDisplayLease) EndHostDisplayBehaviorLocked(m_HostDisplayLease->slotId);
+        std::vector<uint32_t> slots;
         {
-            DWORD bytesRet = 0;
-            DeviceIoControl(
-                hDev,
-                IOCTL_OSMIUM_VDD_UNPLUG_ALL,
-                nullptr, 0,
-                nullptr, 0,
-                &bytesRet,
-                nullptr);
-            CloseHandle(hDev);
+            std::lock_guard<std::mutex> lock(m_Mutex);
+            for (const auto& slot : m_ActiveSlots) slots.push_back(slot.first);
         }
+        for (uint32_t slotId : slots) UnplugDisplayLocked(slotId, true);
     }
 }

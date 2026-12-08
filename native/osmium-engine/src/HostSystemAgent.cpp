@@ -35,6 +35,11 @@ namespace osmium
         constexpr wchar_t kOneShotSvcName[] = L"OsmiumSasOnceSvc";
         constexpr wchar_t kSysPipeName[] = L"\\\\.\\pipe\\OsmiumSystemAgentPipe";
 
+        constexpr DWORD kInputAgentIoTimeoutMs = 250;
+        constexpr uint8_t kInputAgentClickProbe = 1;
+        constexpr char kInputAgentLegacyReply[] = "OK";
+        constexpr char kInputAgentClickReply[] = "OK:clicks";
+
         using PfnSendSAS = VOID(WINAPI*)(BOOL AsUser);
 
         PfnSendSAS ResolveSendSas()
@@ -324,6 +329,17 @@ namespace osmium
             return success;
         }
 
+        bool CompletePipeIo(HANDLE pipe, OVERLAPPED& operation, DWORD& transferred, DWORD timeoutMs)
+        {
+            if (GetOverlappedResultEx(pipe, &operation, &transferred, timeoutMs, FALSE)) return true;
+            if (GetLastError() != WAIT_TIMEOUT) return false;
+
+            CancelIoEx(pipe, &operation);
+            if (GetOverlappedResult(pipe, &operation, &transferred, TRUE)) return true;
+            SetLastError(ERROR_SEM_TIMEOUT);
+            return false;
+        }
+
         bool WritePipeWithTimeout(HANDLE pipe, const void* buf, DWORD len, DWORD timeoutMs = 2000)
         {
             HANDLE ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -332,14 +348,43 @@ namespace osmium
             OVERLAPPED ov{};
             ov.hEvent = ev;
             DWORD written = 0;
-            BOOL ok = WriteFile(pipe, buf, len, &written, &ov);
-            if (ok)
+            bool ok = WriteFile(pipe, buf, len, &written, &ov) != FALSE;
+            if (!ok && GetLastError() == ERROR_IO_PENDING)
             {
-                CloseHandle(ev);
-                return written == len;
+                ok = CompletePipeIo(pipe, ov, written, timeoutMs);
             }
 
-            DWORD err = GetLastError();
+            const DWORD error = ok ? (written == len ? ERROR_SUCCESS : ERROR_WRITE_FAULT) : GetLastError();
+            CloseHandle(ev);
+            SetLastError(error);
+            return error == ERROR_SUCCESS;
+        }
+
+        bool ReadPipeWithTimeout(HANDLE pipe, void* buf, DWORD maxLen, DWORD* outRead, DWORD timeoutMs = 1000)
+        {
+            if (outRead) *outRead = 0;
+            HANDLE ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            if (!ev) return false;
+
+            OVERLAPPED ov{};
+            ov.hEvent = ev;
+            DWORD rd = 0;
+            BOOL ok = ReadFile(pipe, buf, maxLen, &rd, &ov);
+            if (ok)
+            {
+                if (outRead) *outRead = rd;
+                CloseHandle(ev);
+                return true;
+            }
+
+            const DWORD err = GetLastError();
+            if (err == ERROR_MORE_DATA)
+            {
+                GetOverlappedResult(pipe, &ov, &rd, FALSE);
+                if (outRead) *outRead = rd;
+                CloseHandle(ev);
+                return true;
+            }
             if (err != ERROR_IO_PENDING)
             {
                 CloseHandle(ev);
@@ -349,7 +394,12 @@ namespace osmium
             bool success = false;
             if (WaitForSingleObject(ev, timeoutMs) == WAIT_OBJECT_0)
             {
-                success = GetOverlappedResult(pipe, &ov, &written, FALSE) != FALSE && written == len;
+                const BOOL ovOk = GetOverlappedResult(pipe, &ov, &rd, FALSE);
+                if (ovOk || GetLastError() == ERROR_MORE_DATA)
+                {
+                    if (outRead) *outRead = rd;
+                    success = true;
+                }
             }
             else
             {
@@ -359,6 +409,149 @@ namespace osmium
 
             CloseHandle(ev);
             return success;
+        }
+
+        bool SendOneShotInputAgentCommand(AgentInputOp op, bool ensureIfUnavailable, DWORD timeoutMs = 1000,
+                                          const void* payload = nullptr, size_t payloadLen = 0)
+        {
+            if (payloadLen > 65536 || (payloadLen > 0 && !payload)) return false;
+
+            DWORD sid = 0;
+            if (!ProcessIdToSessionId(GetCurrentProcessId(), &sid)) return false;
+
+            const std::wstring name = HostSystemAgent::GetInputAgentPipeName(sid);
+            auto open = [&]
+            {
+                return CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                                   FILE_FLAG_OVERLAPPED, nullptr);
+            };
+            HANDLE hPipe = open();
+            if (hPipe == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY &&
+                WaitNamedPipeW(name.c_str(), 150))
+            {
+                hPipe = open();
+            }
+            if (hPipe == INVALID_HANDLE_VALUE && ensureIfUnavailable &&
+                HostSystemAgent::RequestServiceEnsureInputAgent(1500))
+            {
+                hPipe = open();
+            }
+            if (hPipe == INVALID_HANDLE_VALUE) return false;
+
+            bool ok = false;
+            DWORD mode = PIPE_READMODE_MESSAGE;
+            if (SetNamedPipeHandleState(hPipe, &mode, nullptr, nullptr))
+            {
+                std::vector<uint8_t> packet(sizeof(AgentInputMsgHeader) + payloadLen);
+                auto* msg = reinterpret_cast<AgentInputMsgHeader*>(packet.data());
+                msg->magic = kAgentInputMagic;
+                msg->op = static_cast<uint8_t>(op);
+                msg->payloadLen = static_cast<uint32_t>(payloadLen);
+                if (payloadLen > 0)
+                {
+                    memcpy(packet.data() + sizeof(AgentInputMsgHeader), payload, payloadLen);
+                }
+                char reply[8]{};
+                DWORD rd = 0;
+                if (WritePipeWithTimeout(hPipe, packet.data(), static_cast<DWORD>(packet.size()), timeoutMs) &&
+                    ReadPipeWithTimeout(hPipe, reply, sizeof(reply) - 1, &rd, timeoutMs) &&
+                    rd >= 2 && strncmp(reply, "OK", 2) == 0)
+                {
+                    ok = true;
+                }
+            }
+            CloseHandle(hPipe);
+            return ok;
+        }
+
+        bool IsWindowCloaked(HWND hwnd)
+        {
+            using PfnDwmGetWindowAttribute = HRESULT(WINAPI*)(HWND, DWORD, PVOID, DWORD);
+            static PfnDwmGetWindowAttribute s_DwmGetAttr = []() -> PfnDwmGetWindowAttribute
+            {
+                HMODULE mod = LoadLibraryW(L"dwmapi.dll");
+                return mod ? reinterpret_cast<PfnDwmGetWindowAttribute>(
+                                 GetProcAddress(mod, "DwmGetWindowAttribute"))
+                           : nullptr;
+            }();
+            if (!s_DwmGetAttr) return false;
+            constexpr DWORD kDwmwaCloaked = 14;
+            DWORD cloaked = 0;
+            return SUCCEEDED(s_DwmGetAttr(hwnd, kDwmwaCloaked, &cloaked, sizeof(cloaked))) && cloaked != 0;
+        }
+
+        bool IsTrackableTopLevelWindow(HWND hwnd)
+        {
+            if (!hwnd || !IsWindow(hwnd)) return false;
+            if (hwnd == GetShellWindow() || hwnd == GetDesktopWindow()) return false;
+            if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return false;
+            if (GetAncestor(hwnd, GA_ROOT) != hwnd) return false;
+            const LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            if ((exStyle & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) != 0) return false;
+
+            wchar_t cls[64]{};
+            if (GetClassNameW(hwnd, cls, ARRAYSIZE(cls)) > 0)
+            {
+                if (_wcsicmp(cls, L"Shell_TrayWnd") == 0 ||
+                    _wcsicmp(cls, L"Shell_SecondaryTrayWnd") == 0 ||
+                    _wcsicmp(cls, L"Progman") == 0 ||
+                    _wcsicmp(cls, L"WorkerW") == 0 ||
+                    _wcsicmp(cls, L"NotifyIconOverflowWindow") == 0)
+                {
+                    return false;
+                }
+            }
+            if (IsWindowCloaked(hwnd)) return false;
+            return true;
+        }
+
+        std::vector<HWND> CollectBackgroundTopLevelWindows(HWND foreground)
+        {
+            std::vector<HWND> result;
+            if (!foreground) return result;
+            result.reserve(16);
+            for (HWND cur = GetWindow(foreground, GW_HWNDNEXT); cur && result.size() < 16;
+                 cur = GetWindow(cur, GW_HWNDNEXT))
+            {
+                if (IsTrackableTopLevelWindow(cur))
+                {
+                    result.push_back(cur);
+                }
+            }
+            return result;
+        }
+
+        bool ForceForegroundWindowLocal(HWND target, HWND expectedForeground)
+        {
+            if (!IsTrackableTopLevelWindow(target) || !IsWindowEnabled(target)) return false;
+
+            HWND curFg = GetForegroundWindow();
+            if (curFg == target) return true;
+            if (expectedForeground && curFg != expectedForeground) return false;
+
+            SetForegroundWindow(target);
+            if (GetForegroundWindow() == target) return true;
+
+            const DWORD curTid = GetCurrentThreadId();
+            const DWORD fgTid = curFg ? GetWindowThreadProcessId(curFg, nullptr) : 0;
+            const DWORD targetTid = GetWindowThreadProcessId(target, nullptr);
+
+            const bool attachedFg = (fgTid != 0 && fgTid != curTid) &&
+                AttachThreadInput(curTid, fgTid, TRUE) != FALSE;
+            const bool attachedTarget = (targetTid != 0 && targetTid != curTid && targetTid != fgTid) &&
+                AttachThreadInput(curTid, targetTid, TRUE) != FALSE;
+
+            BringWindowToTop(target);
+            SetWindowPos(target, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+            SetForegroundWindow(target);
+
+            if (attachedTarget) AttachThreadInput(curTid, targetTid, FALSE);
+            if (attachedFg) AttachThreadInput(curTid, fgTid, FALSE);
+
+            if (GetForegroundWindow() == target) return true;
+
+            SwitchToThisWindow(target, TRUE);
+            return GetForegroundWindow() == target;
         }
 
         void SetPerMonitorV2DpiAwareness()
@@ -409,6 +602,97 @@ namespace osmium
             in.ki.wScan = static_cast<WORD>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC));
             in.ki.dwFlags = (down ? 0 : KEYEVENTF_KEYUP) | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
             SendInput(1, &in, sizeof(INPUT));
+        }
+
+        bool PulseDisplayWakeLocal()
+        {
+            SetThreadExecutionState(ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
+            INPUT inputs[2]{};
+            inputs[0].type = INPUT_MOUSE;
+            inputs[0].mi.dx = 1;
+            inputs[0].mi.dy = 0;
+            inputs[0].mi.dwFlags = MOUSEEVENTF_MOVE;
+            inputs[1].type = INPUT_MOUSE;
+            inputs[1].mi.dx = -1;
+            inputs[1].mi.dy = 0;
+            inputs[1].mi.dwFlags = MOUSEEVENTF_MOVE;
+            return SendInput(2, inputs, sizeof(INPUT)) == 2;
+        }
+
+        constexpr GUID kGuidConsoleDisplayState = {
+            0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}
+        };
+
+        LRESULT CALLBACK DisplayStateProbeWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+        {
+            if (msg == WM_POWERBROADCAST && wParam == PBT_POWERSETTINGCHANGE)
+            {
+                auto* statePtr = reinterpret_cast<int*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+                const auto* pbs = reinterpret_cast<const POWERBROADCAST_SETTING*>(lParam);
+                if (statePtr && pbs &&
+                    memcmp(&pbs->PowerSetting, &kGuidConsoleDisplayState, sizeof(GUID)) == 0 &&
+                    pbs->DataLength >= sizeof(DWORD))
+                {
+                    *statePtr = static_cast<int>(*reinterpret_cast<const DWORD*>(pbs->Data));
+                    return TRUE;
+                }
+            }
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
+        }
+
+        // Probes the current console display power state (0=Off, 1=On, 2=Dimmed, -1=Unknown)
+        // on a throwaway message-only worker thread so the caller never acquires an HWND.
+        int QueryConsoleDisplayState()
+        {
+            int result = -1;
+            std::thread probe([&result]()
+            {
+                static constexpr wchar_t kProbeClassName[] = L"OsmiumDisplayStateProbeClass";
+                static std::once_flag s_ClassOnce;
+                HINSTANCE hInst = GetModuleHandleW(nullptr);
+                std::call_once(s_ClassOnce, [hInst]()
+                {
+                    WNDCLASSEXW wc{};
+                    wc.cbSize = sizeof(wc);
+                    wc.lpfnWndProc = DisplayStateProbeWndProc;
+                    wc.hInstance = hInst;
+                    wc.lpszClassName = kProbeClassName;
+                    RegisterClassExW(&wc);
+                });
+
+                HWND hwnd = CreateWindowExW(0, kProbeClassName, L"", WS_OVERLAPPED,
+                                            0, 0, 0, 0, nullptr, nullptr, hInst, nullptr);
+                if (!hwnd) return;
+
+                int state = -1;
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&state));
+                HPOWERNOTIFY notify = RegisterPowerSettingNotification(
+                    hwnd, &kGuidConsoleDisplayState, DEVICE_NOTIFY_WINDOW_HANDLE);
+                if (notify)
+                {
+                    const uint64_t deadline = NowMillis() + 100;
+                    while (state == -1)
+                    {
+                        const uint64_t now = NowMillis();
+                        if (now >= deadline) break;
+                        MSG msg{};
+                        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE))
+                        {
+                            TranslateMessage(&msg);
+                            DispatchMessageW(&msg);
+                        }
+                        if (state != -1) break;
+                        const DWORD rem = static_cast<DWORD>(deadline - now);
+                        MsgWaitForMultipleObjects(0, nullptr, FALSE, rem, QS_ALLINPUT);
+                    }
+                    UnregisterPowerSettingNotification(notify);
+                }
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                DestroyWindow(hwnd);
+                result = state;
+            });
+            probe.join();
+            return result;
         }
 
 
@@ -766,6 +1050,166 @@ namespace osmium
         return ok && _wcsicmp(name, L"Winlogon") == 0;
     }
 
+    void HostSystemAgent::UpdateDesktopForeground(bool locked, bool secureDesktop)
+    {
+        auto& state = m_DesktopForeground;
+        if (locked)
+        {
+            state = {};
+            return;
+        }
+        if (secureDesktop)
+        {
+            state.wasSecure = true;
+            state.returnDeadlineMs = 0;
+            return;
+        }
+
+        wchar_t inputDesktopName[128]{};
+        if (!QueryInputDesktopName(inputDesktopName, ARRAYSIZE(inputDesktopName)) ||
+            _wcsicmp(inputDesktopName, L"Default") != 0)
+        {
+            return;
+        }
+
+        auto runOnDefaultDesktop = [](auto&& fn) -> bool
+        {
+            wchar_t threadDesktopName[128]{};
+            if (QueryThreadDesktopName(threadDesktopName, ARRAYSIZE(threadDesktopName)) &&
+                _wcsicmp(threadDesktopName, L"Default") == 0)
+            {
+                fn();
+                return true;
+            }
+            // In LocalSystem service mode the capture thread stays attached to Winlogon during
+            // HostCapture's 1800ms normal-desktop confirmation hysteresis. Query/restore on a
+            // short-lived helper thread attached to Default so we neither miss the UAC return
+            // window nor yank the capture thread's desktop out from under it.
+            bool ran = false;
+            std::thread helper([&fn, &ran]()
+            {
+                if (!HostSystemAgent::SyncThreadDesktopToInput(nullptr, DESKTOP_WRITEOBJECTS))
+                    return;
+                wchar_t helperDesktop[128]{};
+                if (!QueryThreadDesktopName(helperDesktop, ARRAYSIZE(helperDesktop)) ||
+                    _wcsicmp(helperDesktop, L"Default") != 0)
+                    return;
+                fn();
+                ran = true;
+            });
+            helper.join();
+            return ran;
+        };
+
+        const uint64_t nowMs = NowMillis();
+        if (state.wasSecure)
+        {
+            if (state.returnDeadlineMs == 0)
+            {
+                state.returnDeadlineMs = nowMs + 3000ULL;
+            }
+
+            HWND foreground = nullptr;
+            bool fgTrackable = false;
+            std::vector<HWND> nextBackground;
+            bool restored = false;
+            bool shouldWait = false;
+            const bool ran = runOnDefaultDesktop([&]()
+            {
+                foreground = GetForegroundWindow();
+                const bool targetStillValid = state.current && IsTrackableTopLevelWindow(state.current) &&
+                    IsWindowEnabled(state.current);
+                if (!targetStillValid)
+                {
+                    fgTrackable = IsTrackableTopLevelWindow(foreground);
+                    if (fgTrackable) nextBackground = CollectBackgroundTopLevelWindows(foreground);
+                    return;
+                }
+
+                if (!foreground)
+                {
+                    shouldWait = true;
+                    return;
+                }
+                if (foreground == state.current) return;
+
+                const bool isPreUacBackground = (foreground == state.previous) ||
+                    std::find(state.backgroundCandidates.begin(), state.backgroundCandidates.end(),
+                              foreground) != state.backgroundCandidates.end();
+                if (!isPreUacBackground)
+                {
+                    fgTrackable = IsTrackableTopLevelWindow(foreground);
+                    if (fgTrackable) nextBackground = CollectBackgroundTopLevelWindows(foreground);
+                    return;
+                }
+
+                const bool userActivelySwitching =
+                    ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0 && (GetAsyncKeyState(VK_TAB) & 0x8000) != 0) ||
+                    (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0 ||
+                    (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0;
+                if (userActivelySwitching)
+                {
+                    fgTrackable = IsTrackableTopLevelWindow(foreground);
+                    if (fgTrackable) nextBackground = CollectBackgroundTopLevelWindows(foreground);
+                    return;
+                }
+
+                restored = ForceForegroundWindowLocal(state.current, foreground);
+                if (!restored && !DriverSetupHelper::IsRunningAsSystem())
+                {
+                    AgentRestoreForegroundRequest req{
+                        reinterpret_cast<uint64_t>(state.current),
+                        reinterpret_cast<uint64_t>(foreground)
+                    };
+                    restored = SendOneShotInputAgentCommand(
+                        AgentInputOp::RestoreForeground, false, 500, &req, sizeof(req));
+                }
+                if (restored)
+                {
+                    foreground = state.current;
+                    OSM_LOG_INFO("Restored pre-UAC foreground window after secure desktop return");
+                }
+                else
+                {
+                    fgTrackable = IsTrackableTopLevelWindow(foreground);
+                    if (fgTrackable) nextBackground = CollectBackgroundTopLevelWindows(foreground);
+                }
+            });
+
+            if ((!ran || shouldWait) && nowMs < state.returnDeadlineMs)
+            {
+                return;
+            }
+
+            state.wasSecure = false;
+            state.returnDeadlineMs = 0;
+
+            if (restored)
+            {
+                return;
+            }
+            if (foreground && foreground != state.current && fgTrackable)
+            {
+                state.previous = state.current;
+                state.current = foreground;
+                state.backgroundCandidates = std::move(nextBackground);
+            }
+            return;
+        }
+
+        runOnDefaultDesktop([&]()
+        {
+            HWND foreground = GetForegroundWindow();
+            if (!IsTrackableTopLevelWindow(foreground)) return;
+            if (foreground != state.current)
+            {
+                state.previous = state.current;
+                state.current = foreground;
+            }
+            state.backgroundCandidates = CollectBackgroundTopLevelWindows(state.current);
+        });
+    }
+
     bool HostSystemAgent::EnsureSoftwareSasPolicyEnabled()
     {
         HKEY hKey = nullptr;
@@ -962,6 +1406,7 @@ namespace osmium
 
     void HostSystemAgent::ResetOnDisconnect()
     {
+        m_DesktopForeground = {};
         RestoreSoftwareSasPolicy();
     }
 
@@ -1418,7 +1863,16 @@ namespace osmium
                 switch (static_cast<AgentInputOp>(hdr->op))
                 {
                 case AgentInputOp::Ping:
-                    WritePipeWithTimeout(pipe, "OK", 2, 1000);
+                    if (hdr->reserved[0] == kInputAgentClickProbe)
+                    {
+                        clientAlive = WritePipeWithTimeout(pipe, kInputAgentClickReply,
+                                                           sizeof(kInputAgentClickReply) - 1, 1000);
+                    }
+                    else
+                    {
+                        clientAlive = WritePipeWithTimeout(pipe, kInputAgentLegacyReply,
+                                                           sizeof(kInputAgentLegacyReply) - 1, 1000);
+                    }
                     break;
                 case AgentInputOp::SetDisplayRect:
                     if (hdr->payloadLen == sizeof(RECT))
@@ -1475,6 +1929,36 @@ namespace osmium
                         clientAlive = WritePipeWithTimeout(pipe, frameBuf.data(), replyLen, 3000);
                     }
                     break;
+                case AgentInputOp::WakeDisplay:
+                    HostSystemAgent::SyncThreadDesktopToInput(&captureDesk, DESKTOP_WRITEOBJECTS);
+                    PulseDisplayWakeLocal();
+                    clientAlive = WritePipeWithTimeout(pipe, "OK", 2, 1000);
+                    break;
+                case AgentInputOp::RestoreForeground:
+                    if (hdr->payloadLen == sizeof(AgentRestoreForegroundRequest))
+                    {
+                        AgentRestoreForegroundRequest req{};
+                        memcpy(&req, payload, sizeof(req));
+                        bool restored = false;
+                        if (HostSystemAgent::SyncThreadDesktopToInput(&captureDesk, DESKTOP_WRITEOBJECTS))
+                        {
+                            wchar_t deskName[128]{};
+                            if (QueryThreadDesktopName(deskName, ARRAYSIZE(deskName)) &&
+                                _wcsicmp(deskName, L"Default") == 0)
+                            {
+                                restored = ForceForegroundWindowLocal(
+                                    reinterpret_cast<HWND>(req.targetHwnd),
+                                    reinterpret_cast<HWND>(req.expectedForegroundHwnd));
+                            }
+                        }
+                        const char* rep = restored ? "OK" : "ERR";
+                        clientAlive = WritePipeWithTimeout(pipe, rep, static_cast<DWORD>(strlen(rep)), 1000);
+                    }
+                    else
+                    {
+                        clientAlive = WritePipeWithTimeout(pipe, "ERR", 3, 1000);
+                    }
+                    break;
                 default:
                     break;
                 }
@@ -1491,6 +1975,47 @@ namespace osmium
     std::wstring HostSystemAgent::GetInputAgentPipeName(DWORD sessionId)
     {
         return L"\\\\.\\pipe\\OsmiumInputAgentPipe_" + std::to_wstring(sessionId);
+    }
+
+    AgentInputProtocol HostSystemAgent::ProbeInputAgent(HANDLE pipe)
+    {
+        HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!event) return AgentInputProtocol::Unavailable;
+
+        AgentInputMsgHeader request{};
+        request.magic = kAgentInputMagic;
+        request.op = static_cast<uint8_t>(AgentInputOp::Ping);
+        request.reserved[0] = kInputAgentClickProbe;
+
+        char reply[sizeof(kInputAgentClickReply)]{};
+        DWORD bytesRead = 0;
+        OVERLAPPED operation{};
+        operation.hEvent = event;
+        bool ok = TransactNamedPipe(pipe, &request, sizeof(request), reply, sizeof(reply),
+                                    &bytesRead, &operation) != FALSE;
+        if (!ok && GetLastError() == ERROR_IO_PENDING)
+        {
+            ok = CompletePipeIo(pipe, operation, bytesRead, kInputAgentIoTimeoutMs);
+        }
+        CloseHandle(event);
+        if (!ok) return AgentInputProtocol::Unavailable;
+
+        if (bytesRead == sizeof(kInputAgentClickReply) - 1 &&
+            memcmp(reply, kInputAgentClickReply, bytesRead) == 0)
+        {
+            return AgentInputProtocol::AtomicClicks;
+        }
+        if (bytesRead == sizeof(kInputAgentLegacyReply) - 1 &&
+            memcmp(reply, kInputAgentLegacyReply, bytesRead) == 0)
+        {
+            return AgentInputProtocol::Legacy;
+        }
+        return AgentInputProtocol::Unavailable;
+    }
+
+    bool HostSystemAgent::WriteInputAgentPipe(HANDLE pipe, const void* data, DWORD size)
+    {
+        return WritePipeWithTimeout(pipe, data, size, kInputAgentIoTimeoutMs);
     }
 
     bool HostSystemAgent::RequestServiceEnsureInputAgent(DWORD timeoutMs)
@@ -1522,6 +2047,26 @@ namespace osmium
         }
         CloseHandle(hPipe);
         return ok && rd >= 2 && strncmp(reply, "OK", 2) == 0;
+    }
+
+    bool HostSystemAgent::WakeDisplay(bool forcePulse)
+    {
+        const int displayState = forcePulse ? -1 : QueryConsoleDisplayState();
+        if (!forcePulse && displayState == 1)
+        {
+            OSM_LOG_INFO("Host WakeDisplay skipped input pulse (displayState=On)");
+            return true;
+        }
+
+        const bool localOk = PulseDisplayWakeLocal();
+        const bool locked = IsSessionLocked();
+        const bool secure = IsInputDesktopSecure();
+        const bool agentOk = SendOneShotInputAgentCommand(AgentInputOp::WakeDisplay, locked || secure, 1000);
+
+        OSM_LOG_INFO("Host WakeDisplay requested (displayState=%d, force=%d, local=%d, agent=%d, locked=%d, secure=%d)",
+                     displayState, forcePulse ? 1 : 0, localOk ? 1 : 0, agentOk ? 1 : 0, locked ? 1 : 0,
+                     secure ? 1 : 0);
+        return localOk || agentOk;
     }
 
     void AgentSecureDesktopCapture::LogCaptureFailure()

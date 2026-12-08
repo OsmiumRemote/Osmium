@@ -49,6 +49,14 @@ struct OsmiumVirtualDisplayInfo
 
 };
 
+struct OsmiumVirtualDisplayPlacement
+{
+    std::int32_t left;
+    std::int32_t top;
+    std::int32_t width;
+    std::int32_t height;
+};
+
 struct OsmiumAudioDeviceInfo
 {
     std::int32_t index;
@@ -168,6 +176,7 @@ struct OsmiumHostConfig
     const char* targetDisplayDeviceName;
     std::int32_t isExtendedDisplay;
     std::int32_t relayMaxBitrateKbps;
+    std::int32_t wakeDisplayOnConnect;
 
 };
 
@@ -461,6 +470,22 @@ __declspec(dllimport) std::int32_t Osmium_RunClientSession(
 
 __declspec(dllimport) std::int32_t Osmium_ClientSendSessionAuxData(const std::uint8_t* data, std::int32_t length);
 
+__declspec(dllimport) std::int32_t Osmium_GetVirtualDisplayPlacement(std::uint32_t slotId, OsmiumVirtualDisplayPlacement* placement);
+__declspec(dllimport) std::int32_t Osmium_RestoreVirtualDisplayPlacement(std::uint32_t slotId, const OsmiumVirtualDisplayPlacement* placement);
+__declspec(dllimport) std::int32_t Osmium_BeginHostDisplayBehavior(
+    std::int32_t behavior, std::int32_t width, std::int32_t height, std::int32_t refreshHz, OsmiumVirtualDisplayInfo* outInfo);
+__declspec(dllimport) std::int32_t Osmium_EndHostDisplayBehavior(std::uint32_t slotId);
+__declspec(dllimport) std::int32_t Osmium_CreateLanTransport(std::uint32_t localAddress, void** outTransport, std::uint16_t* outPort);
+__declspec(dllimport) std::int32_t Osmium_ConnectLanTransport(
+    void* transport, std::uint32_t peerAddress, std::uint16_t peerPort, std::int32_t localRole, const std::uint8_t* key32);
+__declspec(dllimport) std::int32_t Osmium_ResolveRelayProbeIpv4Route(
+    std::uint32_t destination, std::uint32_t* outInterfaceIndex, std::uint32_t* outSource);
+__declspec(dllimport) void Osmium_EnableVideoRecovery(void* transport);
+__declspec(dllimport) std::int32_t Osmium_SetTransportRelayPreference(void* transport, std::int32_t enabled);
+__declspec(dllimport) void Osmium_HostSetFixedFrameRate(void* hostHandle, std::int32_t enabled);
+__declspec(dllimport) void Osmium_ClientSetSessionVirtualDisplay(
+    void* clientHandle, std::uint32_t requestId, std::int32_t width, std::int32_t height, std::int32_t refreshRate);
+__declspec(dllimport) void Osmium_HostSetSessionVirtualDisplayPermission(void* hostHandle, std::int32_t allowed);
 __declspec(dllimport) void Osmium_StopClientSession(void);
 __declspec(dllimport) void Osmium_ToggleClientOverlay(void);
 
