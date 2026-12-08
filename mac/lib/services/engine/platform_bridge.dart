@@ -121,7 +121,7 @@ class PlatformBridge {
   Future<void> withdrawClipboardFileOffer(int offerRevision) =>
       _invoke<void>('withdrawClipboardFileOffer', {'offerRevision': offerRevision});
 
-  Future<bool> completeClipboardFilePaste(int requestID, bool success) async =>
+  Future<bool> completeClipboardFilePaste(String requestID, bool success) async =>
       await _invoke<bool>('completeClipboardFilePaste', {'requestID': requestID, 'success': success}) ?? false;
 
   Stream<NativeInputEvent>? _events;

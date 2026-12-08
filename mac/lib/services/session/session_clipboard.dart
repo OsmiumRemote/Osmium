@@ -61,7 +61,7 @@ class SessionClipboard {
     final request = event['requestID'];
     final root = event['stagingRoot'];
     if (event['type'] != 'clipboardFilePaste' || offer == null ||
-        offer.local != event['offerRevision'] || request is! int || root is! String) return;
+        offer.local != event['offerRevision'] || request is! String || root is! String) return;
 
     bool ready = false;
     try {

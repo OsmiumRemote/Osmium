@@ -454,6 +454,8 @@ class AuxTransferChannel {
     if (!canReceiveFile) return false;
     final request = ++_nextClipboardRequest;
     _downloads[request] = download;
+    _progressCtrl.add(AuxTransferProgressEvent(isOutgoing: false, type: AuxTransferType.fileBatch,
+        summaryName: '准备粘贴', transferredBytes: 0, totalBytes: download.length, completed: false));
     unawaited(_sendFileControl(3, revision, request).then((sent) {
       if (!sent) unawaited(download.abort());
     }));
@@ -461,7 +463,13 @@ class AuxTransferChannel {
       if (download.transfer == null) unawaited(download.abort());
     });
     try {
-      return await download.result;
+      final success = await download.result;
+      if (!success && !_disposed) {
+        _progressCtrl.add(AuxTransferProgressEvent(isOutgoing: false, type: AuxTransferType.fileBatch,
+            summaryName: '文件粘贴', transferredBytes: 0, totalBytes: download.length, completed: false,
+            failed: true, message: '无法完成文件粘贴'));
+      }
+      return success;
     } finally {
       timer.cancel();
       _downloads.remove(request);
