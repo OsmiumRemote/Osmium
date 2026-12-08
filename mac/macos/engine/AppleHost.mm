@@ -1640,7 +1640,8 @@ void Host::Encode(CVPixelBufferRef image, CMTime pts) {
     const int limitUpdate = updatedBitrateLimit.exchange(0);
     if (limitUpdate > 0) bitrate.store(limitUpdate);
     const int ceiling = bitrate.load();
-    int target = bitrateProbe.CheckTimeout(now, pathBitrate);
+    bitrateProbe.CheckTimeout(now);
+    int target = pathBitrate;
     if (target > ceiling) {
         target = ceiling;
         bitrateProbe.Reset(now);
