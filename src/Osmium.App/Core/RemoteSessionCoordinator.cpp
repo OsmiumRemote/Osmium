@@ -535,7 +535,7 @@ namespace Osmium::Core
         // Extended-display sessions must never fall through to ordinary desktop capture.
         if (JsonBool(message, L"extendedDisplay", false))
         {
-            signaling_.SendConnectRejected(id, clientId, L"VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE",
+            signaling_.SendConnectRejected(id, clientId, L"UNSUPPORTED_FEATURE",
                 L"Wireless extended display sessions are not available in this client yet");
             return;
         }

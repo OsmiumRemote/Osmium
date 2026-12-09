@@ -3,6 +3,7 @@ export module Osmium.Core.SettingsService;
 import std;
 import winrt_base;
 import Osmium.Core.OsmiumSettings;
+import Osmium.Core.NativeEngineApi;
 
 export namespace Osmium::Core
 {
@@ -54,6 +55,8 @@ export namespace Osmium::Core
         OsmiumSettings ReadSettings() const;
         void SaveSettings(OsmiumSettings const& settings) const;
         LocalProfile ReadLocalProfile() const;
+        std::optional<OsmiumVirtualDisplayPlacement> GetExtendedDisplayPlacement(std::wstring_view deviceId) const;
+        void SaveExtendedDisplayPlacement(std::wstring_view deviceId, OsmiumVirtualDisplayPlacement const& placement) const;
         void SaveDeviceName(winrt::hstring const& deviceName) const;
         void SavePreferences(winrt::hstring const& language, winrt::hstring const& theme) const;
         void SaveAccessCodeSettings(winrt::hstring const& fixedCode, bool useFixedCode,

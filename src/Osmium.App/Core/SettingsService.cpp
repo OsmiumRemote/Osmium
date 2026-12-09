@@ -13,12 +13,14 @@ import Osmium.Core.DeviceIdentity;
 import Osmium.Core.OsmiumSettings;
 import Osmium.Core.DpapiStorage;
 import Osmium.Core.ServiceAutoStart;
+import Osmium.Core.NativeEngineApi;
 
 namespace Osmium::Core
 {
     namespace
     {
         using winrt::Windows::Data::Json::JsonObject;
+        std::mutex extendedDisplayPlacementsMutex;
 
         std::string ReadFile(std::filesystem::path const& path)
         {
@@ -638,6 +640,56 @@ namespace Osmium::Core
 #undef WIDEN_IMPL
         WriteFileAtomically(dataDirectory_ / L"settings.json", Serialize(json));
         if (!serviceHostMode_) SyncProfileFileToService(dataDirectory_ / L"settings.json", L"settings.json");
+    }
+
+    std::optional<OsmiumVirtualDisplayPlacement> SettingsService::GetExtendedDisplayPlacement(std::wstring_view deviceId) const
+    {
+        const auto id = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (id.empty()) return std::nullopt;
+        std::lock_guard lock(extendedDisplayPlacementsMutex);
+        const auto positions = Parse(ReadFile(dataDirectory_ / L"extended-display-positions.json"));
+        if (!positions) return std::nullopt;
+        const auto value = positions.GetNamedValue(winrt::hstring(id), nullptr);
+        if (!value || value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) return std::nullopt;
+        const auto item = value.GetObject();
+        const auto read = [&](winrt::hstring const& key) -> std::optional<int>
+        {
+            const auto field = item.GetNamedValue(key, nullptr);
+            if (!field || field.ValueType() != winrt::Windows::Data::Json::JsonValueType::Number) return std::nullopt;
+            const auto number = field.GetNumber();
+            if (!std::isfinite(number) || std::trunc(number) != number ||
+                number < std::numeric_limits<int>::min() || number > std::numeric_limits<int>::max()) return std::nullopt;
+            return static_cast<int>(number);
+        };
+        const auto left = read(L"left"), top = read(L"top"), width = read(L"width"), height = read(L"height");
+        if (!left || !top || !width || !height || *width <= 0 || *height <= 0) return std::nullopt;
+        return OsmiumVirtualDisplayPlacement{*left, *top, *width, *height};
+    }
+
+    void SettingsService::SaveExtendedDisplayPlacement(std::wstring_view deviceId, OsmiumVirtualDisplayPlacement const& placement) const
+    {
+        const auto id = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (id.empty() || placement.width <= 0 || placement.height <= 0) return;
+        std::lock_guard lock(extendedDisplayPlacementsMutex);
+        const auto path = dataDirectory_ / L"extended-display-positions.json";
+        auto positions = Parse(ReadFile(path));
+        if (!positions) positions = JsonObject{};
+        const auto key = winrt::hstring(id);
+        const auto previous = positions.GetNamedValue(key, nullptr);
+        if (previous && previous.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
+        {
+            const auto item = previous.GetObject();
+            if (ReadInteger(item, L"left", std::numeric_limits<long long>::min()) == placement.left &&
+                ReadInteger(item, L"top", std::numeric_limits<long long>::min()) == placement.top &&
+                ReadInteger(item, L"width", 0) == placement.width && ReadInteger(item, L"height", 0) == placement.height) return;
+        }
+        JsonObject item;
+        WriteNumber(item, L"left", placement.left);
+        WriteNumber(item, L"top", placement.top);
+        WriteNumber(item, L"width", placement.width);
+        WriteNumber(item, L"height", placement.height);
+        positions.Insert(key, item);
+        WriteFileAtomically(path, Serialize(positions));
     }
 
     void SettingsService::SaveDeviceName(winrt::hstring const& deviceName) const

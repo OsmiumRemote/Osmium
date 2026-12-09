@@ -10,6 +10,7 @@ import Osmium.Core.NativeEngineApi;
 import Osmium.Core.SettingsService;
 import Osmium.Core.WindowsWallpaper;
 import Osmium.Core.DisplayService;
+import Osmium.Core.WindowsCompatibility;
 
 export namespace Osmium::Core
 {
@@ -31,6 +32,12 @@ export namespace Osmium::Core
         {
             void* handle{};
             std::wstring candidatesJson{L"[]"};
+        };
+
+        struct VirtualDisplayDriverState final
+        {
+            bool Installed{}, Ready{};
+            int ActiveCount{};
         };
 
         struct ClientProfile
@@ -270,6 +277,49 @@ export namespace Osmium::Core
             summary += ready ? L"ready" : installed ? L"installed" : L"not installed";
             summary += L" · " + std::to_wstring(activeDisplays) + L" active virtual displays";
             return winrt::hstring(summary);
+        }
+
+        VirtualDisplayDriverState ReadVirtualDisplayDriverState() const
+        {
+            std::int32_t installed{}, ready{}, active{};
+            if (!virtualDisplayStatus_(&installed, &ready, &active)) return {};
+            const bool supported = SupportsVirtualDisplay();
+            return {installed != 0, supported && ready != 0, supported ? std::max(0, active) : 0};
+        }
+
+        bool EnsureVirtualDisplayDriverInstalled()
+        {
+            if (!SupportsVirtualDisplay()) return false;
+            std::lock_guard lock(m_virtualDisplayInstallMutex);
+            if (ReadVirtualDisplayDriverState().Ready) return true;
+            return Export<decltype(&Osmium_InstallVirtualDisplayDriver)>("Osmium_InstallVirtualDisplayDriver")() != 0;
+        }
+
+        std::optional<OsmiumVirtualDisplayInfo> PlugVirtualDisplay(int width, int height, int refreshRate,
+            int physicalWidthMm, int physicalHeightMm) const
+        {
+            OsmiumVirtualDisplayInfo info{};
+            if (!Export<decltype(&Osmium_PlugVirtualDisplay)>("Osmium_PlugVirtualDisplay")(
+                width, height, refreshRate, physicalWidthMm, physicalHeightMm, &info)) return std::nullopt;
+            return info;
+        }
+
+        bool UnplugVirtualDisplay(std::uint32_t slotId) const noexcept
+        {
+            try { return Export<decltype(&Osmium_UnplugVirtualDisplay)>("Osmium_UnplugVirtualDisplay")(slotId) != 0; }
+            catch (...) { return false; }
+        }
+
+        std::optional<OsmiumVirtualDisplayPlacement> GetVirtualDisplayPlacement(std::uint32_t slotId) const
+        {
+            OsmiumVirtualDisplayPlacement placement{};
+            if (!Export<decltype(&Osmium_GetVirtualDisplayPlacement)>("Osmium_GetVirtualDisplayPlacement")(slotId, &placement)) return std::nullopt;
+            return placement;
+        }
+
+        bool RestoreVirtualDisplayPlacement(std::uint32_t slotId, OsmiumVirtualDisplayPlacement const& placement) const
+        {
+            return Export<decltype(&Osmium_RestoreVirtualDisplayPlacement)>("Osmium_RestoreVirtualDisplayPlacement")(slotId, &placement) != 0;
         }
 
         int RunServiceCommand(std::wstring_view argument) const
@@ -555,6 +605,7 @@ export namespace Osmium::Core
         }
 
         HMODULE module_{};
+        std::mutex m_virtualDisplayInstallMutex;
         std::mutex auxMutex_;
         AuxDataHandler auxDataHandler_;
         std::mutex relayMutex_;
