@@ -4,7 +4,7 @@ import std;
 import winrt.Windows.Data.Json;
 import Osmium.Core.LoggingService;
 import Osmium.Core.SettingsService;
-import Osmium.Core.QuickLaunchLocalCatalog;
+import Osmium.Core.AccountModels;
 
 export namespace Osmium::Core
 {

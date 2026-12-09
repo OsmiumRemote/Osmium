@@ -148,14 +148,18 @@ namespace Osmium::Core
             return value.ValueType() == winrt::Windows::Data::Json::JsonValueType::Boolean ? value.GetBoolean() : fallback;
         }
 
-        long long ReadInteger(JsonObject const& object, winrt::hstring const& key, long long fallback)
+        template<std::integral Integer>
+        Integer ReadInteger(JsonObject const& object, winrt::hstring const& key, Integer fallback)
         {
             if (!object || !object.HasKey(key)) return fallback;
             const auto value = object.GetNamedValue(key);
             if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Number) return fallback;
             const double number = value.GetNumber();
-            if (number < -9007199254740991.0 || number > 9007199254740991.0) return fallback;
-            return static_cast<long long>(number);
+            constexpr double maximumExactJsonInteger = 9007199254740991.0;
+            constexpr double lower = std::max(-maximumExactJsonInteger, static_cast<double>(std::numeric_limits<Integer>::min()));
+            constexpr double upper = std::min(maximumExactJsonInteger, static_cast<double>(std::numeric_limits<Integer>::max()));
+            if (!std::isfinite(number) || std::trunc(number) != number || number < lower || number > upper) return fallback;
+            return static_cast<Integer>(number);
         }
 
         winrt::hstring JsonFieldKey(std::wstring_view pascalName)
@@ -313,11 +317,11 @@ namespace Osmium::Core
             ReadBoolean(settings, L"hostAllowQuickLaunch"),
             ReadBoolean(settings, L"requireApprovalDialog"),
             !settings || !settings.HasKey(L"enableEncryption") || ReadBoolean(settings, L"enableEncryption"),
-            static_cast<int>(ReadInteger(settings, L"hostDisplayIndex", 0)),
-            static_cast<int>(ReadInteger(settings, L"hostMaxWidth", 1920)),
-            static_cast<int>(ReadInteger(settings, L"hostMaxHeight", 1080)),
-            static_cast<int>(ReadInteger(settings, L"hostMaxFps", 60)),
-            static_cast<int>(ReadInteger(settings, L"hostMaxBitrateKbps", 12000)),
+            ReadInteger(settings, L"hostDisplayIndex", 0),
+            ReadInteger(settings, L"hostMaxWidth", 1920),
+            ReadInteger(settings, L"hostMaxHeight", 1080),
+            ReadInteger(settings, L"hostMaxFps", 60),
+            ReadInteger(settings, L"hostMaxBitrateKbps", 12000),
             ReadBoolean(settings, L"hostLimitVideoRates"),
             !settings || !settings.HasKey(L"hostCaptureAudio") || ReadBoolean(settings, L"hostCaptureAudio"),
             !settings || !settings.HasKey(L"hostAllowInputControl") || ReadBoolean(settings, L"hostAllowInputControl"),
@@ -340,7 +344,7 @@ namespace Osmium::Core
 #define WIDEN_IMPL(value) L##value
 #define WIDEN(value) WIDEN_IMPL(value)
 #define READ_BOOL(name) settings.name = ReadBoolean(json, JsonFieldKey(WIDEN(#name)), settings.name)
-#define READ_INT(name) settings.name = static_cast<int>(ReadInteger(json, JsonFieldKey(WIDEN(#name)), settings.name))
+#define READ_INT(name) settings.name = ReadInteger(json, JsonFieldKey(WIDEN(#name)), settings.name)
 #define READ_STRING(name) if (json.HasKey(JsonFieldKey(WIDEN(#name)))) settings.name = std::wstring(ReadString(json, JsonFieldKey(WIDEN(#name))))
         READ_BOOL(ConservativeNatPunch); READ_BOOL(BypassLocalProxy); READ_BOOL(EnableEncryption);
         READ_BOOL(AllowRemoteControl); READ_BOOL(RequireApprovalDialog); READ_BOOL(FullscreenBarOnLeft);
@@ -394,8 +398,8 @@ namespace Osmium::Core
                 rule.DeviceId = std::wstring(ReadString(item, L"deviceId"));
                 rule.Name = std::wstring(ReadString(item, L"name"));
                 rule.TargetAddress = std::wstring(ReadString(item, L"targetAddress"));
-                rule.LocalPort = static_cast<int>(ReadInteger(item, L"localPort", 0));
-                rule.TargetPort = static_cast<int>(ReadInteger(item, L"targetPort", 0));
+                rule.LocalPort = ReadInteger(item, L"localPort", 0);
+                rule.TargetPort = ReadInteger(item, L"targetPort", 0);
                 const auto id = ReadString(item, L"id");
                 GUID parsed{};
                 if (!id.empty() && SUCCEEDED(CLSIDFromString(id.c_str(), &parsed))) std::memcpy(&rule.Id, &parsed, sizeof(parsed));
@@ -415,12 +419,12 @@ namespace Osmium::Core
                 if (pair.Value().ValueType() != JsonValueType::Object) continue;
                 const auto item = pair.Value().GetObject();
                 RemoteSessionProfile profile;
-                profile.TargetWidth = static_cast<int>(ReadInteger(item, L"targetWidth", profile.TargetWidth));
-                profile.TargetHeight = static_cast<int>(ReadInteger(item, L"targetHeight", profile.TargetHeight));
-                profile.ScalePercent = static_cast<int>(ReadInteger(item, L"scalePercent", profile.ScalePercent));
-                profile.Fps = static_cast<int>(ReadInteger(item, L"fps", profile.Fps));
+                profile.TargetWidth = ReadInteger(item, L"targetWidth", profile.TargetWidth);
+                profile.TargetHeight = ReadInteger(item, L"targetHeight", profile.TargetHeight);
+                profile.ScalePercent = ReadInteger(item, L"scalePercent", profile.ScalePercent);
+                profile.Fps = ReadInteger(item, L"fps", profile.Fps);
                 profile.AutoAdjustBitrate = ReadBoolean(item, L"autoAdjustBitrate", profile.AutoAdjustBitrate);
-                profile.BitrateKbps = static_cast<int>(ReadInteger(item, L"bitrateKbps", profile.BitrateKbps));
+                profile.BitrateKbps = ReadInteger(item, L"bitrateKbps", profile.BitrateKbps);
                 profile.EnableHdr = ReadBoolean(item, L"enableHdr", profile.EnableHdr);
                 profile.EnableYuv444 = ReadBoolean(item, L"enableYuv444", profile.EnableYuv444);
                 profile.EnableVsync = ReadBoolean(item, L"enableVsync", profile.EnableVsync);
@@ -432,7 +436,7 @@ namespace Osmium::Core
                 profile.LocalMicDeviceId = std::wstring(ReadString(item, L"localMicDeviceId"));
                 profile.SharedClipboard = ReadBoolean(item, L"sharedClipboard", profile.SharedClipboard);
                 profile.FileTransfer = ReadBoolean(item, L"fileTransfer", profile.FileTransfer);
-                profile.DisplayIndex = static_cast<int>(ReadInteger(item, L"displayIndex", profile.DisplayIndex));
+                profile.DisplayIndex = ReadInteger(item, L"displayIndex", profile.DisplayIndex);
                 profile.PrivacyScreen = ReadBoolean(item, L"privacyScreen", profile.PrivacyScreen);
                 profile.IsMaximized = ReadBoolean(item, L"isMaximized", profile.IsMaximized);
                 if (item.HasKey(L"mouseMode") && item.GetNamedValue(L"mouseMode").ValueType() == JsonValueType::String)
@@ -450,8 +454,8 @@ namespace Osmium::Core
                 if (pair.Value().ValueType() != JsonValueType::Object) continue;
                 const auto item = pair.Value().GetObject();
                 RemoteSessionWindowSize value;
-                value.Width = static_cast<int>(ReadInteger(item, L"width", value.Width));
-                value.Height = static_cast<int>(ReadInteger(item, L"height", value.Height));
+                value.Width = ReadInteger(item, L"width", value.Width);
+                value.Height = ReadInteger(item, L"height", value.Height);
                 value.IsMaximized = ReadBoolean(item, L"isMaximized", value.IsMaximized);
                 settings.RemoteSessionWindowSizes.emplace(std::wstring(pair.Key()), value);
             }

@@ -1,7 +1,7 @@
 export module Osmium.Core.QuickLaunchLocalCatalog;
 
 import std;
-export import Osmium.Core.AccountModels;
+import Osmium.Core.AccountModels;
 
 export namespace Osmium::Core
 {

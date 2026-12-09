@@ -9,6 +9,7 @@ module Osmium.Core.SignalingClient;
 
 import std;
 import Osmium.Core.AppVersionInfo;
+import Osmium.Core.AccountModels;
 import Osmium.Core.WakeOnLan;
 import winrt.Windows.Data.Json;
 import Osmium.Core.DeviceIdentity;
