@@ -274,8 +274,13 @@ class OsmiumEngine {
     return sample == null || sample < 0 ? null : sample / 100;
   }
 
-  int setTransportRelayPreference(Pointer<Void> transport, bool enabled) {
-    return _bindings?.setTransportRelayPreference?.call(transport, enabled ? 1 : 0) ?? 0;
+  int setTransportRelayPreference(
+    Pointer<Void> transport,
+    bool enabled, {
+    bool automaticFallback = false,
+  }) {
+    final preference = enabled ? (automaticFallback ? 2 : 1) : 0;
+    return _bindings?.setTransportRelayPreference?.call(transport, preference) ?? 0;
   }
 
   void enableIpv4Standby(Pointer<Void> transport) {

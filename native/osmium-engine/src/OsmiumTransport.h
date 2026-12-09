@@ -201,7 +201,7 @@ namespace osmium
         bool IsLanPath() const;
         bool HasSevereDirectLoss(uint64_t now, bool ipv6) const;
         bool TryReturnToRelay(bool manual = false);
-        void ReturnToRelay(uint16_t epoch);
+        void ReturnToRelay(uint16_t epoch, bool stayOnRelay);
         bool PromoteFromProbeTransport(OsmiumTransport& probe, int32_t fromRoute, uint16_t round);
         SOCKET DetachWinningDirectSocket(
             sockaddr_storage& outPeer,
@@ -333,7 +333,6 @@ namespace osmium
         std::atomic<bool> m_AutomaticRelayFallback{true};
         std::atomic<int32_t> m_VideoRelayRecoveryRoute{0};
         std::atomic<bool> m_VideoRelayRecoveryForSilence{false};
-        std::atomic<uint64_t> m_RelayProbeHoldUntil{0};
         std::atomic<bool> m_Ipv4StandbyActive{false};
         std::atomic<bool> m_Ipv4StandbySwitchRequested{false};
         bool m_Ipv4StandbyProbeUrgent = false;

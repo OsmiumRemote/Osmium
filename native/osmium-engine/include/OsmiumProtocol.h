@@ -118,6 +118,7 @@ namespace osmium::proto
     constexpr uint8_t kLocalPeerCaps = kPeerCapVideoFec | kPeerCapInputStateSync | kPeerCapP2pUpgrade |
         kPeerCapAdaptiveRoute | kPeerCapPersistentRoutes;
     constexpr uint8_t kP2pUpgradeFlagIpv4Standby = 0x01;
+    constexpr uint8_t kP2pUpgradeFlagStayOnRelay = 0x02;
 
     enum class P2pUpgradeOp : uint8_t
     {

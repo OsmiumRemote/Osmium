@@ -3095,7 +3095,10 @@ namespace osmium
 
         std::unique_lock<std::mutex> upgradeLock(m_UpgradeMutex);
         if (m_Closed.load() || IsLanPath()) return false;
+        const bool stayOnRelay = localRole == proto::PeerRole::Client && !m_RelayPreferred &&
+            !m_RelayMode.load(std::memory_order_acquire);
         m_RelayRebinding.store(true, std::memory_order_release);
+        if (m_ActiveUpgradeProbe) m_ActiveUpgradeProbe->m_ProbeCancelled.store(true, std::memory_order_release);
         StopKcp();
         memcpy(m_SessionToken, sessionToken, 16);
         m_LocalRole = localRole;
@@ -3142,12 +3145,15 @@ namespace osmium
         }
 
         m_ActiveLocalPort.store(0);
+        if (stayOnRelay) m_UpgradeDeclined = true;
         SwitchMediaPath(static_cast<int32_t>(TransportRoute::CloudRelay), true);
         m_RelayRebinding.store(false, std::memory_order_release);
         upgradeLock.unlock();
         m_UpgradeCv.notify_all();
         m_Connected.store(true, std::memory_order_release);
         OSM_LOG_INFO("OsmiumTransport switched to Cloud Relay (WSS) mode");
+        if (stayOnRelay && (GetPeerCaps() & proto::kPeerCapAdaptiveRoute) != 0)
+            SendUpgradeControl(proto::P2pUpgradeOp::Decline, 0, sessionToken, "");
         MaybeStartUpgradeLoop();
         return true;
     }
@@ -4444,8 +4450,9 @@ namespace osmium
             epoch = m_RelayEpoch.load(std::memory_order_relaxed);
             std::memcpy(sessionToken, m_SessionToken, sizeof(sessionToken));
         }
-        if (SendUpgradeControl(proto::P2pUpgradeOp::ReturnToRelay, epoch, sessionToken, "", true))
-            ReturnToRelay(epoch);
+        const uint8_t flags = manual ? 0 : proto::kP2pUpgradeFlagStayOnRelay;
+        if (SendUpgradeControl(proto::P2pUpgradeOp::ReturnToRelay, epoch, sessionToken, "", true, flags))
+            ReturnToRelay(epoch, !manual);
         return m_RelayMode.load(std::memory_order_acquire);
     }
 
@@ -4522,8 +4529,6 @@ namespace osmium
         if (needRecovery && !waitingForIpv4 && GetTransportRoute() == static_cast<int32_t>(route) &&
             m_AutomaticRelayFallback.load(std::memory_order_acquire))
         {
-            if (!silent)
-                m_RelayProbeHoldUntil.store(now + 20000ULL, std::memory_order_relaxed);
             if (!TryReturnToRelay())
             {
                 m_VideoRelayRecoveryForSilence.store(silent, std::memory_order_relaxed);
@@ -4554,14 +4559,15 @@ namespace osmium
     }
 
 
-    void OsmiumTransport::ReturnToRelay(uint16_t epoch)
+    void OsmiumTransport::ReturnToRelay(uint16_t epoch, bool stayOnRelay)
     {
         {
             std::lock_guard<std::mutex> lock(m_UpgradeMutex);
             if (IsLanPath() || m_RelayMode.load(std::memory_order_acquire) ||
                 m_DirectPromotedAt.load(std::memory_order_acquire) == 0 || epoch != m_RelayEpoch.load(std::memory_order_acquire)) return;
-            if (!PeerManagesDirectRecovery() && !ManagesDirectRecovery())
-                m_UpgradeDeclined = m_RelayCycles.RecordReturn(UsesPersistentRoutes());
+            if (stayOnRelay || (!PeerManagesDirectRecovery() && !ManagesDirectRecovery() &&
+                                m_RelayCycles.RecordReturn(UsesPersistentRoutes())))
+                m_UpgradeDeclined = true;
             if (m_ActiveUpgradeProbe) m_ActiveUpgradeProbe->m_ProbeCancelled.store(true);
             m_DirectPromotedAt.store(0, std::memory_order_release);
             m_DirectStandbyRxMs.store(0, std::memory_order_relaxed);
@@ -4570,7 +4576,7 @@ namespace osmium
         }
         m_UpgradeCv.notify_all();
         m_RelayRecvCv.notify_all();
-        OSM_LOG_INFO("Direct path degraded: switched the active session back to relay");
+        OSM_LOG_INFO("Active session switched to relay (stay on relay: %d)", stayOnRelay ? 1 : 0);
     }
 
     SOCKET OsmiumTransport::DetachWinningDirectSocket(
@@ -4604,6 +4610,7 @@ namespace osmium
     {
         std::lock_guard<std::mutex> lock(m_UpgradeMutex);
         if (m_UpgradeDeclined || m_UpgradeStop || m_Closed.load(std::memory_order_acquire) || IsLanPath() ||
+            probe.m_ProbeCancelled.load(std::memory_order_acquire) ||
             (m_RelayPreferred && fromRoute == static_cast<int32_t>(TransportRoute::CloudRelay)) ||
             GetTransportRoute() != fromRoute || (!UsesPersistentRoutes() && probe.GetTransportRoute() == fromRoute))
         {
@@ -4697,7 +4704,7 @@ namespace osmium
                 if (hdr->roundId == 0) m_LastStandbyRxMs = NowMillis();
             }
             else if (m_LocalRole == proto::PeerRole::Host || m_AutomaticRelayFallback.load(std::memory_order_acquire))
-                ReturnToRelay(hdr->roundId);
+                ReturnToRelay(hdr->roundId, (hdr->flags & proto::kP2pUpgradeFlagStayOnRelay) != 0);
             return;
         }
 
@@ -4720,9 +4727,10 @@ namespace osmium
             {
                 std::lock_guard<std::mutex> lock(m_UpgradeMutex);
                 m_UpgradeDeclined = true;
+                if (m_ActiveUpgradeProbe) m_ActiveUpgradeProbe->m_ProbeCancelled.store(true, std::memory_order_release);
             }
             m_UpgradeCv.notify_all();
-            OSM_LOG_INFO("Peer declined background P2P upgrade (RelayOnly); stopping upgrade rounds");
+            OSM_LOG_INFO("Peer declined direct upgrades for this session");
             return;
         }
 
@@ -4895,12 +4903,6 @@ namespace osmium
                     : (fromRelay ? (roundId == 0 ? m_UpgradeInitialDelayMs : m_UpgradeIntervalMs)
                                  : (roundId == 0 ? 1800 : 5000));
                 if (ipv4Standby) waitMs = firstOnRoute ? 0 : (1500 << std::min(failures, 3U));
-                if (fromRelay)
-                {
-                    const auto holdUntil = m_RelayProbeHoldUntil.load(std::memory_order_relaxed);
-                    const auto now = NowMillis();
-                    if (holdUntil > now) waitMs = (std::max)(waitMs, static_cast<int32_t>(holdUntil - now));
-                }
                 auto stopped = [this, fromRoute]
                 {
                     return m_UpgradeStop || m_UpgradeDeclined || m_Closed.load(std::memory_order_acquire) ||

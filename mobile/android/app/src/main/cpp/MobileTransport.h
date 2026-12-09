@@ -105,7 +105,7 @@ namespace osmium::mobile
         bool ManagesDirectRecovery() const { return m_Ipv4StandbyActive.load(std::memory_order_acquire); }
 #endif
         uint8_t GetPeerCaps() const { return m_PeerCaps.load(std::memory_order_acquire); }
-        int32_t SetRelayPreference(bool enabled);
+        int32_t SetRelayPreference(bool enabled, bool automaticFallback = false);
         void ConfigureP2pUpgrade(
             bool enabled,
             const char* stunHost,
@@ -201,7 +201,7 @@ namespace osmium::mobile
         bool WaitForAlternateDirect(MobileTransport& probe, int32_t fromRoute);
         bool ConfirmProbeOnRelay(uint16_t round, const uint8_t token[16]);
         void TickDirectPath();
-        void ReturnToRelay(uint16_t epoch);
+        void ReturnToRelay(uint16_t epoch, bool stayOnRelay);
         int DetachWinningDirectSocket(
             sockaddr_storage& outPeer,
             socklen_t& outPeerLen,
@@ -329,6 +329,7 @@ namespace osmium::mobile
         std::condition_variable m_UpgradeCv;
         bool m_UpgradeEnabled = false;
         bool m_RelayPreferred = false;
+        bool m_AutomaticRelayRequested = false;
         bool m_UpgradeStop = false;
         bool m_UpgradeDeclined = false;
         relaypath::RelayCycleBudget m_RelayCycles;

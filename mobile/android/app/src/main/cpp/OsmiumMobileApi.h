@@ -144,7 +144,7 @@ OSMIUM_MOBILE_API void OsmiumMobile_ConfigureTransportP2pUpgrade(
     int32_t initialDelayMs,
     int32_t intervalMs);
 
-OSMIUM_MOBILE_API int32_t OsmiumMobile_SetTransportRelayPreference(void* transport, int32_t enabled);
+OSMIUM_MOBILE_API int32_t OsmiumMobile_SetTransportRelayPreference(void* transport, int32_t preference);
 OSMIUM_MOBILE_API int32_t OsmiumMobile_GetTransportRoute(
     void* transport);
 OSMIUM_MOBILE_API int32_t OsmiumMobile_GetTransportLossSample(void* transport);

@@ -1203,9 +1203,11 @@ extern "C"
             enabled != 0, stunHost, stunPort, initMs, ivMs);
     }
 
-    int32_t OsmiumMobile_SetTransportRelayPreference(void* transport, int32_t enabled)
+    int32_t OsmiumMobile_SetTransportRelayPreference(void* transport, int32_t preference)
     {
-        return transport ? static_cast<MobileTransport*>(transport)->SetRelayPreference(enabled != 0) : 0;
+        constexpr int32_t automaticFallbackPreference = 2;
+        return transport ? static_cast<MobileTransport*>(transport)->SetRelayPreference(
+            preference != 0, preference == automaticFallbackPreference) : 0;
     }
 
     int32_t OsmiumMobile_GetTransportRoute(void* transport)
