@@ -8,6 +8,7 @@ module Osmium.Core.LanDiscovery;
 
 import std;
 import Osmium.Core.LanNetwork;
+import Osmium.Core.LanNames;
 import Osmium.Core.OsmiumSettings;
 
 namespace Osmium::Core
@@ -25,7 +26,7 @@ namespace Osmium::Core
         constexpr std::size_t PortOffset = FingerprintOffset + 32;
         constexpr std::size_t NameLengthOffset = PortOffset + 2;
         constexpr std::size_t NameOffset = NameLengthOffset + 1;
-        constexpr std::size_t PacketBytes = NameOffset + 64;
+        constexpr std::size_t PacketBytes = NameOffset + MaxLanNameBytes;
         constexpr std::uint16_t Port = static_cast<std::uint16_t>(OsmiumSettings::DefaultLanPort);
         constexpr std::uint8_t Query = 1;
         constexpr std::uint8_t Reply = 2;
@@ -81,41 +82,6 @@ namespace Osmium::Core
             return text.data();
         }
 
-        bool IsFormatCharacter(std::uint32_t value) noexcept
-        {
-            return value == 0x00AD || (value >= 0x0600 && value <= 0x0605) || value == 0x061C ||
-                value == 0x06DD || value == 0x070F || (value >= 0x0890 && value <= 0x0891) ||
-                value == 0x08E2 || value == 0x180E || (value >= 0x200B && value <= 0x200F) ||
-                (value >= 0x202A && value <= 0x202E) || (value >= 0x2060 && value <= 0x2064) ||
-                (value >= 0x2066 && value <= 0x206F) || value == 0xFEFF ||
-                (value >= 0xFFF9 && value <= 0xFFFB) || value == 0x110BD || value == 0x110CD ||
-                (value >= 0x13430 && value <= 0x1343F) || (value >= 0x1BCA0 && value <= 0x1BCA3) ||
-                (value >= 0x1D173 && value <= 0x1D17A) || value == 0xE0001 ||
-                (value >= 0xE0020 && value <= 0xE007F);
-        }
-
-        bool IsWhitespace(std::uint32_t value) noexcept
-        {
-            return (value >= 0x0009 && value <= 0x000D) || value == 0x0020 || value == 0x0085 ||
-                value == 0x00A0 || value == 0x1680 || (value >= 0x2000 && value <= 0x200A) ||
-                value == 0x2028 || value == 0x2029 || value == 0x202F || value == 0x205F || value == 0x3000;
-        }
-
-        std::uint32_t NextCodePoint(std::wstring_view text, std::size_t& offset) noexcept
-        {
-            const auto first = static_cast<std::uint16_t>(text[offset++]);
-            if (first >= 0xD800 && first <= 0xDBFF)
-            {
-                if (offset == text.size()) return 0xFFFD;
-                const auto second = static_cast<std::uint16_t>(text[offset]);
-                if (second < 0xDC00 || second > 0xDFFF) return 0xFFFD;
-                ++offset;
-                return 0x10000 + ((first - 0xD800) << 10) + (second - 0xDC00);
-            }
-            if (first >= 0xDC00 && first <= 0xDFFF) return 0xFFFD;
-            return first;
-        }
-
         std::optional<LanIPv4Address> ReceiveAddress(sockaddr_in const& source)
         {
             const auto number = ReadIPv4(source);
@@ -141,7 +107,7 @@ namespace Osmium::Core
             const auto port = static_cast<std::uint16_t>(
                 (std::to_integer<std::uint8_t>(packet[PortOffset]) << 8) |
                 std::to_integer<std::uint8_t>(packet[PortOffset + 1]));
-            if (length == 0 || length > 64 || port == 0) return std::nullopt;
+            if (length == 0 || length > MaxLanNameBytes || port == 0) return std::nullopt;
 
             LanPeer peer;
             constexpr wchar_t Hex[] = L"0123456789ABCDEF";
@@ -178,47 +144,6 @@ namespace Osmium::Core
             }
             return false;
         }
-    }
-
-    std::wstring SanitizeLanName(std::wstring_view name)
-    {
-        std::vector<std::uint32_t> codePoints;
-        codePoints.reserve(name.size());
-        for (std::size_t offset = 0; offset < name.size();)
-        {
-            const auto value = NextCodePoint(name, offset);
-            if (value <= 0x1F || (value >= 0x7F && value <= 0x9F) || value == 0x2028 || value == 0x2029 ||
-                IsFormatCharacter(value)) continue;
-            codePoints.push_back(value);
-        }
-        while (!codePoints.empty() && IsWhitespace(codePoints.front())) codePoints.erase(codePoints.begin());
-        while (!codePoints.empty() && IsWhitespace(codePoints.back())) codePoints.pop_back();
-
-        std::wstring result;
-        for (const auto value : codePoints)
-        {
-            if (value <= 0xFFFF) result.push_back(static_cast<wchar_t>(value));
-            else
-            {
-                const auto adjusted = value - 0x10000;
-                result.push_back(static_cast<wchar_t>(0xD800 + (adjusted >> 10)));
-                result.push_back(static_cast<wchar_t>(0xDC00 + (adjusted & 0x3FF)));
-            }
-        }
-        return result.empty() ? L"Osmium" : result;
-    }
-
-    std::optional<std::wstring> DecodeLanName(std::span<std::byte const> bytes)
-    {
-        if (bytes.empty() || bytes.size() > 64) return std::nullopt;
-        const auto* input = reinterpret_cast<char const*>(bytes.data());
-        const int inputLength = static_cast<int>(bytes.size());
-        const int wideLength = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, input, inputLength, nullptr, 0);
-        if (wideLength <= 0) return std::nullopt;
-        std::wstring decoded(static_cast<std::size_t>(wideLength), L'\0');
-        if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, input, inputLength, decoded.data(), wideLength) != wideLength)
-            return std::nullopt;
-        return SanitizeLanName(decoded);
     }
 
     std::vector<LanPeer> SearchLanPeers(std::stop_token cancellation)

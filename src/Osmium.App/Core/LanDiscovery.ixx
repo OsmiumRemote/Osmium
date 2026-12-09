@@ -2,12 +2,6 @@ export module Osmium.Core.LanDiscovery;
 
 import std;
 
-namespace Osmium::Core
-{
-    std::wstring SanitizeLanName(std::wstring_view name);
-    std::optional<std::wstring> DecodeLanName(std::span<std::byte const> bytes);
-}
-
 export namespace Osmium::Core
 {
     struct LanPeer final
