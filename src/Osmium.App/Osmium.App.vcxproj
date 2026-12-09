@@ -64,9 +64,9 @@
   <PropertyGroup Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
-    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
     <MultiProcMIDL>true</MultiProcMIDL>
+    <PlatformToolset>v145</PlatformToolset>
     <MSVCPreviewEnabled>false</MSVCPreviewEnabled>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
@@ -537,12 +537,11 @@
     </ResourceCompile>
     <Manifest Include="app.manifest" />
   </ItemGroup>
-<Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <PropertyGroup>
     <VcpkgRoot Condition="'$(VcpkgRoot)' == ''">$(VCPKG_ROOT)</VcpkgRoot>
   </PropertyGroup>
-  <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets"
-          Condition="'$(VcpkgPropsImported)' != 'true' and '$(VcpkgRoot)' != '' and Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets')" />
+  <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets" Condition="'$(VcpkgPropsImported)' != 'true' and '$(VcpkgRoot)' != '' and Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets')" />
   <Target Name="StageOsmiumEngine" AfterTargets="Build" Condition="Exists('$(OsmiumEngineBinDir)\OsmiumEngine.dll')">
     <ItemGroup>
       <OsmiumEngineFile Include="$(OsmiumEngineBinDir)\OsmiumEngine.dll;$(OsmiumEngineBinDir)\SDL3.dll;$(OsmiumEngineBinDir)\avcodec-*.dll;$(OsmiumEngineBinDir)\avutil-*.dll;$(OsmiumEngineBinDir)\swscale-*.dll;$(OsmiumEngineBinDir)\swresample-*.dll;$(OsmiumEngineBinDir)\gamecontrollerdb.txt" />
@@ -550,15 +549,11 @@
     <Copy SourceFiles="@(OsmiumEngineFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
   <!-- The module dependency scan reads .xaml.g.hpp includes in the XAML code-behind. -->
-  <Target Name="GenerateXamlBeforeCppModuleScan"
-          BeforeTargets="FixupCLCompileOptions"
-          DependsOnTargets="CppWinRTMakeProjections;MarkupCompilePass2"
-          Condition="'$(DesignTimeBuild)' != 'true'" />
+  <Target Name="GenerateXamlBeforeCppModuleScan" BeforeTargets="FixupCLCompileOptions" DependsOnTargets="CppWinRTMakeProjections;MarkupCompilePass2" Condition="'$(DesignTimeBuild)' != 'true'" />
   <!-- main.cpp starts the App module. The compiler's generated startup source expects a textual code-behind header. -->
   <Target Name="RemoveUnusedGeneratedAppEntryPoint" AfterTargets="MarkupCompilePass2">
     <ItemGroup>
-      <ClCompile Remove="@(ClCompile)"
-                 Condition="'%(ClCompile.CompilerIteration)' == 'XamlGenerated' and '%(ClCompile.Filename)%(ClCompile.Extension)' == 'App.xaml.g.cpp'" />
+      <ClCompile Remove="@(ClCompile)" Condition="'%(ClCompile.CompilerIteration)' == 'XamlGenerated' and '%(ClCompile.Filename)%(ClCompile.Extension)' == 'App.xaml.g.cpp'" />
     </ItemGroup>
   </Target>
   <Target Name="InjectModuleImportsIntoXamlGenerated" AfterTargets="ComputeXamlGeneratedCompileInputs" BeforeTargets="ClCompile">
