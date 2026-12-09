@@ -227,36 +227,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                     ],
                                   ),
                                 ),
-                                if (s.sharedClipboardEnabled) ...[
-                                  const MobileDivider(),
-                                  _ClipboardNumberTile(
-                                    title: context.l10n.clipboardInlineLimit,
-                                    subtitle: context
-                                        .l10n
-                                        .clipboardInlineLimitDetails,
-                                    displayValue: '${s.clipboardInlineMb} MiB',
-                                    value: s.clipboardInlineMb,
-                                    maximum: 64,
-                                    onSelected: (value) => _update(
-                                      s.copyWith(clipboardInlineMb: value),
-                                    ),
-                                  ),
-                                  const MobileDivider(),
-                                  _ClipboardNumberTile(
-                                    title: context.l10n.clipboardOfferLifetime,
-                                    subtitle: context
-                                        .l10n
-                                        .clipboardOfferLifetimeDetails,
-                                    value: s.clipboardOfferLifetimeMinutes,
-                                    maximum: OsmiumSettings
-                                        .maxClipboardOfferLifetimeMinutes,
-                                    onSelected: (value) => _update(
-                                      s.copyWith(
-                                        clipboardOfferLifetimeMinutes: value,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                ..._clipboardSettings(context, s, _update),
                                 const MobileDivider(),
                                 MobileListTile(
                                   title: context.l10n.serverAddress,
@@ -725,33 +696,7 @@ class AudioTransferSettingsPage extends ConsumerWidget {
                             onChanged: (v) =>
                                 update(s.copyWith(sharedClipboardEnabled: v)),
                           ),
-                          if (s.sharedClipboardEnabled) ...[
-                            const MobileDivider(),
-                            _ClipboardNumberTile(
-                              title: context.l10n.clipboardInlineLimit,
-                              subtitle:
-                                  context.l10n.clipboardInlineLimitDetails,
-                              displayValue: '${s.clipboardInlineMb} MiB',
-                              value: s.clipboardInlineMb,
-                              maximum: 64,
-                              onSelected: (value) =>
-                                  update(s.copyWith(clipboardInlineMb: value)),
-                            ),
-                            const MobileDivider(),
-                            _ClipboardNumberTile(
-                              title: context.l10n.clipboardOfferLifetime,
-                              subtitle:
-                                  context.l10n.clipboardOfferLifetimeDetails,
-                              value: s.clipboardOfferLifetimeMinutes,
-                              maximum: OsmiumSettings
-                                  .maxClipboardOfferLifetimeMinutes,
-                              onSelected: (value) => update(
-                                s.copyWith(
-                                  clipboardOfferLifetimeMinutes: value,
-                                ),
-                              ),
-                            ),
-                          ],
+                          ..._clipboardSettings(context, s, update),
                         ],
                       ),
                     ),
@@ -764,6 +709,34 @@ class AudioTransferSettingsPage extends ConsumerWidget {
       ),
     );
   }
+}
+
+List<Widget> _clipboardSettings(
+  BuildContext context,
+  OsmiumSettings settings,
+  ValueChanged<OsmiumSettings> update,
+) {
+  if (!settings.sharedClipboardEnabled) return const [];
+  final l10n = context.l10n;
+  return [
+    const MobileDivider(),
+    _ClipboardNumberTile(
+      title: l10n.clipboardInlineLimit,
+      subtitle: l10n.clipboardInlineLimitDetails,
+      displayValue: '${settings.clipboardInlineMb} MiB',
+      value: settings.clipboardInlineMb,
+      maximum: 64,
+      onSelected: (value) => update(settings.copyWith(clipboardInlineMb: value)),
+    ),
+    const MobileDivider(),
+    _ClipboardNumberTile(
+      title: l10n.clipboardOfferLifetime,
+      subtitle: l10n.clipboardOfferLifetimeDetails,
+      value: settings.clipboardOfferLifetimeMinutes,
+      maximum: OsmiumSettings.maxClipboardOfferLifetimeMinutes,
+      onSelected: (value) => update(settings.copyWith(clipboardOfferLifetimeMinutes: value)),
+    ),
+  ];
 }
 
 class _ClipboardNumberTile extends StatelessWidget {

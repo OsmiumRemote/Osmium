@@ -190,9 +190,9 @@ public static class WindowsClipboardHelper
     }
 
     public static bool TrySetHtml(string plain, string html, Action<uint>? onBeforeClose = null,
-        uint? expectedSequence = null, bool resolveStale = false)
+        uint? expectedSequence = null)
     {
-        if (CfHtml == 0) return TrySetText(plain, onBeforeClose, expectedSequence, resolveStale);
+        if (CfHtml == 0) return TrySetText(plain, onBeforeClose, expectedSequence);
         const string prefix = "<html><body><!--StartFragment-->";
         const string suffix = "<!--EndFragment--></body></html>";
         const string header = "Version:1.0\r\nStartHTML:{0:D10}\r\nEndHTML:{1:D10}\r\nStartFragment:{2:D10}\r\nEndFragment:{3:D10}\r\n";
@@ -203,14 +203,13 @@ public static class WindowsClipboardHelper
             startHtml, endFragment + suffix.Length, startFragment, endFragment);
         return SetClipboardFormats(CfUnicodeText, Encoding.Unicode.GetBytes(plain + "\0"), onBeforeClose,
             expectedSequence, CfHtml, Encoding.UTF8.GetBytes(formatted + prefix + html + suffix + "\0"),
-            requireExtra: true, resolveStale: resolveStale).HasValue;
+            requireExtra: true);
     }
 
-    public static bool TrySetText(string text, Action<uint>? onBeforeClose = null, uint? expectedSequence = null,
-        bool resolveStale = false)
+    public static bool TrySetText(string text, Action<uint>? onBeforeClose = null, uint? expectedSequence = null)
     {
         byte[] bytes = Encoding.Unicode.GetBytes((text ?? string.Empty) + "\0");
-        return SetClipboardFormats(CfUnicodeText, bytes, onBeforeClose, expectedSequence, resolveStale: resolveStale).HasValue;
+        return SetClipboardFormats(CfUnicodeText, bytes, onBeforeClose, expectedSequence);
     }
 
     public static bool TryReadDib(int maxRawBytes, out byte[] dibBytes)
@@ -252,8 +251,7 @@ public static class WindowsClipboardHelper
         return pngBytes != null && TryConvertPngToDib(pngBytes, cap, out dibBytes);
     }
 
-    public static bool TrySetDib(byte[] dibBytes, Action<uint>? onBeforeClose = null, uint? expectedSequence = null,
-        bool resolveStale = false)
+    public static bool TrySetDib(byte[] dibBytes, Action<uint>? onBeforeClose = null, uint? expectedSequence = null)
     {
         if (dibBytes == null || dibBytes.Length < 40) return false;
 
@@ -261,8 +259,7 @@ public static class WindowsClipboardHelper
         uint primaryDibFormat = headerSize == 124 ? CfDibV5 : CfDib;
 
         TryConvertDibToPng(dibBytes, out byte[]? pngBytes);
-        return SetClipboardFormats(primaryDibFormat, dibBytes, onBeforeClose, expectedSequence, CfPng, pngBytes,
-            resolveStale: resolveStale).HasValue;
+        return SetClipboardFormats(primaryDibFormat, dibBytes, onBeforeClose, expectedSequence, CfPng, pngBytes);
     }
 
     private static bool TryReadFormatLocked(uint format, int maxBytes, out byte[] data)
@@ -315,9 +312,9 @@ public static class WindowsClipboardHelper
         }
     }
 
-    private static uint? SetClipboardFormats(uint format, byte[] data, Action<uint>? onBeforeClose,
+    private static bool SetClipboardFormats(uint format, byte[] data, Action<uint>? onBeforeClose,
         uint? expectedSequence, uint extraFormat = 0, byte[]? extraData = null,
-        bool requireExtra = false, bool resolveStale = false)
+        bool requireExtra = false)
     {
         IntPtr primary = IntPtr.Zero;
         IntPtr extra = IntPtr.Zero;
@@ -325,35 +322,29 @@ public static class WindowsClipboardHelper
         try
         {
             primary = AllocateClipboardData(data);
-            if (primary == IntPtr.Zero) return null;
+            if (primary == IntPtr.Zero) return false;
             if (extraFormat != 0 && extraData is { Length: > 0 })
                 extra = AllocateClipboardData(extraData);
-            if (requireExtra && extra == IntPtr.Zero) return null;
-            if (format != CfOsmiumFileOffer)
-            {
-                if (CfRemoteClipboard == 0 || (origin = AllocateClipboardData([1])) == IntPtr.Zero) return null;
-            }
+            if (requireExtra && extra == IntPtr.Zero) return false;
+            if (CfRemoteClipboard == 0 || (origin = AllocateClipboardData([1])) == IntPtr.Zero) return false;
 
-            if (!TryOpenClipboardForWrite(out IntPtr owner)) return null;
+            if (!TryOpenClipboardForWrite(out IntPtr owner)) return false;
             try
             {
                 if (expectedSequence is uint expected && GetSequenceNumber() != expected)
-                    return resolveStale ? expected : null;
-                if (!EmptyClipboard()) return null;
-                if (origin != IntPtr.Zero)
-                {
-                    if (SetClipboardData(CfRemoteClipboard, origin) == IntPtr.Zero) return null;
-                    origin = IntPtr.Zero;
-                }
-                if (SetClipboardData(format, primary) == IntPtr.Zero) return null;
+                    return false;
+                if (!EmptyClipboard()) return false;
+                if (SetClipboardData(CfRemoteClipboard, origin) == IntPtr.Zero) return false;
+                origin = IntPtr.Zero;
+                if (SetClipboardData(format, primary) == IntPtr.Zero) return false;
                 primary = IntPtr.Zero;
                 if (extra != IntPtr.Zero && SetClipboardData(extraFormat, extra) != IntPtr.Zero)
                     extra = IntPtr.Zero;
-                if (requireExtra && extra != IntPtr.Zero) return null;
+                if (requireExtra && extra != IntPtr.Zero) return false;
 
                 uint sequence = GetSequenceNumber();
                 onBeforeClose?.Invoke(sequence);
-                return sequence;
+                return true;
             }
             finally
             {
@@ -363,7 +354,7 @@ public static class WindowsClipboardHelper
         }
         catch
         {
-            return null;
+            return false;
         }
         finally
         {
@@ -569,30 +560,8 @@ public static class WindowsClipboardHelper
         return true;
     }
 
-    internal static uint? SetFileOffer(Action<uint> onBeforeClose, uint expectedSequence, bool resolveStale = false) =>
-        CfOsmiumFileOffer == 0 ? null :
-            SetClipboardFormats(CfOsmiumFileOffer, [1], onBeforeClose, expectedSequence, resolveStale: resolveStale);
-
-    internal static bool IsCurrentFileOffer(uint sequence) =>
-        CfOsmiumFileOffer != 0 && GetSequenceNumber() == sequence && IsClipboardFormatAvailable(CfOsmiumFileOffer);
-
-    internal static void ClearFileOffer(uint sequence, Action<uint> onBeforeClose)
-    {
-        if (!TryOpenClipboardForWrite(out IntPtr owner)) return;
-        try
-        {
-            if (IsCurrentFileOffer(sequence) && EmptyClipboard())
-                onBeforeClose(GetSequenceNumber());
-        }
-        finally
-        {
-            CloseClipboard();
-            DestroyWindow(owner);
-        }
-    }
-
     public static bool TrySetDropFiles(IReadOnlyList<string> paths, Action<uint>? onBeforeClose = null,
-        uint? expectedSequence = null, bool resolveStale = false)
+        uint? expectedSequence = null)
     {
         if (paths == null || paths.Count == 0) return false;
 
@@ -625,7 +594,7 @@ public static class WindowsClipboardHelper
         var dropEffect = new byte[sizeof(uint)];
         BinaryPrimitives.WriteUInt32LittleEndian(dropEffect, DropEffectCopy);
         return SetClipboardFormats(CfHDrop, dropData, onBeforeClose, expectedSequence,
-            CfPreferredDropEffect, dropEffect, resolveStale: resolveStale).HasValue;
+            CfPreferredDropEffect, dropEffect);
     }
 
     public static byte[] CompressDib(byte[] dibBytes)

@@ -34,8 +34,8 @@ public sealed class WindowsClipboardSync(
     }
 
     private readonly object _gate = new();
-    private readonly HashSet<uint> _serving = [];
-    private readonly Queue<uint> _servedRequests = new();
+    private uint _lastServedRequest;
+    private bool _serving;
     private LocalOffer? _localOffer;
     private ClipboardContentOffer? _remoteOffer;
     private long _remoteExpiresAt;
@@ -50,10 +50,6 @@ public sealed class WindowsClipboardSync(
     private int _generation;
     private volatile bool _stopped;
     private long _remoteWriteSequence = -1;
-
-    public event Action<ClipboardContentOffer?, ClipboardContentState>? ContentOfferChanged;
-    public event Action<bool, ClipboardContentState>? ContentTransferChanged;
-    public event Action<bool, long, long>? ContentTransferProgress;
 
     internal int AutoLimitMb => (int)Math.Clamp(maxBytes() / MiB, 0, 64);
     private long ExpiresAt => Environment.TickCount64 +
@@ -376,15 +372,16 @@ public sealed class WindowsClipboardSync(
         LocalOffer? offer;
         lock (_gate)
         {
-            if (_stopped || _servedRequests.Contains(request) || _serving.Contains(request)) return;
+            if (_stopped || _lastServedRequest != 0 && unchecked((int)(request - _lastServedRequest)) <= 0) return;
             offer = _localOffer;
             if (!CanShareContent || offer?.Info.Revision != revision || Environment.TickCount64 >= offer.ExpiresAt ||
-                offer.Sequence != WindowsClipboardHelper.GetSequenceNumber() || _serving.Count != 0)
+                offer.Sequence != WindowsClipboardHelper.GetSequenceNumber() || _serving)
             {
                 channel.SendFileClipboardMessage(Encode(MessageKind.Unavailable, revision, request));
                 return;
             }
-            _serving.Add(request);
+            _lastServedRequest = request;
+            _serving = true;
         }
 
         bool delivered = false;
@@ -414,12 +411,7 @@ public sealed class WindowsClipboardSync(
         }
         finally
         {
-            lock (_gate)
-            {
-                _serving.Remove(request);
-                _servedRequests.Enqueue(request);
-                if (_servedRequests.Count > 64) _servedRequests.Dequeue();
-            }
+            lock (_gate) _serving = false;
             if (!delivered && !_stopped)
                 channel.SendFileClipboardMessage(Encode(MessageKind.Unavailable, revision, request));
         }
@@ -465,19 +457,7 @@ public sealed class WindowsClipboardSync(
         {
             if (_request is not { } request || request.Id != requestId ||
                 request.TransferId != transferId || !CanShareContent) return false;
-            uint expected = request.Sequence;
-            return type switch
-            {
-                AuxTransferType.ClipboardText =>
-                    WindowsClipboardHelper.TrySetText(Encoding.UTF8.GetString(payload), RecordRemoteWrite, expected),
-                AuxTransferType.ClipboardHtml when
-                    JsonSerializer.Deserialize(payload, ClipboardWireJsonContext.Default.StringArray) is [string plain, string html] =>
-                    WindowsClipboardHelper.TrySetHtml(plain, html, RecordRemoteWrite, expected),
-                AuxTransferType.ClipboardImage when imagesEnabled() &&
-                    WindowsClipboardHelper.DecompressDib(payload, MaxContentBytes) is { Length: >= 40 } dib =>
-                    WindowsClipboardHelper.TrySetDib(dib, RecordRemoteWrite, expected),
-                _ => false
-            };
+            return channel.WriteClipboardPayload(type, payload, request.Sequence);
         }
     }
 
@@ -532,7 +512,7 @@ public sealed class WindowsClipboardSync(
             {
                 _localOffer = null;
                 channel.SendFileClipboardMessage(Encode(MessageKind.Withdraw, NextId(ref _localRevision), 0));
-                if (_serving.Count == 0)
+                if (!_serving)
                     TransferStateChanged(true, now >= local.ExpiresAt ? ClipboardContentState.Expired : ClipboardContentState.Cancelled);
             }
             if (_remoteOffer is { } remote && (!enabled || now >= _remoteExpiresAt))
@@ -550,23 +530,16 @@ public sealed class WindowsClipboardSync(
         if (transferToCancel != 0) channel.CancelIncomingContent(transferToCancel);
     }
 
-    private void OfferChanged(ClipboardContentOffer? offer, ClipboardContentState state)
-    {
-        try { ContentOfferChanged?.Invoke(offer, state); }
-        catch { }
-    }
+    private void OfferChanged(ClipboardContentOffer? offer, ClipboardContentState state) =>
+        channel.ReportClipboard(new ClipboardUpdate.Offer(offer, state));
 
-    private void TransferStateChanged(bool outgoing, ClipboardContentState state)
-    {
-        try { ContentTransferChanged?.Invoke(outgoing, state); }
-        catch { }
-    }
+    private void TransferStateChanged(bool outgoing, ClipboardContentState state) =>
+        channel.ReportClipboard(new ClipboardUpdate.Content(outgoing, state));
 
     private void OnProgress(bool outgoing, long transferred, long total, bool start = false)
     {
         if (start) TransferStateChanged(outgoing, ClipboardContentState.Downloading);
-        try { ContentTransferProgress?.Invoke(outgoing, transferred, total); }
-        catch { }
+        channel.ReportClipboard(new ClipboardUpdate.Progress(outgoing, transferred, total));
     }
 
     private static uint NextId(ref uint value) => ++value != 0 ? value : ++value;

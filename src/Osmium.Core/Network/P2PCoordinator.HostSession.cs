@@ -14,10 +14,7 @@ public sealed partial class P2PCoordinator : IDisposable
 {
     public Func<IntPtr, bool>? IsRemoteClipboardWindow { get; set; }
     public Func<Func<bool>, Task<bool>>? OnClipboardThread { get; set; }
-    public event Action<ClipboardContentOffer?, ClipboardContentState>? HostClipboardContentOfferChanged;
-    public event Action<bool, ClipboardContentState>? HostClipboardContentTransferChanged;
-    public event Action<bool, long, long>? HostClipboardContentTransferProgress;
-    public event Action<bool, ClipboardFileState, string, long, long>? HostClipboardFileStateChanged;
+    public event Action<ClipboardUpdate>? HostClipboardChanged;
 
     public bool RequestHostClipboardContent(uint revision) =>
         Volatile.Read(ref _hostClipboardSync)?.RequestContent(revision) == true;
@@ -1126,25 +1123,10 @@ public sealed partial class P2PCoordinator : IDisposable
                     canWatch: () => IsRemoteClipboardWindow?.Invoke((IntPtr)PInvoke.GetForegroundWindow()) != true,
                     offerLifetime: () => TimeSpan.FromMinutes(_settings.Settings.ClipboardOfferLifetimeMinutes));
                 Volatile.Write(ref _hostClipboardSync, clipboard);
-                clipboard.ContentOfferChanged += (offer, state) =>
+                auxChannel.ClipboardChanged += update =>
                 {
                     if (ReferenceEquals(Volatile.Read(ref _hostClipboardSync), clipboard))
-                        HostClipboardContentOfferChanged?.Invoke(offer, state);
-                };
-                clipboard.ContentTransferChanged += (outgoing, state) =>
-                {
-                    if (ReferenceEquals(Volatile.Read(ref _hostClipboardSync), clipboard))
-                        HostClipboardContentTransferChanged?.Invoke(outgoing, state);
-                };
-                clipboard.ContentTransferProgress += (outgoing, transferred, total) =>
-                {
-                    if (ReferenceEquals(Volatile.Read(ref _hostClipboardSync), clipboard))
-                        HostClipboardContentTransferProgress?.Invoke(outgoing, transferred, total);
-                };
-                auxChannel.ClipboardFileStateChanged += (outgoing, state, summary, transferred, total) =>
-                {
-                    if (ReferenceEquals(Volatile.Read(ref _hostClipboardSync), clipboard))
-                        HostClipboardFileStateChanged?.Invoke(outgoing, state, summary, transferred, total);
+                        HostClipboardChanged?.Invoke(update);
                 };
 
                 auxChannel.RemoteFeatureConfigReceived += cfg =>

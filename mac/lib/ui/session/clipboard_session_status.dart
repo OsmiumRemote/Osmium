@@ -95,62 +95,17 @@ class _ClipboardSessionStatusState extends State<ClipboardSessionStatus> {
           label: '接收剪贴板',
         ),
     ];
-    final statuses = <({String phase, bool incoming, bool file, String label})>[
-      if (!widget.paused) ...[
-        if (fileSummary != null)
-          (
-            phase: 'offered',
-            incoming: true,
-            file: true,
-            label: _readyFileLabel(fileSummary.firstName, fileSummary.count),
-          ),
-        if (incomingFile != null &&
-            (incomingFile.phase != 'offered' || fileSummary == null))
-          (
-            phase: incomingFile.phase,
-            incoming: true,
-            file: true,
-            label: _label(
-              incomingFile.phase,
-              incoming: true,
-              file: true,
-              progress: incomingFile.progress,
-            ),
-          ),
-        if (outgoingFile != null)
-          (
-            phase: outgoingFile.phase,
-            incoming: false,
-            file: true,
-            label: _label(
-              outgoingFile.phase,
-              incoming: false,
-              file: true,
-              progress: outgoingFile.progress,
-            ),
-          ),
-        if (incomingContent != null)
-          (
-            phase: incomingContent.phase,
-            incoming: true,
-            file: false,
-            label: _label(incomingContent.phase, incoming: true),
-          ),
-        if (outgoingContent != null)
-          (
-            phase: outgoingContent.phase,
-            incoming: false,
-            file: false,
-            label: _label(outgoingContent.phase, incoming: false),
-          ),
-      ],
-    ];
+    final menu = <GlassMenuItem<VoidCallback?>>[];
     String label = widget.paused ? '剪贴板同步已暂停' : '剪贴板未同步';
     var priority = 0;
-    for (final status in statuses) {
-      final next = switch (status.phase) {
+
+    void addStatus(String? phase, {required bool incoming, bool file = false,
+        double? progress, String? name}) {
+      if (phase == null) return;
+      final message = name ?? _label(phase, incoming: incoming, file: file, progress: progress);
+      final next = switch (phase) {
         'transferring' => 6,
-        'offered' when status.incoming => 5,
+        'offered' when incoming => 5,
         'failed' || 'cancelled' || 'expired' || 'paused' => 4,
         'offered' => 3,
         'synced' => 2,
@@ -158,19 +113,28 @@ class _ClipboardSessionStatusState extends State<ClipboardSessionStatus> {
       };
       if (next > priority) {
         priority = next;
-        label = status.label;
+        label = message;
       }
+      menu.add(GlassMenuItem(
+        value: null,
+        label: '${incoming ? '接收' : '发送'}${file ? '文件' : '内容'} · $message',
+        enabled: false,
+      ));
     }
-    final menu = <GlassMenuItem<VoidCallback?>>[
-      for (final status in statuses)
-        GlassMenuItem(
-          value: null,
-          label:
-              '${status.incoming ? '接收' : '发送'}${status.file ? '文件' : '内容'} · ${status.label}',
-          enabled: false,
-        ),
-      if (!widget.paused) ...actions,
-    ];
+
+    if (!widget.paused) {
+      if (fileSummary != null) {
+        addStatus('offered', incoming: true, file: true,
+            name: _readyFileLabel(fileSummary.firstName, fileSummary.count));
+      }
+      if (fileSummary == null || incomingFile?.phase != 'offered') {
+        addStatus(incomingFile?.phase, incoming: true, file: true, progress: incomingFile?.progress);
+      }
+      addStatus(outgoingFile?.phase, incoming: false, file: true, progress: outgoingFile?.progress);
+      addStatus(incomingContent?.phase, incoming: true);
+      addStatus(outgoingContent?.phase, incoming: false);
+      menu.addAll(actions);
+    }
     final theme = MacosTheme.of(context);
     return Container(
       height: 34,

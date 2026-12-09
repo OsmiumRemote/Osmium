@@ -1,0 +1,6 @@
+name: osmium_clipboard
+description: Clipboard formats shared by the Osmium Flutter clients.
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: ^3.13.2

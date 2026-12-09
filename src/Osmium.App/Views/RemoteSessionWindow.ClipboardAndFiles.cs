@@ -171,26 +171,13 @@ public sealed partial class RemoteSessionWindow : Window
             canWatch: () => IsSessionWindowForeground(out _),
             offerLifetime: () => TimeSpan.FromMinutes(App.Engine.SettingsService.Settings.ClipboardOfferLifetimeMinutes));
 
-        clipboard.ContentOfferChanged += (offer, state) => DispatcherQueue.TryEnqueue(() =>
+        channel.ClipboardChanged += update => DispatcherQueue.TryEnqueue(() =>
         {
-            if (_isClosed || _remoteSessionEnded || !_sharedClipboardEnabled ||
-                !ReferenceEquals(Volatile.Read(ref _clipboardSync), clipboard)) return;
-            ClipboardStatus.UpdateContentOffer(offer, state);
-            ReceiveClipboardContentMenuItem.Visibility = ClipboardStatus.HasOffer
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-        });
-        clipboard.ContentTransferChanged += (outgoing, state) => DispatcherQueue.TryEnqueue(() =>
-        {
-            if (_isClosed || _remoteSessionEnded || !_sharedClipboardEnabled ||
-                !ReferenceEquals(Volatile.Read(ref _clipboardSync), clipboard)) return;
-            ClipboardStatus.UpdateContentTransfer(outgoing, state);
-        });
-        clipboard.ContentTransferProgress += (outgoing, transferred, total) => DispatcherQueue.TryEnqueue(() =>
-        {
-            if (_isClosed || _remoteSessionEnded || !_sharedClipboardEnabled ||
-                !ReferenceEquals(Volatile.Read(ref _clipboardSync), clipboard)) return;
-            ClipboardStatus.UpdateContentProgress(outgoing, transferred, total);
+            if (_isClosed || _remoteSessionEnded || !ReferenceEquals(Volatile.Read(ref _auxChannel), channel)) return;
+            if (update is ClipboardUpdate.File ? (!_fileTransferEnabled || _hasHostFilePolicy && !_hostAllowsFileTransfer) : !_sharedClipboardEnabled) return;
+            ClipboardStatus.Apply(update);
+            if (update is ClipboardUpdate.Offer)
+                ReceiveClipboardContentMenuItem.Visibility = ClipboardStatus.HasOffer ? Visibility.Visible : Visibility.Collapsed;
         });
         clipboard.Bind();
 
@@ -239,14 +226,6 @@ public sealed partial class RemoteSessionWindow : Window
             clipboard.RecordRemoteWrite,
             action => App.CurrentApp?.DispatchClipboardAsync(action) ?? Task.FromResult(false),
             offerLifetime: () => TimeSpan.FromMinutes(App.Engine.SettingsService.Settings.ClipboardOfferLifetimeMinutes));
-        channel.ClipboardFileStateChanged += (outgoing, state, summary, transferred, total) => DispatcherQueue.TryEnqueue(() =>
-        {
-            if (_isClosed || _remoteSessionEnded || !_fileTransferEnabled ||
-                (_hasHostFilePolicy && !_hostAllowsFileTransfer) ||
-                !ReferenceEquals(Volatile.Read(ref _auxChannel), channel)) return;
-            ClipboardStatus.UpdateFileTransfer(outgoing, state, summary, transferred, total);
-        });
-
         channel.TransferProgressChanged += OnAuxTransferProgressChanged;
 
         if (_launchArgs.Encrypted)

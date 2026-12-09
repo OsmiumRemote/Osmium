@@ -95,7 +95,7 @@ internal sealed class WindowsFileClipboard : IDisposable
     private readonly Dictionary<uint, PendingRange> _ranges = [];
     private readonly SemaphoreSlim _rangeSlots = new(MaxConcurrentRanges);
     private readonly Queue<(uint Revision, uint PasteId)> _closedSources = new();
-    private readonly Queue<uint> _legacyRequests = new();
+    private readonly Queue<uint> _batchRequests = new();
     private Selection? _selection;
     private VirtualOffer? _virtualOffer;
     private uint _revision;
@@ -242,7 +242,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                 ClearVirtualOffer(revision);
                 break;
             case MessageKind.Request when message.Length == MessageSize && request != 0:
-                _ = ServeLegacyRequestAsync(revision, request);
+                _ = ServeFileBatchRequestAsync(revision, request);
                 break;
             case MessageKind.RangeRequest when message.Length == RangeRequestSize && request != 0 &&
                 _channel.PeerSupportsClipboardFileRanges:
@@ -506,15 +506,15 @@ internal sealed class WindowsFileClipboard : IDisposable
     private bool IsSelectionValid(Selection selection) =>
         Environment.TickCount64 < selection.ExpiresAt && selection.Sequence == WindowsClipboardHelper.GetSequenceNumber();
 
-    private async Task ServeLegacyRequestAsync(uint revision, uint request)
+    private async Task ServeFileBatchRequestAsync(uint revision, uint request)
     {
         Selection? selection;
         AuxTransferChannel.FileBatchBuildResult? prepared = null;
         lock (_gate)
         {
-            if (_legacyRequests.Contains(request)) return;
-            _legacyRequests.Enqueue(request);
-            if (_legacyRequests.Count > 64) _legacyRequests.Dequeue();
+            if (_batchRequests.Contains(request)) return;
+            _batchRequests.Enqueue(request);
+            if (_batchRequests.Count > 64) _batchRequests.Dequeue();
             selection = CanPublish ? CurrentSelection(revision) : null;
             if (selection?.Batch.Stream is { } stream) prepared = selection.Batch with { Stream = stream.Fork() };
         }

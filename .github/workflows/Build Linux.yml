@@ -6,6 +6,7 @@ on:
     paths:
       - 'linux/**'
       - 'mac/**'
+      - 'shared/osmium_clipboard/**'
       - 'mobile/android/app/src/main/cpp/**'
       - 'mobile/third_party/**'
       - 'native/deps/opus/**'

@@ -291,7 +291,7 @@ class SessionClipboard {
       _observedRevision = null;
       return;
     }
-    if (!_channel.canAutomaticallySendFile || !_canWatch()) {
+    if (!_channel.canAutomaticallySendFile) {
       _channel.withdrawClipboardFiles();
     }
     if (_polling || !_channel.clipboardPeerReady) return;
@@ -307,12 +307,10 @@ class SessionClipboard {
       );
       if (!_active || readGeneration != _generation || snapshot == null) return;
       if (snapshot['unavailable'] == true) {
-        if (_channel.outgoingContentStatus?.phase != 'paused') {
-          if (_channel.outgoingContentStatus?.phase == 'offered') _revision = null;
-          _generation++;
-          _channel.pauseClipboardContent();
-          _channel.withdrawClipboardFiles();
-        }
+        if (_revision != null) _generation++;
+        _revision = null;
+        _channel.pauseClipboardContent();
+        _channel.withdrawClipboardFiles();
         return;
       }
       final revision = snapshot['revision'] as int?;
@@ -390,7 +388,7 @@ class SessionClipboard {
 
   Future<void> _sendFiles(List<String> paths, int generation, int revision) async {
     bool isCurrent() =>
-        _active && _canWatch() && generation == _generation && _channel.canAutomaticallySendFile;
+        _active && generation == _generation && _channel.canAutomaticallySendFile;
     Future<bool> ownsClipboard() async =>
         isCurrent() && await _platform.readClipboardRevision() == revision && isCurrent();
 

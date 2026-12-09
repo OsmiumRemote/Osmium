@@ -42,6 +42,14 @@ public enum AuxTransferState
     Rejected
 }
 
+public abstract record ClipboardUpdate
+{
+    public sealed record Offer(ClipboardContentOffer? Item, ClipboardContentState State) : ClipboardUpdate;
+    public sealed record Content(bool Outgoing, ClipboardContentState State) : ClipboardUpdate;
+    public sealed record Progress(bool Outgoing, long Bytes, long Total) : ClipboardUpdate;
+    public sealed record File(bool Outgoing, ClipboardFileState State, string Name, long Bytes, long Total) : ClipboardUpdate;
+}
+
 public enum ClipboardFileState
 {
     Available,
@@ -91,7 +99,6 @@ public sealed class AuxTransferChannel : IDisposable
     private const int MaxManifestBytes = 4 * 1024 * 1024;
     private const int MaxDecompressedImageBytes = 64 * 1024 * 1024;
     private const byte ClipboardHtmlCapability = 1;
-    private const byte EagerFileClipboardCapability = 2;
     private const byte ClipboardFileAckCapability = 16;
     private const byte StandardSackCapability = 8;
     private const byte DemandClipboardCapability = 32;
@@ -138,7 +145,6 @@ public sealed class AuxTransferChannel : IDisposable
     private volatile byte _peerClipboardCapabilities;
     internal volatile bool ClipboardCapabilitiesKnown;
     internal bool PeerSupportsClipboardHtml => (_peerClipboardCapabilities & ClipboardHtmlCapability) != 0;
-    internal bool PeerUsesEagerFileClipboard => (_peerClipboardCapabilities & EagerFileClipboardCapability) != 0;
     internal bool PeerSupportsDemandClipboard => (_peerClipboardCapabilities & DemandClipboardCapability) != 0;
     internal bool PeerCanReceiveDemandClipboard => (_peerClipboardCapabilities & NativeDemandClipboardCapability) != 0;
     internal bool PeerSupportsClipboardContentDemand => (_peerClipboardCapabilities & ContentDemandClipboardCapability) != 0;
@@ -190,20 +196,18 @@ public sealed class AuxTransferChannel : IDisposable
     public event Action<byte[]>? DesktopWallpaperReceived;
     public event Action<IReadOnlyList<string>, int, long>? FilesReceived;
     public event Action<AuxTransferProgress>? TransferProgressChanged;
-    public event Action<bool, ClipboardFileState, string, long, long>? ClipboardFileStateChanged;
+    public event Action<ClipboardUpdate>? ClipboardChanged;
 
     internal void RaiseClipboardFileState(bool isOutgoing, ClipboardFileState state, string summary,
-        long transferredBytes = 0, long totalBytes = 0)
+        long transferredBytes = 0, long totalBytes = 0) =>
+        ReportClipboard(new ClipboardUpdate.File(isOutgoing, state, summary, transferredBytes, totalBytes));
+
+    internal void ReportClipboard(ClipboardUpdate update)
     {
-        try
-        {
-            ClipboardFileStateChanged?.Invoke(isOutgoing, state, summary, transferredBytes, totalBytes);
-        }
-        catch (Exception ex)
-        {
-            _log?.Warn($"Clipboard file status callback failed: {ex.GetType().Name}");
-        }
+        try { ClipboardChanged?.Invoke(update); }
+        catch (Exception ex) { _log?.Warn($"Clipboard status callback failed: {ex.GetType().Name}"); }
     }
+
     internal Func<byte[], Task<bool>>? PortPacketReceived { get; set; }
     internal Action<byte[]>? WorkspaceControlReceived { get; set; }
     internal Func<uint, long, WorkspaceFileSink?>? OpenWorkspaceFile { get; set; }
@@ -255,7 +259,6 @@ public sealed class AuxTransferChannel : IDisposable
         _fileClipboard = new WindowsFileClipboard(this, outgoingLimit, clipboardWritten, _log, onClipboardThread, offerLifetime);
     }
 
-    internal bool CanPublishWindowsFileClipboard => _fileClipboard?.CanPublish == true;
 
     internal Task<bool> PublishWindowsFileClipboardAsync(Func<bool> keepSending) =>
         _fileClipboard?.PublishSelectionAsync(keepSending) ?? Task.FromResult(true);
@@ -1506,6 +1509,18 @@ public sealed class AuxTransferChannel : IDisposable
     private static bool RequiresClipboardDelivery(AuxTransferType type) =>
         type == AuxTransferType.FileClipboard || IsClipboardContent(type);
 
+    internal bool WriteClipboardPayload(AuxTransferType type, byte[] bytes, uint? sequence) => type switch
+    {
+        AuxTransferType.ClipboardText => WriteClipboardText?.Invoke(Encoding.UTF8.GetString(bytes), sequence) == true,
+        AuxTransferType.ClipboardImage =>
+            WindowsClipboardHelper.DecompressDib(bytes, MaxDecompressedImageBytes) is { Length: >= 40 } dib &&
+            WriteClipboardImage?.Invoke(dib, sequence) == true,
+        AuxTransferType.ClipboardHtml =>
+            JsonSerializer.Deserialize(bytes, ClipboardWireJsonContext.Default.StringArray) is [string plain, string html] &&
+            WriteClipboardHtml?.Invoke(plain, html, sequence) == true,
+        _ => false
+    };
+
     private async Task DeliverClipboardAsync(IncomingTransfer inc, byte[] bytes)
     {
         if (_disposed || !_incoming.ContainsKey(inc.TransferId)) return;
@@ -1544,17 +1559,7 @@ public sealed class AuxTransferChannel : IDisposable
                 {
                     superseded = inc.TransferId != _latestIncomingClipboard ||
                         WindowsClipboardHelper.GetSequenceNumber() != inc.ClipboardSequenceAtStart;
-                    if (!superseded) written = inc.TransferType switch
-                    {
-                        AuxTransferType.ClipboardText => WriteClipboardText?.Invoke(Encoding.UTF8.GetString(bytes), inc.ClipboardSequenceAtStart) == true,
-                        AuxTransferType.ClipboardImage =>
-                            WindowsClipboardHelper.DecompressDib(bytes, MaxDecompressedImageBytes) is { Length: >= 40 } dib &&
-                            WriteClipboardImage?.Invoke(dib, inc.ClipboardSequenceAtStart) == true,
-                        AuxTransferType.ClipboardHtml =>
-                            JsonSerializer.Deserialize(bytes, ClipboardWireJsonContext.Default.StringArray) is [string plain, string html] &&
-                            WriteClipboardHtml?.Invoke(plain, html, inc.ClipboardSequenceAtStart) == true,
-                        _ => false
-                    };
+                    if (!superseded) written = WriteClipboardPayload(inc.TransferType, bytes, inc.ClipboardSequenceAtStart);
                     if (!written && !superseded)
                         superseded = WindowsClipboardHelper.GetSequenceNumber() != inc.ClipboardSequenceAtStart;
                 }

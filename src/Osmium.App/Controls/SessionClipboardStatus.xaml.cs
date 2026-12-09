@@ -36,7 +36,26 @@ public sealed partial class SessionClipboardStatus : UserControl
         Render();
     }
 
-    internal void UpdateContentOffer(ClipboardContentOffer? offer, ClipboardContentState state)
+    internal void Apply(ClipboardUpdate update)
+    {
+        switch (update)
+        {
+            case ClipboardUpdate.Offer offer:
+                UpdateContentOffer(offer.Item, offer.State);
+                break;
+            case ClipboardUpdate.Content content:
+                UpdateContentTransfer(content.Outgoing, content.State);
+                break;
+            case ClipboardUpdate.Progress progress:
+                UpdateContentProgress(progress.Outgoing, progress.Bytes, progress.Total);
+                break;
+            case ClipboardUpdate.File file:
+                UpdateFileTransfer(file.Outgoing, file.State, file.Name, file.Bytes, file.Total);
+                break;
+        }
+    }
+
+    private void UpdateContentOffer(ClipboardContentOffer? offer, ClipboardContentState state)
     {
         if (state == ClipboardContentState.Available)
         {
@@ -57,7 +76,7 @@ public sealed partial class SessionClipboardStatus : UserControl
         UpdateContentTransfer(false, state);
     }
 
-    internal void UpdateContentTransfer(bool outgoing, ClipboardContentState state)
+    private void UpdateContentTransfer(bool outgoing, ClipboardContentState state)
     {
         Status[] track = outgoing ? _sending : _receiving;
         Status previous = track[ContentTrack];
@@ -90,13 +109,13 @@ public sealed partial class SessionClipboardStatus : UserControl
         };
         bool inProgress = state == ClipboardContentState.Downloading;
         bool keepProgress = previous.InProgress || (!inProgress && previous.Resource == resource);
-        track[ContentTrack] = CreateStatus(resource, inProgress, terminal: !inProgress,
+        track[ContentTrack] = CreateStatus(resource, inProgress,
             transferred: keepProgress ? (state == ClipboardContentState.Completed ? previous.Total : previous.Transferred) : 0,
             total: keepProgress ? previous.Total : 0);
         Render();
     }
 
-    internal void UpdateContentProgress(bool outgoing, long transferred, long total)
+    private void UpdateContentProgress(bool outgoing, long transferred, long total)
     {
         Status[] track = outgoing ? _sending : _receiving;
         if (!track[ContentTrack].InProgress || total <= 0) return;
@@ -108,7 +127,7 @@ public sealed partial class SessionClipboardStatus : UserControl
         Render();
     }
 
-    internal void UpdateFileTransfer(bool outgoing, ClipboardFileState state, string summary, long transferred, long total)
+    private void UpdateFileTransfer(bool outgoing, ClipboardFileState state, string summary, long transferred, long total)
     {
         Status[] track = outgoing ? _sending : _receiving;
         string? displayName = string.IsNullOrWhiteSpace(summary) ? null : summary;
@@ -127,7 +146,7 @@ public sealed partial class SessionClipboardStatus : UserControl
             else _receivingFileOffer = offer;
             if (state == ClipboardFileState.Unavailable && track[FileTrack].Resource == null)
             {
-                track[FileTrack] = CreateStatus("Session_ClipboardFileUnavailable", false, terminal: true);
+                track[FileTrack] = CreateStatus("Session_ClipboardFileUnavailable", false);
             }
             Render();
             return;
@@ -144,7 +163,7 @@ public sealed partial class SessionClipboardStatus : UserControl
             _ => null,
         };
         bool inProgress = state == ClipboardFileState.Downloading;
-        track[FileTrack] = CreateStatus(resource, inProgress, terminal: !inProgress,
+        track[FileTrack] = CreateStatus(resource, inProgress,
             summary: inProgress ? displayName : null,
             transferred: Math.Clamp(transferred, 0, Math.Max(0, total)), total: total);
         Render();
@@ -166,11 +185,11 @@ public sealed partial class SessionClipboardStatus : UserControl
         _ => "Session_ClipboardFileReady",
     };
 
-    private Status CreateStatus(string? resource, bool inProgress, bool terminal, string? summary = null,
+    private Status CreateStatus(string? resource, bool inProgress, string? summary = null,
         long transferred = 0, long total = 0)
     {
-        if (terminal && !_resultTimer.IsEnabled) _resultTimer.Start();
-        return new Status(resource, inProgress, terminal ? Environment.TickCount64 + ResultVisibilityMs : 0,
+        if (!inProgress && !_resultTimer.IsEnabled) _resultTimer.Start();
+        return new Status(resource, inProgress, inProgress ? 0 : Environment.TickCount64 + ResultVisibilityMs,
             summary, transferred, total);
     }
 
