@@ -11,6 +11,8 @@
     <ProjectName>Osmium</ProjectName>
     <RootNamespace>Osmium</RootNamespace>
     <DefaultLanguage>en-US</DefaultLanguage>
+    <AppxDefaultResourceQualifiers>Language=en-US;zh-CN</AppxDefaultResourceQualifiers>
+    <AppxBundleAutoResourcePackageQualifiers>Scale|DXFeatureLevel</AppxBundleAutoResourcePackageQualifiers>
     <!--
       $(TargetName) should be same as $(RootNamespace) so that the produced binaries (.exe/.pri/etc.)
       have a name that matches the .winmd
@@ -34,6 +36,7 @@
     <ApplicationTypeRevision>10.0</ApplicationTypeRevision>
     <AppContainerApplication>false</AppContainerApplication>
     <AppxPackage>false</AppxPackage>
+    <AppxBundle>Never</AppxBundle>
     <VcpkgEnabled>true</VcpkgEnabled>
     <VcpkgEnableManifest>true</VcpkgEnableManifest>
     <VcpkgTriplet Condition="'$(Platform)' == 'x64'">x64-windows-custom</VcpkgTriplet>
