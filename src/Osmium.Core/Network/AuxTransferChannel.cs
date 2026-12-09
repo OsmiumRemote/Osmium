@@ -250,13 +250,6 @@ public sealed class AuxTransferChannel : IDisposable
         }
     }
 
-    public void AttachWindowsFileClipboard(Func<bool> canSend, Func<bool> canReceive, Action<uint> clipboardWritten,
-        Func<Func<bool>, Task<bool>>? onClipboardThread = null)
-    {
-        _fileClipboard = new WindowsFileClipboard(this, canSend, canReceive, clipboardWritten, _log, onClipboardThread);
-    }
-
-
     internal Task<bool> PublishWindowsFileClipboardAsync(Func<bool> keepSending) =>
         _fileClipboard?.PublishSelectionAsync(keepSending) ?? Task.FromResult(true);
 
@@ -267,7 +260,11 @@ public sealed class AuxTransferChannel : IDisposable
         lock (_clipboardWriteLock) return write();
     }
 
-    internal void AttachWindowsClipboardContent(WindowsClipboardSync clipboard) => _contentClipboard = clipboard;
+    internal void AttachWindowsClipboard(WindowsClipboardSync clipboard, Func<Func<bool>, Task<bool>>? onClipboardThread)
+    {
+        _contentClipboard = clipboard;
+        _fileClipboard = new WindowsFileClipboard(this, clipboard, _log, onClipboardThread);
+    }
 
     public void SendFeatureConfig(AuxFeatureConfig config)
     {
@@ -1516,7 +1513,7 @@ public sealed class AuxTransferChannel : IDisposable
                     {
                         var result = clipboard.WriteContent(bytes, inc.ClipboardSequenceAtStart);
                         written = result == ClipboardWriteResult.Written;
-                        superseded = result == ClipboardWriteResult.Duplicate;
+                        superseded = result == ClipboardWriteResult.Superseded;
                         tooLarge = result == ClipboardWriteResult.TooLarge;
                     }
                     if (!written && !superseded)

@@ -126,13 +126,13 @@ class SessionClipboard {
       if (manifest == null) return false;
       if (previous != null && previous.stamp.copyId == stamp.copyId &&
           previous.stamp.matchesSource(stamp.source)) {
-        if (previous.stamp.copiedAt != stamp.copiedAt || !previous.manifest.matches(manifest)) return false;
-        final retry = (local: previous.local, remote: remote, manifest: manifest, stamp: stamp);
+        if (!previous.manifest.matches(manifest)) return false;
+        final retry = (local: previous.local, remote: remote, manifest: manifest, stamp: previous.stamp);
         _incomingOffer = retry;
         _lastFileOfferRevision = remote;
         return true;
       }
-      if (ClipboardCopyHistory.contains(stamp)) return true;
+      if (ClipboardCopyHistory.supersedes(stamp)) return true;
       final local = ++_localOfferSerial;
       final offer = (local: local, remote: remote, manifest: manifest, stamp: stamp);
       if (!_hasFinderPaste) {
@@ -257,7 +257,7 @@ class SessionClipboard {
   ) => _orderedWrite(() async {
     if (!isCurrent()) return null;
     if (!_active || !_channel.canSendClipboard) return false;
-    if (ClipboardCopyHistory.contains(origin)) return null;
+    if (ClipboardCopyHistory.supersedes(origin)) return null;
     final result = await _platform.writeSessionClipboard(
       {'formats': formats}, expectedRevision: expected, stamp: origin.encode(),
     );

@@ -38,7 +38,7 @@ internal static class ClipboardSessionIdentity
     }
 
     internal static bool IsFrom(ReadOnlySpan<byte> stamp, Guid peer) =>
-        peer != Guid.Empty && stamp.Length == 32 && new Guid(stamp.Slice(8, 16), bigEndian: true) == peer;
+        peer != Guid.Empty && stamp.Length == 32 && stamp[7] < 128 && new Guid(stamp.Slice(8, 16), bigEndian: true) == peer;
 }
 
 // Windows remote windows may live in separate processes. The kernel keeps the

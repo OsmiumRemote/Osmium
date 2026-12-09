@@ -4,7 +4,7 @@ namespace Osmium.Core.Services;
 
 public enum ClipboardContentState { Downloading, Completed, Cancelled, Unavailable }
 
-internal enum ClipboardWriteResult { Unavailable, Written, Duplicate, TooLarge }
+internal enum ClipboardWriteResult { Unavailable, Written, Superseded, TooLarge }
 
 public sealed class WindowsClipboardSync(
     AuxTransferChannel channel, Func<bool> isActive, Func<bool> canShare, Func<bool> imagesEnabled, Func<long> maxBytes,
@@ -23,9 +23,10 @@ public sealed class WindowsClipboardSync(
 
     internal int AutoLimitMb => (int)Math.Clamp(maxBytes() / MiB, 1, 64);
     private long InlineLimit => (long)Math.Min(AutoLimitMb, channel.PeerClipboardAutoLimitMb) * MiB;
-    private bool CanShareContent => !_stopped && isActive() && canShare();
+    internal bool CanShareContent => !_stopped && isActive() && canShare();
 
-    public void Bind() => channel.AttachWindowsClipboardContent(this);
+    public void Bind(Func<Func<bool>, Task<bool>>? onClipboardThread = null) =>
+        channel.AttachWindowsClipboard(this, onClipboardThread);
 
     public void RecordRemoteWrite(uint sequence) => Volatile.Write(ref _remoteWriteSequence, sequence);
 
@@ -127,9 +128,9 @@ public sealed class WindowsClipboardSync(
             !channel.IsFromClipboardPeer(payload.AsSpan(0, ClipboardRaw.StampBytes)) ||
             ClipboardRaw.ReadPacket(payload) is not { } bundle) return ClipboardWriteResult.Unavailable;
         if (bundle.Body.Length > InlineLimit) return ClipboardWriteResult.TooLarge;
-        if (!WindowsClipboardHelper.WriteRawClipboard(bundle, sequence, imagesEnabled(), RecordRemoteWrite, out bool duplicate))
+        if (!WindowsClipboardHelper.WriteRawClipboard(bundle, sequence, imagesEnabled(), RecordRemoteWrite, out bool superseded))
             return ClipboardWriteResult.Unavailable;
-        return duplicate ? ClipboardWriteResult.Duplicate : ClipboardWriteResult.Written;
+        return superseded ? ClipboardWriteResult.Superseded : ClipboardWriteResult.Written;
     }
 
     internal void OnIncomingStarted() => Report(false, ClipboardContentState.Downloading);

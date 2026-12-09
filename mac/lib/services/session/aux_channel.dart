@@ -323,7 +323,6 @@ class AuxTransferChannel {
   bool _peerClipboard = false;
   bool _peerFiles = false;
   FileTransferDirection _fileDirection = FileTransferDirection.bidirectional;
-  bool _clipboardFileDirectionValid = true;
   int _peerMaxFileBytes = 0;
   static const _standardSackCapability = 8;
   static const _nativeDemandClipboardCapability = 64;
@@ -401,25 +400,11 @@ class AuxTransferChannel {
                 _fileDirection != FileTransferDirection.controllerToHost
           : _hostAllowsFiles != false &&
                 _fileDirection != FileTransferDirection.hostToController);
-  bool get canSendClipboardFiles =>
-      !_disposed &&
-      canSendClipboard &&
-      _peerClipboardFileRanges &&
-      (_peerClipboardInfo!.capabilities & _nativeDemandClipboardCapability) != 0 &&
-      _clipboardFileDirectionValid &&
-      _fileDirection != (_isHost
-          ? FileTransferDirection.controllerToHost
-          : FileTransferDirection.hostToController);
+  bool get canSendClipboardFiles => canSendClipboard && _peerClipboardFileRanges &&
+      (_peerClipboardInfo!.capabilities & _nativeDemandClipboardCapability) != 0;
 
-  bool get canReceiveClipboardFiles =>
-      !_disposed &&
-      canSendClipboard &&
-      _peerClipboardFileRanges &&
-      publishClipboardFileOffer != null &&
-      _clipboardFileDirectionValid &&
-      _fileDirection != (_isHost
-          ? FileTransferDirection.hostToController
-          : FileTransferDirection.controllerToHost);
+  bool get canReceiveClipboardFiles => canSendClipboard && _peerClipboardFileRanges &&
+      publishClipboardFileOffer != null;
 
   Future<bool> Function(int revision, Uint8List? manifest, int? expected, ClipboardStamp?)?
       publishClipboardFileOffer;
@@ -1149,7 +1134,6 @@ class AuxTransferChannel {
               data[7],
             );
             _peerFiles = data[6] != 0 && direction != null;
-            _clipboardFileDirectionValid = direction != null;
             _fileDirection = direction ?? FileTransferDirection.bidirectional;
             _peerMaxFileBytes =
                 config.getUint16(8, Endian.little) * 1024 * 1024;

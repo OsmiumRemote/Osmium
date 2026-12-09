@@ -970,7 +970,7 @@ class AuxTransferChannel {
             current,
           ) {
             final delivery = _clipboardWrites.then<bool?>((_) async {
-              if (!current() || ClipboardCopyHistory.contains(content.stamp)) return null;
+              if (!current() || ClipboardCopyHistory.supersedes(content.stamp)) return null;
               final stored = await write(content.formats, content.stamp, revision, current);
               if (stored == true && current()) ClipboardCopyHistory.remember(content.stamp);
               return stored;

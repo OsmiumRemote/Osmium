@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Net.Mime;
 using System.Runtime.InteropServices;
@@ -201,17 +202,17 @@ public static partial class WindowsClipboardHelper
     }
 
     internal static bool WriteRawClipboard(ClipboardRawBundle bundle, uint expectedSequence, bool includeImages,
-        Action<uint> onWritten, out bool duplicate)
+        Action<uint> onWritten, out bool superseded)
     {
-        duplicate = false;
+        superseded = false;
         if (CfRemoteClipboard == 0 || !TryOpenClipboardForWrite(out IntPtr owner)) return false;
         var writes = new List<(uint Format, IntPtr Handle)>();
         var usedFormats = new HashSet<uint>();
         try
         {
-            if (IsCurrentClipboardCopyLocked(bundle.Stamp.Span))
+            if (HasSameOrNewerClipboardCopyLocked(bundle.Stamp.Span))
             {
-                duplicate = true;
+                superseded = true;
                 return true;
             }
             if (GetSequenceNumber() != expectedSequence) return false;
@@ -297,17 +298,27 @@ public static partial class WindowsClipboardHelper
         }
     }
 
-    internal static bool IsCurrentClipboardCopy(ReadOnlySpan<byte> stamp)
+    internal static bool HasSameOrNewerClipboardCopy(ReadOnlySpan<byte> stamp)
     {
         if (!TryOpenClipboardWithRetry()) return false;
-        try { return IsCurrentClipboardCopyLocked(stamp); }
+        try { return HasSameOrNewerClipboardCopyLocked(stamp); }
         finally { CloseClipboard(); }
     }
 
-    private static bool IsCurrentClipboardCopyLocked(ReadOnlySpan<byte> stamp) =>
-        stamp.Length == ClipboardRaw.StampBytes &&
-        TryReadFormatLocked(CfRemoteClipboard, ClipboardRaw.StampBytes, out var marker) &&
-        marker.Length == ClipboardRaw.StampBytes && marker.AsSpan(sizeof(ulong)).SequenceEqual(stamp[sizeof(ulong)..]);
+    private static bool HasSameOrNewerClipboardCopyLocked(ReadOnlySpan<byte> stamp)
+    {
+        if (stamp.Length != ClipboardRaw.StampBytes ||
+            !TryReadFormatLocked(CfRemoteClipboard, ClipboardRaw.StampBytes, out var marker) ||
+            marker.Length != ClipboardRaw.StampBytes ||
+            !marker.AsSpan(8, 16).SequenceEqual(stamp.Slice(8, 16))) return false;
+
+        ulong currentId = BinaryPrimitives.ReadUInt64LittleEndian(marker.AsSpan(24));
+        ulong incomingId = BinaryPrimitives.ReadUInt64LittleEndian(stamp[24..]);
+        long currentTime = BinaryPrimitives.ReadInt64LittleEndian(marker);
+        long incomingTime = BinaryPrimitives.ReadInt64LittleEndian(stamp);
+        return currentId == incomingId || currentTime > incomingTime ||
+            (currentTime == incomingTime && currentId > incomingId);
+    }
 
     internal static void ClearRemoteClipboard(Guid source, uint expectedSequence)
     {

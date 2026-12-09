@@ -155,7 +155,7 @@ public sealed partial class RemoteSessionWindow : Window
                 !ReferenceEquals(Volatile.Read(ref _auxChannel), channel)) return;
             ClipboardStatus.Apply(update);
         });
-        clipboard.Bind();
+        clipboard.Bind(action => App.CurrentApp?.DispatchClipboardAsync(action) ?? Task.FromResult(false));
 
         channel.DesktopWallpaperReceived += wallpaperBytes =>
         {
@@ -194,11 +194,6 @@ public sealed partial class RemoteSessionWindow : Window
             });
         };
 
-        channel.AttachWindowsFileClipboard(
-            () => CanUseClipboardFiles(FileTransferDirection.ControllerToHostOnly),
-            () => CanUseClipboardFiles(FileTransferDirection.HostToControllerOnly),
-            clipboard.RecordRemoteWrite,
-            action => App.CurrentApp?.DispatchClipboardAsync(action) ?? Task.FromResult(false));
         channel.TransferProgressChanged += OnAuxTransferProgressChanged;
 
         if (_launchArgs.Encrypted)
@@ -373,13 +368,6 @@ public sealed partial class RemoteSessionWindow : Window
         {
             Volatile.Read(ref _clipboardSync)?.Check();
         }
-    }
-
-    private bool CanUseClipboardFiles(FileTransferDirection allowed)
-    {
-        if (_isClosed || _remoteSessionEnded || !_sharedClipboardEnabled) return false;
-        var dir = App.Engine.SettingsService.Settings.FileTransferDirection;
-        return dir == FileTransferDirection.Bidirectional || dir == allowed;
     }
 
     internal void EnableWorkspaceFileTransfer()

@@ -90,15 +90,19 @@ ClipboardPeer? readClipboardPeer(Uint8List packet, int offset, Uint8List? boundS
 
 enum ClipboardReceipt { synced, cancelled, failed }
 
-/// Deduplicates the same source copy across parallel direct sessions.
+/// Tracks the most recent copy from each connected source across direct sessions.
 abstract final class ClipboardCopyHistory {
-  static final _copies = <String, int>{};
+  static final _copies = <String, (int time, int id)>{};
 
-  static bool contains(ClipboardStamp stamp) =>
-      _copies[String.fromCharCodes(stamp.source)] == stamp.copyId;
+  static bool supersedes(ClipboardStamp stamp) {
+    final copy = _copies[String.fromCharCodes(stamp.source)];
+    return copy != null && (copy.$2 == stamp.copyId ||
+        copy.$1 > stamp.copiedAt ||
+        (copy.$1 == stamp.copiedAt && copy.$2 > stamp.copyId));
+  }
 
   static void remember(ClipboardStamp stamp) {
-    _copies[String.fromCharCodes(stamp.source)] = stamp.copyId;
+    _copies[String.fromCharCodes(stamp.source)] = (stamp.copiedAt, stamp.copyId);
   }
 
   static void clear(Uint8List source) =>

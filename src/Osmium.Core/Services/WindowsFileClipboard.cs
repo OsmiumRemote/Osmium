@@ -88,9 +88,7 @@ internal sealed class WindowsFileClipboard : IDisposable
     }
 
     private readonly AuxTransferChannel _channel;
-    private readonly Func<bool> _canSend;
-    private readonly Func<bool> _canReceive;
-    private readonly Action<uint> _clipboardWritten;
+    private readonly WindowsClipboardSync _clipboard;
     private readonly LoggingService? _log;
     private readonly Timer _timer;
     private readonly Func<Func<bool>, Task<bool>>? _onClipboardThread;
@@ -109,20 +107,18 @@ internal sealed class WindowsFileClipboard : IDisposable
     private bool _selectionSent;
     private volatile bool _disposed;
 
-    internal WindowsFileClipboard(AuxTransferChannel channel, Func<bool> canSend, Func<bool> canReceive,
-        Action<uint> clipboardWritten, LoggingService? log, Func<Func<bool>, Task<bool>>? onClipboardThread)
+    internal WindowsFileClipboard(AuxTransferChannel channel, WindowsClipboardSync clipboard,
+        LoggingService? log, Func<Func<bool>, Task<bool>>? onClipboardThread)
     {
         _channel = channel;
-        _canSend = canSend;
-        _canReceive = canReceive;
-        _clipboardWritten = clipboardWritten;
+        _clipboard = clipboard;
         _log = log;
         _onClipboardThread = onClipboardThread;
         _timer = new Timer(ReapExpired, null, 1000, 1000);
     }
 
     internal bool CanPublishNative => _onClipboardThread != null;
-    internal bool CanPublish => !_disposed && _canSend();
+    internal bool CanPublish => !_disposed && _clipboard.CanShareContent;
 
     internal async Task<bool> PublishSelectionAsync(Func<bool> keepSending)
     {
@@ -286,9 +282,9 @@ internal sealed class WindowsFileClipboard : IDisposable
         {
             lock (_gate)
             {
-                if (_disposed || !_canReceive() || !_channel.IsFromClipboardPeer(stamp)) return false;
+                if (!CanPublish || !_channel.IsFromClipboardPeer(stamp)) return false;
                 if (unchecked((int)(revision - _remoteRevision)) <= 0) return true;
-                if (WindowsClipboardHelper.IsCurrentClipboardCopy(stamp)) return true;
+                if (WindowsClipboardHelper.HasSameOrNewerClipboardCopy(stamp)) return true;
                 if (expectedSequence is not uint expected || WindowsClipboardHelper.GetSequenceNumber() != expected) return true;
 
                 var offer = new VirtualOffer(revision, stamp, files);
@@ -297,7 +293,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                 offer.Clipboard = clipboard;
                 _virtualOffer = offer;
                 _remoteRevision = revision;
-                _clipboardWritten(WindowsClipboardHelper.GetSequenceNumber());
+                _clipboard.RecordRemoteWrite(WindowsClipboardHelper.GetSequenceNumber());
                 _channel.RaiseClipboardFileState(false, ClipboardFileState.Available, files.Summary, totalBytes: files.TotalBytes);
                 return true;
             }
@@ -309,7 +305,7 @@ internal sealed class WindowsFileClipboard : IDisposable
         TargetPaste paste;
         lock (_gate)
         {
-            if (_disposed || !_canReceive() || !_channel.IsFromClipboardPeer(offer.Stamp) ||
+            if (!CanPublish || !_channel.IsFromClipboardPeer(offer.Stamp) ||
                 _targets.Count >= MaxConcurrentRanges * 4 ||
                 _virtualOffer != offer || offer.Clipboard?.IsCurrent != true) return null;
             paste = new TargetPaste(offer.Revision, NextRequest(), offer.Files.Summary, offer.Files.TotalBytes);
@@ -350,7 +346,7 @@ internal sealed class WindowsFileClipboard : IDisposable
         var range = new PendingRange(paste, opensPaste ? 1 : count, opensPaste);
         lock (_gate)
         {
-            if (_disposed || !_canReceive() || !_targets.ContainsKey(paste.Id))
+            if (!CanPublish || !_targets.ContainsKey(paste.Id))
                 throw new IOException("The clipboard file transfer has ended.");
             request = NextRequest();
             paste.LastReadAt = Environment.TickCount64;
@@ -572,7 +568,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                 if (CanPublish && (entry.Value.PendingRanges > 0 || now - entry.Value.LastReadAt < PasteIdleMs)) continue;
                 FinishSource(entry.Key, entry.Value);
             }
-            expired = _targets.Values.Where(paste => !_canReceive() || now - paste.LastReadAt >= PasteIdleMs).ToArray();
+            expired = _targets.Values.Where(paste => !CanPublish || now - paste.LastReadAt >= PasteIdleMs).ToArray();
         }
         if (withdrawn != 0)
         {

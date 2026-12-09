@@ -1152,16 +1152,7 @@ public sealed partial class P2PCoordinator : IDisposable
                     clipboard.Check(refreshFiles: true);
                 };
 
-                clipboard.Bind();
-
-                auxChannel.AttachWindowsFileClipboard(
-                    () => !_hostViewOnlySession && _hostRemoteSharedClipboardEnabled &&
-                          (FileTransferDirection)_hostRemoteFileTransferDirection is
-                              FileTransferDirection.Bidirectional or FileTransferDirection.HostToControllerOnly,
-                    () => !_hostViewOnlySession && _hostRemoteSharedClipboardEnabled &&
-                          (FileTransferDirection)_hostRemoteFileTransferDirection is
-                              FileTransferDirection.Bidirectional or FileTransferDirection.ControllerToHostOnly,
-                    clipboard.RecordRemoteWrite, OnClipboardThread);
+                clipboard.Bind(OnClipboardThread);
 
                 _hostStatsDelegate = (in OsmiumHostStats stats) =>
                 {
