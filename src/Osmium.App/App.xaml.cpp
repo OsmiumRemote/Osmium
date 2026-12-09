@@ -4667,7 +4667,7 @@ namespace winrt::Osmium::implementation
         catch (...)
         {
             m_settingsViewModel.HostDisplayBehaviorIndex(static_cast<std::int32_t>(previous));
-            ShowErrorDialog(LocalizationService::GetString(L"Settings_HostDisplayBehaviorSaveFailed"));
+            ShowErrorDialog(::Osmium::Core::LocalizationService::GetString(L"Settings_HostDisplayBehaviorSaveFailed"));
         }
     }
 
