@@ -95,6 +95,7 @@ export namespace Osmium::Core
         int HostMaxHeight{};
         bool HostLimitVideoRates{};
         bool HostFixedFrameRate{};
+        bool HostWakeDisplayOnConnect{true};
         int HostMaxFps{ 120 };
         int HostMaxBitrateKbps{ 60000 };
         VideoCodecPreference HostCodec{ VideoCodecPreference::Auto };
@@ -202,5 +203,6 @@ export namespace Osmium::Core
         static int ResolveStreamFps(int preference, int localHz = 0, int hostHz = 0) noexcept;
         static int GetDefaultBitrateKbps(int width, int height, int fps, bool yuv444 = false) noexcept;
         void ResetAdvancedSettingsToDefaults() noexcept;
+        int EffectiveRelayMaxBitrateKbps() const noexcept;
     };
 }

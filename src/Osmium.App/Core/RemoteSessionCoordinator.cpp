@@ -168,6 +168,7 @@ namespace Osmium::Core
         bool encryptionEnabled{ true };
         bool relayOnly{};
         bool viewOnly{};
+        bool webClient{};
         bool setupInProgress{}; // protected by coordinator mutex
         std::atomic_bool cancelled{};
         std::atomic<void*> nativeHost{};
@@ -954,8 +955,7 @@ namespace Osmium::Core
                 hostConfig.maxHeight = display->height;
                 hostConfig.maxFps = std::min(requestedHz, displayHz);
                 hostConfig.maxBitrateKbps = preferences.HostLimitVideoRates ? preferences.HostMaxBitrateKbps : 0;
-                hostConfig.relayMaxBitrateKbps = preferences.AdvancedSettingsUnlocked ?
-                    std::clamp(preferences.AdvRelayMaxBitrateKbps, 2000, 60000) : 16000;
+                hostConfig.relayMaxBitrateKbps = preferences.EffectiveRelayMaxBitrateKbps();
                 hostConfig.codecPreference = static_cast<int>(preferences.HostCodec);
                 hostConfig.encoderPreference = static_cast<int>(preferences.HostEncoderMode);
                 hostConfig.allowInputControl = 1;
@@ -1095,6 +1095,7 @@ namespace Osmium::Core
                 return;
             }
             session->viewOnly = JsonBool(message, L"viewOnlyRequested", false);
+            session->webClient = JsonBool(message, L"webrtcRequested", false) || session->clientName == L"Osmium Web";
             const bool sameAccount = JsonBool(message, L"sameAccountVerified", false);
             session->sameAccount = sameAccount;
             session->controllerUserId = JsonString(message, L"controllerUserId");
@@ -1215,7 +1216,8 @@ namespace Osmium::Core
             }
             if (session->cancelled) throw std::runtime_error("Host session cancelled");
             session->sessionKey.clear();
-            const auto nativeHost = engine_.StartHostSession(session->transport, profile, negotiated, session->viewOnly);
+            const auto nativeHost = engine_.StartHostSession(session->transport, profile, preferences, negotiated,
+                session->viewOnly, session->webClient);
             {
                 std::lock_guard lock(mutex_);
                 session->startedAt = std::chrono::steady_clock::now();

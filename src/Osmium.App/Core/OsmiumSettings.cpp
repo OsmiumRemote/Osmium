@@ -62,6 +62,11 @@ namespace Osmium::Core
         return std::clamp(static_cast<int>(std::nearbyint(resolutionFactor * fpsFactor)) * 1000, 1000, 500000);
     }
 
+    int OsmiumSettings::EffectiveRelayMaxBitrateKbps() const noexcept
+    {
+        return AdvancedSettingsUnlocked ? std::clamp(AdvRelayMaxBitrateKbps, 2000, 60000) : 16000;
+    }
+
     void OsmiumSettings::ResetAdvancedSettingsToDefaults() noexcept
     {
         AdvStunProbeTimeoutMs = 3500; AdvP2pPunchTimeoutMs = 1800; AdvP2pMaxAttempts = 2;

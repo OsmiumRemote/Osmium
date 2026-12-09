@@ -158,6 +158,13 @@ struct OsmiumHostStats
 
 };
 
+enum OsmiumHostAudioMode : std::int32_t
+{
+    OSMIUM_HOST_AUDIO_DISABLED = 0,
+    OSMIUM_HOST_AUDIO_MIXED = 1,
+    OSMIUM_HOST_AUDIO_MUSIC = 2
+};
+
 struct OsmiumHostConfig
 {
     std::int32_t displayIndex;

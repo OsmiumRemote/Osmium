@@ -8,6 +8,7 @@ import std;
 import winrt_base;
 import Osmium.Core.NativeEngineApi;
 import Osmium.Core.SettingsService;
+import Osmium.Core.OsmiumSettings;
 import Osmium.Core.WindowsWallpaper;
 import Osmium.Core.DisplayService;
 import Osmium.Core.WindowsCompatibility;
@@ -447,20 +448,30 @@ export namespace Osmium::Core
         }
 
         void* StartHostSession(Transport const& transport, LocalProfile const& settings,
-            OsmiumClientConfig const& negotiatedProfile, bool viewOnly = false) const
+            OsmiumSettings const& preferences, OsmiumClientConfig const& negotiatedProfile, bool viewOnly, bool webClient) const
         {
+            auto preferredGpu = std::wstring_view(preferences.PreferredEncoderGpuId);
+            const auto first = preferredGpu.find_first_not_of(L" \t\r\n");
+            preferredGpu = first == std::wstring_view::npos ? std::wstring_view{} :
+                preferredGpu.substr(first, preferredGpu.find_last_not_of(L" \t\r\n") - first + 1);
+            const auto gpuId = winrt::to_string(preferredGpu);
             OsmiumHostConfig config{};
             config.displayIndex = settings.hostDisplayIndex;
             config.maxWidth = settings.hostMaxWidth;
             config.maxHeight = settings.hostMaxHeight;
             config.maxFps = settings.hostLimitVideoRates ? settings.hostMaxFps : 0;
             config.maxBitrateKbps = settings.hostLimitVideoRates ? settings.hostMaxBitrateKbps : 0;
-            config.captureAudio = settings.hostCaptureAudio ? 1 : 0;
+            config.relayMaxBitrateKbps = preferences.EffectiveRelayMaxBitrateKbps();
+            config.codecPreference = static_cast<int>(preferences.HostCodec);
+            config.encoderPreference = static_cast<int>(preferences.HostEncoderMode);
+            config.captureAudio = settings.hostCaptureAudio ?
+                (webClient ? OSMIUM_HOST_AUDIO_MIXED : OSMIUM_HOST_AUDIO_MUSIC) : OSMIUM_HOST_AUDIO_DISABLED;
+            config.preferredEncoderGpuId = gpuId.empty() ? nullptr : gpuId.c_str();
             config.allowInputControl = settings.hostAllowInputControl && !viewOnly ? 1 : 0;
             config.captureCursor = settings.hostCaptureCursor ? 1 : 0;
             config.allowRemoteDriverMgmt = settings.hostAllowRemoteDriverMgmt && !viewOnly ? 1 : 0;
             config.requireLocalDriverConfirm = settings.hostRequireDriverConfirm ? 1 : 0;
-            config.wakeDisplayOnConnect = 1;
+            config.wakeDisplayOnConnect = preferences.HostWakeDisplayOnConnect ? 1 : 0;
             void* host = StartHostSession(transport, config, negotiatedProfile);
             if (!host) return nullptr;
             Export<decltype(&Osmium_HostSetVirtualKeyboardPermission)>("Osmium_HostSetVirtualKeyboardPermission")(
