@@ -32,13 +32,21 @@ public static partial class WindowsClipboardHelper
         ("text/rtf", ClipboardRaw.WinRtf, "Rich Text Format"),
     ];
 
-    internal static unsafe byte[]? ReadRawClipboardPacket(uint expectedSequence, bool includeImages, long limit, out bool oversized)
+    internal static bool HasImageClipboardFormats() =>
+        IsClipboardFormatAvailable(CfDib) || IsClipboardFormatAvailable(CfDibV5) ||
+        IsClipboardFormatAvailable(CfTiff) || RawAliases.Any(format =>
+            ClipboardRaw.IsImage(format.Mime) &&
+            (IsClipboardFormatAvailable(RegisterClipboardFormatW(format.Mime)) ||
+             format.Name != null && IsClipboardFormatAvailable(RegisterClipboardFormatW(format.Name))));
+
+    internal static unsafe byte[]? ReadRawClipboardPacket(uint expectedSequence, bool includeImages, long limit, out bool oversized,
+        bool requireImage = false)
     {
         oversized = false;
         if (!TryOpenClipboardWithRetry()) return null;
         try
         {
-            if (GetSequenceNumber() != expectedSequence || HasDropFiles() || HasRemoteOrigin()) return null;
+            if (GetSequenceNumber() != expectedSequence || HasRemoteOrigin()) return null;
             var available = new List<(uint Native, string Id, string? NativeAlias)>();
             for (uint native = EnumerateRawClipboardFormat(0); native != 0; native = EnumerateRawClipboardFormat(native))
             {
@@ -122,7 +130,8 @@ public static partial class WindowsClipboardHelper
 
             if (GetSequenceNumber() != expectedSequence) return null;
             oversized = overLimit;
-            if (overLimit || tooManyFormats || formats.Count == 0) return null;
+            if (overLimit || tooManyFormats || formats.Count == 0 ||
+                requireImage && !formats.Any(format => ClipboardRaw.IsImage(format.Id))) return null;
             byte[] metadata = ClipboardRaw.EncodeManifest(formats);
             if (metadata.Length > ClipboardRaw.MaxMetadataBytes) return null;
             byte[] packet = ClipboardRaw.AllocatePacket(ClipboardSessionIdentity.Stamp(expectedSequence), metadata, bodySize);

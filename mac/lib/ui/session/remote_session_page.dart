@@ -690,6 +690,16 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
             ),
             const SizedBox(width: 8),
           ],
+          if (_session.clipboard case final clipboard?) ...[
+            ClipboardSessionStatus(
+              key: ObjectKey(clipboard),
+              clipboard: clipboard,
+              paused: _session.clipboardSharingPaused,
+              isHost: false,
+              chooseFileDestination: _session.platformBridge.chooseClipboardFileDestination,
+            ),
+            const SizedBox(width: 6),
+          ],
           Builder(
             builder: (buttonContext) => OsmiumButton(
               secondary: true,
@@ -793,21 +803,6 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
               listenable: _session,
               builder: (_, _) => _toolbar(),
             ),
-          ListenableBuilder(
-            listenable: _session,
-            builder: (_, _) {
-              final clipboard = _session.clipboard;
-              if (clipboard == null) return const SizedBox.shrink();
-              return ClipboardSessionStatus(
-                key: ObjectKey(clipboard),
-                clipboard: clipboard,
-                paused: _session.clipboardSharingPaused,
-                isHost: false,
-                chooseFileDestination:
-                    _session.platformBridge.chooseClipboardFileDestination,
-              );
-            },
-          ),
           Expanded(
             child: Stack(
               fit: StackFit.expand,

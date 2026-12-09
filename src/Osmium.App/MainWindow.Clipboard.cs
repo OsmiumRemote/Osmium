@@ -10,6 +10,7 @@ public sealed partial class MainWindow
     {
         var coordinator = App.Engine.Coordinator;
         HostClipboardStatus.IsHost = true;
+        HostClipboardStatus.Reset();
         coordinator.HostClipboardChanged += OnHostClipboardChanged;
     }
 

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' show min;
+import 'dart:math' show max, min;
 import 'dart:typed_data';
 
 import 'package:osmium_clipboard/clipboard_control.dart';
@@ -74,10 +74,11 @@ class AuxTransferProgressEvent {
 }
 
 class ClipboardFileManifest {
-  ClipboardFileManifest._(this.entries, this.roots);
+  ClipboardFileManifest._(this.entries, this.roots, this.totalBytes);
 
   final Map<String, (int size, bool dir)> entries;
   final List<String> roots;
+  final int totalBytes;
 
   static ClipboardFileManifest? parse(Uint8List bytes) {
     try {
@@ -108,7 +109,7 @@ class ClipboardFileManifest {
         if (slash < 0 ? !rootSet.remove(path) : entries[path.substring(0, slash)]?.$2 != true) return null;
       }
       if (rootSet.isNotEmpty) return null;
-      return ClipboardFileManifest._(entries, roots);
+      return ClipboardFileManifest._(entries, roots, length);
     } on Object {
       return null; // Untrusted offer metadata.
     }
@@ -133,10 +134,45 @@ class ClipboardFileManifest {
   }
 }
 
-class ClipboardFileDownload {
-  ClipboardFileDownload(this.manifest, this.directory, this._publish);
+class ClipboardFileProgress {
+  ClipboardFileProgress(this.manifest);
 
   final ClipboardFileManifest manifest;
+  final _ranges = <int, List<(int, int)>>{};
+  final _fileBytes = <int, int>{};
+  int bytes = 0;
+
+  int get total => manifest.totalBytes;
+  int bytesFor(int index) => _fileBytes[index] ?? 0;
+
+  void record(int index, int start, int count) {
+    var end = start + count;
+    final ranges = _ranges.putIfAbsent(index, () => []);
+    var i = 0;
+    while (i < ranges.length && ranges[i].$2 < start) {
+      i++;
+    }
+    var added = 0;
+    while (i < ranges.length && ranges[i].$1 <= end) {
+      final (left, right) = ranges.removeAt(i);
+      added -= right - left;
+      start = min(start, left);
+      end = max(end, right);
+    }
+    ranges.insert(i, (start, end));
+    added += end - start;
+    _fileBytes[index] = bytesFor(index) + added;
+    bytes += added;
+  }
+}
+
+class ClipboardFileDownload {
+  ClipboardFileDownload(this.manifest, this.directory, this._publish, {this.onProgress})
+      : progress = ClipboardFileProgress(manifest);
+
+  final ClipboardFileManifest manifest;
+  final ClipboardFileProgress progress;
+  final void Function()? onProgress;
   final Directory directory;
   final Future<bool> Function() _publish;
 
@@ -164,6 +200,8 @@ class ClipboardFileDownload {
               final data = await read(index, offset, count);
               if (data == null || !allowed()) return false;
               await output.writeFrom(data);
+              progress.record(index, offset, data.length);
+              onProgress?.call();
               offset += data.length;
             }
           } finally {
@@ -177,6 +215,15 @@ class ClipboardFileDownload {
   }
 }
 
+class _ClipboardRangeProgress {
+  _ClipboardRangeProgress(this.progress);
+
+  final ClipboardFileProgress progress;
+  int pending = 0;
+  bool closed = false;
+  bool expired = false;
+}
+
 class _ClipboardFilePaste {
   _ClipboardFilePaste(this.revision);
 
@@ -186,6 +233,8 @@ class _ClipboardFilePaste {
 
 class _ClipboardFileSelection {
   _ClipboardFileSelection(this.revision, this.ownsClipboard);
+
+  ClipboardFileManifest? manifest;
 
   final int revision;
   final handles = <int, PinnedClipboardFile>{};
@@ -309,6 +358,7 @@ class AuxTransferChannel {
 
   static const int _chunkSize = 1160;
   static const int _windowSize = 48;
+  static const int _clipboardWindowSize = 64;
   static const int _workspaceWindowSize = 1024;
   static const int maxPortPacketBytes = 16 * 1024 + 5;
 
@@ -447,6 +497,8 @@ class AuxTransferChannel {
   final _downloads = <int, _ClipboardFilePaste>{};
   int _nextClipboardRequest = 0;
   void Function(String phase)? outgoingClipboardFileStatus;
+  void Function(String phase, ClipboardFileProgress progress)? outgoingClipboardFileProgress;
+  final _outgoingFileProgress = <int, _ClipboardRangeProgress>{};
 
   int _nextFileRequest() {
     _nextClipboardRequest = (_nextClipboardRequest + 1) & 0xffffffff;
@@ -512,9 +564,10 @@ class AuxTransferChannel {
   int _clipboardRangeResponses = 0;
 
   void _expireClipboardRanges([int? now]) {
-    _clipboardRangePastes.removeWhere((_, paste) {
+    _clipboardRangePastes.removeWhere((key, paste) {
       if (now != null && paste.$2 > now) return false;
       paste.$1.release();
+      _closeOutgoingFileProgress(key, expired: true);
       return true;
     });
   }
@@ -771,6 +824,8 @@ class AuxTransferChannel {
       if (batch == null) return false;
       final (manifest, _, _) = batch;
       if (manifest.length > _maxFileManifest) throw const FileSystemException('文件过大');
+      selection.manifest = ClipboardFileManifest.parse(manifest);
+      if (selection.manifest == null) return false;
       if (!allowed() || !await ownsClipboard() || !allowed()) return false;
       _offeredFiles?.release();
       _offeredFiles = selection;
@@ -841,7 +896,7 @@ class AuxTransferChannel {
       if (paste != null && paste.$1.revision == revision) {
         _clipboardRangePastes.remove(request);
         paste.$1.release();
-        if (identical(_offeredFiles, paste.$1)) outgoingClipboardFileStatus?.call('offered');
+        _closeOutgoingFileProgress(request);
       }
       return true;
     }
@@ -879,10 +934,30 @@ class AuxTransferChannel {
     }
     offer.retain();
     _clipboardRangePastes[pasteId] = (offer, _clipboardPasteDeadline());
-    outgoingClipboardFileStatus?.call('transferring');
-    if (allowed()) return true;
+    if (allowed()) {
+      if (offer.manifest case final manifest?) {
+        final progress = ClipboardFileProgress(manifest);
+        _outgoingFileProgress[pasteId] = _ClipboardRangeProgress(progress);
+        outgoingClipboardFileProgress?.call('transferring', progress);
+      }
+      return true;
+    }
     _clipboardRangePastes.remove(pasteId)?.$1.release();
     return false;
+  }
+
+  void _closeOutgoingFileProgress(int pasteId, {bool expired = false}) {
+    final state = _outgoingFileProgress[pasteId];
+    if (state == null) return;
+    state.closed = true;
+    state.expired |= expired;
+    if (state.pending != 0) return;
+    _outgoingFileProgress.remove(pasteId);
+    final progress = state.progress;
+    outgoingClipboardFileProgress?.call(
+      !state.expired && progress.bytes == progress.total ? 'synced' : 'failed',
+      progress,
+    );
   }
 
   int _clipboardPasteDeadline() => DateTime.now().millisecondsSinceEpoch + _clipboardPasteIdleMs;
@@ -905,8 +980,19 @@ class AuxTransferChannel {
     if (bytes == null) return false;
     _clipboardRangePastes[pasteId] = (selection, _clipboardPasteDeadline());
     _clipboardRangeResponses++;
+    final state = _outgoingFileProgress[pasteId];
+    if (state != null) state.pending++;
     unawaited(_sendFileControl(_clipboardRangeData, revision, request, bytes)
-        .whenComplete(() => _clipboardRangeResponses--));
+        .then((sent) {
+          if (state == null || _disposed) return;
+          if (sent) state.progress.record(entry, offset, count);
+          if (!state.closed) outgoingClipboardFileProgress?.call('transferring', state.progress);
+        }).whenComplete(() {
+          _clipboardRangeResponses--;
+          if (state == null) return;
+          state.pending--;
+          if (state.closed) _closeOutgoingFileProgress(pasteId);
+        }));
     return true;
   }
 
@@ -1294,7 +1380,8 @@ class AuxTransferChannel {
       return;
     }
 
-    if (chunkIndex >= inc.baseSeq && chunkIndex < inc.baseSeq + _windowSize) {
+    final window = _isClipboard(inc.type) ? _clipboardWindowSize : _windowSize;
+    if (chunkIndex >= inc.baseSeq && chunkIndex < inc.baseSeq + window) {
       inc.outOfOrder.putIfAbsent(chunkIndex, () => Uint8List.fromList(payload));
       while (inc.outOfOrder.containsKey(inc.baseSeq)) {
         final next = inc.outOfOrder.remove(inc.baseSeq)!;
@@ -1660,8 +1747,11 @@ class AuxTransferChannel {
 
       var burst = 0;
       final portMapping = tr.type == AuxTransferType.portMapping;
-      final maxBurst = portMapping ? portBudget.clamp(0, 4) : _maxBurst;
-      final winEnd = (tr.baseSeq + _windowSize).clamp(0, tr.totalChunks);
+      // Raw clipboard is bounded and must arrive in full before paste can work.
+      final clipboard = _isClipboard(tr.type);
+      final maxBurst = portMapping ? portBudget.clamp(0, 4) : clipboard ? 32 : _maxBurst;
+      final window = clipboard ? _clipboardWindowSize : _windowSize;
+      final winEnd = (tr.baseSeq + window).clamp(0, tr.totalChunks);
 
       for (
         var seq = tr.baseSeq;
@@ -1915,6 +2005,8 @@ class AuxTransferChannel {
     readClipboardRevision = null;
     publishClipboardFileOffer = null;
     outgoingClipboardFileStatus = null;
+    outgoingClipboardFileProgress = null;
+    _outgoingFileProgress.clear();
     _offeredFiles?.release();
     _offeredFiles = null;
     _expireClipboardRanges();

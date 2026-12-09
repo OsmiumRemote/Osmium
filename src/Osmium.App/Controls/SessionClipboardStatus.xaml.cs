@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Osmium.Core.Network;
 using Osmium.Core.Services;
@@ -8,75 +9,185 @@ namespace Osmium.App.Controls;
 
 public sealed partial class SessionClipboardStatus : UserControl
 {
-    private ClipboardUpdate? _current;
+    private readonly Dictionary<(bool Outgoing, uint Id), ClipboardUpdate.File> _active = [];
+    private readonly Dictionary<string, TreeViewNode> _nodes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DispatcherTimer _hintTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly ToolTip _hint = new();
+    private ClipboardUpdate.File? _file;
+    private ClipboardUpdate? _content;
+    private (bool Outgoing, uint Id)? _shownFiles;
+    private bool _detailsOpen;
 
     internal bool IsHost { get; set; }
 
-    public SessionClipboardStatus() => InitializeComponent();
+    public SessionClipboardStatus()
+    {
+        InitializeComponent();
+        ToolTipService.SetToolTip(StatusButton, _hint);
+        _hintTimer.Tick += (_, _) => HideHint();
+        Unloaded += (_, _) => HideHint();
+        Render();
+    }
 
     internal void Apply(ClipboardUpdate update)
     {
-        if (update is ClipboardUpdate.File { State: ClipboardFileState.Unavailable or ClipboardFileState.Released } file)
+        if (update is ClipboardUpdate.File file)
         {
-            var state = file.State == ClipboardFileState.Unavailable
-                ? ClipboardFileState.Available : ClipboardFileState.Downloading;
-            if (_current is ClipboardUpdate.File current && current.State == state &&
-                current.Outgoing == file.Outgoing && current.Name == file.Name &&
-                (file.Total == current.Total || (file.State == ClipboardFileState.Unavailable && file.Total == 0)))
+            var key = (file.Outgoing, file.PasteId);
+            if (file is { State: ClipboardFileState.Downloading, PasteId: not 0 })
+                _active[key] = file;
+            else
+                _active.Remove(key);
+
+            if (file.State is ClipboardFileState.Unavailable or ClipboardFileState.Released)
             {
-                Reset();
+                if (_file is { } current && current.Outgoing == file.Outgoing &&
+                    (file.PasteId != 0 ? current.PasteId == file.PasteId :
+                        current.State == ClipboardFileState.Available && current.Name == file.Name))
+                    _file = null;
             }
-            return;
+            else if (file.PasteId != 0 || _file?.State != ClipboardFileState.Downloading)
+                _file = file;
         }
-        _current = update;
+        else
+        {
+            _content = update;
+        }
         Render();
+        if (update is not ClipboardUpdate.File && !_detailsOpen && IsLoaded)
+        {
+            _hint.Content = ContentLabel();
+            _hint.IsOpen = true;
+            _hintTimer.Stop();
+            _hintTimer.Start();
+        }
     }
 
     internal void Reset()
     {
-        _current = null;
+        _file = null;
+        _content = null;
+        _active.Clear();
+        HideHint();
         Render();
     }
 
     internal void Render()
     {
-        string text = _current switch
-        {
-            ClipboardUpdate.TooLarge => GetString("Session_ClipboardTooLarge"),
-            ClipboardUpdate.Content { State: ClipboardContentState.Completed } content => Format(
-                content.Outgoing ? "Session_ClipboardSyncedTo" : "Session_ClipboardSyncedFrom", Peer),
-            ClipboardUpdate.Content { State: ClipboardContentState.Downloading } content =>
-                WithDirection(GetString("Session_ClipboardSyncing"), content.Outgoing),
-            ClipboardUpdate.Content => GetString("Session_ClipboardSyncFailed"),
-            ClipboardUpdate.File file => FormatFile(file),
-            _ => string.Empty,
-        };
-        if (StatusText.Text != text) StatusText.Text = text;
-        Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var selected = _file is { } latest && _active.TryGetValue((latest.Outgoing, latest.PasteId), out var active)
+            ? active : _active.Values.FirstOrDefault() ?? _file;
+        bool running = selected?.State == ClipboardFileState.Downloading;
+        Heading.Text = GetString("Session_ClipboardIndicator");
+        AutomationProperties.SetName(StatusButton, Heading.Text);
+        if (!_hint.IsOpen) _hint.Content = Heading.Text;
+        ClipboardIcon.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
+        Progress.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        Progress.IsActive = running;
+        Progress.Value = running && selected!.Total > 0 ? selected.Bytes * 100d / selected.Total : 0;
+        Progress.IsIndeterminate = running && selected!.Total == 0;
+        StatusText.Text = running && selected!.Total > 0
+            ? SizePair(selected.Bytes, selected.Total)
+            : selected?.State switch
+            {
+                ClipboardFileState.Completed or ClipboardFileState.Transferred => GetString("Session_ClipboardFileDone"),
+                ClipboardFileState.Failed => GetString("Session_ClipboardFileSyncFailed"),
+                _ => Heading.Text,
+            };
+        DetailText.Text = selected is { } file ? FileLabel(file) : ContentLabel();
+        ContentText.Visibility = selected != null && _content != null ? Visibility.Visible : Visibility.Collapsed;
+        ContentText.Text = ContentLabel();
+        if (_detailsOpen) RenderFiles(selected, running);
+        Visibility = IsHost && selected == null && _content == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private string FormatFile(ClipboardUpdate.File file)
+    private void RenderFiles(ClipboardUpdate.File? file, bool running)
     {
-        string label = GetString(file.State switch
+        var key = file is { Items.Count: > 0 } ? (file.Outgoing, file.PasteId) : ((bool, uint)?)null;
+        if (_shownFiles != key)
         {
-            ClipboardFileState.Available => file.Outgoing
-                ? "Session_ClipboardFileAwaitingPaste" : "Session_ClipboardFileReady",
-            ClipboardFileState.Downloading => "Session_ClipboardFileSyncing",
-            ClipboardFileState.Transferred => "Session_ClipboardFileTransferred",
-            ClipboardFileState.Completed => "Session_ClipboardFileSynced",
-            _ => "Session_ClipboardFileSyncFailed",
-        });
-        if (file.State != ClipboardFileState.Failed) label = WithDirection(label, file.Outgoing);
-        if (file.Total > 0 && file.State != ClipboardFileState.Available)
-        {
-            label = Format("Session_ClipboardProgressFmt", label, $"{file.Bytes:N0} B", $"{file.Total:N0} B");
+            _shownFiles = key;
+            _nodes.Clear();
+            FileTree.RootNodes.Clear();
+            if (key != null)
+            {
+                foreach (var item in file!.Items!.OrderBy(item => item.Path, StringComparer.OrdinalIgnoreCase))
+                {
+                    string path = item.Path;
+                    int slash = path.LastIndexOf('/');
+                    var node = new TreeViewNode();
+                    _nodes.Add(path, node);
+                    if (slash >= 0 && _nodes.TryGetValue(path[..slash], out var parent))
+                        parent.Children.Add(node);
+                    else
+                        FileTree.RootNodes.Add(node);
+                }
+            }
         }
-        return string.IsNullOrWhiteSpace(file.Name) ? label : Format("Session_ClipboardStatusFmt", label, file.Name);
+        if (key != null)
+        {
+            foreach (var item in file!.Items!)
+            {
+                string name = item.Path[(item.Path.LastIndexOf('/') + 1)..];
+                string text = item.IsDirectory ? name
+                    : running ? $"{name}   {SizePair(item.Bytes, item.Total)}"
+                    : file.State is ClipboardFileState.Completed or ClipboardFileState.Transferred ? $"{name}   ✓" : name;
+                if (!Equals(_nodes[item.Path].Content, text)) _nodes[item.Path].Content = text;
+            }
+        }
+        FileTree.Visibility = key == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void DetailsOpened(object sender, object args)
+    {
+        _detailsOpen = true;
+        HideHint();
+        Render();
+    }
+
+    private void DetailsClosed(object sender, object args) => _detailsOpen = false;
+
+    private void HideHint()
+    {
+        _hintTimer.Stop();
+        _hint.IsOpen = false;
+        _hint.Content = Heading.Text;
+    }
+
+    private string ContentLabel() => _content switch
+    {
+        ClipboardUpdate.TooLarge => GetString("Session_ClipboardTooLarge"),
+        ClipboardUpdate.Content { State: ClipboardContentState.Completed } content =>
+            Format(content.Outgoing ? "Session_ClipboardSyncedTo" : "Session_ClipboardSyncedFrom", Peer),
+        ClipboardUpdate.Content { State: ClipboardContentState.Downloading } content =>
+            WithDirection(GetString("Session_ClipboardSyncing"), content.Outgoing),
+        _ => GetString("Session_ClipboardSyncFailed"),
+    };
+
+    private string FileLabel(ClipboardUpdate.File file) => file.State switch
+    {
+        ClipboardFileState.Available => Format("Session_ClipboardStatusFmt",
+            GetString(file.Outgoing ? "Session_ClipboardFileAwaitingPaste" : "Session_ClipboardFileReady"), file.Name),
+        ClipboardFileState.Downloading => WithDirection(GetString("Session_ClipboardFileSyncing"), file.Outgoing),
+        ClipboardFileState.Completed or ClipboardFileState.Transferred => GetString("Session_ClipboardFileDone"),
+        _ => GetString("Session_ClipboardFileSyncFailed"),
+    };
+
+    private static string SizePair(long bytes, long total)
+    {
+        string[] units = ["B", "kB", "MB", "GB", "TB", "PB", "EB"];
+        int unit = 0;
+        double scale = 1;
+        while (unit < units.Length - 1 && total / scale >= 1000)
+        {
+            scale *= 1000;
+            unit++;
+        }
+        string precision = unit == 0 ? "0" : "0.00";
+        return $"{(bytes / scale).ToString(precision)} / {(total / scale).ToString(precision)} {units[unit]}";
     }
 
     private string Peer => GetString(IsHost ? "Session_ClipboardController" : "Session_ClipboardHost");
 
-    private string WithDirection(string label, bool outgoing) =>
-        Format("Session_ClipboardStatusFmt", label,
-            Format(outgoing ? "Session_ClipboardSending" : "Session_ClipboardReceiving", Peer));
+    private string WithDirection(string label, bool outgoing) => Format("Session_ClipboardStatusFmt", label,
+        Format(outgoing ? "Session_ClipboardSending" : "Session_ClipboardReceiving", Peer));
 }

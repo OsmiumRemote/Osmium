@@ -229,10 +229,6 @@
                 <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE70D;" FontSize="12" />
             </Button>
 
-            <controls:SessionClipboardStatus x:Name="ClipboardStatus"
-                                             HorizontalAlignment="Right"
-                                             VerticalAlignment="Top"
-                                             Margin="12,12,14,0" />
         </Grid>
 
 
@@ -359,6 +355,8 @@
                         Click="FullscreenBarCollapseButton_Click">
                     <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE70E;" FontSize="12" />
                 </Button>
+
+                <controls:SessionClipboardStatus x:Name="ClipboardStatus" VerticalAlignment="Top" Margin="0,4,0,0" />
 
                 <Button x:Name="SessionMenuButton"
                         VerticalAlignment="Top"

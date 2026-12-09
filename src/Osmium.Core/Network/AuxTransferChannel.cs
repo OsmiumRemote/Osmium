@@ -39,11 +39,14 @@ public enum AuxTransferState
     Rejected
 }
 
+public sealed record ClipboardFileProgress(string Path, long Bytes, long Total, bool IsDirectory);
+
 public abstract record ClipboardUpdate
 {
     public sealed record TooLarge(bool Outgoing) : ClipboardUpdate;
     public sealed record Content(bool Outgoing, ClipboardContentState State) : ClipboardUpdate;
-    public sealed record File(bool Outgoing, ClipboardFileState State, string Name, long Bytes, long Total) : ClipboardUpdate;
+    public sealed record File(bool Outgoing, ClipboardFileState State, string Name, long Bytes, long Total,
+        uint PasteId = 0, IReadOnlyList<ClipboardFileProgress>? Items = null) : ClipboardUpdate;
 }
 
 public enum ClipboardFileState
@@ -198,8 +201,9 @@ public sealed class AuxTransferChannel : IDisposable
     public event Action<ClipboardUpdate>? ClipboardChanged;
 
     internal void RaiseClipboardFileState(bool isOutgoing, ClipboardFileState state, string summary,
-        long transferredBytes = 0, long totalBytes = 0) =>
-        ReportClipboard(new ClipboardUpdate.File(isOutgoing, state, summary, transferredBytes, totalBytes));
+        long transferredBytes = 0, long totalBytes = 0, uint pasteId = 0,
+        IReadOnlyList<ClipboardFileProgress>? items = null) =>
+        ReportClipboard(new ClipboardUpdate.File(isOutgoing, state, summary, transferredBytes, totalBytes, pasteId, items));
 
     internal void ReportClipboard(ClipboardUpdate update)
     {

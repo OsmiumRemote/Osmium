@@ -40,15 +40,17 @@ public sealed class WindowsClipboardSync(
             uint sequence = WindowsClipboardHelper.GetSequenceNumber();
             if (_stopped || IsOwnWrite(sequence) || WindowsClipboardHelper.HasRemoteOrigin()) return;
 
-            bool hasFiles = WindowsClipboardHelper.HasDropFiles();
             bool sharing = canShare();
+            bool hasFiles = WindowsClipboardHelper.HasDropFiles();
+            bool preferImage = hasFiles && sharing && channel.PeerSupportsRawClipboard && imagesEnabled() &&
+                WindowsClipboardHelper.HasImageClipboardFormats();
             if (!refresh && !(refreshFiles && hasFiles) && _scheduledSequence == sequence &&
                 _scheduledWithSharing == sharing) return;
 
             _scheduledSequence = sequence;
             _scheduledWithSharing = sharing;
             int generation = Interlocked.Increment(ref _generation);
-            _ = Task.Run(() => SyncAsync(generation, sequence, hasFiles));
+            _ = Task.Run(() => SyncAsync(generation, sequence, hasFiles, preferImage));
         }
     }
 
@@ -61,7 +63,7 @@ public sealed class WindowsClipboardSync(
         }
     }
 
-    private async Task SyncAsync(int generation, uint sequence, bool hasFiles)
+    private async Task SyncAsync(int generation, uint sequence, bool hasFiles, bool preferImage)
     {
         bool IsCurrent() => generation == Volatile.Read(ref _generation) && !_stopped && isActive() &&
             WindowsClipboardHelper.GetSequenceNumber() == sequence;
@@ -69,7 +71,7 @@ public sealed class WindowsClipboardSync(
 
         try
         {
-            if (hasFiles)
+            if (hasFiles && !preferImage)
             {
                 for (int attempt = 1; attempt <= MaxAttempts && IsCurrent(); attempt++)
                 {
@@ -85,17 +87,26 @@ public sealed class WindowsClipboardSync(
             byte[]? packet = null;
             for (int attempt = 1; attempt <= MaxAttempts && MaySend(); attempt++)
             {
-                packet = WindowsClipboardHelper.ReadRawClipboardPacket(sequence, imagesEnabled(), InlineLimit, out bool tooLarge);
+                packet = WindowsClipboardHelper.ReadRawClipboardPacket(sequence, imagesEnabled(), InlineLimit, out bool tooLarge, preferImage);
                 if (tooLarge)
                 {
-                    if (MaySend()) channel.ReportClipboard(new ClipboardUpdate.TooLarge(true));
+                    if (MaySend())
+                    {
+                        channel.LogClipboardFailure($"clipboard representations exceeded {InlineLimit} bytes");
+                        channel.ReportClipboard(new ClipboardUpdate.TooLarge(true));
+                    }
                     return;
                 }
                 if (packet != null) break;
                 if (attempt < MaxAttempts) await Task.Delay(60 * attempt).ConfigureAwait(false);
             }
 
-            if (packet == null || !MaySend()) return;
+            if (!MaySend()) return;
+            if (packet == null)
+            {
+                channel.ReportClipboard(new ClipboardUpdate.Content(true, ClipboardContentState.Unavailable));
+                return;
+            }
             Task<ClipboardContentState> pending;
             lock (_gate)
             {

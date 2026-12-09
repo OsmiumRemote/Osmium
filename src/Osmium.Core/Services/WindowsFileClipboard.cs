@@ -37,8 +37,9 @@ internal sealed class WindowsFileClipboard : IDisposable
         public RangeProgress Progress { get; } = new();
     }
 
-    private sealed record TargetPaste(uint Revision, uint Id, string Summary, long TotalBytes)
+    private sealed record TargetPaste(uint Revision, uint Id, ClipboardFileOffer Offer)
     {
+        public long TotalBytes => Offer.TotalBytes;
         public volatile bool Closed;
         public long LastReadAt { get; set; } = Environment.TickCount64;
         public RangeProgress Progress { get; } = new();
@@ -53,6 +54,7 @@ internal sealed class WindowsFileClipboard : IDisposable
     {
         private const int MaxExtraRanges = 512;
         private readonly Dictionary<int, List<(long Start, long End)>> _files = [];
+        private readonly Dictionary<int, long> _fileBytes = [];
         private int _extraRanges;
         private long _lastReportAt = Environment.TickCount64;
         public long Bytes { get; private set; }
@@ -82,11 +84,17 @@ internal sealed class WindowsFileClipboard : IDisposable
             ranges.Insert(first, (start, end));
             _extraRanges += ranges.Count - 1 - previousExtra;
             Bytes += newBytes;
+            _fileBytes[index] = _fileBytes.GetValueOrDefault(index) + newBytes;
             long now = Environment.TickCount64;
             if (Bytes < totalBytes && now - _lastReportAt < 200) return false;
             _lastReportAt = now;
             return true;
         }
+
+        public ClipboardFileProgress[] Snapshot(ClipboardFileOffer offer) =>
+            offer.Entries.Select((file, index) =>
+                new ClipboardFileProgress(file.RelPath, _fileBytes.GetValueOrDefault(index), file.Size, file.IsDirectory))
+                .ToArray();
     }
 
     private readonly AuxTransferChannel _channel;
@@ -314,18 +322,32 @@ internal sealed class WindowsFileClipboard : IDisposable
         }));
     }
 
+    private void ReportPaste(bool outgoing, ClipboardFileState state, uint id, ClipboardFileOffer offer, RangeProgress progress) =>
+        _channel.RaiseClipboardFileState(outgoing, state, offer.Summary, progress.Bytes, offer.TotalBytes,
+            id, progress.Snapshot(offer));
+
     private ClipboardPasteDownload? BeginDemand(VirtualOffer offer)
     {
-        TargetPaste paste;
-        lock (_gate)
+        TargetPaste? claimed = null;
+        // Explorer may enter the COM object off the STA that published it.
+        bool accepted = _onClipboardThread!(() =>
         {
-            if (!CanPublish || !_channel.IsFromClipboardPeer(offer.Stamp) ||
-                _targets.Count >= MaxConcurrentRanges * 4 ||
-                _virtualOffer != offer || offer.Clipboard?.IsCurrent != true) return null;
-            paste = new TargetPaste(offer.Revision, NextRequest(), offer.Files.Summary, offer.Files.TotalBytes);
-            _targets.Add(paste.Id, paste);
+            lock (_gate)
+            {
+                if (!CanPublish || !_channel.IsFromClipboardPeer(offer.Stamp) ||
+                    _targets.Count >= MaxConcurrentRanges * 4 ||
+                    _virtualOffer != offer || offer.Clipboard?.IsCurrent != true) return false;
+                claimed = new TargetPaste(offer.Revision, NextRequest(), offer.Files);
+                _targets.Add(claimed.Id, claimed);
+                return true;
+            }
+        }).GetAwaiter().GetResult();
+        if (!accepted || claimed is not { } paste)
+        {
+            _log?.Warn("Clipboard file paste could not claim the current offer");
+            return null;
         }
-        _channel.RaiseClipboardFileState(false, ClipboardFileState.Downloading, paste.Summary, totalBytes: paste.TotalBytes);
+        ReportPaste(false, ClipboardFileState.Downloading, paste.Id, paste.Offer, paste.Progress);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         bool opened = false;
         try
@@ -339,6 +361,7 @@ internal sealed class WindowsFileClipboard : IDisposable
         }
         if (!opened || paste.Closed)
         {
+            _log?.Warn("Clipboard file paste was not accepted by the source");
             EndTarget(paste, false);
             return null;
         }
@@ -389,6 +412,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                 }, TaskScheduler.Default);
             if (!range.Response.Task.Wait(TimeSpan.FromSeconds(30)) || range.Response.Task.Result is not { } response)
             {
+                _log?.Warn("Clipboard source did not return the requested file range");
                 EndTarget(paste, false);
                 throw new IOException("The clipboard source did not provide the requested bytes.");
             }
@@ -409,8 +433,7 @@ internal sealed class WindowsFileClipboard : IDisposable
         lock (_gate)
         {
             if (!_targets.ContainsKey(paste.Id) || !paste.Progress.Add(index, offset, count, paste.TotalBytes)) return;
-            var state = paste.Progress.Bytes == paste.TotalBytes ? ClipboardFileState.Transferred : ClipboardFileState.Downloading;
-            _channel.RaiseClipboardFileState(false, state, paste.Summary, paste.Progress.Bytes, paste.TotalBytes);
+            ReportPaste(false, ClipboardFileState.Downloading, paste.Id, paste.Offer, paste.Progress);
         }
     }
 
@@ -423,8 +446,8 @@ internal sealed class WindowsFileClipboard : IDisposable
             foreach (var range in _ranges.Values)
                 if (ReferenceEquals(range.Paste, paste)) range.Response.TrySetResult(null);
             if (success || !releaseIdle || paste.Progress.Bytes != paste.TotalBytes)
-                _channel.RaiseClipboardFileState(false, success ? ClipboardFileState.Completed : ClipboardFileState.Failed,
-                    paste.Summary, paste.Progress.Bytes, paste.TotalBytes);
+                ReportPaste(false, success ? ClipboardFileState.Completed : ClipboardFileState.Failed,
+                    paste.Id, paste.Offer, paste.Progress);
         }
         Send(MessageKind.RangeClose, paste.Revision, paste.Id);
     }
@@ -458,15 +481,13 @@ internal sealed class WindowsFileClipboard : IDisposable
                 paste.PendingRanges--;
                 paste.LastReadAt = Environment.TickCount64;
                 if ((!hasPayload || !sent) && !paste.Closed && !paste.ReportedTransfer)
-                    _channel.RaiseClipboardFileState(true, ClipboardFileState.Failed,
-                        paste.Summary, paste.Progress.Bytes, paste.TotalBytes);
+                    ReportPaste(true, ClipboardFileState.Failed, pasteId, paste.Source.Offer, paste.Progress);
                 if (hasPayload && sent &&
                     paste.Progress.Add(entryIndex, offset, count, paste.TotalBytes) && !paste.Closed)
                 {
                     paste.ReportedTransfer = paste.Progress.Bytes == paste.TotalBytes;
-                    _channel.RaiseClipboardFileState(true,
-                        paste.ReportedTransfer ? ClipboardFileState.Transferred : ClipboardFileState.Downloading,
-                        paste.Summary, paste.Progress.Bytes, paste.TotalBytes);
+                    ReportPaste(true, paste.ReportedTransfer ? ClipboardFileState.Transferred : ClipboardFileState.Downloading,
+                        pasteId, paste.Source.Offer, paste.Progress);
                 }
                 if (paste.Closed && paste.PendingRanges == 0) FinishSource(pasteId, paste);
             }
@@ -483,7 +504,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                 CurrentSelection(revision) is not { Source: { } source }) return false;
             var paste = new SourcePaste(revision, source.Retain());
             _sources.Add(pasteId, paste);
-            _channel.RaiseClipboardFileState(true, ClipboardFileState.Downloading, paste.Summary, totalBytes: paste.TotalBytes);
+            ReportPaste(true, ClipboardFileState.Downloading, pasteId, paste.Source.Offer, paste.Progress);
             if (receiving() && CanPublish && !paste.Closed) return true;
             if (!paste.Closed) StopSource(pasteId, paste);
             return false;
@@ -529,7 +550,7 @@ internal sealed class WindowsFileClipboard : IDisposable
         var state = paste.TotalBytes > 0 && paste.Progress.Bytes == paste.TotalBytes
             ? ClipboardFileState.Transferred : ClipboardFileState.Released;
         if (!_disposed && !paste.ReportedTransfer)
-            _channel.RaiseClipboardFileState(true, state, paste.Summary, paste.Progress.Bytes, paste.TotalBytes);
+            ReportPaste(true, state, pasteId, paste.Source.Offer, paste.Progress);
     }
 
     private Selection? CurrentSelection(uint revision) =>

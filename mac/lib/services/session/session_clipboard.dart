@@ -16,6 +16,8 @@ typedef _ClipboardFileOffer = ({
   ClipboardStamp stamp,
 });
 
+typedef ClipboardStatus = ({String phase, bool incoming, bool file});
+
 class SessionClipboard {
   SessionClipboard({
     required this._platform,
@@ -39,6 +41,8 @@ class SessionClipboard {
     _channel.outgoingClipboardFileStatus = (phase) {
       _setStatus(phase, incoming: false, file: true);
     };
+    _channel.outgoingClipboardFileProgress =
+        (phase, progress) => _setFileProgress(phase, progress, incoming: false);
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _poll());
     unawaited(_enableNativeClipboardFiles());
   }
@@ -49,12 +53,41 @@ class SessionClipboard {
   final bool Function() _canWatch;
   final void Function()? _onChanged;
 
-  ({String phase, bool incoming, bool file})? _status;
-  ({String phase, bool incoming, bool file})? get status => _status;
+  ClipboardStatus? _fileStatus;
+  ClipboardStatus? contentStatus;
+  final _activeFiles = <ClipboardFileProgress, ClipboardStatus>{};
+  ClipboardFileProgress? _latestFile;
+  final _progressClock = Stopwatch()..start();
+
+  ClipboardFileProgress? get fileProgress =>
+      _activeFiles.keys.firstOrNull ?? _latestFile;
+  ClipboardStatus? get fileStatus => _activeFiles.values.firstOrNull ?? _fileStatus;
 
   void _setStatus(String phase, {required bool incoming, required bool file}) {
     if (_timer == null) return;
-    _status = (phase: phase, incoming: incoming, file: file);
+    final status = (phase: phase, incoming: incoming, file: file);
+    if (file) {
+      _fileStatus = status;
+      if (phase == 'offered') _latestFile = null;
+    } else {
+      contentStatus = status;
+    }
+    _onChanged?.call();
+  }
+
+  void _setFileProgress(String phase, ClipboardFileProgress progress, {required bool incoming}) {
+    if (_timer == null) return;
+    final status = (phase: phase, incoming: incoming, file: true);
+    if (phase == 'transferring') {
+      final first = !_activeFiles.containsKey(progress);
+      _activeFiles[progress] = status;
+      if (!first && _progressClock.elapsedMilliseconds < 150) return;
+    } else {
+      _activeFiles.remove(progress);
+      _latestFile = progress;
+      _fileStatus = status;
+    }
+    _progressClock.reset();
     _onChanged?.call();
   }
 
@@ -72,14 +105,14 @@ class SessionClipboard {
 
   bool get _canReceiveClipboardFiles => _active && _channel.canReceiveClipboardFiles;
 
-  void _fileStatus(String phase) {
+  void _setIncomingFileStatus(String phase) {
     _setStatus(phase, incoming: true, file: true);
   }
 
   void _fileOfferChanged() {
     if (_timer == null) return;
     if (_displayedDownload == null) {
-      _fileStatus(hasFileOffer ? 'offered' : 'expired');
+      _setIncomingFileStatus(hasFileOffer ? 'offered' : 'expired');
     } else {
       _onChanged?.call();
     }
@@ -213,7 +246,7 @@ class SessionClipboard {
         ),
       );
     } on FileSystemException {
-      _fileStatus('failed');
+      _setIncomingFileStatus('failed');
       return false;
     } finally {
       try {
@@ -230,9 +263,12 @@ class SessionClipboard {
     Future<bool> Function() publish,
   ) async {
     if (!_canReceiveClipboardFiles) return false;
-    final download = ClipboardFileDownload(offer.manifest, staging, publish);
+    late final ClipboardFileDownload download;
+    download = ClipboardFileDownload(offer.manifest, staging, publish,
+      onProgress: () => _setFileProgress('transferring', download.progress, incoming: true),
+    );
     _displayedDownload = download;
-    _fileStatus('transferring');
+    _setFileProgress('transferring', download.progress, incoming: true);
     var succeeded = false;
     try {
       succeeded = await _channel.requestClipboardFiles(offer.remote, download);
@@ -240,8 +276,8 @@ class SessionClipboard {
     } finally {
       if (identical(_displayedDownload, download)) {
         _displayedDownload = null;
-        _fileStatus(succeeded ? 'synced' : 'failed');
       }
+      _setFileProgress(succeeded ? 'synced' : 'failed', download.progress, incoming: true);
     }
   }
 
@@ -434,5 +470,6 @@ class SessionClipboard {
     if (offer != null) unawaited(_withdrawNativeOffer(offer));
     _channel.cancelAllClipboardDownloads();
     _channel.outgoingClipboardFileStatus = null;
+    _channel.outgoingClipboardFileProgress = null;
   }
 }
