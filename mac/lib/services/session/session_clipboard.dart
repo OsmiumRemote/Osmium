@@ -177,8 +177,8 @@ class SessionClipboard {
     final request = event['requestID'];
     final root = event['stagingRoot'];
     if (event['type'] != 'clipboardFilePaste' || request is! String || root is! String) return;
-    final revision = event['offerRevision'];
-    if (_finderOffer(revision) == null) return; // Another session owns this native offer.
+    final offer = _finderOffer(event['offerRevision']);
+    if (offer == null) return; // Another session owns this native offer.
     if (!_canReceiveClipboardFiles) {
       await _platform.completeClipboardFilePaste(request, false);
       return;
@@ -187,8 +187,7 @@ class SessionClipboard {
 
     var ready = false;
     try {
-      final offer = _finderOffer(revision);
-      if (offer == null || !_canReceiveClipboardFiles) return;
+      if (!_canReceiveClipboardFiles) return;
       ready = await _downloadFiles(
         offer,
         Directory(root),
