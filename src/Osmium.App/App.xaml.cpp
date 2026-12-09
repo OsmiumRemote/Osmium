@@ -1140,6 +1140,8 @@ namespace winrt::Osmium::implementation
         else if (action == L"PreviousTouchLayouts") LoadTouchLayouts(false, false);
         else if (action == L"NextTouchLayouts") LoadTouchLayouts(false, true);
         else if (action == L"ImportSelectedTouchLayout") ImportSelectedTouchLayout();
+        else if (action == L"RenameSelectedTouchLayout") ChangeSelectedTouchLayout(false);
+        else if (action == L"DeleteSelectedTouchLayout") ChangeSelectedTouchLayout(true);
     }
 
     void App::HandleQuickLaunchAction(winrt::hstring const& action)
@@ -3046,146 +3048,6 @@ namespace winrt::Osmium::implementation
                                                                       for (auto const& record : remote) app->m_accountViewModel.RemoteHistory().Append(winrt::hstring(record));
                                                                       app->m_accountViewModel.AccountHistoryStatus(code == ::Osmium::Core::OsmiumErrorCode::Ok
                                                                                                                   ? L"Account history refreshed." : L"Could not load all account history (" + std::to_wstring(code) + L")");
-                                                                  }
-                                                              });
-                    }).detach();
-    }
-
-    void App::LoadTouchLayouts(bool reset, bool next)
-    {
-        if (!m_account || !m_account->IsLoggedIn())
-        {
-            m_touchLayoutsViewModel.TouchLayoutStatus(L"Sign in to manage touch layouts.");
-            return;
-        }
-        if (reset)
-        {
-            m_touchLayoutHistory.clear();
-            m_touchLayoutCursor.reset();
-            m_touchLayoutNext.reset();
-        }
-        else if (next)
-        {
-            if (!m_touchLayoutNext) return;
-            m_touchLayoutHistory.push_back(m_touchLayoutCursor);
-            m_touchLayoutCursor = m_touchLayoutNext;
-        }
-        else
-        {
-            if (m_touchLayoutHistory.empty()) return;
-            m_touchLayoutCursor = m_touchLayoutHistory.back();
-            m_touchLayoutHistory.pop_back();
-        }
-        const auto mode = m_touchLayoutsViewModel.TouchLayoutModeIndex();
-        const auto cursor = m_touchLayoutCursor;
-        auto query = std::wstring(m_touchLayoutsViewModel.TouchLayoutSearch());
-        while (!query.empty() && iswspace(query.front())) query.erase(query.begin());
-        while (!query.empty() && iswspace(query.back())) query.pop_back();
-        const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        m_touchLayoutsViewModel.TouchLayoutStatus(L"Loading touch layouts…");
-        std::thread([weak = get_weak(), dispatcher, mode, cursor, query = std::move(query)]
-                    {
-                        std::vector<std::tuple<std::wstring, std::wstring, std::wstring>> rows;
-                        std::optional<std::wstring> nextCursor;
-                        std::wstring error;
-                        int code{ ::Osmium::Core::OsmiumErrorCode::NetworkError };
-                        if (auto app = weak.get())
-                        {
-                            try
-                            {
-                                ::Osmium::Core::AccountApiResult result;
-                                if (mode == 0) result = app->m_account->GetTouchLayouts(cursor
-                                                                                       ? std::optional<std::wstring_view>(*cursor) : std::nullopt);
-                                else
-                                {
-                                    const std::wstring_view view = mode == 1 ? L"inbox" : L"market";
-                                    result = app->m_account->GetLayoutExchange(view,
-                                                                              cursor ? std::optional<std::wstring_view>(*cursor) : std::nullopt,
-                                                                              mode == 2 && !query.empty() ? std::optional<std::wstring_view>(query) : std::nullopt,
-                                                                              std::nullopt);
-                                }
-                                code = result.code;
-                                if (!result.ok || !result.data || result.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
-                                    error = L"Touch-layout request failed (" + std::to_wstring(code) + L")";
-                                else
-                                {
-                                    const auto data = result.data.GetObject();
-                                    if (data.HasKey(L"next") && data.GetNamedValue(L"next").ValueType() == winrt::Windows::Data::Json::JsonValueType::String)
-                                        nextCursor = std::wstring(data.GetNamedString(L"next"));
-                                    const auto key = mode == 0 ? L"presets" : L"items";
-                                    if (data.HasKey(key)) for (auto const& value : data.GetNamedArray(key))
-                                    {
-                                        if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
-                                        const auto item = value.GetObject();
-                                        const auto id = std::wstring(item.GetNamedString(L"id", L""));
-                                        const auto name = std::wstring(item.GetNamedString(L"name", L""));
-                                        std::wstring details;
-                                        if (mode == 2)
-                                        {
-                                            details = std::wstring(item.GetNamedString(L"game", L"")) + L" · " + std::to_wstring(static_cast<int>(item.GetNamedNumber(L"uses", 0))) + L" uses";
-                                        }
-                                        rows.emplace_back(id, name, std::move(details));
-                                    }
-                                }
-                            }
-                            catch (std::exception const& exception)
-                            {
-                                error = winrt::to_hstring(exception.what()).c_str();
-                            }
-                            catch (...)
-                            {
-                                error = L"Touch-layout request failed.";
-                            }
-                        }
-                        if (dispatcher) dispatcher.TryEnqueue([weak, mode, cursor, rows = std::move(rows),
-                                                              nextCursor = std::move(nextCursor), error = std::move(error)]
-                                                              {
-                                                                  if (auto app = weak.get())
-                                                                  {
-                                                                      app->m_touchLayoutsViewModel.SelectedLayouts(nullptr);
-                                                                      app->m_touchLayoutsViewModel.Layouts().Clear();
-                                                                      for (auto const& [id, name, details] : rows)
-                                                                      {
-                                                                          app->m_touchLayoutsViewModel.Layouts().Append(winrt::Osmium::ViewModels::ListEntry{ winrt::hstring(id), winrt::hstring(details.empty() ? name : name + L" · " + details) });
-                                                                      }
-                                                                      app->m_touchLayoutCursor = cursor;
-                                                                      app->m_touchLayoutNext = std::move(nextCursor);
-                                                                      app->m_touchLayoutsViewModel.TouchLayoutStatus(error.empty() ?
-                                                                                                                    (rows.empty() ? L"No touch layouts found." : L"Touch layouts loaded.") : error);
-                                                                  }
-                                                              });
-                    }).detach();
-    }
-
-    void App::ImportSelectedTouchLayout()
-    {
-        if (m_touchLayoutsViewModel.TouchLayoutModeIndex() == 0) return;
-        auto item = m_touchLayoutsViewModel.SelectedLayouts();
-        if (!item) return;
-        const auto id = std::wstring(item.Id());
-        const auto view = m_touchLayoutsViewModel.TouchLayoutModeIndex() == 1 ? std::wstring(L"inbox") : std::wstring(L"market");
-        const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        m_touchLayoutsViewModel.TouchLayoutStatus(L"Importing touch layout…");
-        std::thread([weak = get_weak(), dispatcher, id, view]
-                    {
-                        bool ok{};
-                        int code{ ::Osmium::Core::OsmiumErrorCode::NetworkError };
-                        if (auto app = weak.get())
-                        {
-                            try
-                            {
-                                const auto result = app->m_account->ImportTouchLayout(view, id); ok = result.ok; code = result.code;
-                            }
-                            catch (...)
-                            {
-                            }
-                        }
-                        if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
-                                                              {
-                                                                  if (auto app = weak.get())
-                                                                  {
-                                                                      app->m_touchLayoutsViewModel.TouchLayoutStatus(ok ? L"Touch layout imported." : L"Import failed (" + std::to_wstring(code) + L")");
-                                                                      if (ok) app->LoadTouchLayouts(true);
                                                                   }
                                                               });
                     }).detach();

@@ -16,7 +16,6 @@ import Osmium.Core.SettingsService;
 import Osmium.Core.SignalingClient;
 import Osmium.Core.RemoteSessionCoordinator;
 import Osmium.Core.PortMappingTypes;
-import Osmium.Core.QuickLaunchLocalCatalog;
 import Osmium.Core.QuickLaunchHostService;
 import Osmium.Core.FileWorkspaceQueue;
 import Osmium.Core.DeviceWallpaperStore;
@@ -177,8 +176,9 @@ export namespace winrt::Osmium::implementation
         void RefreshBlacklist();
         void RemoveBlacklistUser();
         void RefreshAccountHistory();
-        void LoadTouchLayouts(bool reset, bool next = false);
-        void ImportSelectedTouchLayout();
+        winrt::fire_and_forget LoadTouchLayouts(bool reset, bool next = false);
+        winrt::fire_and_forget ImportSelectedTouchLayout();
+        winrt::fire_and_forget ChangeSelectedTouchLayout(bool remove);
         void RenameAccountDevice();
         void RemoveAccountDevice();
         template <typename Mutation>
@@ -274,6 +274,11 @@ export namespace winrt::Osmium::implementation
         bool m_connectCancelRequested{};
         std::optional<std::wstring> m_touchLayoutCursor, m_touchLayoutNext;
         std::vector<std::optional<std::wstring>> m_touchLayoutHistory;
+        std::map<std::wstring, std::wstring, std::less<>> m_ownedTouchLayoutPayloads;
+        std::optional<std::int64_t> m_touchLayoutRevision;
+        std::wstring m_touchLayoutListOwner;
+        std::uint64_t m_touchLayoutRequest{};
+        bool m_touchLayoutMutationBusy{};
         std::unique_ptr<::Osmium::Core::QuickLaunchHostService> m_quickLaunchHost;
         bool m_quickLaunchSigningOut{};
         bool m_serviceInstallerBusy{};

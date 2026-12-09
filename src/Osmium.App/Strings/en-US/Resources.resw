@@ -311,6 +311,10 @@
   <data name="Layouts_SearchButton" xml:space="preserve"><value>Search</value></data>
   <data name="Layouts_Refresh" xml:space="preserve"><value>Refresh</value></data>
   <data name="Layouts_Name" xml:space="preserve"><value>Layout name</value></data>
+  <data name="Layouts_ReadOnly" xml:space="preserve"><value>This layout is read-only.</value></data>
+  <data name="Layouts_Rename" xml:space="preserve"><value>Rename layout</value></data>
+  <data name="Layouts_Loading" xml:space="preserve"><value>Loading layouts…</value></data>
+  <data name="Layouts_SignInRequired" xml:space="preserve"><value>Sign in to manage touch layouts.</value></data>
   <data name="Layouts_Back" xml:space="preserve"><value>Back to list</value></data>
   <data name="Layouts_Delete" xml:space="preserve"><value>Delete layout</value></data>
   <data name="Layouts_DeletePrompt" xml:space="preserve"><value>Delete this layout from your account?</value></data>

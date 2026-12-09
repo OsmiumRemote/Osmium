@@ -25,7 +25,15 @@
                 <Button x:Uid="Xaml_Load_layouts_Content" x:Name="refreshTouchLayoutsButton"  Tag="RefreshTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Uid="Xaml_Acc_PreviousPage_Content" x:Name="previousTouchLayoutsButton"  Tag="PreviousTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
                 <Button x:Uid="Xaml_Acc_NextPage_Content" x:Name="nextTouchLayoutsButton"  Tag="NextTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
-                <Button x:Uid="Xaml_Add_selected_layout_Content" x:Name="importTouchLayoutButton"  Tag="ImportSelectedTouchLayout" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Uid="Xaml_Add_selected_layout_Content" Tag="ImportSelectedTouchLayout"
+                        Visibility="{x:Bind SharedLayoutActionsVisibility(ViewModel.TouchLayoutModeIndex), Mode=OneWay}"
+                        Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="RenameTouchLayoutButton" Tag="RenameSelectedTouchLayout"
+                        Visibility="{x:Bind OwnedLayoutActionsVisibility(ViewModel.TouchLayoutModeIndex), Mode=OneWay}"
+                        Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="DeleteTouchLayoutButton" Tag="DeleteSelectedTouchLayout"
+                        Visibility="{x:Bind OwnedLayoutActionsVisibility(ViewModel.TouchLayoutModeIndex), Mode=OneWay}"
+                        Click="{x:Bind ViewModel.RequestAction}" />
             </StackPanel>
             <ListView
                 ItemsSource="{x:Bind ViewModel.Layouts}"

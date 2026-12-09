@@ -310,6 +310,10 @@
   <data name="Layouts_Search" xml:space="preserve"><value>搜索名称或ID</value></data>
   <data name="Layouts_SearchButton" xml:space="preserve"><value>搜索</value></data>
   <data name="Layouts_Refresh" xml:space="preserve"><value>刷新</value></data>
+  <data name="Layouts_ReadOnly" xml:space="preserve"><value>此模板为只读。</value></data>
+  <data name="Layouts_Rename" xml:space="preserve"><value>重命名布局</value></data>
+  <data name="Layouts_Loading" xml:space="preserve"><value>正在加载布局…</value></data>
+  <data name="Layouts_SignInRequired" xml:space="preserve"><value>请登录后管理触控布局。</value></data>
   <data name="Layouts_Name" xml:space="preserve"><value>模板名称</value></data>
   <data name="Layouts_Back" xml:space="preserve"><value>返回列表</value></data>
   <data name="Layouts_Delete" xml:space="preserve"><value>删除模板</value></data>
