@@ -514,6 +514,18 @@ namespace Osmium::Core
         portMappingApprovalHandler_ = std::move(handler);
     }
 
+    bool RemoteSessionCoordinator::EffectiveAllowRemoteControl() const
+    {
+        std::lock_guard lock(profileMutex_);
+        return profile_.allowRemoteControl;
+    }
+
+    bool RemoteSessionCoordinator::HasActiveHostPipeline() const
+    {
+        std::lock_guard lock(mutex_);
+        return stopping_ || !hostSessions_.empty();
+    }
+
     void RemoteSessionCoordinator::SetState(std::wstring state)
     {
         std::function<void(std::wstring const&)> handler;

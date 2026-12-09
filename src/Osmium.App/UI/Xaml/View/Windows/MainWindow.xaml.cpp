@@ -1,10 +1,12 @@
 #include "XamlWorkaround.h"
 #include "UI/Xaml/View/Windows/MainWindow.xaml.h"
+#include "ViewModels/LanDevicesViewModel.h"
 #include "Generated Files/UI/Xaml/View/Windows/MainWindow.xaml.g.hpp"
 #if __has_include("UI/Xaml/View/Windows/MainWindow.g.cpp")
 #include "UI/Xaml/View/Windows/MainWindow.g.cpp"
 #endif
 
+import std;
 import winrt.Microsoft.UI.Xaml.Media;
 import winrt.Microsoft.UI.Xaml.Media.Imaging;
 import winrt.Windows.Foundation;
@@ -53,6 +55,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         NavigateTo(L"Overview");
     }
 
+    void MainWindow::SetLanRemoteService(std::shared_ptr<::Osmium::Core::LanRemoteService> service)
+    {
+        const auto viewModel = LanDevicesPage().ViewModel();
+        winrt::get_self<winrt::Osmium::ViewModels::implementation::LanDevicesViewModel>(viewModel)->SetService(std::move(service));
+        if (m_selectedSection == L"Lan") static_cast<void>(viewModel.RefreshAsync());
+    }
+
     winrt::Windows::Foundation::IAsyncOperation<ContentDialog> MainWindow::PrepareDialogAsync(hstring key, hstring message)
     {
         auto root = Root();
@@ -79,6 +88,20 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         Activate();
         auto dialog = co_await PrepareDialogAsync(L"approvalDialog", message);
         if (!dialog) co_return false;
+        co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
+    }
+
+    winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmLanPairingAsync(hstring const& message)
+    {
+        auto lifetime = get_strong();
+        AppWindow().Show();
+        Activate();
+        auto dialog = co_await PrepareDialogAsync(L"lanPairingDialog", message);
+        if (!dialog) co_return false;
+        dialog.Title(LocalizationService::GetString(L"Lan_PairTitle"));
+        dialog.PrimaryButtonText(LocalizationService::GetString(L"Lan_MatchingCodes"));
+        dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
+        dialog.DefaultButton(ContentDialogButton::Close);
         co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
     }
 

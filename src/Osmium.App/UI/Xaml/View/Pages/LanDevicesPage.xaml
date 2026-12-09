@@ -14,6 +14,24 @@
                         <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Width="24" Height="24" />
                     </StackPanel>
                     <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" />
+                    <ToggleSwitch Header="{x:Bind ViewModel.AllowHostingLabel, Mode=OneWay}"
+                                  OnContent="{x:Bind ViewModel.HostEnabledLabel, Mode=OneWay}"
+                                  OffContent="{x:Bind ViewModel.HostDisabledLabel, Mode=OneWay}"
+                                  IsOn="{x:Bind ViewModel.IsHosting, Mode=TwoWay}" />
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Header="{x:Bind ViewModel.ListenPortLabel, Mode=OneWay}"
+                                 Text="{x:Bind ViewModel.ListenPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button Grid.Column="1" Content="{x:Bind ViewModel.ApplyPortLabel, Mode=OneWay}"
+                                Click="ApplyPort_Click" VerticalAlignment="Bottom" />
+                    </Grid>
+                    <Button Content="{x:Bind ViewModel.OpenPairingLabel, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.CanOpenPairing, Mode=OneWay}" Click="OpenPairing_Click" />
+                    <TextBlock Text="{x:Bind ViewModel.PairingStatus, Mode=OneWay}" TextWrapping="Wrap" />
+                    <TextBlock Text="{x:Bind ViewModel.Feedback, Mode=OneWay}" TextWrapping="Wrap" />
                     <TextBlock Text="{x:Bind ViewModel.ManualTitle, Mode=OneWay}" FontWeight="SemiBold" />
                     <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions>

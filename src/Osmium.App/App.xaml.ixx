@@ -5,6 +5,7 @@
 
 export module Osmium.App;
 
+import std;
 import winrt.Windows.Data.Json;
 import winrt.Windows.Foundation.Collections;
 import winrt.Microsoft.Windows.AppLifecycle;
@@ -16,6 +17,7 @@ import Osmium.UI.Xaml.View.Windows.AccountChallengePresenter;
 import Osmium.Core.SettingsService;
 import Osmium.Core.SignalingClient;
 import Osmium.Core.RemoteSessionCoordinator;
+import Osmium.Core.LanRemoteService;
 import Osmium.Core.PortMappingTypes;
 import Osmium.Core.QuickLaunchHostService;
 import Osmium.Core.FileWorkspaceQueue;
@@ -143,6 +145,8 @@ export namespace winrt::Osmium::implementation
         void HandleQuickLaunchMessage(winrt::Windows::Data::Json::JsonObject const& message);
         void ShowNextAnnouncement();
         void CloseAnnouncementWindow() noexcept;
+        void PollLanPairingPrompt();
+        winrt::fire_and_forget ShowLanPairingPrompt(::Osmium::Core::LanPairingPrompt prompt);
         winrt::fire_and_forget ShowIncomingSessionApproval(std::wstring deviceName, std::wstring deviceId,
                                                            std::shared_ptr<std::promise<bool>> result);
         winrt::fire_and_forget ShowPortMappingApproval(std::wstring address, int port,
@@ -256,6 +260,8 @@ export namespace winrt::Osmium::implementation
         std::unique_ptr<::Osmium::Core::SignalingClient> m_signaling;
         std::unique_ptr<::Osmium::Core::DeviceWallpaperStore> m_wallpapers;
         std::unique_ptr<::Osmium::Core::RemoteSessionCoordinator> m_remoteSessions;
+        std::shared_ptr<::Osmium::Core::LanRemoteService> m_lanRemote; // shared with the LAN view model and its async operations
+        bool m_lanPairingPromptVisible{};
         winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow m_remoteSessionWindow{ nullptr };
         std::unique_ptr<::Osmium::Core::FileWorkspaceQueue> m_fileWorkspaceQueue;
         std::unique_ptr<::Osmium::Core::RemotePowerService> m_remotePower;

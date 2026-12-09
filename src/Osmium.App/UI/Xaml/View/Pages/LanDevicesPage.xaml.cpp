@@ -24,6 +24,16 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         static_cast<void>(m_viewModel.RefreshAsync());
     }
 
+    void LanDevicesPage::ApplyPort_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
+    {
+        m_viewModel.ApplyLanPort();
+    }
+
+    void LanDevicesPage::OpenPairing_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
+    {
+        m_viewModel.OpenPairingWindow();
+    }
+
     void LanDevicesPage::Probe_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
         static_cast<void>(m_viewModel.ProbeAsync());

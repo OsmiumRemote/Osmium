@@ -14,6 +14,9 @@
                     DefaultButton="Primary">
                     <TextBlock TextWrapping="Wrap" />
                 </ContentDialog>
+                <ContentDialog x:Key="lanPairingDialog" DefaultButton="Close">
+                    <TextBlock TextWrapping="Wrap" />
+                </ContentDialog>
                 <ContentDialog x:Uid="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Allow_port_mapping_Title"
                     x:Key="portMappingApprovalDialog"
                     DefaultButton="Close">

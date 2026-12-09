@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 import std;
-import std;
+import Osmium.Core.LanRemoteService;
 import winrt_base;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Windows.Foundation;
@@ -22,6 +22,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         hstring SelectedSection() const { return m_selectedSection; }
         Microsoft::UI::Xaml::Visibility SectionVisibility(hstring const& section, hstring const& selectedSection) const noexcept;
         void NavigateTo(hstring const& section);
+        void SetLanRemoteService(std::shared_ptr<::Osmium::Core::LanRemoteService> service);
         void ApplySidebarVisibility(bool showLocalDevice, winrt::Windows::Foundation::Collections::IVectorView<hstring> const& visibleDeviceIds);
         void UpdatePeerNavigation(winrt::Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::RemoteDeviceEntry> const& devices, hstring const& localDeviceId);
         hstring SelectedPeerDeviceId() const { return m_selectedPeerDeviceId; }
@@ -29,6 +30,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         event_token PeerDeviceSelected(winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable> const& handler);
         void PeerDeviceSelected(event_token const& token) noexcept;
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmRemoteSessionAsync(hstring const& message);
+        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLanPairingAsync(hstring const& message);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmPortMappingAsync(hstring const& message);
         winrt::Windows::Foundation::IAsyncAction ShowErrorAsync(hstring const& message);
         void ApplyTheme(Microsoft::UI::Xaml::ElementTheme theme);

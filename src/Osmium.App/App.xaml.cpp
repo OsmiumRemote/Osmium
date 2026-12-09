@@ -5,10 +5,12 @@
 #include <shellapi.h>
 
 #include "XamlWorkaround.h"
+#include "UI/Xaml/View/Windows/MainWindow.xaml.h"
 #include "UI/Shell/NotifyIconXamlHostWindow.xaml.h"
 
 module Osmium.App;
 
+import std;
 import winrtplus.Microsoft.UI.Interop;
 import winrt.Windows.Data.Json;
 import winrt.Microsoft.Windows.AppLifecycle;
@@ -21,6 +23,7 @@ import Osmium.UI.Xaml.View.Windows.AccountChallengePresenter;
 import Osmium.Core.SettingsService;
 import Osmium.Core.SignalingClient;
 import Osmium.Core.RemoteSessionCoordinator;
+import Osmium.Core.LanRemoteService;
 import Osmium.Core.EmbeddedClientSession;
 import Osmium.Core.DeviceIdentity;
 import Osmium.Core.QuickLaunchLocalCatalog;
@@ -82,6 +85,7 @@ namespace winrt::Osmium::implementation
 
     App::~App()
     {
+        if (m_lanRemote) m_lanRemote->Shutdown();
         CloseAnnouncementWindow();
         RemoveTrayIcon();
         if (m_quickLaunchHost) m_quickLaunchHost->Stop(); CloseRemoteSessionWindow();
@@ -237,6 +241,7 @@ namespace winrt::Osmium::implementation
                 self->RefreshExtendedDisplays();
                 self->RefreshQuickLaunchPageState();
                 self->RefreshPeerActions();
+                self->PollLanPairingPrompt();
                 self->ShowNextAnnouncement();
                 if (self->m_pendingQuickLaunch && std::chrono::steady_clock::now() >= self->m_pendingQuickLaunch->Deadline)
                     self->CancelQuickLaunch(L"Quick-launch request timed out.");
@@ -1921,6 +1926,41 @@ namespace winrt::Osmium::implementation
         }
     }
 
+    void App::PollLanPairingPrompt()
+    {
+        if (!m_lanRemote || m_lanPairingPromptVisible) return;
+        auto prompt = m_lanRemote->TakeIncomingPairingPrompt();
+        if (!prompt) return;
+        m_lanPairingPromptVisible = true;
+        try { ShowLanPairingPrompt(std::move(*prompt)); }
+        catch (...)
+        {
+            m_lanRemote->CompleteIncomingPairing(false);
+            m_lanPairingPromptVisible = false;
+        }
+    }
+
+    winrt::fire_and_forget App::ShowLanPairingPrompt(::Osmium::Core::LanPairingPrompt prompt)
+    {
+        auto self = get_strong();
+        bool approved{};
+        try
+        {
+            const std::array arguments{prompt.PeerName, prompt.PeerAddress, prompt.Code};
+            const auto message = ::Osmium::Core::LocalizationService::Format(L"Lan_PairIncomingFmt", arguments);
+            approved = co_await self->m_window.ConfirmLanPairingAsync(hstring(message));
+        }
+        catch (...)
+        {
+        }
+        try
+        {
+            if (self->m_lanRemote) self->m_lanRemote->CompleteIncomingPairing(approved);
+        }
+        catch (...) { }
+        self->m_lanPairingPromptVisible = false;
+    }
+
     winrt::fire_and_forget App::ShowPortMappingApproval(std::wstring address, int port,
                                                         std::shared_ptr<std::promise<bool>> result)
     {
@@ -2716,7 +2756,7 @@ namespace winrt::Osmium::implementation
             {
                 const auto profile = service.ReadLocalProfile();
                 const auto power = ::Osmium::Core::CollectLocalPowerProfile(profile.hostAllowRemotePower);
-                m_signaling->UpdateStatus(profile.allowRemoteControl, power.allowRemotePower, profile.hostAllowQuickLaunch,
+                m_signaling->UpdateStatus(localProfile.allowRemoteControl, power.allowRemotePower, localProfile.hostAllowQuickLaunch,
                     profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
             }
         }
@@ -4411,16 +4451,18 @@ namespace winrt::Osmium::implementation
             const winrt::hstring policy = m_settingsViewModel.RefreshPolicyIndex() == 0 ? L"ManualOnly" :
                 m_settingsViewModel.RefreshPolicyIndex() == 2 ? L"OnAppStartup" : L"AfterEachSession";
             settings.SaveAccessCodeSettings(m_settingsViewModel.FixedAccessCode(), m_settingsViewModel.UseFixedAccessCode(), policy);
-            UpdateLocalDeviceCard(settings.ReadLocalProfile());
+            const auto localProfile = settings.ReadLocalProfile();
+            UpdateLocalDeviceCard(localProfile);
             ::Osmium::Core::SetAutoStartEnabled(m_settingsViewModel.AutoStart());
-            if (m_remoteSessions) m_remoteSessions->UpdateProfile(settings.ReadLocalProfile());
+            if (m_remoteSessions) m_remoteSessions->UpdateProfile(localProfile);
+            if (m_lanRemote) m_lanRemote->UpdateLocalName(
+                std::wstring(localProfile.deviceName.c_str(), localProfile.deviceName.size()));
             if (m_remoteSessions) m_remoteSessions->UpdateSettings(m_settingsModel);
             if (m_signaling)
             {
-                const auto profile = settings.ReadLocalProfile();
-                const auto power = ::Osmium::Core::CollectLocalPowerProfile(profile.hostAllowRemotePower);
-                m_signaling->UpdateStatus(profile.allowRemoteControl, power.allowRemotePower, profile.hostAllowQuickLaunch,
-                                         profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
+                const auto power = ::Osmium::Core::CollectLocalPowerProfile(localProfile.hostAllowRemotePower);
+                m_signaling->UpdateStatus(localProfile.allowRemoteControl, power.allowRemotePower, localProfile.hostAllowQuickLaunch,
+                                         localProfile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
             }
             if (m_settingsViewModel.ServiceAutoStart() != ::Osmium::Core::IsServiceAutoStartEnabled())
                 RequestServiceAutoStart(m_settingsViewModel.ServiceAutoStart(), settings);
@@ -4449,6 +4491,7 @@ namespace winrt::Osmium::implementation
             }
             if (!m_logging) m_logging = std::make_unique<::Osmium::Core::LoggingService>(settings.DataDirectory());
             const auto profile = settings.ReadLocalProfile();
+            if (m_lanRemote) m_lanRemote->UpdateLocalName(std::wstring(profile.deviceName.c_str(), profile.deviceName.size()));
             m_settingsModel = settings.ReadSettings();
             m_fileTransferViewModel.ParallelismIndex(std::clamp(m_settingsModel.ParallelFileTransfers, 1, ::Osmium::Core::FileWorkspaceQueue::MaxParallelFiles) - 1);
             RefreshRecentSessions();
@@ -4489,6 +4532,10 @@ namespace winrt::Osmium::implementation
                 EnsureWallpaperStore();
                 m_remoteSessions = std::make_unique<::Osmium::Core::RemoteSessionCoordinator>(
                     *m_engine, *m_signaling, *m_account, settings, *m_logging, *m_wallpapers);
+                m_lanRemote = std::make_shared<::Osmium::Core::LanRemoteService>(
+                    ::Osmium::Core::ExecutableDirectory(), settings.DataDirectory(), *m_remoteSessions, *m_logging,
+                    std::wstring(profile.deviceName.c_str(), profile.deviceName.size()));
+                winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::MainWindow>(m_window)->SetLanRemoteService(m_lanRemote);
                 RefreshConnectCooldown();
                 m_quickLaunchHost = std::make_unique<::Osmium::Core::QuickLaunchHostService>(*m_signaling, *m_remoteSessions, *m_logging);
                 m_quickLaunchHost->UpdatePolicy(m_account->IsLoggedIn() && !m_account->IsLocked() ? m_account->UserId() : std::wstring{},

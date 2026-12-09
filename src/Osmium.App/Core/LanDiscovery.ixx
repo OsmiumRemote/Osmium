@@ -15,4 +15,6 @@ export namespace Osmium::Core
     };
 
     std::vector<LanPeer> SearchLanPeers(std::stop_token cancellation = {});
+    void RunLanDiscoveryResponder(std::uintptr_t socketHandle, std::uint16_t tcpPort,
+        std::wstring fingerprint, std::wstring localName, std::stop_token cancellation);
 }

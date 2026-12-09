@@ -227,4 +227,108 @@ namespace Osmium::Core
         return peers;
     }
 
+    void RunLanDiscoveryResponder(std::uintptr_t socketHandle, std::uint16_t tcpPort,
+        std::wstring fingerprint, std::wstring localName, std::stop_token cancellation)
+    {
+        if (socketHandle == static_cast<std::uintptr_t>(INVALID_SOCKET) || tcpPort == 0 || fingerprint.size() != 64)
+            throw std::invalid_argument("Invalid LAN discovery responder arguments");
+        if (cancellation.stop_requested()) return;
+
+        std::array<std::byte, 32> fingerprintBytes{};
+        const auto hexDigit = [](wchar_t value) noexcept
+        {
+            if (value >= L'0' && value <= L'9') return static_cast<int>(value - L'0');
+            if (value >= L'A' && value <= L'F') return static_cast<int>(value - L'A' + 10);
+            if (value >= L'a' && value <= L'f') return static_cast<int>(value - L'a' + 10);
+            return -1;
+        };
+        for (std::size_t index = 0; index < fingerprintBytes.size(); ++index)
+        {
+            const int high = hexDigit(fingerprint[index * 2]);
+            const int low = hexDigit(fingerprint[index * 2 + 1]);
+            if (high < 0 || low < 0) throw std::invalid_argument("Invalid LAN fingerprint");
+            fingerprintBytes[index] = static_cast<std::byte>((high << 4) | low);
+        }
+
+        auto nameBytes = EncodeLanName(localName);
+        if (nameBytes.empty() || nameBytes.size() > MaxLanNameBytes)
+            throw std::invalid_argument("Invalid LAN device name");
+
+        WinsockSession winsock;
+        const auto socket = static_cast<SOCKET>(socketHandle);
+        std::array<std::byte, PacketBytes + 1> request{};
+        std::array<std::byte, PacketBytes> response{};
+        std::map<std::uint32_t, std::uint8_t> perAddress;
+        std::size_t requestCount{};
+        auto nextWindow = std::chrono::steady_clock::time_point{};
+        auto networks = std::vector<LanNetworkInterface>{};
+        auto nextNetworkRefresh = std::chrono::steady_clock::time_point{};
+
+        while (!cancellation.stop_requested())
+        {
+            WSAPOLLFD descriptor{socket, POLLRDNORM, 0};
+            const int ready = WSAPoll(&descriptor, 1, 50);
+            if (ready == SOCKET_ERROR)
+            {
+                const int error = WSAGetLastError();
+                if (cancellation.stop_requested()) return;
+                if (error == WSAEINTR) continue;
+                throw std::system_error(error, std::system_category(), "WSAPoll(LAN responder)");
+            }
+            if (ready == 0) continue;
+            if ((descriptor.revents & (POLLRDNORM | POLLERR | POLLHUP | POLLNVAL)) == 0) continue;
+
+            sockaddr_in source{};
+            int sourceLength = sizeof(source);
+            const int received = recvfrom(socket, reinterpret_cast<char*>(request.data()),
+                static_cast<int>(request.size()), 0, reinterpret_cast<sockaddr*>(&source), &sourceLength);
+            if (received == SOCKET_ERROR)
+            {
+                const int error = WSAGetLastError();
+                if (error == WSAEMSGSIZE || error == WSAECONNRESET || error == WSAEWOULDBLOCK) continue;
+                if (cancellation.stop_requested()) return;
+                throw std::system_error(error, std::system_category(), "recvfrom(LAN responder)");
+            }
+            if (received != static_cast<int>(PacketBytes) || ntohs(source.sin_port) < 1024 ||
+                !IsPacket(std::span<std::byte const>(request.data(), PacketBytes), Query)) continue;
+
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= nextNetworkRefresh)
+            {
+                networks = GetLanNetworkInterfaces();
+                nextNetworkRefresh = now + std::chrono::seconds(2);
+            }
+            const auto address = ReceiveAddress(source);
+            if (!address || !std::ranges::any_of(networks, [&](LanNetworkInterface const& network)
+                { return network.Reaches(*address); })) continue;
+
+            if (now >= nextWindow)
+            {
+                perAddress.clear();
+                requestCount = 0;
+                nextWindow = now + std::chrono::seconds(2);
+            }
+            const auto addressNumber = LanIPv4Number(*address);
+            auto addressEntry = perAddress.find(addressNumber);
+            if (requestCount >= 32 || (addressEntry != perAddress.end() && addressEntry->second >= 4)) continue;
+            if (addressEntry == perAddress.end()) addressEntry = perAddress.emplace(addressNumber, 0).first;
+            ++requestCount;
+            ++addressEntry->second;
+
+            response.fill(std::byte{});
+            std::ranges::copy(std::span<std::byte const>(request.data(), FingerprintOffset), response.begin());
+            response[KindOffset] = static_cast<std::byte>(Reply);
+            std::ranges::copy(fingerprintBytes, response.begin() + FingerprintOffset);
+            response[PortOffset] = static_cast<std::byte>(tcpPort >> 8);
+            response[PortOffset + 1] = static_cast<std::byte>(tcpPort & 0xFF);
+            response[NameLengthOffset] = static_cast<std::byte>(nameBytes.size());
+            std::ranges::copy(nameBytes, response.begin() + NameOffset);
+
+            if (sendto(socket, reinterpret_cast<char const*>(response.data()),
+                static_cast<int>(response.size()), 0, reinterpret_cast<sockaddr const*>(&source), sourceLength) == SOCKET_ERROR &&
+                !cancellation.stop_requested())
+                throw std::system_error(WSAGetLastError(), std::system_category(), "sendto(LAN responder)");
+        }
+    }
+
 }

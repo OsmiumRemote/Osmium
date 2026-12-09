@@ -5,13 +5,11 @@
 #endif
 
 import std;
-import Osmium.Core.Engine;
 import Osmium.Core.LocalizationService;
 import Osmium.Core.LanRemoteService;
 import Osmium.Core.LanProtocol;
 import Osmium.Core.LanNetwork;
 import Osmium.Core.OsmiumSettings;
-import Osmium.Core.SettingsService;
 import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Dispatching;
 
@@ -26,28 +24,151 @@ namespace winrt::Osmium::ViewModels::implementation
         : m_title(hstring(LocalizationService::GetString(L"Lan_Title"))),
           m_refreshLabel(hstring(LocalizationService::GetString(L"Lan_Refresh"))),
           m_pairLabel(hstring(LocalizationService::GetString(L"Lan_Pair"))),
+          m_allowHostingLabel(hstring(LocalizationService::GetString(L"Lan_AllowHosting"))),
+          m_hostEnabledLabel(hstring(LocalizationService::GetString(L"Lan_HostEnabled"))),
+          m_hostDisabledLabel(hstring(LocalizationService::GetString(L"Lan_HostDisabled"))),
+          m_listenPortLabel(hstring(LocalizationService::GetString(L"Lan_ListenPort"))),
+          m_applyPortLabel(hstring(LocalizationService::GetString(L"Lan_ApplyPort"))),
+          m_openPairingLabel(hstring(LocalizationService::GetString(L"Lan_OpenPairing"))),
           m_manualTitle(hstring(LocalizationService::GetString(L"Lan_ManualTitle"))),
           m_addressLabel(hstring(LocalizationService::GetString(L"Lan_HostAddress"))),
           m_portLabel(hstring(LocalizationService::GetString(L"Lan_Port"))),
           m_probeLabel(hstring(LocalizationService::GetString(L"Lan_Probe"))),
           m_portText(hstring(std::to_wstring(::Osmium::Core::OsmiumSettings::DefaultLanPort))),
+          m_listenPortText(hstring(std::to_wstring(::Osmium::Core::OsmiumSettings::DefaultLanPort))),
           m_status(hstring(LocalizationService::GetString(L"Lan_NoDevices")))
     {
-        const SettingsService settings(::Osmium::Core::ExecutableDirectory());
-        auto profile = settings.ReadLocalProfile();
-        m_service = std::make_shared<::Osmium::Core::LanRemoteService>(settings.DataDirectory(),
-            std::move(profile.deviceName));
+        if (auto dispatcher = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread())
+        {
+            m_hostingTimer = dispatcher.CreateTimer();
+            m_hostingTimer.Interval(std::chrono::seconds(1));
+            m_hostingTimer.IsRepeating(true);
+            m_hostingTimer.Tick([weak = get_weak()](auto const&, auto const&)
+            {
+                if (auto self = weak.get()) self->RefreshHostingState();
+            });
+            m_hostingTimer.Start();
+        }
     }
 
     LanDevicesViewModel::~LanDevicesViewModel()
     {
+        if (m_hostingTimer) m_hostingTimer.Stop();
         m_scan.request_stop();
-        m_service->CancelPairing();
+        if (m_service) m_service->CancelPairing();
+    }
+
+    void LanDevicesViewModel::SetService(std::shared_ptr<::Osmium::Core::LanRemoteService> service)
+    {
+        if (m_service == service) return;
+        CancelRefresh();
+        m_service = std::move(service);
+        if (m_service)
+        {
+            const auto state = m_service->HostingState();
+            m_listenPortText = hstring(std::to_wstring(state.Port));
+            if (state.ConfiguredEnabled && !state.IsHosting)
+                SetFeedback(hstring(LocalizationService::GetString(L"Lan_ErrorListen")));
+        }
+        Notify(L"ListenPortText");
+        RefreshHostingState();
+    }
+
+    void LanDevicesViewModel::RefreshHostingState()
+    {
+        if (!m_service) return;
+        const auto state = m_service->HostingState();
+        if (m_isHosting != state.IsHosting)
+        {
+            m_isHosting = state.IsHosting;
+            Notify(L"IsHosting");
+            Notify(L"CanOpenPairing");
+        }
+        if (m_remoteControlAllowed != state.RemoteControlAllowed || m_hostPipelineBusy != state.HostPipelineBusy ||
+            m_acceptingNewPairs != state.AcceptingNewPairs || m_pairingBusy != state.PairingBusy)
+        {
+            m_remoteControlAllowed = state.RemoteControlAllowed;
+            m_hostPipelineBusy = state.HostPipelineBusy;
+            m_acceptingNewPairs = state.AcceptingNewPairs;
+            m_pairingBusy = state.PairingBusy;
+            Notify(L"CanOpenPairing");
+        }
+        hstring pairingStatus;
+        if (state.IsHosting && !state.RemoteControlAllowed)
+            pairingStatus = hstring(LocalizationService::GetString(L"Lan_HostControlDisabled"));
+        else if (state.AcceptingNewPairs)
+            pairingStatus = hstring(LocalizationService::GetString(L"Lan_PairingWindowOpen"));
+        if (m_pairingStatus != pairingStatus)
+        {
+            m_pairingStatus = pairingStatus;
+            Notify(L"PairingStatus");
+        }
+    }
+
+    void LanDevicesViewModel::IsHosting(bool value)
+    {
+        if (value == m_isHosting || !m_service || m_isBusy || m_isPairing || m_pairingPending || m_pairingBusy) return;
+        m_isHosting = value;
+        Notify(L"IsHosting");
+        Notify(L"CanOpenPairing");
+        ApplyHosting(value);
+    }
+
+    void LanDevicesViewModel::ApplyHosting(bool enabled)
+    {
+        if (!m_service || m_isBusy || m_isPairing || m_pairingPending || m_pairingBusy) return;
+        std::uint16_t port{};
+        if (!::Osmium::Core::TryParseLanPort(
+            std::wstring_view(m_listenPortText.c_str(), m_listenPortText.size()), port) || port < 1024)
+        {
+            SetFeedback(hstring(LocalizationService::GetString(L"Lan_ErrorListenPort")));
+            RefreshHostingState();
+            return;
+        }
+
+        const auto service = m_service;
+        m_isBusy = true;
+        Notify(L"IsBusy");
+        Notify(L"CanPair");
+        SetFeedback({});
+
+        std::wstring failureKey;
+        try { service->SetHosting(enabled, port); }
+        catch (LanRemoteException const& error) { failureKey = error.ResourceKey(); }
+        catch (...) { failureKey = L"Lan_ErrorListen"; }
+
+        m_isBusy = false;
+        if (failureKey.empty()) m_listenPortText = hstring(std::to_wstring(port));
+        RefreshHostingState();
+        Notify(L"IsBusy");
+        Notify(L"CanPair");
+        SetFeedback(failureKey.empty() ? hstring{} : hstring(LocalizationService::GetString(failureKey)));
+    }
+
+    void LanDevicesViewModel::ApplyLanPort()
+    {
+        ApplyHosting(m_isHosting);
+    }
+
+    void LanDevicesViewModel::OpenPairingWindow()
+    {
+        if (!m_service) return;
+        if (m_service->OpenPairingWindow())
+        {
+            RefreshHostingState();
+            SetFeedback({});
+        }
+        else
+        {
+            const auto state = m_service->HostingState();
+            SetFeedback(hstring(LocalizationService::GetString(
+                state.IsHosting && !state.RemoteControlAllowed ? L"Lan_HostControlDisabled" : L"Lan_ErrorBusy")));
+        }
     }
 
     IAsyncAction LanDevicesViewModel::RefreshAsync()
     {
-        if (m_isBusy || m_isPairing || m_pairingPending) co_return;
+        if (!m_service || m_isBusy || m_isPairing || m_pairingPending) co_return;
 
         const auto dispatcher = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         if (!dispatcher) co_return;
@@ -113,7 +234,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
     IAsyncAction LanDevicesViewModel::ProbeAsync()
     {
-        if (m_isBusy || m_isPairing || m_pairingPending) co_return;
+        if (!m_service || m_isBusy || m_isPairing || m_pairingPending) co_return;
         const auto dispatcher = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         if (!dispatcher) co_return;
 
@@ -223,7 +344,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
     IAsyncOperation<hstring> LanDevicesViewModel::BeginPairingAsync()
     {
-        if (!CanPair()) co_return hstring{};
+        if (!m_service || !CanPair()) co_return hstring{};
         const auto dispatcher = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         if (!dispatcher) co_return hstring{};
 
@@ -279,7 +400,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
     IAsyncAction LanDevicesViewModel::CompletePairingAsync(bool approved)
     {
-        if (!m_pairingPending || m_isPairing) co_return;
+        if (!m_service || !m_pairingPending || m_isPairing) co_return;
         const auto dispatcher = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         if (!dispatcher) co_return;
 
@@ -330,7 +451,7 @@ namespace winrt::Osmium::ViewModels::implementation
     void LanDevicesViewModel::CancelRefresh() noexcept
     {
         m_scan.request_stop();
-        m_service->CancelPairing();
+        if (m_service) m_service->CancelPairing();
         if (m_pairingPending)
         {
             m_pairingPending = false;
@@ -352,11 +473,25 @@ namespace winrt::Osmium::ViewModels::implementation
         Notify(L"PortText");
     }
 
+    void LanDevicesViewModel::ListenPortText(hstring value)
+    {
+        if (m_listenPortText == value) return;
+        m_listenPortText = std::move(value);
+        Notify(L"ListenPortText");
+    }
+
     void LanDevicesViewModel::SetStatus(hstring const& value)
     {
         if (m_status == value) return;
         m_status = value;
         Notify(L"Status");
+    }
+
+    void LanDevicesViewModel::SetFeedback(hstring const& value)
+    {
+        if (m_feedback == value) return;
+        m_feedback = value;
+        Notify(L"Feedback");
     }
 
     void LanDevicesViewModel::Notify(hstring const& name)

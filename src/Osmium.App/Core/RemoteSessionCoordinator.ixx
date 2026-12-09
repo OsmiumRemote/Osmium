@@ -65,6 +65,8 @@ export namespace Osmium::Core
         void UpdateSettings(OsmiumSettings settings);
         void SetApprovalHandler(ApprovalHandler handler);
         void SetPortMappingApprovalHandler(PortMappingApprovalHandler handler);
+        bool EffectiveAllowRemoteControl() const;
+        bool HasActiveHostPipeline() const;
         bool IsHostStreaming() const noexcept;
         std::optional<ActiveHostSession> ReadActiveHostSession() const;
         bool HasActiveSessions() const;
