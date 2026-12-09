@@ -9,14 +9,16 @@ namespace Osmium.App.Controls;
 public sealed partial class SessionClipboardStatus : UserControl
 {
     private const long ResultVisibilityMs = 4000;
-    private const int ContentTrack = 0;
-    private const int FileTrack = 1;
-    private readonly Status[] _sending = new Status[2];
-    private readonly Status[] _receiving = new Status[2];
+    private sealed class Row(TextBlock text, bool outgoing, bool file)
+    {
+        public TextBlock Text { get; } = text;
+        public bool Outgoing { get; } = outgoing;
+        public bool IsFile { get; } = file;
+        public Status Transfer, Offer;
+    }
+
+    private readonly Row[] _rows;
     private readonly DispatcherTimer _resultTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private Status _sendingFileOffer;
-    private Status _receivingFileOffer;
-    private bool _sendingContentOffer;
     private uint? _availableRevision;
     private uint? _requestingRevision;
 
@@ -31,10 +33,16 @@ public sealed partial class SessionClipboardStatus : UserControl
     public SessionClipboardStatus()
     {
         InitializeComponent();
-        _resultTimer.Tick += (_, _) => ClearExpiredResults();
+        _rows = [new(SendingStatus, true, false), new(ReceivingStatus, false, false),
+                 new(SendingFileStatus, true, true), new(ReceivingFileStatus, false, true)];
+        _resultTimer.Tick += (_, _) => Render();
+        Loaded += (_, _) => Render();
         Unloaded += (_, _) => _resultTimer.Stop();
         Render();
     }
+
+    private Row ContentRow(bool outgoing) => _rows[outgoing ? 0 : 1];
+    private Row FileRow(bool outgoing) => _rows[outgoing ? 2 : 3];
 
     internal void Apply(ClipboardUpdate update)
     {
@@ -47,12 +55,18 @@ public sealed partial class SessionClipboardStatus : UserControl
                 UpdateContentTransfer(content.Outgoing, content.State);
                 break;
             case ClipboardUpdate.Progress progress:
-                UpdateContentProgress(progress.Outgoing, progress.Bytes, progress.Total);
+                var row = ContentRow(progress.Outgoing);
+                if (!row.Transfer.InProgress || progress.Total <= 0) return;
+                row.Transfer = row.Transfer with
+                {
+                    Transferred = Math.Clamp(progress.Bytes, 0, progress.Total), Total = progress.Total
+                };
                 break;
             case ClipboardUpdate.File file:
                 UpdateFileTransfer(file.Outgoing, file.State, file.Name, file.Bytes, file.Total);
                 break;
         }
+        Render();
     }
 
     private void UpdateContentOffer(ClipboardContentOffer? offer, ClipboardContentState state)
@@ -60,13 +74,11 @@ public sealed partial class SessionClipboardStatus : UserControl
         if (state == ClipboardContentState.Available)
         {
             _availableRevision = offer?.Revision;
-            Render();
             return;
         }
         if (offer == null || offer.Revision == _availableRevision) _availableRevision = null;
         if (_requestingRevision.HasValue && offer?.Revision != _requestingRevision)
         {
-            Render();
             return;
         }
         if (state != ClipboardContentState.Downloading)
@@ -78,22 +90,20 @@ public sealed partial class SessionClipboardStatus : UserControl
 
     private void UpdateContentTransfer(bool outgoing, ClipboardContentState state)
     {
-        Status[] track = outgoing ? _sending : _receiving;
-        Status previous = track[ContentTrack];
+        var row = ContentRow(outgoing);
+        Status previous = row.Transfer;
         if (state == ClipboardContentState.Available && outgoing)
         {
-            _sendingContentOffer = true;
-            Render();
+            row.Offer = new Status("Session_ClipboardAwaitingReceive", false);
             return;
         }
         if (outgoing && (state == ClipboardContentState.Expired ||
             (!previous.InProgress && state is ClipboardContentState.Downloading or ClipboardContentState.Cancelled)))
         {
-            _sendingContentOffer = false;
+            row.Offer = default;
         }
         if (outgoing && state == ClipboardContentState.Expired && previous.InProgress)
         {
-            Render();
             return;
         }
         string? resource = state switch
@@ -109,46 +119,29 @@ public sealed partial class SessionClipboardStatus : UserControl
         };
         bool inProgress = state == ClipboardContentState.Downloading;
         bool keepProgress = previous.InProgress || (!inProgress && previous.Resource == resource);
-        track[ContentTrack] = CreateStatus(resource, inProgress,
+        row.Transfer = CreateStatus(resource, inProgress,
             transferred: keepProgress ? (state == ClipboardContentState.Completed ? previous.Total : previous.Transferred) : 0,
             total: keepProgress ? previous.Total : 0);
-        Render();
-    }
-
-    private void UpdateContentProgress(bool outgoing, long transferred, long total)
-    {
-        Status[] track = outgoing ? _sending : _receiving;
-        if (!track[ContentTrack].InProgress || total <= 0) return;
-        track[ContentTrack] = track[ContentTrack] with
-        {
-            Transferred = Math.Clamp(transferred, 0, total),
-            Total = total,
-        };
-        Render();
     }
 
     private void UpdateFileTransfer(bool outgoing, ClipboardFileState state, string summary, long transferred, long total)
     {
-        Status[] track = outgoing ? _sending : _receiving;
+        var row = FileRow(outgoing);
         string? displayName = string.IsNullOrWhiteSpace(summary) ? null : summary;
         if (state == ClipboardFileState.Released)
         {
-            if (track[FileTrack].InProgress) track[FileTrack] = default;
-            Render();
+            if (row.Transfer.InProgress) row.Transfer = default;
             return;
         }
         if (state is ClipboardFileState.Available or ClipboardFileState.Unavailable)
         {
-            Status offer = state == ClipboardFileState.Available
+            row.Offer = state == ClipboardFileState.Available
                 ? new Status(FileReadyResource(outgoing, displayName != null), false, Summary: displayName, Total: total)
                 : default;
-            if (outgoing) _sendingFileOffer = offer;
-            else _receivingFileOffer = offer;
-            if (state == ClipboardFileState.Unavailable && track[FileTrack].Resource == null)
+            if (state == ClipboardFileState.Unavailable && row.Transfer.Resource == null)
             {
-                track[FileTrack] = CreateStatus("Session_ClipboardFileUnavailable", false);
+                row.Transfer = CreateStatus("Session_ClipboardFileUnavailable", false);
             }
-            Render();
             return;
         }
 
@@ -163,10 +156,9 @@ public sealed partial class SessionClipboardStatus : UserControl
             _ => null,
         };
         bool inProgress = state == ClipboardFileState.Downloading;
-        track[FileTrack] = CreateStatus(resource, inProgress,
+        row.Transfer = CreateStatus(resource, inProgress,
             summary: inProgress ? displayName : null,
             transferred: Math.Clamp(transferred, 0, Math.Max(0, total)), total: total);
-        Render();
     }
 
     private string ContentSyncedResource(bool outgoing) => (IsHost, outgoing) switch
@@ -185,86 +177,46 @@ public sealed partial class SessionClipboardStatus : UserControl
         _ => "Session_ClipboardFileReady",
     };
 
-    private Status CreateStatus(string? resource, bool inProgress, string? summary = null,
-        long transferred = 0, long total = 0)
-    {
-        if (!inProgress && !_resultTimer.IsEnabled) _resultTimer.Start();
-        return new Status(resource, inProgress, inProgress ? 0 : Environment.TickCount64 + ResultVisibilityMs,
-            summary, transferred, total);
-    }
+    private static Status CreateStatus(string? resource, bool inProgress, string? summary = null,
+        long transferred = 0, long total = 0) =>
+        new(resource, inProgress, inProgress ? 0 : Environment.TickCount64 + ResultVisibilityMs, summary, transferred, total);
 
-    private void ClearExpiredResults()
-    {
-        long now = Environment.TickCount64;
-        bool pending = RemoveExpiredResults(_sending, now) | RemoveExpiredResults(_receiving, now);
-        if (!pending) _resultTimer.Stop();
-        Render();
-    }
+    internal void ClearContent() => Clear(files: false);
+    internal void ClearFiles() => Clear(files: true);
+    internal void Reset() => Clear(files: null);
 
-    private static bool RemoveExpiredResults(Status[] states, long now)
+    private void Clear(bool? files)
     {
-        bool pending = false;
-        for (int i = 0; i < states.Length; i++)
+        foreach (var row in _rows)
         {
-            if (states[i].ExpiresAt == 0) continue;
-            if (states[i].ExpiresAt <= now) states[i] = default;
-            else pending = true;
+            if (files == null || row.IsFile == files) row.Transfer = row.Offer = default;
         }
-        return pending;
-    }
-
-    internal void ClearContent()
-    {
-        _sending[ContentTrack] = default;
-        _receiving[ContentTrack] = default;
-        _sendingContentOffer = false;
-        _availableRevision = null;
-        _requestingRevision = null;
-        Render();
-    }
-
-    internal void ClearFiles()
-    {
-        _sending[FileTrack] = default;
-        _receiving[FileTrack] = default;
-        _sendingFileOffer = default;
-        _receivingFileOffer = default;
-        Render();
-    }
-
-    internal void Reset()
-    {
-        Array.Clear(_sending);
-        Array.Clear(_receiving);
-        _sendingContentOffer = false;
-        _sendingFileOffer = default;
-        _receivingFileOffer = default;
-        _availableRevision = null;
-        _requestingRevision = null;
-        _resultTimer.Stop();
+        if (files != true) _availableRevision = _requestingRevision = null;
         Render();
     }
 
     internal void Render()
     {
-        Status sendContent = _sending[ContentTrack];
-        Status receiveContent = _receiving[ContentTrack];
-        Status sendFile = _sending[FileTrack];
-        Status receiveFile = _receiving[FileTrack];
-        RenderDirection(SendingStatus, sendContent.Resource != null || !_sendingContentOffer
-            ? sendContent : new Status("Session_ClipboardAwaitingReceive", false), outgoing: true);
-        RenderDirection(ReceivingStatus, receiveContent.Resource != null || !HasOffer
-            ? receiveContent : new Status("Session_ClipboardReady", false), outgoing: false);
-        RenderDirection(SendingFileStatus, sendFile.Resource != null ? sendFile : _sendingFileOffer, outgoing: true);
-        RenderDirection(ReceivingFileStatus, receiveFile.Resource != null ? receiveFile : _receivingFileOffer, outgoing: false);
+        var now = Environment.TickCount64;
+        bool visible = false, expires = false;
+        ContentRow(false).Offer = HasOffer ? new Status("Session_ClipboardReady", false) : default;
+        foreach (var row in _rows)
+        {
+            if (row.Transfer.ExpiresAt != 0)
+            {
+                if (row.Transfer.ExpiresAt <= now) row.Transfer = default;
+                else expires = true;
+            }
+            var status = row.Transfer.Resource != null ? row.Transfer : row.Offer;
+            RenderDirection(row.Text, status, row.Outgoing);
+            visible |= status.Resource != null;
+        }
+        if (IsLoaded && expires && !_resultTimer.IsEnabled) _resultTimer.Start();
+        else if (!expires && _resultTimer.IsEnabled) _resultTimer.Stop();
         ReceiveButton.Content = LocalizationService.GetString("Session_ClipboardReceiveAction");
         ReceiveButton.Visibility = HasOffer ? Visibility.Visible : Visibility.Collapsed;
         IsHitTestVisible = HasOffer;
-        Visibility = HasOffer || SendingStatus.Visibility == Visibility.Visible ||
-            ReceivingStatus.Visibility == Visibility.Visible || SendingFileStatus.Visibility == Visibility.Visible ||
-            ReceivingFileStatus.Visibility == Visibility.Visible
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static void RenderDirection(TextBlock text, Status status, bool outgoing)
@@ -303,9 +255,11 @@ public sealed partial class SessionClipboardStatus : UserControl
         _availableRevision = null;
         _requestingRevision = revision;
         UpdateContentTransfer(false, ClipboardContentState.Downloading);
+        Render();
         if (RequestContent?.Invoke(revision) == true) return;
         _requestingRevision = null;
         UpdateContentTransfer(false, ClipboardContentState.Unavailable);
+        Render();
     }
 
     private void ReceiveButton_Click(object sender, RoutedEventArgs e) => ReceiveContent();

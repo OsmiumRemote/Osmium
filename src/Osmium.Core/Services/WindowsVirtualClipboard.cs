@@ -83,8 +83,8 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
         if ((format.cfFormat == Descriptors || format.cfFormat == RemoteOrigin) &&
             (format.tymed & TYMED.TYMED_HGLOBAL) != 0) return 0;
         if (format.cfFormat == Contents && (format.tymed & TYMED.TYMED_ISTREAM) != 0 &&
-            (format.lindex == -1 && offer.Entries.Any(entry => !entry.Directory) ||
-             (uint)format.lindex < (uint)offer.Entries.Length && !offer.Entries[format.lindex].Directory)) return 0;
+            (format.lindex == -1 && offer.Entries.Any(entry => !entry.IsDirectory) ||
+             (uint)format.lindex < (uint)offer.Entries.Count && !offer.Entries[format.lindex].IsDirectory)) return 0;
         return InvalidFormat;
     }
 
@@ -97,7 +97,7 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
             int index = format.lindex;
             if (index == -1)
             {
-                if (offer.Entries.Length != 1 || offer.Entries[0].Directory)
+                if (offer.Entries.Count != 1 || offer.Entries[0].IsDirectory)
                     throw new COMException("A clipboard file index is required.", InvalidFormat);
                 index = 0;
             }
@@ -116,19 +116,19 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
             return;
         }
         int length = Marshal.SizeOf<FileDescriptor>();
-        medium.unionmember = Allocate(checked(4 + length * offer.Entries.Length), address =>
+        medium.unionmember = Allocate(checked(4 + length * offer.Entries.Count), address =>
         {
-            Marshal.WriteInt32(address, offer.Entries.Length);
-            for (int i = 0; i < offer.Entries.Length; i++)
+            Marshal.WriteInt32(address, offer.Entries.Count);
+            for (int i = 0; i < offer.Entries.Count; i++)
             {
                 var entry = offer.Entries[i];
                 Marshal.StructureToPtr(new FileDescriptor
                 {
-                    Flags = entry.Directory ? 0x80000004 : 0x80004044, // FD_ATTRIBUTES, FD_FILESIZE, FD_UNICODE
-                    Attributes = entry.Directory ? 0x10u : 0x80u,
+                    Flags = entry.IsDirectory ? 0x80000004 : 0x80004044, // FD_ATTRIBUTES, FD_FILESIZE, FD_UNICODE
+                    Attributes = entry.IsDirectory ? 0x10u : 0x80u,
                     HighSize = (uint)(entry.Size >> 32),
                     LowSize = unchecked((uint)entry.Size),
-                    Name = entry.Path.Replace('/', Path.DirectorySeparatorChar)
+                    Name = entry.RelPath.Replace('/', Path.DirectorySeparatorChar)
                 }, address + 4 + length * i, false);
             }
         });
@@ -192,7 +192,7 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
     }
 
     [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
-    private sealed class RemoteFileStream(int index, ClipboardFileEntry entry, Lazy<ClipboardPasteDownload?> paste) : IStream
+    private sealed class RemoteFileStream(int index, FileBatchItem entry, Lazy<ClipboardPasteDownload?> paste) : IStream
     {
         private long _position;
         private long _rangeStart;
@@ -258,7 +258,7 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
         }
 
         public void Stat(out STATSTG stat, int flags) =>
-            stat = new() { cbSize = entry.Size, type = 2, pwcsName = (flags & 1) == 0 ? entry.Path : null! };
+            stat = new() { cbSize = entry.Size, type = 2, pwcsName = (flags & 1) == 0 ? entry.RelPath : null! };
         public void Clone(out IStream stream) =>
             stream = new RemoteFileStream(index, entry, paste)
             {

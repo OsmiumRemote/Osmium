@@ -72,7 +72,6 @@ class SessionClipboard {
   int? _lastFileOfferRevision;
   _ClipboardFileOffer? _incomingOffer;
   final _nativeOffers = <int, _ClipboardFileOffer>{};
-  final _activeFileDownloads = <ClipboardFileDownload, ({bool cancelled, double progress})>{};
   StreamSubscription<Map<Object?, Object?>>? _clipboardFileEvents;
   bool _hasFinderPaste = false;
   ({String phase, double? progress})? _incomingFileStatus;
@@ -86,7 +85,10 @@ class SessionClipboard {
     return (firstName: roots.first, count: roots.length);
   }
 
-  ({String phase, double? progress})? get incomingFileStatus => _incomingFileStatus;
+  ({String phase, double? progress})? get incomingFileStatus {
+    final download = _channel.latestClipboardDownload;
+    return download == null ? _incomingFileStatus : (phase: 'transferring', progress: download.progress);
+  }
   ({String phase, double? progress})? get outgoingFileStatus => _outgoingFileStatus;
   bool get _canReceiveClipboardFiles => _active && _channel.canReceiveFile;
 
@@ -98,7 +100,7 @@ class SessionClipboard {
 
   void _fileOfferChanged() {
     if (_timer == null) return;
-    if (_activeFileDownloads.isEmpty) {
+    if (_channel.latestClipboardDownload == null) {
       _fileStatus(hasFileOffer ? 'offered' : 'expired');
     } else {
       _onChanged?.call();
@@ -222,36 +224,27 @@ class SessionClipboard {
   ) async {
     if (!_canReceiveClipboardFiles) return false;
     late final ClipboardFileDownload download;
-    download = ClipboardFileDownload(offer.manifest, staging, publish, onProgress: (progress) {
-      final state = _activeFileDownloads[download];
-      if (state == null || state.cancelled) return;
-      _activeFileDownloads[download] = (cancelled: false, progress: progress);
-      if (_activeFileDownloads.keys.lastOrNull == download) _fileStatus('transferring', progress);
+    download = ClipboardFileDownload(offer.manifest, staging, publish, onProgress: (_) {
+      if (_timer != null && identical(download, _channel.latestClipboardDownload) && !download.cancelledByUser) {
+        _onChanged?.call();
+      }
     });
-    _activeFileDownloads[download] = (cancelled: false, progress: 0);
-    _fileStatus('transferring', 0);
+    final result = _channel.requestClipboardFiles(offer.remote, download);
+    _onChanged?.call();
     var succeeded = false;
     try {
-      succeeded = await _channel.requestClipboardFiles(offer.remote, download);
+      succeeded = await result;
       return succeeded;
     } finally {
-      final latest = _activeFileDownloads.keys.lastOrNull == download;
-      final cancelled = _activeFileDownloads.remove(download)?.cancelled == true;
-      if (latest) {
-        final remaining = _activeFileDownloads.values.lastOrNull;
-        if (remaining != null) {
-          _fileStatus('transferring', remaining.progress);
-        } else {
-          _fileStatus(succeeded ? 'synced' : cancelled ? 'cancelled' : 'failed', succeeded ? 1 : null);
-        }
-      }
+      _fileStatus(succeeded ? 'synced' : download.cancelledByUser ? 'cancelled' : 'failed',
+          succeeded ? 1 : null);
     }
   }
 
   void cancelFileRequest() {
-    final download = _activeFileDownloads.keys.lastOrNull;
+    final download = _channel.latestClipboardDownload;
     if (download == null) return;
-    _activeFileDownloads[download] = (cancelled: true, progress: _activeFileDownloads[download]!.progress);
+    download.cancelledByUser = true;
     _channel.cancelClipboardFiles(download);
   }
 
@@ -456,9 +449,7 @@ class SessionClipboard {
     _incomingOffer = null;
     if (offer != null) unawaited(_withdrawNativeOffer(offer));
     _nativeOffers.clear();
-    for (final download in _activeFileDownloads.keys.toList()) {
-      _channel.cancelClipboardFiles(download);
-    }
+    _channel.cancelAllClipboardDownloads();
     _channel.outgoingClipboardFileStatus = null;
   }
 }

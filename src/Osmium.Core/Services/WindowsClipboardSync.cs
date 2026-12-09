@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Osmium.Core.Network;
 
 namespace Osmium.Core.Services;
@@ -61,18 +62,28 @@ public sealed class WindowsClipboardSync(
 
     public void Bind()
     {
-        channel.WriteClipboardText = (text, sequence) =>
-            WriteRemote(sequence, expected => WindowsClipboardHelper.TrySetText(text, RecordRemoteWrite, expected));
-        channel.WriteClipboardHtml = (plain, html, sequence) =>
-            WriteRemote(sequence, expected => WindowsClipboardHelper.TrySetHtml(plain, html, RecordRemoteWrite, expected));
-        channel.WriteClipboardImage = (dib, sequence) => imagesEnabled() &&
-            WriteRemote(sequence, expected => WindowsClipboardHelper.TrySetDib(dib, RecordRemoteWrite, expected));
         channel.AttachWindowsClipboardContent(this);
         _watch = new Timer(_ => ExpireOffers(), null, 1000, 1000);
     }
 
-    private bool WriteRemote(uint? expected, Func<uint, bool> write) =>
-        CanShareContent && expected is uint sequence && write(sequence);
+    internal bool WriteContent(AuxTransferType type, byte[] payload, uint? expectedSequence)
+    {
+        if (expectedSequence is not uint sequence) return false;
+        switch (type)
+        {
+            case AuxTransferType.ClipboardText:
+                var text = Encoding.UTF8.GetString(payload);
+                return CanShareContent && WindowsClipboardHelper.TrySetText(text, RecordRemoteWrite, sequence);
+            case AuxTransferType.ClipboardHtml:
+                return JsonSerializer.Deserialize(payload, ClipboardWireJsonContext.Default.StringArray) is [string plain, string html] &&
+                    CanShareContent && WindowsClipboardHelper.TrySetHtml(plain, html, RecordRemoteWrite, sequence);
+            case AuxTransferType.ClipboardImage:
+                return WindowsClipboardHelper.DecompressDib(payload, MaxContentBytes) is { Length: >= 40 } dib &&
+                    CanShareContent && imagesEnabled() && WindowsClipboardHelper.TrySetDib(dib, RecordRemoteWrite, sequence);
+            default:
+                return false;
+        }
+    }
 
     public void Check(bool refresh = false, bool refreshFiles = false)
     {
@@ -360,7 +371,6 @@ public sealed class WindowsClipboardSync(
             uint id = NextId(ref _nextRequest);
             _request = new ContentRequest(offer, id, WindowsClipboardHelper.GetSequenceNumber());
             OfferChanged(offer, ClipboardContentState.Downloading);
-            TransferStateChanged(false, ClipboardContentState.Downloading);
             if (channel.SendFileClipboardMessage(Encode(MessageKind.Request, revision, id))) return true;
             FinishRequest(_request, succeeded: false);
             return false;
@@ -457,7 +467,7 @@ public sealed class WindowsClipboardSync(
         {
             if (_request is not { } request || request.Id != requestId ||
                 request.TransferId != transferId || !CanShareContent) return false;
-            return channel.WriteClipboardPayload(type, payload, request.Sequence);
+            return WriteContent(type, payload, request.Sequence);
         }
     }
 
@@ -494,7 +504,6 @@ public sealed class WindowsClipboardSync(
         _request = null;
         var state = GetFinalState(succeeded, cancelled);
         OfferChanged(request.Offer, state);
-        TransferStateChanged(false, state);
         if (_remoteOffer != null && _remoteOffer != request.Offer && CanShareContent)
             OfferChanged(_remoteOffer, ClipboardContentState.Available);
     }
@@ -554,3 +563,6 @@ public sealed class WindowsClipboardSync(
         return message;
     }
 }
+
+[JsonSerializable(typeof(string[]))]
+internal partial class ClipboardWireJsonContext : JsonSerializerContext;

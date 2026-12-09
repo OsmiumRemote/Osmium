@@ -153,6 +153,7 @@ class ClipboardFileDownload implements AuxWorkspaceFile {
   late final _entries = manifest.entries.entries.iterator;
   late final _header = _batchHeader(manifest.bytes);
   int? transfer;
+  bool cancelledByUser = false;
   bool _cancelled = false;
   Future<void>? _io;
   int _remaining = 0;
@@ -161,6 +162,7 @@ class ClipboardFileDownload implements AuxWorkspaceFile {
 
   Future<bool> get result => _finished.future;
   int get length => manifest.length;
+  double get progress => _written / length;
 
   @override
   bool get allowed => !_cancelled;
@@ -209,7 +211,7 @@ class ClipboardFileDownload implements AuxWorkspaceFile {
       }
     }
     _written += bytes.length;
-    onProgress?.call(_written / length);
+    onProgress?.call(progress);
   }
 
   @override
@@ -569,6 +571,7 @@ class AuxTransferChannel {
     _sendRaw(ack.buffer.asUint8List());
   }
   final Map<int, ClipboardFileDownload> _downloads = {};
+  ClipboardFileDownload? get latestClipboardDownload => _downloads.values.lastOrNull;
   int _nextClipboardRequest = 0;
   void Function(String phase, double? progress)? outgoingClipboardFileStatus;
 
@@ -594,6 +597,12 @@ class AuxTransferChannel {
       _downloads.remove(request);
     }
   }
+  void cancelAllClipboardDownloads() {
+    for (final download in _downloads.values.toList()) {
+      cancelClipboardFiles(download);
+    }
+  }
+
   void cancelClipboardFiles(ClipboardFileDownload download) {
     final transfer = download.transfer;
     if (transfer != null) _abortIncoming(transfer, notify: true);

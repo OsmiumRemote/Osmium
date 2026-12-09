@@ -97,7 +97,6 @@ public sealed class AuxTransferChannel : IDisposable
     // The ACK's SACK mask covers BaseSeq+1..BaseSeq+64; chunks past it are resent only once in range.
     private const int SackRange = 64;
     private const int MaxManifestBytes = 4 * 1024 * 1024;
-    private const int MaxDecompressedImageBytes = 64 * 1024 * 1024;
     private const byte ClipboardHtmlCapability = 1;
     private const byte ClipboardFileAckCapability = 16;
     private const byte StandardSackCapability = 8;
@@ -190,9 +189,6 @@ public sealed class AuxTransferChannel : IDisposable
 
     public event Action<AuxFeatureConfig>? RemoteFeatureConfigReceived;
     public event Action<bool>? HostFileTransferPolicyReceived;
-    public Func<string, uint?, bool>? WriteClipboardText { get; set; }
-    public Func<byte[], uint?, bool>? WriteClipboardImage { get; set; }
-    public Func<string, string, uint?, bool>? WriteClipboardHtml { get; set; }
     public event Action<byte[]>? DesktopWallpaperReceived;
     public event Action<IReadOnlyList<string>, int, long>? FilesReceived;
     public event Action<AuxTransferProgress>? TransferProgressChanged;
@@ -1512,18 +1508,6 @@ public sealed class AuxTransferChannel : IDisposable
     private static bool RequiresClipboardDelivery(AuxTransferType type) =>
         type == AuxTransferType.FileClipboard || IsClipboardContent(type);
 
-    internal bool WriteClipboardPayload(AuxTransferType type, byte[] bytes, uint? sequence) => type switch
-    {
-        AuxTransferType.ClipboardText => WriteClipboardText?.Invoke(Encoding.UTF8.GetString(bytes), sequence) == true,
-        AuxTransferType.ClipboardImage =>
-            WindowsClipboardHelper.DecompressDib(bytes, MaxDecompressedImageBytes) is { Length: >= 40 } dib &&
-            WriteClipboardImage?.Invoke(dib, sequence) == true,
-        AuxTransferType.ClipboardHtml =>
-            JsonSerializer.Deserialize(bytes, ClipboardWireJsonContext.Default.StringArray) is [string plain, string html] &&
-            WriteClipboardHtml?.Invoke(plain, html, sequence) == true,
-        _ => false
-    };
-
     private async Task DeliverClipboardAsync(IncomingTransfer inc, byte[] bytes)
     {
         if (_disposed || !_incoming.ContainsKey(inc.TransferId)) return;
@@ -1562,7 +1546,7 @@ public sealed class AuxTransferChannel : IDisposable
                 {
                     superseded = inc.TransferId != _latestIncomingClipboard ||
                         WindowsClipboardHelper.GetSequenceNumber() != inc.ClipboardSequenceAtStart;
-                    if (!superseded) written = WriteClipboardPayload(inc.TransferType, bytes, inc.ClipboardSequenceAtStart);
+                    if (!superseded) written = _contentClipboard?.WriteContent(inc.TransferType, bytes, inc.ClipboardSequenceAtStart) == true;
                     if (!written && !superseded)
                         superseded = WindowsClipboardHelper.GetSequenceNumber() != inc.ClipboardSequenceAtStart;
                 }
@@ -2556,47 +2540,6 @@ public sealed class AuxTransferChannel : IDisposable
         }
     }
 
-    private sealed class FileBatchManifest
-    {
-        [JsonPropertyName("roots")]
-        public List<string> Roots
-        {
-            get;
-            set;
-        } = [];
-
-        [JsonPropertyName("items")]
-        public List<FileBatchItem> Items
-        {
-            get;
-            set;
-        } = [];
-    }
-
-    private sealed class FileBatchItem
-    {
-        [JsonPropertyName("rel")]
-        public string RelPath
-        {
-            get;
-            set;
-        } = string.Empty;
-
-        [JsonPropertyName("size")]
-        public long Size
-        {
-            get;
-            set;
-        }
-
-        [JsonPropertyName("dir")]
-        public bool IsDirectory
-        {
-            get;
-            set;
-        }
-    }
-
     internal sealed class ClipboardFileHandles
     {
         private readonly List<SafeFileHandle> _handles;
@@ -2984,6 +2927,3 @@ public sealed class AuxTransferChannel : IDisposable
         }
     }
 }
-
-[JsonSerializable(typeof(string[]))]
-internal partial class ClipboardWireJsonContext : JsonSerializerContext;
