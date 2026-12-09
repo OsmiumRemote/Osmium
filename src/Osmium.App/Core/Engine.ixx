@@ -379,7 +379,11 @@ export namespace Osmium::Core
             const auto create = Export<decltype(&Osmium_CreateLanTransport)>("Osmium_CreateLanTransport");
             if (!create(localAddress, &handle, &localPort) || !handle || localPort == 0)
             {
-                if (handle) DestroyTransport(Transport{ handle, L"[]" });
+                if (handle)
+                {
+                    Transport failedTransport{ handle, L"[]" };
+                    DestroyTransport(failedTransport);
+                }
                 localPort = 0;
                 return {};
             }

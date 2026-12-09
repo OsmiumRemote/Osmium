@@ -1,4 +1,4 @@
-export module Osmium.Core.LanIdentityStore;
+﻿export module Osmium.Core.LanIdentityStore;
 
 import std;
 
@@ -21,15 +21,20 @@ export namespace Osmium::Core
         LanIdentity& operator=(LanIdentity const&) = delete;
         ~LanIdentity();
 
-        void* CertificateContext() const noexcept { return certificate_; }
+        void const* CertificateContext() const noexcept
+        {
+            return certificate_;
+        }
         std::wstring Fingerprint() const;
 
     private:
-        LanIdentity(void* store, void* certificate) noexcept : store_(store), certificate_(certificate) { }
+        LanIdentity(void* store, void const* certificate) noexcept : store_(store), certificate_(certificate)
+        {
+        }
         friend class LanIdentityStore;
 
         void* store_{};
-        void* certificate_{};
+        void const* certificate_{};
     };
 
     class LanIdentityStore final
@@ -50,7 +55,7 @@ export namespace Osmium::Core
         bool TrySave(LanTrust trust);
         bool Remove(std::wstring_view fingerprint, bool controller);
         std::optional<LanTrust> UpdateHostAddress(std::wstring_view fingerprint,
-            std::wstring address, std::uint16_t port);
+                                                  std::wstring address, std::uint16_t port);
 
     private:
         static std::vector<std::byte> CreateIdentityPfx();

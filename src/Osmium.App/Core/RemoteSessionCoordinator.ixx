@@ -90,7 +90,7 @@ export namespace Osmium::Core
         ExtendedDisplayInviteReply InviteExtendedDisplay(std::wstring_view deviceId, std::stop_token cancellation);
         std::vector<ActiveExtendedDisplay> ActiveExtendedDisplays() const;
         std::wstring_view LastExtendedDisplayError() const;
-        void DisconnectExtendedDisplay(std::wstring_view sessionId);
+        void DisconnectExtendedDisplay(std::wstring_view sessionId, bool notifyPeer = true);
         std::optional<AuxFeatureState> ReadAuxFeatures() const;
         bool SendClipboardText(std::wstring_view text);
         bool SendClipboardImage(std::span<std::uint8_t const> dib);
@@ -169,6 +169,7 @@ export namespace Osmium::Core
         static constexpr std::size_t MaxExtendedDisplays = 8;
         std::map<std::wstring, std::unique_ptr<ExtendedDisplaySession>, std::less<>> m_extendedDisplays;
         std::map<std::wstring, PendingExtendedDisplayInvite, std::less<>> m_extendedDisplayInvites;
+        std::map<std::wstring, std::wstring, std::less<>> m_startingExtendedDisplayClients;
         std::wstring lastState_;
         std::wstring_view m_lastExtendedDisplayError;
         std::function<void(std::wstring const&)> stateHandler_;

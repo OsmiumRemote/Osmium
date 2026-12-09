@@ -1,9 +1,10 @@
-module;
+﻿module;
 
 #include "XamlWorkaround.h"
 
 module Osmium.App;
 
+import std;
 import winrt.Windows.Foundation.Collections;
 import winrt.Windows.System;
 import Osmium.Core.AccountModels;
@@ -22,6 +23,25 @@ namespace winrt::Osmium::implementation
 
     namespace
     {
+        bool IsVersionCompatibilityError(std::wstring_view code, std::wstring_view reason)
+        {
+            const auto equals = [](std::wstring_view left, std::wstring_view right)
+                {
+                    if (left.size() != right.size()) return false;
+                    return std::ranges::equal(left, right, [](wchar_t a, wchar_t b)
+                                              {
+                                                  return std::towlower(a) == std::towlower(b);
+                                              });
+                };
+            if (equals(code, L"VERSION_INCOMPATIBLE") || equals(code, L"VERSION_UNSUPPORTED") ||
+                equals(reason, L"VERSION_INCOMPATIBLE")) return true;
+            const auto text = winrt::to_string(winrt::hstring(code));
+            int numericCode{};
+            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), numericCode);
+            return error == std::errc{} && end == text.data() + text.size() &&
+                numericCode == ::Osmium::Core::OsmiumErrorCode::VersionUnsupported;
+        }
+
         wchar_t const* ExtendedDisplayErrorKey(std::wstring_view code)
         {
             if (code == L"DECLINED" || code == L"USER_DECLINED") return L"ExtDisplay_ErrDeclined";
@@ -29,10 +49,23 @@ namespace winrt::Osmium::implementation
             if (code == L"DEVICE_OFFLINE" || code == L"TARGET_OFFLINE") return L"ExtDisplay_ErrOffline";
             if (code == L"DRIVER_UNAVAILABLE" || code == L"VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE") return L"ExtDisplay_ErrDriver";
             if (code == L"LIMIT_REACHED" || code == L"HOST_BUSY") return L"ExtDisplay_ErrLimit";
-            if (code == L"ACCOUNT_AUTH_REQUIRED" || code == L"FORBIDDEN") return L"ExtDisplay_ErrAccount";
+            if (code == L"ACCOUNT_AUTH_REQUIRED" || code == L"SAME_ACCOUNT_REQUIRED" || code == L"FORBIDDEN")
+                return L"ExtDisplay_ErrAccount";
             if (code == L"VERSION_INCOMPATIBLE") return L"Conn_VersionIncompatible";
             if (code == L"UNSUPPORTED_TARGET_PLATFORM") return L"ExtDisplay_ErrPlatform";
             return L"ExtDisplay_ErrConnect";
+        }
+
+        hstring ExtendedDisplayErrorMessage(::Osmium::Core::ExtendedDisplayInviteReply const& reply)
+        {
+            if (IsVersionCompatibilityError(reply.Code, reply.Reason))
+                return hstring(LocalizationService::GetString(L"Conn_VersionIncompatible"));
+            const auto key = ExtendedDisplayErrorKey(reply.Code);
+            if (std::wstring_view(key) != L"ExtDisplay_ErrConnect")
+                return hstring(LocalizationService::GetString(key));
+            if (!reply.Reason.empty()) return hstring(reply.Reason);
+            if (!reply.Code.empty()) return hstring(reply.Code);
+            return hstring(LocalizationService::GetString(L"ExtDisplay_ErrConnect"));
         }
     }
 
@@ -44,24 +77,30 @@ namespace winrt::Osmium::implementation
         if (supported && !m_extendedDisplayBusy && now >= m_extendedDisplayDriverProbeDue)
         {
             m_extendedDisplayDriverProbeDue = now + std::chrono::seconds(5);
-            try { m_extendedDisplayDriverReady = m_engine->ReadVirtualDisplayDriverState().Ready; }
-            catch (...) { m_extendedDisplayDriverReady = false; }
+            try
+            {
+                m_extendedDisplayDriverReady = m_engine->ReadVirtualDisplayDriverState().Ready;
+            }
+            catch (...)
+            {
+                m_extendedDisplayDriverReady = false;
+            }
         }
         std::map<hstring, hstring> rows;
         if (supported && m_remoteSessions)
         {
             for (auto const& display : m_remoteSessions->ActiveExtendedDisplays())
             {
-                const std::array number{std::to_wstring(display.DisplayIndex + 1)};
-                const std::array values{std::to_wstring(display.Width), std::to_wstring(display.Height),
+                const std::array number{ std::to_wstring(display.DisplayIndex + 1) };
+                const std::array values{ std::to_wstring(display.Width), std::to_wstring(display.Height),
                     std::to_wstring(display.RefreshRate),
-                    display.OutputName.empty() ? LocalizationService::Format(L"ExtDisplay_NumberFmt", number) : display.OutputName};
+                    display.OutputName.empty() ? LocalizationService::Format(L"ExtDisplay_NumberFmt", number) : display.OutputName };
                 const auto detail = LocalizationService::Format(L"ExtDisplay_OutputFmt", values);
                 rows.emplace(hstring(display.SessionId), hstring(display.DeviceName + L"\n" + detail));
             }
         }
         const bool needsDriver = supported && !m_extendedDisplayDriverReady;
-        const std::array count{std::to_wstring(rows.size())};
+        const std::array count{ std::to_wstring(rows.size()) };
         auto status = !rows.empty() ? LocalizationService::Format(L"ExtDisplay_ActiveCountFmt", count) :
             LocalizationService::GetString(needsDriver ? L"ExtDisplay_DriverMissingHint" : L"ExtDisplay_SubtitleEmpty");
         if (m_remoteSessions)
@@ -128,7 +167,7 @@ namespace winrt::Osmium::implementation
             {
                 TextBlock item;
                 item.Text(device.deviceName + L"\n" + device.osVersion + L" · " +
-                    std::wstring(::Osmium::Core::DeviceIdentity::FormatDeviceId(device.deviceId)));
+                          std::wstring(::Osmium::Core::DeviceIdentity::FormatDeviceId(device.deviceId)));
                 item.TextWrapping(TextWrapping::Wrap);
                 list.Items().Append(item);
             }
@@ -142,7 +181,10 @@ namespace winrt::Osmium::implementation
             if (index >= 0 && static_cast<std::size_t>(index) < targets.size())
                 InviteExtendedDisplay(std::move(targets[static_cast<std::size_t>(index)]));
         }
-        catch (...) { ShowErrorDialog(LocalizationService::GetString(L"ExtDisplay_ErrConnect")); }
+        catch (...)
+        {
+            ShowErrorDialog(LocalizationService::GetString(L"ExtDisplay_ErrConnect"));
+        }
     }
 
     winrt::fire_and_forget App::InviteExtendedDisplay(::Osmium::Core::AccountDevice device)
@@ -171,23 +213,29 @@ namespace winrt::Osmium::implementation
                 ring.IsActive(true);
                 ring.HorizontalAlignment(HorizontalAlignment::Left);
                 body.Children().Append(ring);
-                const std::array name{device.deviceName};
+                const std::array name{ device.deviceName };
                 TextBlock message;
                 message.Text(LocalizationService::Format(L"ExtDisplay_InvitingMsgFmt", name));
                 message.TextWrapping(TextWrapping::Wrap);
                 body.Children().Append(message);
                 progress.Content(body);
                 progress.Closing([cancellation](auto const&, auto const& args) mutable
-                {
-                    if (args.Result() == ContentDialogResult::None) cancellation.request_stop();
-                });
+                                 {
+                                     if (args.Result() == ContentDialogResult::None) cancellation.request_stop();
+                                 });
             }
-            Windows::Foundation::IAsyncOperation<ContentDialogResult> shown{nullptr};
+            Windows::Foundation::IAsyncOperation<ContentDialogResult> shown{ nullptr };
             if (root) shown = progress.ShowAsync();
             co_await winrt::resume_background();
             ::Osmium::Core::ExtendedDisplayInviteReply reply;
-            try { reply = m_remoteSessions->InviteExtendedDisplay(device.deviceId, cancellation.get_token()); }
-            catch (...) { reply.Code = L"TRANSPORT_ERROR"; }
+            try
+            {
+                reply = m_remoteSessions->InviteExtendedDisplay(device.deviceId, cancellation.get_token());
+            }
+            catch (...)
+            {
+                reply.Code = L"TRANSPORT_ERROR";
+            }
             co_await ui;
             const bool cancelled = cancellation.stop_requested();
             if (shown)
@@ -198,11 +246,13 @@ namespace winrt::Osmium::implementation
             if (!reply.Accepted && reply.Code != L"CANCELLED" && reply.Code != L"ALREADY_CONNECTED" &&
                 !cancelled && !m_exiting)
             {
-                const auto reason = reply.Reason.empty() ? std::wstring_view(reply.Code) : std::wstring_view(reply.Reason);
-                ShowErrorDialog(LocalizationService::GetString(ExtendedDisplayErrorKey(reason)));
+                ShowErrorDialog(ExtendedDisplayErrorMessage(reply));
             }
         }
-        catch (...) { if (!m_exiting) ShowErrorDialog(LocalizationService::GetString(L"ExtDisplay_ErrConnect")); }
+        catch (...)
+        {
+            if (!m_exiting) ShowErrorDialog(LocalizationService::GetString(L"ExtDisplay_ErrConnect"));
+        }
         m_extendedDisplayBusy = false;
         m_extendedDisplayDriverProbeDue = {};
         RefreshExtendedDisplays();
@@ -218,8 +268,13 @@ namespace winrt::Osmium::implementation
         const winrt::apartment_context ui;
         co_await winrt::resume_background();
         bool ready{};
-        try { ready = m_engine->EnsureVirtualDisplayDriverInstalled(); }
-        catch (...) {}
+        try
+        {
+            ready = m_engine->EnsureVirtualDisplayDriverInstalled();
+        }
+        catch (...)
+        {
+        }
         co_await ui;
         m_extendedDisplayBusy = false;
         m_extendedDisplayDriverProbeDue = {};
@@ -232,8 +287,10 @@ namespace winrt::Osmium::implementation
     {
         try
         {
-            co_await winrt::Windows::System::Launcher::LaunchUriAsync(winrt::Windows::Foundation::Uri{L"ms-settings:display"});
+            co_await winrt::Windows::System::Launcher::LaunchUriAsync(winrt::Windows::Foundation::Uri{ L"ms-settings:display" });
         }
-        catch (...) {}
+        catch (...)
+        {
+        }
     }
 }

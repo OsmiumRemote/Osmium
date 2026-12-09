@@ -1,8 +1,11 @@
-module;
+﻿module;
 #include <windows.h>
 #include <wincrypt.h>
 #include <ncrypt.h>
 #include <bcrypt.h>
+#ifdef GetObject
+#undef GetObject
+#endif
 
 module Osmium.Core.LanIdentityStore;
 
@@ -22,13 +25,13 @@ namespace Osmium::Core
         std::span<std::byte const> IdentityEntropy() noexcept
         {
             static constexpr char value[] = "Osmium LAN identity v1";
-            return {reinterpret_cast<std::byte const*>(value), sizeof(value) - 1};
+            return { reinterpret_cast<std::byte const*>(value), sizeof(value) - 1 };
         }
 
         std::span<std::byte const> TrustEntropy() noexcept
         {
             static constexpr char value[] = "Osmium LAN pairing v1";
-            return {reinterpret_cast<std::byte const*>(value), sizeof(value) - 1};
+            return { reinterpret_cast<std::byte const*>(value), sizeof(value) - 1 };
         }
 
         [[noreturn]] void ThrowWin32(DWORD error, char const* operation)
@@ -51,14 +54,18 @@ namespace Osmium::Core
         {
         public:
             SecureByteVector() = default;
-            explicit SecureByteVector(std::vector<std::byte> bytes) : value_(std::move(bytes)) { }
+            explicit SecureByteVector(std::vector<std::byte> bytes) : value_(std::move(bytes))
+            {
+            }
             ~SecureByteVector()
             {
                 if (!value_.empty()) SecureZeroMemory(value_.data(), value_.size());
             }
             SecureByteVector(SecureByteVector const&) = delete;
             SecureByteVector& operator=(SecureByteVector const&) = delete;
-            SecureByteVector(SecureByteVector&& other) noexcept : value_(std::exchange(other.value_, {})) { }
+            SecureByteVector(SecureByteVector&& other) noexcept : value_(std::exchange(other.value_, {}))
+            {
+            }
             SecureByteVector& operator=(SecureByteVector&& other) noexcept
             {
                 if (this == &other) return *this;
@@ -66,8 +73,14 @@ namespace Osmium::Core
                 value_ = std::exchange(other.value_, {});
                 return *this;
             }
-            std::vector<std::byte>& Value() noexcept { return value_; }
-            std::vector<std::byte> Release() noexcept { return std::exchange(value_, {}); }
+            std::vector<std::byte>& Value() noexcept
+            {
+                return value_;
+            }
+            std::vector<std::byte> Release() noexcept
+            {
+                return std::exchange(value_, {});
+            }
         private:
             std::vector<std::byte> value_;
         };
@@ -75,31 +88,49 @@ namespace Osmium::Core
         struct ProviderHandle final
         {
             NCRYPT_PROV_HANDLE Value{};
-            ~ProviderHandle() { if (Value) NCryptFreeObject(Value); }
+            ~ProviderHandle()
+            {
+                if (Value) NCryptFreeObject(Value);
+            }
         };
 
         struct KeyHandle final
         {
             NCRYPT_KEY_HANDLE Value{};
-            ~KeyHandle() { if (Value) NCryptDeleteKey(Value, 0); }
+            ~KeyHandle()
+            {
+                if (Value) NCryptDeleteKey(Value, 0);
+            }
         };
 
         struct StoreHandle final
         {
             HCERTSTORE Value{};
-            ~StoreHandle() { if (Value) CertCloseStore(Value, 0); }
-            HCERTSTORE Release() noexcept { return std::exchange(Value, nullptr); }
+            ~StoreHandle()
+            {
+                if (Value) CertCloseStore(Value, 0);
+            }
+            HCERTSTORE Release() noexcept
+            {
+                return std::exchange(Value, nullptr);
+            }
         };
 
         struct CertificateHandle final
         {
             PCCERT_CONTEXT Value{};
-            ~CertificateHandle() { if (Value) CertFreeCertificateContext(Value); }
-            PCCERT_CONTEXT Release() noexcept { return std::exchange(Value, nullptr); }
+            ~CertificateHandle()
+            {
+                if (Value) CertFreeCertificateContext(Value);
+            }
+            PCCERT_CONTEXT Release() noexcept
+            {
+                return std::exchange(Value, nullptr);
+            }
         };
 
         std::optional<std::vector<std::byte>> ReadDecryptedFile(std::filesystem::path const& path,
-            std::size_t maximumBytes, std::span<std::byte const> entropy)
+                                                                std::size_t maximumBytes, std::span<std::byte const> entropy)
         {
             std::error_code error;
             const bool exists = std::filesystem::exists(path, error);
@@ -123,7 +154,7 @@ namespace Osmium::Core
         }
 
         void WriteProtectedFile(std::filesystem::path const& path, std::span<std::byte const> plain,
-            std::span<std::byte const> entropy)
+                                std::span<std::byte const> entropy)
         {
             auto cipher = DpapiStorage::Protect(plain, entropy, L"Osmium LAN", false);
             if (!cipher) throw std::runtime_error("Could not encrypt the LAN store file");
@@ -140,7 +171,7 @@ namespace Osmium::Core
             if (size == 0) throw std::runtime_error("Certificate extension encoded to an empty value");
             std::vector<BYTE> encoded(size);
             CheckWin32(CryptEncodeObjectEx(Encoding, structureType, value, 0, nullptr, encoded.data(), &size),
-                "CryptEncodeObjectEx");
+                       "CryptEncodeObjectEx");
             encoded.resize(size);
             return encoded;
         }
@@ -149,7 +180,7 @@ namespace Osmium::Core
         {
             std::array<std::uint8_t, 16> random{};
             CheckSecurityStatus(BCryptGenRandom(nullptr, random.data(), static_cast<ULONG>(random.size()),
-                BCRYPT_USE_SYSTEM_PREFERRED_RNG), "BCryptGenRandom");
+                                                BCRYPT_USE_SYSTEM_PREFERRED_RNG), "BCryptGenRandom");
             constexpr wchar_t Hex[] = L"0123456789ABCDEF";
             std::wstring name = L"Osmium LAN ";
             name.reserve(name.size() + random.size() * 2);
@@ -173,9 +204,9 @@ namespace Osmium::Core
         }
 
         std::optional<std::wstring> ReadStringProperty(winrt::Windows::Data::Json::JsonObject const& object,
-            std::wstring_view name)
+                                                       std::wstring_view name)
         {
-            const auto key = winrt::hstring{name};
+            const auto key = winrt::hstring{ name };
             if (!object.HasKey(key)) return std::nullopt;
             const auto value = object.GetNamedValue(key, nullptr);
             if (!value || value.ValueType() != winrt::Windows::Data::Json::JsonValueType::String) return std::nullopt;
@@ -184,9 +215,9 @@ namespace Osmium::Core
         }
 
         std::optional<bool> ReadBooleanProperty(winrt::Windows::Data::Json::JsonObject const& object,
-            std::wstring_view name)
+                                                std::wstring_view name)
         {
-            const auto key = winrt::hstring{name};
+            const auto key = winrt::hstring{ name };
             if (!object.HasKey(key)) return std::nullopt;
             const auto value = object.GetNamedValue(key, nullptr);
             if (!value || value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Boolean) return std::nullopt;
@@ -222,8 +253,8 @@ namespace Osmium::Core
         std::array<std::uint8_t, 32> hash{};
         DWORD hashSize = static_cast<DWORD>(hash.size());
         CheckWin32(CryptHashCertificate2(BCRYPT_SHA256_ALGORITHM, 0, nullptr,
-            certificate->pbCertEncoded, certificate->cbCertEncoded, hash.data(), &hashSize),
-            "CryptHashCertificate2");
+                                         certificate->pbCertEncoded, certificate->cbCertEncoded, hash.data(), &hashSize),
+                   "CryptHashCertificate2");
         if (hashSize != hash.size()) throw std::runtime_error("LAN identity fingerprint size is invalid");
 
         constexpr wchar_t Hex[] = L"0123456789ABCDEF";
@@ -254,16 +285,16 @@ namespace Osmium::Core
     {
         ProviderHandle provider;
         CheckSecurityStatus(NCryptOpenStorageProvider(&provider.Value, MS_KEY_STORAGE_PROVIDER, 0),
-            "NCryptOpenStorageProvider");
+                            "NCryptOpenStorageProvider");
 
         const auto containerName = NewKeyContainerName();
         KeyHandle key;
         CheckSecurityStatus(NCryptCreatePersistedKey(provider.Value, &key.Value, NCRYPT_ECDSA_P256_ALGORITHM,
-            containerName.c_str(), 0, 0), "NCryptCreatePersistedKey(ECDSA P-256)");
+                                                     containerName.c_str(), 0, 0), "NCryptCreatePersistedKey(ECDSA P-256)");
         DWORD exportPolicy = NCRYPT_ALLOW_EXPORT_FLAG | NCRYPT_ALLOW_PLAINTEXT_EXPORT_FLAG;
         CheckSecurityStatus(NCryptSetProperty(key.Value, NCRYPT_EXPORT_POLICY_PROPERTY,
-            reinterpret_cast<PBYTE>(&exportPolicy), sizeof(exportPolicy), 0), "NCryptSetProperty(export policy)");
-        CheckSecurityStatus(NCryptFinalizeKey(key.Value, 0, 0), "NCryptFinalizeKey");
+                                              reinterpret_cast<PBYTE>(&exportPolicy), sizeof(exportPolicy), 0), "NCryptSetProperty(export policy)");
+        CheckSecurityStatus(NCryptFinalizeKey(key.Value, 0), "NCryptFinalizeKey");
 
         constexpr DWORD Encoding = X509_ASN_ENCODING | PKCS_7_ASN_ENCODING;
         DWORD subjectSize{};
@@ -272,26 +303,26 @@ namespace Osmium::Core
             ThrowWin32(GetLastError(), "CertStrToNameW(size)");
         std::vector<BYTE> subjectBytes(subjectSize);
         CheckWin32(CertStrToNameW(Encoding, L"CN=Osmium LAN", CERT_X500_NAME_STR, nullptr,
-            subjectBytes.data(), &subjectSize, nullptr), "CertStrToNameW");
-        CERT_NAME_BLOB subject{subjectSize, subjectBytes.data()};
+                                  subjectBytes.data(), &subjectSize, nullptr), "CertStrToNameW");
+        CERT_NAME_BLOB subject{ subjectSize, subjectBytes.data() };
 
-        CERT_BASIC_CONSTRAINTS2_INFO constraints{FALSE, FALSE, 0};
+        CERT_BASIC_CONSTRAINTS2_INFO constraints{ FALSE, FALSE, 0 };
         BYTE digitalSignature = 0x80;
-        CRYPT_BIT_BLOB usage{1, &digitalSignature, 7};
-        LPSTR usages[]{const_cast<LPSTR>(szOID_PKIX_KP_SERVER_AUTH), const_cast<LPSTR>(szOID_PKIX_KP_CLIENT_AUTH)};
-        CERT_ENHKEY_USAGE enhancedUsage{static_cast<DWORD>(std::size(usages)), usages};
+        CRYPT_BIT_BLOB usage{ 1, &digitalSignature, 7 };
+        LPSTR usages[]{ const_cast<LPSTR>(szOID_PKIX_KP_SERVER_AUTH), const_cast<LPSTR>(szOID_PKIX_KP_CLIENT_AUTH) };
+        CERT_ENHKEY_USAGE enhancedUsage{ static_cast<DWORD>(std::size(usages)), usages };
         const auto encodedConstraints = EncodeCertificateObject(X509_BASIC_CONSTRAINTS2, &constraints);
         const auto encodedUsage = EncodeCertificateObject(X509_KEY_USAGE, &usage);
         const auto encodedEnhancedUsage = EncodeCertificateObject(X509_ENHANCED_KEY_USAGE, &enhancedUsage);
-        std::array<CERT_EXTENSION, 3> extensions{{
-            {const_cast<LPSTR>(szOID_BASIC_CONSTRAINTS2), TRUE,
-                {static_cast<DWORD>(encodedConstraints.size()), const_cast<BYTE*>(encodedConstraints.data())}},
-            {const_cast<LPSTR>(szOID_KEY_USAGE), TRUE,
-                {static_cast<DWORD>(encodedUsage.size()), const_cast<BYTE*>(encodedUsage.data())}},
-            {const_cast<LPSTR>(szOID_ENHANCED_KEY_USAGE), FALSE,
-                {static_cast<DWORD>(encodedEnhancedUsage.size()), const_cast<BYTE*>(encodedEnhancedUsage.data())}}
-        }};
-        CERT_EXTENSIONS certificateExtensions{static_cast<DWORD>(extensions.size()), extensions.data()};
+        std::array<CERT_EXTENSION, 3> extensions{ {
+            { const_cast<LPSTR>(szOID_BASIC_CONSTRAINTS2), TRUE,
+                { static_cast<DWORD>(encodedConstraints.size()), const_cast<BYTE*>(encodedConstraints.data()) } },
+            { const_cast<LPSTR>(szOID_KEY_USAGE), TRUE,
+                { static_cast<DWORD>(encodedUsage.size()), const_cast<BYTE*>(encodedUsage.data()) } },
+            { const_cast<LPSTR>(szOID_ENHANCED_KEY_USAGE), FALSE,
+                { static_cast<DWORD>(encodedEnhancedUsage.size()), const_cast<BYTE*>(encodedEnhancedUsage.data()) } }
+        } };
+        CERT_EXTENSIONS certificateExtensions{ static_cast<DWORD>(extensions.size()), extensions.data() };
 
         CRYPT_KEY_PROV_INFO providerInfo{};
         providerInfo.pwszContainerName = const_cast<LPWSTR>(containerName.c_str());
@@ -322,14 +353,14 @@ namespace Osmium::Core
             CheckWin32(SystemTimeToFileTime(&end, &endFile), "SystemTimeToFileTime(end)");
         }
 
-        CertificateHandle certificate{CertCreateSelfSignCertificate(
+        CertificateHandle certificate{ CertCreateSelfSignCertificate(
             static_cast<HCRYPTPROV_OR_NCRYPT_KEY_HANDLE>(key.Value), &subject, 0, &providerInfo,
-            &signature, &start, &end, &certificateExtensions)};
+            &signature, &start, &end, &certificateExtensions) };
         if (!certificate.Value) ThrowWin32(GetLastError(), "CertCreateSelfSignCertificate");
-        StoreHandle store{CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, nullptr)};
+        StoreHandle store{ CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, CERT_STORE_CREATE_NEW_FLAG, nullptr) };
         if (!store.Value) ThrowWin32(GetLastError(), "CertOpenStore(memory)");
         CheckWin32(CertAddCertificateContextToStore(store.Value, certificate.Value,
-            CERT_STORE_ADD_ALWAYS, nullptr), "CertAddCertificateContextToStore");
+                                                    CERT_STORE_ADD_ALWAYS, nullptr), "CertAddCertificateContextToStore");
 
         constexpr DWORD ExportFlags = EXPORT_PRIVATE_KEYS | REPORT_NO_PRIVATE_KEY |
             REPORT_NOT_ABLE_TO_EXPORT_PRIVATE_KEY | PKCS12_EXPORT_SILENT;
@@ -351,12 +382,12 @@ namespace Osmium::Core
     std::unique_ptr<LanIdentity> LanIdentityStore::ImportIdentity(std::span<std::byte const> pfx)
     {
         if (pfx.empty() || pfx.size() > MaxIdentityBytes) throw std::invalid_argument("LAN identity PFX size is invalid");
-        CRYPT_DATA_BLOB blob{static_cast<DWORD>(pfx.size()),
-            reinterpret_cast<BYTE*>(const_cast<std::byte*>(pfx.data()))};
-        StoreHandle store{PFXImportCertStore(&blob, L"", PKCS12_NO_PERSIST_KEY | PKCS12_ALWAYS_CNG_KSP | PKCS12_IMPORT_SILENT)};
+        CRYPT_DATA_BLOB blob{ static_cast<DWORD>(pfx.size()),
+            reinterpret_cast<BYTE*>(const_cast<std::byte*>(pfx.data())) };
+        StoreHandle store{ PFXImportCertStore(&blob, L"", PKCS12_NO_PERSIST_KEY | PKCS12_ALWAYS_CNG_KSP | PKCS12_IMPORT_SILENT) };
         if (!store.Value) ThrowWin32(GetLastError(), "PFXImportCertStore");
-        CertificateHandle certificate{CertFindCertificateInStore(store.Value,
-            X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, 0, CERT_FIND_HAS_PRIVATE_KEY, nullptr, nullptr)};
+        CertificateHandle certificate{ CertFindCertificateInStore(store.Value,
+            X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, 0, CERT_FIND_HAS_PRIVATE_KEY, nullptr, nullptr) };
         if (!certificate.Value) ThrowWin32(GetLastError(), "CertFindCertificateInStore(private key)");
         return std::unique_ptr<LanIdentity>(new LanIdentity(store.Release(), certificate.Release()));
     }
@@ -399,10 +430,10 @@ namespace Osmium::Core
         if (disposed_) throw std::logic_error("LAN identity store is closed");
         const auto& entries = ReadTrustLocked();
         const auto found = std::ranges::find_if(entries, [&](LanTrust const& entry)
-        {
-            return entry.Fingerprint == fingerprint && entry.CanControlThisPc == controller;
-        });
-        return found == entries.end() ? std::nullopt : std::optional{*found};
+                                                {
+                                                    return entry.Fingerprint == fingerprint && entry.CanControlThisPc == controller;
+                                                });
+        return found == entries.end() ? std::nullopt : std::optional{ *found };
     }
 
     bool LanIdentityStore::HasCapacityLocked(std::wstring_view fingerprint, bool controller)
@@ -432,9 +463,9 @@ namespace Osmium::Core
         if (disposed_) throw std::logic_error("LAN identity store is closed");
         const auto& entries = ReadTrustLocked();
         const auto existing = std::ranges::find_if(entries, [&](LanTrust const& entry)
-        {
-            return entry.Fingerprint == trust.Fingerprint && entry.CanControlThisPc == trust.CanControlThisPc;
-        });
+                                                   {
+                                                       return entry.Fingerprint == trust.Fingerprint && entry.CanControlThisPc == trust.CanControlThisPc;
+                                                   });
         if (existing != entries.end() && *existing == trust) return true;
         if (!HasCapacityLocked(trust.Fingerprint, trust.CanControlThisPc)) return false;
         std::vector<LanTrust> next;
@@ -467,7 +498,7 @@ namespace Osmium::Core
     }
 
     std::optional<LanTrust> LanIdentityStore::UpdateHostAddress(std::wstring_view fingerprint,
-        std::wstring address, std::uint16_t port)
+                                                                std::wstring address, std::uint16_t port)
     {
         LanIPv4Address parsed{};
         if (port == 0 || !TryParseLanAddress(address, parsed)) return std::nullopt;
@@ -475,9 +506,9 @@ namespace Osmium::Core
         if (disposed_) throw std::logic_error("LAN identity store is closed");
         const auto& entries = ReadTrustLocked();
         const auto found = std::ranges::find_if(entries, [&](LanTrust const& entry)
-        {
-            return entry.Fingerprint == fingerprint && !entry.CanControlThisPc;
-        });
+                                                {
+                                                    return entry.Fingerprint == fingerprint && !entry.CanControlThisPc;
+                                                });
         if (found == entries.end()) return std::nullopt;
         auto updated = *found;
         updated.Address = std::move(address);
@@ -512,9 +543,15 @@ namespace Osmium::Core
             auto port = ReadPortProperty(object);
             if (!fingerprint || !name || !canControl || !address || !port || name->empty() || fingerprint->size() != 64)
                 continue;
-            LanTrust trust{std::move(*fingerprint), std::move(*name), *canControl, std::move(*address), *port};
-            try { ValidateTrust(trust); }
-            catch (...) { continue; }
+            LanTrust trust{ std::move(*fingerprint), std::move(*name), *canControl, std::move(*address), *port };
+            try
+            {
+                ValidateTrust(trust);
+            }
+            catch (...)
+            {
+                continue;
+            }
             auto& fingerprints = seen[trust.CanControlThisPc ? 1 : 0];
             if (fingerprints.contains(trust.Fingerprint) || fingerprints.size() >= MaxPeersPerDirection) continue;
             fingerprints.insert(trust.Fingerprint);
@@ -531,15 +568,15 @@ namespace Osmium::Core
         for (auto const& trust : entries)
         {
             JsonObject item;
-            item.Insert(L"Fingerprint", JsonValue::CreateStringValue(winrt::hstring{trust.Fingerprint}));
-            item.Insert(L"Name", JsonValue::CreateStringValue(winrt::hstring{trust.Name}));
+            item.Insert(L"Fingerprint", JsonValue::CreateStringValue(winrt::hstring{ trust.Fingerprint }));
+            item.Insert(L"Name", JsonValue::CreateStringValue(winrt::hstring{ trust.Name }));
             item.Insert(L"CanControlThisPc", JsonValue::CreateBooleanValue(trust.CanControlThisPc));
-            item.Insert(L"Address", JsonValue::CreateStringValue(winrt::hstring{trust.Address}));
+            item.Insert(L"Address", JsonValue::CreateStringValue(winrt::hstring{ trust.Address }));
             item.Insert(L"Port", JsonValue::CreateNumberValue(trust.Port));
             json.Append(item);
         }
         const auto serialized = winrt::to_string(json.Stringify());
-        const auto serializedBytes = std::as_bytes(std::span{serialized.data(), serialized.size()});
+        const auto serializedBytes = std::as_bytes(std::span{ serialized.data(), serialized.size() });
         WriteProtectedFile(trustPath_, serializedBytes, TrustEntropy());
         trust_ = std::move(entries);
     }

@@ -40,7 +40,8 @@ namespace Osmium::Core
         class UniqueSocket final
         {
         public:
-            explicit UniqueSocket(SOCKET value = INVALID_SOCKET) noexcept : value_(value)
+            UniqueSocket() noexcept = default;
+            explicit UniqueSocket(SOCKET value) noexcept : value_(value)
             {
             }
             ~UniqueSocket()
@@ -74,7 +75,7 @@ namespace Osmium::Core
                 if (value_ != INVALID_SOCKET) closesocket(std::exchange(value_, INVALID_SOCKET));
             }
         private:
-            SOCKET value_;
+            SOCKET value_{ INVALID_SOCKET };
         };
 
         [[noreturn]] void ThrowSocketError(char const* operation)
@@ -105,7 +106,7 @@ namespace Osmium::Core
                 const auto number = LanIPv4Number(address);
                 auto found = perAddress_.find(number);
                 if (requestCount_ >= 24 || (found != perAddress_.end() && found->second >= 6)) return false;
-                if (found == perAddress_.end()) found = perAddress_.emplace(number, 0).first;
+                if (found == perAddress_.end()) found = perAddress_.emplace(number, std::uint8_t{}).first;
                 ++requestCount_;
                 ++found->second;
                 return true;
@@ -783,165 +784,11 @@ namespace Osmium::Core
             if (previous) previous->Stop();
         }
 
-        std::wstring CurrentLocalName() const
-        {
-            std::lock_guard lock(gate);
-            return localName;
-        }
 
-        void AcceptLoop(HostListener& listener, std::stop_token cancellation)
-        {
-            constexpr std::size_t MaxInboundConnections = 6;
-            std::vector<std::unique_ptr<HostListener::ConnectionTask>> connections;
-            connections.reserve(MaxInboundConnections);
-            LanRequestLimit requestLimit;
-            std::vector<LanNetworkInterface> networks;
-            auto nextRefresh = std::chrono::steady_clock::time_point{};
 
-            const auto reapCompleted = [&]
-                {
-                    std::erase_if(connections, [](auto& connection)
-                                  {
-                                      if (!connection->Completed.load(std::memory_order_acquire)) return false;
-                                      if (connection->Worker.joinable()) connection->Worker.join();
-                                      return true;
-                                  });
-                };
 
-            while (!cancellation.stop_requested())
-            {
-                reapCompleted();
-                WSAPOLLFD descriptor{ listener.Tcp.Get(), POLLRDNORM, 0 };
-                const int ready = WSAPoll(&descriptor, 1, 50);
-                if (ready == SOCKET_ERROR)
-                {
-                    const int error = WSAGetLastError();
-                    if (cancellation.stop_requested()) break;
-                    if (error == WSAEINTR) continue;
-                    break;
-                }
-                if (ready == 0 || (descriptor.revents & (POLLRDNORM | POLLERR | POLLHUP | POLLNVAL)) == 0) continue;
 
-                sockaddr_in peerEndpoint{};
-                int peerLength = sizeof(peerEndpoint);
-                UniqueSocket accepted{ accept(listener.Tcp.Get(), reinterpret_cast<sockaddr*>(&peerEndpoint), &peerLength) };
-                if (accepted.Get() == INVALID_SOCKET)
-                {
-                    const int error = WSAGetLastError();
-                    if (error == WSAEWOULDBLOCK || error == WSAEINTR) continue;
-                    if (cancellation.stop_requested()) break;
-                    continue;
-                }
 
-                sockaddr_in localEndpoint{};
-                int localLength = sizeof(localEndpoint);
-                if (getsockname(accepted.Get(), reinterpret_cast<sockaddr*>(&localEndpoint), &localLength) == SOCKET_ERROR ||
-                    getpeername(accepted.Get(), reinterpret_cast<sockaddr*>(&peerEndpoint), &peerLength) == SOCKET_ERROR)
-                    continue;
-
-                const auto now = std::chrono::steady_clock::now();
-                if (now >= nextRefresh)
-                {
-                    networks = GetLanNetworkInterfaces();
-                    nextRefresh = now + std::chrono::seconds(2);
-                }
-                const auto peerAddress = AddressFromSocket(peerEndpoint);
-                const auto localAddress = AddressFromSocket(localEndpoint);
-                const bool localInterface = std::ranges::any_of(networks, [&](LanNetworkInterface const& network)
-                                                                {
-                                                                    return network.Address == localAddress;
-                                                                });
-                const bool sameSubnet = std::ranges::any_of(networks, [&](LanNetworkInterface const& network)
-                                                            {
-                                                                return network.Reaches(peerAddress);
-                                                            });
-                const bool localPeer = std::ranges::any_of(networks, [&](LanNetworkInterface const& network)
-                                                           {
-                                                               return network.Address == peerAddress;
-                                                           });
-                if (!sessions.EffectiveAllowRemoteControl() || !localInterface || !sameSubnet || localPeer ||
-                    connections.size() >= MaxInboundConnections ||
-                    !requestLimit.TryAccept(peerAddress)) continue;
-
-                auto connection = std::make_unique<HostListener::ConnectionTask>();
-                auto* state = connection.get();
-                connection->Worker = std::jthread([this, state, accepted = std::move(accepted), cancellation](std::stop_token workerStop) mutable
-                                                  {
-                                                      std::stop_source operation;
-                                                      auto propagateStop = [&operation]
-                                                          {
-                                                              operation.request_stop();
-                                                          };
-                                                      std::stop_callback hostStop(cancellation, propagateStop);
-                                                      std::stop_callback localStop(workerStop, propagateStop);
-                                                      try
-                                                      {
-                                                          HandleClient(accepted.Release(), operation.get_token());
-                                                      }
-                                                      catch (std::exception const& error)
-                                                      {
-                                                          if (!operation.stop_requested())
-                                                              try
-                                                              {
-                                                                  logging.Warn(std::string("LAN client request failed: ") + error.what());
-                                                              }
-                                                              catch (...)
-                                                              {
-                                                              }
-                                                      }
-                                                      catch (...)
-                                                      {
-                                                      }
-                                                      state->Completed.store(true, std::memory_order_release);
-                                                  });
-                connections.push_back(std::move(connection));
-            }
-
-            for (auto& connection : connections) connection->Worker.request_stop();
-            for (auto& connection : connections)
-                if (connection->Worker.joinable()) connection->Worker.join();
-        }
-
-        void HandleClient(SOCKET socket, std::stop_token cancellation)
-        {
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
-            auto channel = LanChannel::Accept(static_cast<std::uintptr_t>(socket), identities.GetIdentity(), cancellation, deadline);
-            auto [type, payload] = channel.Read(cancellation, deadline);
-            if (!sessions.EffectiveAllowRemoteControl())
-            {
-                channel.Reject(LanRejection::Unavailable, cancellation, deadline);
-                return;
-            }
-
-            if (type == LanMessage::Probe && payload.empty())
-            {
-                auto name = EncodeLanName(CurrentLocalName());
-                channel.Send(LanMessage::DeviceName, name, cancellation, deadline);
-                return;
-            }
-            if (type == LanMessage::Pair && !AcceptingNewPairs())
-            {
-                channel.Reject(LanRejection::PairingClosed, cancellation, deadline);
-                return;
-            }
-            if (type == LanMessage::Pair)
-            {
-                HandleIncomingPairing(std::move(channel), payload, cancellation, deadline);
-                return;
-            }
-            if (type == LanMessage::Connect && payload.size() == 2)
-            {
-                const auto trust = identities.Find(channel.PeerFingerprint(), true);
-                if (!trust)
-                {
-                    channel.Reject(LanRejection::NotPaired, cancellation, deadline);
-                    return;
-                }
-                sessions.RunLanHost(std::move(channel), std::move(payload), identities, trust->Name, cancellation);
-                return;
-            }
-            channel.Reject(LanRejection::Unavailable, cancellation, deadline);
-        }
 
         void HandleIncomingPairing(LanChannel channel, std::span<std::byte const> nameBytes,
                                    std::stop_token cancellation, LanDeadline handshakeDeadline)
@@ -1159,6 +1006,166 @@ namespace Osmium::Core
         std::chrono::steady_clock::time_point pairingUntil{};
         bool pairingActive{}, shuttingDown{};
     };
+
+    std::wstring LanRemoteService::Impl::CurrentLocalName() const
+    {
+        std::lock_guard lock(gate);
+        return localName;
+    }
+
+    void LanRemoteService::Impl::AcceptLoop(LanRemoteService::Impl::HostListener& listener, std::stop_token cancellation)
+    {
+        constexpr std::size_t MaxInboundConnections = 6;
+        std::vector<std::unique_ptr<HostListener::ConnectionTask>> connections;
+        connections.reserve(MaxInboundConnections);
+        LanRequestLimit requestLimit;
+        std::vector<LanNetworkInterface> networks;
+        auto nextRefresh = std::chrono::steady_clock::time_point{};
+
+        const auto reapCompleted = [&]
+            {
+                std::erase_if(connections, [](auto& connection)
+                              {
+                                  if (!connection->Completed.load(std::memory_order_acquire)) return false;
+                                  if (connection->Worker.joinable()) connection->Worker.join();
+                                  return true;
+                              });
+            };
+
+        while (!cancellation.stop_requested())
+        {
+            reapCompleted();
+            WSAPOLLFD descriptor{ listener.Tcp.Get(), POLLRDNORM, 0 };
+            const int ready = WSAPoll(&descriptor, 1, 50);
+            if (ready == SOCKET_ERROR)
+            {
+                const int error = WSAGetLastError();
+                if (cancellation.stop_requested()) break;
+                if (error == WSAEINTR) continue;
+                break;
+            }
+            if (ready == 0 || (descriptor.revents & (POLLRDNORM | POLLERR | POLLHUP | POLLNVAL)) == 0) continue;
+
+            sockaddr_in peerEndpoint{};
+            int peerLength = sizeof(peerEndpoint);
+            UniqueSocket accepted{ accept(listener.Tcp.Get(), reinterpret_cast<sockaddr*>(&peerEndpoint), &peerLength) };
+            if (accepted.Get() == INVALID_SOCKET)
+            {
+                const int error = WSAGetLastError();
+                if (error == WSAEWOULDBLOCK || error == WSAEINTR) continue;
+                if (cancellation.stop_requested()) break;
+                continue;
+            }
+
+            sockaddr_in localEndpoint{};
+            int localLength = sizeof(localEndpoint);
+            if (getsockname(accepted.Get(), reinterpret_cast<sockaddr*>(&localEndpoint), &localLength) == SOCKET_ERROR ||
+                getpeername(accepted.Get(), reinterpret_cast<sockaddr*>(&peerEndpoint), &peerLength) == SOCKET_ERROR)
+                continue;
+
+            const auto now = std::chrono::steady_clock::now();
+            if (now >= nextRefresh)
+            {
+                networks = GetLanNetworkInterfaces();
+                nextRefresh = now + std::chrono::seconds(2);
+            }
+            const auto peerAddress = AddressFromSocket(peerEndpoint);
+            const auto localAddress = AddressFromSocket(localEndpoint);
+            const bool localInterface = std::ranges::any_of(networks, [&](LanNetworkInterface const& network)
+                                                            {
+                                                                return network.Address == localAddress;
+                                                            });
+            const bool sameSubnet = std::ranges::any_of(networks, [&](LanNetworkInterface const& network)
+                                                        {
+                                                            return network.Reaches(peerAddress);
+                                                        });
+            const bool localPeer = std::ranges::any_of(networks, [&](LanNetworkInterface const& network)
+                                                       {
+                                                           return network.Address == peerAddress;
+                                                       });
+            if (!sessions.EffectiveAllowRemoteControl() || !localInterface || !sameSubnet || localPeer ||
+                connections.size() >= MaxInboundConnections ||
+                !requestLimit.TryAccept(peerAddress)) continue;
+
+            auto connection = std::make_unique<HostListener::ConnectionTask>();
+            auto* state = connection.get();
+            connection->Worker = std::jthread([this, state, accepted = std::move(accepted), cancellation](std::stop_token workerStop) mutable
+                                              {
+                                                  std::stop_source operation;
+                                                  auto propagateStop = [&operation]
+                                                      {
+                                                          operation.request_stop();
+                                                      };
+                                                  std::stop_callback hostStop(cancellation, propagateStop);
+                                                  std::stop_callback localStop(workerStop, propagateStop);
+                                                  try
+                                                  {
+                                                      HandleClient(accepted.Release(), operation.get_token());
+                                                  }
+                                                  catch (std::exception const& error)
+                                                  {
+                                                      if (!operation.stop_requested())
+                                                          try
+                                                          {
+                                                              logging.Warn(std::string("LAN client request failed: ") + error.what());
+                                                          }
+                                                          catch (...)
+                                                          {
+                                                          }
+                                                  }
+                                                  catch (...)
+                                                  {
+                                                  }
+                                                  state->Completed.store(true, std::memory_order_release);
+                                              });
+            connections.push_back(std::move(connection));
+        }
+
+        for (auto& connection : connections) connection->Worker.request_stop();
+        for (auto& connection : connections)
+            if (connection->Worker.joinable()) connection->Worker.join();
+    }
+
+    void LanRemoteService::Impl::HandleClient(SOCKET socket, std::stop_token cancellation)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+        auto channel = LanChannel::Accept(static_cast<std::uintptr_t>(socket), identities.GetIdentity(), cancellation, deadline);
+        auto [type, payload] = channel.Read(cancellation, deadline);
+        if (!sessions.EffectiveAllowRemoteControl())
+        {
+            channel.Reject(LanRejection::Unavailable, cancellation, deadline);
+            return;
+        }
+
+        if (type == LanMessage::Probe && payload.empty())
+        {
+            auto name = EncodeLanName(CurrentLocalName());
+            channel.Send(LanMessage::DeviceName, name, cancellation, deadline);
+            return;
+        }
+        if (type == LanMessage::Pair && !AcceptingNewPairs())
+        {
+            channel.Reject(LanRejection::PairingClosed, cancellation, deadline);
+            return;
+        }
+        if (type == LanMessage::Pair)
+        {
+            HandleIncomingPairing(std::move(channel), payload, cancellation, deadline);
+            return;
+        }
+        if (type == LanMessage::Connect && payload.size() == 2)
+        {
+            const auto trust = identities.Find(channel.PeerFingerprint(), true);
+            if (!trust)
+            {
+                channel.Reject(LanRejection::NotPaired, cancellation, deadline);
+                return;
+            }
+            sessions.RunLanHost(std::move(channel), std::move(payload), identities, trust->Name, cancellation);
+            return;
+        }
+        channel.Reject(LanRejection::Unavailable, cancellation, deadline);
+    }
 
     LanRemoteService::LanRemoteService(std::filesystem::path executableDirectory, std::filesystem::path dataDirectory,
                                        RemoteSessionCoordinator& sessions, LoggingService& logging, std::wstring localDeviceName)

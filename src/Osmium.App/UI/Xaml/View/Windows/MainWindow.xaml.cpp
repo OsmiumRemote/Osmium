@@ -19,6 +19,7 @@ import Osmium.UI.Shell.PopupCornerHelper;
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 {
+    using ::Osmium::Core::LocalizationService;
     using namespace winrt;
     using namespace Microsoft::UI::Xaml;
     using namespace Microsoft::UI::Xaml::Controls;
@@ -98,7 +99,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         Activate();
         auto dialog = co_await PrepareDialogAsync(L"lanPairingDialog", message);
         if (!dialog) co_return false;
-        dialog.Title(LocalizationService::GetString(L"Lan_PairTitle"));
+        dialog.Title(box_value(hstring(LocalizationService::GetString(L"Lan_PairTitle"))));
         dialog.PrimaryButtonText(LocalizationService::GetString(L"Lan_MatchingCodes"));
         dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
         dialog.DefaultButton(ContentDialogButton::Close);

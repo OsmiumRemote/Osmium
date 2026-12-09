@@ -265,6 +265,7 @@ namespace Osmium::Core
     struct RemoteSessionCoordinator::ExtendedDisplaySession
     {
         std::wstring id, clientId, clientName, accountId, secret, clientKey, inviteId;
+        std::array<std::uint8_t, 16> token{};
         std::optional<ExtendedDisplaySpec> spec;
         bool relayOnly{};
         // Signaling carries the two handshake messages independently.
@@ -277,6 +278,7 @@ namespace Osmium::Core
         std::condition_variable_any changed;
         std::atomic_bool nativeEnded{};
         std::atomic_bool finished{};
+        std::atomic_bool notifyPeer{ true };
         std::jthread worker;
     };
 
@@ -568,9 +570,9 @@ namespace Osmium::Core
                                                                  return entry.second && entry.second->targetDeviceId == targetDeviceId;
                                                              });
             const bool duplicateHost = std::ranges::any_of(hostSessions_, [&](auto const& entry)
-            {
-                return entry.second && entry.second->clientDeviceId == targetDeviceId;
-            });
+                                                           {
+                                                               return entry.second && entry.second->clientDeviceId == targetDeviceId;
+                                                           });
             if (stopping_ || lanClientCount >= MaxLanClientSessions || hasOtherClient || duplicateTarget || duplicateHost)
                 throw LanRemoteException(L"Lan_ErrorBusy");
             session->bridgeStarted = true;
@@ -780,13 +782,13 @@ namespace Osmium::Core
         {
             std::lock_guard lock(mutex_);
             const bool hasOtherClient = std::ranges::any_of(sessions_, [](auto const& entry)
-            {
-                return entry.second && !entry.second->isLan;
-            });
+                                                            {
+                                                                return entry.second && !entry.second->isLan;
+                                                            });
             const bool duplicateClient = std::ranges::any_of(sessions_, [&](auto const& entry)
-            {
-                return entry.second && entry.second->targetDeviceId == session->clientDeviceId;
-            });
+                                                             {
+                                                                 return entry.second && entry.second->targetDeviceId == session->clientDeviceId;
+                                                             });
             reserved = !stopping_ && !hasOtherClient && !duplicateClient && hostSessions_.empty();
             if (reserved)
             {
@@ -987,6 +989,7 @@ namespace Osmium::Core
         if (m_virtualDisplayAccountId == userId) return;
         m_virtualDisplayAccountId = userId;
         m_extendedDisplayInvites.clear();
+        m_startingExtendedDisplayClients.clear();
         for (auto const& [id, display] : m_extendedDisplays)
             if (display->accountId != userId) display->cancel.request_stop();
         for (auto const& [id, session] : hostSessions_)
@@ -1141,6 +1144,7 @@ namespace Osmium::Core
                       {
                           const auto id = DeviceIdentity::NormalizeDeviceId(device.deviceId);
                           return id == localId || !device.online || !SupportsExtendedDisplayTarget(device) ||
+                              m_startingExtendedDisplayClients.contains(id) ||
                               std::ranges::any_of(m_extendedDisplays, [&](auto const& entry)
                                                   {
                                                       return !entry.second->finished && entry.second->clientId == id;
@@ -1188,18 +1192,24 @@ namespace Osmium::Core
                           {
                               return item.second.Expires <= now;
                           });
-            if (m_extendedDisplayInvites.contains(target)) return failure(L"INVITE_BUSY");
+            if (m_extendedDisplayInvites.contains(target) || m_startingExtendedDisplayClients.contains(target))
+                return failure(L"INVITE_BUSY");
             if (std::ranges::any_of(m_extendedDisplays, [&](auto const& entry)
                                     {
                                         return !entry.second->finished && entry.second->clientId == target;
                                     }))
-                return failure(L"ALREADY_CONNECTED");
+            {
+                auto result = failure(L"ALREADY_CONNECTED");
+                result.Accepted = true;
+                return result;
+            }
             const auto active = static_cast<std::size_t>(std::ranges::count_if(m_extendedDisplays,
                                                                                [](auto const& entry)
                                                                                {
                                                                                    return !entry.second->finished;
                                                                                }));
-            if (active + m_extendedDisplayInvites.size() >= MaxExtendedDisplays) return failure(L"LIMIT_REACHED");
+            if (active + m_extendedDisplayInvites.size() + m_startingExtendedDisplayClients.size() >= MaxExtendedDisplays)
+                return failure(L"LIMIT_REACHED");
             m_lastExtendedDisplayError = {};
             m_extendedDisplayInvites.emplace(target, PendingExtendedDisplayInvite{ inviteId, now + std::chrono::seconds(45) });
         }
@@ -1250,11 +1260,16 @@ namespace Osmium::Core
         return m_lastExtendedDisplayError;
     }
 
-    void RemoteSessionCoordinator::DisconnectExtendedDisplay(std::wstring_view sessionId)
+    void RemoteSessionCoordinator::DisconnectExtendedDisplay(std::wstring_view sessionId, bool notifyPeer)
     {
         std::lock_guard lock(mutex_);
         const auto session = m_extendedDisplays.find(sessionId);
-        if (session != m_extendedDisplays.end()) session->second->cancel.request_stop();
+        if (session != m_extendedDisplays.end())
+        {
+            if (!notifyPeer) session->second->notifyPeer.store(false, std::memory_order_release);
+            session->second->cancel.request_stop();
+            session->second->changed.notify_all();
+        }
     }
 
     bool RemoteSessionCoordinator::HandleExtendedDisplayMessage(std::wstring_view type,
@@ -1312,6 +1327,17 @@ namespace Osmium::Core
             {
                 signaling_.SendConnectRejected(id, clientId, code, reason);
             };
+        std::array<std::uint8_t, 16> token{};
+        try
+        {
+            const auto decoded = FromHex(id);
+            std::ranges::copy(decoded, token.begin());
+        }
+        catch (...)
+        {
+            reject(L"BAD_TOKEN", L"Invalid session token");
+            return;
+        }
         if (target.empty() || accountId.empty() || !signaling_.IsAccountAuthenticated() ||
             !JsonBool(message, L"sameAccountVerified", false) ||
             secret.empty() || (!controllerId.empty() && accountId != controllerId))
@@ -1332,6 +1358,7 @@ namespace Osmium::Core
 
         auto display = std::make_unique<ExtendedDisplaySession>();
         display->id = id;
+        display->token = token;
         display->clientId = target;
         display->accountId = accountId;
         display->clientName = JsonString(message, L"controllerDeviceName");
@@ -1349,6 +1376,7 @@ namespace Osmium::Core
                                });
 
         std::wstring_view errorCode, reason;
+        std::unique_ptr<ExtendedDisplaySession> replaced;
         {
             std::lock_guard lock(mutex_);
             std::erase_if(m_extendedDisplays, [](auto const& item)
@@ -1362,11 +1390,8 @@ namespace Osmium::Core
                 errorCode = L"FORBIDDEN";
                 reason = L"The host account is no longer authenticated";
             }
-            else if (stopping_ || m_extendedDisplays.size() >= MaxExtendedDisplays || sessions_.contains(id) || hostSessions_.contains(id) ||
-                     std::ranges::any_of(m_extendedDisplays, [&](auto const& item)
-                                         {
-                                             return item.second->clientId == target;
-                                         }))
+            else if (stopping_ || sessions_.contains(id) || hostSessions_.contains(id) ||
+                     m_startingExtendedDisplayClients.contains(target))
             {
                 errorCode = L"HOST_BUSY";
                 reason = L"The requested extended display slot is busy";
@@ -1379,22 +1404,85 @@ namespace Osmium::Core
             }
             else
             {
-                auto position = m_extendedDisplays.emplace(id, std::move(display)).first;
-                auto* session = position->second.get();
-                try
+                m_startingExtendedDisplayClients.emplace(target, id);
+                const auto existing = std::ranges::find_if(m_extendedDisplays, [&](auto const& item)
+                                                           {
+                                                               return item.second->clientId == target;
+                                                           });
+                if (existing != m_extendedDisplays.end())
                 {
-                    session->worker = std::jthread([this, session](std::stop_token stop)
-                                                   {
-                                                       RunExtendedDisplay(*session, stop);
-                                                   });
-                    if (pending != m_extendedDisplayInvites.end()) m_extendedDisplayInvites.erase(pending);
-                    m_lastExtendedDisplayError = {};
+                    existing->second->notifyPeer.store(false, std::memory_order_release);
+                    existing->second->cancel.request_stop();
+                    existing->second->changed.notify_all();
+                    replaced = std::move(existing->second);
+                    m_extendedDisplays.erase(existing);
                 }
-                catch (...)
+            }
+        }
+        if (!errorCode.empty())
+        {
+            reject(errorCode, reason);
+            return;
+        }
+
+        {
+            std::lock_guard lock(mutex_);
+            const auto reservation = m_startingExtendedDisplayClients.find(target);
+            if (reservation == m_startingExtendedDisplayClients.end() || reservation->second != id)
+            {
+                errorCode = L"HOST_BUSY";
+                reason = L"The requested extended display slot is busy";
+            }
+            else
+            {
+                m_startingExtendedDisplayClients.erase(reservation);
+                const auto pending = m_extendedDisplayInvites.find(target);
+                if (accountId != m_virtualDisplayAccountId)
                 {
-                    m_extendedDisplays.erase(position);
-                    errorCode = L"HOST_START_FAILED";
-                    reason = L"Could not start the extended display worker";
+                    errorCode = L"FORBIDDEN";
+                    reason = L"The host account is no longer authenticated";
+                }
+                else if (stopping_ || m_extendedDisplays.size() >= MaxExtendedDisplays ||
+                         sessions_.contains(id) || hostSessions_.contains(id) ||
+                         std::ranges::any_of(m_extendedDisplays, [&](auto const& item)
+                                             {
+                                                 return item.second->clientId == target;
+                                             }))
+                {
+                    errorCode = L"HOST_BUSY";
+                    reason = L"The requested extended display slot is busy";
+                }
+                else if (!inviteId.empty() && (pending == m_extendedDisplayInvites.end() ||
+                                               pending->second.Expires <= std::chrono::steady_clock::now() || inviteId != pending->second.Id))
+                {
+                    errorCode = L"FORBIDDEN";
+                    reason = L"The extended display invitation is missing or expired";
+                }
+                else
+                {
+                    auto position = m_extendedDisplays.emplace(id, std::move(display)).first;
+                    auto* session = position->second.get();
+                    try
+                    {
+                        session->worker = std::jthread([this, session, replacedSession = std::move(replaced)]
+                        (std::stop_token stop) mutable
+                                                       {
+                                                           if (replacedSession)
+                                                           {
+                                                               replacedSession->worker.request_stop();
+                                                               if (replacedSession->worker.joinable()) replacedSession->worker.join();
+                                                           }
+                                                           RunExtendedDisplay(*session, stop);
+                                                       });
+                        if (pending != m_extendedDisplayInvites.end()) m_extendedDisplayInvites.erase(pending);
+                        m_lastExtendedDisplayError = {};
+                    }
+                    catch (...)
+                    {
+                        m_extendedDisplays.erase(position);
+                        errorCode = L"HOST_START_FAILED";
+                        reason = L"Could not start the extended display worker";
+                    }
                 }
             }
         }
@@ -1441,7 +1529,7 @@ namespace Osmium::Core
 
                     code = L"TRANSPORT_ERROR";
                     reason = L"Could not prepare the extended display transport";
-                    const auto token = FromHex(session.id);
+                    const auto& token = session.token;
                     const auto nonce = CreateSessionToken();
                     const auto clientKey = Base64UrlDecode(winrt::to_string(session.clientKey));
                     EcdhKeyPair keyPair;
@@ -1632,9 +1720,10 @@ namespace Osmium::Core
         {
             try
             {
-                if (confirmed && !peerEnded)
+                if (confirmed && !peerEnded && session.notifyPeer.load(std::memory_order_acquire))
                     signaling_.SendSessionEnd(session.id, session.clientId, L"EXTENDED_DISPLAY_CLOSED", L"host", false);
-                else if (!confirmed && (!cancelled.stop_requested() || session.nativeEnded))
+                else if (!confirmed && session.notifyPeer.load(std::memory_order_acquire) &&
+                         (!cancelled.stop_requested() || session.nativeEnded))
                     signaling_.SendConnectRejected(session.id, session.clientId, code, reason);
             }
             catch (...)
@@ -1659,9 +1748,9 @@ namespace Osmium::Core
         {
             std::lock_guard lock(mutex_);
             busy = stopping_ || !hostSessions_.empty() || std::ranges::any_of(sessions_, [](auto const& entry)
-            {
-                return entry.second && !entry.second->isLan;
-            });
+                                                                              {
+                                                                                  return entry.second && !entry.second->isLan;
+                                                                              });
         }
         if (busy)
         {
@@ -2162,6 +2251,7 @@ namespace Osmium::Core
             ids.reserve(hostSessions_.size());
             for (auto const& [id, session] : hostSessions_) ids.push_back(id);
             m_extendedDisplayInvites.clear();
+            m_startingExtendedDisplayClients.clear();
             for (auto const& [id, display] : m_extendedDisplays) display->cancel.request_stop();
         }
         for (auto const& id : ids) CloseHostSession(id);

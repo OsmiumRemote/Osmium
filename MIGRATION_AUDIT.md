@@ -38,6 +38,7 @@ The six C# files retained in the current branch are reference fragments for rema
 
 - `origin/master` was fetched through `7bfe237` and merged as `016879f`; its native direct-to-relay recovery changes were reviewed and mapped into C++. The two modify/delete conflicts for migrated `DirectRelayRecovery.cs` and `SignalingClient.cs` were resolved by keeping the C# files deleted and retaining the behavior in C++.
 - Patch whitespace checks passed after the integration.
+- The six LAN-related project/XAML/resource XML files parse, and all 1,912 English and Chinese resource keys match.
 - The LAN helper/view-model/page files and their project entries are registered; the project XML parses, discovery/manual probe/outbound and incoming pairing strings are matched across English and Chinese, pairing is bound to the selected online unpaired peer, and App owns/injects one service instance so pages do not create independent identity stores.
 - `App.xaml.ixx` now declares its direct `std` module dependency; the duplicate `import std;` in `MainWindow.xaml.h` was removed during the module audit.
 - The Windows app/updater project item inventory, module dependency graph, XAML event declarations, IDL references and English/Chinese resource key parity were checked statically.
@@ -45,10 +46,10 @@ The six C# files retained in the current branch are reference fragments for rema
 
 ## Build status and next work
 
-The latest fetched refs are `origin/master=7bfe237`, `my/master=b6539cd`, and `my/feat/cpp=f82adf9`. Local `feat/cpp` contains merge commit `016879f`; the current LAN media/context batch is under static review.
+At the start of this follow-up pass the fetched refs were `origin/master=7bfe237`, `my/master=b6539cd`, and `my/feat/cpp=286fce4`. Local `feat/cpp` contains merge commit `016879f` and the pushed LAN media/context commit `286fce4`.
 
-The current solution-level build did not reach any project C++ compilation. The .NET SDK MSBuild first failed to locate `Microsoft.Cpp.Default.props`; supplying the installed VS 18 C++ targets then exposed a task-host `MSB4018`/`TypeLoadException` for `CanonicalTrackedOutputFiles`, with `VCToolsInstallDir` undefined. A previous VS-context attempt also stopped at `LNK1101: incorrect MSPDB140.DLL version`. The installed toolchain is incomplete or mismatched. No runtime tests were run.
+The user-provided VS 18 x64 Debug build reached C++ compilation and reported errors in the LAN media transport wrapper, SSPI/ALPN headers, NCrypt finalization, certificate pointer constness, WinRT JSON `GetObject` macro expansion, duplicate LAN service member definitions, socket default construction, local profile scope, ContentDialog boxing, DispatcherQueue coroutine handoff, and MainWindow localization lookup. Follow-up diagnostics identified `offsetof`, `CertGetPublicKeyLength` constness, the Microsoft UI dispatcher awaiter mismatch, additional title boxing, and byte-width narrowing. Source fixes are in the current worktree and have not been compiled; the user will run the next build.
 
-Per the user's instruction that the local VS toolchain is damaged, no additional builds are being attempted; migration review is continuing statically.
+An assistant-initiated solution-level build was stopped at the user's request after dependency projects began compiling; it produced no app compile result. No successful build or runtime tests are claimed.
 
-LAN host setup, discovery responses, pairing, manual probing, encrypted media sessions, four concurrent LAN controller windows, and transport callback isolation are now wired through the shared service. Remaining LAN items include forget/revoke management, the authorized-controller UI, and LAN host virtual-display behavior. Continue with wireless extended-display lifecycle gaps, terminal/ConPTY, the low-level keyboard hook, and the file-to-file behavior audit. Builds and runtime tests remain unverified under the user's no-build instruction.
+LAN host setup, discovery responses, pairing, manual probing, encrypted media sessions, four concurrent LAN controller windows, and transport callback isolation are now wired through the shared service. Remaining LAN items include forget/revoke management, the authorized-controller UI, and LAN host virtual-display behavior. Continue with wireless extended-display lifecycle gaps, terminal/ConPTY, the low-level keyboard hook, and the file-to-file behavior audit. No successful build or runtime verification is claimed; the user is running the next build.

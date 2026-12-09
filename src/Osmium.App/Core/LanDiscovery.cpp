@@ -1,4 +1,4 @@
-module;
+﻿module;
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
@@ -17,8 +17,8 @@ namespace Osmium::Core
     {
         constexpr std::size_t MaxResults = 32;
         constexpr std::size_t MaxPacketsPerSearch = 128;
-        constexpr std::chrono::milliseconds ScanTimeout{1800};
-        constexpr std::chrono::milliseconds PollInterval{50};
+        constexpr std::chrono::milliseconds ScanTimeout{ 1800 };
+        constexpr std::chrono::milliseconds PollInterval{ 50 };
         constexpr std::size_t KindOffset = 8;
         constexpr std::size_t NonceOffset = 9;
         constexpr std::size_t NonceBytes = 16;
@@ -30,7 +30,7 @@ namespace Osmium::Core
         constexpr std::uint16_t Port = static_cast<std::uint16_t>(OsmiumSettings::DefaultLanPort);
         constexpr std::uint8_t Query = 1;
         constexpr std::uint8_t Reply = 2;
-        constexpr std::array<char, 8> Magic{'O', 'S', 'M', 'L', 'A', 'N', '0', '1'};
+        constexpr std::array<char, 8> Magic{ 'O', 'S', 'M', 'L', 'A', 'N', '0', '1' };
 
         class WinsockSession final
         {
@@ -41,7 +41,10 @@ namespace Osmium::Core
                 const int result = WSAStartup(MAKEWORD(2, 2), &data);
                 if (result != 0) throw std::system_error(result, std::system_category(), "WSAStartup");
             }
-            ~WinsockSession() { WSACleanup(); }
+            ~WinsockSession()
+            {
+                WSACleanup();
+            }
             WinsockSession(WinsockSession const&) = delete;
             WinsockSession& operator=(WinsockSession const&) = delete;
         };
@@ -49,11 +52,19 @@ namespace Osmium::Core
         class UniqueSocket final
         {
         public:
-            explicit UniqueSocket(SOCKET socket = INVALID_SOCKET) noexcept : socket_(socket) { }
-            ~UniqueSocket() { if (socket_ != INVALID_SOCKET) closesocket(socket_); }
+            explicit UniqueSocket(SOCKET socket = INVALID_SOCKET) noexcept : socket_(socket)
+            {
+            }
+            ~UniqueSocket()
+            {
+                if (socket_ != INVALID_SOCKET) closesocket(socket_);
+            }
             UniqueSocket(UniqueSocket const&) = delete;
             UniqueSocket& operator=(UniqueSocket const&) = delete;
-            SOCKET get() const noexcept { return socket_; }
+            SOCKET get() const noexcept
+            {
+                return socket_;
+            }
         private:
             SOCKET socket_;
         };
@@ -128,7 +139,7 @@ namespace Osmium::Core
         }
 
         bool WaitReadable(SOCKET socket, std::stop_token cancellation,
-            std::chrono::steady_clock::time_point deadline)
+                          std::chrono::steady_clock::time_point deadline)
         {
             while (!cancellation.stop_requested())
             {
@@ -136,7 +147,7 @@ namespace Osmium::Core
                 if (now >= deadline) return false;
                 const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
                 const int timeout = static_cast<int>(std::min(remaining, PollInterval).count());
-                WSAPOLLFD descriptor{socket, POLLRDNORM, 0};
+                WSAPOLLFD descriptor{ socket, POLLRDNORM, 0 };
                 const int result = WSAPoll(&descriptor, 1, timeout);
                 if (result > 0)
                     return (descriptor.revents & (POLLRDNORM | POLLERR)) != 0;
@@ -157,7 +168,7 @@ namespace Osmium::Core
         if (socket.get() == INVALID_SOCKET) ThrowSocketError("socket");
         const BOOL broadcastEnabled = TRUE;
         if (setsockopt(socket.get(), SOL_SOCKET, SO_BROADCAST,
-            reinterpret_cast<char const*>(&broadcastEnabled), sizeof(broadcastEnabled)) == SOCKET_ERROR)
+                       reinterpret_cast<char const*>(&broadcastEnabled), sizeof(broadcastEnabled)) == SOCKET_ERROR)
             ThrowSocketError("setsockopt(SO_BROADCAST)");
 
         sockaddr_in local{};
@@ -171,7 +182,7 @@ namespace Osmium::Core
         for (std::size_t i = 0; i < Magic.size(); ++i) request[i] = static_cast<std::byte>(Magic[i]);
         request[KindOffset] = static_cast<std::byte>(Query);
         if (BCryptGenRandom(nullptr, reinterpret_cast<PUCHAR>(request.data() + NonceOffset), NonceBytes,
-            BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) throw std::system_error(ERROR_GEN_FAILURE, std::system_category(), "BCryptGenRandom");
+                            BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) throw std::system_error(ERROR_GEN_FAILURE, std::system_category(), "BCryptGenRandom");
 
         std::set<std::uint32_t> sentBroadcasts;
         for (auto const& network : networks)
@@ -184,7 +195,7 @@ namespace Osmium::Core
             target.sin_addr.s_addr = htonl(broadcast);
             target.sin_port = htons(Port);
             if (sendto(socket.get(), reinterpret_cast<char const*>(request.data()),
-                static_cast<int>(request.size()), 0, reinterpret_cast<sockaddr const*>(&target), sizeof(target)) == SOCKET_ERROR &&
+                       static_cast<int>(request.size()), 0, reinterpret_cast<sockaddr const*>(&target), sizeof(target)) == SOCKET_ERROR &&
                 cancellation.stop_requested()) ThrowLanCancellation();
         }
 
@@ -194,7 +205,7 @@ namespace Osmium::Core
         std::array<std::byte, PacketBytes + 1> buffer{};
         const auto deadline = std::chrono::steady_clock::now() + ScanTimeout;
         for (std::size_t packets = 0; packets < MaxPacketsPerSearch && peers.size() < MaxResults &&
-            !cancellation.stop_requested(); ++packets)
+             !cancellation.stop_requested(); ++packets)
         {
             if (!WaitReadable(socket.get(), cancellation, deadline))
             {
@@ -204,7 +215,7 @@ namespace Osmium::Core
             sockaddr_in source{};
             int sourceLength = sizeof(source);
             const int received = recvfrom(socket.get(), reinterpret_cast<char*>(buffer.data()),
-                static_cast<int>(buffer.size()), 0, reinterpret_cast<sockaddr*>(&source), &sourceLength);
+                                          static_cast<int>(buffer.size()), 0, reinterpret_cast<sockaddr*>(&source), &sourceLength);
             if (received == SOCKET_ERROR)
             {
                 const int error = WSAGetLastError();
@@ -214,11 +225,17 @@ namespace Osmium::Core
             }
             if (received != static_cast<int>(PacketBytes) || source.sin_port != htons(Port)) continue;
             const auto address = ReceiveAddress(source);
-            if (!address || std::ranges::any_of(networks, [&](auto const& item) { return item.Address == *address; }) ||
-                !std::ranges::any_of(networks, [&](auto const& item) { return item.Reaches(*address); }) ||
-                !IsPacket(std::span<std::byte const>(buffer.data(), PacketBytes), Reply) ||
-                !std::ranges::equal(std::span<std::byte const>(buffer.data() + NonceOffset, NonceBytes),
-                    std::span<std::byte const>(request.data() + NonceOffset, NonceBytes))) continue;
+            if (!address || std::ranges::any_of(networks, [&](auto const& item)
+                                                {
+                                                    return item.Address == *address;
+                                                }) ||
+                !std::ranges::any_of(networks, [&](auto const& item)
+                                     {
+                                         return item.Reaches(*address);
+                                     }) ||
+                                                    !IsPacket(std::span<std::byte const>(buffer.data(), PacketBytes), Reply) ||
+                                         !std::ranges::equal(std::span<std::byte const>(buffer.data() + NonceOffset, NonceBytes),
+                                                             std::span<std::byte const>(request.data() + NonceOffset, NonceBytes))) continue;
             if (auto peer = ParseReply(std::span<std::byte const>(buffer.data(), PacketBytes), *address);
                 peer && fingerprints.insert(peer->Fingerprint).second)
                 peers.push_back(std::move(*peer));
@@ -228,7 +245,7 @@ namespace Osmium::Core
     }
 
     void RunLanDiscoveryResponder(std::uintptr_t socketHandle, std::uint16_t tcpPort,
-        std::wstring fingerprint, std::wstring localName, std::stop_token cancellation)
+                                  std::wstring fingerprint, std::wstring localName, std::stop_token cancellation)
     {
         if (socketHandle == static_cast<std::uintptr_t>(INVALID_SOCKET) || tcpPort == 0 || fingerprint.size() != 64)
             throw std::invalid_argument("Invalid LAN discovery responder arguments");
@@ -236,12 +253,12 @@ namespace Osmium::Core
 
         std::array<std::byte, 32> fingerprintBytes{};
         const auto hexDigit = [](wchar_t value) noexcept
-        {
-            if (value >= L'0' && value <= L'9') return static_cast<int>(value - L'0');
-            if (value >= L'A' && value <= L'F') return static_cast<int>(value - L'A' + 10);
-            if (value >= L'a' && value <= L'f') return static_cast<int>(value - L'a' + 10);
-            return -1;
-        };
+            {
+                if (value >= L'0' && value <= L'9') return static_cast<int>(value - L'0');
+                if (value >= L'A' && value <= L'F') return static_cast<int>(value - L'A' + 10);
+                if (value >= L'a' && value <= L'f') return static_cast<int>(value - L'a' + 10);
+                return -1;
+            };
         for (std::size_t index = 0; index < fingerprintBytes.size(); ++index)
         {
             const int high = hexDigit(fingerprint[index * 2]);
@@ -266,7 +283,7 @@ namespace Osmium::Core
 
         while (!cancellation.stop_requested())
         {
-            WSAPOLLFD descriptor{socket, POLLRDNORM, 0};
+            WSAPOLLFD descriptor{ socket, POLLRDNORM, 0 };
             const int ready = WSAPoll(&descriptor, 1, 50);
             if (ready == SOCKET_ERROR)
             {
@@ -281,7 +298,7 @@ namespace Osmium::Core
             sockaddr_in source{};
             int sourceLength = sizeof(source);
             const int received = recvfrom(socket, reinterpret_cast<char*>(request.data()),
-                static_cast<int>(request.size()), 0, reinterpret_cast<sockaddr*>(&source), &sourceLength);
+                                          static_cast<int>(request.size()), 0, reinterpret_cast<sockaddr*>(&source), &sourceLength);
             if (received == SOCKET_ERROR)
             {
                 const int error = WSAGetLastError();
@@ -300,7 +317,9 @@ namespace Osmium::Core
             }
             const auto address = ReceiveAddress(source);
             if (!address || !std::ranges::any_of(networks, [&](LanNetworkInterface const& network)
-                { return network.Reaches(*address); })) continue;
+                                                 {
+                                                     return network.Reaches(*address);
+                                                 })) continue;
 
             if (now >= nextWindow)
             {
@@ -311,7 +330,7 @@ namespace Osmium::Core
             const auto addressNumber = LanIPv4Number(*address);
             auto addressEntry = perAddress.find(addressNumber);
             if (requestCount >= 32 || (addressEntry != perAddress.end() && addressEntry->second >= 4)) continue;
-            if (addressEntry == perAddress.end()) addressEntry = perAddress.emplace(addressNumber, 0).first;
+            if (addressEntry == perAddress.end()) addressEntry = perAddress.emplace(addressNumber, std::uint8_t{}).first;
             ++requestCount;
             ++addressEntry->second;
 
@@ -325,7 +344,7 @@ namespace Osmium::Core
             std::ranges::copy(nameBytes, response.begin() + NameOffset);
 
             if (sendto(socket, reinterpret_cast<char const*>(response.data()),
-                static_cast<int>(response.size()), 0, reinterpret_cast<sockaddr const*>(&source), sourceLength) == SOCKET_ERROR &&
+                       static_cast<int>(response.size()), 0, reinterpret_cast<sockaddr const*>(&source), sourceLength) == SOCKET_ERROR &&
                 !cancellation.stop_requested())
                 throw std::system_error(WSAGetLastError(), std::system_category(), "sendto(LAN responder)");
         }

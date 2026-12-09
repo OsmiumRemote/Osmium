@@ -1,4 +1,8 @@
-module;
+﻿module;
+#ifndef SECURITY_WIN32
+#define SECURITY_WIN32
+#endif
+#include <stddef.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
@@ -76,7 +80,7 @@ namespace Osmium::Core
                     const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
                     timeout = static_cast<int>(std::clamp<std::int64_t>(remaining, 1, timeout));
                 }
-                WSAPOLLFD descriptor{socket, events, 0};
+                WSAPOLLFD descriptor{ socket, events, 0 };
                 const int result = WSAPoll(&descriptor, 1, timeout);
                 if (result > 0)
                 {
@@ -113,42 +117,63 @@ namespace Osmium::Core
                 const int error = WSAStartup(MAKEWORD(2, 2), &data);
                 if (error != 0) ThrowWin32(static_cast<DWORD>(error), "WSAStartup(LAN TLS)");
             }
-            ~WinsockSession() { WSACleanup(); }
+            ~WinsockSession()
+            {
+                WSACleanup();
+            }
             WinsockSession(WinsockSession const&) = delete;
             WinsockSession& operator=(WinsockSession const&) = delete;
         };
 
         struct SocketOwner final
         {
-            SOCKET Value{INVALID_SOCKET};
-            ~SocketOwner() { if (Value != INVALID_SOCKET) closesocket(Value); }
-            SOCKET Release() noexcept { return std::exchange(Value, INVALID_SOCKET); }
+            SOCKET Value{ INVALID_SOCKET };
+            ~SocketOwner()
+            {
+                if (Value != INVALID_SOCKET) closesocket(Value);
+            }
+            SOCKET Release() noexcept
+            {
+                return std::exchange(Value, INVALID_SOCKET);
+            }
         };
 
         struct CertificateOwner final
         {
             PCCERT_CONTEXT Value{};
-            ~CertificateOwner() { if (Value) CertFreeCertificateContext(Value); }
+            ~CertificateOwner()
+            {
+                if (Value) CertFreeCertificateContext(Value);
+            }
         };
 
         struct CredentialsOwner final
         {
             CredHandle Value{};
             bool Valid{};
-            ~CredentialsOwner() { if (Valid) FreeCredentialsHandle(&Value); }
+            ~CredentialsOwner()
+            {
+                if (Valid) FreeCredentialsHandle(&Value);
+            }
         };
 
         struct ContextOwner final
         {
             CtxtHandle Value{};
             bool Valid{};
-            ~ContextOwner() { if (Valid) DeleteSecurityContext(&Value); }
+            ~ContextOwner()
+            {
+                if (Valid) DeleteSecurityContext(&Value);
+            }
         };
 
         struct ContextBufferOwner final
         {
             void* Value{};
-            ~ContextBufferOwner() { if (Value) FreeContextBuffer(Value); }
+            ~ContextBufferOwner()
+            {
+                if (Value) FreeContextBuffer(Value);
+            }
         };
 
         std::wstring CertificateFingerprint(PCCERT_CONTEXT certificate)
@@ -156,7 +181,7 @@ namespace Osmium::Core
             std::array<std::uint8_t, 32> hash{};
             DWORD hashSize = static_cast<DWORD>(hash.size());
             if (!CryptHashCertificate2(BCRYPT_SHA256_ALGORITHM, 0, nullptr,
-                certificate->pbCertEncoded, certificate->cbCertEncoded, hash.data(), &hashSize))
+                                       certificate->pbCertEncoded, certificate->cbCertEncoded, hash.data(), &hashSize))
                 ThrowWin32(GetLastError(), "CryptHashCertificate2(LAN peer)");
             if (hashSize != hash.size()) throw std::runtime_error("LAN peer fingerprint length is invalid");
             constexpr wchar_t Hex[] = L"0123456789ABCDEF";
@@ -177,7 +202,7 @@ namespace Osmium::Core
             GetSystemTimeAsFileTime(&now);
             if (CompareFileTime(&now, &certificate->pCertInfo->NotBefore) < 0 ||
                 CompareFileTime(&now, &certificate->pCertInfo->NotAfter) > 0) return false;
-            const auto& publicKey = certificate->pCertInfo->SubjectPublicKeyInfo;
+            auto publicKey = certificate->pCertInfo->SubjectPublicKeyInfo;
             if (!publicKey.Algorithm.pszObjId || std::string_view(publicKey.Algorithm.pszObjId) != szOID_ECC_PUBLIC_KEY)
                 return false;
             return CertGetPublicKeyLength(X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, &publicKey) == 256;
@@ -200,7 +225,7 @@ namespace Osmium::Core
 
         void Bind(LanIPv4Address address)
         {
-            auto endpoint = ToSockaddr({address, 0});
+            auto endpoint = ToSockaddr({ address, 0 });
             if (::bind(socket.Value, reinterpret_cast<sockaddr const*>(&endpoint), sizeof(endpoint)) == SOCKET_ERROR)
                 ThrowWin32(static_cast<DWORD>(WSAGetLastError()), "bind(LAN TCP)");
         }
@@ -216,7 +241,7 @@ namespace Osmium::Core
             int socketError{};
             int length = sizeof(socketError);
             if (getsockopt(socket.Value, SOL_SOCKET, SO_ERROR,
-                reinterpret_cast<char*>(&socketError), &length) == SOCKET_ERROR)
+                           reinterpret_cast<char*>(&socketError), &length) == SOCKET_ERROR)
                 ThrowWin32(static_cast<DWORD>(WSAGetLastError()), "getsockopt(SO_ERROR)");
             if (socketError != 0) ThrowWin32(static_cast<DWORD>(socketError), "connect(LAN TCP)");
         }
@@ -228,8 +253,8 @@ namespace Osmium::Core
             if (getsockname(socket.Value, reinterpret_cast<sockaddr*>(&localAddress), &localSize) == SOCKET_ERROR ||
                 getpeername(socket.Value, reinterpret_cast<sockaddr*>(&remoteAddress), &remoteSize) == SOCKET_ERROR)
                 ThrowWin32(static_cast<DWORD>(WSAGetLastError()), "get LAN endpoints");
-            local = {AddressFromSockaddr(localAddress), ntohs(localAddress.sin_port)};
-            remote = {AddressFromSockaddr(remoteAddress), ntohs(remoteAddress.sin_port)};
+            local = { AddressFromSockaddr(localAddress), ntohs(localAddress.sin_port) };
+            remote = { AddressFromSockaddr(remoteAddress), ntohs(remoteAddress.sin_port) };
         }
 
         void InitializeCredentials(LanIdentity const& identity, bool server)
@@ -263,8 +288,8 @@ namespace Osmium::Core
             TimeStamp expiry{};
             const auto package = const_cast<PWSTR>(UNISP_NAME_W);
             const SECURITY_STATUS status = AcquireCredentialsHandleW(nullptr, package,
-                server ? SECPKG_CRED_INBOUND : SECPKG_CRED_OUTBOUND, nullptr, &credentialData,
-                nullptr, nullptr, &credentials.Value, &expiry);
+                                                                     server ? SECPKG_CRED_INBOUND : SECPKG_CRED_OUTBOUND, nullptr, &credentialData,
+                                                                     nullptr, nullptr, &credentials.Value, &expiry);
             if (status != SEC_E_OK) ThrowSecurity(status, "AcquireCredentialsHandleW(SChannel)");
             credentials.Valid = true;
         }
@@ -276,7 +301,7 @@ namespace Osmium::Core
             {
                 WaitSocket(socket.Value, POLLWRNORM, cancellation, deadline);
                 const int result = ::send(socket.Value, reinterpret_cast<char const*>(bytes.data() + sent),
-                    static_cast<int>(std::min<std::size_t>(bytes.size() - sent, INT_MAX)), 0);
+                                          static_cast<int>(std::min<std::size_t>(bytes.size() - sent, INT_MAX)), 0);
                 if (result == SOCKET_ERROR)
                 {
                     const int error = WSAGetLastError();
@@ -295,7 +320,7 @@ namespace Osmium::Core
             {
                 WaitSocket(socket.Value, POLLRDNORM, cancellation, deadline);
                 const int result = ::recv(socket.Value, reinterpret_cast<char*>(buffer.data()),
-                    static_cast<int>(buffer.size()), 0);
+                                          static_cast<int>(buffer.size()), 0);
                 if (result == SOCKET_ERROR)
                 {
                     const int error = WSAGetLastError();
@@ -326,50 +351,50 @@ namespace Osmium::Core
         {
             std::vector<std::byte> incoming;
             const auto alpnBytes = MakeAlpnBuffer();
-            SecBuffer alpnBuffer{static_cast<ULONG>(alpnBytes.size()), SECBUFFER_APPLICATION_PROTOCOLS,
-                const_cast<std::byte*>(alpnBytes.data())};
+            SecBuffer alpnBuffer{ static_cast<ULONG>(alpnBytes.size()), SECBUFFER_APPLICATION_PROTOCOLS,
+                const_cast<std::byte*>(alpnBytes.data()) };
             bool firstClientCall = !server;
             if (server) ReceiveMore(incoming, cancellation, deadline);
 
             for (;;)
             {
                 std::array<SecBuffer, 2> inputBuffers{};
-                SecBufferDesc inputDescriptor{SECBUFFER_VERSION, 0, nullptr};
+                SecBufferDesc inputDescriptor{ SECBUFFER_VERSION, 0, nullptr };
                 if (!server && firstClientCall)
                 {
-                    inputDescriptor = {SECBUFFER_VERSION, 1, &alpnBuffer};
+                    inputDescriptor = { SECBUFFER_VERSION, 1, &alpnBuffer };
                 }
                 else
                 {
                     if (incoming.empty()) ReceiveMore(incoming, cancellation, deadline);
-                    inputBuffers[0] = {static_cast<ULONG>(incoming.size()), SECBUFFER_TOKEN, incoming.data()};
-                    inputBuffers[1] = {0, SECBUFFER_EMPTY, nullptr};
-                    inputDescriptor = {SECBUFFER_VERSION, static_cast<ULONG>(inputBuffers.size()), inputBuffers.data()};
+                    inputBuffers[0] = { static_cast<ULONG>(incoming.size()), SECBUFFER_TOKEN, incoming.data() };
+                    inputBuffers[1] = { 0, SECBUFFER_EMPTY, nullptr };
+                    inputDescriptor = { SECBUFFER_VERSION, static_cast<ULONG>(inputBuffers.size()), inputBuffers.data() };
                 }
 
-                SecBuffer outputBuffer{0, SECBUFFER_TOKEN, nullptr};
-                SecBufferDesc outputDescriptor{SECBUFFER_VERSION, 1, &outputBuffer};
+                SecBuffer outputBuffer{ 0, SECBUFFER_TOKEN, nullptr };
+                SecBufferDesc outputDescriptor{ SECBUFFER_VERSION, 1, &outputBuffer };
                 ULONG attributes{};
                 TimeStamp expiry{};
                 const ULONG request = server
                     ? ASC_REQ_CONNECTION | ASC_REQ_STREAM | ASC_REQ_SEQUENCE_DETECT | ASC_REQ_REPLAY_DETECT |
-                        ASC_REQ_CONFIDENTIALITY | ASC_REQ_MUTUAL_AUTH | ASC_REQ_ALLOCATE_MEMORY
+                    ASC_REQ_CONFIDENTIALITY | ASC_REQ_MUTUAL_AUTH | ASC_REQ_ALLOCATE_MEMORY
                     : ISC_REQ_CONNECTION | ISC_REQ_STREAM | ISC_REQ_SEQUENCE_DETECT | ISC_REQ_REPLAY_DETECT |
-                        ISC_REQ_CONFIDENTIALITY | ISC_REQ_MUTUAL_AUTH | ISC_REQ_MANUAL_CRED_VALIDATION |
-                        ISC_REQ_UNVERIFIED_TARGET_NAME | ISC_REQ_ALLOCATE_MEMORY;
+                    ISC_REQ_CONFIDENTIALITY | ISC_REQ_MUTUAL_AUTH | ISC_REQ_MANUAL_CRED_VALIDATION |
+                    ISC_REQ_UNVERIFIED_TARGET_NAME | ISC_REQ_ALLOCATE_MEMORY;
                 SECURITY_STATUS status;
                 if (server)
                 {
                     status = AcceptSecurityContext(&credentials.Value, context.Valid ? &context.Value : nullptr,
-                        &inputDescriptor, request, SECURITY_NATIVE_DREP, &context.Value,
-                        &outputDescriptor, &attributes, &expiry);
+                                                   &inputDescriptor, request, SECURITY_NATIVE_DREP, &context.Value,
+                                                   &outputDescriptor, &attributes, &expiry);
                 }
                 else
                 {
                     wchar_t targetName[] = L"osmium-lan";
                     status = InitializeSecurityContextW(&credentials.Value, context.Valid ? &context.Value : nullptr,
-                        targetName, request, 0, SECURITY_NATIVE_DREP, &inputDescriptor, 0,
-                        &context.Value, &outputDescriptor, &attributes, &expiry);
+                                                        targetName, request, 0, SECURITY_NATIVE_DREP, &inputDescriptor, 0,
+                                                        &context.Value, &outputDescriptor, &attributes, &expiry);
                 }
                 if (SecIsValidHandle(&context.Value)) context.Valid = true;
                 firstClientCall = false;
@@ -385,7 +410,7 @@ namespace Osmium::Core
                     }
                     status = complete ? SEC_E_OK : SEC_I_CONTINUE_NEEDED;
                 }
-                ContextBufferOwner outputToken{outputBuffer.pvBuffer};
+                ContextBufferOwner outputToken{ outputBuffer.pvBuffer };
                 if (outputBuffer.pvBuffer && outputBuffer.cbBuffer)
                 {
                     const auto* token = static_cast<std::byte const*>(outputBuffer.pvBuffer);
@@ -422,21 +447,21 @@ namespace Osmium::Core
 
             SecPkgContext_ApplicationProtocol applicationProtocol{};
             SECURITY_STATUS status = QueryContextAttributesW(&context.Value,
-                SECPKG_ATTR_APPLICATION_PROTOCOL, &applicationProtocol);
+                                                             SECPKG_ATTR_APPLICATION_PROTOCOL, &applicationProtocol);
             const auto expectedAlpn = std::span<std::uint8_t const>(
                 reinterpret_cast<std::uint8_t const*>(AlpnName.data()), AlpnName.size());
             if (status != SEC_E_OK || applicationProtocol.ProtoNegoStatus != SecApplicationProtocolNegotiationStatus_Success ||
                 applicationProtocol.ProtoNegoExt != SecApplicationProtocolNegotiationExt_ALPN ||
                 applicationProtocol.ProtocolIdSize != AlpnName.size() ||
                 !std::ranges::equal(std::span<std::uint8_t const>(applicationProtocol.ProtocolId, applicationProtocol.ProtocolIdSize),
-                    expectedAlpn))
+                                    expectedAlpn))
                 throw LanRemoteException(L"Lan_ErrorUnavailable");
 
             PCCERT_CONTEXT remoteCertificate{};
             status = QueryContextAttributesW(&context.Value, SECPKG_ATTR_REMOTE_CERT_CONTEXT, &remoteCertificate);
             if (status != SEC_E_OK) ThrowSecurity(status, "QueryContextAttributesW(remote certificate)");
             if (!remoteCertificate) throw LanRemoteException(L"Lan_ErrorUnavailable");
-            CertificateOwner certificate{remoteCertificate};
+            CertificateOwner certificate{ remoteCertificate };
             if (!IsValidPeerCertificate(certificate.Value)) throw LanRemoteException(L"Lan_ErrorUnavailable");
             peerFingerprint = CertificateFingerprint(certificate.Value);
             if (expectedFingerprint && *expectedFingerprint != peerFingerprint)
@@ -449,7 +474,7 @@ namespace Osmium::Core
         }
 
         void SendFrame(LanMessage type, std::span<std::byte const> payload, std::stop_token cancellation,
-            LanDeadline deadline)
+                       LanDeadline deadline)
         {
             if (payload.size() > MaxPayload) throw std::invalid_argument("LAN message exceeds the maximum payload");
             std::lock_guard sendLock(sendMutex);
@@ -457,8 +482,11 @@ namespace Osmium::Core
             struct FrameWiper final
             {
                 std::array<std::byte, FrameHeaderSize + MaxPayload>& Frame;
-                ~FrameWiper() { SecureZeroMemory(Frame.data(), Frame.size()); }
-            } frameWiper{frame};
+                ~FrameWiper()
+                {
+                    SecureZeroMemory(Frame.data(), Frame.size());
+                }
+            } frameWiper{ frame };
             const auto frameSize = FrameHeaderSize + payload.size();
             frame[0] = static_cast<std::byte>(type);
             frame[1] = static_cast<std::byte>(payload.size() >> 8);
@@ -468,14 +496,14 @@ namespace Osmium::Core
             const auto recordSize = static_cast<std::size_t>(streamSizes.cbHeader) + frameSize + streamSizes.cbTrailer;
             std::vector<std::byte> record(recordSize);
             std::ranges::copy(std::span<std::byte const>(frame.data(), frameSize),
-                record.begin() + streamSizes.cbHeader);
-            std::array<SecBuffer, 4> buffers{{
-                {streamSizes.cbHeader, SECBUFFER_STREAM_HEADER, record.data()},
-                {static_cast<ULONG>(frameSize), SECBUFFER_DATA, record.data() + streamSizes.cbHeader},
-                {streamSizes.cbTrailer, SECBUFFER_STREAM_TRAILER, record.data() + streamSizes.cbHeader + frameSize},
-                {0, SECBUFFER_EMPTY, nullptr}
-            }};
-            SecBufferDesc descriptor{SECBUFFER_VERSION, static_cast<ULONG>(buffers.size()), buffers.data()};
+                              record.begin() + streamSizes.cbHeader);
+            std::array<SecBuffer, 4> buffers{ {
+                { streamSizes.cbHeader, SECBUFFER_STREAM_HEADER, record.data() },
+                { static_cast<ULONG>(frameSize), SECBUFFER_DATA, record.data() + streamSizes.cbHeader },
+                { streamSizes.cbTrailer, SECBUFFER_STREAM_TRAILER, record.data() + streamSizes.cbHeader + frameSize },
+                { 0, SECBUFFER_EMPTY, nullptr }
+            } };
+            SecBufferDesc descriptor{ SECBUFFER_VERSION, static_cast<ULONG>(buffers.size()), buffers.data() };
             SECURITY_STATUS status;
             {
                 std::lock_guard contextLock(contextMutex);
@@ -486,7 +514,7 @@ namespace Osmium::Core
             {
                 if (buffer.cbBuffer == 0 || buffer.BufferType == SECBUFFER_EMPTY) continue;
                 SendRaw(std::span<std::byte const>(static_cast<std::byte const*>(buffer.pvBuffer), buffer.cbBuffer),
-                    cancellation, deadline);
+                        cancellation, deadline);
             }
         }
 
@@ -495,13 +523,13 @@ namespace Osmium::Core
             while (!peerClosed)
             {
                 if (encryptedInput.empty()) ReceiveMore(encryptedInput, cancellation, deadline);
-                std::array<SecBuffer, 4> buffers{{
-                    {static_cast<ULONG>(encryptedInput.size()), SECBUFFER_DATA, encryptedInput.data()},
-                    {0, SECBUFFER_EMPTY, nullptr},
-                    {0, SECBUFFER_EMPTY, nullptr},
-                    {0, SECBUFFER_EMPTY, nullptr}
-                }};
-                SecBufferDesc descriptor{SECBUFFER_VERSION, static_cast<ULONG>(buffers.size()), buffers.data()};
+                std::array<SecBuffer, 4> buffers{ {
+                    { static_cast<ULONG>(encryptedInput.size()), SECBUFFER_DATA, encryptedInput.data() },
+                    { 0, SECBUFFER_EMPTY, nullptr },
+                    { 0, SECBUFFER_EMPTY, nullptr },
+                    { 0, SECBUFFER_EMPTY, nullptr }
+                } };
+                SecBufferDesc descriptor{ SECBUFFER_VERSION, static_cast<ULONG>(buffers.size()), buffers.data() };
                 SECURITY_STATUS status;
                 {
                     std::lock_guard contextLock(contextMutex);
@@ -556,7 +584,7 @@ namespace Osmium::Core
         }
 
         void PerformHandshake(bool server, LanIdentity const& identity,
-            std::optional<std::wstring> const& expectedFingerprint, std::stop_token cancellation, LanDeadline deadline)
+                              std::optional<std::wstring> const& expectedFingerprint, std::stop_token cancellation, LanDeadline deadline)
         {
             InitializeCredentials(identity, server);
             Handshake(server, cancellation, deadline);
@@ -592,13 +620,15 @@ namespace Osmium::Core
     {
     }
 
-    LanChannel::LanChannel(std::unique_ptr<Impl> implementation) noexcept : impl_(std::move(implementation)) { }
+    LanChannel::LanChannel(std::unique_ptr<Impl> implementation) noexcept : impl_(std::move(implementation))
+    {
+    }
     LanChannel::~LanChannel() = default;
     LanChannel::LanChannel(LanChannel&&) noexcept = default;
     LanChannel& LanChannel::operator=(LanChannel&&) noexcept = default;
 
     LanChannel LanChannel::Connect(LanEndpoint target, LanIdentity const& identity,
-        std::optional<std::wstring> expectedFingerprint, std::stop_token cancellation, LanDeadline deadline)
+                                   std::optional<std::wstring> expectedFingerprint, std::stop_token cancellation, LanDeadline deadline)
     {
         if (target.Port == 0) throw LanRemoteException(L"Lan_ErrorAddress");
         const auto networks = GetLanNetworkInterfaces();
@@ -608,11 +638,14 @@ namespace Osmium::Core
             if (!network.Reaches(target.Address)) continue;
             if (!selected || network.Mask > selected->Mask) selected = &network;
         }
-        if (!selected || std::ranges::any_of(networks, [&](auto const& network) { return network.Address == target.Address; }))
+        if (!selected || std::ranges::any_of(networks, [&](auto const& network)
+                                             {
+                                                 return network.Address == target.Address;
+                                             }))
             throw LanRemoteException(L"Lan_ErrorAddress");
 
         auto implementation = std::make_unique<Impl>();
-        SocketOwner socket{::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)};
+        SocketOwner socket{ ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP) };
         if (socket.Value == INVALID_SOCKET) ThrowWin32(static_cast<DWORD>(WSAGetLastError()), "socket(LAN TCP)");
         implementation->socket.Value = socket.Release();
         u_long nonBlocking = 1;
@@ -620,20 +653,20 @@ namespace Osmium::Core
             ThrowWin32(static_cast<DWORD>(WSAGetLastError()), "ioctlsocket(LAN TCP)");
         const BOOL noDelay = TRUE;
         if (setsockopt(implementation->socket.Value, IPPROTO_TCP, TCP_NODELAY,
-            reinterpret_cast<char const*>(&noDelay), sizeof(noDelay)) == SOCKET_ERROR)
+                       reinterpret_cast<char const*>(&noDelay), sizeof(noDelay)) == SOCKET_ERROR)
             ThrowWin32(static_cast<DWORD>(WSAGetLastError()), "setsockopt(TCP_NODELAY)");
         implementation->Bind(selected->Address);
         implementation->ConnectSocket(target, cancellation, deadline);
         implementation->PerformHandshake(false, identity, expectedFingerprint, cancellation, deadline);
-        return LanChannel{std::move(implementation)};
+        return LanChannel{ std::move(implementation) };
     }
 
     LanChannel LanChannel::Accept(std::uintptr_t socketHandle, LanIdentity const& identity,
-        std::stop_token cancellation, LanDeadline deadline)
+                                  std::stop_token cancellation, LanDeadline deadline)
     {
         const auto acceptedSocket = static_cast<SOCKET>(socketHandle);
         if (acceptedSocket == INVALID_SOCKET) throw LanRemoteException(L"Lan_ErrorUnavailable");
-        SocketOwner accepted{acceptedSocket};
+        SocketOwner accepted{ acceptedSocket };
         auto implementation = std::make_unique<Impl>();
         implementation->socket.Value = accepted.Release();
         u_long nonBlocking = 1;
@@ -641,10 +674,10 @@ namespace Osmium::Core
             ThrowWin32(static_cast<DWORD>(WSAGetLastError()), "ioctlsocket(accepted LAN socket)");
         const BOOL noDelay = TRUE;
         if (setsockopt(implementation->socket.Value, IPPROTO_TCP, TCP_NODELAY,
-            reinterpret_cast<char const*>(&noDelay), sizeof(noDelay)) == SOCKET_ERROR)
+                       reinterpret_cast<char const*>(&noDelay), sizeof(noDelay)) == SOCKET_ERROR)
             ThrowWin32(static_cast<DWORD>(WSAGetLastError()), "setsockopt(TCP_NODELAY)");
         implementation->PerformHandshake(true, identity, std::nullopt, cancellation, deadline);
-        return LanChannel{std::move(implementation)};
+        return LanChannel{ std::move(implementation) };
     }
 
     LanEndpoint LanChannel::Local() const
@@ -666,7 +699,7 @@ namespace Osmium::Core
     }
 
     void LanChannel::Send(LanMessage type, std::span<std::byte const> payload, std::stop_token cancellation,
-        LanDeadline deadline)
+                          LanDeadline deadline)
     {
         if (!impl_) throw std::logic_error("LAN channel is closed");
         impl_->SendFrame(type, payload, cancellation, deadline);
@@ -679,7 +712,7 @@ namespace Osmium::Core
 
     void LanChannel::Reject(LanRejection reason, std::stop_token cancellation, LanDeadline deadline)
     {
-        const std::array payload{static_cast<std::byte>(reason)};
+        const std::array payload{ static_cast<std::byte>(reason) };
         Send(LanMessage::Rejected, payload, cancellation, deadline);
     }
 
@@ -696,23 +729,23 @@ namespace Osmium::Core
         std::vector<std::byte> payload(length);
         if (!payload.empty() && !impl_->ReadExact(payload, cancellation, deadline))
             throw LanRemoteException(L"Lan_ErrorUnavailable");
-        return {type, std::move(payload)};
+        return { type, std::move(payload) };
     }
 
     std::vector<std::byte> LanChannel::Expect(LanMessage type, std::optional<std::size_t> length,
-        std::stop_token cancellation, LanDeadline deadline)
+                                              std::stop_token cancellation, LanDeadline deadline)
     {
         auto [receivedType, payload] = Read(cancellation, deadline);
         if (receivedType == LanMessage::Rejected && payload.size() == 1)
         {
             switch (static_cast<LanRejection>(std::to_integer<std::uint8_t>(payload.front())))
             {
-            case LanRejection::PairingClosed: throw LanRemoteException(L"Lan_ErrorPairingClosed");
-            case LanRejection::Declined: throw LanRemoteException(L"Lan_ErrorPairDeclined");
-            case LanRejection::NotPaired: throw LanRemoteException(L"Lan_ErrorNotPaired");
-            case LanRejection::Busy: throw LanRemoteException(L"Lan_ErrorBusy");
-            case LanRejection::TrustListFull: throw LanRemoteException(L"Lan_ErrorTrustFull");
-            default: throw LanRemoteException(L"Lan_ErrorUnavailable");
+                case LanRejection::PairingClosed: throw LanRemoteException(L"Lan_ErrorPairingClosed");
+                case LanRejection::Declined: throw LanRemoteException(L"Lan_ErrorPairDeclined");
+                case LanRejection::NotPaired: throw LanRemoteException(L"Lan_ErrorNotPaired");
+                case LanRejection::Busy: throw LanRemoteException(L"Lan_ErrorBusy");
+                case LanRejection::TrustListFull: throw LanRemoteException(L"Lan_ErrorTrustFull");
+                default: throw LanRemoteException(L"Lan_ErrorUnavailable");
             }
         }
         if (receivedType != type || (length && payload.size() != *length))

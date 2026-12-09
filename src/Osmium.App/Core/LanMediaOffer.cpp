@@ -98,7 +98,7 @@ namespace Osmium::Core
     }
 
     LanMediaOffer::LanMediaOffer(LanMediaOffer&& other) noexcept
-        : port_(std::exchange(other.port_, 0)), key_(other.key_), authTag_(other.authTag_)
+        : port_(std::exchange(other.port_, std::uint16_t{})), key_(other.key_), authTag_(other.authTag_)
     {
         SecureZeroMemory(other.key_.data(), other.key_.size());
         SecureZeroMemory(other.authTag_.data(), other.authTag_.size());
@@ -110,7 +110,7 @@ namespace Osmium::Core
         {
             SecureZeroMemory(key_.data(), key_.size());
             SecureZeroMemory(authTag_.data(), authTag_.size());
-            port_ = std::exchange(other.port_, 0);
+            port_ = std::exchange(other.port_, std::uint16_t{});
             key_ = other.key_;
             authTag_ = other.authTag_;
             SecureZeroMemory(other.key_.data(), other.key_.size());

@@ -57,7 +57,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
             content.Text(prompt);
             content.TextWrapping(Microsoft::UI::Xaml::TextWrapping::Wrap);
             dialog.XamlRoot(XamlRoot());
-            dialog.Title(LocalizationService::GetString(L"Lan_PairTitle"));
+            dialog.Title(box_value(hstring(LocalizationService::GetString(L"Lan_PairTitle"))));
             dialog.Content(content);
             dialog.PrimaryButtonText(LocalizationService::GetString(L"Lan_MatchingCodes"));
             dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));

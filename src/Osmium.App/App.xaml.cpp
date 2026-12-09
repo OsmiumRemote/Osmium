@@ -2889,7 +2889,7 @@ namespace winrt::Osmium::implementation
             {
                 const auto profile = service.ReadLocalProfile();
                 const auto power = ::Osmium::Core::CollectLocalPowerProfile(profile.hostAllowRemotePower);
-                m_signaling->UpdateStatus(localProfile.allowRemoteControl, power.allowRemotePower, localProfile.hostAllowQuickLaunch,
+                m_signaling->UpdateStatus(profile.allowRemoteControl, power.allowRemotePower, profile.hostAllowQuickLaunch,
                                           profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
             }
         }

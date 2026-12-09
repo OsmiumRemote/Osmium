@@ -182,8 +182,7 @@ namespace winrt::Osmium::ViewModels::implementation
     {
         if (!m_service || m_isBusy || m_isPairing || m_pairingPending) co_return;
 
-        const auto dispatcher = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        if (!dispatcher) co_return;
+        const winrt::apartment_context ui;
 
         m_scan = std::stop_source{};
         const auto cancellation = m_scan.get_token();
@@ -222,7 +221,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
         try
         {
-            co_await winrt::resume_foreground(dispatcher);
+            co_await ui;
         }
         catch (...)
         {
@@ -260,8 +259,7 @@ namespace winrt::Osmium::ViewModels::implementation
     IAsyncAction LanDevicesViewModel::ProbeAsync()
     {
         if (!m_service || m_isBusy || m_isPairing || m_pairingPending) co_return;
-        const auto dispatcher = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        if (!dispatcher) co_return;
+        const winrt::apartment_context ui;
 
         std::uint16_t port{};
         const std::wstring_view portText(m_portText.c_str(), m_portText.size());
@@ -310,7 +308,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
         try
         {
-            co_await winrt::resume_foreground(dispatcher);
+            co_await ui;
         }
         catch (...)
         {
@@ -345,8 +343,7 @@ namespace winrt::Osmium::ViewModels::implementation
     IAsyncAction LanDevicesViewModel::ConnectAsync()
     {
         if (!m_service || !CanConnect()) co_return;
-        const auto dispatcher = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        if (!dispatcher) co_return;
+        const winrt::apartment_context ui;
 
         const auto peer = m_peers[static_cast<std::size_t>(m_selectedIndex)];
         const auto service = m_service;
@@ -386,7 +383,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
         try
         {
-            co_await winrt::resume_foreground(dispatcher);
+            co_await ui;
         }
         catch (...)
         {
@@ -448,8 +445,7 @@ namespace winrt::Osmium::ViewModels::implementation
     IAsyncOperation<hstring> LanDevicesViewModel::BeginPairingAsync()
     {
         if (!m_service || !CanPair()) co_return hstring{};
-        const auto dispatcher = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        if (!dispatcher) co_return hstring{};
+        const winrt::apartment_context ui;
 
         const auto peer = m_peers[static_cast<std::size_t>(m_selectedIndex)];
         const auto service = m_service;
@@ -483,7 +479,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
         try
         {
-            co_await winrt::resume_foreground(dispatcher);
+            co_await ui;
         }
         catch (...)
         {
@@ -513,8 +509,7 @@ namespace winrt::Osmium::ViewModels::implementation
     IAsyncAction LanDevicesViewModel::CompletePairingAsync(bool approved)
     {
         if (!m_service || !m_pairingPending || m_isPairing) co_return;
-        const auto dispatcher = Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        if (!dispatcher) co_return;
+        const winrt::apartment_context ui;
 
         const auto service = m_service;
         m_scan = std::stop_source{};
@@ -554,7 +549,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
         try
         {
-            co_await winrt::resume_foreground(dispatcher);
+            co_await ui;
         }
         catch (...)
         {
