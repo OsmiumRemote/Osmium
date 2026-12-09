@@ -78,7 +78,7 @@ class SessionClipboard {
   ({String phase, double? progress})? _outgoingFileStatus;
 
   bool get hasFileOffer => _incomingOffer != null && _canReceiveClipboardFiles;
-  Object? get pendingFileOfferToken => hasFileOffer ? _incomingOffer : null;
+  Object? get pendingFileOfferToken => Platform.isLinux && hasFileOffer ? _incomingOffer : null;
   ({String firstName, int count})? get pendingFileOfferSummary {
     final roots = _incomingOffer?.manifest.roots;
     if (!hasFileOffer || roots == null || roots.isEmpty) return null;
@@ -116,6 +116,7 @@ class SessionClipboard {
   Future<void> _enableNativeClipboardFiles() async {
     _hasFinderPaste = await _platform.clipboardFilePasteAvailable();
     if (_timer == null) return;
+    if (Platform.isMacOS && !_hasFinderPaste) return;
     if (_hasFinderPaste) {
       _clipboardFileEvents = _platform.clipboardFileEvents.listen(
         (event) => unawaited(_pasteRequested(event)),
@@ -135,32 +136,35 @@ class SessionClipboard {
     final previous = _incomingOffer;
     final last = _lastFileOfferRevision;
     if (last != null && (remote - last).toSigned(32) <= 0) return true;
-    if (bytes == null) {
-      _lastFileOfferRevision = remote;
-      _incomingOffer = null;
-      if (previous != null) await _withdrawNativeOffer(previous);
-      _fileOfferChanged();
-      return true;
-    }
-    if (!_canReceiveClipboardFiles) return false;
-    final manifest = ClipboardFileManifest.parse(bytes);
-    if (manifest == null) return false;
-    final local = ++_localOfferSerial;
-    final offer = (local: local, remote: remote, manifest: manifest);
-    if (expected != null && _hasFinderPaste) {
-      _nativeOffers[local] = offer;
-      final published = await _platform.publishClipboardFileOffer(local, manifest.nativeEntries, expected);
-      if (published != 1) _nativeOffers.remove(local);
-      if (!_canReceiveClipboardFiles) {
-        await _withdrawNativeOffer(offer);
-        return false;
+    _ClipboardFileOffer? next;
+    var handled = true;
+    if (bytes != null) {
+      if (!_canReceiveClipboardFiles) return false;
+      final manifest = ClipboardFileManifest.parse(bytes);
+      if (manifest == null) return false;
+      final local = ++_localOfferSerial;
+      final offer = (local: local, remote: remote, manifest: manifest);
+      if (!_hasFinderPaste) {
+        next = offer;
+      } else if (expected != null) {
+        _nativeOffers[local] = offer;
+        final result = await _platform.publishClipboardFileOffer(local, manifest.nativeEntries, expected);
+        if (result != 1) _nativeOffers.remove(local);
+        if (!_canReceiveClipboardFiles) {
+          await _withdrawNativeOffer(offer);
+          return false;
+        }
+        if (result == 1) next = offer;
+        handled = result == 1 || result == 2;
+      } else {
+        handled = false;
       }
     }
-    _incomingOffer = offer;
-    _lastFileOfferRevision = remote;
+    _incomingOffer = next;
+    if (handled) _lastFileOfferRevision = remote;
     if (previous != null) await _withdrawNativeOffer(previous);
     _fileOfferChanged();
-    return true;
+    return handled;
   });
 
   Future<void> _pasteRequested(Map<Object?, Object?> event) async {
@@ -190,6 +194,7 @@ class SessionClipboard {
 
   Future<bool> pasteFilesToDirectory(String absoluteDirectory, {Object? expectedOfferToken}) async {
     final offer = _incomingOffer;
+    if (!Platform.isLinux) return false;
     if (offer == null || !_canReceiveClipboardFiles ||
         (expectedOfferToken != null && expectedOfferToken != offer) ||
         !absoluteDirectory.startsWith('/')) return false;

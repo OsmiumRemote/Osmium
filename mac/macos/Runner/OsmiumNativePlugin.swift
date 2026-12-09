@@ -475,17 +475,6 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       if #available(macOS 13.0, *) { result(true) } else { result(false) }
     case "clipboardFilePasteAvailable":
       result(clipboardFiles.isAvailable())
-    case "chooseClipboardFileDestination":
-      let panel = NSOpenPanel()
-      panel.canChooseFiles = false
-      panel.canChooseDirectories = true
-      panel.canCreateDirectories = true
-      panel.prompt = "粘贴到此处"
-      panel.begin { response in
-        result(response == .OK ? panel.url?.path : nil)
-      }
-    case "publishStagedClipboardFiles":
-      FinderClipboardFiles.publishStaged(args, result: result)
     case "publishClipboardFileOffer":
       result(clipboardFiles.publish(args))
     case "withdrawClipboardFileOffer":
@@ -1332,29 +1321,6 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
   func claim(_ args: [String: Any]) -> Bool {
     guard let id = args["requestID"] as? String, pastes[id] != nil else { return false }
     return unclaimedPastes.remove(id) != nil
-  }
-
-  static func publishStaged(_ args: [String: Any], result: @escaping FlutterResult) {
-    guard let path = args["targetDirectory"] as? String, path.hasPrefix("/"), !path.utf8.contains(0),
-          let staging = args["stagingName"] as? String, staging.hasPrefix(workPrefix), safeName(staging),
-          let roots = args["roots"] as? [String], !roots.isEmpty, roots.count <= 10_000,
-          roots.allSatisfy(safeName) else {
-      result(false)
-      return
-    }
-    DispatchQueue.global(qos: .userInitiated).async {
-      var success = false
-      if let destination = Directory(path), let payload = Directory(staging, relativeTo: destination) {
-        success = moveRoots(roots, from: payload, to: destination).success
-      }
-      let published = success
-      DispatchQueue.main.async { result(published) }
-    }
-  }
-
-  private static func safeName(_ name: String) -> Bool {
-    !name.isEmpty && name != "." && name != ".." && !name.contains("/") &&
-      !name.contains("\\") && !name.utf8.contains(0)
   }
 
   private static func moveRoots(_ roots: [String], from payload: Directory, to destination: Directory)
