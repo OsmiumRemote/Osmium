@@ -96,6 +96,7 @@ public sealed class AuxTransferChannel : IDisposable
     private const byte ClipboardFileAckCapability = 16;
     private const byte StandardSackCapability = 8;
     private const byte NativeDemandClipboardCapability = 64;
+    private const byte ClipboardPasteAckFeature = 0x02;
     private const byte WholeClipboardCapability = 0x08;
     private const byte ClipboardFileFlag = 2;
     private const int StartRetransmitMs = 180;
@@ -303,11 +304,12 @@ public sealed class AuxTransferChannel : IDisposable
     }
 
     internal bool SendFileClipboardMessage(byte[] message) =>
-        !_disposed && StartOutgoingMemoryTransfer(AuxTransferType.FileClipboard, message, 1, string.Empty);
+        !_disposed && StartOutgoingMemoryTransfer(AuxTransferType.FileClipboard, message, 0, string.Empty);
 
-    internal Task<bool> SendFileClipboardOfferAsync(byte[] message, Func<bool> keepSending) =>
+    internal Task<bool> SendFileClipboardMessageAsync(byte[] message, bool offer = false, Func<bool>? keepSending = null,
+        CancellationToken cancellationToken = default) =>
         SendTrackedStreamAsync(AuxTransferType.FileClipboard, new MemoryStream(message, writable: false),
-            message.Length, CancellationToken.None, keepSending: keepSending);
+            message.Length, cancellationToken, keepSending: keepSending, itemCount: offer ? 1 : 0);
 
     internal Task<bool> SendPortPacketAsync(byte[] packet, CancellationToken cancellationToken) =>
         SendSmallPacketAsync(AuxTransferType.PortMapping, packet, cancellationToken);
@@ -330,7 +332,7 @@ public sealed class AuxTransferChannel : IDisposable
 
     private async Task<bool> SendTrackedStreamAsync(AuxTransferType type, Stream source, long bytes,
         CancellationToken cancellationToken, uint grant = 0, Action<long>? progress = null,
-        Func<bool>? keepSending = null, Action? onSuperseded = null)
+        Func<bool>? keepSending = null, Action? onSuperseded = null, int itemCount = 1)
     {
         if (_disposed || cancellationToken.IsCancellationRequested)
         {
@@ -338,7 +340,7 @@ public sealed class AuxTransferChannel : IDisposable
             return false;
         }
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        uint id = StartOutgoingStreamTransfer(type, source, bytes, 1, string.Empty,
+        uint id = StartOutgoingStreamTransfer(type, source, bytes, itemCount, string.Empty,
             completion: completion, keepSending: keepSending,
             workspaceGrant: grant, workspaceProgress: progress, onSuperseded: onSuperseded);
         try
@@ -843,7 +845,7 @@ public sealed class AuxTransferChannel : IDisposable
     private bool ReadClipboardCapabilities(ReadOnlySpan<byte> data, int offset)
     {
         byte options = data.Length > offset + 2 ? data[offset + 2] : (byte)0;
-        Guid announced = data.Length >= offset + 19 && (options & (1 | WholeClipboardCapability)) != 0
+        Guid announced = data.Length >= offset + 19 && (options & (ClipboardPasteAckFeature | WholeClipboardCapability)) != 0
             ? new Guid(data.Slice(offset + 3, 16), bigEndian: true) : Guid.Empty;
 
         lock (_configLock)
@@ -868,7 +870,7 @@ public sealed class AuxTransferChannel : IDisposable
             PeerClipboardAutoLimitMb = data.Length > offset + 1 && data[offset + 1] is >= 1 and <= 64
                 ? data[offset + 1] : 5;
             bool pinned = _clipboardPeer != Guid.Empty;
-            PeerSupportsClipboardFileRanges = pinned && (options & 1) != 0;
+            PeerSupportsClipboardFileRanges = pinned && (options & ClipboardPasteAckFeature) != 0;
             PeerSupportsRawClipboard = pinned && (options & WholeClipboardCapability) != 0;
             _peerClipboardCapabilities = data.Length > offset ? data[offset] : (byte)0;
             return pinned && previous != (PeerSupportsRawClipboard, PeerSupportsClipboardFileRanges,
@@ -994,8 +996,8 @@ public sealed class AuxTransferChannel : IDisposable
             incoming = new IncomingTransfer(
                 transferId, type, totalBytes, totalChunks, itemCount, summaryName, _stagingSubDir, directUpload)
             {
-                ClipboardSequenceAtStart = !orderedClipboard && type is (AuxTransferType.FileClipboard or AuxTransferType.FileBatch)
-                    ? ReadClipboardSequence() : null,
+                ClipboardSequenceAtStart = type == AuxTransferType.FileBatch ||
+                    type == AuxTransferType.FileClipboard && itemCount == 1 ? ReadClipboardSequence() : null,
                 WorkspaceSink = workspaceSink
             };
         }
@@ -1673,7 +1675,9 @@ public sealed class AuxTransferChannel : IDisposable
         source.TryWriteBytes(packet.AsSpan(offset + 3), bigEndian: true, out _);
         packet[offset] = ClipboardCapabilities;
         packet[offset + 1] = (byte)(_contentClipboard?.AutoLimitMb ?? 5);
-        packet[offset + 2] = source == Guid.Empty ? (byte)0 : (byte)(1 | (_contentClipboard != null ? WholeClipboardCapability : 0));
+        if (source != Guid.Empty)
+            packet[offset + 2] = (byte)((_fileClipboard != null ? ClipboardPasteAckFeature : 0) |
+                (_contentClipboard != null ? WholeClipboardCapability : 0));
         return packet;
     }
 

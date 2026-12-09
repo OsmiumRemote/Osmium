@@ -8,12 +8,10 @@ internal sealed class WindowsFileClipboard : IDisposable
     internal const int MessageSize = 9;
     internal const int StampLength = 32;
     private const int RangeRequestSize = 29;
-    private const int OpenPasteEntry = -1;
-    private const byte PasteGranted = 1;
     private const int PasteIdleMs = 120000;
     private const int MaxConcurrentRanges = 8;
 
-    private enum MessageKind : byte { Offer = 1, Withdraw, RangeRequest = 9, RangeData, RangeClose }
+    private enum MessageKind : byte { Offer = 1, Withdraw, OpenPaste = 8, RangeRequest, RangeData, RangeClose }
 
     private sealed record Selection(uint Revision, uint Sequence, ClipboardFileSource Source)
     {
@@ -41,11 +39,12 @@ internal sealed class WindowsFileClipboard : IDisposable
 
     private sealed record TargetPaste(uint Revision, uint Id, string Summary, long TotalBytes)
     {
+        public volatile bool Closed;
         public long LastReadAt { get; set; } = Environment.TickCount64;
         public RangeProgress Progress { get; } = new();
     }
 
-    private sealed record PendingRange(TargetPaste Paste, int Length, bool OpensPaste)
+    private sealed record PendingRange(TargetPaste Paste, int Length)
     {
         public TaskCompletionSource<byte[]?> Response { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
@@ -178,8 +177,8 @@ internal sealed class WindowsFileClipboard : IDisposable
         byte[] message = Encode(MessageKind.Offer, revision,
             extraBytes: manifest.Length, payload: ClipboardSessionIdentity.Stamp(readSequence));
         manifest.CopyTo(message, MessageSize + StampLength);
-        bool sent = await _channel.SendFileClipboardOfferAsync(
-            message, SelectionIsCurrent).ConfigureAwait(false);
+        bool sent = await _channel.SendFileClipboardMessageAsync(
+            message, offer: true, keepSending: SelectionIsCurrent).ConfigureAwait(false);
         (uint Revision, string Summary)? failedOfferWithdrawal = null;
         lock (_gate)
         {
@@ -246,13 +245,18 @@ internal sealed class WindowsFileClipboard : IDisposable
             case MessageKind.Withdraw when message.Length == MessageSize && request == 0:
                 ClearVirtualOffer(revision);
                 break;
+            case MessageKind.OpenPaste when message.Length == MessageSize && request != 0 &&
+                _channel.PeerSupportsClipboardFileRanges:
+                return Task.FromResult(OpenSourcePaste(revision, request));
             case MessageKind.RangeRequest when message.Length == RangeRequestSize && request != 0 &&
                 _channel.PeerSupportsClipboardFileRanges:
                 int entryIndex = BinaryPrimitives.ReadInt32LittleEndian(message.AsSpan(9));
                 long offset = BinaryPrimitives.ReadInt64LittleEndian(message.AsSpan(13));
                 int count = BinaryPrimitives.ReadInt32LittleEndian(message.AsSpan(21));
                 uint pasteId = BinaryPrimitives.ReadUInt32LittleEndian(message.AsSpan(25));
-                _ = ServeRangeAsync(revision, request, entryIndex, offset, count, pasteId);
+                var source = BeginSourceRead(revision, pasteId, entryIndex, offset, count);
+                if (source == null) return Task.FromResult(false);
+                _ = ServeRangeAsync(source, request, entryIndex, offset, count, pasteId);
                 break;
             case MessageKind.RangeData when request != 0 && message.Length <= MessageSize + ClipboardPasteDownload.RangeSize &&
                 _channel.PeerSupportsClipboardFileRanges:
@@ -260,9 +264,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                 {
                     if (_ranges.TryGetValue(request, out var range) && range.Paste.Revision == revision)
                     {
-                        bool valid = message.Length == MessageSize + range.Length &&
-                            (!range.OpensPaste || message[MessageSize] == PasteGranted);
-                        range.Response.TrySetResult(valid ? message : null);
+                        range.Response.TrySetResult(message.Length == MessageSize + range.Length ? message : null);
                     }
                 }
                 break;
@@ -314,11 +316,10 @@ internal sealed class WindowsFileClipboard : IDisposable
             _targets.Add(paste.Id, paste);
         }
         _channel.RaiseClipboardFileState(false, ClipboardFileState.Downloading, paste.Summary, totalBytes: paste.TotalBytes);
-        try
-        {
-            ReadRemoteRange(paste, OpenPasteEntry, 0, 0);
-        }
-        catch (IOException)
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        if (!_channel.SendFileClipboardMessageAsync(Encode(MessageKind.OpenPaste, paste.Revision, paste.Id),
+            keepSending: () => CanPublish && !paste.Closed, cancellationToken: deadline.Token).GetAwaiter().GetResult() ||
+            paste.Closed)
         {
             EndTarget(paste, false);
             return null;
@@ -347,8 +348,7 @@ internal sealed class WindowsFileClipboard : IDisposable
     private ReadOnlyMemory<byte> RequestRemoteRange(TargetPaste paste, int index, long offset, int count)
     {
         uint request;
-        bool opensPaste = index == OpenPasteEntry && count == 0;
-        var range = new PendingRange(paste, opensPaste ? 1 : count, opensPaste);
+        var range = new PendingRange(paste, count);
         lock (_gate)
         {
             if (!CanPublish || !_targets.ContainsKey(paste.Id))
@@ -364,8 +364,12 @@ internal sealed class WindowsFileClipboard : IDisposable
             BinaryPrimitives.WriteInt64LittleEndian(message.AsSpan(13), offset);
             BinaryPrimitives.WriteInt32LittleEndian(message.AsSpan(21), count);
             BinaryPrimitives.WriteUInt32LittleEndian(message.AsSpan(25), paste.Id);
-            if (!_channel.SendFileClipboardMessage(message) || !range.Response.Task.Wait(TimeSpan.FromSeconds(30)) ||
-                range.Response.Task.Result is not { } response)
+            _ = _channel.SendFileClipboardMessageAsync(message, keepSending: () => CanPublish && !paste.Closed)
+                .ContinueWith(ack =>
+                {
+                    if (!ack.IsCompletedSuccessfully || !ack.Result) range.Response.TrySetResult(null);
+                }, TaskScheduler.Default);
+            if (!range.Response.Task.Wait(TimeSpan.FromSeconds(30)) || range.Response.Task.Result is not { } response)
             {
                 EndTarget(paste, false);
                 throw new IOException("The clipboard source did not provide the requested bytes.");
@@ -397,6 +401,7 @@ internal sealed class WindowsFileClipboard : IDisposable
         lock (_gate)
         {
             if (!_targets.Remove(paste.Id)) return;
+            paste.Closed = true;
             foreach (var range in _ranges.Values)
                 if (ReferenceEquals(range.Paste, paste)) range.Response.TrySetResult(null);
             if (success || !releaseIdle || paste.Progress.Bytes != paste.TotalBytes)
@@ -406,38 +411,27 @@ internal sealed class WindowsFileClipboard : IDisposable
         Send(MessageKind.RangeClose, paste.Revision, paste.Id);
     }
 
-    private async Task ServeRangeAsync(uint revision, uint request, int entryIndex, long offset, int count, uint pasteId)
+    private async Task ServeRangeAsync(SourcePaste paste, uint request, int entryIndex, long offset, int count, uint pasteId)
     {
-        bool opensPaste = entryIndex == OpenPasteEntry && offset == 0 && count == 0;
-        var paste = BeginSourceRead(revision, pasteId, entryIndex, offset, count, opensPaste, out bool started);
-        if (paste == null)
-        {
-            Send(MessageKind.RangeData, revision, request);
-            return;
-        }
-
         bool sent = false;
         bool hasPayload = false;
         try
         {
-            if (started)
-                _channel.RaiseClipboardFileState(true, ClipboardFileState.Downloading, paste.Summary, totalBytes: paste.TotalBytes);
             byte[] reply;
             try
             {
-                reply = Encode(MessageKind.RangeData, revision, request, extraBytes: opensPaste ? 1 : count);
-                if (opensPaste) reply[MessageSize] = PasteGranted;
-                else await Task.Run(() => paste.Source.ReadRange(entryIndex, offset, reply.AsSpan(MessageSize))).ConfigureAwait(false);
+                reply = Encode(MessageKind.RangeData, paste.Revision, request, extraBytes: count);
+                await Task.Run(() => paste.Source.ReadRange(entryIndex, offset, reply.AsSpan(MessageSize))).ConfigureAwait(false);
                 hasPayload = true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _log?.Warn($"Clipboard file range could not be read: {ex.GetType().Name}");
-                reply = Encode(MessageKind.RangeData, revision, request);
+                reply = Encode(MessageKind.RangeData, paste.Revision, request);
             }
 
-            sent = await _channel.SendFileClipboardOfferAsync(
-                reply, () => !hasPayload || CanPublish).ConfigureAwait(false);
+            sent = await _channel.SendFileClipboardMessageAsync(
+                reply, keepSending: () => !hasPayload || CanPublish).ConfigureAwait(false);
         }
         finally
         {
@@ -448,7 +442,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                 if ((!hasPayload || !sent) && !paste.Closed && !paste.ReportedTransfer)
                     _channel.RaiseClipboardFileState(true, ClipboardFileState.Failed,
                         paste.Summary, paste.Progress.Bytes, paste.TotalBytes);
-                if (hasPayload && sent && !opensPaste &&
+                if (hasPayload && sent &&
                     paste.Progress.Add(entryIndex, offset, count, paste.TotalBytes) && !paste.Closed)
                 {
                     paste.ReportedTransfer = paste.Progress.Bytes == paste.TotalBytes;
@@ -461,25 +455,29 @@ internal sealed class WindowsFileClipboard : IDisposable
         }
     }
 
-    private SourcePaste? BeginSourceRead(uint revision, uint pasteId, int entryIndex, long offset, int count,
-        bool opensPaste, out bool started)
+    private bool OpenSourcePaste(uint revision, uint pasteId)
     {
-        started = false;
-        if (pasteId == 0 || (!opensPaste && count > ClipboardPasteDownload.RangeSize)) return null;
         lock (_gate)
         {
-            if (!CanPublish || _closedSources.Contains((revision, pasteId)) ||
-                _sources.Values.Sum(paste => paste.PendingRanges) >= MaxConcurrentRanges)
-                return null;
-            if (!_sources.TryGetValue(pasteId, out var paste))
-            {
-                if (!opensPaste || !_channel.HasClipboardPeer || _sources.Count >= MaxConcurrentRanges * 4 ||
-                    CurrentSelection(revision) is not { Source: { } source }) return null;
-                _sources.Add(pasteId, paste = new SourcePaste(revision, source.Retain()));
-                started = true;
-            }
-            if (paste.Closed || paste.Revision != revision ||
-                (!opensPaste && !paste.Source.ContainsRange(entryIndex, offset, count))) return null;
+            if (!CanPublish || !_channel.HasClipboardPeer || _closedSources.Contains((revision, pasteId))) return false;
+            if (_sources.TryGetValue(pasteId, out var existing)) return !existing.Closed && existing.Revision == revision;
+            if (_sources.Count >= MaxConcurrentRanges * 4 ||
+                CurrentSelection(revision) is not { Source: { } source }) return false;
+            var paste = new SourcePaste(revision, source.Retain());
+            _sources.Add(pasteId, paste);
+            _channel.RaiseClipboardFileState(true, ClipboardFileState.Downloading, paste.Summary, totalBytes: paste.TotalBytes);
+            return CanPublish && !paste.Closed;
+        }
+    }
+
+    private SourcePaste? BeginSourceRead(uint revision, uint pasteId, int entryIndex, long offset, int count)
+    {
+        lock (_gate)
+        {
+            if (!CanPublish || count > ClipboardPasteDownload.RangeSize ||
+                !_sources.TryGetValue(pasteId, out var paste) || paste.Closed || paste.Revision != revision ||
+                !paste.Source.ContainsRange(entryIndex, offset, count) ||
+                _sources.Values.Sum(other => other.PendingRanges) >= MaxConcurrentRanges) return null;
             paste.PendingRanges++;
             return paste;
         }
@@ -583,6 +581,7 @@ internal sealed class WindowsFileClipboard : IDisposable
             foreach (var entry in _sources.ToArray()) StopSource(entry.Key, entry.Value);
             foreach (var range in _ranges.Values) range.Response.TrySetResult(null);
             _ranges.Clear();
+            foreach (var paste in _targets.Values) paste.Closed = true;
             _targets.Clear();
             clipboard = _virtualOffer?.Clipboard;
             _virtualOffer = null;
