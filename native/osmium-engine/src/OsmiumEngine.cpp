@@ -6583,16 +6583,26 @@ OSMIUM_API int32_t Osmium_EnableTransportRelay(
     if (!transport || !sessionToken16 || !onSendRelay) return 0;
     auto* t = static_cast<OsmiumTransport*>(transport);
     auto role = (localRole == 2) ? proto::PeerRole::Host : proto::PeerRole::Client;
-    return t->EnableRelay(
-               sessionToken16,
-               role,
-               [onSendRelay](const uint8_t* data, size_t len, int32_t dropGroupId) -> bool
-               {
-                   return onSendRelay(data, static_cast<int32_t>(len), dropGroupId) != 0;
-               },
-               relayEndpointLabel)
-               ? 1
-               : 0;
+    return t->EnableRelay(sessionToken16, role, { onSendRelay }, relayEndpointLabel) ? 1 : 0;
+}
+
+OSMIUM_API int32_t Osmium_EnableTransportRelayWithContext(
+    void* transport,
+    const uint8_t* sessionToken16,
+    int32_t localRole,
+    OsmiumRelaySendContextCallback onSendRelay,
+    void* context,
+    const char* relayEndpointLabel)
+{
+    if (!transport || !sessionToken16 || !onSendRelay || !context) return 0;
+    auto* t = static_cast<OsmiumTransport*>(transport);
+    auto role = (localRole == 2) ? proto::PeerRole::Host : proto::PeerRole::Client;
+    return t->EnableRelay(sessionToken16, role, { nullptr, onSendRelay, context }, relayEndpointLabel) ? 1 : 0;
+}
+
+OSMIUM_API void Osmium_ClearTransportRelaySendContext(void* transport, void* context)
+{
+    if (transport && context) static_cast<OsmiumTransport*>(transport)->ClearRelaySendContext(context);
 }
 
 OSMIUM_API int32_t Osmium_PushTransportRelayPacket(

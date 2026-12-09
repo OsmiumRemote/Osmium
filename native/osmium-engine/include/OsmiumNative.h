@@ -227,6 +227,7 @@ typedef void (*OsmiumHostEndedCallback)(int32_t reasonCode, const char* reasonMe
 typedef int32_t (*OsmiumHostDriverConfirmCallback)(int32_t actionType);
 typedef void (*OsmiumAuxDataCallback)(const uint8_t* data, int32_t length);
 typedef int32_t (*OsmiumRelaySendCallback)(const uint8_t* data, int32_t length, int32_t isDroppable);
+typedef int32_t (*OsmiumRelaySendContextCallback)(void* context, const uint8_t* data, int32_t length, int32_t dropGroupId);
 
 typedef struct OsmiumClientCallbacks
 {
@@ -357,6 +358,18 @@ OSMIUM_API int32_t Osmium_EnableTransportRelay(
     int32_t localRole,
     OsmiumRelaySendCallback onSendRelay,
     const char* relayEndpointLabel);
+
+// The callback runs on native sending threads and must not call back into the transport.
+OSMIUM_API int32_t Osmium_EnableTransportRelayWithContext(
+    void* transport,
+    const uint8_t* sessionToken16,
+    int32_t localRole,
+    OsmiumRelaySendContextCallback onSendRelay,
+    void* context,
+    const char* relayEndpointLabel);
+
+// Waits for in-flight calls using this context. Call before releasing the context.
+OSMIUM_API void Osmium_ClearTransportRelaySendContext(void* transport, void* context);
 
 OSMIUM_API int32_t Osmium_PushTransportRelayPacket(
     void* transport,

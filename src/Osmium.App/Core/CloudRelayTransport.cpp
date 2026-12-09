@@ -192,11 +192,6 @@ namespace Osmium::Core
                 route_ = *route;
             }
             connected_ = true;
-            engine_.SetRelaySendHandler(this, [weak = weak_from_this()](std::span<std::uint8_t const> bytes, std::int32_t group)
-            {
-                if (auto self = weak.lock()) return self->QueuePacket(bytes, group) ? 1 : 0;
-                return 0;
-            });
             sender_ = std::jthread([this](std::stop_token stop)
             {
                 try { SendLoop(stop); }
@@ -219,7 +214,7 @@ namespace Osmium::Core
                 if (std::chrono::steady_clock::now() >= deadline) break;
                 changed_.wait_for(lock, std::chrono::milliseconds(50));
             }
-            if (!peerReady_)
+            if (!peerReady_ || cancellation.stop_requested())
             {
                 lock.unlock();
                 Close();
@@ -390,7 +385,13 @@ namespace Osmium::Core
     {
         if (peerReady_) return true;
         if (closed_ || !engine_.EnableTransportRelay(transport_, std::span<std::uint8_t const, 16>(sessionToken_),
-            localRole_, endpointLabel_))
+            localRole_, endpointLabel_,
+            [](void* context, std::uint8_t const* data, std::int32_t length, std::int32_t group) noexcept -> std::int32_t
+            {
+                if (!data || length <= 0) return 0;
+                auto& relay = *static_cast<CloudRelayTransport*>(context);
+                return relay.QueuePacket({data, static_cast<std::size_t>(length)}, group) ? 1 : 0;
+            }, this))
         {
             Log("Could not bind the native transport to its cloud relay");
             connected_ = false;
@@ -510,7 +511,6 @@ namespace Osmium::Core
     {
         if (closed_.exchange(true)) return;
         connected_ = false;
-        engine_.ClearRelaySendHandler(this);
         changed_.notify_all();
         sender_.request_stop();
         receiver_.request_stop();
@@ -518,6 +518,7 @@ namespace Osmium::Core
         if (webSocket_) WinHttpCloseHandle(static_cast<HINTERNET>(webSocket_));
         if (sender_.joinable()) sender_.join();
         if (receiver_.joinable()) receiver_.join();
+        engine_.ClearTransportRelaySendContext(transport_, this);
         webSocket_ = nullptr;
         if (httpConnection_) WinHttpCloseHandle(static_cast<HINTERNET>(std::exchange(httpConnection_, nullptr)));
         if (httpSession_) WinHttpCloseHandle(static_cast<HINTERNET>(std::exchange(httpSession_, nullptr)));

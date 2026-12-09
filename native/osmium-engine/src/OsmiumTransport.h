@@ -30,7 +30,12 @@ namespace osmium
         CloudRelay = 4
     };
 
-    using RelaySendFunc = std::function<bool(const uint8_t* data, size_t len, int32_t dropGroupId)>;
+    struct RelaySender
+    {
+        OsmiumRelaySendCallback Legacy{};
+        OsmiumRelaySendContextCallback Callback{};
+        void* Context{};
+    };
 
     struct CandidateEndpoint
     {
@@ -72,8 +77,9 @@ namespace osmium
         bool EnableRelay(
             const uint8_t sessionToken[16],
             proto::PeerRole localRole,
-            RelaySendFunc sendFn,
+            RelaySender sender,
             const char* endpointLabel);
+        void ClearRelaySendContext(void* context);
 
         bool PushRelayPacket(const uint8_t* data, size_t len);
         bool PushRelayBatch(const uint8_t* batchData, size_t batchLen);
@@ -358,7 +364,7 @@ namespace osmium
         std::atomic<bool> m_VideoReassemblyStalled{false};
         std::atomic<uint32_t> m_RelayPendingCount{0};
         std::mutex m_RelaySendMutex;
-        RelaySendFunc m_RelaySendFn;
+        RelaySender m_RelaySender;
         std::mutex m_RelayRecvMutex;
         std::condition_variable m_RelayRecvCv;
         std::deque<std::vector<uint8_t>> m_RelayRecvQueue;

@@ -130,7 +130,7 @@ export namespace Osmium::Core
             const auto uri = CloudRelayTransport::BuildRelayUri(signaling_.ServerUrl(), route.RelayPath,
                 sessionId_, role_ == 1 ? L"client" : L"host", route.RelayToken,
                 authenticated ? std::optional<std::wstring_view>(route.RouteId) : std::nullopt);
-            auto relay = std::make_shared<CloudRelayTransport>(engine_, logging_, transport_, L"Relay",
+            auto relay = std::make_unique<CloudRelayTransport>(engine_, logging_, transport_, L"Relay",
                 settings_.AdvRelayMaxVideoQueueKb, settings_.AdvRelaySendWindowMaxKb);
             const auto timeout = std::chrono::milliseconds(std::clamp(settings_.AdvRelayConnectTimeoutMs, 1000, 60000));
             if (!relay->Connect(uri, token_, role_, timeout, &signaling_, authenticated ? &route : nullptr,
@@ -240,7 +240,7 @@ export namespace Osmium::Core
         int punchDelay_{};
         bool sameNetwork_{}, kcp_{};
         bool relayOnly_{}, relayAllowed_{};
-        std::shared_ptr<CloudRelayTransport> relay_;
+        std::unique_ptr<CloudRelayTransport> relay_;
         std::optional<RelayFallbackRoute> activeRoute_;
         std::jthread recovery_;
     };

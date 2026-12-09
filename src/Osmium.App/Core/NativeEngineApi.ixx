@@ -224,7 +224,7 @@ using OsmiumHostStatsCallback = void (*)(const OsmiumHostStats* stats);
 using OsmiumHostEndedCallback = void (*)(std::int32_t reasonCode, const char* reasonMessage);
 using OsmiumHostDriverConfirmCallback = std::int32_t (*)(std::int32_t actionType);
 using OsmiumAuxDataCallback = void (*)(const std::uint8_t* data, std::int32_t length);
-using OsmiumRelaySendCallback = std::int32_t (*)(const std::uint8_t* data, std::int32_t length, std::int32_t isDroppable);
+using OsmiumRelaySendContextCallback = std::int32_t (*)(void* context, const std::uint8_t* data, std::int32_t length, std::int32_t dropGroupId);
 
 struct OsmiumClientCallbacks
 {
@@ -339,12 +339,15 @@ __declspec(dllimport) std::int32_t Osmium_ConnectPeerP2P(
     char* outActiveEndpoint,
     std::int32_t endpointBufLen);
 
-__declspec(dllimport) std::int32_t Osmium_EnableTransportRelay(
+__declspec(dllimport) std::int32_t Osmium_EnableTransportRelayWithContext(
     void* transport,
     const std::uint8_t* sessionToken16,
     std::int32_t localRole,
-    OsmiumRelaySendCallback onSendRelay,
+    OsmiumRelaySendContextCallback onSendRelay,
+    void* context,
     const char* relayEndpointLabel);
+
+__declspec(dllimport) void Osmium_ClearTransportRelaySendContext(void* transport, void* context);
 
 __declspec(dllimport) std::int32_t Osmium_PushTransportRelayPacket(
     void* transport,

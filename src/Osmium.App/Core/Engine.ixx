@@ -140,21 +140,6 @@ export namespace Osmium::Core
         }
 
         void SetAuxDataHandler(AuxDataHandler handler) { std::scoped_lock lock(auxMutex_); auxDataHandler_ = std::move(handler); }
-        using RelaySendHandler = std::function<std::int32_t(std::span<std::uint8_t const>, std::int32_t)>;
-        void SetRelaySendHandler(void const* owner, RelaySendHandler handler)
-        {
-            std::scoped_lock lock(relayMutex_);
-            relayOwner_ = owner;
-            relaySendHandler_ = std::move(handler);
-        }
-
-        void ClearRelaySendHandler(void const* owner) noexcept
-        {
-            std::scoped_lock lock(relayMutex_);
-            if (relayOwner_ != owner) return;
-            relayOwner_ = nullptr;
-            relaySendHandler_ = {};
-        }
 
         int TransportRoute(Transport const& transport) const
         {
@@ -183,11 +168,20 @@ export namespace Osmium::Core
                 Export<decltype(&Osmium_SetTransportKcpEnabled)>("Osmium_SetTransportKcpEnabled")(transport.handle, enabled ? 1 : 0);
         }
         bool EnableTransportRelay(Transport const& transport, std::span<std::uint8_t const, 16> sessionToken,
-            std::int32_t localRole, std::wstring_view endpointLabel)
+            std::int32_t localRole, std::wstring_view endpointLabel, OsmiumRelaySendContextCallback send, void* context) const
         {
             const auto label = winrt::to_string(winrt::hstring(endpointLabel));
-            return transport.handle && Export<decltype(&Osmium_EnableTransportRelay)>("Osmium_EnableTransportRelay")(
-                transport.handle, sessionToken.data(), localRole, &RelayCallback, label.c_str()) != 0;
+            return transport.handle && Export<decltype(&Osmium_EnableTransportRelayWithContext)>("Osmium_EnableTransportRelayWithContext")(
+                transport.handle, sessionToken.data(), localRole, send, context, label.c_str()) != 0;
+        }
+
+        void ClearTransportRelaySendContext(Transport const& transport, void* context) const noexcept
+        {
+            if (!transport.handle) return;
+            const auto address = GetProcAddress(module_, "Osmium_ClearTransportRelaySendContext");
+            if (!address) return;
+#pragma warning(suppress : 4191)
+            reinterpret_cast<decltype(&Osmium_ClearTransportRelaySendContext)>(address)(transport.handle, context);
         }
         bool PushTransportRelayBatch(Transport const& transport, std::span<std::uint8_t const> bytes)
         {
@@ -524,17 +518,6 @@ export namespace Osmium::Core
         }
 
     private:
-        static std::int32_t RelayCallback(std::uint8_t const* data, std::int32_t length, std::int32_t isDroppable) noexcept
-        {
-            auto* self = active_.load(std::memory_order_acquire);
-            if (!self || !data || length <= 0) return 0;
-            RelaySendHandler handler;
-            { std::scoped_lock lock(self->relayMutex_); handler = self->relaySendHandler_; }
-            if (!handler) return 0;
-            try { return handler(std::span<std::uint8_t const>(data, static_cast<std::size_t>(length)), isDroppable); }
-            catch (...) { return 0; }
-        }
-
         static void AuxDataCallback(std::uint8_t const* data, std::int32_t length) noexcept
         {
             auto* self = active_.load(std::memory_order_acquire);
@@ -608,9 +591,6 @@ export namespace Osmium::Core
         std::mutex m_virtualDisplayInstallMutex;
         std::mutex auxMutex_;
         AuxDataHandler auxDataHandler_;
-        std::mutex relayMutex_;
-        void const* relayOwner_{};
-        RelaySendHandler relaySendHandler_;
         inline static std::atomic<Engine*> active_{};
         decltype(&Osmium_Shutdown) shutdown_{};
         decltype(&Osmium_EnumDisplays) displays_{};

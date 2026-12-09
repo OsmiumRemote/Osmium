@@ -13,7 +13,7 @@ export namespace Osmium::Core
         std::wstring Endpoint, Location, NodeLabel, Isp;
     };
 
-    class CloudRelayTransport final : public std::enable_shared_from_this<CloudRelayTransport>
+    class CloudRelayTransport final
     {
     public:
         CloudRelayTransport(Engine& engine, LoggingService& logging, Engine::Transport transport,
