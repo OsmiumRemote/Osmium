@@ -70,6 +70,20 @@ class NativePointerWheelEvent extends NativeInputEvent {
   final int dy;
 }
 
+class NativePhysicalKeyEvent extends NativeInputEvent {
+  const NativePhysicalKeyEvent({
+    required this.deviceId,
+    required this.scanCode,
+    required this.keyCode,
+    required this.isDown,
+  });
+
+  final int deviceId;
+  final int scanCode;
+  final int keyCode;
+  final bool isDown;
+}
+
 class NativeGamepadEvent extends NativeInputEvent {
   const NativeGamepadEvent({
     required this.controllerIndex,
@@ -365,6 +379,23 @@ class PlatformBridge {
           (raw['dx'] as num?)?.toInt() ?? 0,
           (raw['dy'] as num?)?.toInt() ?? 0,
         );
+      case 'physical_key':
+        final deviceId = raw['deviceId'];
+        final scanCode = raw['scanCode'];
+        final keyCode = raw['keyCode'];
+        final isDown = raw['isDown'];
+        if (deviceId is! int ||
+            scanCode is! int ||
+            keyCode is! int ||
+            isDown is! bool) {
+          return null;
+        }
+        return NativePhysicalKeyEvent(
+          deviceId: deviceId,
+          scanCode: scanCode,
+          keyCode: keyCode,
+          isDown: isDown,
+        );
       case 'gamepad':
         return NativeGamepadEvent(
           controllerIndex: (raw['controllerIndex'] as num?)?.toInt() ?? 0,
@@ -452,6 +483,44 @@ class PlatformBridge {
           }) ??
           false;
     } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> setPhysicalKeyboardCapture({
+    required List<int> scanCodes,
+    required List<int> keyCodes,
+  }) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _methodChannel.invokeMethod<void>('setPhysicalKeyboardCapture', {
+        'scanCodes': scanCodes,
+        'keyCodes': keyCodes,
+      });
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  Future<bool> isPhysicalKeyboardAccessibilityEnabled() =>
+      _physicalKeyboardAccessibilityCall(
+        'isPhysicalKeyboardAccessibilityEnabled',
+      );
+
+  Future<bool> openPhysicalKeyboardAccessibilitySettings() =>
+      _physicalKeyboardAccessibilityCall(
+        'openPhysicalKeyboardAccessibilitySettings',
+      );
+
+  Future<bool> _physicalKeyboardAccessibilityCall(String method) async {
+    if (!Platform.isAndroid) return false;
+    try {
+      return await _methodChannel.invokeMethod<bool>(method) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
       return false;
     }
   }

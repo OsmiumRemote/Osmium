@@ -38,6 +38,8 @@ public sealed partial class P2PCoordinator : IDisposable
         if (args.SessionId.StartsWith(LanSessionPrefix, StringComparison.Ordinal)) return;
         string peerId = DeviceIdentity.NormalizeDeviceId(args.ClientDeviceId);
         using var lifetime = new CancellationTokenSource();
+        var pending = new PendingIncomingPeer(peerId, args.ExtendedDisplay, lifetime);
+        PendingIncomingPeer? previous = null;
         string? rejectionCode = null;
         string rejectionReason = string.Empty;
         lock (_clientLock)
@@ -47,15 +49,22 @@ public sealed partial class P2PCoordinator : IDisposable
             {
                 rejectionCode = OsmiumErrorCode.ReverseSession.ToString();
             }
-            else if (!args.ExtendedDisplay && _pendingIncomingPeers.Values.Any(peer => !peer.ExtendedDisplay))
+            else if (!args.ExtendedDisplay)
             {
-                rejectionCode = "HOST_BUSY";
-                rejectionReason = "Another remote control session is already active";
+                foreach (var other in _pendingIncomingPeers)
+                {
+                    if (other.Value.ExtendedDisplay) continue;
+                    if (previous != null || other.Value.PeerId != peerId || !other.Value.HandshakeStarted)
+                    {
+                        rejectionCode = "HOST_BUSY";
+                        rejectionReason = "Another remote control session is already active";
+                        break;
+                    }
+                    previous = other.Value;
+                }
             }
-            else
-            {
-                _pendingIncomingPeers.Add(args.SessionId, (peerId, args.ExtendedDisplay, lifetime));
-            }
+
+            if (rejectionCode == null) _pendingIncomingPeers.Add(args.SessionId, pending);
         }
 
         if (rejectionCode != null)
@@ -72,7 +81,7 @@ public sealed partial class P2PCoordinator : IDisposable
             }
             else
             {
-                await HandleIncomingHostConnectAsync(args, peerId, lifetime.Token);
+                await HandleIncomingHostConnectAsync(args, pending, previous);
             }
         }
         finally
@@ -81,12 +90,15 @@ public sealed partial class P2PCoordinator : IDisposable
             {
                 _pendingIncomingPeers.Remove(args.SessionId);
             }
+            pending.Released.TrySetResult();
         }
     }
 
-    private async Task HandleIncomingHostConnectAsync(IncomingConnectEventArgs args, string peerId,
-        CancellationToken lifetime)
+    private async Task HandleIncomingHostConnectAsync(IncomingConnectEventArgs args,
+        PendingIncomingPeer pending, PendingIncomingPeer? previous)
     {
+        var lifetime = pending.Lifetime.Token;
+        string peerId = pending.PeerId;
         try
         {
             if (!EffectiveAllowRemoteControl)
@@ -101,8 +113,9 @@ public sealed partial class P2PCoordinator : IDisposable
                 bool sameController;
                 lock (_hostLock)
                 {
-                    sameController = _activeHostHandle != IntPtr.Zero &&
-                                     string.Equals(_activeHostPeerId, peerId, StringComparison.Ordinal);
+                    sameController = _activeHostHandle == IntPtr.Zero
+                        ? previous != null
+                        : string.Equals(_activeHostPeerId, peerId, StringComparison.Ordinal);
                 }
 
                 // The same controller is allowed to re-authenticate so it can replace a
@@ -283,6 +296,7 @@ public sealed partial class P2PCoordinator : IDisposable
             bool bridgeReadyReached = false;
             try
             {
+                pending.HandshakeStarted = true;
                 await _signaling.SendConnectChallengeAsync(
                     args.SessionId,
                     args.ClientDeviceId,
@@ -348,6 +362,15 @@ public sealed partial class P2PCoordinator : IDisposable
                     await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId, "INVALID_ACCESS_CODE",
                         "Invalid remote access code");
                     return;
+                }
+
+                lifetime.ThrowIfCancellationRequested();
+                if (previous != null && !previous.Released.Task.IsCompleted)
+                {
+                    // The new request is authenticated. Let the previous attempt finish releasing
+                    // the shared capture and input resources before starting this one.
+                    CancelSessionLifetime(previous.Lifetime);
+                    await previous.Released.Task.WaitAsync(lifetime);
                 }
 
                 if (HasActiveHostPipeline)
@@ -1314,6 +1337,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 var videoWatchdogToken = videoWatchdogCts.Token;
                 lock (_hostLock)
                 {
+                    lifetime.ThrowIfCancellationRequested();
                     _activeHostHandle = hostHandle;
                     _activeHostDisplaySlot = startingDisplaySlot;
                     _activeHostTransport = transport;

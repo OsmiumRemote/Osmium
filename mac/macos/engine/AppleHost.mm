@@ -8,6 +8,7 @@
 #include <CoreAudio/CoreAudio.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreVideo/CoreVideo.h>
+#include <IOKit/hidsystem/IOLLEvent.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #include <VideoToolbox/VideoToolbox.h>
 #include <mbedtls/platform_util.h>
@@ -695,10 +696,14 @@ struct Host {
         CGEventFlags flags = 0;
         if (modifiers) for (int key : keys) {
             switch (key) {
-            case kVK_Shift: case kVK_RightShift: flags |= kCGEventFlagMaskShift; break;
-            case kVK_Command: case kVK_RightCommand: flags |= kCGEventFlagMaskCommand; break;
-            case kVK_Option: case kVK_RightOption: flags |= kCGEventFlagMaskAlternate; break;
-            case kVK_Control: case kVK_RightControl: flags |= kCGEventFlagMaskControl; break;
+            case kVK_Shift: flags |= kCGEventFlagMaskShift | NX_DEVICELSHIFTKEYMASK; break;
+            case kVK_RightShift: flags |= kCGEventFlagMaskShift | NX_DEVICERSHIFTKEYMASK; break;
+            case kVK_Command: flags |= kCGEventFlagMaskCommand | NX_DEVICELCMDKEYMASK; break;
+            case kVK_RightCommand: flags |= kCGEventFlagMaskCommand | NX_DEVICERCMDKEYMASK; break;
+            case kVK_Option: flags |= kCGEventFlagMaskAlternate | NX_DEVICELALTKEYMASK; break;
+            case kVK_RightOption: flags |= kCGEventFlagMaskAlternate | NX_DEVICERALTKEYMASK; break;
+            case kVK_Control: flags |= kCGEventFlagMaskControl | NX_DEVICELCTLKEYMASK; break;
+            case kVK_RightControl: flags |= kCGEventFlagMaskControl | NX_DEVICERCTLKEYMASK; break;
             default: break;
             }
         }

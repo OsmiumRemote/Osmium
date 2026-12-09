@@ -106,14 +106,9 @@ public sealed partial class RemoteHomePage : Page
         if (Application.Current.Resources[fgKey] is Brush fg) HostStatePillText.Foreground = fg;
         HostStatePillText.Text = LocalizationService.GetString(textKey);
 
-        bool allowRemote = App.Engine.Coordinator.EffectiveAllowRemoteControl;
-        MenuToggleAllowItem.Text = LocalizationService.GetString(
-            allowRemote ? "Home_MenuDisableRemote" : "Home_MenuEnableRemote");
-
         bool securityLocked = streaming;
         MenuOpenHostItem.IsEnabled = !securityLocked;
         MenuRenameLocalDeviceItem.IsEnabled = App.Engine.AccountService.IsLoggedIn && !securityLocked;
-        MenuToggleAllowItem.IsEnabled = !securityLocked;
         DockInputBtn.IsEnabled = !securityLocked;
         DockAudioBtn.IsEnabled = !securityLocked;
         DockHostPolicyBtn.IsEnabled = !securityLocked;
@@ -233,16 +228,6 @@ public sealed partial class RemoteHomePage : Page
 
         DockAudioLabel.Text = LocalizationService.GetString(
             s.HostCaptureAudio ? "Dock_AudioOn" : "Dock_AudioMuted");
-    }
-
-    private async void ToggleAllowRemoteMenu_Click(object sender, RoutedEventArgs e)
-    {
-        if (App.Engine.Coordinator.IsHostStreaming) return;
-        var s = App.Engine.SettingsService.Settings;
-        s.AllowRemoteControl = !s.AllowRemoteControl;
-        App.Engine.SettingsService.SaveSettings();
-        UpdateHostStatusPill();
-        await App.Engine.SyncSignalingStatusAsync();
     }
 
     private void DockToggleInputControl_Click(object sender, RoutedEventArgs e)

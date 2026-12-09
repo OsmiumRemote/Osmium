@@ -481,11 +481,9 @@ public sealed class HostSessionActiveInfo
 /// </summary>
 public sealed class ClientConnectUiSink
 {
-    public Action<string>? Stage
-    {
-        get;
-        init;
-    }
+    public delegate void StageProgress(string text, long? deadlineMs = null);
+
+    public StageProgress? Stage { get; init; }
 
     public Action? StreamStarted
     {
@@ -539,7 +537,13 @@ public sealed partial class P2PCoordinator : IDisposable
     // One entry per outbound (controller) session. A device may control several hosts at the same
     // time, and may also be a host while it does so (issue #28), so no single "active" slot exists.
     private readonly Dictionary<string, ClientSessionState> _clientSessions = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (string PeerId, bool ExtendedDisplay, CancellationTokenSource Lifetime)> _pendingIncomingPeers =
+    private sealed record PendingIncomingPeer(string PeerId, bool ExtendedDisplay, CancellationTokenSource Lifetime)
+    {
+        public TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public volatile bool HandshakeStarted;
+    }
+
+    private readonly Dictionary<string, PendingIncomingPeer> _pendingIncomingPeers =
         new(StringComparer.Ordinal);
     private long _connectCooldownUntilTickMs;
     private readonly ReaderWriterLockSlim _hostNativeHandleLock = new(LockRecursionPolicy.NoRecursion);
@@ -684,13 +688,17 @@ public sealed partial class P2PCoordinator : IDisposable
         }
     }
 
-    public void ReportClientSessionFailure(string sessionId, string reason)
+    public void ReportClientSessionFailure(string sessionId, string reason) =>
+        ReportClientSessionFailure(sessionId, reason, pendingOnly: false);
+
+    private void ReportClientSessionFailure(string sessionId, string reason, bool pendingOnly)
     {
         string target;
         CancellationTokenSource? lanLifetime;
         lock (_clientLock)
         {
-            if (!_clientSessions.TryGetValue(sessionId, out var state) || state.PeerEnded || state.LocalEnded) return;
+            if (!_clientSessions.TryGetValue(sessionId, out var state) || state.PeerEnded || state.LocalEnded ||
+                (pendingOnly && state.Established)) return;
             state.LocalEnded = true;
             target = state.TargetDeviceId;
             lanLifetime = state.LanReady != null ? state.Lifetime : null;
@@ -1127,11 +1135,11 @@ public sealed partial class P2PCoordinator : IDisposable
 
         // Progress goes to the global event (kept for compatibility) and to the caller's own sink,
         // so simultaneous connects cannot overwrite each other's progress dialog.
-        void ReportStage(string text)
+        void ReportStage(string text, long? deadlineMs = null)
         {
             if (string.IsNullOrEmpty(text)) return;
             ClientStageUpdated?.Invoke(text);
-            uiSink?.Stage?.Invoke(text);
+            uiSink?.Stage?.Invoke(text, deadlineMs);
         }
 
         void ReportStreamStarted()
@@ -1240,6 +1248,7 @@ public sealed partial class P2PCoordinator : IDisposable
         ct = lifetime.Token;
         bool requestSent = false;
         bool launchedSessionHandledEnd = false;
+        CancellationTokenRegistration pendingCancellation = default;
 
         bool firstClientSession;
         lock (_clientLock)
@@ -1324,6 +1333,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 var (stunHost, stunPort) = relayOnly ? (null, (ushort)0) : GetStunEndpoint();
                 preTransportTask = Task.Run(() => CreateSessionTransport(stunHost, stunPort));
 
+                ct.ThrowIfCancellationRequested();
                 requestSent = true;
                 await _signaling.SendConnectRequestAsync(
                     sessionId,
@@ -1335,6 +1345,8 @@ public sealed partial class P2PCoordinator : IDisposable
                     sameAccountConnect,
                     viewOnly,
                     relayOnly);
+                pendingCancellation = ct.Register(() =>
+                    ReportClientSessionFailure(sessionId, "Client canceled connection", pendingOnly: true));
 
                 (bool rejected, string rejectMsg) FormatReject(ConnectRejectEventArgs rej)
                 {
@@ -1683,55 +1695,82 @@ public sealed partial class P2PCoordinator : IDisposable
                     NativeMethods.Osmium_SetTransportKey(transport, aesKey);
                 }
 
+                bool relayTimedOut = false;
+                bool relayAttempted = false;
+
+                string ConnectionFailure()
+                {
+                    string direct = connectionMode switch
+                    {
+                        RemoteConnectionMode.DirectOnly => Tr("Conn_DirectPathFailed", "Direct connection failed"),
+                        RemoteConnectionMode.PunchOnly => Tr("Conn_PunchPathFailed", "P2P hole punching failed"),
+                        _ => Tr("Conn_DirectOrPunchFailed", "Direct/P2P connection failed")
+                    };
+                    if (!relayAttempted) return direct;
+                    string relay = relayTimedOut
+                        ? Tr("Conn_RelayStartupTimeout", "Cloud relay connection timed out")
+                        : Tr("Conn_RelayFailed", "Cloud relay connection failed");
+                    return skipDirectVideo ? relay :
+                        Tr("Conn_MultiplePathsFailedFmt", "Connection failed ({0}, {1})", direct, relay);
+                }
+
+                void ReportRelayWait(RelayWait wait)
+                {
+                    string label = wait.Phase switch
+                    {
+                        RelayStartupPhase.Allocating => Tr("Conn_RequestingRelay", "Requesting Cloud Relay…"),
+                        RelayStartupPhase.Queued when wait.Queue is { } queue => Tr("Conn_RelayQueue",
+                            "Relay full - Position {0} of {1}", queue.Position, queue.Total),
+                        RelayStartupPhase.WaitingForPeer => Tr("Conn_WaitingRelayPeer", "Waiting for the relay peer…"),
+                        _ => Tr("Conn_ConnectingRelay", "Connecting to Cloud Relay…")
+                    };
+                    ReportStage(label, wait.DeadlineMs);
+                }
+
                 async Task<bool> SwitchToCloudRelayAsync()
                 {
                     if (NativeMethods.Osmium_GetTransportRoute(transport) == 1) return false;
-                    ReportStage(Tr("Conn_ConnectingRelay", "Connecting to Cloud Relay…"));
-                    try
-                    {
-                        if (string.IsNullOrWhiteSpace(bridge.RelayToken) && !relayFallbackTcs.Task.IsCompleted)
-                        {
-                            await _signaling.SendRelayFallbackAsync(sessionId);
-                        }
-                    }
-                    catch
-                    {
-                    }
+                    relayAttempted = true;
 
                     RelayFallbackEventArgs? allocation = null;
                     string rToken = bridge.RelayToken;
                     string rPath = string.IsNullOrWhiteSpace(bridge.RelayPath) ? "/relay" : bridge.RelayPath;
                     if (string.IsNullOrWhiteSpace(rToken))
                     {
+                        ReportStage(Tr("Conn_RequestingRelay", "Requesting Cloud Relay…"));
                         try
                         {
+                            if (!relayFallbackTcs.Task.IsCompleted)
+                                await _signaling.SendRelayFallbackAsync(sessionId, ct: ct);
                             var rf = allocation = await _signaling.WaitForRelayAllocationAsync(
-                                relayFallbackTcs.Task, sessionId, "video", ct, queue =>
-                                    ReportStage(Tr("Conn_RelayQueue",
-                                        "Relay full - Position {0} of {1}", queue.Position, queue.Total)));
+                                relayFallbackTcs.Task, sessionId, "video", ct, ReportRelayWait);
                             rToken = rf.RelayToken;
                             if (!string.IsNullOrWhiteSpace(rf.RelayPath)) rPath = rf.RelayPath;
                         }
-                        catch
+                        catch (TimeoutException)
+                        {
+                            relayTimedOut = true;
+                        }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                         {
                         }
                     }
 
-                    if (string.IsNullOrWhiteSpace(rToken))
-                    {
-                        return false;
-                    }
-
-                    ReportStage(Tr("Conn_ConnectingRelay", "Connecting to Cloud Relay…"));
+                    if (string.IsNullOrWhiteSpace(rToken)) return false;
 
                     clientRelay?.Dispose();
                     string sigNorm = SignalingClient.NormalizeServerUrl(_settings.Settings.SignalingServerUrl);
                     var relayUri = CloudRelayTransport.BuildRelayUri(sigNorm, rPath, sessionId, "client", rToken);
-                    clientRelay = new CloudRelayTransport(transport, "Relay", _log);
+                    clientRelay = new CloudRelayTransport(transport, "Relay", _log)
+                    {
+                        StartupProgress = ReportRelayWait
+                    };
                     bool relayOk = await clientRelay.ConnectAndBindAsync(relayUri, sessionToken, 1,
                         GetEffectiveRelayConnectTimeoutMs(), ct, _signaling, allocation);
+                    ct.ThrowIfCancellationRequested();
                     if (!relayOk)
                     {
+                        relayTimedOut = clientRelay.StartupTimedOut;
                         clientRelay.Dispose();
                         clientRelay = null;
                         return false;
@@ -1777,9 +1816,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
                 if (!connected)
                 {
-                    return (false, skipDirectVideo
-                        ? Tr("Conn_RelayFailed", "Could not connect to Cloud Relay")
-                        : Tr("Conn_PunchFailed", "Failed to establish connection (direct and relay failed)"));
+                    return (false, ConnectionFailure());
                 }
 
                 bool effectiveKcp = bridge.KcpEnabled && transportRoute != 4 && GetEffectiveKcpAllowed();
@@ -1840,6 +1877,7 @@ public sealed partial class P2PCoordinator : IDisposable
                     }
                 }
 
+                if (relayAttempted && transportRoute != 4) return (false, ConnectionFailure());
                 if (authRes == -1)
                 {
                     return (false, Tr("Conn_InvalidCode", "Incorrect access code"));
@@ -2078,6 +2116,7 @@ public sealed partial class P2PCoordinator : IDisposable
         }
         finally
         {
+            pendingCancellation.Dispose();
             if (requestSent && !launchedSessionHandledEnd)
             {
                 ReportClientSessionFailure(sessionId, "Client connection failed before session established");

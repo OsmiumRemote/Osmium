@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_keyboard_accessibility_name">Osmium实体键盘快捷键</string>
+    <string name="remote_keyboard_accessibility_description">远控画面获得焦点时，将实体键盘快捷键发送给被控电脑。切出会话或使用手机输入法时，按键交给手机处理。</string>
+</resources>

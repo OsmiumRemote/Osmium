@@ -1,3 +1,4 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -12,6 +13,10 @@ public sealed partial class RemoteSessionWindow
 {
     private TextBlock? _connectionHeading;
     private TextBlock? _connectionStage;
+    private string _connectionStageLabel = string.Empty;
+    private DispatcherQueueTimer? _connectionCountdown;
+    private long? _connectionDeadlineMs;
+    private long? _countdownVisibleAtMs;
     private ProgressRing? _connectionProgress;
     private Button? _connectionCloseButton;
     private bool _connectionFailed;
@@ -111,16 +116,46 @@ public sealed partial class RemoteSessionWindow
         WindowManagerHelper.CenterWindowOnScreen(AppWindow, 480, 300);
     }
 
-    internal void ReportConnectionStage(string stage)
+    internal void ReportConnectionStage(string stage, long? deadlineMs)
     {
+        long reportedAt = Environment.TickCount64;
         void Apply()
         {
-            if (!_isClosed && !_connectionFailed && _connectionStage is { } status)
-                status.Text = stage;
+            if (_isClosed || _connectionFailed || _connectionStage == null) return;
+            _connectionStageLabel = stage;
+            _connectionDeadlineMs = deadlineMs;
+            if (deadlineMs != null) _countdownVisibleAtMs ??= reportedAt + 5000;
+            UpdateConnectionCountdown();
         }
 
         if (DispatcherQueue.HasThreadAccess) Apply();
         else DispatcherQueue.TryEnqueue(Apply);
+    }
+
+    private void UpdateConnectionCountdown()
+    {
+        if (_connectionStage is not { } text) return;
+        long now = Environment.TickCount64;
+        long remaining = (_connectionDeadlineMs ?? now) - now;
+        bool visible = remaining > 0 && now >= _countdownVisibleAtMs;
+        string status = visible
+            ? _connectionStageLabel + "\n" + LocalizationService.Format("Conn_StageCountdownFmt", (remaining + 999) / 1000)
+            : _connectionStageLabel;
+        if (text.Text != status) text.Text = status;
+
+        if (remaining <= 0)
+        {
+            _connectionCountdown?.Stop();
+            return;
+        }
+
+        if (_connectionCountdown == null)
+        {
+            _connectionCountdown = DispatcherQueue.CreateTimer();
+            _connectionCountdown.Interval = TimeSpan.FromMilliseconds(250);
+            _connectionCountdown.Tick += (_, _) => UpdateConnectionCountdown();
+        }
+        if (!_connectionCountdown.IsRunning) _connectionCountdown.Start();
     }
 
     internal void ShowConnectionFailure(string message)
@@ -129,8 +164,10 @@ public sealed partial class RemoteSessionWindow
             _connectionProgress == null || _connectionCloseButton == null) return;
 
         _connectionFailed = true;
+        _connectionStageLabel = message;
+        _connectionDeadlineMs = null;
+        UpdateConnectionCountdown();
         _connectionHeading.Text = LocalizationService.GetString("Assist_ErrorTitle");
-        _connectionStage.Text = message;
         _connectionStage.IsTextSelectionEnabled = true;
         _connectionProgress.IsActive = false;
         _connectionProgress.Visibility = Visibility.Collapsed;
@@ -139,6 +176,10 @@ public sealed partial class RemoteSessionWindow
 
     private void ClearConnectionProgress()
     {
+        _connectionDeadlineMs = null;
+        _countdownVisibleAtMs = null;
+        _connectionCountdown?.Stop();
+        _connectionCountdown = null;
         if (_connectionProgress != null) _connectionProgress.IsActive = false;
         _connectionProgress = null;
         _connectionHeading = null;

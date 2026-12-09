@@ -60,8 +60,6 @@
   <data name="Status_Offline" xml:space="preserve"><value>离线</value></data>
   <data name="Status_Streaming" xml:space="preserve"><value>被控中</value></data>
   <data name="Home_MenuGoAssist" xml:space="preserve"><value>打开远程协助</value></data>
-  <data name="Home_MenuEnableRemote" xml:space="preserve"><value>开启允许远程协助</value></data>
-  <data name="Home_MenuDisableRemote" xml:space="preserve"><value>关闭允许远程协助</value></data>
   <data name="Home_MenuReconnect" xml:space="preserve"><value>重新连接设备</value></data>
   <data name="Home_DisconnectBtn" xml:space="preserve"><value>立即断开</value></data>
   <data name="Dock_ViewOnlyOn" xml:space="preserve"><value>观看模式</value></data>
@@ -801,6 +799,14 @@
   <data name="Conn_AlreadyControlling" xml:space="preserve"><value>该设备已在另一个远程会话窗口中打开</value></data>
   <data name="Session_RouteRelay" xml:space="preserve"><value>云端中继</value></data>
   <data name="Conn_ConnectingRelay" xml:space="preserve"><value>正在连接云端中继…</value></data>
+  <data name="Conn_RequestingRelay" xml:space="preserve"><value>正在申请云端中继…</value></data>
+  <data name="Conn_StageCountdownFmt" xml:space="preserve"><value>距超时还有 {0} 秒</value></data>
+  <data name="Conn_RelayStartupTimeout" xml:space="preserve"><value>云端中继连接超时</value></data>
+  <data name="Conn_WaitingRelayPeer" xml:space="preserve"><value>正在等待中继对端…</value></data>
+  <data name="Conn_DirectPathFailed" xml:space="preserve"><value>直连失败</value></data>
+  <data name="Conn_PunchPathFailed" xml:space="preserve"><value>P2P 打洞失败</value></data>
+  <data name="Conn_DirectOrPunchFailed" xml:space="preserve"><value>直连/P2P 尝试失败</value></data>
+  <data name="Conn_MultiplePathsFailedFmt" xml:space="preserve"><value>连接失败（{0}，{1}）</value></data>
   <data name="Conn_RelayQueue" xml:space="preserve"><value>中继满载，排队第{0}位，共{1}人</value></data>
   <data name="Acc_RegistrationDisabled" xml:space="preserve"><value>此服务器暂未开放注册。</value></data>
   <data name="Conn_RelayFailed" xml:space="preserve"><value>云端中继连接失败</value></data>

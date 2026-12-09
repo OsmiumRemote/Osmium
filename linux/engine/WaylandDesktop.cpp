@@ -513,6 +513,7 @@ std::mutex grantMutex;
 std::shared_ptr<PortalGrant> grant;
 // Request creation, cancellation, and callbacks take place on the GTK main context.
 GCancellable* pendingRequest = nullptr;
+std::function<void()> permissionChanged;
 
 std::shared_ptr<PortalGrant> GetGrant() {
     std::lock_guard lock(grantMutex);
@@ -522,7 +523,10 @@ std::shared_ptr<PortalGrant> GetGrant() {
 void PortalClosed(GDBusConnection*, const gchar*, const gchar* path,
                   const gchar*, const gchar*, GVariant*, gpointer) {
     const auto current = GetGrant();
-    if (current && current->session == path) current->active.store(false);
+    if (current && current->session == path && current->active.exchange(false) &&
+        permissionChanged) {
+        permissionChanged();
+    }
 }
 
 std::vector<PortalMonitor> ReadMonitors(GVariant* response) {
@@ -775,6 +779,10 @@ private:
     WaylandCapture capture_;
 };
 } // namespace
+
+void SetWaylandPermissionChangedCallback(std::function<void()> callback) {
+    permissionChanged = std::move(callback);
+}
 
 int WaylandPermissions() {
     const auto current = GetGrant();

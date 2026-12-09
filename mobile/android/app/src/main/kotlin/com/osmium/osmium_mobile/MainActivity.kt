@@ -1,5 +1,6 @@
 package com.osmium.osmium_mobile
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.view.KeyEvent
@@ -43,10 +45,10 @@ class SessionDebugLogProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
     private val sessionClipboard = SessionClipboard(this)
-    private var clipboardForeground = false
     private var surfaceBridge: VideoSurfaceBridge? = null
     private val sessionRefreshRate by lazy { SessionRefreshRate(window) }
     private val inputBridge = InputCaptureBridge()
+    private var keyboardCaptureResumed = false
     private val avatarExecutor = Executors.newSingleThreadExecutor()
     private var pointerCaptureActive = false
     private var pointerCaptureDesired = false
@@ -78,17 +80,19 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
-        clipboardForeground = true
+        keyboardCaptureResumed = true
+        inputBridge.setPhysicalKeyboardFocused(hasWindowFocus())
         sessionClipboard.clearWhenForeground()
         if (sessionFps > 0) applySessionFrameRate(sessionFps)
     }
 
     override fun onPause() {
-        clipboardForeground = false
+        keyboardCaptureResumed = false
+        inputBridge.setPhysicalKeyboardFocused(false)
         super.onPause()
     }
 
-    fun canAccessSessionClipboard(): Boolean = clipboardForeground && hasWindowFocus()
+    fun canAccessSessionClipboard(): Boolean = keyboardCaptureResumed && hasWindowFocus()
 
     /** 进入串流会话时调用：按设置的目标帧率投票；页面上没有 Surface 时会每秒重试。 */
     private fun applySessionFrameRate(fps: Int) {
@@ -414,6 +418,26 @@ class MainActivity : FlutterActivity() {
                     setPointerCaptureEnabled(enabled)
                     result.success(pointerCaptureActive)
                 }
+                "setPhysicalKeyboardCapture" -> {
+                    val scanCodes = call.argument<List<Int>>("scanCodes").orEmpty().toSet()
+                    val keyCodes = call.argument<List<Int>>("keyCodes").orEmpty().toSet()
+                    inputBridge.setPhysicalKeyboardKeys(scanCodes, keyCodes)
+                    result.success(null)
+                }
+                "isPhysicalKeyboardAccessibilityEnabled" -> {
+                    result.success(RemoteKeyboardAccessibilityService.isEnabled(this))
+                }
+                "openPhysicalKeyboardAccessibilitySettings" -> {
+                    val opened = try {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        true
+                    } catch (_: ActivityNotFoundException) {
+                        false
+                    } catch (_: SecurityException) {
+                        false
+                    }
+                    result.success(opened)
+                }
                 "setGamepadRumble" -> {
                     val left = (call.argument<Int>("left") ?: 0).coerceIn(0, 255)
                     val right = (call.argument<Int>("right") ?: 0).coerceIn(0, 255)
@@ -537,6 +561,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        inputBridge.setPhysicalKeyboardFocused(hasFocus && keyboardCaptureResumed)
         if (hasFocus) sessionClipboard.clearWhenForeground()
         if (!hasFocus) inputBridge.setGamepadRumble(0, 0)
         if (hasFocus && pointerCaptureDesired) {
@@ -717,6 +742,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        inputBridge.setPhysicalKeyboardFocused(false)
         ConnectionService.update(this, false, false)
         setLowLatencyWifiLock(false)
         lowLatencyWifiLock = null

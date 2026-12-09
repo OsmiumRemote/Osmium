@@ -7,6 +7,7 @@ using Osmium.Core.Interop;
 using Osmium.Core.Models;
 using Windows.System;
 using Windows.Win32;
+using Windows.Win32.UI.Input.KeyboardAndMouse;
 
 namespace Osmium.App.Views;
 
@@ -44,13 +45,13 @@ public sealed partial class RemoteSessionWindow
 
     private static ushort GetKeyboardKeyId(ushort scan, ushort vk) => scan == 0 ? (ushort)(0x300 + vk) : scan;
 
-    private static ushort NormalizeKeyboardScan(ushort vk, ushort scan) => vk switch
+    private static ushort NormalizeKeyboardScan(ushort vk, ushort scan) => (VirtualKey)vk switch
     {
-        0x13 => 0xE145,
-        PrintScreenVirtualKey => 0xE037,
-        0x5B => 0xE05B,
-        0x5C => 0xE05C,
-        0x90 => 0xE045,
+        VirtualKey.Pause => 0xE145,
+        VirtualKey.Snapshot => 0xE037,
+        VirtualKey.NumberKeyLock => 0xE045,
+        VirtualKey.LeftWindows or VirtualKey.RightWindows or >= VirtualKey.LeftShift and <= VirtualKey.RightMenu
+            when PInvoke.MapVirtualKeyW(vk, MAP_VIRTUAL_KEY_TYPE.MAPVK_VK_TO_VSC_EX) is var mapped && mapped != 0 => (ushort)mapped,
         _ => (scan & 0xff) == 0 ? (ushort)0 : scan
     };
 
@@ -69,7 +70,6 @@ public sealed partial class RemoteSessionWindow
     private void ForwardKeyboardEdge(ushort scan, ushort vk, bool down)
     {
         if (vk is 0 or >= 255) return;
-        scan = NormalizeKeyboardScan(vk, scan);
         ushort id = GetKeyboardKeyId(scan, vk);
         if (!down)
         {

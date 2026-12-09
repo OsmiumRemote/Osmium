@@ -62,8 +62,8 @@ class _LocalAccessCardState extends State<LocalAccessCard> {
           );
         }
 
-        final toggle = app.initialized && !host.changing
-            ? host.setEnabled
+        final toggle = app.initialized && !host.changing && !host.streaming
+            ? app.setAllowRemoteControl
             : null;
         Future<void> copy() async {
           await Clipboard.setData(

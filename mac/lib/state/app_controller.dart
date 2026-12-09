@@ -366,6 +366,7 @@ class AppController extends ChangeNotifier {
       _hostAccountActions.handle,
     );
     await _publishAccountActions();
+    await host.refreshAuthorization();
     signaling.start(
       serverUrl: _settings.signalingServerUrl,
       deviceId: _identity.deviceId,
@@ -473,6 +474,7 @@ class AppController extends ChangeNotifier {
   Future<void> onAppResumed() async {
     _appInForeground = true;
     if (!_initialized) return;
+    unawaited(host.refreshAuthorization());
     signaling.ensureAlive(forceProbe: true);
     unawaited(_publishAccountActions());
     if (!accountService.isLoggedIn) return;
@@ -723,9 +725,11 @@ class AppController extends ChangeNotifier {
         : next.copyWith(signalingServerOverride: normalizedOverride);
     final serverChanged =
         effective.signalingServerUrl != _settings.signalingServerUrl;
+    final hostInputChanged =
+        _settings.hostAllowInputControl != effective.hostAllowInputControl;
     if (serverChanged ||
         _settings.enableEncryption != effective.enableEncryption ||
-        _settings.hostAllowInputControl != effective.hostAllowInputControl ||
+        hostInputChanged ||
         _settings.hostAllowPrivacyScreen != effective.hostAllowPrivacyScreen ||
         _settings.hostCaptureAudio != effective.hostCaptureAudio ||
         _settings.hostCaptureCursor != effective.hostCaptureCursor) {
@@ -737,6 +741,7 @@ class AppController extends ChangeNotifier {
         _settings.hostAllowQuickLaunch != effective.hostAllowQuickLaunch ||
         _settings.hostAllowRemotePower != effective.hostAllowRemotePower;
     _settings = effective;
+    if (hostInputChanged) unawaited(host.refreshAuthorization());
     if (serverChanged) {
       accountService.setApiBaseUrl(
         SignalingClient.apiBaseUrlFromSignaling(effective.signalingServerUrl),
@@ -751,6 +756,14 @@ class AppController extends ChangeNotifier {
     }
     notifyListeners();
     await settingsRepo.saveSettings(effective);
+  }
+
+  Future<void> setAllowRemoteControl(bool allow) async {
+    if (host.changing || host.streaming) return;
+    await Future.wait([
+      updateSettings(_settings.copyWith(allowRemoteControl: allow)),
+      host.setEnabled(allow),
+    ]);
   }
 
   String get fixedAccessCode => host.fixedAccessCode;

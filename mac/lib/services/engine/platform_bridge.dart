@@ -228,6 +228,14 @@ class PlatformBridge {
           .toList() ??
       const [];
 
+  static const _hostPermissionChannel = EventChannel(
+    'com.osmium.mac/host_permission_changes',
+  );
+  Stream<void>? _hostPermissionChanges;
+
+  Stream<void> get hostPermissionChanges => _hostPermissionChanges ??=
+      _hostPermissionChannel.receiveBroadcastStream().map<void>((_) {});
+
   Future<Map<Object?, Object?>> hostPermissionStatus() async =>
       await _invoke<Map<Object?, Object?>>('hostPermissionStatus') ?? const {};
 

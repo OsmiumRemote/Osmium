@@ -261,6 +261,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   String _statusText = '';
   String get statusText => _statusText;
+  Timer? _relayCountdown;
 
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
@@ -494,6 +495,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   void _setPhase(SessionPhase next, String label) {
     if (_disposed) return;
+    if (next != SessionPhase.connectingRelay) _stopRelayCountdown();
     _phase = next;
     _statusText = label;
     notifyListeners();
@@ -988,11 +990,62 @@ class RemoteSessionController extends ChangeNotifier {
         enabled: challenge.enableEncryption,
       );
 
+
+      bool relayTimedOut = false;
+      const directFailure = '直连/P2P 尝试失败';
+      String connectionFailure() {
+        final relayFailure = relayTimedOut ? '云端中继连接超时' : '云端中继连接失败';
+        return skipDirectVideo ? relayFailure : '连接失败（$directFailure，$relayFailure）';
+      }
+
       Future<bool> switchToRelay() async {
-        _setPhase(
-          SessionPhase.connectingRelay,
-          '正在连接云端中继',
-        );
+        relayTimedOut = false;
+        _stopRelayCountdown();
+        var label = '';
+        int? showAfterMs;
+        int? deadlineMs;
+        void updateStatus() {
+          if (aborted()) return;
+          final now = relayNowMs;
+          final remaining = (deadlineMs ?? now) - now;
+          var status = label;
+          if (remaining > 0 && now >= (showAfterMs ?? now)) {
+            final seconds = (remaining + 999) ~/ 1000;
+            final countdown = '距超时还有 $seconds 秒';
+            status = '$label\n$countdown';
+          }
+          if (_phase != SessionPhase.connectingRelay) {
+            _setPhase(SessionPhase.connectingRelay, status);
+          } else if (_statusText != status) {
+            _statusText = status;
+            notifyListeners();
+          }
+        }
+
+        void reportWait(RelayWait wait) {
+          if (aborted()) return;
+          if (wait.phase == RelayWaitPhase.timedOut) {
+            relayTimedOut = true;
+            return;
+          }
+          final queue = wait.queue;
+          label = switch (wait.phase) {
+            RelayWaitPhase.allocating => '正在申请云端中继',
+            RelayWaitPhase.queued => '中继满载，排队第 ${queue!.position} 位，共 ${queue.total} 人',
+            RelayWaitPhase.peer => '正在等待中继对端',
+            _ => '正在连接云端中继',
+          };
+          deadlineMs = wait.deadlineMs;
+          if (deadlineMs != null) {
+            showAfterMs ??= relayNowMs + 5000;
+            _relayCountdown ??= Timer.periodic(const Duration(seconds: 1), (_) => updateStatus());
+          } else {
+            _relayCountdown?.cancel();
+            _relayCountdown = null;
+          }
+          updateStatus();
+        }
+
         RelayFallbackEvent? allocation;
         var relayToken = bridge.relayToken;
         if (relayToken.trim().isEmpty && !relayFallbackComp.isCompleted) {
@@ -1006,12 +1059,7 @@ class RemoteSessionController extends ChangeNotifier {
               sessionId: sid,
               channel: 'video',
               cancelled: aborted,
-              showQueue: (queue) {
-                if (!aborted()) {
-                  _setPhase(SessionPhase.connectingRelay,
-                    '中继满载，排队第 ${queue.position} 位，共 ${queue.total} 人');
-                }
-              },
+              progress: reportWait,
             );
             allocation = rf;
             if (rf.relayToken.trim().isNotEmpty) relayToken = rf.relayToken;
@@ -1020,7 +1068,6 @@ class RemoteSessionController extends ChangeNotifier {
         }
         if (aborted() || relayToken.trim().isEmpty) return false;
 
-        _setPhase(SessionPhase.connectingRelay, '正在连接云端中继');
         final route = allocation;
         final bool relayOk;
         if (route != null && route.routeId.isNotEmpty) {
@@ -1046,7 +1093,7 @@ class RemoteSessionController extends ChangeNotifier {
               closeRelaySocket(socket, defer);
             },
           );
-          relayOk = await connection.start(route);
+          relayOk = await connection.start(route, progress: reportWait);
         } else {
           relayOk = await _connectCloudRelay(
             sessionId: sid,
@@ -1054,6 +1101,7 @@ class RemoteSessionController extends ChangeNotifier {
             relayToken: relayToken,
             sessionToken: sessionToken,
             aborted: aborted,
+            progress: reportWait,
           );
         }
         if (aborted() || !relayOk) return false;
@@ -1077,7 +1125,7 @@ class RemoteSessionController extends ChangeNotifier {
         usedRelay = await switchToRelay();
         if (aborted()) return;
         if (!usedRelay) {
-          _fail(skipDirectVideo ? '云端中继连接失败' : '直连与云端中继均失败');
+          _fail(connectionFailure());
           return;
         }
       }
@@ -1128,12 +1176,16 @@ class RemoteSessionController extends ChangeNotifier {
             transport: _transportHandle!,
             enabled: false,
           );
-          if (!aborted()) authOutcome = await authenticate(relay: true);
+          if (!aborted()) {
+            _setPhase(SessionPhase.authenticating, '正在验证安全密钥');
+            authOutcome = await authenticate(relay: true);
+          }
+        } else {
+          authOutcome = (0, connectionFailure());
         }
       }
       if (aborted()) return;
       _reliableAuxTransport = usedRelay || bridge.kcpEnabled;
-
       if (authOutcome.$1 <= 0) {
         _fail(authOutcome.$2.isNotEmpty ? authOutcome.$2 : '流媒体鉴权失败');
         return;
@@ -1277,6 +1329,7 @@ class RemoteSessionController extends ChangeNotifier {
     void Function(String reason)? connectionLost,
     RelayFallbackEvent? allocation,
     CommitRelay? commit,
+    RelayWaitSink? progress,
   }) async {
     Uri? relayUri;
     WebSocket? opened;
@@ -1290,12 +1343,10 @@ class RemoteSessionController extends ChangeNotifier {
       relayUri = targetUri;
 
       final headers = relayAdmissionHeaders(allocation, relayToken);
-      final ws = await openVerifiedRelaySocket(
-        targetUri,
-        allocation?.node?.address,
-        () => signaling.connectSocket(targetUri, headers: headers),
-        headers,
-      );
+      Future<WebSocket> openSocket() => signaling.connectSocket(targetUri, headers: headers);
+      final ws = allocation != null || progress == null
+          ? await openVerifiedRelaySocket(targetUri, allocation?.node?.address, openSocket, headers)
+          : await openRelaySocket(openSocket(), progress: progress);
       if (aborted() || _transportHandle == null) {
         await ws.close();
         return false;
@@ -1399,10 +1450,15 @@ class RemoteSessionController extends ChangeNotifier {
         _flushRelayOutgoing(ws, transport);
       });
 
-      final ready = await peerReady.future.timeout(
-        const Duration(seconds: 12),
-        onTimeout: () => false,
-      );
+      const peerTimeout = Duration(seconds: 12);
+      if (!peerReady.isCompleted) {
+        reportRelayWait(progress, RelayWaitPhase.peer,
+            deadlineMs: relayNowMs + peerTimeout.inMilliseconds);
+      }
+      final ready = await peerReady.future.timeout(peerTimeout, onTimeout: () {
+        reportRelayWait(progress, RelayWaitPhase.timedOut);
+        return false;
+      });
       if (!ready || aborted() || !identical(_relayWs, ws)) {
         if (!ready && !aborted()) {
           _logRelayFailure('peer_ready_timeout', relayUri, sessionId, null);
@@ -1441,6 +1497,7 @@ class RemoteSessionController extends ChangeNotifier {
       }
       return true;
     } catch (e) {
+      if (e is TimeoutException && !aborted()) reportRelayWait(progress, RelayWaitPhase.timedOut);
       if (opened != null && identical(_relayWs, opened)) {
         _relayPumpTimer?.cancel();
         _relaySilenceTimer?.cancel();
@@ -2401,7 +2458,13 @@ class RemoteSessionController extends ChangeNotifier {
     }
   }
 
+  void _stopRelayCountdown() {
+    _relayCountdown?.cancel();
+    _relayCountdown = null;
+  }
+
   Future<void> _cleanupNative({required bool notifySignaling}) {
+    _stopRelayCountdown();
     if (notifySignaling) _sendSessionEnd('CLIENT_CLOSED', failed: false);
     return _cleanupFuture ??= _releaseNative().whenComplete(() {
       _cleanupFuture = null;

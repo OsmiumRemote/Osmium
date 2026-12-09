@@ -595,6 +595,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get autoShowKeyboard => 'Auto-show keyboard';
 
   @override
+  String get physicalKeyboardShortcuts => 'Physical keyboard shortcuts';
+
+  @override
+  String get physicalKeyboardShortcutsHint =>
+      'Enable in Accessibility settings to send shortcuts like Win+R while the remote session is in focus.';
+
+  @override
+  String get physicalKeyboardShortcutsEnabled => 'On';
+
+  @override
+  String get physicalKeyboardAccessibilityUnavailable =>
+      'Could not open Accessibility settings';
+
+  @override
   String get captureExternalMouse => 'Capture external mouse';
 
   @override

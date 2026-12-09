@@ -586,6 +586,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get autoShowKeyboard => '自动唤起输入法';
 
   @override
+  String get physicalKeyboardShortcuts => '实体键盘快捷键';
+
+  @override
+  String get physicalKeyboardShortcutsHint => '在系统无障碍中开启，远控画面获得焦点时转发Win+R等快捷键。';
+
+  @override
+  String get physicalKeyboardShortcutsEnabled => '已开启';
+
+  @override
+  String get physicalKeyboardAccessibilityUnavailable => '无法打开系统无障碍设置';
+
+  @override
   String get captureExternalMouse => '外接鼠标捕获';
 
   @override

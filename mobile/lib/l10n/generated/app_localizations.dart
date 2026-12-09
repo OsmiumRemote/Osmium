@@ -1160,6 +1160,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Auto-show keyboard'**
   String get autoShowKeyboard;
+  String get physicalKeyboardShortcuts;
+  String get physicalKeyboardShortcutsHint;
+  String get physicalKeyboardShortcutsEnabled;
+  String get physicalKeyboardAccessibilityUnavailable;
 
   /// No description provided for @captureExternalMouse.
   ///

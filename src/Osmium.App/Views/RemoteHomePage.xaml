@@ -45,7 +45,6 @@
                             <MenuFlyoutItem x:Name="MenuRenameLocalDeviceItem" Click="RenameLocalDevice_Click"
                                             Visibility="Collapsed" />
                             <MenuFlyoutSeparator />
-                            <MenuFlyoutItem x:Name="MenuToggleAllowItem" Click="ToggleAllowRemoteMenu_Click" />
                             <MenuFlyoutItem x:Name="MenuReconnectItem" Click="ReconnectDevice_Click" />
                         </MenuFlyout>
                     </Button.Flyout>

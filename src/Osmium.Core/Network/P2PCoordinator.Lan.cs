@@ -159,7 +159,7 @@ public sealed partial class P2PCoordinator
         {
             reserved = !HasActiveHostPipeline && !_pendingIncomingPeers.Values.Any(peer => !peer.ExtendedDisplay) &&
                        !IsControllingDeviceLocked(peerId);
-            if (reserved) _pendingIncomingPeers.Add(sessionId, (peerId, false, lifetime));
+            if (reserved) _pendingIncomingPeers.Add(sessionId, new(peerId, false, lifetime));
         }
         if (!reserved)
         {
