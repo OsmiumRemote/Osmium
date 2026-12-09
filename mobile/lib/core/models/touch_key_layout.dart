@@ -34,7 +34,7 @@ class TouchButtonSpec {
     this.sprintShift = false,
     this.stickAsWheel = false,
     this.toggle = false,
-    this.aimDrag = false,
+    this._aimDrag,
     this.x = 0.5,
     this.y = 0.85,
     this.size = 0.12,
@@ -66,7 +66,9 @@ class TouchButtonSpec {
   /// Joystick only: hold the middle mouse button while steering.
   final bool stickAsWheel;
   final bool toggle;
-  final bool aimDrag;
+  final bool? _aimDrag;
+  bool get aimDrag =>
+      action != TouchButtonAction.joystick && (_aimDrag ?? true);
 
   /// Normalized position inside the picture area.
   final double x;
@@ -106,7 +108,7 @@ class TouchButtonSpec {
       sprintShift: sprintShift ?? this.sprintShift,
       stickAsWheel: stickAsWheel ?? this.stickAsWheel,
       toggle: toggle ?? this.toggle,
-      aimDrag: aimDrag ?? this.aimDrag,
+      aimDrag: aimDrag ?? _aimDrag,
       x: x ?? this.x,
       y: y ?? this.y,
       size: size ?? this.size,
@@ -125,7 +127,7 @@ class TouchButtonSpec {
     'sprintShift': sprintShift,
     'stickAsWheel': stickAsWheel,
     if (toggle) 'toggle': true,
-    if (aimDrag) 'aimDrag': true,
+    if (_aimDrag != null) 'aimDrag': _aimDrag,
     'x': x,
     'y': y,
     'size': size,
@@ -134,6 +136,7 @@ class TouchButtonSpec {
 
   factory TouchButtonSpec.fromJson(Map<String, dynamic> json) {
     final actionIndex = (json['action'] as num?)?.toInt() ?? 0;
+    final aimDrag = json['aimDrag'];
     return TouchButtonSpec(
       id: (json['id'] ?? '').toString(),
       label: (json['label'] ?? '').toString(),
@@ -147,7 +150,7 @@ class TouchButtonSpec {
       sprintShift: json['sprintShift'] == true,
       stickAsWheel: json['stickAsWheel'] == true,
       toggle: json['toggle'] == true,
-      aimDrag: json['aimDrag'] == true,
+      aimDrag: aimDrag is bool ? aimDrag : null,
       x: ((json['x'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0).toDouble(),
       y: ((json['y'] as num?)?.toDouble() ?? 0.85).clamp(0.0, 1.0).toDouble(),
       size: ((json['size'] as num?)?.toDouble() ?? 0.12)

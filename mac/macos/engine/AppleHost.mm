@@ -7,6 +7,8 @@
 #include <Carbon/Carbon.h>
 #include <CoreAudio/CoreAudio.h>
 #include <CoreGraphics/CoreGraphics.h>
+#include <CoreVideo/CoreVideo.h>
+#include <IOKit/hidsystem/IOLLEvent.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #include <VideoToolbox/VideoToolbox.h>
 #include <mbedtls/platform_util.h>
@@ -503,12 +505,39 @@ struct CaptureConfig {
     bool fixedFrameRate;
 };
 
+struct DesktopPairSize {
+    std::array<int, 2> width;
+    std::array<int, 2> height;
+    int CanvasWidth() const { return width[0] + width[1]; }
+    int CanvasHeight() const { return std::max(height[0], height[1]); }
+    bool operator==(const DesktopPairSize&) const = default;
+};
+
+DesktopPairSize ReadDesktopPairSize(const std::vector<CGDirectDisplayID>& displays) {
+    DesktopPairSize pair{};
+    if (displays.size() != 2) return pair;
+    for (size_t i = 0; i < displays.size(); ++i) {
+        const auto mode = ReadDisplayMode(displays[i]);
+        pair.width[i] = std::clamp(mode.width, 0, video::kMaxStreamWidth);
+        pair.height[i] = std::clamp(mode.height, 0, video::kMaxStreamWidth);
+    }
+    return pair;
+}
+
 struct Host {
     MobileTransport& transport;
     const bool viewOnly;
     bool OnRelay() const { return transport.GetRoute() == static_cast<int>(TransportRoute::CloudRelay); }
     std::vector<CGDirectDisplayID> displays;
     int activeDisplay = 0;
+    uint32_t desktopPairRequestId = 0;
+    bool desktopPairRequested = false;
+    std::atomic<bool> desktopPairActive{false};
+    DesktopPairSize desktopPairSize{};
+    DesktopPairSize desktopPairCaptureSize{};
+    std::array<CVPixelBufferRef, 2> desktopPairFrames{};
+    CVPixelBufferPoolRef desktopPairPool = nullptr;
+    uint64_t lastDesktopPairFrameUs = 0;
     const CaptureConfig config;
     CGDirectDisplayID display = kCGNullDirectDisplay;
     CGRect bounds = CGDisplayBounds(display);
@@ -642,6 +671,9 @@ struct Host {
     void ResetBitratePath(int route, uint64_t now);
     int VideoBitrateLimit(int requested, bool relay) const;
     void OnSample(CMSampleBufferRef sample);
+    void OnDesktopPairSample(CMSampleBufferRef sample, int index);
+    void AcceptVideoFrame(CVPixelBufferRef image, CMTime pts);
+    bool CanStreamDesktopPair() const;
     void OnAudioSample(CMSampleBufferRef sample);
     void ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& packet);
     void Encode(CVPixelBufferRef image, CMTime pts);
@@ -664,10 +696,14 @@ struct Host {
         CGEventFlags flags = 0;
         if (modifiers) for (int key : keys) {
             switch (key) {
-            case kVK_Shift: case kVK_RightShift: flags |= kCGEventFlagMaskShift; break;
-            case kVK_Command: case kVK_RightCommand: flags |= kCGEventFlagMaskCommand; break;
-            case kVK_Option: case kVK_RightOption: flags |= kCGEventFlagMaskAlternate; break;
-            case kVK_Control: case kVK_RightControl: flags |= kCGEventFlagMaskControl; break;
+            case kVK_Shift: flags |= kCGEventFlagMaskShift | NX_DEVICELSHIFTKEYMASK; break;
+            case kVK_RightShift: flags |= kCGEventFlagMaskShift | NX_DEVICERSHIFTKEYMASK; break;
+            case kVK_Command: flags |= kCGEventFlagMaskCommand | NX_DEVICELCMDKEYMASK; break;
+            case kVK_RightCommand: flags |= kCGEventFlagMaskCommand | NX_DEVICERCMDKEYMASK; break;
+            case kVK_Option: flags |= kCGEventFlagMaskAlternate | NX_DEVICELALTKEYMASK; break;
+            case kVK_RightOption: flags |= kCGEventFlagMaskAlternate | NX_DEVICERALTKEYMASK; break;
+            case kVK_Control: flags |= kCGEventFlagMaskControl | NX_DEVICELCTLKEYMASK; break;
+            case kVK_RightControl: flags |= kCGEventFlagMaskControl | NX_DEVICERCTLKEYMASK; break;
             default: break;
             }
         }
@@ -691,12 +727,16 @@ API_AVAILABLE(macos(12.3))
 @interface OsmiumCaptureOutput : NSObject <SCStreamOutput, SCStreamDelegate>
 @property(atomic, assign) Host* host;
 @property(atomic, strong) NSError* captureError;
+@property(nonatomic) int desktopPairIndex;
 @end
 
 @implementation OsmiumCaptureOutput
 - (void)stream:(SCStream*)stream didOutputSampleBuffer:(CMSampleBufferRef)sample ofType:(SCStreamOutputType)type {
     if (auto* host = self.host) {
-        if (type == SCStreamOutputTypeScreen) host->OnSample(sample);
+        if (type == SCStreamOutputTypeScreen) {
+            if (self.desktopPairIndex >= 0) host->OnDesktopPairSample(sample, self.desktopPairIndex);
+            else host->OnSample(sample);
+        }
         if (@available(macOS 13.0, *)) {
             if (type == SCStreamOutputTypeAudio) host->OnAudioSample(sample);
         }
@@ -890,6 +930,17 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             activeDisplay = static_cast<int>(std::find(displays.begin(), displays.end(), display) - displays.begin());
         }
         bounds = CGDisplayBounds(display);
+        desktopPairSize = ReadDesktopPairSize(displays);
+        const bool paired = desktopPairRequested && CanStreamDesktopPair();
+        if (!paired) desktopPairRequested = false;
+        desktopPairActive.store(paired);
+        SCDisplay* secondary = nil;
+        if (paired) {
+            for (SCDisplay* screen in content.displays) {
+                if (screen.displayID == displays[0]) selected = screen;
+                if (screen.displayID == displays[1]) secondary = screen;
+            }
+        }
         __block bool displayHdr = false;
         const auto targetDisplay = display;
         dispatch_sync(dispatch_get_main_queue(), ^{ displayHdr = DisplaySupportsHdrOnMain(targetDisplay); });
@@ -918,11 +969,36 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
         if (!selected || (privacyRequested && !filter)) return CaptureResult::Failed;
         if (!SetupEncoder()) {
             ResetEncoder();
+            if (paired) {
+                desktopPairRequested = false;
+                return CaptureResult::Reconfigure;
+            }
             return captureFailure(nil);
         }
         auto* config = [SCStreamConfiguration new];
-        config.width = width;
-        config.height = height;
+        if (paired) {
+            const auto scaled = [](int native, int canvas, int output) {
+                return std::clamp(static_cast<int>((static_cast<int64_t>(native) * output) / canvas) & ~1, 2, output - 2);
+            };
+            desktopPairCaptureSize.width[0] = scaled(desktopPairSize.width[0], desktopPairSize.CanvasWidth(), width);
+            desktopPairCaptureSize.width[1] = width - desktopPairCaptureSize.width[0];
+            for (size_t i = 0; i < desktopPairSize.height.size(); ++i)
+                desktopPairCaptureSize.height[i] = desktopPairSize.height[i] == desktopPairSize.CanvasHeight()
+                    ? height : scaled(desktopPairSize.height[i], desktopPairSize.CanvasHeight(), height);
+            NSDictionary* properties = @{
+                (__bridge NSString*)kCVPixelBufferWidthKey: @(width),
+                (__bridge NSString*)kCVPixelBufferHeightKey: @(height),
+                (__bridge NSString*)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),
+                (__bridge NSString*)kCVPixelBufferIOSurfacePropertiesKey: @{}
+            };
+            if (CVPixelBufferPoolCreate(nullptr, nullptr, (__bridge CFDictionaryRef)properties, &desktopPairPool) != kCVReturnSuccess) {
+                desktopPairRequested = false;
+                ResetEncoder();
+                return CaptureResult::Reconfigure;
+            }
+        }
+        config.width = paired ? desktopPairCaptureSize.width[0] : width;
+        config.height = paired ? desktopPairCaptureSize.height[0] : height;
         if (hdrActive) {
             config.pixelFormat = kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange;
             config.colorSpaceName = kCGColorSpaceITUR_2100_PQ;
@@ -937,10 +1013,11 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
         config.minimumFrameInterval = CMTimeMake(1, fps);
         // Up to maxEncodesInFlight (2) surfaces in VideoToolbox + 1 latest in lastImage + 1 free for WindowServer.
         config.queueDepth = maxEncodesInFlight + 2;
-        config.showsCursor = showCursor;
+        config.showsCursor = showCursor && !paired;
         if (!filter) filter = [[SCContentFilter alloc] initWithDisplay:selected excludingWindows:@[]];
         auto* output = [OsmiumCaptureOutput new];
         output.host = this;
+        output.desktopPairIndex = paired ? 0 : -1;
         if (@available(macOS 13.0, *)) {
             config.capturesAudio = captureAudio;
             if (captureAudio) {
@@ -988,7 +1065,35 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             dispatch_semaphore_signal(started);
         }
         auto result = CaptureResult::Ended;
-        const bool startCompleted = wait(started);
+        bool startCompleted = wait(started);
+        SCStream* secondaryStream = nil;
+        OsmiumCaptureOutput* secondaryOutput = nil;
+        if (paired && startCompleted && captureOK && !Stopping() && secondary) {
+            auto* secondaryConfig = [SCStreamConfiguration new];
+            secondaryConfig.width = desktopPairCaptureSize.width[1];
+            secondaryConfig.height = desktopPairCaptureSize.height[1];
+            secondaryConfig.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+            secondaryConfig.minimumFrameInterval = CMTimeMake(1, fps);
+            secondaryConfig.queueDepth = maxEncodesInFlight + 2;
+            secondaryConfig.showsCursor = NO;
+            secondaryOutput = [OsmiumCaptureOutput new];
+            secondaryOutput.host = this;
+            secondaryOutput.desktopPairIndex = 1;
+            auto* secondaryFilter = [[SCContentFilter alloc] initWithDisplay:secondary excludingWindows:@[]];
+            secondaryStream = [[SCStream alloc] initWithFilter:secondaryFilter configuration:secondaryConfig delegate:secondaryOutput];
+            captureOK = NO;
+            if ([secondaryStream addStreamOutput:secondaryOutput type:SCStreamOutputTypeScreen sampleHandlerQueue:samples error:&outputError]) {
+                auto secondaryReady = dispatch_semaphore_create(0);
+                [secondaryStream startCaptureWithCompletionHandler:^(NSError* error) {
+                    captureOK = error == nil;
+                    startError = error;
+                    dispatch_semaphore_signal(secondaryReady);
+                }];
+                startCompleted = wait(secondaryReady);
+            }
+        } else if (paired) {
+            captureOK = NO;
+        }
         if (startCompleted && captureOK && !Stopping()) {
             if (privacyRequested && !privacyScreen && !ShowPrivacyScreen()) {
                 privacyRequested = false;
@@ -1000,8 +1105,9 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             std::vector<uint8_t> packet;
             while (!Stopping() && !reconfigure) {
                 @autoreleasepool {
-                    if (NSError* error = output.captureError) {
-                        result = captureFailure(error);
+                    if (NSError* error = output.captureError ?: secondaryOutput.captureError) {
+                        if (paired) desktopPairRequested = false;
+                        result = paired ? CaptureResult::Reconfigure : captureFailure(error);
                         break;
                     }
                     const int received = transport.ReceiveEncrypted(packet, 25);
@@ -1013,6 +1119,10 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                     }
                     if (hasCaptureFrame.load()) {
                         recoveryDeadline = 0;
+                    } else if (paired && now - startedAt >= 3000) {
+                        desktopPairRequested = false;
+                        result = CaptureResult::Reconfigure;
+                        break;
                     } else if (!isExtendedDisplay && now - startedAt >= 1500 &&
                                (recoveryDeadline != 0 || screenLocked.load() || DisplayUnavailable(display))) {
                         result = CaptureResult::Interrupted;
@@ -1071,6 +1181,15 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                         }
                     }
                     if (!reconfigure && now >= nextStatus) {
+                        if (paired && (DisplayUnavailable(displays[0]) || DisplayUnavailable(displays[1]))) {
+                            desktopPairRequested = false;
+                            result = CaptureResult::Reconfigure;
+                            break;
+                        }
+                        if (paired && ReadDesktopPairSize(displays) != desktopPairSize) {
+                            result = CaptureResult::Reconfigure;
+                            break;
+                        }
                         if (!HasCapturePermission()) {
                             result = CaptureResult::Failed;
                             break;
@@ -1085,6 +1204,10 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             NSError* error = startCompleted && startError ? startError : outputError;
             if (!error) error = output.captureError;
             result = captureFailure(error);
+            if (paired && !Stopping()) {
+                desktopPairRequested = false;
+                result = CaptureResult::Reconfigure;
+            }
             const bool accessDenied = [error.domain isEqualToString:SCStreamErrorDomain] &&
                 (error.code == SCStreamErrorUserDeclined || error.code == SCStreamErrorMissingEntitlements);
             if (result != CaptureResult::Ended && hdrActive && !hdrFallback && !accessDenied && HasCapturePermission()) {
@@ -1095,7 +1218,9 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
         }
         if (frameTimer) dispatch_source_cancel(frameTimer);
         @synchronized (output) { output.host = nullptr; }
+        secondaryOutput.host = nullptr;
         [stream stopCaptureWithCompletionHandler:nil];
+        [secondaryStream stopCaptureWithCompletionHandler:nil];
         dispatch_sync(audioSamples, ^{ audioUsed = 0; });
         ResetEncoder();
         return result;
@@ -1122,6 +1247,15 @@ void Host::ResetEncoder() {
             CVPixelBufferRelease(lastImage);
             lastImage = nullptr;
         }
+        for (auto& frame : desktopPairFrames) {
+            if (frame) CVPixelBufferRelease(frame);
+            frame = nullptr;
+        }
+        if (desktopPairPool) {
+            CVPixelBufferPoolRelease(desktopPairPool);
+            desktopPairPool = nullptr;
+        }
+        lastDesktopPairFrameUs = 0;
         lastPts = kCMTimeInvalid;
         pendingPts = kCMTimeInvalid;
         forceKey.store(true);
@@ -1146,7 +1280,12 @@ void Host::ResetBitratePath(int route, uint64_t now) {
 }
 
 bool Host::SetupEncoder() {
-    const auto displayMode = ReadDisplayMode(display);
+    auto displayMode = ReadDisplayMode(display);
+    const bool paired = desktopPairActive.load();
+    if (paired) {
+        displayMode.width = desktopPairSize.CanvasWidth();
+        displayMode.height = desktopPairSize.CanvasHeight();
+    }
     if (displayMode.width <= 1 || displayMode.height <= 1) return false;
     const auto cap = [](int setting, int minimum, int maximum) {
         return setting > 0 ? std::clamp(setting, minimum, maximum) : maximum;
@@ -1165,7 +1304,8 @@ bool Host::SetupEncoder() {
     auto mode = video::FitVideoMode({displayMode.width, displayMode.height, targetFps},
         relay ? 1920 : video::kMaxStreamWidth, relay ? 1080 : video::kMaxStreamHeight);
     mode = video::FitVideoMode(mode, nonzeroMinimum(config.maxWidth, 320), nonzeroMinimum(config.maxHeight, 240));
-    mode = video::FitVideoMode(mode, nonzeroMinimum(profile.desiredWidth, 320), nonzeroMinimum(profile.desiredHeight, 240));
+    mode = video::FitVideoMode(mode, nonzeroMinimum(profile.desiredWidth * (paired ? 2 : 1), 320),
+        nonzeroMinimum(profile.desiredHeight, 240));
     const int ceiling = VideoBitrateLimit(profile.desiredBitrateKbps, relay);
     bitrate.store(ceiling);
     updatedBitrateLimit.store(0);
@@ -1183,7 +1323,7 @@ bool Host::SetupEncoder() {
         if (pathBitrate > ceiling) bitrateProbe.Reset(MobileTransport::NowMillis());
         pathBitrate = std::min(pathBitrate, ceiling);
     }
-    const bool wantHdr = profile.enableHdr != 0 && hostHdrEnabled && !hdrFallback;
+    const bool wantHdr = !paired && profile.enableHdr != 0 && hostHdrEnabled && !hdrFallback;
     const auto preferred = profile.codecPreference > 0 ? profile.codecPreference : config.codec;
     const auto tryCodec = [&](const video::VideoMode& candidate, CMVideoCodecType format) {
         const auto openConfigured = [&](NSDictionary* spec, bool useHdr) {
@@ -1270,6 +1410,14 @@ bool Host::SetupEncoder() {
     return true;
 }
 
+bool Host::CanStreamDesktopPair() const {
+    if (isExtendedDisplay || privacyRequested || screenLocked.load() || displays.size() != 2) return false;
+    return desktopPairSize.width[0] >= 64 && desktopPairSize.width[1] >= 64 &&
+        desktopPairSize.height[0] >= 64 && desktopPairSize.height[1] >= 64 &&
+        desktopPairSize.CanvasWidth() <= video::kMaxStreamWidth &&
+        desktopPairSize.CanvasHeight() <= video::kMaxStreamHeight;
+}
+
 void Host::OnSample(CMSampleBufferRef sample) {
     if (Stopping() || !CMSampleBufferIsValid(sample)) return;
     auto attachments = CMSampleBufferGetSampleAttachmentsArray(sample, false);
@@ -1297,11 +1445,73 @@ void Host::OnSample(CMSampleBufferRef sample) {
             return;
         }
     }
+    AcceptVideoFrame(image, CMSampleBufferGetPresentationTimeStamp(sample));
+}
+
+void Host::OnDesktopPairSample(CMSampleBufferRef sample, int index) {
+    if (Stopping() || !CMSampleBufferIsValid(sample) || !desktopPairPool) return;
+    auto attachments = CMSampleBufferGetSampleAttachmentsArray(sample, false);
+    if (attachments && CFArrayGetCount(attachments)) {
+        auto* info = (__bridge NSDictionary*)CFArrayGetValueAtIndex(attachments, 0);
+        auto* status = (NSNumber*)info[SCStreamFrameInfoStatus];
+        if (status && status.integerValue != SCFrameStatusComplete) return;
+    }
+    auto image = CMSampleBufferGetImageBuffer(sample);
+    if (!image || CVPixelBufferGetPixelFormatType(image) != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
+        CVPixelBufferGetWidth(image) != static_cast<size_t>(desktopPairCaptureSize.width[index]) ||
+        CVPixelBufferGetHeight(image) != static_cast<size_t>(desktopPairCaptureSize.height[index])) return;
+    CVPixelBufferRetain(image);
+    if (desktopPairFrames[index]) CVPixelBufferRelease(desktopPairFrames[index]);
+    desktopPairFrames[index] = image;
+    if (!desktopPairFrames[0] || !desktopPairFrames[1]) return;
+
+    const uint64_t now = MobileTransport::NowMicros();
+    if (lastDesktopPairFrameUs != 0 && now - lastDesktopPairFrameUs + 500 < 1'000'000ULL / fps) return;
+    NSDictionary* poolOptions = @{(__bridge NSString*)kCVPixelBufferPoolAllocationThresholdKey: @(maxEncodesInFlight + 3)};
+    CVPixelBufferRef composite = nullptr;
+    if (CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nullptr, desktopPairPool,
+        (__bridge CFDictionaryRef)poolOptions, &composite) != kCVReturnSuccess) return;
+    if (CVPixelBufferLockBaseAddress(composite, 0) != kCVReturnSuccess) {
+        CVPixelBufferRelease(composite);
+        return;
+    }
+    for (size_t plane = 0; plane < 2; ++plane) {
+        const auto stride = CVPixelBufferGetBytesPerRowOfPlane(composite, plane);
+        std::memset(CVPixelBufferGetBaseAddressOfPlane(composite, plane), plane == 0 ? 16 : 128,
+            stride * CVPixelBufferGetHeightOfPlane(composite, plane));
+    }
+    bool copied = true;
+    size_t offset = 0;
+    for (size_t i = 0; i < desktopPairFrames.size(); ++i) {
+        auto source = desktopPairFrames[i];
+        if (CVPixelBufferLockBaseAddress(source, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) {
+            copied = false;
+            break;
+        }
+        for (size_t plane = 0; plane < 2; ++plane) {
+            const auto* pixels = static_cast<const uint8_t*>(CVPixelBufferGetBaseAddressOfPlane(source, plane));
+            auto* target = static_cast<uint8_t*>(CVPixelBufferGetBaseAddressOfPlane(composite, plane));
+            const size_t sourceStride = CVPixelBufferGetBytesPerRowOfPlane(source, plane);
+            const size_t targetStride = CVPixelBufferGetBytesPerRowOfPlane(composite, plane);
+            for (size_t row = 0; row < CVPixelBufferGetHeightOfPlane(source, plane); ++row)
+                std::memcpy(target + row * targetStride + offset, pixels + row * sourceStride, desktopPairCaptureSize.width[i]);
+        }
+        CVPixelBufferUnlockBaseAddress(source, kCVPixelBufferLock_ReadOnly);
+        offset += desktopPairCaptureSize.width[i];
+    }
+    CVPixelBufferUnlockBaseAddress(composite, 0);
+    if (copied) {
+        lastDesktopPairFrameUs = now;
+        AcceptVideoFrame(composite, CMSampleBufferGetPresentationTimeStamp(sample));
+    }
+    CVPixelBufferRelease(composite);
+}
+
+void Host::AcceptVideoFrame(CVPixelBufferRef image, CMTime pts) {
     hasCaptureFrame.store(true);
     CVPixelBufferRetain(image);
     if (lastImage) CVPixelBufferRelease(lastImage);
     lastImage = image;
-    const CMTime pts = CMSampleBufferGetPresentationTimeStamp(sample);
     if (config.fixedFrameRate) {
         pendingPts = pts;
         return;
@@ -1435,7 +1645,8 @@ void Host::Encode(CVPixelBufferRef image, CMTime pts) {
     const int limitUpdate = updatedBitrateLimit.exchange(0);
     if (limitUpdate > 0) bitrate.store(limitUpdate);
     const int ceiling = bitrate.load();
-    int target = bitrateProbe.CheckTimeout(now, pathBitrate);
+    bitrateProbe.CheckTimeout(now);
+    int target = pathBitrate;
     if (target > ceiling) {
         target = ceiling;
         bitrateProbe.Reset(now);
@@ -1556,6 +1767,7 @@ void Host::SendFrame(CMSampleBufferRef sample) {
     hdr->width = static_cast<uint16_t>(width);
     hdr->height = static_cast<uint16_t>(height);
     hdr->colorFlags = hdrActive ? proto::kVideoFlagHdr : 0;
+    if (desktopPairActive.load()) hdr->colorFlags |= proto::kVideoFlagDesktopPair;
     hdr->captureTimeUs = MobileTransport::NowMicros();
     for (size_t i = 0; i < chunks && !Stopping(); ++i) {
         if (transport.GetRoute() != route) {
@@ -1584,11 +1796,19 @@ void Host::SendStatus() {
     bounds = CGDisplayBounds(display);
     const auto activeMode = ReadDisplayMode(display);
     const auto primary = CGMainDisplayID();
+    const bool pairAvailable = CanStreamDesktopPair();
     auto* screens = [NSMutableArray arrayWithCapacity:isExtendedDisplay ? 1 : displays.size()];
     const auto addScreen = [&](size_t index, CGDirectDisplayID id, const DisplayModeInfo& mode) {
-        [screens addObject:@{@"index": @(index), @"width": @(mode.width), @"height": @(mode.height),
+        auto* entry = [@{@"index": @(index), @"width": @(mode.width), @"height": @(mode.height),
             @"refreshRate": @(mode.refreshRate > 0 ? std::lround(mode.refreshRate) : 60),
-            @"isPrimary": @(id == primary)}];
+            @"isPrimary": @(id == primary)} mutableCopy];
+        if (pairAvailable) {
+            entry[@"width"] = @(desktopPairSize.width[index]);
+            entry[@"height"] = @(desktopPairSize.height[index]);
+            entry[@"left"] = @(index == 0 ? 0 : desktopPairSize.width[0]);
+            entry[@"top"] = @0;
+        }
+        [screens addObject:entry];
     };
     if (isExtendedDisplay) {
         addScreen(0, display, activeMode);
@@ -1613,6 +1833,8 @@ void Host::SendStatus() {
         @"allowPrivacyScreen": @(allowPrivacyScreen && !isExtendedDisplay),
         @"privacyScreenActive": @(privacyScreen != nil),
         @"screenLocked": @(screenLocked.load()),
+        @"desktopPair": @{@"available": @(pairAvailable), @"active": @(desktopPairActive.load()),
+            @"requestId": @(desktopPairRequestId)},
     } options:0 error:nullptr];
     if (!json.length) return;
     std::vector<uint8_t> packet(sizeof(proto::AppPacketHeader) + json.length);
@@ -1733,6 +1955,18 @@ void Host::Process(const std::vector<uint8_t>& packet) {
         pong.hdr.reserved = 0;
         pong.hostTimeUs = MobileTransport::NowMicros();
         transport.SendEncrypted(Type::Pong, &pong, sizeof(pong));
+    } else if (type == Type::ControlDesktopPair && len == sizeof(proto::ControlDesktopPairPayload)) {
+        const auto& request = *reinterpret_cast<const proto::ControlDesktopPairPayload*>(data);
+        if (isExtendedDisplay || request.enabled > 1 || request.requestId == 0 ||
+            static_cast<int32_t>(request.requestId - desktopPairRequestId) <= 0) return;
+        desktopPairRequestId = request.requestId;
+        const bool requested = request.enabled != 0 && CanStreamDesktopPair();
+        if (requested != desktopPairRequested) {
+            for (size_t i = 0; i < buttons.size(); ++i)
+                if (buttons[i]) Button(i, false, Cursor());
+            desktopPairRequested = requested;
+            reconfigure = true;
+        }
     } else if (type == Type::ControlSwitchDisplay && len == sizeof(proto::ControlSwitchDisplayPayload)) {
         if (isExtendedDisplay) return;
         const int index = reinterpret_cast<const proto::ControlSwitchDisplayPayload*>(data)->displayIndex;
@@ -1858,10 +2092,20 @@ void Host::Process(const std::vector<uint8_t>& packet) {
         bounds = CGDisplayBounds(display);
         if (!std::isfinite(move->xOrDeltaX) || !std::isfinite(move->yOrDeltaY) || CGRectIsEmpty(bounds)) return;
         auto pos = Cursor();
-        pos.x = move->isAbsolute ? bounds.origin.x + move->xOrDeltaX * bounds.size.width : pos.x + move->xOrDeltaX;
-        pos.y = move->isAbsolute ? bounds.origin.y + move->yOrDeltaY * bounds.size.height : pos.y + move->yOrDeltaY;
-        pos.x = std::clamp(pos.x, CGRectGetMinX(bounds), CGRectGetMaxX(bounds) - 1);
-        pos.y = std::clamp(pos.y, CGRectGetMinY(bounds), CGRectGetMaxY(bounds) - 1);
+        auto pointerBounds = bounds;
+        double x = move->xOrDeltaX, y = move->yOrDeltaY;
+        if (move->isAbsolute && desktopPairActive.load() && displays.size() == 2) {
+            const double desktopX = std::clamp(x, 0.0, 1.0) * desktopPairSize.CanvasWidth();
+            const size_t index = desktopX < desktopPairSize.width[0] ? 0 : 1;
+            pointerBounds = CGDisplayBounds(displays[index]);
+            if (CGRectIsEmpty(pointerBounds)) return;
+            x = (desktopX - (index == 0 ? 0 : desktopPairSize.width[0])) / desktopPairSize.width[index];
+            y = y * desktopPairSize.CanvasHeight() / desktopPairSize.height[index];
+        }
+        pos.x = move->isAbsolute ? pointerBounds.origin.x + x * pointerBounds.size.width : pos.x + x;
+        pos.y = move->isAbsolute ? pointerBounds.origin.y + y * pointerBounds.size.height : pos.y + y;
+        pos.x = std::clamp(pos.x, CGRectGetMinX(pointerBounds), CGRectGetMaxX(pointerBounds) - 1);
+        pos.y = std::clamp(pos.y, CGRectGetMinY(pointerBounds), CGRectGetMaxY(pointerBounds) - 1);
         for (size_t i = 0; i < buttons.size(); ++i) {
             if (!buttons[i]) continue;
             Post(CGEventCreateMouseEvent(source, mouse[i].drag, pos, mouse[i].button));

@@ -75,7 +75,7 @@ namespace osmium
             AVPixelFormat inputFormat,
             std::vector<EncodedPacket>& outPackets,
             uint64_t pixelRevision = 0,
-            ID3D11Texture2D* nv12Texture = nullptr);
+            ID3D11Texture2D* yuv420Texture = nullptr);
 
         bool EncodeBgra(
             const uint8_t* bgra,
@@ -106,7 +106,7 @@ namespace osmium
         bool IsHdrActive() const { return m_HdrActive; }
         bool IsPqHdrActive() const { return m_PqHdrActive; }
         bool IsYuv444Active() const { return m_Yuv444Active; }
-        bool AcceptsNv12() const { return m_YuvFrame && m_YuvFrame->format == AV_PIX_FMT_NV12; }
+        AVPixelFormat GetYuv420InputFormat() const;
         ID3D11Device* GetD3dInputDevice() const;
 
     private:
@@ -132,7 +132,7 @@ namespace osmium
 
         bool TryOpenCandidate(const EncoderCandidate& cand, int fps, int bitrateKbps, bool wantHdr, bool wantYuv444,
                               const EncoderGpuTarget* gpuTarget, bool allowHardwareFrames, bool compatMode = false);
-        bool PrepareHardwareFrame(ID3D11Texture2D* nv12Texture);
+        bool PrepareHardwareFrame(ID3D11Texture2D* yuv420Texture);
         bool EnsureSwsContext(AVPixelFormat srcFmt);
         bool FillYuvFromRgb10Pq(const uint8_t* rgb10, int srcStride);
 

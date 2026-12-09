@@ -4,6 +4,7 @@ import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/services/engine/platform_bridge.dart';
 import 'package:osmium_mobile/services/storage/session_debug_log.dart';
+import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 import 'package:osmium_mobile/ui/shared/osmium_ui_kit.dart';
 
 class SessionDebugLogsPage extends StatefulWidget {
@@ -16,19 +17,46 @@ class SessionDebugLogsPage extends StatefulWidget {
 }
 
 class _SessionDebugLogsPageState extends State<SessionDebugLogsPage> {
-  final _logs = SessionDebugLog.listSaved();
-  bool _sharing = false;
+  var _logs = SessionDebugLog.listSaved();
+  bool _busy = false;
 
   Future<void> _share(String name) async {
-    if (_sharing) return;
-    setState(() => _sharing = true);
+    if (_busy) return;
+    setState(() => _busy = true);
     final shared = await widget.platformBridge.shareSessionDebugLog(name);
     if (!mounted) return;
-    setState(() => _sharing = false);
+    setState(() => _busy = false);
     if (!shared) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.l10n.sessionDebugLogShareFailed)),
       );
+    }
+  }
+
+  Future<void> _delete(String name) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final l10n = context.l10n;
+    try {
+      final confirmed = await showMiuixConfirmDialog(
+        context: context,
+        title: l10n.sessionDebugLogDelete,
+        message: name,
+        confirmLabel: l10n.actionDelete,
+        destructive: true,
+      );
+      if (!mounted || !confirmed) return;
+      final deleted = await SessionDebugLog.deleteSaved(name);
+      if (!mounted) return;
+      if (deleted) {
+        setState(() => _logs = SessionDebugLog.listSaved());
+      } else {
+        showMiuixToast(context, l10n.sessionDebugLogDeleteFailed);
+      }
+    } catch (_) {
+      if (mounted) showMiuixToast(context, l10n.sessionDebugLogDeleteFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -74,12 +102,23 @@ class _SessionDebugLogsPageState extends State<SessionDebugLogsPage> {
                         title: log.name,
                         subtitle: '$date $time',
                         icon: Icons.description_outlined,
-                        trailing: Tooltip(
-                          message: context.l10n.sessionDebugLogShare,
-                          child: const Icon(Icons.share_outlined),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: context.l10n.sessionDebugLogShare,
+                              icon: const Icon(Icons.share_outlined),
+                              onPressed: _busy ? null : () => _share(log.name),
+                            ),
+                            IconButton(
+                              tooltip: context.l10n.sessionDebugLogDelete,
+                              icon: const Icon(Icons.delete_outline_rounded),
+                              onPressed: _busy ? null : () => _delete(log.name),
+                            ),
+                          ],
                         ),
                         showChevron: false,
-                        enabled: !_sharing,
+                        enabled: !_busy,
                         onTap: () => _share(log.name),
                       ),
                     );

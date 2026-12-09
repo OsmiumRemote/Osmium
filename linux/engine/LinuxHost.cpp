@@ -68,6 +68,44 @@ struct VideoProfile {
     bool operator==(const VideoProfile&) const = default;
 };
 
+std::optional<DisplayInfo> DesktopPair(const std::vector<DisplayInfo>& displays) {
+    if (displays.size() != 2 || displays[0].width <= 0 || displays[1].width <= 0 ||
+        displays[0].height <= 0 || displays[1].height <= 0) return std::nullopt;
+    const int64_t width = static_cast<int64_t>(displays[0].width) + displays[1].width;
+    const int height = std::max(displays[0].height, displays[1].height);
+    if (width > video::kMaxStreamWidth || height > video::kMaxStreamHeight) return std::nullopt;
+    return DisplayInfo{0, 0, static_cast<int>(width), height, true, {}};
+}
+
+bool CaptureDesktopPair(HostDesktop& desktop, const std::vector<DisplayInfo>& screens,
+                        const DisplayInfo& bounds, DesktopFrame& frame, DesktopFrame& source) {
+    frame.format = AV_PIX_FMT_BGR0;
+    frame.stride = bounds.width * 4;
+    frame.pixels.assign(static_cast<size_t>(frame.stride) * bounds.height + 64, 0);
+    int x = 0;
+    for (const auto& screen : screens) {
+        if (!desktop.Capture(screen, false, source) || source.stride < screen.width * 4 ||
+            source.pixels.size() < static_cast<size_t>(source.stride) * screen.height) return false;
+        const bool bgr = source.format == AV_PIX_FMT_BGR0 || source.format == AV_PIX_FMT_BGRA;
+        if (!bgr && source.format != AV_PIX_FMT_RGB0 && source.format != AV_PIX_FMT_RGBA) return false;
+        for (int row = 0; row < screen.height; ++row) {
+            auto* target = frame.pixels.data() + static_cast<size_t>(row) * frame.stride + x * 4;
+            const auto* pixels = source.pixels.data() + static_cast<size_t>(row) * source.stride;
+            if (bgr) {
+                std::memcpy(target, pixels, static_cast<size_t>(screen.width) * 4);
+            } else {
+                for (int column = 0; column < screen.width; ++column, target += 4, pixels += 4) {
+                    target[0] = pixels[2];
+                    target[1] = pixels[1];
+                    target[2] = pixels[0];
+                }
+            }
+        }
+        x += screen.width;
+    }
+    return true;
+}
+
 VideoProfile ChooseProfile(const DisplayInfo& display, const CaptureLimits& limits,
                            const proto::AuthRequestPayload& request, bool relay) {
     const auto cap = [](int a, int b, int limit) {
@@ -235,8 +273,8 @@ private:
     void Process(const std::vector<uint8_t>& packet, uint64_t wireSequence);
     void ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& packet);
     void Audio(const float* samples, uint32_t frames);
-    void SendFrame(const AVPacket& source, uint64_t capturedAt);
-    void SendStatus(int displayIndex, int route);
+    void SendFrame(const AVPacket& source, uint64_t capturedAt, bool desktopPair);
+    void SendStatus(int displayIndex, int route, bool desktopPair);
     void Input(Type, const std::vector<uint8_t>& packet);
     void QueueMouseMove(const proto::InputMouseMovePayload& move, uint64_t wireSequence);
     void ApplyMouseMove();
@@ -259,6 +297,9 @@ private:
     std::mutex videoSettingsMutex_;
     std::vector<DisplayInfo> displays_;
     int displayIndex_ = 0;
+    uint32_t desktopPairRequest_ = 0;
+    bool desktopPairWanted_ = false;
+    std::atomic<bool> desktopPairActive_{false};
     VideoEncoder encoder_;
     VideoProfile profile_{};
     VideoProfile requestedProfile_{};
@@ -355,7 +396,9 @@ void Host::RunVideo() {
     int lastDisplay = -1;
     int lastRoute = -1;
     int captureFailures = 0;
+    bool lastDesktopPair = false;
     DesktopFrame pixels;
+    DesktopFrame pairSource;
     while (!Stopping()) {
         std::this_thread::sleep_until(nextFrame);
         if (Stopping()) break;
@@ -367,39 +410,67 @@ void Host::RunVideo() {
         int displayIndex;
         bool withCursor;
         VideoProfile requested;
+        std::optional<DisplayInfo> pair;
         {
             std::lock_guard lock(videoSettingsMutex_);
             displayIndex = displayIndex_;
             withCursor = withCursor_;
-            requested = ChooseProfile(displays_[displayIndex], limits_, request_, relay);
+            if (desktopPairWanted_) {
+                pair = DesktopPair(displays_);
+                if (!pair) desktopPairWanted_ = false;
+            }
+            auto request = request_;
+            if (pair) {
+                request.desiredWidth = static_cast<uint16_t>(std::min(video::kMaxStreamWidth, request.desiredWidth * 2));
+            }
+            requested = ChooseProfile(pair ? *pair : displays_[displayIndex], limits_, request, relay);
         }
-        const bool changed = displayIndex != lastDisplay || route != lastRoute || requested != requestedProfile_;
-        if (!ConfigureVideo(requested)) break;
+        const bool paired = pair.has_value();
+        const bool changed = displayIndex != lastDisplay || route != lastRoute || requested != requestedProfile_ ||
+            paired != lastDesktopPair;
+        if (!ConfigureVideo(requested)) {
+            if (!paired) break;
+            std::lock_guard lock(videoSettingsMutex_);
+            desktopPairWanted_ = false;
+            desktopPairActive_.store(false);
+            nextStatus = Clock::time_point{};
+            continue;
+        }
+        desktopPairActive_.store(paired);
         if (refresh || changed) {
-            SendStatus(displayIndex, route);
+            SendStatus(displayIndex, route, paired);
             nextStatus = Clock::now() + std::chrono::seconds(2);
             lastDisplay = displayIndex;
             lastRoute = route;
+            lastDesktopPair = paired;
         }
 
         nextFrame = Clock::now() + std::chrono::microseconds(1000000 / profile_.fps);
         const auto capturedAt = MobileTransport::NowMicros();
-        const auto& display = displays_[displayIndex];
+        const auto& display = pair ? *pair : displays_[displayIndex];
         const bool keyFrame = forceKey_.exchange(false) || changed;
-        if (!desktop_->Capture(display, withCursor, pixels) || !encoder_.Send(pixels, display, keyFrame)) {
+        const bool captured = pair ? CaptureDesktopPair(*desktop_, displays_, *pair, pixels, pairSource)
+                                   : desktop_->Capture(display, withCursor, pixels);
+        if (!captured || !encoder_.Send(pixels, display, keyFrame)) {
             if (keyFrame) forceKey_.store(true);
             nextStatus = Clock::time_point{};
-            if (++captureFailures >= 30) break;
+            if (++captureFailures >= 30) {
+                if (!paired) break;
+                std::lock_guard lock(videoSettingsMutex_);
+                desktopPairWanted_ = false;
+                desktopPairActive_.store(false);
+                captureFailures = 0;
+            }
             continue;
         }
         captureFailures = 0;
-        while (const auto* output = encoder_.Receive()) SendFrame(*output, capturedAt);
+        while (const auto* output = encoder_.Receive()) SendFrame(*output, capturedAt, paired);
     }
     if (!Stopping()) status.store(-2);
     stop_.store(true);
 }
 
-void Host::SendFrame(const AVPacket& source, uint64_t capturedAt) {
+void Host::SendFrame(const AVPacket& source, uint64_t capturedAt, bool desktopPair) {
     if (source.size <= 0 || source.size > 4 * 1024 * 1024) return;
     const int route = transport.GetRoute();
     const bool relay = route == static_cast<int>(TransportRoute::CloudRelay);
@@ -417,6 +488,7 @@ void Host::SendFrame(const AVPacket& source, uint64_t capturedAt) {
     header->width = profile_.width;
     header->height = profile_.height;
     header->codecId = encoder_.CodecId();
+    if (desktopPair) header->colorFlags = proto::kVideoFlagDesktopPair;
     header->isKeyFrame = (source.flags & AV_PKT_FLAG_KEY) != 0;
     header->captureTimeUs = capturedAt;
     for (size_t i = 0; i < count; ++i) {
@@ -435,7 +507,7 @@ void Host::SendFrame(const AVPacket& source, uint64_t capturedAt) {
     status.compare_exchange_strong(starting, 1);
 }
 
-void Host::SendStatus(int displayIndex, int route) {
+void Host::SendStatus(int displayIndex, int route, bool desktopPair) {
     const auto& screen = displays_[displayIndex];
     std::ostringstream json;
     json << std::boolalpha << R"({"platform":"linux","inputAllowed":)" << !viewOnly
@@ -443,12 +515,23 @@ void Host::SendStatus(int displayIndex, int route) {
          << R"(,"nativeHeight":)" << screen.height << R"(,"streamWidth":)" << profile_.width
          << R"(,"streamHeight":)" << profile_.height << R"(,"fps":)" << profile_.fps
          << R"(,"transportRoute":)" << route << R"(,"bitrateKbps":)" << profile_.bitrate
-         << R"(,"micPlayback":)" << !viewOnly << R"(,"displays":[)";
+         << R"(,"micPlayback":)" << !viewOnly;
+    const bool pairAvailable = DesktopPair(displays_).has_value();
+    {
+        std::lock_guard lock(videoSettingsMutex_);
+        json << R"(,"desktopPair":{"available":)" << pairAvailable << R"(,"active":)" << desktopPair
+             << R"(,"requestId":)" << desktopPairRequest_ << '}';
+    }
+    json << R"(,"displays":[)";
+    int left = 0;
     for (size_t i = 0; i < displays_.size(); ++i) {
         if (i) json << ',';
         const auto& display = displays_[i];
         json << R"({"index":)" << i << R"(,"width":)" << display.width << R"(,"height":)"
-             << display.height << R"(,"refreshRate":60,"isPrimary":)" << display.primary << '}';
+             << display.height << R"(,"refreshRate":60,"isPrimary":)" << display.primary;
+        if (pairAvailable) json << R"(,"left":)" << left << R"(,"top":0)";
+        json << '}';
+        if (pairAvailable) left += display.width;
     }
     json << "]}";
     const auto text = json.str();
@@ -490,6 +573,18 @@ void Host::Process(const std::vector<uint8_t>& packet, uint64_t wireSequence) {
             pendingMouseMove_.reset();
             desktop_->ReleaseInput();
             forceKey_.store(true);
+        }
+        return;
+    case Type::ControlDesktopPair:
+        if (const auto* change = Packet<proto::ControlDesktopPairPayload>(packet);
+            change && change->requestId != 0 && change->enabled <= 1) {
+            std::lock_guard lock(videoSettingsMutex_);
+            if (static_cast<int32_t>(change->requestId - desktopPairRequest_) > 0) {
+                desktopPairRequest_ = change->requestId;
+                desktopPairWanted_ = change->enabled != 0 && DesktopPair(displays_).has_value();
+                pendingMouseMove_.reset();
+                forceKey_.store(true);
+            }
         }
         return;
     case Type::ControlVideoParams:
@@ -557,12 +652,21 @@ void Host::QueueMouseMove(const proto::InputMouseMovePayload& move, uint64_t wir
 
 void Host::ApplyMouseMove() {
     if (!pendingMouseMove_) return;
-    const auto move = *pendingMouseMove_;
+    auto move = *pendingMouseMove_;
     pendingMouseMove_.reset();
     DisplayInfo display;
     {
         std::lock_guard lock(videoSettingsMutex_);
         display = displays_[displayIndex_];
+        if (move.absolute && desktopPairActive_.load()) {
+            if (const auto bounds = DesktopPair(displays_)) {
+                const double x = std::clamp(move.x, 0.0, 1.0) * bounds->width;
+                const bool second = x >= displays_[0].width;
+                display = displays_[second ? 1 : 0];
+                move.x = std::clamp((x - (second ? displays_[0].width : 0)) / display.width, 0.0, 1.0);
+                move.y = std::clamp(move.y * bounds->height / display.height, 0.0, 1.0);
+            }
+        }
     }
     desktop_->Move(display, move.absolute, move.x, move.y);
     nextMouseMove_ = Clock::now() + kMouseMoveInterval;

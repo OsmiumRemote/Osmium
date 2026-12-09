@@ -14,6 +14,7 @@
 #include "VirtualDisplayManager.h"
 #include "HostSystemAgent.h"
 #include "HostCapture.h"
+#include "WindowsCursor.h"
 #include "HostDisplaySettings.h"
 #include "HostPrivacyScreen.h"
 #include "HostSmartMouse.h"
@@ -387,6 +388,9 @@ namespace
         std::mutex cfgMutex;
         int32_t activeDisplayIndex = 0;
         std::atomic<int32_t> captureDisplayIndex{-1};
+        uint32_t desktopPairRequestId = 0;
+        bool desktopPairRequested = false;
+        std::atomic<bool> desktopPairActive{false};
         HostVideoSettings requestedVideoSettings;
         HostVideoSettings videoSettings;
         struct SessionVirtualDisplay
@@ -405,6 +409,7 @@ namespace
         bool lastHostHdr = false;
         int32_t mouseMode = 0;
         bool hideHostCursorInHostMode = true;
+        std::atomic<uint64_t> cursorImageReceived{UINT64_MAX};
         SmartMouseStatus smartMouse;
         SmartMouseInput smartMouseInput;
         int32_t smartMouseDisplayIndex = -1;
@@ -881,6 +886,8 @@ namespace
         bool sessionVirtualStreamFailed = false;
         uint32_t sessionVirtualRequest = 0;
         int32_t sessionVirtualResult = 0;
+        uint32_t desktopPairRequestId = 0;
+        bool desktopPairAllowed = false;
 
         {
             std::lock_guard<std::mutex> lock(ctx->cfgMutex);
@@ -892,6 +899,9 @@ namespace
             smartMouseSequence = ctx->smartMouseSequence;
             locked = ctx->sessionLocked;
             secureDesktop = ctx->secureDesktopActive;
+            desktopPairRequestId = ctx->desktopPairRequestId;
+            desktopPairAllowed = !ctx->isExtendedDisplay && !locked && !secureDesktop &&
+                !IsSessionVirtualDisplaySelected(ctx) && !ctx->privacyScreen.IsActive();
             lastAct = ctx->lastActionMsg;
             lastActSeq = ctx->lastActionSeq;
             allowSessionVirtual = ctx->allowSessionVirtualDisplay;
@@ -950,6 +960,16 @@ namespace
             << ",\"lastAction\":\"" << EscapeJson(lastAct.c_str()) << "\""
             << ",\"lastActionSeq\":" << lastActSeq;
 
+        RECT pairBounds{};
+        const bool desktopPairActive = ctx->desktopPairActive.load(std::memory_order_relaxed);
+        const bool desktopPairAvailable = desktopPairAllowed && HostCapture::GetDesktopPairBounds(displays, pairBounds);
+        if (desktopPairAvailable || desktopPairActive || desktopPairRequestId != 0)
+        {
+            oss << ",\"desktopPair\":{\"available\":" << (desktopPairAvailable ? "true" : "false")
+                << ",\"active\":" << (desktopPairActive ? "true" : "false")
+                << ",\"requestId\":" << desktopPairRequestId << '}';
+        }
+
         if (allowSessionVirtual)
         {
             oss << ",\"sessionVirtualDisplay\":{\"ready\":"
@@ -995,8 +1015,7 @@ namespace
             reportedDisplays = displays;
         }
 
-        size_t maxDisp = std::min<size_t>(reportedDisplays.size(), 8);
-        for (size_t i = 0; i < maxDisp; ++i)
+        const auto displayStatus = [&](size_t i, bool includeNames)
         {
             const auto& d = reportedDisplays[i];
             std::ostringstream item;
@@ -1005,14 +1024,23 @@ namespace
                 << ",\"width\":" << d.width
                 << ",\"height\":" << d.height
                 << ",\"refreshRate\":" << d.refreshRate
-                << ",\"isPrimary\":" << (d.isPrimary ? "true" : "false")
-                << ",\"name\":\"" << EscapeJson(d.name) << "\""
-                << ",\"deviceName\":\"" << EscapeJson(d.deviceName) << "\"}";
-            std::string itemStr = item.str();
-            if (oss.str().size() + itemStr.size() + 4 > proto::kMaxVideoChunkPayload)
-            {
-                break;
-            }
+                << ",\"isPrimary\":" << (d.isPrimary ? "true" : "false");
+            if (includeNames)
+                item << ",\"name\":\"" << EscapeJson(d.name) << "\",\"deviceName\":\"" << EscapeJson(d.deviceName) << '"';
+            if (desktopPairAvailable || desktopPairActive)
+                item << ",\"left\":" << d.left << ",\"top\":" << d.top;
+            item << '}';
+            return item.str();
+        };
+        const size_t maxDisp = std::min<size_t>(reportedDisplays.size(), 8);
+        for (size_t i = 0; i < maxDisp; ++i)
+        {
+            auto itemStr = displayStatus(i, true);
+            const size_t reserved = i == 0 && maxDisp == 2 && desktopPairAvailable ? displayStatus(1, false).size() : 0;
+            const size_t used = oss.str().size();
+            if (reserved + used + itemStr.size() + 4 > proto::kMaxVideoChunkPayload && desktopPairAvailable)
+                itemStr = displayStatus(i, false);
+            if (reserved + used + itemStr.size() + 4 > proto::kMaxVideoChunkPayload) break;
             oss << itemStr;
         }
         oss << "]}";
@@ -1328,14 +1356,15 @@ namespace
         return (iouMirror >= 0.48) && (iouMirror > iouNormal + 0.12);
     }
 
-    uint16_t QueryHostStandardCursorId()
+    HCURSOR QueryCurrentCursor()
     {
-        CURSORINFO ci{};
-        ci.cbSize = sizeof(ci);
-        if (!GetCursorInfo(&ci) || !(ci.flags & CURSOR_SHOWING) || !ci.hCursor)
-        {
-            return proto::kCursorShapeHidden;
-        }
+        CURSORINFO ci{sizeof(CURSORINFO)};
+        return GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) && !(ci.flags & CURSOR_SUPPRESSED) ? ci.hCursor : nullptr;
+    }
+
+    uint16_t QueryHostStandardCursorId(HCURSOR cursor)
+    {
+        if (!cursor) return proto::kCursorShapeHidden;
 
         static constexpr uint16_t kStdCursorIds[] = {
             proto::kCursorShapeArrow, // 32512 IDC_ARROW
@@ -1361,7 +1390,7 @@ namespace
         {
             HCURSOR hStd = LoadCursorW(nullptr, MAKEINTRESOURCEW(id));
             if (id == proto::kCursorShapeArrow) hStdArrow = hStd;
-            if (hStd && ci.hCursor == hStd)
+            if (hStd && cursor == hStd)
             {
                 return id;
             }
@@ -1392,7 +1421,7 @@ namespace
         const uint64_t nowMs = GetTickCount64();
         for (const auto& e : s_CustomCache)
         {
-            if (e.handle == ci.hCursor &&
+            if (e.handle == cursor &&
                 e.stdArrow == hStdArrow &&
                 (nowMs - e.cachedAtMs) < 5000ULL)
             {
@@ -1402,7 +1431,7 @@ namespace
 
         uint16_t classified = proto::kCursorShapeArrow;
         HostCursorSilhouette cand{};
-        if (ExtractHostCursorSilhouette(ci.hCursor, cand))
+        if (ExtractHostCursorSilhouette(cursor, cand))
         {
             // Lazily refresh standard cursor silhouettes whenever handles change or cache ages out.
             const bool stdStale = (s_StdSilhouettesRefreshedAtMs == 0) ||
@@ -1456,7 +1485,7 @@ namespace
             }
         }
 
-        s_CustomCache[s_CustomCacheNext] = {ci.hCursor, hStdArrow, nowMs, classified};
+        s_CustomCache[s_CustomCacheNext] = {cursor, hStdArrow, nowMs, classified};
         s_CustomCacheNext = (s_CustomCacheNext + 1) % std::size(s_CustomCache);
         return classified;
     }
@@ -1464,6 +1493,7 @@ namespace
     bool ShouldCaptureHostCursor(const HostSessionContext* ctx)
     {
         if (ctx->isExtendedDisplay) return ctx->config.captureCursor != 0;
+        if (ctx->desktopPairActive.load(std::memory_order_relaxed)) return false;
         return ctx->sessionLocked || ctx->secureDesktopActive || ctx->mouseMode == 1 ||
             !ctx->hideHostCursorInHostMode || (ctx->mouseMode == 2 &&
                 ctx->smartMouseDisplayIndex == ctx->activeDisplayIndex && ctx->smartMouse.mode == SmartMouseMode::Confined);
@@ -1473,6 +1503,7 @@ namespace
     {
         const bool engageVirtual = ctx->config.allowInputControl && !ctx->isExtendedDisplay &&
             !ctx->sessionLocked && !ctx->secureDesktopActive &&
+            !ctx->desktopPairActive.load(std::memory_order_relaxed) &&
             (ctx->mouseMode == 1 || (ctx->mouseMode == 2 && ctx->virtualUsb.IsVirtualMouseActive()));
         ctx->virtualMouseRequested = engageVirtual;
         ctx->injector.SetVirtualMousePreferred(engageVirtual);
@@ -1774,6 +1805,7 @@ namespace
         unsigned slowHdrFrames = 0;
         bool allowGpuEncoderInput =
             (GetAdvancedTuning().hostGpuZeroCopyEncode.load(std::memory_order_relaxed) != 0);
+        bool allowHdrGpuEncoderInput = allowGpuEncoderInput;
         std::string pipelineFailReason;
 
         const auto endForPipelineFailure = [&]
@@ -1789,6 +1821,7 @@ namespace
 
         std::wstring captureTargetName;
         std::wstring attemptedVirtualName;
+        bool attemptedDesktopPair = false;
         auto reconfigurePipeline = [&](bool forceInitCapture, int32_t bitrateOverrideKbps = 0,
                                        bool allowProfileIncrease = false) -> bool
         {
@@ -1796,6 +1829,8 @@ namespace
             int dispIdx = 0;
             bool capCursor = false;
             bool sessionVirtualSelected = false;
+            bool desktopPairRequested = false;
+            uint32_t desktopPairRequestId = 0;
             std::wstring targetDeviceName;
             HostVideoSettings settings;
             {
@@ -1803,17 +1838,22 @@ namespace
                 dispIdx = ctx->activeDisplayIndex;
                 settings = ctx->videoSettings;
                 sessionVirtualSelected = IsSessionVirtualDisplaySelected(ctx);
+                desktopPairRequested = ctx->desktopPairRequested && !sessionVirtualSelected;
+                desktopPairRequestId = ctx->desktopPairRequestId;
                 targetDeviceName = ctx->isExtendedDisplay ? ctx->targetDisplayDeviceName : ctx->sessionDisplayName;
                 ApplyHostMouseModeLocked(ctx);
                 capCursor = ShouldCaptureHostCursor(ctx);
             }
             attemptedVirtualName = sessionVirtualSelected ? targetDeviceName : std::wstring{};
+            attemptedDesktopPair = false;
 
-            if (forceInitCapture || dispIdx != ctx->capture.GetDisplayIndex() || targetDeviceName != captureTargetName)
+            if (forceInitCapture || dispIdx != ctx->capture.GetDisplayIndex() || targetDeviceName != captureTargetName ||
+                desktopPairRequested != ctx->capture.IsDesktopPair())
             {
                 const auto requestedDeviceName = targetDeviceName;
                 ctx->captureDisplayIndex.store(-1);
-                if (!ctx->capture.Initialize(dispIdx, capCursor, targetDeviceName))
+                const bool paired = desktopPairRequested && ctx->capture.InitializeDesktopPair(dispIdx);
+                if (!paired && !ctx->capture.Initialize(dispIdx, capCursor, targetDeviceName))
                 {
                     if (!sessionVirtualSelected && !ctx->isExtendedDisplay &&
                         (ctx->targetDisplayDeviceName.empty() || targetDeviceName != ctx->targetDisplayDeviceName) &&
@@ -1830,6 +1870,10 @@ namespace
                 captureTargetName = std::move(targetDeviceName);
                 {
                     std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+                    if (!paired && ctx->desktopPairRequestId == desktopPairRequestId)
+                        ctx->desktopPairRequested = false;
+                    ctx->desktopPairActive.store(paired, std::memory_order_relaxed);
+                    ApplyHostMouseModeLocked(ctx);
                     if (ctx->activeDisplayIndex == dispIdx &&
                         (ctx->isExtendedDisplay || ctx->sessionDisplayName == requestedDeviceName))
                     {
@@ -1839,8 +1883,9 @@ namespace
                 }
                 ctx->injector.SetTargetDisplayRect(ctx->capture.GetDesktopRect());
                 ctx->textFocus.SetDisplayRect(ctx->capture.GetDesktopRect());
-                ctx->captureDisplayIndex.store(ctx->capture.GetDisplayIndex());
+                if (!paired) ctx->captureDisplayIndex.store(ctx->capture.GetDisplayIndex());
             }
+            attemptedDesktopPair = ctx->capture.IsDesktopPair();
 
             ctx->injector.SetEnabled(ctx->config.allowInputControl != 0);
             ctx->capture.RefreshOutputHdrState();
@@ -1911,6 +1956,16 @@ namespace
                 return current > 0 ? std::min(current, limit) : limit;
             };
             orientBox(maxW, maxH);
+            if (attemptedDesktopPair)
+            {
+                int referenceW = 0, referenceH = 0;
+                ctx->capture.GetDesktopPairReferenceSize(referenceW, referenceH);
+                const double perDisplayScale = std::min({1.0,
+                    maxW > 0 ? static_cast<double>(maxW) / referenceW : 1.0,
+                    maxH > 0 ? static_cast<double>(maxH) / referenceH : 1.0});
+                maxW = std::max(2, static_cast<int>(capW * perDisplayScale));
+                maxH = std::max(2, static_cast<int>(capH * perDisplayScale));
+            }
             int hostMaxW = ctx->config.maxWidth;
             int hostMaxH = ctx->config.maxHeight;
             orientBox(hostMaxW, hostMaxH);
@@ -1962,8 +2017,8 @@ namespace
                 {
                     return ctx->encoder.Initialize(capW, capH, candidate.width, candidate.height, candidate.fps,
                                                    openBitrateKbps, codecPref, ctx->config.encoderPreference,
-                                                   hdr, settings.yuv444, hdr ? nullptr : ctx->capture.GetDevice(),
-                                                   ctx->preferredEncoderGpuId, allowGpuEncoderInput && !hdr, isWanOrRelay);
+                                                   hdr, settings.yuv444, ctx->capture.GetDevice(), ctx->preferredEncoderGpuId,
+                                                   hdr ? allowHdrGpuEncoderInput : allowGpuEncoderInput, isWanOrRelay);
                 };
                 if (codecPref == 1 ? video::OpenH264VideoMode(mode, open) : video::OpenVideoMode(mode, open))
                     return true;
@@ -2011,10 +2066,11 @@ namespace
                              mode.width, mode.height, mode.fps,
                              attemptedMode.width, attemptedMode.height, attemptedMode.fps);
             }
-            const bool acceptsNv12 = ctx->encoder.AcceptsNv12();
-            ctx->capture.SetNv12OutputSize(acceptsNv12 ? ctx->encoder.GetOutWidth() : 0,
-                                           acceptsNv12 ? ctx->encoder.GetOutHeight() : 0,
-                                           ctx->encoder.GetD3dInputDevice());
+            const auto inputFormat = ctx->encoder.GetYuv420InputFormat();
+            const DXGI_FORMAT captureFormat = inputFormat == AV_PIX_FMT_P010LE ? DXGI_FORMAT_P010 :
+                (inputFormat == AV_PIX_FMT_NV12 ? DXGI_FORMAT_NV12 : DXGI_FORMAT_UNKNOWN);
+            ctx->capture.SetYuv420OutputSize(ctx->encoder.GetOutWidth(), ctx->encoder.GetOutHeight(),
+                                             captureFormat, ctx->encoder.GetD3dInputDevice());
             if (isWanP2p && (!pipelineInitialized || nextWanProfile != activeWanProfile))
             {
                 OSM_LOG_INFO("WAN stream profile: %dx%d @ %d fps, target %d kbps",
@@ -2158,6 +2214,7 @@ namespace
         uint64_t lastMonitorTickMs = 0;
         uint64_t lastCursorShapePollMs = 0;
         int32_t lastSentCursorShapeId = -1;
+        cursor::ImageSender cursorImages;
         uint64_t lastEncodedPacketMs = NowMillis();
         uint64_t lastEncoderRecoverMs = 0;
         uint32_t consecutiveEncodeErrors = 0;
@@ -2319,7 +2376,21 @@ namespace
 
             if (ctx->reconfigNeeded.exchange(false))
             {
-                if (!reconfigurePipeline(false) && !attemptedVirtualName.empty())
+                bool configured = reconfigurePipeline(false);
+                if (!configured && attemptedDesktopPair)
+                {
+                    {
+                        std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+                        ctx->desktopPairRequested = false;
+                    }
+                    configured = reconfigurePipeline(true);
+                    if (!configured)
+                    {
+                        endForPipelineFailure();
+                        return;
+                    }
+                }
+                if (!configured && !attemptedVirtualName.empty())
                 {
                     std::vector<std::wstring> names;
                     HostCapture::EnumerateDisplays(&names);
@@ -2494,10 +2565,12 @@ namespace
                                                       : video::kWanMinBitrateKbps));
 
 
+            const bool sendPressure = lastVideoSendFailureMs != 0 && nowMs >= lastVideoSendFailureMs &&
+                nowMs - lastVideoSendFailureMs < 600;
+            const bool recentHeavyLoss = lastFeedbackMs != 0 && nowMs - lastFeedbackMs < 1300 &&
+                currentLossPermille >= (relayRoute ? 30U : 100U);
             if (ctx->emergencyIdrShrinkPending.exchange(false, std::memory_order_acq_rel) && !feedbackWarming &&
-                (relayRoute || (wanP2pRoute && lastFeedbackSeq == 0) ||
-                 (ipv6Route && ipv6LossRecovery &&
-                  currentLossPermille >= proto::kPingMaxLossPermille)))
+                (sendPressure || recentHeavyLoss))
             {
                 const int32_t shrinkFactor = (!lanRoute && !relayRoute) ? 58 : 65;
                 const int32_t nextKbps = std::max(floorKbps, (effectiveBitrateKbps * shrinkFactor) / 100);
@@ -2516,12 +2589,7 @@ namespace
 
 
             if (lastFeedbackMs && nowMs - lastFeedbackMs >= 1300ULL) cleanSinceMs = 0;
-            const int settledKbps = bitrateProbe.CheckTimeout(nowMs, effectiveBitrateKbps);
-            if (settledKbps != effectiveBitrateKbps)
-            {
-                effectiveBitrateKbps = settledKbps;
-                ctx->encoder.UpdateBitrate(effectiveBitrateKbps);
-            }
+            bitrateProbe.CheckTimeout(nowMs);
             const uint64_t fbSeq = ctx->clientFeedbackSeq.load(std::memory_order_acquire);
             if (feedbackWarming) lastFeedbackSeq = fbSeq;
             if (fbSeq != lastFeedbackSeq)
@@ -2531,15 +2599,15 @@ namespace
                 const uint32_t rttMs = ctx->clientFeedbackRttMs.load(std::memory_order_relaxed);
                 const uint32_t lossPermille = ctx->clientFeedbackLossPermille.load(std::memory_order_relaxed);
                 currentLossPermille = lossPermille;
-                const int trafficKbps = rttMs ? static_cast<int>(probeTrafficBytes * 8 /
+                const int offeredVideoKbps = rttMs ? static_cast<int>(probeTrafficBytes * 8 /
                     std::max<uint64_t>(1, nowMs - lastProbeTrafficMs)) : 0;
                 if (rttMs)
                 {
                     lastProbeTrafficMs = nowMs;
                     probeTrafficBytes = 0;
                 }
-                const bool sendPressure = lastVideoSendFailureMs && nowMs >= lastVideoSendFailureMs &&
-                    nowMs - lastVideoSendFailureMs < 600;
+                const bool delayCanIndicateCongestion = sendPressure || lossPermille >= 20U ||
+                    offeredVideoKbps >= effectiveBitrateKbps / 3;
 
                 if (rttMs > 0)
                 {
@@ -2563,8 +2631,8 @@ namespace
 
                 if (rttMs)
                 {
-                    highRttSevereStreak = severeRttSample ? highRttSevereStreak + 1 : 0;
-                    highRttMildStreak = mildRttSample ? highRttMildStreak + 1 : 0;
+                    highRttSevereStreak = delayCanIndicateCongestion && severeRttSample ? highRttSevereStreak + 1 : 0;
+                    highRttMildStreak = delayCanIndicateCongestion && mildRttSample ? highRttMildStreak + 1 : 0;
                 }
 
                 const bool bitrateChangeForcesIdr = ctx->encoder.BitrateChangeForcesIdr();
@@ -2736,7 +2804,7 @@ namespace
                         const uint32_t probeLoss = wanP2pRoute ? wanLossPermille : lossPermille;
                         const auto probePath = relayRoute ? video::BitrateProbePath::Relay :
                             (lanRoute ? video::BitrateProbePath::Lan : video::BitrateProbePath::Wan);
-                        const int32_t nextKbps = bitrateProbe.Observe(nowMs, rttMs, probeLoss, trafficKbps,
+                        const int32_t nextKbps = bitrateProbe.Observe(nowMs, rttMs, probeLoss, offeredVideoKbps,
                             effectiveBitrateKbps, ctx->encoder.GetActiveBitrateKbps(), configuredBitrateKbps,
                             bitrateChangeForcesIdr, sendPressure, probePath);
                         if (nextKbps != effectiveBitrateKbps)
@@ -2857,17 +2925,34 @@ namespace
                 }
             }
 
-            if (nowMs - lastCursorShapePollMs >= 33ULL)
+            if (nowMs - lastCursorShapePollMs >= 33ULL && ctx->transport && ctx->transport->IsConnected())
             {
                 lastCursorShapePollMs = nowMs;
-                const uint16_t shapeId = QueryHostStandardCursorId();
-                if (static_cast<int32_t>(shapeId) != lastSentCursorShapeId && ctx->transport &&
-                    ctx->transport->IsConnected())
+                const HCURSOR cursor = QueryCurrentCursor();
+                const uint16_t shapeId = QueryHostStandardCursorId(cursor);
+                const uint64_t receivedRevision = ctx->cursorImageReceived.load(std::memory_order_relaxed);
+                bool sendCursorImage = false;
+                if (receivedRevision != UINT64_MAX)
                 {
-                    lastSentCursorShapeId = static_cast<int32_t>(shapeId);
-                    proto::HostCursorShapePayload cp{};
-                    cp.shapeId = shapeId;
-                    ctx->transport->SendEncrypted(proto::AppPacketType::HostCursorShape, &cp, sizeof(cp));
+                    std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+                    sendCursorImage = ctx->mouseMode == 0 && !ctx->isExtendedDisplay && !ShouldCaptureHostCursor(ctx);
+                }
+                if (sendCursorImage)
+                {
+                    lastSentCursorShapeId = -1;
+                    cursorImages.Update(*ctx->transport, nowMs, cursor, ctx->capture.GetCursorShape(cursor), shapeId,
+                                        receivedRevision);
+                }
+                else
+                {
+                    cursorImages.Deactivate();
+                    if (shapeId != lastSentCursorShapeId)
+                    {
+                        proto::HostCursorShapePayload cp{};
+                        cp.shapeId = shapeId;
+                        if (ctx->transport->SendEncrypted(proto::AppPacketType::HostCursorShape, &cp, sizeof(cp)))
+                            lastSentCursorShapeId = shapeId;
+                    }
                 }
             }
 
@@ -2891,6 +2976,13 @@ namespace
             const uint64_t captureStartUs = NowMicros();
             const bool captured = ctx->capture.CaptureNextFrame(capFrame, initialCaptureWaitMs, wantPqCapture,
                                                                 &ctx->privacyScreen.ActiveFlag(), cachedFrameWaitMs);
+            if (ctx->capture.IsDesktopPair() && !ctx->capture.IsDesktopPairValid())
+            {
+                std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+                ctx->desktopPairRequested = false;
+                ctx->reconfigNeeded.store(true);
+                continue;
+            }
             captureTiming.Record(NowMicros() - captureStartUs);
             if (captured && capFrame.updated) ++freshCaptureCount;
             ctx->captureUsesDuplication.store(ctx->capture.HasDesktopDuplication());
@@ -2930,9 +3022,9 @@ namespace
             {
                 ctx->injector.SetTargetDisplayRect(ctx->capture.GetDesktopRect());
                 ctx->textFocus.SetDisplayRect(ctx->capture.GetDesktopRect());
-                const int planeRows = capFrame.height + (capFrame.isNv12 ? capFrame.height / 2 : 0);
+                const int planeRows = capFrame.height + (capFrame.isYuv420 ? capFrame.height / 2 : 0);
                 if (capFrame.width <= 0 || capFrame.height <= 0 || capFrame.stride <= 0 ||
-                    (!capFrame.nv12Texture && capFrame.pixels.size() < static_cast<size_t>(capFrame.stride) *
+                    (!capFrame.yuv420Texture && capFrame.pixels.size() < static_cast<size_t>(capFrame.stride) *
                         planeRows))
                 {
                     continue;
@@ -2949,12 +3041,15 @@ namespace
                         continue;
                     }
                 }
-                const int expectedWidth = capFrame.isNv12 ? ctx->encoder.GetOutWidth() : ctx->encoder.GetSrcWidth();
-                const int expectedHeight = capFrame.isNv12 ? ctx->encoder.GetOutHeight() : ctx->encoder.GetSrcHeight();
+                const int expectedWidth = capFrame.isYuv420 ? ctx->encoder.GetOutWidth() : ctx->encoder.GetSrcWidth();
+                const int expectedHeight = capFrame.isYuv420 ? ctx->encoder.GetOutHeight() : ctx->encoder.GetSrcHeight();
+                const auto inputFormat = capFrame.isHdr10Pq
+                    ? (capFrame.isYuv420 ? AV_PIX_FMT_P010LE : AV_PIX_FMT_X2BGR10LE)
+                    : (capFrame.isYuv420 ? AV_PIX_FMT_NV12 : AV_PIX_FMT_BGRA);
                 if (capFrame.width != expectedWidth || capFrame.height != expectedHeight ||
                     (ctx->encoder.IsPqHdrActive() != capFrame.isHdr10Pq) ||
-                    (capFrame.isNv12 && !ctx->encoder.AcceptsNv12()) ||
-                    (capFrame.nv12Texture && !ctx->encoder.GetD3dInputDevice()))
+                    (capFrame.isYuv420 && inputFormat != ctx->encoder.GetYuv420InputFormat()) ||
+                    (capFrame.yuv420Texture && !ctx->encoder.GetD3dInputDevice()))
                 {
                     continue;
                 }
@@ -2995,12 +3090,9 @@ namespace
                 {
                     lastIdleEncodeMs = NowMillis();
                     uint64_t encStartUs = NowMicros();
-                    const auto inputFormat = capFrame.isNv12
-                                                 ? AV_PIX_FMT_NV12
-                                                 : (capFrame.isHdr10Pq ? AV_PIX_FMT_X2BGR10LE : AV_PIX_FMT_BGRA);
                     const bool encoded = ctx->encoder.EncodeFrame(capFrame.pixels.data(), capFrame.stride,
                                                                   inputFormat, encodedPackets, capFrame.pixelRevision,
-                                                                  capFrame.nv12Texture.Get());
+                                                                  capFrame.yuv420Texture.Get());
                     const uint64_t sendStartUs = NowMicros();
                     encodeTiming.Record(sendStartUs - encStartUs);
                     bool hdrEncodeOverloaded = false;
@@ -3025,6 +3117,7 @@ namespace
                         uint8_t cFlags = 0;
                         if (ctx->encoder.IsPqHdrActive() && capFrame.isHdr10Pq) cFlags |= proto::kVideoFlagHdr;
                         if (ctx->encoder.IsYuv444Active()) cFlags |= proto::kVideoFlagYuv444;
+                        if (ctx->capture.IsDesktopPair()) cFlags |= proto::kVideoFlagDesktopPair;
 
                         const auto canSendOnPath = [&]()
                         {
@@ -3256,6 +3349,11 @@ namespace
                         {
                             OSM_LOG_WARN("Reopening %s with system-memory input and driver-managed rate buffer",
                                          stalledEnc.c_str());
+                        }
+                        else if (recoverEncoder && ctx->encoder.IsPqHdrActive() && ctx->encoder.GetD3dInputDevice())
+                        {
+                            allowHdrGpuEncoderInput = false;
+                            OSM_LOG_WARN("Reopening HDR encoder %s with system-memory P010 input", stalledEnc.c_str());
                         }
                         else if (ctx->encoder.IsPqHdrActive())
                         {
@@ -3704,6 +3802,29 @@ namespace
                     }
                     NotifyHostStatusDirty(ctx, changed, false);
                 }
+                else if (type == proto::AppPacketType::ControlDesktopPair &&
+                         plain.size() == sizeof(proto::ControlDesktopPairPayload))
+                {
+                    const auto& request = *reinterpret_cast<const proto::ControlDesktopPairPayload*>(plain.data());
+                    if (request.enabled > 1 || request.requestId == 0 || ctx->isExtendedDisplay) continue;
+                    {
+                        std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+                        if (request.requestId != ctx->desktopPairRequestId &&
+                            static_cast<int32_t>(request.requestId - ctx->desktopPairRequestId) > 0)
+                        {
+                            ctx->desktopPairRequestId = request.requestId;
+                            const bool allowed = !ctx->sessionLocked && !ctx->secureDesktopActive &&
+                                !IsSessionVirtualDisplaySelected(ctx) && !ctx->privacyScreen.IsActive();
+                            const bool enabled = request.enabled && allowed;
+                            if (enabled != ctx->desktopPairRequested)
+                            {
+                                ctx->desktopPairRequested = enabled;
+                                ctx->reconfigNeeded.store(true);
+                            }
+                        }
+                    }
+                    NotifyHostStatusDirty(ctx, true);
+                }
                 else if (type == proto::AppPacketType::ControlSessionVirtualDisplay &&
                          plain.size() == sizeof(proto::ControlSessionVirtualDisplayPayload))
                 {
@@ -3753,6 +3874,12 @@ namespace
                         if (settings == previous) ctx->bitrateLimitChanged.store(true);
                         else ctx->reconfigNeeded.store(true);
                     }
+                }
+                else if (type == proto::AppPacketType::ClientCursorImageState &&
+                         plain.size() == sizeof(proto::ClientCursorImageStatePayload))
+                {
+                    const auto* state = reinterpret_cast<const proto::ClientCursorImageStatePayload*>(plain.data());
+                    ctx->cursorImageReceived.store(state->receivedRevision, std::memory_order_relaxed);
                 }
                 else if (type == proto::AppPacketType::ControlMouseMode && plain.size() >= sizeof(
                     proto::ControlMouseModePayload))
@@ -4608,6 +4735,9 @@ namespace
         bool hasPendingCursorShape = false;
         int32_t pendingCursorShape = 32512;
         OsmiumClientCursorShapeCallback cursorShapeCallback = nullptr;
+        std::atomic<bool> acceptsCursorImages{false};
+        std::optional<cursor::Image> pendingCursorImage;
+        OsmiumClientCursorImageCallback cursorImageCallback = nullptr;
         std::deque<std::vector<uint8_t>> pendingAuxData;
 
         std::thread recvThread;
@@ -4760,6 +4890,8 @@ namespace
             int32_t cursorShape = 32512;
             bool hasCursorShape = false;
             OsmiumClientCursorShapeCallback cursorCb = nullptr;
+            std::optional<cursor::Image> cursorImage;
+            OsmiumClientCursorImageCallback cursorImageCb = nullptr;
             std::vector<uint8_t> auxPkt;
             bool hasAux = false;
 
@@ -4771,11 +4903,17 @@ namespace
                         ctx->hasPendingStatusJson ||
                         !ctx->pendingDisplaySettingsJson.empty() ||
                         ctx->hasPendingCursorShape ||
+                        ctx->pendingCursorImage.has_value() ||
                         !ctx->pendingAuxData.empty();
                 });
                 if (ctx->stopFlag.load(std::memory_order_acquire)) break;
 
-                if (ctx->hasPendingCursorShape)
+                if (ctx->pendingCursorImage)
+                {
+                    cursorImage.swap(ctx->pendingCursorImage);
+                    cursorImageCb = ctx->cursorImageCallback;
+                }
+                else if (ctx->hasPendingCursorShape)
                 {
                     cursorShape = ctx->pendingCursorShape;
                     cursorCb = ctx->cursorShapeCallback;
@@ -4806,6 +4944,12 @@ namespace
             {
                 cursorCb(cursorShape);
             }
+            if (cursorImage && cursorImageCb)
+            {
+                cursorImageCb(cursorImage->shapeId, cursorImage->width, cursorImage->height,
+                              cursorImage->hotX, cursorImage->hotY, cursorImage->hasColor ? 1 : 0,
+                              cursorImage->pixels.data(), static_cast<int32_t>(cursorImage->pixels.size()));
+            }
             if (hasStatus && ctx->callbacks.onStatusJson)
             {
                 ctx->callbacks.onStatusJson(statusJson.c_str());
@@ -4824,6 +4968,7 @@ namespace
     {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
         std::map<uint32_t, PendingFrameChunks> pending;
+        cursor::ImageReceiver cursorImages;
         CompletedFrameRing completedFrames;
         uint32_t lastCompletedKeyFrameId = 0;
         uint32_t maxSeenFrameId = 0;
@@ -4849,7 +4994,7 @@ namespace
             if (preNowMs - lastPingMs >= 250ULL)
             {
                 lastPingMs = preNowMs;
-                const uint32_t lossX100 = ctx->transport->GetRecentLossPercentX100();
+                const uint32_t lossX100 = (std::max)(0, ctx->transport->GetCongestionFeedbackLossX100());
                 const uint8_t lossSteps = static_cast<uint8_t>(std::min<uint32_t>(63U, (lossX100 + 19U) / 20U));
                 const uint64_t curRttSeq = ctx->transport->GetRttSampleSeq();
                 const uint32_t rttMs = ctx->transport->GetLastRttMs();
@@ -4865,6 +5010,13 @@ namespace
                 }
                 ping.timestampUs = NowMicros();
                 ctx->transport->SendEncrypted(proto::AppPacketType::Ping, &ping, sizeof(ping));
+                if (ctx->acceptsCursorImages.load(std::memory_order_relaxed) &&
+                    ctx->mouseMode.load(std::memory_order_relaxed) == 0)
+                {
+                    proto::ClientCursorImageStatePayload state{};
+                    state.receivedRevision = cursorImages.GetReceivedRevision();
+                    ctx->transport->SendEncrypted(proto::AppPacketType::ClientCursorImageState, &state, sizeof(state));
+                }
             }
 
             if (!ctx->audioTransport.load(std::memory_order_acquire) &&
@@ -5068,6 +5220,19 @@ namespace
                             plain.size() - sizeof(proto::AppPacketHeader));
                     }
                     ctx->callbackCv.notify_one();
+                }
+                else if (type == proto::AppPacketType::HostCursorImage &&
+                         ctx->acceptsCursorImages.load(std::memory_order_relaxed) &&
+                         ctx->mouseMode.load(std::memory_order_relaxed) == 0)
+                {
+                    if (auto image = cursorImages.Receive(plain))
+                    {
+                        {
+                            std::lock_guard<std::mutex> lock(ctx->callbackMutex);
+                            ctx->pendingCursorImage = std::move(image);
+                        }
+                        ctx->callbackCv.notify_one();
+                    }
                 }
                 else if (type == proto::AppPacketType::HostCursorShape &&
                     plain.size() >= sizeof(proto::HostCursorShapePayload))
@@ -5816,7 +5981,7 @@ namespace
                                          : 0;
                 stats.localPort = static_cast<int32_t>(ctx->transport->GetLocalPort());
                 stats.transportRoute = ctx->transport->GetTransportRoute();
-                ctx->transport->UpdateVideoRecovery(nowMs, stats.fps, stats.bitrateMbps, decodedTotal != 0);
+                ctx->transport->UpdateVideoRecovery(nowMs);
                 CopyStringSafe(stats.codecName, sizeof(stats.codecName), ctx->decoder.GetCodecName());
                 CopyStringSafe(stats.decoderName, sizeof(stats.decoderName), ctx->decoder.GetDecoderName());
                 CopyStringSafe(stats.peerEndpoint, sizeof(stats.peerEndpoint),
@@ -6506,9 +6671,19 @@ OSMIUM_API int32_t Osmium_GetTransportRoute(void* transport)
     return static_cast<OsmiumTransport*>(transport)->GetTransportRoute();
 }
 
+OSMIUM_API int32_t Osmium_GetTransportLossSample(void* transport)
+{
+    return transport ? static_cast<OsmiumTransport*>(transport)->GetCongestionFeedbackLossX100() : -1;
+}
+
 OSMIUM_API void Osmium_EnableVideoRecovery(void* transport)
 {
     if (transport) static_cast<OsmiumTransport*>(transport)->EnableVideoRecovery();
+}
+
+OSMIUM_API void Osmium_SetAutomaticRelayFallback(void* transport, int32_t enabled)
+{
+    if (transport) static_cast<OsmiumTransport*>(transport)->SetAutomaticRelayFallback(enabled != 0);
 }
 
 OSMIUM_API int32_t Osmium_SetTransportRelayPreference(void* transport, int32_t enabled)
@@ -7337,6 +7512,31 @@ OSMIUM_API void Osmium_ClientSwitchDisplay(void* clientHandle, int32_t displayIn
     SendMustExecuteAction(ctx, proto::AppPacketType::ControlSwitchDisplay, &pkt, sizeof(pkt));
 }
 
+OSMIUM_API void Osmium_ClientRequestDesktopPair(void* clientHandle, uint32_t requestId, int32_t enabled)
+{
+    if (!clientHandle || requestId == 0) return;
+    auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
+    if (!ctx->transport) return;
+    proto::ControlDesktopPairPayload packet{};
+    packet.requestId = requestId;
+    packet.enabled = enabled != 0 ? 1 : 0;
+    SendMustExecuteAction(ctx, proto::AppPacketType::ControlDesktopPair, &packet, sizeof(packet));
+}
+
+OSMIUM_API void Osmium_ClientSetDesktopPairViews(void* clientHandle, int32_t enabled,
+                                               const OsmiumDesktopPairView* first, const OsmiumDesktopPairView* second)
+{
+    if (!clientHandle) return;
+    auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
+    ctx->decoder.SetDesktopPairViews(enabled ? first : nullptr, enabled ? second : nullptr);
+    ctx->queueCv.notify_all();
+}
+
+OSMIUM_API int32_t Osmium_ClientIsDesktopPairDisplayed(void* clientHandle)
+{
+    return clientHandle && static_cast<EmbeddedClientContext*>(clientHandle)->decoder.IsDesktopPairDisplayed() ? 1 : 0;
+}
+
 OSMIUM_API void Osmium_ClientSetSessionVirtualDisplay(
     void* clientHandle, uint32_t requestId, int32_t width, int32_t height, int32_t refreshRate)
 {
@@ -7419,6 +7619,16 @@ OSMIUM_API void Osmium_ClientSetCursorShapeCallback(void* clientHandle, OsmiumCl
     {
         ctx->callbackCv.notify_one();
     }
+}
+
+OSMIUM_API void Osmium_ClientSetCursorImageCallback(void* clientHandle, OsmiumClientCursorImageCallback cb)
+{
+    if (!clientHandle) return;
+    auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
+    std::lock_guard<std::mutex> lock(ctx->callbackMutex);
+    ctx->cursorImageCallback = cb;
+    if (!cb) ctx->pendingCursorImage.reset();
+    ctx->acceptsCursorImages.store(cb != nullptr, std::memory_order_release);
 }
 
 OSMIUM_API void Osmium_ClientSetVirtualAudio(
@@ -7845,7 +8055,7 @@ OSMIUM_API int32_t Osmium_RunClientSession(
             if (preNowMs - lastPingMs >= 250ULL)
             {
                 lastPingMs = preNowMs;
-                const uint32_t lossX100 = t->GetRecentLossPercentX100();
+                const uint32_t lossX100 = (std::max)(0, t->GetCongestionFeedbackLossX100());
                 const uint8_t lossSteps = static_cast<uint8_t>(std::min<uint32_t>(63U, (lossX100 + 19U) / 20U));
                 proto::PingPongPayload ping{};
                 ping.hdr.flags = proto::kPingFlagHasTelemetry | static_cast<uint8_t>(lossSteps << 1);
@@ -8179,7 +8389,7 @@ OSMIUM_API int32_t Osmium_RunClientSession(
             stats.bitrateMbps = (static_cast<double>(bytesWin) * 8.0) / (sec * 1000000.0);
             stats.decodeLatencyMs = avgDecodeMs;
             stats.rttMs = t->GetLastRttMs();
-            t->UpdateVideoRecovery(nowMs, stats.fps, stats.bitrateMbps, decodedTotal != 0);
+            t->UpdateVideoRecovery(nowMs);
             CopyStringSafe(stats.codecName, sizeof(stats.codecName), decoder.GetCodecName());
             CopyStringSafe(stats.decoderName, sizeof(stats.decoderName), decoder.GetDecoderName());
             renderedWindow = 0;

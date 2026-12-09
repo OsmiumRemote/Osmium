@@ -613,6 +613,8 @@ class NativeBindings {
   late final void Function(Pointer<Void>, int, Pointer<Utf8>, int, int, int)
   configureTransportP2pUpgrade;
   late final int Function(Pointer<Void>) getTransportRoute;
+  late final int Function(Pointer<Void>)? getTransportLossSample =
+      _lookupTransportLossSample();
   late final int Function(Pointer<Void>, int)? setTransportRelayPreference;
   late final int Function(
     Pointer<Void>,
@@ -648,6 +650,9 @@ class NativeBindings {
 
   late final void Function(Pointer<Void>, int)? requestIpv4StandbySwitch =
       Platform.isAndroid ? _lookupRequestIpv4StandbySwitch() : null;
+
+  late final void Function(Pointer<Void>, int)? setAutomaticRelayFallback =
+      Platform.isAndroid ? _lookupAutomaticRelayFallback() : null;
 
   late final int Function(Pointer<Void>)? getDirectStandbyStatus =
       Platform.isAndroid ? _lookupDirectStandbyStatus() : null;
@@ -737,6 +742,28 @@ class NativeBindings {
         Int32 Function(Pointer<Void>),
         int Function(Pointer<Void>)
       >('OsmiumMobile_GetDirectStandbyStatus');
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  void Function(Pointer<Void>, int)? _lookupAutomaticRelayFallback() {
+    try {
+      return _lib.lookupFunction<
+        Void Function(Pointer<Void>, Int32),
+        void Function(Pointer<Void>, int)
+      >('OsmiumMobile_SetAutomaticRelayFallback');
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  int Function(Pointer<Void>)? _lookupTransportLossSample() {
+    try {
+      return _lib.lookupFunction<
+        Int32 Function(Pointer<Void>),
+        int Function(Pointer<Void>)
+      >('OsmiumMobile_GetTransportLossSample');
     } on ArgumentError {
       return null;
     }

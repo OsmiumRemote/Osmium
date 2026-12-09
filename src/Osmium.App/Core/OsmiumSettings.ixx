@@ -82,6 +82,10 @@ export namespace Osmium::Core
         std::vector<std::wstring> DismissedAnnouncementIds;
         int StunPortOverride{};
         RemoteConnectionMode ConnectionMode{ RemoteConnectionMode::Auto };
+        bool AutomaticRelayFallback{true};
+        std::uint32_t BossKeyModifiers{7};
+        std::uint32_t BossKeyVirtualKey{0x42};
+        bool ShowLaunchAnimation{true};
         bool ConservativeNatPunch{};
         bool BypassLocalProxy{ true };
         bool EnableEncryption{ true };

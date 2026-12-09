@@ -122,7 +122,7 @@
             <GenerateDebugInformation>true</GenerateDebugInformation>
             <ImportLibrary>$(ProjectDir)..\lib\$(Platform)\$(Configuration)\$(TargetName).lib</ImportLibrary>
             <AdditionalLibraryDirectories>$(FfmpegDir)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-            <AdditionalDependencies>avcodec.lib;avutil.lib;swscale.lib;swresample.lib;ws2_32.lib;iphlpapi.lib;bcrypt.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;d3dcompiler.lib;ole32.lib;user32.lib;gdi32.lib;setupapi.lib;newdev.lib;cfgmgr32.lib;crypt32.lib;shlwapi.lib;advapi32.lib;wtsapi32.lib;userenv.lib;shell32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+            <AdditionalDependencies>avcodec.lib;avutil.lib;swscale.lib;swresample.lib;ws2_32.lib;iphlpapi.lib;bcrypt.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;d3dcompiler.lib;ole32.lib;user32.lib;gdi32.lib;setupapi.lib;newdev.lib;cfgmgr32.lib;crypt32.lib;shlwapi.lib;advapi32.lib;wtsapi32.lib;userenv.lib;shell32.lib;cabinet.lib;%(AdditionalDependencies)</AdditionalDependencies>
         </Link>
     </ItemDefinitionGroup>
 
@@ -148,7 +148,7 @@
             <GenerateDebugInformation>false</GenerateDebugInformation>
             <ImportLibrary>$(ProjectDir)..\lib\$(Platform)\$(Configuration)\$(TargetName).lib</ImportLibrary>
             <AdditionalLibraryDirectories>$(FfmpegDir)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-            <AdditionalDependencies>avcodec.lib;avutil.lib;swscale.lib;swresample.lib;ws2_32.lib;iphlpapi.lib;bcrypt.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;d3dcompiler.lib;ole32.lib;user32.lib;gdi32.lib;setupapi.lib;newdev.lib;cfgmgr32.lib;crypt32.lib;shlwapi.lib;advapi32.lib;wtsapi32.lib;userenv.lib;shell32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+            <AdditionalDependencies>avcodec.lib;avutil.lib;swscale.lib;swresample.lib;ws2_32.lib;iphlpapi.lib;bcrypt.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;d3dcompiler.lib;ole32.lib;user32.lib;gdi32.lib;setupapi.lib;newdev.lib;cfgmgr32.lib;crypt32.lib;shlwapi.lib;advapi32.lib;wtsapi32.lib;userenv.lib;shell32.lib;cabinet.lib;%(AdditionalDependencies)</AdditionalDependencies>
         </Link>
     </ItemDefinitionGroup>
 
@@ -170,7 +170,7 @@
             <GenerateDebugInformation>true</GenerateDebugInformation>
             <ImportLibrary>$(ProjectDir)..\lib\$(Platform)\$(Configuration)\$(TargetName).lib</ImportLibrary>
             <AdditionalLibraryDirectories>$(FfmpegDir)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-            <AdditionalDependencies>avcodec.lib;avutil.lib;swscale.lib;swresample.lib;ws2_32.lib;iphlpapi.lib;bcrypt.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;d3dcompiler.lib;ole32.lib;user32.lib;gdi32.lib;setupapi.lib;newdev.lib;cfgmgr32.lib;crypt32.lib;shlwapi.lib;advapi32.lib;wtsapi32.lib;userenv.lib;shell32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+            <AdditionalDependencies>avcodec.lib;avutil.lib;swscale.lib;swresample.lib;ws2_32.lib;iphlpapi.lib;bcrypt.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;d3dcompiler.lib;ole32.lib;user32.lib;gdi32.lib;setupapi.lib;newdev.lib;cfgmgr32.lib;crypt32.lib;shlwapi.lib;advapi32.lib;wtsapi32.lib;userenv.lib;shell32.lib;cabinet.lib;%(AdditionalDependencies)</AdditionalDependencies>
         </Link>
     </ItemDefinitionGroup>
 
@@ -196,7 +196,7 @@
             <GenerateDebugInformation>false</GenerateDebugInformation>
             <ImportLibrary>$(ProjectDir)..\lib\$(Platform)\$(Configuration)\$(TargetName).lib</ImportLibrary>
             <AdditionalLibraryDirectories>$(FfmpegDir)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-            <AdditionalDependencies>avcodec.lib;avutil.lib;swscale.lib;swresample.lib;ws2_32.lib;iphlpapi.lib;bcrypt.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;d3dcompiler.lib;ole32.lib;user32.lib;gdi32.lib;setupapi.lib;newdev.lib;cfgmgr32.lib;crypt32.lib;shlwapi.lib;advapi32.lib;wtsapi32.lib;userenv.lib;shell32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+            <AdditionalDependencies>avcodec.lib;avutil.lib;swscale.lib;swresample.lib;ws2_32.lib;iphlpapi.lib;bcrypt.lib;d3d11.lib;dxgi.lib;d2d1.lib;dwrite.lib;d3dcompiler.lib;ole32.lib;user32.lib;gdi32.lib;setupapi.lib;newdev.lib;cfgmgr32.lib;crypt32.lib;shlwapi.lib;advapi32.lib;wtsapi32.lib;userenv.lib;shell32.lib;cabinet.lib;%(AdditionalDependencies)</AdditionalDependencies>
         </Link>
     </ItemDefinitionGroup>
 
@@ -222,6 +222,7 @@
         <ClInclude Include="src\GpuAdapterHelper.h"/>
         <ClInclude Include="src\HostAudioCapture.h"/>
         <ClInclude Include="src\HostCapture.h"/>
+        <ClInclude Include="src\WindowsCursor.h"/>
         <ClInclude Include="src\HostDisplaySettings.h"/>
         <ClInclude Include="src\HostInputInjector.h"/>
         <ClInclude Include="src\HostMouseInput.h"/>
@@ -248,6 +249,7 @@
         <ClCompile Include="src\GpuAdapterHelper.cpp"/>
         <ClCompile Include="src\HostAudioCapture.cpp"/>
         <ClCompile Include="src\HostCapture.cpp"/>
+        <ClCompile Include="src\WindowsCursor.cpp"/>
         <ClCompile Include="src\HostInputInjector.cpp"/>
         <ClCompile Include="src\HostPrivacyScreen.cpp"/>
         <ClCompile Include="src\HostSmartMouse.cpp"/>

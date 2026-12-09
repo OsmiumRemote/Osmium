@@ -11,6 +11,9 @@ namespace Osmium.ViewModels
         Boolean LanguageRestartRequired;
         Int32 ThemeIndex;
         Int32 ConnectionModeIndex;
+        Boolean AutomaticRelayFallback;
+        Boolean ShowLaunchAnimation;
+        String BossKeyText;
         Boolean AllowRemoteControl;
         Boolean CloseToTray;
         Boolean HideToTrayOnMinimize;

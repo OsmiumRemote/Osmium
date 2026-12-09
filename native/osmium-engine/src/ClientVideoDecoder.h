@@ -17,6 +17,7 @@ extern "C" {
 }
 
 #include <atomic>
+#include <array>
 #include <map>
 #include <mutex>
 #include <string>
@@ -59,6 +60,8 @@ namespace osmium
         }
 
         void SetOverlayVisible(bool visible) { m_ShowOverlay.store(visible); }
+        void SetDesktopPairViews(const OsmiumDesktopPairView* first, const OsmiumDesktopPairView* second);
+        bool IsDesktopPairDisplayed() const { return m_DesktopPairDisplayed.load(std::memory_order_relaxed); }
         void ToggleOverlay() { m_ShowOverlay.store(!m_ShowOverlay.load()); }
 
         /// Picture placement from RemoteDisplayMode.
@@ -153,15 +156,17 @@ namespace osmium
         bool PresentSoftwareFrame(AVFrame* frame, bool srcHdr, const OsmiumClientStats& stats,
                                   bool forceImmediatePresent);
         bool RenderHwSurfaceLocked(ID3D11Texture2D* srcTex, UINT subresource, int frameW, int frameH, bool srcHdr,
-                                   bool fullRange, UINT syncInterval, const OsmiumClientStats* stats);
-        bool RenderYuvShaderLocked(ID3D11Texture2D* srcTex, UINT subresource, const D3D11_TEXTURE2D_DESC& srcDesc,
-                                   int frameW, int frameH, bool srcHdr, bool fullRange, UINT syncInterval,
+                                   bool fullRange, AVChromaLocation chromaLocation, UINT syncInterval,
                                    const OsmiumClientStats* stats);
+        bool RenderYuvShaderLocked(ID3D11Texture2D* srcTex, UINT subresource, const D3D11_TEXTURE2D_DESC& srcDesc,
+                                   int frameW, int frameH, bool srcHdr, bool fullRange, AVChromaLocation chromaLocation,
+                                   UINT syncInterval, const OsmiumClientStats* stats);
         void ClearHwViewCaches();
         bool RenderQuadSrvLocked(ID3D11ShaderResourceView* srv, int fw, int fh, bool srcHdr, UINT syncInterval,
                                  const OsmiumClientStats* stats);
         bool RenderBgraQuadLocked(int fw, int fh, bool srcHdr, UINT syncInterval, const OsmiumClientStats* stats);
         D3D11_VIEWPORT ComputeVideoViewport(int frameW, int frameH, int quarterTurns) const;
+        bool DrawVideoViewsLocked(const D3D11_VIEWPORT& viewport);
         void DrawOverlay(const OsmiumClientStats& stats);
         void ResizeSwapChainIfNeeded(bool srcHdr);
         void RefreshClientHdrState(bool force = false);
@@ -215,6 +220,8 @@ namespace osmium
         Microsoft::WRL::ComPtr<ID3D11PixelShader> m_PS;
         Microsoft::WRL::ComPtr<ID3D11PixelShader> m_YuvPS;
         Microsoft::WRL::ComPtr<ID3D11Buffer> m_QuadCb;
+        Microsoft::WRL::ComPtr<ID3D11Buffer> m_FullViewCb;
+        Microsoft::WRL::ComPtr<ID3D11Buffer> m_DesktopViewCb;
         Microsoft::WRL::ComPtr<ID3D11Buffer> m_YuvCb;
         Microsoft::WRL::ComPtr<ID3D11SamplerState> m_Sampler;
         Microsoft::WRL::ComPtr<ID3D11Texture2D> m_BgraTex;
@@ -250,6 +257,7 @@ namespace osmium
         DXGI_FORMAT m_LastHwFmt = DXGI_FORMAT_UNKNOWN;
         bool m_LastHwHdr = false;
         bool m_LastHwFullRange = false;
+        AVChromaLocation m_LastHwChromaLocation = AVCHROMA_LOC_UNSPECIFIED;
         uint64_t m_LastHwSnapshotMs = 0;
         bool m_HasLastFrame = false;
         bool m_LastWasHw = false;
@@ -286,6 +294,10 @@ namespace osmium
         std::atomic<float> m_ViewPanX{0.0f};
         std::atomic<float> m_ViewPanY{0.0f};
         std::atomic<bool> m_NeedsRepaint{false};
+        std::array<OsmiumDesktopPairView, 2> m_DesktopPairViews{};
+        std::atomic<bool> m_DesktopPairDisplayed{false};
+        bool m_DesktopPairViewsEnabled = false;
+        bool m_RenderDesktopPair = false;
         bool m_NeedsResize = false;
         bool m_NeedsKeyframe = true;
         int m_ConsecutiveNoOutput = 0;

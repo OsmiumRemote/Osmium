@@ -66,10 +66,23 @@ class RemoteSessionProfile {
   /// Settings JSON entries in [next] that differ from [prev].
   static Map<String, dynamic> diff(OsmiumSettings prev, OsmiumSettings next) {
     final a = prev.toJson();
-    return {
-      for (final e in next.toJson().entries)
+    final b = next.toJson();
+    final changed = {
+      for (final e in b.entries)
         if (jsonEncode(a[e.key]) != jsonEncode(e.value)) e.key: e.value,
     };
+    const streamFields = [
+      ['resolutionSource', 'desiredWidth', 'desiredHeight'],
+      ['frameRateSource', 'desiredFps'],
+    ];
+    for (final fields in streamFields) {
+      if (fields.any(changed.containsKey)) {
+        for (final field in fields) {
+          changed[field] = b[field];
+        }
+      }
+    }
+    return changed;
   }
 
   Map<String, dynamic> toJson() => {

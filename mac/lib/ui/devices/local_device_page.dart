@@ -3,6 +3,8 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:macos_glass/macos_glass.dart'
+    show GlassButton, GlassButtonStyle, GlassControlSize;
 import 'package:macos_ui/macos_ui.dart';
 
 import '../../core/models/account_models.dart';
@@ -131,11 +133,6 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
                 },
               ),
               const MacosPulldownMenuDivider(),
-              MacosPulldownMenuItem(
-                title: Text(host.enabled ? '关闭允许远程协助' : '开启允许远程协助'),
-                enabled: app.initialized && !host.changing,
-                onTap: () => host.setEnabled(!host.enabled),
-              ),
               MacosPulldownMenuItem(
                 title: const Text('重新连接设备'),
                 onTap: app.retrySignaling,
@@ -273,15 +270,43 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
         ),
         ListenableBuilder(
           listenable: host,
-          builder: (context, _) => _ExtendedDisplayCard(
-            host: host,
-            busy: _invitingExtDisplay,
-            onAdd: () => _showAddExtendedDisplayPicker(context, app),
-            onOpenDisplaySettings: () =>
-                ref.read(platformBridgeProvider).openDisplaySettings(),
-            onDisconnect: (sessionId) =>
-                host.disconnectExtendedDisplay(sessionId),
-          ),
+          builder: (context, _) {
+            final extendedDisplays = _ExtendedDisplayCard(
+              host: host,
+              busy: _invitingExtDisplay,
+              onAdd: () => _showAddExtendedDisplayPicker(context, app),
+              onOpenDisplaySettings: () =>
+                  ref.read(platformBridgeProvider).openDisplaySettings(),
+              onDisconnect: host.disconnectExtendedDisplay,
+            );
+            final prompt = host.authorizationPrompt;
+            if (prompt == null) return extendedDisplays;
+            final authorize = !app.initialized || host.changing
+                ? null
+                : () => unawaited(host.authorizeRemoteAccess());
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 18,
+              children: [
+                GlassFocus(
+                  onActivate: authorize,
+                  child: GlassButton(
+                    onPressed: authorize,
+                    style: GlassButtonStyle.primary,
+                    size: GlassControlSize.large,
+                    expand: true,
+                    child: Text(prompt),
+                  ),
+                ),
+                if (!host.changing && host.error != null)
+                  Text(
+                    host.error!,
+                    style: const TextStyle(color: OsmiumMacTheme.danger),
+                  ),
+                extendedDisplays,
+              ],
+            );
+          },
         ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

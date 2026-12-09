@@ -21,6 +21,7 @@ import Osmium.Core.OsmiumSettings;
 import Osmium.Core.ClipboardService;
 import Osmium.Core.SettingsService;
 import Osmium.Core.WindowManagerService;
+import Osmium.Core.Win32CursorHelper;
 import Osmium.Core.LocalizationService;
 
 using namespace winrt::Microsoft::UI::Xaml;
@@ -101,6 +102,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         FullscreenLeftItem().Text(LocalizationService::GetString(L"Session_FullscreenBarLeft"));
         FullscreenRightItem().Text(LocalizationService::GetString(L"Session_FullscreenBarRight"));
         FullscreenMenuItem().Text(LocalizationService::GetString(L"Session_FullscreenEnter"));
+        ImmersiveFullscreenMenuItem().Text(LocalizationService::GetString(L"Session_ImmersiveFullscreen"));
         Closed([weak = get_weak()](auto const&, auto const&)
                {
                    if (auto self = weak.get()) self->Stop();
@@ -141,9 +143,50 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                     });
     }
 
+    void RemoteSessionWindow::BeginConnection(hstring const& targetName)
+    {
+        if (m_session || m_closed) return;
+        m_connectionPending = true;
+        m_connectionFailed = false;
+        m_viewModel.HostTitle(targetName.empty() ? L"Osmium" : targetName);
+        m_viewModel.StatusText(Core::LocalizationService::GetString(L"Assist_Connecting"));
+        m_viewModel.Waiting(true);
+        ConnectionProgressRing().IsActive(true);
+        ConnectionCancelButton().Content(box_value(hstring(Core::LocalizationService::GetString(L"Assist_CancelBtn"))));
+        ConnectionCancelButton().Visibility(Visibility::Visible);
+        SessionToolbar().Visibility(Visibility::Collapsed);
+        Title(L"Osmium · " + m_viewModel.HostTitle());
+    }
+
+    void RemoteSessionWindow::ReportConnectionStage(hstring const& stage)
+    {
+        if (!m_connectionPending || m_connectionFailed || m_closed) return;
+        m_viewModel.Waiting(true);
+        m_viewModel.StatusText(stage);
+    }
+
+    void RemoteSessionWindow::ShowConnectionFailure(hstring const& message)
+    {
+        if (!m_connectionPending || m_closed) return;
+        m_connectionFailed = true;
+        m_viewModel.Waiting(true);
+        m_viewModel.StatusText(message);
+        ConnectionProgressRing().IsActive(false);
+        ConnectionCancelButton().Content(box_value(hstring(Core::LocalizationService::GetString(L"Dialog_Close"))));
+    }
+
+    void RemoteSessionWindow::CancelConnection_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (m_connectionPending) Close();
+    }
+
     bool RemoteSessionWindow::AttachSession(hstring const& id)
     {
         if (m_session || m_closed) return false;
+        m_connectionPending = false;
+        m_connectionFailed = false;
+        ConnectionCancelButton().Visibility(Visibility::Collapsed);
+        SessionToolbar().Visibility(Visibility::Visible);
         m_session = Core::EmbeddedClientSession::Find(id);
         if (!m_session || m_session->StopRequested())
         {
@@ -157,6 +200,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         m_preferredBitrateKbps = preferences.BitrateKbps;
         m_fullscreenBarOnLeft = preferences.FullscreenBarOnLeft;
         UpdateFullscreenBarCorner();
+        m_automaticRelayFallback = preferences.AutomaticRelayFallback;
         m_showNetworkOsd = preferences.ShowNetworkOsd;
         m_networkOsdSize = preferences.NetworkOverlaySize;
         try
@@ -226,6 +270,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         const auto scale = std::max(0.1f, VideoPanel().CompositionScaleX());
         const auto width = std::max(64, static_cast<int>(std::ceil(std::max(320.0, VideoPanel().ActualWidth()) * scale)));
         const auto height = std::max(64, static_cast<int>(std::ceil(std::max(200.0, VideoPanel().ActualHeight()) * scale)));
+        ConnectionProgressRing().IsActive(true);
         if (!m_session->Start(get_abi(VideoPanel()), width, height, scale))
         {
             m_viewModel.StatusText(L"Could not initialize the remote video pipeline");
@@ -251,6 +296,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::Stop() noexcept
     {
         if (m_closed) return;
+        StopDesktopPair(false);
         m_closed = true;
         try
         {
@@ -275,6 +321,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         {
         }
         m_cursorCache.clear();
+        m_remoteCursorImage = nullptr;
+        Core::DestroyCursorHandle(std::exchange(m_remoteCursorImageHandle, nullptr));
+        m_remoteCursorImageShape = -1;
         m_blankCursor = nullptr;
         if (m_started) SaveProfile();
         if (m_session) m_session->Finish();
@@ -283,13 +332,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     bool RemoteSessionWindow::CanInput() const noexcept
     {
-        return m_started && m_focused && !m_closed && !m_menuOpen && !m_virtualDisplayDialogOpen && !(m_fullscreen && m_pointerInFullscreenBar) && !m_linkInterrupted && m_session && !m_session->StopRequested() && !m_session->ViewOnly() && m_hostStatus.InputAllowed;
+        return m_started && m_focused && !m_closed && !m_menuOpen && !m_virtualDisplayDialogOpen && !(m_fullscreen && m_pointerInFullscreenBar) && !m_linkInterrupted && !m_bossKeyHidden && m_session && !m_session->StopRequested() && !m_session->ViewOnly() && m_hostStatus.InputAllowed;
     }
 
     void RemoteSessionWindow::Tick()
     {
         if (!m_session || m_closed) return;
         CheckSessionVirtualDisplayRequestTimeout();
+        UpdateDesktopPair();
         if (m_fullscreenBarHideAt && std::chrono::steady_clock::now() >= *m_fullscreenBarHideAt)
         {
             m_fullscreenBarHideAt.reset();
@@ -311,9 +361,28 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (!m_linkInterrupted && interrupted) ReleaseInput();
         m_linkInterrupted = interrupted;
         m_cursorShape = snapshot.cursorShape;
+        if (snapshot.cursorImageRevision != m_cursorImageRevision)
+        {
+            m_cursorImageRevision = snapshot.cursorImageRevision;
+            auto previousCursor = std::move(m_remoteCursorImage);
+            void* previousHandle = std::exchange(m_remoteCursorImageHandle, nullptr);
+            m_remoteCursorImageShape = snapshot.cursorImageShape;
+            if (snapshot.cursorImage)
+            {
+                auto cursor = Core::CreateBitmapCursor(std::span<std::uint8_t const>(*snapshot.cursorImage),
+                    snapshot.cursorImageWidth, snapshot.cursorImageHeight, snapshot.cursorImageHotX,
+                    snapshot.cursorImageHotY, snapshot.cursorImageHasColor, &m_remoteCursorImageHandle);
+                if (cursor) m_remoteCursorImage = *cursor;
+            }
+            else m_remoteCursorImage = nullptr;
+            ApplyRemoteCursor();
+            previousCursor = nullptr;
+            Core::DestroyCursorHandle(previousHandle);
+        }
         if (snapshot.firstFrame)
         {
             m_viewModel.Waiting(false);
+            ConnectionProgressRing().IsActive(false);
             m_viewModel.StatusText(snapshot.stats.linkSilentMs > 2500 ? L"Connection interrupted" : L"Connected");
         }
         if (snapshot.stats.videoWidth > 0 && snapshot.stats.videoHeight > 0)
@@ -384,6 +453,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         m_fullscreenBarHideAt.reset();
         ReleaseInput();
         RefreshHostMenus();
+        AutomaticRelayFallbackItem().Text(Core::LocalizationService::GetString(L"Session_AutomaticRelayFallback"));
+        AutomaticRelayFallbackItem().IsChecked(m_automaticRelayFallback);
         RefreshLocalMicMenu();
         RefreshFrameRateMenu();
         RefreshResolutionMenu();
@@ -608,8 +679,21 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::ApplyVolume()
     {
         if (!m_session || !m_started) return;
-        m_session->Invoke<decltype(&Osmium_ClientSetOutputVolume)>("Osmium_ClientSetOutputVolume", static_cast<float>(m_viewModel.Volume() / 100.0));
-        m_session->Invoke<decltype(&Osmium_ClientSetMute)>("Osmium_ClientSetMute", m_viewModel.Muted() ? 1 : 0);
+        const float volume = m_bossKeyHidden ? 0.0f : static_cast<float>(m_viewModel.Volume() / 100.0);
+        m_session->Invoke<decltype(&Osmium_ClientSetOutputVolume)>("Osmium_ClientSetOutputVolume", volume);
+        m_session->Invoke<decltype(&Osmium_ClientSetMute)>("Osmium_ClientSetMute", m_bossKeyHidden || m_viewModel.Muted() ? 1 : 0);
+    }
+
+    void RemoteSessionWindow::SetBossKeyHidden(bool hidden)
+    {
+        if (m_bossKeyHidden == hidden) return;
+        m_bossKeyHidden = hidden;
+        if (hidden)
+        {
+            ReleaseInput();
+            ReleaseMouseCapture();
+        }
+        ApplyVolume();
     }
 
     void RemoteSessionWindow::Volume_Changed(IInspectable const&, Controls::Primitives::RangeBaseValueChangedEventArgs const& args)
@@ -780,6 +864,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void RemoteSessionWindow::Fullscreen_Click(IInspectable const&, RoutedEventArgs const&)
     {
+        if (m_immersiveFullscreen)
+        {
+            ImmersiveFullscreen_Click(nullptr, nullptr);
+            return;
+        }
         using namespace Microsoft::UI::Windowing;
         const auto window = AppWindow();
         if (!m_fullscreen)
@@ -922,19 +1011,32 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         const auto point = args.GetCurrentPoint(InputSurface());
         const auto viewport = VideoViewport();
         const double left = viewport.X, top = viewport.Y, width = viewport.Width, height = viewport.Height;
-        auto u = (point.Position().X - left) / std::max(1.0, width);
-        auto v = (point.Position().Y - top) / std::max(1.0, height);
-        float x = static_cast<float>(m_displayMode == 5 ? u - std::floor(u) : std::clamp(u, 0.0, 1.0));
-        float y = static_cast<float>(m_displayMode == 5 ? v - std::floor(v) : std::clamp(v, 0.0, 1.0));
-        switch (m_quarterTurns)
+        float x{}, y{};
+        if (m_desktopPairRequested)
         {
-            case 1:
+            if (!TryMapDesktopPairPoint(point.Position().X, point.Position().Y, x, y))
             {
-                const auto old = x; x = y; y = 1 - old; break;
-            } case 2: x = 1 - x; y = 1 - y; break;
-            case 3:
+                auto [button, down] = ButtonEdge(point.Properties().PointerUpdateKind());
+                if (button && !down)
+                {
+                    if (m_profile.swapMouseButtons && (button == 1 || button == 3)) button = button == 1 ? 3 : 1;
+                    m_session->Invoke<decltype(&Osmium_ClientSendMouseButton)>("Osmium_ClientSendMouseButton", button, 0);
+                }
+                args.Handled(true);
+                return;
+            }
+        }
+        else
+        {
+            auto u = (point.Position().X - left) / std::max(1.0, width);
+            auto v = (point.Position().Y - top) / std::max(1.0, height);
+            x = static_cast<float>(m_displayMode == 5 ? u - std::floor(u) : std::clamp(u, 0.0, 1.0));
+            y = static_cast<float>(m_displayMode == 5 ? v - std::floor(v) : std::clamp(v, 0.0, 1.0));
+            switch (m_quarterTurns)
             {
-                const auto old = x; x = 1 - y; y = old; break;
+                case 1: { const auto old = x; x = y; y = 1 - old; break; }
+                case 2: x = 1 - x; y = 1 - y; break;
+                case 3: { const auto old = x; x = 1 - y; y = old; break; }
             }
         }
         m_session->Invoke<decltype(&Osmium_ClientSendMouseMove)>("Osmium_ClientSendMouseMove", 1, x, y);
@@ -1188,7 +1290,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         return m_session && m_started && !m_closed && !m_session->StopRequested() && !m_session->ViewOnly() &&
             m_hostStatus.InputAllowed && m_hostStatus.SessionVirtualDisplay.has_value() &&
-            !m_hostStatus.RequiresSecureDesktopInput() && m_pendingVirtualDisplayRequest == 0;
+            !m_desktopPairRequested && !m_hostStatus.RequiresSecureDesktopInput() && m_pendingVirtualDisplayRequest == 0;
     }
 
     void RemoteSessionWindow::ShowVirtualDisplayNotice(std::wstring_view message)
@@ -1393,7 +1495,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         const auto& display = m_hostStatus.SessionVirtualDisplay;
         const bool viewingVirtual = display && display->Index >= 0 && display->Index == m_hostStatus.ActiveDisplayIndex;
-        return m_session && !m_session->ViewOnly() && m_hostStatus.InputAllowed && !viewingVirtual && !m_hostStatus.RequiresSecureDesktopInput() &&
+        return m_session && !m_session->ViewOnly() && m_hostStatus.InputAllowed && !viewingVirtual && !m_desktopPairRequested && !m_hostStatus.RequiresSecureDesktopInput() &&
             m_systemDisplay && m_systemDisplay->Token != 0 && m_systemDisplay->Index == m_hostStatus.ActiveDisplayIndex &&
             m_pendingDisplayIndex < 0 && !m_closed;
     }
@@ -1401,12 +1503,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::UpdateHostControlState()
     {
         m_viewModel.HostDisplayControlsEnabled(CanChangeHostDisplay());
-        m_viewModel.DisplaySwitchEnabled(!m_hostStatus.Displays.empty() && !m_hostStatus.ExtendedDisplay && m_pendingDisplayIndex < 0);
+        m_viewModel.DisplaySwitchEnabled(!m_hostStatus.Displays.empty() && !m_hostStatus.ExtendedDisplay &&
+            !m_desktopPairRequested && m_pendingDisplayIndex < 0);
         m_viewModel.DriverManagementAllowed(m_hostStatus.AllowDriverManagement && m_hostStatus.InputAllowed);
         m_viewModel.HostPrivacyAllowed(m_hostStatus.AllowPrivacyScreen &&
                                       (!m_hostStatus.RequiresSecureDesktopInput() || m_hostStatus.PrivacyScreenActive));
         m_viewModel.HostPrivacyActive(m_hostStatus.PrivacyScreenActive);
         SyncSessionVirtualDisplayMenu();
+        UpdateDesktopPair(true);
     }
 
     void RemoteSessionWindow::SwitchDisplay(int index)
@@ -1699,7 +1803,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         const bool wantsRelative = m_profile.mouseMode == 1 || (m_profile.mouseMode == 2 && smartFresh && m_hostStatus.SmartMouse->Mode == 2);
         const auto hwnd = winrt::Microsoft::UI::GetWindowFromWindowId(AppWindow().Id());
         if (!CanInput() || !m_firstFrame || !HasInputFocus() || m_pendingDisplayIndex >= 0 ||
-            m_hostStatus.RequiresSecureDesktopInput() || m_capturePaused || m_panning ||
+            m_hostStatus.RequiresSecureDesktopInput() || m_capturePaused || m_panning || m_desktopPairRequested ||
             !Core::SessionMouseCapture::IsForeground(hwnd) || !wantsRelative)
         {
             const bool restore = m_mouseCapture.Active() && m_profile.mouseMode == 2 && smartFresh && !wantsRelative;
@@ -1788,6 +1892,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             {
                 if (!m_blankCursor) m_blankCursor = InputDesktopResourceCursor::CreateFromModule(L"OsmiumEngine.dll", 101);
                 InputSurface().CustomCursor(m_blankCursor);
+                return;
+            }
+            if (m_profile.mouseMode == 0 && m_remoteCursorImageHandle &&
+                shape == m_remoteCursorImageShape && m_remoteCursorImage)
+            {
+                InputSurface().CustomCursor(m_remoteCursorImage);
                 return;
             }
             if (shape <= 0 || shape == 32512)

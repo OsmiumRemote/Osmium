@@ -6,6 +6,8 @@ namespace Osmium.UI.Xaml.View.Pages
     runtimeclass TouchLayoutsPage : Microsoft.UI.Xaml.Controls.Page
     {
         TouchLayoutsPage();
+        Microsoft.UI.Xaml.Visibility OwnedLayoutActionsVisibility(Int32 mode);
+        Microsoft.UI.Xaml.Visibility SharedLayoutActionsVisibility(Int32 mode);
         Osmium.ViewModels.TouchLayoutsViewModel ViewModel { get; };
     }
 }

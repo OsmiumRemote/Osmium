@@ -3,12 +3,13 @@
 #include "AdvancedTuning.h"
 #include "HostSystemAgent.h"
 #include "DriverSetupHelper.h"
+#include "VideoStreamLimits.h"
 
 #include <d3dcompiler.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <mutex>
+#include <string_view>
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -34,15 +35,7 @@ float4 main(uint vid : SV_VertexID) : SV_POSITION {
 }
 )";
 
-        const char* kHdrTonemapPsSource = R"(
-cbuffer CbTonemap : register(b0) {
-    float sdrScale;
-    uint srcMode;
-    uint outPq;
-    uint rotation;
-};
-Texture2D<float4> tex0 : register(t0);
-
+        const char* kHdrColorShaderSource = R"(
 float3 PqToNits(float3 pq) {
     const float m1 = 0.1593017578125;
     const float m2 = 78.84375;
@@ -71,6 +64,39 @@ float3 NitsToPq(float3 nits) {
     return lerp(0.0, pq, step(1e-9, L));
 }
 
+float3 LinearToSrgb(float3 c) {
+    c = saturate(c);
+    float3 lo = c * 12.92;
+    float3 hi = 1.055 * pow(max(c, 1e-6), 1.0 / 2.4) - 0.055;
+    return lerp(lo, hi, step(0.0031308, c));
+}
+
+float3 SrgbToLinear(float3 c) {
+    return lerp(c / 12.92, pow((c + 0.055) / 1.055, 2.4), step(0.04045, c));
+}
+
+float3 Bt709ToBt2020(float3 c) {
+    return float3(dot(c, float3(0.6274040, 0.3292830, 0.0433130)),
+                  dot(c, float3(0.0690970, 0.9195400, 0.0113620)),
+                  dot(c, float3(0.0163916, 0.0880132, 0.8955950)));
+}
+
+float3 Bt2020ToBt709(float3 c) {
+    return float3(dot(c, float3( 1.660491, -0.587641, -0.072850)),
+                  dot(c, float3(-0.124550,  1.132900, -0.008349)),
+                  dot(c, float3(-0.018151, -0.100579,  1.118730)));
+}
+)";
+
+        const char* kHdrTonemapPsSource = R"(
+cbuffer CbTonemap : register(b0) {
+    float sdrScale;
+    uint srcMode;
+    uint outPq;
+    uint rotation;
+};
+Texture2D<float4> tex0 : register(t0);
+
 float3 RollOffHighlights(float3 lin) {
     lin = max(lin, 0.0);
     const float knee = 0.95;
@@ -81,13 +107,6 @@ float3 RollOffHighlights(float3 lin) {
     float over = peak - knee;
     float newPeak = knee + (1.0 - knee) * (over / (over + 0.30));
     return saturate(lin * (newPeak / max(peak, 1e-6)));
-}
-
-float3 LinearToSrgb(float3 c) {
-    c = saturate(c);
-    float3 lo = c * 12.92;
-    float3 hi = 1.055 * pow(max(c, 1e-6), 1.0 / 2.4) - 0.055;
-    return lerp(lo, hi, step(0.0031308, c));
 }
 
 float4 main(float4 pos : SV_POSITION) : SV_TARGET {
@@ -104,12 +123,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         if (srcMode == 1) {
             return float4(saturate(raw), 1.0);
         }
-        float3 bt2020Lin;
-        bt2020Lin.r = dot(raw, float3(0.6274040, 0.3292830, 0.0433130));
-        bt2020Lin.g = dot(raw, float3(0.0690970, 0.9195400, 0.0113620));
-        bt2020Lin.b = dot(raw, float3(0.0163916, 0.0880132, 0.8955950));
-        bt2020Lin = max(bt2020Lin, 0.0);
-        return float4(NitsToPq(bt2020Lin * 80.0), 1.0);
+        return float4(NitsToPq(max(Bt709ToBt2020(raw), 0.0) * 80.0), 1.0);
     }
 
     if (srcMode == 2) {
@@ -120,11 +134,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
     float3 lin = float3(0.0, 0.0, 0.0);
 
     if (srcMode == 1) {
-        float3 bt2020 = PqToNits(saturate(raw)) / (scale * 80.0);
-        lin.r = dot(bt2020, float3( 1.660491, -0.587641, -0.072850));
-        lin.g = dot(bt2020, float3(-0.124550,  1.132900, -0.008349));
-        lin.b = dot(bt2020, float3(-0.018151, -0.100579,  1.118730));
-        lin = max(lin, 0.0);
+        lin = max(Bt2020ToBt709(PqToNits(raw) / (scale * 80.0)), 0.0);
     } else {
         lin = max(raw, 0.0) / scale;
     }
@@ -214,7 +224,8 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         const char* kCursorCompositePsSource = R"(
 cbuffer CbCursor : register(b0) {
     int2 cursorOrigin;
-    int2 pad;
+    float sdrWhiteNits;
+    float pad;
 };
 Texture2D<float4> cleanTex : register(t0);
 Texture2D<float4> curBlack : register(t1);
@@ -226,6 +237,12 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
     float3 dst = cleanTex.Load(int3(p, 0)).rgb;
     float3 b = curBlack.Load(int3(c, 0)).rgb;
     float3 w = curWhite.Load(int3(c, 0)).rgb;
+    if (sdrWhiteNits > 0.0) {
+        if (all(b == 0.0) && all(w == 1.0)) return float4(dst, 1.0);
+        float3 srgb = LinearToSrgb(Bt2020ToBt709(PqToNits(dst) / sdrWhiteNits));
+        float3 blended = SrgbToLinear(saturate(b + srgb * (w - b)));
+        return float4(NitsToPq(Bt709ToBt2020(blended) * sdrWhiteNits), 1.0);
+    }
     return float4(saturate(b + dst * (w - b)), 1.0);
 }
 )";
@@ -234,61 +251,99 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         {
             int32_t originX;
             int32_t originY;
-            int32_t pad0;
-            int32_t pad1;
+            float sdrWhiteNits;
+            float pad;
+        };
+
+        const char* kP010PsSource = R"(
+cbuffer CbP010 : register(b0) {
+    float2 sourcePerOutput;
+    uint2 sourceSize;
+};
+Texture2D<float4> pqRgb : register(t0);
+static const float3 bt2020 = float3(0.2627, 0.6780, 0.0593);
+static const float p010Scale = 64.0 / 65535.0;
+
+float3 ReadRgb(uint2 p) {
+    uint2 at = min(uint2(float2(p) * sourcePerOutput), sourceSize - uint2(1, 1));
+    return pqRgb.Load(int3(int2(at), 0)).rgb;
+}
+
+float Luma(float4 pos : SV_POSITION) : SV_TARGET {
+    float y = dot(ReadRgb(uint2(pos.xy)), bt2020);
+    return round(64.0 + 876.0 * y) * p010Scale;
+}
+
+float2 Chroma(float4 pos : SV_POSITION) : SV_TARGET {
+    uint2 p = uint2(pos.xy) * 2;
+    float3 rgb = (ReadRgb(p) + ReadRgb(p + uint2(1, 0)) +
+                  ReadRgb(p + uint2(0, 1)) + ReadRgb(p + uint2(1, 1))) * 0.25;
+    float y = dot(rgb, bt2020);
+    float2 uv = (rgb.br - y) / (2.0 * (1.0 - bt2020.br));
+    return round(clamp(512.0 + 896.0 * uv, 64.0, 960.0)) * p010Scale;
+}
+)";
+
+        struct CbP010Data
+        {
+            float sourcePerOutputX;
+            float sourcePerOutputY;
+            uint32_t sourceWidth;
+            uint32_t sourceHeight;
         };
 
         // Process-wide compiled HLSL bytecode cache (plain byte vectors, zero static COM objects)
         // so reconnects skip D3DCompile overhead completely.
+        std::vector<uint8_t> CompileShader(std::string_view source, const char* entry, const char* target)
+        {
+            ComPtr<ID3DBlob> blob;
+            if (FAILED(D3DCompile(source.data(), source.size(), nullptr, nullptr, nullptr,
+                                  entry, target, 0, 0, &blob, nullptr))) return {};
+            const auto* bytes = static_cast<const uint8_t*>(blob->GetBufferPointer());
+            return {bytes, bytes + blob->GetBufferSize()};
+        }
+
         const std::vector<uint8_t>& GetFullscreenQuadVsBytecode()
         {
-            static std::vector<uint8_t> bytecode;
-            static std::once_flag once;
-            std::call_once(once, []()
-            {
-                ComPtr<ID3DBlob> blob, err;
-                if (SUCCEEDED(D3DCompile(kHdrTonemapVsSource, strlen(kHdrTonemapVsSource), nullptr, nullptr, nullptr,
-                    "main", "vs_5_0", 0, 0, &blob, &err)) && blob)
-                {
-                    const auto* p = static_cast<const uint8_t*>(blob->GetBufferPointer());
-                    bytecode.assign(p, p + blob->GetBufferSize());
-                }
-            });
+            static const auto bytecode = CompileShader(kHdrTonemapVsSource, "main", "vs_5_0");
             return bytecode;
         }
 
         const std::vector<uint8_t>& GetHdrTonemapPsBytecode()
         {
-            static std::vector<uint8_t> bytecode;
-            static std::once_flag once;
-            std::call_once(once, []()
-            {
-                ComPtr<ID3DBlob> blob, err;
-                if (SUCCEEDED(D3DCompile(kHdrTonemapPsSource, strlen(kHdrTonemapPsSource), nullptr, nullptr, nullptr,
-                    "main", "ps_5_0", 0, 0, &blob, &err)) && blob)
-                {
-                    const auto* p = static_cast<const uint8_t*>(blob->GetBufferPointer());
-                    bytecode.assign(p, p + blob->GetBufferSize());
-                }
-            });
+            static const auto bytecode = CompileShader(
+                std::string(kHdrColorShaderSource) + kHdrTonemapPsSource, "main", "ps_5_0");
             return bytecode;
         }
 
         const std::vector<uint8_t>& GetCursorCompositePsBytecode()
         {
-            static std::vector<uint8_t> bytecode;
-            static std::once_flag once;
-            std::call_once(once, []()
-            {
-                ComPtr<ID3DBlob> blob, err;
-                if (SUCCEEDED(D3DCompile(kCursorCompositePsSource, strlen(kCursorCompositePsSource), nullptr, nullptr,
-                    nullptr, "main", "ps_5_0", 0, 0, &blob, &err)) && blob)
-                {
-                    const auto* p = static_cast<const uint8_t*>(blob->GetBufferPointer());
-                    bytecode.assign(p, p + blob->GetBufferSize());
-                }
-            });
+            static const auto bytecode = CompileShader(
+                std::string(kHdrColorShaderSource) + kCursorCompositePsSource, "main", "ps_5_0");
             return bytecode;
+        }
+
+        const std::array<std::vector<uint8_t>, 2>& GetP010PsBytecode()
+        {
+            static const std::array bytecode{
+                CompileShader(kP010PsSource, "Luma", "ps_5_0"),
+                CompileShader(kP010PsSource, "Chroma", "ps_5_0")};
+            return bytecode;
+        }
+
+        HRESULT CreateReadbackTexture(ID3D11Device* device, UINT width, UINT height, DXGI_FORMAT format,
+                                      ID3D11Texture2D** texture)
+        {
+            D3D11_TEXTURE2D_DESC desc{};
+            desc.Width = width;
+            desc.Height = height;
+            desc.MipLevels = 1;
+            desc.ArraySize = 1;
+            desc.Format = format;
+            desc.SampleDesc.Count = 1;
+            desc.Usage = D3D11_USAGE_STAGING;
+            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            return device->CreateTexture2D(&desc, nullptr, texture);
         }
 
         std::wstring ResolveMonitorDeviceName(const wchar_t* gdiDeviceName)
@@ -461,6 +516,139 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         return true;
     }
 
+    bool HostCapture::GetDesktopPairBounds(const std::vector<OsmiumDisplayInfo>& displays, RECT& bounds)
+    {
+        if (displays.size() != 2) return false;
+        const auto rect = [](const OsmiumDisplayInfo& d)
+        {
+            return RECT{d.left, d.top, d.left + d.width, d.top + d.height};
+        };
+        const RECT first = rect(displays[0]), second = rect(displays[1]);
+        RECT overlap{};
+        if (IntersectRect(&overlap, &first, &second) || !UnionRect(&bounds, &first, &second) ||
+            IsRectEmpty(&first) || IsRectEmpty(&second)) return false;
+        const LONG width = bounds.right - bounds.left;
+        const LONG height = bounds.bottom - bounds.top;
+        return width <= video::kMaxStreamWidth && height <= video::kMaxStreamWidth &&
+            static_cast<int64_t>(width) * height <=
+                static_cast<int64_t>(video::kMaxStreamWidth) * video::kMaxStreamHeight;
+    }
+
+    bool HostCapture::InitializeDesktopPair(int displayIndex)
+    {
+        std::vector<std::wstring> names;
+        const auto displays = EnumerateDisplays(&names);
+        RECT bounds{};
+        if (!GetDesktopPairBounds(displays, bounds)) return false;
+        Shutdown();
+
+        std::array<std::unique_ptr<HostCapture>, 2> captures;
+        for (size_t i = 0; i < captures.size(); ++i)
+        {
+            const auto& d = displays[i];
+            captures[i] = std::make_unique<HostCapture>();
+            m_DesktopPairRects[i] = {d.left, d.top, d.left + d.width, d.top + d.height};
+            if (!captures[i]->Initialize(d.index, false, names[i])) return false;
+        }
+        m_DesktopPair = std::move(captures);
+        m_DesktopPairValid = true;
+        m_DesktopPairDirty = true;
+        m_LastCompleteDesktopPairMs = NowMillis();
+        m_DisplayIndex = displayIndex;
+        m_OutputIsHdr = false;
+        m_DesktopRect = bounds;
+        m_Width = bounds.right - bounds.left;
+        m_Height = bounds.bottom - bounds.top;
+        m_RefreshRateHz = std::max(displays[0].refreshRate, displays[1].refreshRate);
+        return true;
+    }
+
+    bool HostCapture::CaptureDesktopPair(CapturedFrame& outFrame, int waitMs,
+                                         const std::atomic<bool>* privacyScreenActive)
+    {
+        if (!m_DesktopPairValid) return false;
+        if (privacyScreenActive && privacyScreenActive->load(std::memory_order_relaxed))
+        {
+            m_DesktopPairValid = false;
+            return false;
+        }
+        const uint64_t nowMs = NowMillis();
+        if (nowMs - m_LastDisplayModeCheckMs >= 1000)
+        {
+            m_LastDisplayModeCheckMs = nowMs;
+            const auto displays = EnumerateDisplays();
+            RECT bounds{};
+            m_DesktopPairValid = GetDesktopPairBounds(displays, bounds);
+            for (size_t i = 0; m_DesktopPairValid && i < m_DesktopPairRects.size(); ++i)
+            {
+                const auto& d = displays[i];
+                RECT rect{d.left, d.top, d.left + d.width, d.top + d.height};
+                m_DesktopPairValid = EqualRect(&rect, &m_DesktopPairRects[i]) != FALSE;
+            }
+            if (!m_DesktopPairValid) return false;
+        }
+
+        bool complete = true;
+        uint64_t captureTimeUs = 0;
+        for (size_t i = 0; i < m_DesktopPair.size(); ++i)
+        {
+            auto& capture = *m_DesktopPair[i];
+            auto& frame = m_DesktopPairFrames[i];
+            const bool captured = capture.CaptureNextFrame(frame, std::min(waitMs / 2, 5), false, privacyScreenActive);
+            if (capture.OnSecureDesktop())
+            {
+                m_DesktopPairValid = false;
+                return false;
+            }
+            complete = complete && captured;
+            m_DesktopPairDirty = m_DesktopPairDirty || (captured && frame.updated);
+            captureTimeUs = std::max(captureTimeUs, frame.captureTimeUs);
+        }
+        if (!complete)
+        {
+            if (nowMs - m_LastCompleteDesktopPairMs >= 3000) m_DesktopPairValid = false;
+            return false;
+        }
+        m_LastCompleteDesktopPairMs = nowMs;
+
+        outFrame.width = m_Width;
+        outFrame.height = m_Height;
+        outFrame.stride = m_Width * 4;
+        outFrame.captureTimeUs = captureTimeUs;
+        outFrame.isHdr10Pq = false;
+        outFrame.isYuv420 = false;
+        outFrame.yuv420Texture.Reset();
+        outFrame.updated = m_DesktopPairDirty || outFrame.pixelRevision != m_LastFrameRevision || !m_HasLastFrame;
+        if (!outFrame.updated)
+            return !(privacyScreenActive && privacyScreenActive->load(std::memory_order_relaxed));
+
+        const size_t bytes = static_cast<size_t>(outFrame.stride) * m_Height;
+        if (!m_HasLastFrame || outFrame.pixels.size() != bytes) outFrame.pixels.assign(bytes, 0);
+        for (size_t i = 0; i < m_DesktopPairFrames.size(); ++i)
+        {
+            const auto& rect = m_DesktopPairRects[i];
+            const auto& frame = m_DesktopPairFrames[i];
+            const int width = rect.right - rect.left, height = rect.bottom - rect.top;
+            if (frame.width != width || frame.height != height || frame.isHdr10Pq || frame.isYuv420 ||
+                frame.stride < width * 4 || frame.pixels.size() < static_cast<size_t>(frame.stride) * height)
+            {
+                m_DesktopPairValid = false;
+                return false;
+            }
+            const int x = rect.left - m_DesktopRect.left, y = rect.top - m_DesktopRect.top;
+            for (int row = 0; row < height; ++row)
+            {
+                auto* target = outFrame.pixels.data() + static_cast<size_t>(y + row) * outFrame.stride + x * 4;
+                const auto* source = frame.pixels.data() + static_cast<size_t>(row) * frame.stride;
+                memcpy(target, source, static_cast<size_t>(width) * 4);
+            }
+        }
+        m_HasLastFrame = true;
+        m_DesktopPairDirty = false;
+        outFrame.pixelRevision = ++m_LastFrameRevision;
+        return !(privacyScreenActive && privacyScreenActive->load(std::memory_order_relaxed));
+    }
+
     void HostCapture::ReleaseD3DResources()
     {
         m_SrcCopySrv.Reset();
@@ -494,9 +682,8 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         m_DuplicationDisplayMode = {};
         m_HasLastFrame = false;
         m_StagingTex.Reset();
-        m_StagingFmt = DXGI_FORMAT_UNKNOWN;
         m_HdrReadbackQueuedUs = 0;
-        m_Nv12 = {};
+        m_Yuv420 = {};
         m_DxgiPointerSeen = false;
         m_DxgiPointerVisible = false;
         m_DxgiPointerHasShape = false;
@@ -505,6 +692,8 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         m_DxgiPointerW = 0;
         m_DxgiPointerH = 0;
         m_DxgiPointerShapeGen = 0;
+        m_DxgiPointerShapeBytes = 0;
+        m_DxgiPointerHandle = nullptr;
         m_DxgiPointerRawBuf.clear();
         m_DxgiPointerBlack.clear();
         m_DxgiPointerWhite.clear();
@@ -514,6 +703,10 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
 
     void HostCapture::Shutdown()
     {
+        m_DesktopPair = {};
+        m_DesktopPairFrames = {};
+        m_DesktopPairValid = false;
+        m_DesktopPairDirty = false;
         ReleaseD3DResources();
         ReleaseCursorScratch();
         m_OnSecureDesktop = false;
@@ -729,6 +922,13 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         return m_GdiAniStep;
     }
 
+    CapturedCursorShape HostCapture::GetCursorShape(HCURSOR cursor) const
+    {
+        if (!cursor || cursor != m_DxgiPointerHandle || !m_DxgiPointerVisible || m_DxgiPointerShapeBytes == 0)
+            return {};
+        return {m_DxgiPointerShapeInfo, {m_DxgiPointerRawBuf.data(), m_DxgiPointerShapeBytes}, m_DxgiPointerShapeGen};
+    }
+
     void HostCapture::UpdateDxgiPointer(const DXGI_OUTDUPL_FRAME_INFO& frameInfo)
     {
         if (!m_Duplication || frameInfo.LastMouseUpdateTime.QuadPart == 0)
@@ -746,6 +946,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
             return;
         }
 
+        m_DxgiPointerShapeBytes = 0;
         m_DxgiPointerRawBuf.resize(frameInfo.PointerShapeBufferSize);
         UINT requiredSize = 0;
         DXGI_OUTDUPL_POINTER_SHAPE_INFO shapeInfo{};
@@ -763,7 +964,8 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
                 &requiredSize,
                 &shapeInfo);
         }
-        if (FAILED(hr) || requiredSize == 0 || shapeInfo.Width == 0 || shapeInfo.Height == 0)
+        if (FAILED(hr) || requiredSize == 0 || requiredSize > m_DxgiPointerRawBuf.size() ||
+            shapeInfo.Width == 0 || shapeInfo.Height == 0)
         {
             return;
         }
@@ -777,14 +979,16 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         }
 
         const size_t pixelCount = static_cast<size_t>(curW) * static_cast<size_t>(curH);
+        const size_t pitch = shapeInfo.Pitch;
+        const size_t minPitch = isMono ? (static_cast<size_t>(curW) + 7U) / 8U : static_cast<size_t>(curW) * 4U;
+        const size_t rows = static_cast<size_t>(curH) * (isMono ? 2U : 1U);
+        if (pitch < minPitch || pitch > requiredSize / rows || (isMono && (shapeInfo.Height & 1U))) return;
         m_DxgiPointerBlack.assign(pixelCount, 0xFF000000U);
         m_DxgiPointerWhite.assign(pixelCount, 0xFFFFFFFFU);
 
         const uint8_t* raw = m_DxgiPointerRawBuf.data();
-        const size_t pitch = shapeInfo.Pitch;
         if (isMono)
         {
-            if (pitch * static_cast<size_t>(curH) * 2U > requiredSize) return;
             for (int y = 0; y < curH; ++y)
             {
                 const uint8_t* andRow = raw + static_cast<size_t>(y) * pitch;
@@ -804,7 +1008,6 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         }
         else if (shapeInfo.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_COLOR)
         {
-            if (pitch * static_cast<size_t>(curH) > requiredSize) return;
             for (int y = 0; y < curH; ++y)
             {
                 const uint8_t* row = raw + static_cast<size_t>(y) * pitch;
@@ -829,7 +1032,6 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         }
         else if (shapeInfo.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MASKED_COLOR)
         {
-            if (pitch * static_cast<size_t>(curH) > requiredSize) return;
             for (int y = 0; y < curH; ++y)
             {
                 const uint8_t* row = raw + static_cast<size_t>(y) * pitch;
@@ -865,6 +1067,13 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         m_DxgiPointerH = curH;
         m_DxgiPointerHasShape = true;
         ++m_DxgiPointerShapeGen;
+        CURSORINFO cursor{sizeof(CURSORINFO)};
+        if (GetCursorInfo(&cursor) && (cursor.flags & CURSOR_SHOWING) && !(cursor.flags & CURSOR_SUPPRESSED))
+        {
+            m_DxgiPointerShapeInfo = shapeInfo;
+            m_DxgiPointerShapeBytes = requiredSize;
+            m_DxgiPointerHandle = cursor.hCursor;
+        }
     }
 
     bool HostCapture::RefreshMonitorBoundsForGdi()
@@ -924,6 +1133,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
 
     void HostCapture::RefreshOutputHdrState()
     {
+        if (IsDesktopPair()) return;
         uint64_t nowMs = NowMillis();
         if (m_LastWhiteQueryMs != 0 && (nowMs - m_LastWhiteQueryMs) < 2000)
         {
@@ -938,6 +1148,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
 
     bool HostCapture::RefreshOutputRefreshRate()
     {
+        if (IsDesktopPair()) return false;
         const wchar_t* devName = !m_DeviceName.empty()
                                      ? m_DeviceName.c_str()
                                      : (!m_TargetDeviceName.empty() ? m_TargetDeviceName.c_str() : nullptr);
@@ -1096,28 +1307,20 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
             m_TonemapH = outHeight;
         }
 
-        D3D11_TEXTURE2D_DESC stagingDesc{};
-        if (m_StagingTex) m_StagingTex->GetDesc(&stagingDesc);
-        if (stagingDesc.Format != dstFmt || stagingDesc.Width != outWidth || stagingDesc.Height != outHeight)
-        {
-            m_StagingTex.Reset();
-            D3D11_TEXTURE2D_DESC stDesc{};
-            stDesc.Width = outWidth;
-            stDesc.Height = outHeight;
-            stDesc.MipLevels = 1;
-            stDesc.ArraySize = 1;
-            stDesc.Format = dstFmt;
-            stDesc.SampleDesc.Count = 1;
-            stDesc.Usage = D3D11_USAGE_STAGING;
-            stDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-            if (FAILED(m_Device->CreateTexture2D(&stDesc, nullptr, &m_StagingTex)))
-            {
-                m_StagingFmt = DXGI_FORMAT_UNKNOWN;
-                return false;
-            }
-            m_StagingFmt = dstFmt;
-        }
+        return true;
+    }
 
+    bool HostCapture::StageRgbTexture(ID3D11Texture2D* source)
+    {
+        D3D11_TEXTURE2D_DESC src{}, staging{};
+        source->GetDesc(&src);
+        if (m_StagingTex) m_StagingTex->GetDesc(&staging);
+        if (src.Format != staging.Format || src.Width != staging.Width || src.Height != staging.Height)
+        {
+            if (FAILED(CreateReadbackTexture(m_Device.Get(), src.Width, src.Height, src.Format,
+                                             m_StagingTex.ReleaseAndGetAddressOf()))) return false;
+        }
+        m_Context->CopyResource(m_StagingTex.Get(), source);
         return true;
     }
 
@@ -1182,11 +1385,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         m_Context->PSSetShaderResources(0, 1, &nullSrv);
         m_Context->OMSetRenderTargets(1, &nullRtv, nullptr);
 
-        if (copyToStaging)
-        {
-            m_Context->CopyResource(m_StagingTex.Get(), m_TonemapRtTex.Get());
-        }
-        return true;
+        return !copyToStaging || StageRgbTexture(m_TonemapRtTex.Get());
     }
 
     bool HostCapture::InitDuplication()
@@ -1326,23 +1525,6 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         m_Width = std::max<int>(1, m_DesktopRect.right - m_DesktopRect.left);
         m_Height = std::max<int>(1, m_DesktopRect.bottom - m_DesktopRect.top);
 
-        D3D11_TEXTURE2D_DESC texDesc{};
-        texDesc.Width = static_cast<UINT>(m_Width);
-        texDesc.Height = static_cast<UINT>(m_Height);
-        texDesc.MipLevels = 1;
-        texDesc.ArraySize = 1;
-        texDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-        texDesc.SampleDesc.Count = 1;
-        texDesc.Usage = D3D11_USAGE_STAGING;
-        texDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-
-        if (FAILED(m_Device->CreateTexture2D(&texDesc, nullptr, &m_StagingTex)))
-        {
-            ReleaseD3DResources();
-            return false;
-        }
-
-        m_StagingFmt = DXGI_FORMAT_B8G8R8A8_UNORM;
         m_RefreshRateHz = QueryDisplayRefreshRateHz(m_DeviceName.c_str());
         m_LastFrameIsHdr10Pq = false;
         m_HasLastFrame = false;
@@ -1355,21 +1537,24 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         return true;
     }
 
-    bool HostCapture::PrepareNv12Conversion(int sourceWidth, int sourceHeight)
+    bool HostCapture::PrepareYuv420Conversion(int sourceWidth, int sourceHeight)
     {
-        auto& nv12 = m_Nv12;
-        if (nv12.sourceWidth == sourceWidth && nv12.sourceHeight == sourceHeight &&
-            nv12.outputWidth == m_Nv12Width && nv12.outputHeight == m_Nv12Height)
+        auto& yuv420 = m_Yuv420;
+        if (yuv420.sourceWidth == sourceWidth && yuv420.sourceHeight == sourceHeight &&
+            yuv420.outputWidth == m_Yuv420Width && yuv420.outputHeight == m_Yuv420Height &&
+            yuv420.outputFormat == m_Yuv420Format)
         {
-            return nv12.processor != nullptr;
+            return yuv420.ready;
         }
 
         if (m_LastFrameInGpu) m_HasLastFrame = false;
-        nv12 = {};
-        nv12.sourceWidth = sourceWidth;
-        nv12.sourceHeight = sourceHeight;
-        nv12.outputWidth = m_Nv12Width;
-        nv12.outputHeight = m_Nv12Height;
+        yuv420 = {};
+        yuv420.sourceWidth = sourceWidth;
+        yuv420.sourceHeight = sourceHeight;
+        yuv420.outputWidth = m_Yuv420Width;
+        yuv420.outputHeight = m_Yuv420Height;
+        yuv420.outputFormat = m_Yuv420Format;
+        const bool p010 = yuv420.IsP010();
 
         ComPtr<ID3D11VideoDevice> videoDevice;
         ComPtr<ID3D11VideoProcessorEnumerator> formats;
@@ -1380,18 +1565,18 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         content.OutputFrameRate = content.InputFrameRate;
         content.InputWidth = sourceWidth;
         content.InputHeight = sourceHeight;
-        content.OutputWidth = nv12.outputWidth;
-        content.OutputHeight = nv12.outputHeight;
+        content.OutputWidth = yuv420.outputWidth;
+        content.OutputHeight = yuv420.outputHeight;
         content.Usage = D3D11_VIDEO_USAGE_OPTIMAL_SPEED;
         constexpr auto inputColor = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
         constexpr auto outputColor = DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709;
         BOOL supportsConversion = FALSE;
-        if (FAILED(m_Device.As(&videoDevice)) || FAILED(m_Context.As(&nv12.context)) ||
+        if (!p010 && (FAILED(m_Device.As(&videoDevice)) || FAILED(m_Context.As(&yuv420.context)) ||
             FAILED(videoDevice->CreateVideoProcessorEnumerator(&content, &formats)) ||
             FAILED(formats.As(&conversions)) ||
             FAILED(conversions->CheckVideoProcessorFormatConversion(
                 DXGI_FORMAT_B8G8R8A8_UNORM, inputColor, DXGI_FORMAT_NV12, outputColor, &supportsConversion)) ||
-            !supportsConversion)
+            !supportsConversion))
         {
             return false;
         }
@@ -1401,7 +1586,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         desc.Height = sourceHeight;
         desc.MipLevels = 1;
         desc.ArraySize = 1;
-        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc.Format = p010 ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_B8G8R8A8_UNORM;
         desc.SampleDesc.Count = 1;
         desc.Usage = D3D11_USAGE_DEFAULT;
         desc.BindFlags = D3D11_BIND_RENDER_TARGET;
@@ -1412,22 +1597,28 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         outView.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D;
 
         bool inputSupportsRtv = false;
-        if (SUCCEEDED(m_Device->CreateTexture2D(&desc, nullptr, &nv12.input)) &&
-            SUCCEEDED(m_Device->CreateRenderTargetView(nv12.input.Get(), nullptr, &nv12.inputRtv)) &&
+        if (p010)
+        {
+            desc.BindFlags |= D3D11_BIND_SHADER_RESOURCE;
+            if (FAILED(m_Device->CreateTexture2D(&desc, nullptr, &yuv420.input))) return false;
+            inputSupportsRtv = SUCCEEDED(m_Device->CreateRenderTargetView(yuv420.input.Get(), nullptr, &yuv420.inputRtv));
+        }
+        else if (SUCCEEDED(m_Device->CreateTexture2D(&desc, nullptr, &yuv420.input)) &&
+            SUCCEEDED(m_Device->CreateRenderTargetView(yuv420.input.Get(), nullptr, &yuv420.inputRtv)) &&
             SUCCEEDED(
-                videoDevice->CreateVideoProcessorInputView(nv12.input.Get(), formats.Get(), &inView, &nv12.inputView)))
+                videoDevice->CreateVideoProcessorInputView(yuv420.input.Get(), formats.Get(), &inView, &yuv420.inputView)))
         {
             inputSupportsRtv = true;
         }
         else
         {
-            nv12.inputView.Reset();
-            nv12.inputRtv.Reset();
-            nv12.input.Reset();
+            yuv420.inputView.Reset();
+            yuv420.inputRtv.Reset();
+            yuv420.input.Reset();
             desc.BindFlags = 0;
-            if (FAILED(m_Device->CreateTexture2D(&desc, nullptr, &nv12.input)) ||
+            if (FAILED(m_Device->CreateTexture2D(&desc, nullptr, &yuv420.input)) ||
                 FAILED(
-                    videoDevice->CreateVideoProcessorInputView(nv12.input.Get(), formats.Get(), &inView, &nv12.inputView
+                    videoDevice->CreateVideoProcessorInputView(yuv420.input.Get(), formats.Get(), &inView, &yuv420.inputView
                     )))
             {
                 return false;
@@ -1438,67 +1629,144 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         {
             D3D11_TEXTURE2D_DESC cleanDesc = desc;
             cleanDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-            if (SUCCEEDED(m_Device->CreateTexture2D(&cleanDesc, nullptr, &nv12.cleanInput)) &&
-                SUCCEEDED(m_Device->CreateShaderResourceView(nv12.cleanInput.Get(), nullptr, &nv12.cleanInputSrv)) &&
+            if (SUCCEEDED(m_Device->CreateTexture2D(&cleanDesc, nullptr, &yuv420.cleanInput)) &&
+                SUCCEEDED(m_Device->CreateShaderResourceView(yuv420.cleanInput.Get(), nullptr, &yuv420.cleanInputSrv)) &&
                 EnsureGpuCursorPipeline())
             {
-                nv12.gpuCursorSupported = true;
+                yuv420.gpuCursorSupported = true;
             }
             else
             {
-                nv12.cleanInputSrv.Reset();
-                nv12.cleanInput.Reset();
-                nv12.gpuCursorSupported = false;
+                yuv420.cleanInputSrv.Reset();
+                yuv420.cleanInput.Reset();
+                yuv420.gpuCursorSupported = false;
             }
         }
 
-        desc.Width = nv12.outputWidth;
-        desc.Height = nv12.outputHeight;
-        desc.Format = DXGI_FORMAT_NV12;
+        desc.Width = yuv420.outputWidth;
+        desc.Height = yuv420.outputHeight;
+        desc.Format = yuv420.outputFormat;
         desc.BindFlags = D3D11_BIND_RENDER_TARGET;
-        if (FAILED(m_Device->CreateTexture2D(&desc, nullptr, &nv12.output))) return false;
-        desc.Usage = D3D11_USAGE_STAGING;
-        desc.BindFlags = 0;
-        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        if (FAILED(m_Device->CreateTexture2D(&desc, nullptr, &nv12.readback))) return false;
-        if (FAILED(m_Device->CreateTexture2D(&desc, nullptr, &nv12.readback2))) return false;
-        nv12.readbackIndex = 0;
-        nv12.readbackPending = false;
-        nv12.readbackHasUnflushed = false;
-
-        if (FAILED(
-                videoDevice->CreateVideoProcessorOutputView(nv12.output.Get(), formats.Get(), &outView, &nv12.outputView
-                )) ||
-            FAILED(videoDevice->CreateVideoProcessor(formats.Get(), 0, &nv12.processor)))
+        if (FAILED(m_Device->CreateTexture2D(&desc, nullptr, &yuv420.output))) return false;
+        if (p010)
         {
-            return false;
+            if (!PrepareP010Conversion())
+            {
+                OSM_LOG_WARN("HostCapture GPU P010 conversion unavailable; using RGB10 readback");
+                return false;
+            }
+        }
+        else
+        {
+            if (FAILED(videoDevice->CreateVideoProcessorOutputView(
+                    yuv420.output.Get(), formats.Get(), &outView, &yuv420.outputView)) ||
+                FAILED(videoDevice->CreateVideoProcessor(formats.Get(), 0, &yuv420.processor)))
+            {
+                return false;
+            }
+
+            auto* processor = yuv420.processor.Get();
+            const RECT srcRect{0, 0, sourceWidth, sourceHeight};
+            const RECT dstRect{0, 0, yuv420.outputWidth, yuv420.outputHeight};
+            yuv420.context->VideoProcessorSetStreamFrameFormat(processor, 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
+            yuv420.context->VideoProcessorSetStreamAutoProcessingMode(processor, 0, FALSE);
+            yuv420.context->VideoProcessorSetStreamSourceRect(processor, 0, TRUE, &srcRect);
+            yuv420.context->VideoProcessorSetStreamDestRect(processor, 0, TRUE, &dstRect);
+            yuv420.context->VideoProcessorSetOutputTargetRect(processor, TRUE, &dstRect);
+            yuv420.context->VideoProcessorSetStreamColorSpace1(processor, 0, inputColor);
+            yuv420.context->VideoProcessorSetOutputColorSpace1(processor, outputColor);
         }
 
-        auto* processor = nv12.processor.Get();
-        const RECT srcRect{0, 0, sourceWidth, sourceHeight};
-        const RECT dstRect{0, 0, nv12.outputWidth, nv12.outputHeight};
-        nv12.context->VideoProcessorSetStreamFrameFormat(processor, 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
-        nv12.context->VideoProcessorSetStreamAutoProcessingMode(processor, 0, FALSE);
-        nv12.context->VideoProcessorSetStreamSourceRect(processor, 0, TRUE, &srcRect);
-        nv12.context->VideoProcessorSetStreamDestRect(processor, 0, TRUE, &dstRect);
-        nv12.context->VideoProcessorSetOutputTargetRect(processor, TRUE, &dstRect);
-        nv12.context->VideoProcessorSetStreamColorSpace1(processor, 0, inputColor);
-        nv12.context->VideoProcessorSetOutputColorSpace1(processor, outputColor);
-        OSM_LOG_INFO("HostCapture GPU NV12 conversion ready (%dx%d -> %dx%d, gpuCursor=%d)",
-                     sourceWidth, sourceHeight, nv12.outputWidth, nv12.outputHeight,
-                     nv12.gpuCursorSupported ? 1 : 0);
+        yuv420.ready = true;
+        OSM_LOG_INFO("HostCapture GPU %s conversion ready (%dx%d -> %dx%d, gpuCursor=%d)",
+                     p010 ? "P010" : "NV12", sourceWidth, sourceHeight, yuv420.outputWidth, yuv420.outputHeight,
+                     yuv420.gpuCursorSupported ? 1 : 0);
+        return true;
+    }
+
+    bool HostCapture::PrepareP010Conversion()
+    {
+        auto& yuv420 = m_Yuv420;
+        if (FAILED(m_Device->CreateShaderResourceView(yuv420.input.Get(), nullptr, &yuv420.pqInputSrv))) return false;
+        const auto& shaders = GetP010PsBytecode();
+        constexpr std::array planeFormats{DXGI_FORMAT_R16_UNORM, DXGI_FORMAT_R16G16_UNORM};
+        for (size_t plane = 0; plane < planeFormats.size(); ++plane)
+        {
+            D3D11_RENDER_TARGET_VIEW_DESC view{};
+            view.Format = planeFormats[plane];
+            view.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+            if (shaders[plane].empty() ||
+                FAILED(m_Device->CreatePixelShader(shaders[plane].data(), shaders[plane].size(), nullptr,
+                                                   &yuv420.pqShaders[plane])) ||
+                FAILED(m_Device->CreateRenderTargetView(yuv420.output.Get(), &view, &yuv420.pqOutputViews[plane])))
+            {
+                return false;
+            }
+        }
+
+        const CbP010Data geometry{
+            static_cast<float>(yuv420.sourceWidth) / yuv420.outputWidth,
+            static_cast<float>(yuv420.sourceHeight) / yuv420.outputHeight,
+            static_cast<uint32_t>(yuv420.sourceWidth), static_cast<uint32_t>(yuv420.sourceHeight)};
+        D3D11_BUFFER_DESC buffer{};
+        buffer.ByteWidth = sizeof(geometry);
+        buffer.Usage = D3D11_USAGE_IMMUTABLE;
+        buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        const D3D11_SUBRESOURCE_DATA initialData{&geometry, 0, 0};
+        return SUCCEEDED(m_Device->CreateBuffer(&buffer, &initialData, &yuv420.pqGeometry));
+    }
+
+    bool HostCapture::BlitYuv420()
+    {
+        auto& yuv420 = m_Yuv420;
+        if (!yuv420.IsP010())
+        {
+            D3D11_VIDEO_PROCESSOR_STREAM stream{};
+            stream.Enable = TRUE;
+            stream.pInputSurface = yuv420.inputView.Get();
+            return SUCCEEDED(yuv420.context->VideoProcessorBlt(yuv420.processor.Get(), yuv420.outputView.Get(), 0, 1, &stream));
+        }
+
+        m_Context->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
+        m_Context->OMSetDepthStencilState(nullptr, 0);
+        m_Context->RSSetState(nullptr);
+        m_Context->IASetInputLayout(nullptr);
+        m_Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+        m_Context->VSSetShader(m_TonemapVs.Get(), nullptr, 0);
+        ID3D11ShaderResourceView* input = yuv420.pqInputSrv.Get();
+        ID3D11Buffer* geometry = yuv420.pqGeometry.Get();
+        m_Context->PSSetShaderResources(0, 1, &input);
+        m_Context->PSSetConstantBuffers(0, 1, &geometry);
+
+        for (size_t plane = 0; plane < yuv420.pqOutputViews.size(); ++plane)
+        {
+            ID3D11RenderTargetView* target = yuv420.pqOutputViews[plane].Get();
+            m_Context->OMSetRenderTargets(1, &target, nullptr);
+            D3D11_VIEWPORT viewport{};
+            viewport.Width = static_cast<float>(yuv420.outputWidth >> plane);
+            viewport.Height = static_cast<float>(yuv420.outputHeight >> plane);
+            viewport.MaxDepth = 1.0f;
+            m_Context->RSSetViewports(1, &viewport);
+            m_Context->PSSetShader(yuv420.pqShaders[plane].Get(), nullptr, 0);
+            m_Context->Draw(4, 0);
+        }
+
+        ID3D11ShaderResourceView* noInput = nullptr;
+        ID3D11RenderTargetView* noTarget = nullptr;
+        m_Context->PSSetShaderResources(0, 1, &noInput);
+        m_Context->OMSetRenderTargets(1, &noTarget, nullptr);
         return true;
     }
 
     bool HostCapture::EnsureGpuCursorTextures(int minWidth, int minHeight)
     {
-        auto& nv12 = m_Nv12;
+        auto& yuv420 = m_Yuv420;
         if (!m_Device) return false;
         const int reqW = std::clamp(minWidth, kMinCursorBoxSize, kMaxCursorBoxSize);
         const int reqH = std::clamp(minHeight, kMinCursorBoxSize, kMaxCursorBoxSize);
-        if (nv12.cursorBlackTex && nv12.cursorBlackSrv &&
-            nv12.cursorWhiteTex && nv12.cursorWhiteSrv &&
-            nv12.cursorTexWidth >= reqW && nv12.cursorTexHeight >= reqH)
+        if (yuv420.cursorBlackTex && yuv420.cursorBlackSrv &&
+            yuv420.cursorWhiteTex && yuv420.cursorWhiteSrv &&
+            yuv420.cursorTexWidth >= reqW && yuv420.cursorTexHeight >= reqH)
         {
             return true;
         }
@@ -1510,14 +1778,14 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         texW = std::min(texW, kMaxCursorBoxSize);
         texH = std::min(texH, kMaxCursorBoxSize);
 
-        nv12.cursorBlackSrv.Reset();
-        nv12.cursorBlackTex.Reset();
-        nv12.cursorWhiteSrv.Reset();
-        nv12.cursorWhiteTex.Reset();
-        nv12.cursorTexWidth = 0;
-        nv12.cursorTexHeight = 0;
-        nv12.uploadedDxgiShapeGen = 0;
-        nv12.uploadedCursorHandle = nullptr;
+        yuv420.cursorBlackSrv.Reset();
+        yuv420.cursorBlackTex.Reset();
+        yuv420.cursorWhiteSrv.Reset();
+        yuv420.cursorWhiteTex.Reset();
+        yuv420.cursorTexWidth = 0;
+        yuv420.cursorTexHeight = 0;
+        yuv420.uploadedDxgiShapeGen = 0;
+        yuv420.uploadedCursorHandle = nullptr;
 
         D3D11_TEXTURE2D_DESC ctd{};
         ctd.Width = static_cast<UINT>(texW);
@@ -1528,24 +1796,24 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         ctd.SampleDesc.Count = 1;
         ctd.Usage = D3D11_USAGE_DEFAULT;
         ctd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_Device->CreateTexture2D(&ctd, nullptr, &nv12.cursorBlackTex)) ||
-            FAILED(m_Device->CreateShaderResourceView(nv12.cursorBlackTex.Get(), nullptr, &nv12.cursorBlackSrv)) ||
-            FAILED(m_Device->CreateTexture2D(&ctd, nullptr, &nv12.cursorWhiteTex)) ||
-            FAILED(m_Device->CreateShaderResourceView(nv12.cursorWhiteTex.Get(), nullptr, &nv12.cursorWhiteSrv)))
+        if (FAILED(m_Device->CreateTexture2D(&ctd, nullptr, &yuv420.cursorBlackTex)) ||
+            FAILED(m_Device->CreateShaderResourceView(yuv420.cursorBlackTex.Get(), nullptr, &yuv420.cursorBlackSrv)) ||
+            FAILED(m_Device->CreateTexture2D(&ctd, nullptr, &yuv420.cursorWhiteTex)) ||
+            FAILED(m_Device->CreateShaderResourceView(yuv420.cursorWhiteTex.Get(), nullptr, &yuv420.cursorWhiteSrv)))
         {
             return false;
         }
 
-        nv12.cursorTexWidth = texW;
-        nv12.cursorTexHeight = texH;
+        yuv420.cursorTexWidth = texW;
+        yuv420.cursorTexHeight = texH;
         return true;
     }
 
     bool HostCapture::EnsureGpuCursorPipeline()
     {
-        auto& nv12 = m_Nv12;
+        auto& yuv420 = m_Yuv420;
         if (!m_Device || !m_Context) return false;
-        if (nv12.cursorVs && nv12.cursorPs && nv12.cursorCb &&
+        if (yuv420.cursorVs && yuv420.cursorPs && yuv420.cursorCb &&
             EnsureGpuCursorTextures(kMinCursorBoxSize, kMinCursorBoxSize))
         {
             return true;
@@ -1558,8 +1826,8 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
             OSM_LOG_WARN("HostCapture GPU cursor shader compile failed");
             return false;
         }
-        if (FAILED(m_Device->CreateVertexShader(vsBytes.data(), vsBytes.size(), nullptr, &nv12.cursorVs)) ||
-            FAILED(m_Device->CreatePixelShader(psBytes.data(), psBytes.size(), nullptr, &nv12.cursorPs)))
+        if (FAILED(m_Device->CreateVertexShader(vsBytes.data(), vsBytes.size(), nullptr, &yuv420.cursorVs)) ||
+            FAILED(m_Device->CreatePixelShader(psBytes.data(), psBytes.size(), nullptr, &yuv420.cursorPs)))
         {
             return false;
         }
@@ -1569,7 +1837,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         cbd.Usage = D3D11_USAGE_DYNAMIC;
         cbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
         cbd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        if (FAILED(m_Device->CreateBuffer(&cbd, nullptr, &nv12.cursorCb))) return false;
+        if (FAILED(m_Device->CreateBuffer(&cbd, nullptr, &yuv420.cursorCb))) return false;
 
         return EnsureGpuCursorTextures(kMinCursorBoxSize, kMinCursorBoxSize);
     }
@@ -1577,28 +1845,28 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
     bool HostCapture::DrawGpuCursorOntoInput(bool freshFrame, bool& outChanged)
     {
         outChanged = false;
-        auto& nv12 = m_Nv12;
-        if (!nv12.gpuCursorSupported || !nv12.hasCleanInput || !nv12.inputRtv || !nv12.cleanInputSrv)
+        auto& yuv420 = m_Yuv420;
+        if (!yuv420.gpuCursorSupported || !yuv420.hasCleanInput || !yuv420.inputRtv || !yuv420.cleanInputSrv)
         {
             return false;
         }
 
         auto restoreOldBox = [&]()
         {
-            if (!freshFrame && nv12.hasDrawnCursor &&
-                nv12.lastBoxRight > nv12.lastBoxLeft && nv12.lastBoxBottom > nv12.lastBoxTop)
+            if (!freshFrame && yuv420.hasDrawnCursor &&
+                yuv420.lastBoxRight > yuv420.lastBoxLeft && yuv420.lastBoxBottom > yuv420.lastBoxTop)
             {
                 D3D11_BOX oldBox{};
-                oldBox.left = static_cast<UINT>(nv12.lastBoxLeft);
-                oldBox.top = static_cast<UINT>(nv12.lastBoxTop);
+                oldBox.left = static_cast<UINT>(yuv420.lastBoxLeft);
+                oldBox.top = static_cast<UINT>(yuv420.lastBoxTop);
                 oldBox.front = 0;
-                oldBox.right = static_cast<UINT>(nv12.lastBoxRight);
-                oldBox.bottom = static_cast<UINT>(nv12.lastBoxBottom);
+                oldBox.right = static_cast<UINT>(yuv420.lastBoxRight);
+                oldBox.bottom = static_cast<UINT>(yuv420.lastBoxBottom);
                 oldBox.back = 1;
                 m_Context->CopySubresourceRegion(
-                    nv12.input.Get(), 0, oldBox.left, oldBox.top, 0,
-                    nv12.cleanInput.Get(), 0, &oldBox);
-                nv12.hasDrawnCursor = false;
+                    yuv420.input.Get(), 0, oldBox.left, oldBox.top, 0,
+                    yuv420.cleanInput.Get(), 0, &oldBox);
+                yuv420.hasDrawnCursor = false;
             }
         };
 
@@ -1623,17 +1891,17 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
                 curH = m_DxgiPointerH;
                 if (!EnsureGpuCursorTextures(curW, curH)) return false;
 
-                if (!nv12.uploadedFromDxgi || nv12.uploadedDxgiShapeGen != m_DxgiPointerShapeGen)
+                if (!yuv420.uploadedFromDxgi || yuv420.uploadedDxgiShapeGen != m_DxgiPointerShapeGen)
                 {
                     D3D11_BOX dstBox{0, 0, 0, static_cast<UINT>(curW), static_cast<UINT>(curH), 1};
-                    m_Context->UpdateSubresource(nv12.cursorBlackTex.Get(), 0, &dstBox,
+                    m_Context->UpdateSubresource(yuv420.cursorBlackTex.Get(), 0, &dstBox,
                                                  m_DxgiPointerBlack.data(), static_cast<UINT>(curW) * 4, 0);
-                    m_Context->UpdateSubresource(nv12.cursorWhiteTex.Get(), 0, &dstBox,
+                    m_Context->UpdateSubresource(yuv420.cursorWhiteTex.Get(), 0, &dstBox,
                                                  m_DxgiPointerWhite.data(), static_cast<UINT>(curW) * 4, 0);
-                    nv12.uploadedFromDxgi = true;
-                    nv12.uploadedDxgiShapeGen = m_DxgiPointerShapeGen;
-                    nv12.activeCursorW = curW;
-                    nv12.activeCursorH = curH;
+                    yuv420.uploadedFromDxgi = true;
+                    yuv420.uploadedDxgiShapeGen = m_DxgiPointerShapeGen;
+                    yuv420.activeCursorW = curW;
+                    yuv420.activeCursorH = curH;
                     shapeUpdated = true;
                 }
             }
@@ -1649,34 +1917,34 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
                 const int cx = ci.ptScreenPos.x - m_DesktopRect.left;
                 const int cy = ci.ptScreenPos.y - m_DesktopRect.top;
                 if (cx >= -kMaxCursorBoxSize && cy >= -kMaxCursorBoxSize &&
-                    cx < nv12.sourceWidth + kMaxCursorBoxSize && cy < nv12.sourceHeight + kMaxCursorBoxSize)
+                    cx < yuv420.sourceWidth + kMaxCursorBoxSize && cy < yuv420.sourceHeight + kMaxCursorBoxSize)
                 {
                     const uint64_t nowMs = NowMillis();
-                    const bool handleChanged = nv12.uploadedFromDxgi || (ci.hCursor != nv12.uploadedCursorHandle);
+                    const bool handleChanged = yuv420.uploadedFromDxgi || (ci.hCursor != yuv420.uploadedCursorHandle);
                     if (handleChanged)
                     {
                         int hotX = 0, hotY = 0, gw = 0, gh = 0;
                         if (!QueryGdiCursorMetrics(ci.hCursor, hotX, hotY, gw, gh))
                         {
-                            if (!freshFrame && nv12.hasDrawnCursor)
+                            if (!freshFrame && yuv420.hasDrawnCursor)
                             {
                                 restoreOldBox();
                                 outChanged = true;
                             }
                             return true;
                         }
-                        nv12.uploadedHotX = hotX;
-                        nv12.uploadedHotY = hotY;
-                        nv12.uploadedGdiW = gw;
-                        nv12.uploadedGdiH = gh;
+                        yuv420.uploadedHotX = hotX;
+                        yuv420.uploadedHotY = hotY;
+                        yuv420.uploadedGdiW = gw;
+                        yuv420.uploadedGdiH = gh;
                     }
 
-                    curW = std::clamp(nv12.uploadedGdiW, 32, kMaxCursorBoxSize);
-                    curH = std::clamp(nv12.uploadedGdiH, 32, kMaxCursorBoxSize);
+                    curW = std::clamp(yuv420.uploadedGdiW, 32, kMaxCursorBoxSize);
+                    curH = std::clamp(yuv420.uploadedGdiH, 32, kMaxCursorBoxSize);
                     const UINT prevStep = m_GdiAniStep;
                     const UINT aniStep = ResolveGdiAniStep(ci.hCursor, curW, curH, nowMs);
                     const bool aniAdvanced = (!handleChanged && aniStep != prevStep);
-                    const bool periodicCheck = (!handleChanged && !aniAdvanced && (nowMs - nv12.uploadedCursorMs) >=
+                    const bool periodicCheck = (!handleChanged && !aniAdvanced && (nowMs - yuv420.uploadedCursorMs) >=
                         120ULL);
 
                     if (handleChanged || aniAdvanced || periodicCheck)
@@ -1717,11 +1985,11 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
                             }
                         }
 
-                        nv12.uploadedFromDxgi = false;
-                        nv12.uploadedCursorHandle = ci.hCursor;
-                        nv12.uploadedCursorMs = nowMs;
-                        nv12.activeCursorW = curW;
-                        nv12.activeCursorH = curH;
+                        yuv420.uploadedFromDxgi = false;
+                        yuv420.uploadedCursorHandle = ci.hCursor;
+                        yuv420.uploadedCursorMs = nowMs;
+                        yuv420.activeCursorW = curW;
+                        yuv420.activeCursorH = curH;
                         if (pixelsChanged)
                         {
                             m_CursorPrevBlack.resize(tightCount);
@@ -1736,16 +2004,16 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
                                             static_cast<size_t>(curW) * 4);
                             }
                             D3D11_BOX dstBox{0, 0, 0, static_cast<UINT>(curW), static_cast<UINT>(curH), 1};
-                            m_Context->UpdateSubresource(nv12.cursorBlackTex.Get(), 0, &dstBox,
+                            m_Context->UpdateSubresource(yuv420.cursorBlackTex.Get(), 0, &dstBox,
                                                          m_CursorPrevBlack.data(), static_cast<UINT>(curW) * 4, 0);
-                            m_Context->UpdateSubresource(nv12.cursorWhiteTex.Get(), 0, &dstBox,
+                            m_Context->UpdateSubresource(yuv420.cursorWhiteTex.Get(), 0, &dstBox,
                                                          m_CursorPrevWhite.data(), static_cast<UINT>(curW) * 4, 0);
                             shapeUpdated = true;
                         }
                     }
 
-                    drawX = cx - nv12.uploadedHotX;
-                    drawY = cy - nv12.uploadedHotY;
+                    drawX = cx - yuv420.uploadedHotX;
+                    drawY = cy - yuv420.uploadedHotY;
                     cursorVisible = true;
                 }
             }
@@ -1753,7 +2021,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
 
         if (!cursorVisible)
         {
-            if (!freshFrame && nv12.hasDrawnCursor)
+            if (!freshFrame && yuv420.hasDrawnCursor)
             {
                 restoreOldBox();
                 outChanged = true;
@@ -1761,25 +2029,25 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
             return true;
         }
 
-        const int x0 = std::clamp(drawX, 0, nv12.sourceWidth);
-        const int y0 = std::clamp(drawY, 0, nv12.sourceHeight);
-        const int x1 = std::clamp(drawX + curW, 0, nv12.sourceWidth);
-        const int y1 = std::clamp(drawY + curH, 0, nv12.sourceHeight);
+        const int x0 = std::clamp(drawX, 0, yuv420.sourceWidth);
+        const int y0 = std::clamp(drawY, 0, yuv420.sourceHeight);
+        const int x1 = std::clamp(drawX + curW, 0, yuv420.sourceWidth);
+        const int y1 = std::clamp(drawY + curH, 0, yuv420.sourceHeight);
         const bool inBounds = (x1 > x0 && y1 > y0);
 
         if (!freshFrame)
         {
             if (!inBounds)
             {
-                if (nv12.hasDrawnCursor)
+                if (yuv420.hasDrawnCursor)
                 {
                     restoreOldBox();
                     outChanged = true;
                 }
                 return true;
             }
-            if (nv12.hasDrawnCursor && !shapeUpdated &&
-                drawX == nv12.lastCursorX && drawY == nv12.lastCursorY)
+            if (yuv420.hasDrawnCursor && !shapeUpdated &&
+                drawX == yuv420.lastCursorX && drawY == yuv420.lastCursorY)
             {
                 return true;
             }
@@ -1789,21 +2057,19 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         if (!inBounds) return true;
 
         D3D11_MAPPED_SUBRESOURCE cbMap{};
-        if (SUCCEEDED(m_Context->Map(nv12.cursorCb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &cbMap)))
-        {
-            auto* cb = static_cast<CbCursorData*>(cbMap.pData);
-            cb->originX = drawX;
-            cb->originY = drawY;
-            cb->pad0 = 0;
-            cb->pad1 = 0;
-            m_Context->Unmap(nv12.cursorCb.Get(), 0);
-        }
+        if (FAILED(m_Context->Map(yuv420.cursorCb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &cbMap))) return false;
+        auto* cb = static_cast<CbCursorData*>(cbMap.pData);
+        cb->originX = drawX;
+        cb->originY = drawY;
+        cb->sdrWhiteNits = yuv420.IsP010() ? std::max(1.0f, m_SdrWhiteScale) * 80.0f : 0.0f;
+        cb->pad = 0.0f;
+        m_Context->Unmap(yuv420.cursorCb.Get(), 0);
 
         m_Context->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
         m_Context->OMSetDepthStencilState(nullptr, 0);
         m_Context->RSSetState(nullptr);
 
-        ID3D11RenderTargetView* rtv = nv12.inputRtv.Get();
+        ID3D11RenderTargetView* rtv = yuv420.inputRtv.Get();
         m_Context->OMSetRenderTargets(1, &rtv, nullptr);
 
         D3D11_VIEWPORT vp{};
@@ -1817,12 +2083,12 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
 
         m_Context->IASetInputLayout(nullptr);
         m_Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-        m_Context->VSSetShader(nv12.cursorVs.Get(), nullptr, 0);
-        m_Context->PSSetShader(nv12.cursorPs.Get(), nullptr, 0);
-        ID3D11Buffer* cbPtr = nv12.cursorCb.Get();
+        m_Context->VSSetShader(yuv420.cursorVs.Get(), nullptr, 0);
+        m_Context->PSSetShader(yuv420.cursorPs.Get(), nullptr, 0);
+        ID3D11Buffer* cbPtr = yuv420.cursorCb.Get();
         m_Context->PSSetConstantBuffers(0, 1, &cbPtr);
         ID3D11ShaderResourceView* srvs[3] = {
-            nv12.cleanInputSrv.Get(), nv12.cursorBlackSrv.Get(), nv12.cursorWhiteSrv.Get()
+            yuv420.cleanInputSrv.Get(), yuv420.cursorBlackSrv.Get(), yuv420.cursorWhiteSrv.Get()
         };
         m_Context->PSSetShaderResources(0, 3, srvs);
         m_Context->Draw(4, 0);
@@ -1832,60 +2098,54 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         m_Context->PSSetShaderResources(0, 3, nullSrvs);
         m_Context->OMSetRenderTargets(1, &nullRtv, nullptr);
 
-        nv12.hasDrawnCursor = true;
-        nv12.lastCursorX = drawX;
-        nv12.lastCursorY = drawY;
-        nv12.lastBoxLeft = x0;
-        nv12.lastBoxTop = y0;
-        nv12.lastBoxRight = x1;
-        nv12.lastBoxBottom = y1;
+        yuv420.hasDrawnCursor = true;
+        yuv420.lastCursorX = drawX;
+        yuv420.lastCursorY = drawY;
+        yuv420.lastBoxLeft = x0;
+        yuv420.lastBoxTop = y0;
+        yuv420.lastBoxRight = x1;
+        yuv420.lastBoxBottom = y1;
         outChanged = true;
         return true;
     }
 
-    bool HostCapture::RefreshCachedNv12Cursor(bool keepOnGpu, bool captureCursor)
+    bool HostCapture::RefreshCachedYuv420Cursor(bool keepOnGpu, bool captureCursor)
     {
-        auto& nv12 = m_Nv12;
-        if (!nv12.processor || !nv12.gpuCursorSupported || !nv12.hasCleanInput) return false;
+        auto& yuv420 = m_Yuv420;
+        if (!yuv420.ready || !yuv420.gpuCursorSupported || !yuv420.hasCleanInput) return false;
 
         bool changed = false;
         if (captureCursor)
         {
             if (!DrawGpuCursorOntoInput(false, changed)) return false;
         }
-        else if (nv12.hasDrawnCursor &&
-            nv12.lastBoxRight > nv12.lastBoxLeft && nv12.lastBoxBottom > nv12.lastBoxTop)
+        else if (yuv420.hasDrawnCursor &&
+            yuv420.lastBoxRight > yuv420.lastBoxLeft && yuv420.lastBoxBottom > yuv420.lastBoxTop)
         {
             D3D11_BOX oldBox{};
-            oldBox.left = static_cast<UINT>(nv12.lastBoxLeft);
-            oldBox.top = static_cast<UINT>(nv12.lastBoxTop);
+            oldBox.left = static_cast<UINT>(yuv420.lastBoxLeft);
+            oldBox.top = static_cast<UINT>(yuv420.lastBoxTop);
             oldBox.front = 0;
-            oldBox.right = static_cast<UINT>(nv12.lastBoxRight);
-            oldBox.bottom = static_cast<UINT>(nv12.lastBoxBottom);
+            oldBox.right = static_cast<UINT>(yuv420.lastBoxRight);
+            oldBox.bottom = static_cast<UINT>(yuv420.lastBoxBottom);
             oldBox.back = 1;
             m_Context->CopySubresourceRegion(
-                nv12.input.Get(), 0, oldBox.left, oldBox.top, 0,
-                nv12.cleanInput.Get(), 0, &oldBox);
-            nv12.hasDrawnCursor = false;
+                yuv420.input.Get(), 0, oldBox.left, oldBox.top, 0,
+                yuv420.cleanInput.Get(), 0, &oldBox);
+            yuv420.hasDrawnCursor = false;
             changed = true;
         }
 
         if (!changed) return true;
 
-        D3D11_VIDEO_PROCESSOR_STREAM stream{};
-        stream.Enable = TRUE;
-        stream.pInputSurface = nv12.inputView.Get();
-        if (FAILED(nv12.context->VideoProcessorBlt(nv12.processor.Get(), nv12.outputView.Get(), 0, 1, &stream)))
-        {
-            return false;
-        }
+        if (!BlitYuv420()) return false;
         if (!keepOnGpu)
         {
-            nv12.readbackPending = false;
-            nv12.readbackHasUnflushed = false;
-            m_Context->CopyResource(nv12.readback.Get(), nv12.output.Get());
-            if (!ReadStagingPixels(nv12.readback.Get(), nv12.outputWidth,
-                                   static_cast<size_t>(nv12.outputHeight) * 3 / 2))
+            yuv420.readbackPending = false;
+            yuv420.readbackHasUnflushed = false;
+            m_Context->CopyResource(yuv420.readback.Get(), yuv420.output.Get());
+            if (!ReadStagingPixels(yuv420.readback.Get(), yuv420.RowBytes(),
+                                   static_cast<size_t>(yuv420.outputHeight) * 3 / 2))
             {
                 return false;
             }
@@ -1894,33 +2154,33 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         return true;
     }
 
-    bool HostCapture::FlushPendingNv12Readback()
+    bool HostCapture::FlushPendingYuv420Readback()
     {
-        auto& nv12 = m_Nv12;
-        if (!m_LastFrameIsNv12 || m_LastFrameInGpu || !nv12.readback2 || !nv12.readbackHasUnflushed)
+        auto& yuv420 = m_Yuv420;
+        if (!m_LastFrameIsYuv420 || m_LastFrameInGpu || !yuv420.readback2 || !yuv420.readbackHasUnflushed)
         {
             return false;
         }
         ID3D11Texture2D* pendingTex =
-            (nv12.readbackIndex == 0) ? nv12.readback2.Get() : nv12.readback.Get();
-        const size_t rows = static_cast<size_t>(nv12.outputHeight) * 3 / 2;
-        nv12.readbackHasUnflushed = false;
-        nv12.readbackPending = false;
-        return ReadStagingPixels(pendingTex, nv12.outputWidth, rows);
+            (yuv420.readbackIndex == 0) ? yuv420.readback2.Get() : yuv420.readback.Get();
+        const size_t rows = static_cast<size_t>(yuv420.outputHeight) * 3 / 2;
+        yuv420.readbackHasUnflushed = false;
+        yuv420.readbackPending = false;
+        return ReadStagingPixels(pendingTex, yuv420.RowBytes(), rows);
     }
 
-    bool HostCapture::CaptureNv12(ID3D11Texture2D* source, bool keepOnGpu, bool captureCursor)
+    bool HostCapture::CaptureYuv420(ID3D11Texture2D* source, bool keepOnGpu, bool captureCursor)
     {
-        if (!PrepareNv12Conversion(m_Width, m_Height)) return false;
-        auto& nv12 = m_Nv12;
-        if (captureCursor && !nv12.gpuCursorSupported) return false;
+        if (!PrepareYuv420Conversion(m_Width, m_Height)) return false;
+        auto& yuv420 = m_Yuv420;
+        if (captureCursor && !yuv420.gpuCursorSupported) return false;
 
-        m_Context->CopyResource(nv12.input.Get(), source);
+        m_Context->CopyResource(yuv420.input.Get(), source);
         if (captureCursor)
         {
-            m_Context->CopyResource(nv12.cleanInput.Get(), source);
-            nv12.hasCleanInput = true;
-            nv12.hasDrawnCursor = false;
+            m_Context->CopyResource(yuv420.cleanInput.Get(), source);
+            yuv420.hasCleanInput = true;
+            yuv420.hasDrawnCursor = false;
             bool cursorChanged = false;
             if (!DrawGpuCursorOntoInput(true, cursorChanged))
             {
@@ -1929,67 +2189,65 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         }
         else
         {
-            nv12.hasCleanInput = false;
-            nv12.hasDrawnCursor = false;
+            yuv420.hasCleanInput = false;
+            yuv420.hasDrawnCursor = false;
         }
 
-        D3D11_VIDEO_PROCESSOR_STREAM stream{};
-        stream.Enable = TRUE;
-        stream.pInputSurface = nv12.inputView.Get();
-        const HRESULT hr = nv12.context->VideoProcessorBlt(nv12.processor.Get(), nv12.outputView.Get(), 0, 1, &stream);
-        if (SUCCEEDED(hr))
+        if (BlitYuv420())
         {
             if (keepOnGpu) return true;
-            const size_t rows = static_cast<size_t>(nv12.outputHeight) * 3 / 2;
-            if (nv12.readback2)
+            const size_t rows = static_cast<size_t>(yuv420.outputHeight) * 3 / 2;
+            const size_t rowBytes = yuv420.RowBytes();
+            if (!yuv420.readback && SUCCEEDED(CreateReadbackTexture(m_Device.Get(), yuv420.outputWidth,
+                    yuv420.outputHeight, yuv420.outputFormat, yuv420.readback.GetAddressOf())))
             {
-                // [PATCH] 双缓冲读回。VideoProcessorBlt 之后立刻 Map 当前这块，会同步等
-                // GPU 把 blit 写完（实测 3~4ms，偶发 30ms 级尖峰）。改成两块 staging
-                // 轮转：这一帧的结果写进 writeTex，同时读上一帧已经写完的 readTex，
-                // Map 永远不会等待。尾帧会在下一次超时时通过 FlushPendingNv12Readback 冲出。
+                CreateReadbackTexture(m_Device.Get(), yuv420.outputWidth, yuv420.outputHeight,
+                                      yuv420.outputFormat, yuv420.readback2.GetAddressOf());
+            }
+            if (yuv420.readback2)
+            {
                 ID3D11Texture2D* writeTex =
-                    (nv12.readbackIndex == 0) ? nv12.readback.Get() : nv12.readback2.Get();
+                    (yuv420.readbackIndex == 0) ? yuv420.readback.Get() : yuv420.readback2.Get();
                 ID3D11Texture2D* readTex =
-                    (nv12.readbackIndex == 0) ? nv12.readback2.Get() : nv12.readback.Get();
+                    (yuv420.readbackIndex == 0) ? yuv420.readback2.Get() : yuv420.readback.Get();
                 bool ok = true;
-                if (!nv12.readbackPending)
+                if (!yuv420.readbackPending)
                 {
                     // 第一帧没有可读的旧数据，阻塞读一次把流水线建立起来
-                    m_Context->CopyResource(writeTex, nv12.output.Get());
-                    ok = ReadStagingPixels(writeTex, nv12.outputWidth, rows);
-                    nv12.readbackPending = ok;
-                    nv12.readbackHasUnflushed = false;
+                    m_Context->CopyResource(writeTex, yuv420.output.Get());
+                    ok = ReadStagingPixels(writeTex, rowBytes, rows);
+                    yuv420.readbackPending = ok;
+                    yuv420.readbackHasUnflushed = false;
                 }
                 else
                 {
-                    ok = ReadStagingPixels(readTex, nv12.outputWidth, rows);
+                    ok = ReadStagingPixels(readTex, rowBytes, rows);
                     if (ok)
                     {
-                        m_Context->CopyResource(writeTex, nv12.output.Get());
-                        nv12.readbackHasUnflushed = true;
+                        m_Context->CopyResource(writeTex, yuv420.output.Get());
+                        yuv420.readbackHasUnflushed = true;
                     }
                     else
                     {
-                        nv12.readbackPending = false;
-                        nv12.readbackHasUnflushed = false;
+                        yuv420.readbackPending = false;
+                        yuv420.readbackHasUnflushed = false;
                     }
                 }
-                nv12.readbackIndex ^= 1;
+                yuv420.readbackIndex ^= 1;
                 if (ok) return true;
             }
-            else
+            else if (yuv420.readback)
             {
-                m_Context->CopyResource(nv12.readback.Get(), nv12.output.Get());
-                if (ReadStagingPixels(nv12.readback.Get(), nv12.outputWidth,
-                                      static_cast<size_t>(nv12.outputHeight) * 3 / 2))
+                m_Context->CopyResource(yuv420.readback.Get(), yuv420.output.Get());
+                if (ReadStagingPixels(yuv420.readback.Get(), rowBytes, rows))
                 {
                     return true;
                 }
             }
         }
-        OSM_LOG_WARN("HostCapture GPU NV12 readback failed; using BGRA capture");
+        OSM_LOG_WARN("HostCapture GPU %s conversion or readback failed; using RGB capture", yuv420.IsP010() ? "P010" : "NV12");
         if (m_LastFrameInGpu) m_HasLastFrame = false;
-        nv12.processor.Reset();
+        yuv420.ready = false;
         return false;
     }
 
@@ -2025,10 +2283,24 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         return S_OK;
     }
 
-    bool HostCapture::QueueHdrReadback(ID3D11Texture2D* source, const D3D11_TEXTURE2D_DESC& desc)
+    bool HostCapture::CaptureHdrFrame(ID3D11Texture2D* source, const D3D11_TEXTURE2D_DESC& desc,
+                                      bool wantYuv420, bool keepOnGpu, bool captureCursor)
     {
-        m_HasTonemapSource = ConvertAcquiredTexture(source, desc, true);
+        m_HasTonemapSource = ConvertAcquiredTexture(source, desc, true, false);
         if (!m_HasTonemapSource) return false;
+        if (wantYuv420 && CaptureYuv420(m_TonemapRtTex.Get(), keepOnGpu, captureCursor))
+        {
+            ++m_LastFrameRevision;
+            m_LastFrameIsHdr10Pq = true;
+            m_LastFrameIsYuv420 = true;
+            m_LastFrameInGpu = keepOnGpu;
+            m_LastFrameWidth = m_Yuv420Width;
+            m_LastFrameHeight = m_Yuv420Height;
+            m_HasLastFrame = true;
+            return true;
+        }
+
+        if (!StageRgbTexture(m_TonemapRtTex.Get())) return false;
         m_HdrReadbackQueuedUs = NowMicros();
         m_Context->Flush();
         return true;
@@ -2053,7 +2325,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
 
         ++m_LastFrameRevision;
         m_LastFrameIsHdr10Pq = true;
-        m_LastFrameIsNv12 = false;
+        m_LastFrameIsYuv420 = false;
         m_LastFrameInGpu = false;
         m_LastFrameWidth = m_Width;
         m_LastFrameHeight = m_Height;
@@ -2064,6 +2336,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
     bool HostCapture::CaptureNextFrame(CapturedFrame& outFrame, int initialWaitMs, bool preferPqHdr,
                                        const std::atomic<bool>* privacyScreenActive, int cachedFrameWaitMs)
     {
+        if (IsDesktopPair()) return CaptureDesktopPair(outFrame, initialWaitMs, privacyScreenActive);
         // [PATCH] 诊断：每 2 秒汇总一次 duplication 的真实行为
         {
             const uint64_t diagNow = NowMillis();
@@ -2094,8 +2367,8 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         };
         outFrame.captureTimeUs = NowMicros();
         outFrame.isHdr10Pq = false;
-        outFrame.isNv12 = false;
-        outFrame.nv12Texture.Reset();
+        outFrame.isYuv420 = false;
+        outFrame.yuv420Texture.Reset();
         if (CaptureSecureDesktop(outFrame, captureCursor))
         {
             return true;
@@ -2153,25 +2426,25 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
             m_HasLastFrame = false;
             return false;
         }
-        // Enable zero-copy GPU NV12 conversion whenever client wants SDR — including when
-        // the host monitor is HDR (GPU tonemap -> m_TonemapRtTex BGRA -> GPU NV12 -> NVENC).
-        const bool wantNv12 = !wantPq &&
-            m_Nv12Width > 0 && m_Nv12Height > 0 && (m_Nv12Width % 2 == 0) && (m_Nv12Height % 2 == 0);
-        const bool wantGpuFrame = wantNv12 && m_EncoderDevice && m_EncoderDevice == m_Device.Get();
-        const bool hasUsableCache = m_HasLastFrame && m_LastFrameIsHdr10Pq == wantPq &&
-            (!m_LastFrameInGpu || wantGpuFrame) &&
-            (!m_LastFrameIsNv12 || (wantNv12 && m_LastFrameWidth == m_Nv12Width && m_LastFrameHeight == m_Nv12Height &&
-                (!captureCursor || m_Nv12.hasCleanInput)));
+        const bool wantYuv420 = m_Yuv420Format == (wantPq ? DXGI_FORMAT_P010 : DXGI_FORMAT_NV12) &&
+            m_Yuv420Width > 0 && m_Yuv420Height > 0 && (m_Yuv420Width % 2 == 0) && (m_Yuv420Height % 2 == 0);
+        const bool wantGpuFrame = wantYuv420 && m_EncoderDevice && m_EncoderDevice == m_Device.Get();
+        const auto hasUsableCache = [&]
+        {
+            return m_HasLastFrame && m_LastFrameIsHdr10Pq == wantPq && (!m_LastFrameInGpu || wantGpuFrame) &&
+                (!m_LastFrameIsYuv420 || (wantYuv420 && m_LastFrameWidth == m_Yuv420Width &&
+                    m_LastFrameHeight == m_Yuv420Height && (!captureCursor || m_Yuv420.hasCleanInput)));
+        };
         auto copyCachedFrame = [&](bool updated)
         {
-            if (m_LastFrameIsNv12 && !updated)
+            if (m_LastFrameIsYuv420 && !updated)
             {
-                RefreshCachedNv12Cursor(m_LastFrameInGpu, captureCursor);
+                RefreshCachedYuv420Cursor(m_LastFrameInGpu, captureCursor);
             }
-            const uint64_t revision = (captureCursor && !m_LastFrameIsNv12) ? 0 : m_LastFrameRevision;
+            const uint64_t revision = (captureCursor && !m_LastFrameIsYuv420) ? 0 : m_LastFrameRevision;
             if (m_LastFrameInGpu)
             {
-                outFrame.nv12Texture = m_Nv12.output;
+                outFrame.yuv420Texture = m_Yuv420.output;
             }
             else if (revision == 0 || revision != outFrame.pixelRevision)
             {
@@ -2179,13 +2452,13 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
             }
             outFrame.width = m_LastFrameWidth;
             outFrame.height = m_LastFrameHeight;
-            outFrame.stride = m_LastFrameIsNv12 ? m_LastFrameWidth : m_LastFrameWidth * 4;
+            outFrame.stride = m_LastFrameIsYuv420 ? m_Yuv420.RowBytes() : m_LastFrameWidth * 4;
             outFrame.pixelRevision = revision;
             outFrame.updated = updated;
             outFrame.isHdr10Pq = m_LastFrameIsHdr10Pq;
-            outFrame.isNv12 = m_LastFrameIsNv12;
-            if (newHdrFrame && outFrame.isHdr10Pq) outFrame.captureTimeUs = hdrCaptureUs;
-            if (captureCursor && !m_LastFrameIsNv12) OverlayCursor(outFrame);
+            outFrame.isYuv420 = m_LastFrameIsYuv420;
+            if (newHdrFrame && outFrame.isHdr10Pq && !outFrame.isYuv420) outFrame.captureTimeUs = hdrCaptureUs;
+            if (captureCursor && !m_LastFrameIsYuv420) OverlayCursor(outFrame);
             return true;
         };
 
@@ -2197,7 +2470,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         //（updated=false），于是 fresh fps 只有目标帧率的 1/3~1/6，画面卡成 PPT。
         // 用调用方算好的 initialWaitMs（≈一个帧间隔）等待，有 Present 时立即返回，不拖慢
         // 有帧的循环；只在桌面真的静止时才等满，而此时本来也没有新帧可发。
-        const bool boundedCacheWait = hasUsableCache && cachedFrameWaitMs >= 0;
+        const bool boundedCacheWait = hasUsableCache() && cachedFrameWaitMs >= 0;
         int waitMs = boundedCacheWait ? cachedFrameWaitMs : std::max(initialWaitMs, minWaitMs);
         // [PATCH] 自适应放大等待窗口。initialWaitMs 是"一个目标帧间隔"，当目标帧率高于
         // 桌面实际的 Present 频率时（例如 240fps 目标 → 4~5ms），这个窗口短于 DWM 的
@@ -2208,6 +2481,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
             const int steps = std::min<int>(static_cast<int>(m_TimeoutsSinceFrame), 3);
             waitMs = std::max(waitMs, std::min(33, std::max(waitMs, 4) << steps));
         }
+        if (newHdrFrame) waitMs = 0;
         m_DiagLastWaitMs = waitMs;
 
         const uint64_t waitDeadlineMs = NowMillis() + static_cast<uint64_t>(waitMs);
@@ -2256,7 +2530,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
             UpdateDxgiPointer(frameInfo);
 
             // A pointer-only update can reuse the desktop unless a previous readback failed.
-            if (frameInfo.LastPresentTime.QuadPart == 0 && hasUsableCache && m_ConsecutiveDuplFailures == 0)
+            if (frameInfo.LastPresentTime.QuadPart == 0 && hasUsableCache() && m_ConsecutiveDuplFailures == 0)
             {
                 ++m_DiagPointerOnly;
                 // [PATCH] DWM 的 pointer-only 更新（桌面内容没变、只有光标位置/形状变了）。
@@ -2264,9 +2538,9 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
                 if (captureCursor || newHdrFrame)
                 {
                     m_TimeoutsSinceFrame = 0;
-                    if (m_LastFrameIsNv12)
+                    if (m_LastFrameIsYuv420)
                     {
-                        RefreshCachedNv12Cursor(m_LastFrameInGpu, captureCursor);
+                        RefreshCachedYuv420Cursor(m_LastFrameInGpu, captureCursor);
                         ++m_LastFrameRevision;
                     }
                     return copyCachedFrame(true);
@@ -2274,16 +2548,16 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
 
                 // If host cursor capture was just disabled while a cursor was still drawn on the cached frame,
                 // erase it immediately and emit an updated frame so the stale cursor does not linger.
-                if (m_LastFrameIsNv12 && m_Nv12.hasDrawnCursor)
+                if (m_LastFrameIsYuv420 && m_Yuv420.hasDrawnCursor)
                 {
                     m_TimeoutsSinceFrame = 0;
-                    RefreshCachedNv12Cursor(m_LastFrameInGpu, false);
+                    RefreshCachedYuv420Cursor(m_LastFrameInGpu, false);
                     ++m_LastFrameRevision;
                     return copyCachedFrame(true);
                 }
 
                 // Flush any pipelined NV12 tail frame instead of holding it behind pointer-only events.
-                if (FlushPendingNv12Readback())
+                if (FlushPendingYuv420Readback())
                 {
                     desktopRes.Reset();
                     m_Duplication->ReleaseFrame();
@@ -2308,23 +2582,23 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
 
         if (hr == DXGI_ERROR_WAIT_TIMEOUT)
         {
-            if (hasUsableCache)
+            if (hasUsableCache())
             {
-                if (FlushPendingNv12Readback())
+                if (FlushPendingYuv420Readback())
                 {
                     ++m_LastFrameRevision;
                     m_TimeoutsSinceFrame = 0;
                     return copyCachedFrame(true);
                 }
-                if (m_LastFrameIsNv12 && !m_LastFrameInGpu)
+                if (m_LastFrameIsYuv420 && !m_LastFrameInGpu)
                 {
                     // Desktop went idle; reset double-buffered staging so the next discrete UI update
                     // is read immediately instead of waiting behind an old staging slot.
-                    m_Nv12.readbackPending = false;
+                    m_Yuv420.readbackPending = false;
                 }
-                if (m_LastFrameIsNv12 && !captureCursor && m_Nv12.hasDrawnCursor)
+                if (m_LastFrameIsYuv420 && !captureCursor && m_Yuv420.hasDrawnCursor)
                 {
-                    RefreshCachedNv12Cursor(m_LastFrameInGpu, false);
+                    RefreshCachedYuv420Cursor(m_LastFrameInGpu, false);
                     ++m_LastFrameRevision;
                     m_TimeoutsSinceFrame = 0;
                     return copyCachedFrame(true);
@@ -2336,12 +2610,12 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
             {
                 ++m_DiagTimeouts;
             }
-            if (hasUsableCache)
+            if (hasUsableCache())
             {
                 // When DXGI Desktop Duplication is healthy and simply waiting because desktop
                 // pixels haven't changed, never inject GDI BitBlt CPU frames into a GPU NV12
                 // pipeline (which caused periodic chroma/filter shifts and 20-40ms hitches).
-                if (!m_OutputIsHdr && !m_LastFrameIsNv12 && nowMs - m_LastDxgiFrameOrGdiProbeMs >= 4000)
+                if (!m_OutputIsHdr && !m_LastFrameIsYuv420 && nowMs - m_LastDxgiFrameOrGdiProbeMs >= 4000)
                 {
                     m_LastDxgiFrameOrGdiProbeMs = nowMs;
                     if (captureGdi(false))
@@ -2364,22 +2638,23 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
                 source->GetDesc(&desc);
                 if (wantPq && IsHdrCaptureFormat(desc.Format))
                 {
-                    if (m_HdrReadbackQueuedUs == 0) QueueHdrReadback(source.Get(), desc);
-                    return false;
+                    return m_HdrReadbackQueuedUs == 0 &&
+                        CaptureHdrFrame(source.Get(), desc, wantYuv420, wantGpuFrame, captureCursor) &&
+                        m_HdrReadbackQueuedUs == 0 && copyCachedFrame(true);
                 }
                 if (!wantPq && IsHdrCaptureFormat(desc.Format) && ConvertAcquiredTexture(source.Get(), desc, false) &&
                     ReadStagingPixels(m_StagingTex.Get(), static_cast<size_t>(m_Width) * 4, m_Height))
                 {
                     ++m_LastFrameRevision;
                     m_LastFrameIsHdr10Pq = false;
-                    m_LastFrameIsNv12 = false;
+                    m_LastFrameIsYuv420 = false;
                     m_LastFrameInGpu = false;
                     m_LastFrameWidth = m_Width;
                     m_LastFrameHeight = m_Height;
                     return copyCachedFrame(true);
                 }
             }
-            if (m_HasLastFrame && !m_LastFrameIsNv12)
+            if (m_HasLastFrame && !m_LastFrameIsYuv420)
             {
                 if (wantPq && !m_LastFrameIsHdr10Pq) return copyCachedFrame(false);
                 return false;
@@ -2449,42 +2724,44 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
                 return captureGdi(true);
             }
 
-            if (m_HdrReadbackQueuedUs != 0) return hasUsableCache && copyCachedFrame(newHdrFrame);
+            if (m_HdrReadbackQueuedUs != 0) return hasUsableCache() && copyCachedFrame(false);
             if (wantPq && IsHdrCaptureFormat(acqDesc.Format))
             {
-                if (!QueueHdrReadback(acquiredTex.Get(), acqDesc)) return false;
-                return hasUsableCache && copyCachedFrame(newHdrFrame);
+                if (!CaptureHdrFrame(acquiredTex.Get(), acqDesc, wantYuv420, wantGpuFrame, captureCursor)) return false;
+                m_ConsecutiveDuplFailures = 0;
+                if (frameInfo.LastPresentTime.QuadPart != 0) ++m_DiagNewFrames;
+                const bool hdrFrameReady = m_HdrReadbackQueuedUs == 0;
+                return hasUsableCache() && copyCachedFrame(hdrFrameReady || newHdrFrame);
             }
 
-            bool outputNv12 = false;
+            bool outputYuv420 = false;
             bool copied = false;
             m_HasTonemapSource = false;
             const bool rotated = m_DuplicationRotation >= DXGI_MODE_ROTATION_ROTATE90;
             const bool bgra = acqDesc.Format == DXGI_FORMAT_B8G8R8A8_UNORM;
-            if (wantNv12 && bgra && !rotated &&
-                CaptureNv12(acquiredTex.Get(), wantGpuFrame, captureCursor))
+            if (!wantPq && wantYuv420 && bgra && !rotated &&
+                CaptureYuv420(acquiredTex.Get(), wantGpuFrame, captureCursor))
             {
-                outputNv12 = true;
+                outputYuv420 = true;
                 mapSucceeded = true;
             }
             else if ((bgra && rotated) || acqDesc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ||
                 acqDesc.Format == DXGI_FORMAT_R10G10B10A2_UNORM)
             {
-                if (wantNv12)
+                if (!wantPq && wantYuv420)
                 {
                     // Zero-copy GPU HDR->SDR tonemap directly into GPU NV12 texture!
                     if (ConvertAcquiredTexture(acquiredTex.Get(), acqDesc, false, false) && m_TonemapRtTex)
                     {
                         m_HasTonemapSource = true;
-                        if (CaptureNv12(m_TonemapRtTex.Get(), wantGpuFrame, captureCursor))
+                        if (CaptureYuv420(m_TonemapRtTex.Get(), wantGpuFrame, captureCursor))
                         {
-                            outputNv12 = true;
+                            outputYuv420 = true;
                             mapSucceeded = true;
                         }
-                        else if (m_StagingTex)
+                        else
                         {
-                            m_Context->CopyResource(m_StagingTex.Get(), m_TonemapRtTex.Get());
-                            copied = true;
+                            copied = StageRgbTexture(m_TonemapRtTex.Get());
                         }
                     }
                 }
@@ -2496,31 +2773,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
             }
             else if (bgra)
             {
-                D3D11_TEXTURE2D_DESC stagingDesc{};
-                if (m_StagingTex) m_StagingTex->GetDesc(&stagingDesc);
-                if (stagingDesc.Format != acqDesc.Format || stagingDesc.Width != acqDesc.Width ||
-                    stagingDesc.Height != acqDesc.Height)
-                {
-                    m_StagingTex.Reset();
-                    D3D11_TEXTURE2D_DESC stDesc{};
-                    stDesc.Width = acqDesc.Width;
-                    stDesc.Height = acqDesc.Height;
-                    stDesc.MipLevels = 1;
-                    stDesc.ArraySize = 1;
-                    stDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-                    stDesc.SampleDesc.Count = 1;
-                    stDesc.Usage = D3D11_USAGE_STAGING;
-                    stDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-                    if (SUCCEEDED(m_Device->CreateTexture2D(&stDesc, nullptr, &m_StagingTex)))
-                    {
-                        m_StagingFmt = DXGI_FORMAT_B8G8R8A8_UNORM;
-                    }
-                }
-                if (m_StagingTex && m_StagingFmt == acqDesc.Format)
-                {
-                    m_Context->CopyResource(m_StagingTex.Get(), acquiredTex.Get());
-                    copied = true;
-                }
+                copied = StageRgbTexture(acquiredTex.Get());
             }
 
             if (copied)
@@ -2531,10 +2784,10 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
             {
                 ++m_LastFrameRevision;
                 m_LastFrameIsHdr10Pq = false;
-                m_LastFrameIsNv12 = outputNv12;
-                m_LastFrameInGpu = outputNv12 && wantGpuFrame;
-                m_LastFrameWidth = outputNv12 ? m_Nv12Width : m_Width;
-                m_LastFrameHeight = outputNv12 ? m_Nv12Height : m_Height;
+                m_LastFrameIsYuv420 = outputYuv420;
+                m_LastFrameInGpu = outputYuv420 && wantGpuFrame;
+                m_LastFrameWidth = outputYuv420 ? m_Yuv420Width : m_Width;
+                m_LastFrameHeight = outputYuv420 ? m_Yuv420Height : m_Height;
                 m_HasLastFrame = true;
             }
         }
@@ -2567,7 +2820,7 @@ float4 main(float4 pos : SV_POSITION) : SV_TARGET {
         outFrame.height = m_Height;
         outFrame.stride = m_Width * 4;
         outFrame.isHdr10Pq = false;
-        outFrame.isNv12 = false;
+        outFrame.isYuv420 = false;
         // SyncThreadDesktopToInput already attached this thread to the desktop that currently owns
         // the user's input. Only the normal-desktop path needs to prove it is *not* on a secure
         // desktop; the secure path must not insist on the desktop being named "Winlogon", because

@@ -246,7 +246,7 @@ class _ProgressBody extends StatelessWidget {
           ),
           child: Text(
             status,
-            key: ValueKey(status),
+            key: ValueKey(status.split('\n').first),
             style: const TextStyle(
               fontFamily: OsmiumTheme.fontFamily,
               fontSize: 13.5,

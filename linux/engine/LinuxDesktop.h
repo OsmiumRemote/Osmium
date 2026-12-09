@@ -92,5 +92,7 @@ __attribute__((visibility("default"))) std::vector<DisplayInfo> WaylandDisplays(
 __attribute__((visibility("default"))) void RequestWaylandPermissions(bool input, bool remember,
     std::function<void(const char*)> reply);
 __attribute__((visibility("default"))) void ReleaseWaylandPermissions();
+__attribute__((visibility("default"))) void SetWaylandPermissionChangedCallback(
+    std::function<void()> callback);
 
 } // namespace osmium::linux_desktop

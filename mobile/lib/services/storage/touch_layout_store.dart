@@ -38,8 +38,9 @@ class TouchLayoutStore {
       bool gameMode,
     })
   >
-  load({String? accountScope}) async {
+  load({String? accountScope, bool refresh = false}) async {
     final prefs = await _ensurePrefs();
+    if (refresh) await prefs.reload();
     final raw = prefs.getString(_storageKey(accountScope));
     if (raw == null || raw.isEmpty) return _defaults();
     try {
@@ -94,7 +95,14 @@ class TouchLayoutStore {
       enabled: enabled,
       gameMode: gameMode,
     );
-    await prefs.setString(_storageKey(accountScope), config.encode());
+    try {
+      if (!await prefs.setString(_storageKey(accountScope), config.encode())) {
+        throw StateError('Could not save touch layouts');
+      }
+    } catch (_) {
+      await prefs.reload();
+      rethrow;
+    }
   }
 
   Future<void> changeExistingPreset(

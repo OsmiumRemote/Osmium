@@ -124,6 +124,84 @@ namespace Osmium::Core
         }
     }
 
+    std::optional<winrt::Microsoft::UI::Input::InputCursor> CreateBitmapCursor(
+        std::span<std::uint8_t const> pixels, int width, int height, int hotX, int hotY,
+        bool hasColor, void** cursorHandle) noexcept
+    {
+        if (!cursorHandle) return std::nullopt;
+        *cursorHandle = nullptr;
+        if (width <= 0 || width > 512 || height <= 0 || height > 512 ||
+            hotX < 0 || hotX >= width || hotY < 0 || hotY >= height) return std::nullopt;
+
+        const std::size_t maskStride = (static_cast<std::size_t>(width) + 31) / 32 * 4;
+        const std::size_t maskLength = maskStride * static_cast<std::size_t>(height) * (hasColor ? 1 : 2);
+        const std::size_t colorLength = hasColor ? static_cast<std::size_t>(width) * height * 4 : 0;
+        if (pixels.size() != maskLength + colorLength) return std::nullopt;
+
+        struct MonochromeBitmapInfo
+        {
+            BITMAPINFOHEADER Header{};
+            RGBQUAD Colors[2]{};
+        } maskInfo;
+        maskInfo.Header.biSize = sizeof(BITMAPINFOHEADER);
+        maskInfo.Header.biWidth = width;
+        maskInfo.Header.biHeight = -height * (hasColor ? 1 : 2);
+        maskInfo.Header.biPlanes = 1;
+        maskInfo.Header.biBitCount = 1;
+        maskInfo.Header.biCompression = BI_RGB;
+        maskInfo.Colors[0] = {0, 0, 0, 0};
+        maskInfo.Colors[1] = {255, 255, 255, 0};
+
+        HBITMAP mask{};
+        HBITMAP color{};
+        HCURSOR cursor{};
+        void* maskBits{};
+        void* colorBits{};
+        try
+        {
+            mask = CreateDIBSection(nullptr, reinterpret_cast<BITMAPINFO*>(&maskInfo), DIB_RGB_COLORS,
+                &maskBits, nullptr, 0);
+            if (!mask || !maskBits) throw std::runtime_error("Could not create cursor mask bitmap");
+            std::memcpy(maskBits, pixels.data(), maskLength);
+
+            if (hasColor)
+            {
+                BITMAPINFO colorInfo{};
+                colorInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+                colorInfo.bmiHeader.biWidth = width;
+                colorInfo.bmiHeader.biHeight = -height;
+                colorInfo.bmiHeader.biPlanes = 1;
+                colorInfo.bmiHeader.biBitCount = 32;
+                colorInfo.bmiHeader.biCompression = BI_RGB;
+                color = CreateDIBSection(nullptr, &colorInfo, DIB_RGB_COLORS, &colorBits, nullptr, 0);
+                if (!color || !colorBits) throw std::runtime_error("Could not create cursor color bitmap");
+                std::memcpy(colorBits, pixels.data() + maskLength, colorLength);
+            }
+
+            ICONINFO icon{};
+            icon.fIcon = FALSE;
+            icon.xHotspot = static_cast<DWORD>(hotX);
+            icon.yHotspot = static_cast<DWORD>(hotY);
+            icon.hbmMask = mask;
+            icon.hbmColor = color;
+            cursor = static_cast<HCURSOR>(CreateIconIndirect(&icon));
+            if (!cursor) throw std::runtime_error("Could not create cursor handle");
+            auto projected = CreateInputCursor(cursor);
+            *cursorHandle = cursor;
+            cursor = nullptr;
+            if (color) DeleteObject(color);
+            if (mask) DeleteObject(mask);
+            return projected;
+        }
+        catch (...)
+        {
+            if (cursor) DestroyCursor(cursor);
+            if (color) DeleteObject(color);
+            if (mask) DeleteObject(mask);
+            return std::nullopt;
+        }
+    }
+
     bool TryCreateMirroredSystemArrowCursor(void** cursorHandle, std::optional<winrt::Microsoft::UI::Input::InputCursor>* inputCursor) noexcept
     {
         if (!cursorHandle || !inputCursor) return false;

@@ -36,6 +36,13 @@ struct OsmiumDisplayInfo
 
 };
 
+struct OsmiumDesktopPairView
+{
+    float sourceX, sourceY, sourceWidth, sourceHeight;
+    float destinationX, destinationY, destinationWidth, destinationHeight;
+    bool operator==(OsmiumDesktopPairView const&) const = default;
+};
+
 struct OsmiumVirtualDisplayInfo
 {
     std::uint32_t slotId;
@@ -227,6 +234,8 @@ using OsmiumClientStatsCallback = void (*)(const OsmiumClientStats* stats);
 using OsmiumClientEndedCallback = void (*)(std::int32_t reasonCode, const char* reasonMessage);
 using OsmiumClientStatusJsonCallback = void (*)(const char* statusJson);
 using OsmiumClientCursorShapeCallback = void (*)(std::int32_t shapeId);
+using OsmiumClientCursorImageCallback = void (*)(std::int32_t shapeId, std::int32_t width, std::int32_t height,
+    std::int32_t hotX, std::int32_t hotY, std::int32_t hasColor, std::uint8_t const* pixels, std::int32_t length);
 using OsmiumHostStatsCallback = void (*)(const OsmiumHostStats* stats);
 using OsmiumHostEndedCallback = void (*)(std::int32_t reasonCode, const char* reasonMessage);
 using OsmiumHostEndedContextCallback = void (*)(void* context, std::int32_t reasonCode, const char* reasonMessage);
@@ -328,6 +337,8 @@ __declspec(dllimport) void Osmium_ConfigureTransportP2pUpgrade(
 
 
 __declspec(dllimport) std::int32_t Osmium_GetTransportRoute(void* transport);
+__declspec(dllimport) std::int32_t Osmium_GetTransportLossSample(void* transport);
+__declspec(dllimport) void Osmium_SetAutomaticRelayFallback(void* transport, std::int32_t enabled);
 __declspec(dllimport) std::int32_t Osmium_GetDirectRecoveryState(void* transport);
 
 
@@ -443,6 +454,10 @@ __declspec(dllimport) void Osmium_ClientSetDisplayMode(void* clientHandle, std::
 __declspec(dllimport) void Osmium_ClientSetViewPan(void* clientHandle, float panX, float panY);
 __declspec(dllimport) void Osmium_ClientSetViewRotation(void* clientHandle, std::int32_t quarterTurns);
 __declspec(dllimport) void Osmium_ClientSwitchDisplay(void* clientHandle, std::int32_t displayIndex);
+__declspec(dllimport) void Osmium_ClientRequestDesktopPair(void* clientHandle, std::uint32_t requestId, std::int32_t enabled);
+__declspec(dllimport) void Osmium_ClientSetDesktopPairViews(void* clientHandle, std::int32_t enabled,
+    OsmiumDesktopPairView const* first, OsmiumDesktopPairView const* second);
+__declspec(dllimport) std::int32_t Osmium_ClientIsDesktopPairDisplayed(void* clientHandle);
 __declspec(dllimport) void Osmium_ClientSetHostDisplaySetting(void* clientHandle, std::uint32_t displayToken,
                                                   std::int32_t displayIndex, std::int32_t setting, std::int32_t value);
 __declspec(dllimport) void Osmium_ClientUpdateVideoParams(
@@ -455,6 +470,7 @@ __declspec(dllimport) void Osmium_ClientUpdateVideoParams(
     std::int32_t enableYuv444);
 __declspec(dllimport) void Osmium_ClientSetMouseMode(void* clientHandle, std::int32_t mouseMode, std::int32_t hideHostCursor);
 __declspec(dllimport) void Osmium_ClientSetCursorShapeCallback(void* clientHandle, OsmiumClientCursorShapeCallback cb);
+__declspec(dllimport) void Osmium_ClientSetCursorImageCallback(void* clientHandle, OsmiumClientCursorImageCallback cb);
 __declspec(dllimport) void Osmium_ClientSetVirtualAudio(
     void* clientHandle,
     std::int32_t virtualSpeaker,

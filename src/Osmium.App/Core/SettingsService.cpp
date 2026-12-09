@@ -346,7 +346,9 @@ namespace Osmium::Core
 #define READ_BOOL(name) settings.name = ReadBoolean(json, JsonFieldKey(WIDEN(#name)), settings.name)
 #define READ_INT(name) settings.name = ReadInteger(json, JsonFieldKey(WIDEN(#name)), settings.name)
 #define READ_STRING(name) if (json.HasKey(JsonFieldKey(WIDEN(#name)))) settings.name = std::wstring(ReadString(json, JsonFieldKey(WIDEN(#name))))
-        READ_BOOL(ConservativeNatPunch); READ_BOOL(BypassLocalProxy); READ_BOOL(EnableEncryption);
+        READ_BOOL(ConservativeNatPunch); READ_BOOL(BypassLocalProxy); READ_BOOL(EnableEncryption); READ_BOOL(AutomaticRelayFallback); READ_BOOL(ShowLaunchAnimation);
+        settings.BossKeyModifiers = static_cast<std::uint32_t>(std::clamp(ReadInteger(json, L"bossKeyModifiers", static_cast<long long>(settings.BossKeyModifiers)), 0LL, 15LL));
+        settings.BossKeyVirtualKey = static_cast<std::uint32_t>(std::clamp(ReadInteger(json, L"bossKeyVirtualKey", static_cast<long long>(settings.BossKeyVirtualKey)), 0LL, 0xFFFFLL));
         READ_BOOL(AllowRemoteControl); READ_BOOL(RequireApprovalDialog); READ_BOOL(FullscreenBarOnLeft);
         READ_INT(ClientOutputVolume); READ_INT(HostDisplayIndex); READ_INT(HostMaxWidth); READ_INT(HostMaxHeight);
         READ_BOOL(HostLimitVideoRates); READ_BOOL(HostFixedFrameRate); READ_INT(HostMaxFps); READ_INT(HostMaxBitrateKbps);
@@ -518,7 +520,8 @@ namespace Osmium::Core
 #define WRITE_BOOL(name) json.Insert(JsonFieldKey(WIDEN(#name)), JsonValue::CreateBooleanValue(settings.name))
 #define WRITE_INT(name) WriteNumber(json, JsonFieldKey(WIDEN(#name)), settings.name)
 #define WRITE_STRING(name) json.Insert(JsonFieldKey(WIDEN(#name)), JsonValue::CreateStringValue(settings.name))
-        WRITE_BOOL(ConservativeNatPunch); WRITE_BOOL(BypassLocalProxy); WRITE_BOOL(EnableEncryption);
+        WRITE_BOOL(ConservativeNatPunch); WRITE_BOOL(BypassLocalProxy); WRITE_BOOL(EnableEncryption); WRITE_BOOL(AutomaticRelayFallback); WRITE_BOOL(ShowLaunchAnimation);
+        WRITE_INT(BossKeyModifiers); WRITE_INT(BossKeyVirtualKey);
         WRITE_BOOL(AllowRemoteControl); WRITE_BOOL(RequireApprovalDialog); WRITE_BOOL(FullscreenBarOnLeft);
         WRITE_INT(ClientOutputVolume); WRITE_INT(HostDisplayIndex); WRITE_INT(HostMaxWidth); WRITE_INT(HostMaxHeight);
         WRITE_BOOL(HostLimitVideoRates); WRITE_BOOL(HostFixedFrameRate); WRITE_INT(HostMaxFps); WRITE_INT(HostMaxBitrateKbps);

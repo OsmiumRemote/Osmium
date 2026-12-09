@@ -65,35 +65,51 @@ int main()
     assert(!IdleDirectKeepaliveDue(1800, 2100, 0));
 
     constexpr uint64_t promotedAt = 1000;
+    using osmium::relaypath::DirectUnreachable;
+    assert(!DirectUnreachable(6499, promotedAt));
+    assert(DirectUnreachable(6500, promotedAt));
+    assert(!DirectUnreachable(6500, 6400));
+
+    using osmium::relaypath::SevereDirectLoss;
+    assert(!SevereDirectLoss(3000, 2990, 0, 200, false, false));
+    assert(!SevereDirectLoss(3000, 2990, 4800, 5, false, true));
+    assert(!SevereDirectLoss(3000, 2990, 4800, 6, false, false));
+    assert(SevereDirectLoss(3000, 2990, 4800, 6, false, true));
+    assert(!SevereDirectLoss(3000, 1200, 4800, 50, false, false));
+    assert(!SevereDirectLoss(3000, 2990, 1800, 50, false, false));
+    assert(SevereDirectLoss(3000, 2990, 1800, 50, true, false));
+
     osmium::relaypath::DirectHealth loss;
-    assert(!loss.ShouldReturn(2000, promotedAt, 2000, 2000, 1500, false));
     assert(!loss.ShouldReturn(3000, promotedAt, 3000, 3000, 1500, false));
-    assert(!loss.ShouldReturn(4800, promotedAt, 4800, 4800, 100, false));
-    assert(!loss.ShouldReturn(5000, promotedAt, 5000, 5000, 1500, false));
-    assert(loss.ShouldReturn(7200, promotedAt, 7200, 7200, 1500, false));
+    assert(!loss.ShouldReturn(13000, promotedAt, 13000, 13000, 1500, false));
+    assert(!loss.ShouldReturn(14000, promotedAt, 14000, 14000, 1500, true));
+    assert(!loss.ShouldReturn(23999, promotedAt, 23999, 23999, 1500, true));
+    assert(!loss.ShouldReturn(24000, promotedAt, 24000, 21000, 1500, true));
+    assert(loss.ShouldReturn(24000, promotedAt, 24000, 23900, 1500, true));
+    assert(!loss.ShouldReturn(24100, promotedAt, 24100, 24100, 100, true));
 
     osmium::relaypath::DirectHealth noMedia;
-    assert(!noMedia.ShouldReturn(2800, promotedAt, 1000, 0, 0, false));
-    assert(noMedia.ShouldReturn(2800, promotedAt, 1000, 2600, 0, false));
-    assert(!noMedia.ShouldReturn(2600, promotedAt, 0, 2500, 0, false));
-    assert(noMedia.ShouldReturn(2700, promotedAt, 0, 2600, 0, false));
-    assert(!noMedia.ShouldReturn(2700, 2750, 1000, 2600, 0, false));
+    assert(!noMedia.ShouldReturn(6499, promotedAt, promotedAt, 6399, 0, false));
+    assert(!noMedia.ShouldReturn(6500, promotedAt, promotedAt, 0, 0, false));
+    assert(noMedia.ShouldReturn(6500, promotedAt, promotedAt, 6400, 0, false));
+    assert(noMedia.ShouldReturn(6500, promotedAt, 0, 6400, 0, false));
+    assert(!noMedia.ShouldReturn(6600, promotedAt, 6500, 6500, 0, false));
 
     osmium::relaypath::DirectHealth afterSwitch{2000};
-    assert(!afterSwitch.ShouldReturn(4600, 3000, 4600, 4600, 1500, false));
-    assert(afterSwitch.ShouldReturn(6800, 3000, 6800, 6800, 1500, false));
+    assert(!afterSwitch.ShouldReturn(4600, 3000, 4600, 4600, 1500, true));
+    assert(!afterSwitch.ShouldReturn(12000, 3000, 12000, 12000, 1500, true));
 
     osmium::relaypath::DirectHealth reassembly;
     assert(!reassembly.ShouldReturn(3000, promotedAt, 3000, 3000, 0, true));
-    assert(!reassembly.ShouldReturn(6200, promotedAt, 6200, 3000, 0, true));
-    assert(reassembly.ShouldReturn(6200, promotedAt, 6200, 6000, 0, true));
+    assert(!reassembly.ShouldReturn(15000, promotedAt, 15000, 14900, 0, true));
 
     osmium::relaypath::MediaPathHealth live;
-    assert(live.Update(3000, 2990, 0, 21, false) == 0);
-    assert(live.Update(3200, 3190, 7309, 21, true) == 3200);
-    assert(live.Update(6000, 5990, 5900, 21, true) == 3200);
-    assert(live.Update(6300, 6290, 0, 21, false) == 0);
-    assert(live.Update(7000, 5000, 0, 21, false) == 5000);
-    assert(live.Update(7020, 7010, 0, 21, false) == 0);
-    assert(live.Update(7400, 7390, 0, 330, false) == 7400);
+    assert(live.Update(3000, 2990, 0, 21) == 0);
+    assert(live.Update(3200, 3190, 7309, 21) == 3200);
+    assert(live.Update(6000, 5990, 5900, 21) == 3200);
+    assert(live.Update(6300, 6290, 0, 21) == 0);
+    assert(live.Update(7000, 5000, 0, 21) == 5000);
+    assert(live.Update(7020, 7010, 0, 21) == 0);
+    assert(live.Update(7400, 7390, 0, 330) == 0);
+    assert(live.Update(7500, 7490, 320, 330) == 7500);
 }

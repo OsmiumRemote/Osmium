@@ -127,7 +127,7 @@ class SessionView extends StatefulWidget {
 }
 
 class _SessionViewState extends State<SessionView>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static bool _savedRailFolded = false;
 
   late final AnimationController _videoReveal;
@@ -142,12 +142,24 @@ class _SessionViewState extends State<SessionView>
   // Focus hopping between two fields passes through nothing for a poll or
   // two; the IME waits that out instead of flickering.
   Timer? _lowerTimer;
-  final Map<PhysicalKeyboardKey, WinKeySpec> _heldPhysicalKeys = {};
+  bool _currentRoute = false;
+  bool _appFocused = false;
+  bool _localTextFocused = false;
 
   bool get _androidKeyboard => defaultTargetPlatform == TargetPlatform.android;
-  KeyboardOverlayMode get _automaticKeyboardMode => _androidKeyboard
-      ? KeyboardOverlayMode.floatingIme
-      : KeyboardOverlayMode.systemIme;
+  KeyboardOverlayMode get _automaticKeyboardMode => KeyboardOverlayMode.systemIme;
+  bool get _physicalKeyboardActive =>
+      _currentRoute &&
+      _appFocused &&
+      !_localTextFocused &&
+      !widget.controller.viewOnly &&
+      !widget.panelOpen &&
+      !widget.portMappingOpen &&
+      !widget.touchEditing &&
+      !widget.touchEditorOpen &&
+      !widget.touchSchemePickerOpen &&
+      widget.keyboardMode != KeyboardOverlayMode.systemIme &&
+      widget.signals.phase.value == SessionPhase.streaming;
 
   @override
   void initState() {
@@ -160,49 +172,60 @@ class _SessionViewState extends State<SessionView>
     widget.signals.phase.addListener(_onPhaseChanged);
     widget.signals.firstFrame.addListener(_onFirstFrame);
     widget.signals.textFocus.addListener(_onTextFocus);
+    widget.signals.revision.addListener(_syncPhysicalKeyboard);
+    _appFocused =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addListener(_onKeyboardFocusChanged);
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     _onFirstFrame();
   }
 
   bool _onHardwareKey(KeyEvent event) {
-    if (!mounted ||
-        widget.panelOpen ||
-        widget.portMappingOpen ||
-        widget.keyboardMode == KeyboardOverlayMode.systemIme ||
-        widget.signals.phase.value != SessionPhase.streaming) {
-      return false;
-    }
+    if (!mounted || !_physicalKeyboardActive) return false;
     final spec = WinKeys.fromPhysicalKey(event.physicalKey);
     if (spec == null) return false;
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
-      _heldPhysicalKeys[event.physicalKey] = spec;
-      widget.controller.sendKey(spec, true);
+      widget.controller.sendPhysicalKey(event.physicalKey, spec, true);
       return true;
     }
     if (event is KeyUpEvent) {
-      _heldPhysicalKeys.remove(event.physicalKey);
-      widget.controller.sendKey(spec, false);
+      widget.controller.sendPhysicalKey(event.physicalKey, spec, false);
       return true;
     }
     return false;
   }
 
-  void _releaseHeldPhysicalKeys() {
-    if (_heldPhysicalKeys.isEmpty) return;
-    for (final spec in _heldPhysicalKeys.values) {
-      widget.controller.sendKey(spec, false);
-    }
-    _heldPhysicalKeys.clear();
+  void _syncPhysicalKeyboard() {
+    widget.controller.setPhysicalKeyboardActive(_physicalKeyboardActive);
+  }
+
+  void _onKeyboardFocusChanged() {
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    _localTextFocused = focusContext != null &&
+        focusContext.mounted &&
+        (focusContext.widget is EditableText ||
+            focusContext.findAncestorWidgetOfExactType<EditableText>() != null);
+    _syncPhysicalKeyboard();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _currentRoute = ModalRoute.isCurrentOf(context) ?? true;
+    _onKeyboardFocusChanged();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appFocused = state == AppLifecycleState.resumed;
+    _syncPhysicalKeyboard();
   }
 
   @override
   void didUpdateWidget(covariant SessionView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if ((widget.panelOpen && !oldWidget.panelOpen) ||
-        (widget.keyboardMode == KeyboardOverlayMode.systemIme &&
-            oldWidget.keyboardMode != KeyboardOverlayMode.systemIme)) {
-      _releaseHeldPhysicalKeys();
-    }
+    _syncPhysicalKeyboard();
     if (oldWidget.settings.autoShowIme && !widget.settings.autoShowIme) {
       _lowerTimer?.cancel();
       final wasAutoRaised = _imeRaisedByFocus;
@@ -229,11 +252,14 @@ class _SessionViewState extends State<SessionView>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    FocusManager.instance.removeListener(_onKeyboardFocusChanged);
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
-    _releaseHeldPhysicalKeys();
+    widget.controller.setPhysicalKeyboardActive(false);
     widget.signals.phase.removeListener(_onPhaseChanged);
     widget.signals.firstFrame.removeListener(_onFirstFrame);
     widget.signals.textFocus.removeListener(_onTextFocus);
+    widget.signals.revision.removeListener(_syncPhysicalKeyboard);
     _lowerTimer?.cancel();
     _videoReveal.dispose();
     _keyboardBar.dispose();
@@ -241,8 +267,8 @@ class _SessionViewState extends State<SessionView>
   }
 
   void _onPhaseChanged() {
+    _syncPhysicalKeyboard();
     if (widget.signals.phase.value != SessionPhase.streaming) {
-      _releaseHeldPhysicalKeys();
       // The rail is the only way back into the port page.
       if (widget.portMappingOpen) widget.onClosePortMapping?.call();
     }
@@ -330,6 +356,13 @@ class _SessionViewState extends State<SessionView>
     final phoneIme =
         _androidKeyboard &&
         widget.keyboardMode == KeyboardOverlayMode.systemIme;
+    final sessionInputEnabled =
+        phase == SessionPhase.streaming &&
+        _currentRoute &&
+        !widget.controller.viewOnly &&
+        !widget.panelOpen &&
+        !widget.portMappingOpen &&
+        !widget.touchSchemePickerOpen;
     final railVisible =
         phase == SessionPhase.streaming &&
         widget.keyboardMode == KeyboardOverlayMode.none;
@@ -374,7 +407,11 @@ class _SessionViewState extends State<SessionView>
                   sensitivity: settings.cursorSensitivity,
                   cursorScale: settings.cursorScale,
                   magnifierEnabled: settings.precisionMagnifierEnabled,
-                  showPrecisionDock: settings.precisionDockEnabled && !phoneIme,
+                  showPrecisionDock:
+                      settings.precisionDockEnabled &&
+                      sessionInputEnabled &&
+                      !widget.touchEditorOpen &&
+                      !phoneIme,
                   onClosePrecisionDock: () => widget.onSettingsChanged(
                     settings.copyWith(precisionDockEnabled: false),
                   ),
@@ -383,25 +420,26 @@ class _SessionViewState extends State<SessionView>
                   enableHaptics: settings.enableHaptics,
                   onUserInteraction: () {},
                   keyboardBar: _keyboardBar,
-                  gesturesEnabled: !widget.touchEditing,
-                  inputOverlay: phoneIme
+                  gesturesEnabled:
+                      phase == SessionPhase.streaming &&
+                      _currentRoute &&
+                      !widget.touchEditing,
+                  inputOverlayBuilder: phoneIme
                       ? null
-                      : TouchKeyOverlay(
+                      : (input, placeCursor) => TouchKeyOverlay(
+                          key: ValueKey(settings.controlMode),
                           controller: widget.controller,
+                          input: input,
+                          placeCursor: placeCursor,
                           buttons: widget.touchButtons,
                           enabled: widget.touchEnabled,
                           inputEnabled:
-                              phase == SessionPhase.streaming &&
-                              !widget.panelOpen &&
-                              !widget.portMappingOpen &&
+                              sessionInputEnabled &&
                               widget.keyboardMode == KeyboardOverlayMode.none,
                           gameMode: widget.touchGameMode,
                           lookSpeed: settings.gameLookSpeed,
                           lookSensitivity: settings.gameLookSensitivity,
-                          displayMode: settings.displayMode,
-                          devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                            context,
-                          ),
+                          enableHaptics: settings.enableHaptics,
                           editing: widget.touchEditing,
                           onButtonsChanged: widget.onTouchButtonsChanged,
                           onEditButton: (button) =>
@@ -427,6 +465,7 @@ class _SessionViewState extends State<SessionView>
               precisionDockBoundsKey: _precisionDockBoundsKey,
               rightInset: railRightInset,
               bottomInset: railBottomInset,
+              positionLocked: settings.osdPositionLocked,
               onTap: _cycleOsdLevel,
               performance: settings.osdLevel != OsdLevel.off
                   ? RepaintBoundary(
@@ -527,9 +566,12 @@ class _SessionViewState extends State<SessionView>
                   label: context.l10n.keyboard,
                   onTap: () => _setKeyboardMode(
                     _androidKeyboard
-                        ? KeyboardOverlayMode.floatingIme
+                        ? KeyboardOverlayMode.systemIme
                         : KeyboardOverlayMode.pcFull,
                   ),
+                  onLongPress: _androidKeyboard
+                      ? () => _setKeyboardMode(KeyboardOverlayMode.pcFull)
+                      : null,
                 ),
                 if (widget.onOpenTouchSchemePicker != null)
                   SessionRailAction(
@@ -608,6 +650,7 @@ class _DraggableOsd extends StatefulWidget {
     required this.precisionDockBoundsKey,
     required this.rightInset,
     required this.bottomInset,
+    required this.positionLocked,
     required this.onTap,
     required this.performance,
     required this.network,
@@ -621,6 +664,7 @@ class _DraggableOsd extends StatefulWidget {
   final GlobalKey precisionDockBoundsKey;
   final double rightInset;
   final double bottomInset;
+  final bool positionLocked;
   final VoidCallback onTap;
   final Widget? performance;
   final Widget? network;
@@ -660,6 +704,7 @@ class _DraggableOsdState extends State<_DraggableOsd> {
     BoxConstraints area,
     double covered,
   ) {
+    if (widget.positionLocked) return;
     final box = _capsuleKeys[item]?.currentContext?.findRenderObject();
     final layout = _layoutKey.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize || layout is! RenderBox) return;
@@ -730,20 +775,31 @@ class _DraggableOsdState extends State<_DraggableOsd> {
                   VoidCallback? onTap,
                 }) => _OsdDockOverlap(
                   dockKey: widget.precisionDockBoundsKey,
-                  onPointerDown: (event) {
-                    final pan = _overlapPans[item]!;
-                    pan.onUpdate = (d) => _drag(item, d, area, covered);
-                    pan.onEnd = (_) => _savePosition(item);
-                    pan.onCancel = () => _savePosition(item);
-                    pan.addPointer(event);
-                  },
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onTap,
-                    onPanUpdate: (d) => _drag(item, d, area, covered),
-                    onPanEnd: (_) => _savePosition(item),
-                    onPanCancel: () => _savePosition(item),
-                    child: KeyedSubtree(key: _capsuleKeys[item], child: child),
+                  onPointerDown: widget.positionLocked
+                      ? null
+                      : (event) {
+                          final pan = _overlapPans[item]!;
+                          pan.onUpdate = (d) => _drag(item, d, area, covered);
+                          pan.onEnd = (_) => _savePosition(item);
+                          pan.onCancel = () => _savePosition(item);
+                          pan.addPointer(event);
+                        },
+                  child: IgnorePointer(
+                    ignoring: widget.positionLocked && onTap == null,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onTap,
+                      onPanUpdate: widget.positionLocked
+                          ? null
+                          : (d) => _drag(item, d, area, covered),
+                      onPanEnd: widget.positionLocked
+                          ? null
+                          : (_) => _savePosition(item),
+                      onPanCancel: widget.positionLocked
+                          ? null
+                          : () => _savePosition(item),
+                      child: KeyedSubtree(key: _capsuleKeys[item], child: child),
+                    ),
                   ),
                 );
 
@@ -791,7 +847,7 @@ class _OsdDockOverlap extends SingleChildRenderObjectWidget {
   });
 
   final GlobalKey dockKey;
-  final PointerDownEventListener onPointerDown;
+  final PointerDownEventListener? onPointerDown;
 
   @override
   _OsdDockHitBox createRenderObject(BuildContext context) =>
@@ -809,7 +865,7 @@ class _OsdDockHitBox extends RenderProxyBox {
   _OsdDockHitBox(this.dockKey, this.onPointerDown);
 
   GlobalKey dockKey;
-  PointerDownEventListener onPointerDown;
+  PointerDownEventListener? onPointerDown;
 
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
@@ -818,7 +874,7 @@ class _OsdDockHitBox extends RenderProxyBox {
     if (dock is RenderBox && dock.hasSize &&
         dock.size.contains(dock.globalToLocal(localToGlobal(position)))) {
       // Only an OSD drag competes with the mouse dock's tap in the overlap.
-      result.add(BoxHitTestEntry(this, position));
+      if (onPointerDown != null) result.add(BoxHitTestEntry(this, position));
       return false;
     }
     return super.hitTest(result, position: position);
@@ -826,7 +882,7 @@ class _OsdDockHitBox extends RenderProxyBox {
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
-    if (event is PointerDownEvent) onPointerDown(event);
+    if (event is PointerDownEvent) onPointerDown?.call(event);
   }
 }
 

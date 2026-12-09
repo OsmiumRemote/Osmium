@@ -34,23 +34,37 @@ class CommunityRelayConnection {
   Object? _activeRoute, _pendingRoute;
   bool _closed = false;
 
-  Future<bool> start(RelayFallbackEvent first) {
+  Future<bool> start(RelayFallbackEvent first, {RelayWaitSink? progress}) {
+    var deadlineMs = 0;
+    void armDeadline(Duration limit) {
+      deadlineMs = relayNowMs + limit.inMilliseconds;
+      _deadline?.cancel();
+      _deadline = Timer(limit, () {
+        if (!_initial.isCompleted) reportRelayWait(progress, RelayWaitPhase.timedOut);
+        close();
+      });
+    }
+
     final sid = first.sessionId.toUpperCase();
     _subscription = signaling.relayFallbackStream.listen((route) {
-      if (route.sessionId.toUpperCase() == sid && route.channel == first.channel) {
-        _switch(route);
+      if (route.sessionId.toUpperCase() == sid && route.channel == first.channel &&
+          _switch(route) && !_initial.isCompleted) {
+        reportRelayWait(progress, RelayWaitPhase.connecting, deadlineMs: deadlineMs);
       }
     });
     _queueSubscription = signaling.relayQueueStream.listen((queue) {
       if (queue.sessionId != sid || queue.channel != first.channel ||
-          _initial.isCompleted || _queueDeadlineExtended) {
+          _initial.isCompleted) {
         return;
       }
-      _queueDeadlineExtended = true;
-      _deadline?.cancel();
-      _deadline = Timer(const Duration(seconds: 135), close);
+      if (!_queueDeadlineExtended) {
+        _queueDeadlineExtended = true;
+        armDeadline(const Duration(seconds: 135));
+      }
+      reportRelayWait(progress, RelayWaitPhase.queued, deadlineMs: deadlineMs, queue: queue);
     });
-    _deadline = Timer(const Duration(seconds: 40), close);
+    armDeadline(const Duration(seconds: 40));
+    reportRelayWait(progress, RelayWaitPhase.connecting, deadlineMs: deadlineMs);
     _switch(signaling.latestRelayRoute(first));
     return _initial.future;
   }
@@ -90,13 +104,13 @@ class CommunityRelayConnection {
     );
   }
 
-  void _switch(RelayFallbackEvent route) {
-    if (_closed) return;
+  bool _switch(RelayFallbackEvent route) {
+    if (_closed) return false;
     if (route.unavailable) {
       if (!_wasConnected) close();
-      return;
+      return false;
     }
-    if (route.routeId.isEmpty || !_seen.add(route.routeId)) return;
+    if (route.routeId.isEmpty || !_seen.add(route.routeId)) return false;
     final attempt = Object();
     void activate() {
       _activeRoute = attempt;
@@ -154,6 +168,7 @@ class CommunityRelayConnection {
       _deadline?.cancel();
       if (!_initial.isCompleted) _initial.complete(true);
     }());
+    return true;
   }
 
   void close() {
@@ -209,15 +224,20 @@ Future<WebSocket> openVerifiedRelaySocket(
   }
 }
 
-Future<WebSocket> openRelaySocket(Future<WebSocket> opening) async {
+Future<WebSocket> openRelaySocket(
+  Future<WebSocket> opening, {
+  RelayWaitSink? progress,
+}) async {
+  const timeout = Duration(seconds: 8);
   var expired = false;
   try {
-    return await opening
-        .then((socket) {
-          if (expired) unawaited(socket.close());
-          return socket;
-        })
-        .timeout(const Duration(seconds: 8));
+    final socket = opening.then((socket) {
+      if (expired) unawaited(socket.close());
+      return socket;
+    }).timeout(timeout);
+    reportRelayWait(progress, RelayWaitPhase.connecting,
+        deadlineMs: relayNowMs + timeout.inMilliseconds);
+    return await socket;
   } finally {
     expired = true;
   }

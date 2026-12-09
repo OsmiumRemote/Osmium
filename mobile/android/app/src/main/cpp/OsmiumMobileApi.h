@@ -144,9 +144,10 @@ OSMIUM_MOBILE_API void OsmiumMobile_ConfigureTransportP2pUpgrade(
     int32_t initialDelayMs,
     int32_t intervalMs);
 
-OSMIUM_MOBILE_API int32_t OsmiumMobile_SetTransportRelayPreference(void* transport, int32_t enabled);
+OSMIUM_MOBILE_API int32_t OsmiumMobile_SetTransportRelayPreference(void* transport, int32_t preference);
 OSMIUM_MOBILE_API int32_t OsmiumMobile_GetTransportRoute(
     void* transport);
+OSMIUM_MOBILE_API int32_t OsmiumMobile_GetTransportLossSample(void* transport);
 
 OSMIUM_MOBILE_API int32_t OsmiumMobile_ConnectPeerP2P(
     void* transport,
@@ -248,6 +249,7 @@ OSMIUM_MOBILE_API int32_t OsmiumMobile_GetStats(
 
 #if defined(__ANDROID__)
 OSMIUM_MOBILE_API void OsmiumMobile_EnableIpv4Standby(void* transport);
+OSMIUM_MOBILE_API void OsmiumMobile_SetAutomaticRelayFallback(void* transport, int32_t enabled);
 OSMIUM_MOBILE_API void OsmiumMobile_RequestIpv4StandbySwitch(void* transport, int32_t enabled);
 OSMIUM_MOBILE_API int32_t OsmiumMobile_GetDirectStandbyStatus(void* transport);
 OSMIUM_MOBILE_API int32_t OsmiumMobile_GetStalledVideoRoute(void* session);

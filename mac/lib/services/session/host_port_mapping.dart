@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'aux_channel.dart';
+import 'posix_terminal.dart';
 
 class HostPortMapping {
   HostPortMapping(
@@ -22,7 +23,13 @@ class HostPortMapping {
       _data = 6,
       _end = 7,
       _reset = 8,
-      _allowShell = 9;
+      _allowShell = 9,
+      _openTerminal = 10,
+      _terminalOpened = 11,
+      _terminalInput = 12,
+      _terminalOutput = 13,
+      _terminalResize = 14,
+      _terminalClosed = 15;
 
   final AuxTransferChannel _channel;
   final Future<bool> Function(String address, int port) _approve;
@@ -31,6 +38,8 @@ class HostPortMapping {
   final Map<int, _MappedConnection> _connections = {};
   int? _pendingRule;
   int? _shellRule;
+  _DirectTerminal? _terminal;
+  int _lastTerminalId = 0;
   bool _approvalVisible = false;
   bool _closed = false;
 
@@ -60,12 +69,51 @@ class HostPortMapping {
         if (approveShell == null ||
             _approvalVisible ||
             _shellRule != null ||
+            _terminal != null ||
             _rules.containsKey(id)) {
           unawaited(_result(_allowed, id, 2));
         } else {
           _pendingRule = id;
           _approvalVisible = true;
           unawaited(_authorize(id, '127.0.0.1', 22, shell: true));
+        }
+        return true;
+      case _openTerminal when packet.length == 5:
+        final delta = (id - _lastTerminalId) & 0xffffffff;
+        if (_lastTerminalId != 0 && (delta == 0 || delta >= 0x80000000)) return true;
+        if (approveShell == null) {
+          unawaited(_result(_terminalOpened, id, 3));
+        } else if (_approvalVisible || _shellRule != null || _terminal != null) {
+          unawaited(_result(_terminalOpened, id, 2));
+        } else {
+          final request = _DirectTerminal(id);
+          _terminal = request;
+          _lastTerminalId = id;
+          _approvalVisible = true;
+          unawaited(_runTerminal(request));
+        }
+        return true;
+      case _terminalInput when packet.length > 5:
+        final request = _terminal;
+        final terminal = request?.terminal;
+        if (request == null || request.id != id || terminal == null || request.writing) return false;
+        request.writing = true;
+        try {
+          final written = await terminal.write(Uint8List.sublistView(packet, 5));
+          if (!written) terminal.close();
+          return written;
+        } finally {
+          request.writing = false;
+        }
+      case _terminalResize when packet.length == 9:
+        final request = _terminal;
+        if (request == null || request.id != id || request.terminal == null) return false;
+        request.terminal!.resize(fields.getUint16(5, Endian.little), fields.getUint16(7, Endian.little));
+        return true;
+      case _terminalClosed when packet.length == 5:
+        if (_terminal case final request? when request.id == id) {
+          request.cancelled = true;
+          request.terminal?.close();
         }
         return true;
       case _stop when packet.length == 5:
@@ -132,6 +180,50 @@ class HostPortMapping {
   bool _validAddress(String address) =>
       InternetAddress.tryParse(address) != null ||
       RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$').hasMatch(address);
+
+  Future<void> _runTerminal(_DirectTerminal request) async {
+    var opened = false;
+    var pendingApproval = true;
+    try {
+      final allowed = await approveShell!().timeout(
+        const Duration(seconds: 55),
+        onTimeout: () => false,
+      );
+      _approvalVisible = false;
+      pendingApproval = false;
+      if (_closed || request.cancelled) return;
+      if (!allowed) {
+        await _result(_terminalOpened, request.id, 1);
+        return;
+      }
+      final terminal = PosixTerminal.open();
+      if (terminal == null) {
+        await _result(_terminalOpened, request.id, 3);
+        return;
+      }
+      request.terminal = terminal;
+      opened = await _result(_terminalOpened, request.id, 0);
+      if (!opened) return;
+      while (!_closed && !request.cancelled) {
+        final data = terminal.read(AuxTransferChannel.maxPortPacketBytes - 5);
+        if (data == null) break;
+        if (data.isEmpty) {
+          await Future<void>.delayed(const Duration(milliseconds: 16));
+        } else if (!await _send(_terminalOutput, request.id, data)) {
+          break;
+        }
+      }
+    } on Exception {
+      if (!opened && !_closed && !request.cancelled) {
+        await _result(_terminalOpened, request.id, 3);
+      }
+    } finally {
+      if (pendingApproval) _approvalVisible = false;
+      _terminal = null;
+      request.terminal?.close();
+      if (opened && !_closed) await _send(_terminalClosed, request.id);
+    }
+  }
 
   Future<void> _authorize(
     int id,
@@ -241,12 +333,25 @@ class HostPortMapping {
     _closed = true;
     _pendingRule = null;
     _rules.clear();
+    if (_terminal case final request?) {
+      request.cancelled = true;
+      request.terminal?.close();
+    }
     _channel.portPacketReceived = null;
     for (final connection in _connections.values) {
       connection.socket?.destroy();
     }
     _connections.clear();
   }
+}
+
+class _DirectTerminal {
+  _DirectTerminal(this.id);
+
+  final int id;
+  PosixTerminal? terminal;
+  bool cancelled = false;
+  bool writing = false;
 }
 
 class _MappedConnection {

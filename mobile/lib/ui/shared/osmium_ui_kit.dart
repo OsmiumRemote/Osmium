@@ -2,12 +2,13 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart';
 
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 import 'package:osmium_mobile/core/models/osmium_settings.dart';
+import 'package:osmium_mobile/core/models/stream_display_options.dart';
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
-import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 
 /// Clean rounded card (#FFFFFF in light mode, 14dp corner radius, subtle airy
 /// elevation, zero heavy borders).
@@ -1108,102 +1109,156 @@ class _AssistIconPainter extends CustomPainter {
       oldDelegate.selected != selected || oldDelegate.color != color;
 }
 
-String streamDisplaySourceLabel(
+String streamDisplayOptionLabel<T extends Object>(
   BuildContext context,
-  StreamDisplaySource source,
-  String fixedLabel,
-) => switch (source) {
+  StreamDisplayOption<T> option,
+  String Function(T) fixedLabel,
+) => switch (option.source) {
   StreamDisplaySource.host => context.l10n.followHostDisplay,
   StreamDisplaySource.controller => context.l10n.followControllerDisplay,
-  StreamDisplaySource.fixed => fixedLabel,
+  StreamDisplaySource.fixed => fixedLabel(option.fixedValue!),
 };
 
-Future<StreamDisplaySource?> showStreamDisplaySourcePicker({
-  required BuildContext context,
-  required String title,
-  required StreamDisplaySource source,
-  required String fixedLabel,
-}) async {
-  final sources = [
-    StreamDisplaySource.host,
-    StreamDisplaySource.controller,
-    if (source == StreamDisplaySource.fixed) StreamDisplaySource.fixed,
-  ];
-  final selected = await showMobileOptionPicker(
-    context: context,
-    title: title,
-    options: [
-      for (final option in sources)
-        streamDisplaySourceLabel(context, option, fixedLabel),
-    ],
-    selectedIndex: sources.indexOf(source),
-  );
-  return selected == null ? null : sources[selected];
-}
+String streamResolutionLabel(StreamResolution value) =>
+    '${value.width}×${value.height}';
 
-/// Clean Miuix bottom sheet option picker for settings sub-pages.
-Future<int?> showMobileOptionPicker({
-  required BuildContext context,
-  required String title,
-  required List<String> options,
-  required int selectedIndex,
-}) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return showMiuixModalSheet<int>(
-    context: context,
-    title: title,
-    builder: (ctx) {
-      return ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(ctx).height * 0.56,
-        ),
-        child: ListView.separated(
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 12),
-          itemCount: options.length,
-          separatorBuilder: (_, _) => const MobileDivider(),
-          itemBuilder: (_, index) {
-            final selected = index == selectedIndex;
-            return InkWell(
-              onTap: () {
-                OsmiumHaptics.selection();
-                Navigator.of(ctx).pop(index);
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 22,
-                  vertical: 15,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        options[index],
-                        style: TextStyle(
-                          fontFamily: OsmiumTheme.fontFamily,
-                          fontSize: 15.5,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                          color: selected
-                              ? OsmiumColors.brand(isDark)
-                              : OsmiumColors.textPrimary(isDark),
+String streamFrameRateLabel(int value) => '$value FPS';
+
+class MobileOptionDropdown<T extends Object> extends StatelessWidget {
+  const MobileOptionDropdown({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.labelFor,
+    required this.onSelected,
+    required this.anchorBuilder,
+    this.darkPopup = false,
+  });
+
+  final List<T> options;
+  final T value;
+  final String Function(T) labelFor;
+  final ValueChanged<T> onSelected;
+  final Widget Function(VoidCallback?) anchorBuilder;
+  final bool darkPopup;
+
+  Future<void> _open(BuildContext context) async {
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final anchor = Rect.fromPoints(
+      box.localToGlobal(Offset.zero),
+      box.localToGlobal(box.size.bottomRight(Offset.zero)),
+    );
+    final theme = MiuixTheme.of(context);
+    final popupTheme = darkPopup
+        ? theme.copyWith(
+            colors: OsmiumTheme.darkColors(),
+            brightness: Brightness.dark,
+          )
+        : theme;
+    final entries = [
+      MiuixDropdownEntry(
+        items: [
+          for (final option in options)
+            MiuixDropdownItem(text: labelFor(option), selected: option == value),
+        ],
+      ),
+    ];
+
+    final selected = await showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.transparent,
+      transitionDuration: OsmiumMotion.durationOr(context, OsmiumMotion.small),
+      pageBuilder: (popupContext, _, _) {
+        void close([T? result]) {
+          if (ModalRoute.of(popupContext)?.isCurrent == true) {
+            Navigator.of(popupContext).pop<T>(result);
+          }
+        }
+
+        return MiuixTheme(
+          data: popupTheme,
+          child: MiuixPopupScope(
+            child: MiuixPopupHost(
+              child: MiuixOverlayListPopup(
+                show: true,
+                anchorBounds: anchor,
+                alignment: MiuixPopupAlign.end,
+                renderInRootScaffold: false,
+                onDismissRequest: close,
+                content: Builder(
+                  builder: (context) => MiuixListPopupColumn(
+                    children: [
+                      MiuixDropdownEntriesPopupContent(
+                        entries: entries,
+                        dropdownColors: MiuixDropdownDefaults.dropdownColors(
+                          context,
                         ),
+                        onItemClick: (_, index) {
+                          OsmiumHaptics.selection();
+                          close(options[index]);
+                        },
                       ),
-                    ),
-                    if (selected)
-                      Icon(
-                        Icons.check_rounded,
-                        size: 20,
-                        color: OsmiumColors.brand(isDark),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            );
-          },
+            ),
+          ),
+        );
+      },
+    );
+    if (context.mounted && selected != null) {
+      onSelected(selected);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      anchorBuilder(options.isEmpty ? null : () => _open(context));
+}
+
+class MobileOptionTile<T extends Object> extends StatelessWidget {
+  const MobileOptionTile({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.options,
+    required this.value,
+    required this.labelFor,
+    required this.onSelected,
+  });
+
+  final String title;
+  final String? subtitle;
+  final List<T> options;
+  final T value;
+  final String Function(T) labelFor;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) => MobileOptionDropdown<T>(
+    options: options,
+    value: value,
+    labelFor: labelFor,
+    onSelected: onSelected,
+    anchorBuilder: (open) => MobileListTile(
+      title: title,
+      subtitle: subtitle,
+      trailingText: labelFor(value),
+      trailing: Icon(
+        Icons.expand_more_rounded,
+        size: 19,
+        color: OsmiumColors.chevron(
+          Theme.of(context).brightness == Brightness.dark,
         ),
-      );
-    },
+      ),
+      enabled: open != null,
+      showChevron: false,
+      onTap: open,
+    ),
   );
 }

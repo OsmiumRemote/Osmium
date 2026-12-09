@@ -217,4 +217,20 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         NetworkOsdLine().Data(trace);
         NetworkOsdArea().Data(area);
     }
+    void RemoteSessionWindow::AutomaticRelayFallback_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (!m_session || m_closed) return;
+        m_automaticRelayFallback = AutomaticRelayFallbackItem().IsChecked();
+        try { m_session->SetAutomaticRelayFallback(m_automaticRelayFallback); } catch (...) {}
+        try
+        {
+            ::Osmium::Core::SettingsService settings(::Osmium::Core::ExecutableDirectory());
+            auto preferences = settings.ReadSettings();
+            preferences.AutomaticRelayFallback = m_automaticRelayFallback;
+            settings.SaveSettings(preferences);
+        }
+        catch (...) {}
+    }
+
+
 }

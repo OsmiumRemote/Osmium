@@ -85,6 +85,7 @@ namespace winrt::Osmium::implementation
         CloseAnnouncementWindow();
         RemoveTrayIcon();
         if (m_quickLaunchHost) m_quickLaunchHost->Stop(); CloseRemoteSessionWindow();
+        m_bossKey.reset();
     }
 
     void App::LogNative(char const* message)
@@ -374,8 +375,15 @@ namespace winrt::Osmium::implementation
             OutputDebugStringW(message.c_str());
         }
         Refresh();
-        if (!m_launchAtStartup || !m_trayIcon || (!m_settingsModel.CloseToTray && !m_settingsModel.HideToTrayOnMinimize))
+        InitializeBossKey();
+        const bool showMainWindow = !m_launchAtStartup || !m_trayIcon ||
+            (!m_settingsModel.CloseToTray && !m_settingsModel.HideToTrayOnMinimize);
+        if (showMainWindow)
+        {
+            if (m_settingsModel.ShowLaunchAnimation && (!m_account || !m_account->IsLoggedIn()))
+                m_window.StartLaunchAnimation();
             ShowMainWindow();
+        }
         ::Osmium::Core::ResizeWindowWithDpi(m_window.AppWindow(), m_window, 1360, 900);
         ::Osmium::Core::CenterWindowOnScreen(m_window.AppWindow(), 1360, 900);
         const auto windowHandle = winrt::Microsoft::UI::GetWindowFromWindowId(m_window.AppWindow().Id());
@@ -1132,6 +1140,7 @@ namespace winrt::Osmium::implementation
         else if (action == L"LoadShellCredential") LoadShellCredential();
         else if (action == L"ClearLogs") ClearLogs();
         else if (action == L"WakeDevice") WakeDevice();
+        else if (action == L"ConfigureBossKey") ConfigureBossKey();
     }
 
     void App::HandleTouchLayoutsAction(winrt::hstring const& action)
@@ -1343,13 +1352,36 @@ namespace winrt::Osmium::implementation
             m_remoteConnectViewModel.Status(L"Enter a valid device ID.");
             return;
         }
+        if (m_remoteSessionWindow) return;
+        const std::wstring targetName(::Osmium::Core::DeviceIdentity::FormatDeviceId(target));
         const std::wstring code(m_remoteConnectViewModel.AccessCode());
         const bool viewOnly = m_remoteConnectViewModel.ViewOnly(), relayOnly = m_remoteConnectViewModel.RelayOnly();
         m_remoteConnectViewModel.IsConnecting(true);
         m_remoteConnectViewModel.Status(L"Preparing remote connection...");
         m_connectCancelRequested = false;
+        m_remoteConnectionWindowPending = true;
         m_activeConnectSessionId.clear();
         const auto dispatcher = m_window.DispatcherQueue();
+        winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow connectionWindow;
+        connectionWindow.BeginConnection(hstring(targetName));
+        m_remoteSessionWindow = connectionWindow;
+        connectionWindow.Closed([weak = get_weak()](auto const& sender, auto const&)
+        {
+            if (auto app = weak.get(); app && app->m_remoteSessionWindow == sender)
+            {
+                app->m_remoteSessionWindow = nullptr;
+                const bool pending = std::exchange(app->m_remoteConnectionWindowPending, false);
+                if (pending) app->CancelClientConnect();
+            }
+        });
+        if (m_bossKeyHidden)
+        {
+            connectionWindow.SetBossKeyHidden(true);
+            connectionWindow.AppWindow().Hide();
+            m_bossKeyWindows.push_back(
+                winrt::Microsoft::UI::GetWindowFromWindowId(connectionWindow.AppWindow().Id()));
+        }
+        else connectionWindow.Activate();
         if (m_connectWorker.joinable()) m_connectWorker.join();
         m_connectWorker = std::jthread([weak = get_weak(), dispatcher, target, code, viewOnly, relayOnly](std::stop_token stop)
                                       {
@@ -1377,7 +1409,10 @@ namespace winrt::Osmium::implementation
                                                                     {
                                                                         app->m_activeConnectSessionId.clear();
                                                                         app->m_remoteConnectViewModel.IsConnecting(false);
-                                                                        app->m_remoteConnectViewModel.Status(result.accepted ? app->m_remoteSessions->LastState() : result.message);
+                                                                        const auto failure = result.accepted ? app->m_remoteSessions->LastState() : result.message;
+                                                                        app->m_remoteConnectViewModel.Status(failure);
+                                                                        if (app->m_remoteConnectionWindowPending && app->m_remoteSessionWindow)
+                                                                            app->m_remoteSessionWindow.ShowConnectionFailure(hstring(failure));
                                                                         return;
                                                                     }
                                                                     if (app->m_connectCancelRequested) app->m_remoteSessions->Cancel(result.sessionId);
@@ -1389,6 +1424,8 @@ namespace winrt::Osmium::implementation
     void App::CancelClientConnect()
     {
         m_connectCancelRequested = true;
+        m_remoteConnectionWindowPending = false;
+        m_remoteConnectViewModel.IsConnecting(false);
         m_remoteConnectViewModel.Status(L"Cancelling connection...");
         if (m_remoteSessions && !m_activeConnectSessionId.empty()) m_remoteSessions->Cancel(m_activeConnectSessionId);
         else m_connectWorker.request_stop();
@@ -4363,6 +4400,8 @@ namespace winrt::Osmium::implementation
                 };
             m_settingsModel.HostMaxWidth = std::clamp(readNumber(m_settingsViewModel.HostMaxWidth(), m_settingsModel.HostMaxWidth), 0, 8192);
             m_settingsModel.HostMaxHeight = std::clamp(readNumber(m_settingsViewModel.HostMaxHeight(), m_settingsModel.HostMaxHeight), 0, 4320);
+            m_settingsModel.AutomaticRelayFallback = m_settingsViewModel.AutomaticRelayFallback();
+            m_settingsModel.ShowLaunchAnimation = m_settingsViewModel.ShowLaunchAnimation();
             m_settingsModel.HostFixedFrameRate = m_settingsViewModel.HostFixedFrameRate();
             m_settingsModel.HostMaxFps = std::clamp(readNumber(m_settingsViewModel.HostMaxFps(), m_settingsModel.HostMaxFps), 10, 460);
             m_settingsModel.HostMaxBitrateKbps = std::clamp(readNumber(m_settingsViewModel.HostMaxBitrate(), m_settingsModel.HostMaxBitrateKbps), 1000, 500000);
@@ -4484,21 +4523,31 @@ namespace winrt::Osmium::implementation
                                                                                                            auto session = ::Osmium::Core::EmbeddedClientSession::Find(id);
                                                                                                            if (!session || session->StopRequested()) return;
                                                                                                            auto app = weak.get();
-                                                                                                           if (!app || app->m_exiting || app->m_remoteSessionWindow)
+                                                                                                           if (!app || app->m_exiting ||
+                                                                                                               (app->m_remoteSessionWindow && !app->m_remoteConnectionWindowPending))
                                                                                                            {
                                                                                                                session->RequestStop();
                                                                                                                return;
                                                                                                            }
                                                                                                            try
                                                                                                            {
-                                                                                                               winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow window;
+                                                                                                               auto window = app->m_remoteSessionWindow;
+                                                                                                               if (!window) window = winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow{};
                                                                                                                if (!window.AttachSession(winrt::hstring(id)))
                                                                                                                {
                                                                                                                    session->RequestStop();
                                                                                                                    window.Close();
                                                                                                                    return;
                                                                                                                }
+                                                                                                               app->m_remoteConnectionWindowPending = false;
                                                                                                                app->m_remoteSessionWindow = window;
+                                                                                                               if (app->m_bossKeyHidden)
+                                                                                                               {
+                                                                                                                   window.SetBossKeyHidden(true);
+                                                                                                                   window.AppWindow().Hide();
+                                                                                                                   app->m_bossKeyWindows.push_back(
+                                                                                                                       winrt::Microsoft::UI::GetWindowFromWindowId(window.AppWindow().Id()));
+                                                                                                               }
                                                                                                                window.Closed([weak](auto const& sender, auto const&)
                                                                                                                              {
                                                                                                                                  if (auto owner = weak.get())
@@ -4515,7 +4564,7 @@ namespace winrt::Osmium::implementation
                                                                                                                                      }
                                                                                                                                  }
                                                                                                                              });
-                                                                                                               window.Activate();
+                                                                                                               if (!app->m_bossKeyHidden) window.Activate();
                                                                                                                app->RememberRemoteSession(session->DeviceId());
                                                                                                            }
                                                                                                            catch (...)
@@ -4547,6 +4596,8 @@ namespace winrt::Osmium::implementation
                                                                                                if (auto app = weak.get())
                                                                                                {
                                                                                                    app->m_remoteConnectViewModel.Status(state);
+                                                                                                   if (app->m_remoteConnectionWindowPending && app->m_remoteSessionWindow)
+                                                                                                       app->m_remoteSessionWindow.ReportConnectionStage(hstring(state));
                                                                                                    if (app->m_trayIcon) app->m_trayIcon.SetTooltip(L"Osmium · " + state);
                                                                                                    if (app->m_taskbarFlash)
                                                                                                    {
@@ -4631,6 +4682,10 @@ namespace winrt::Osmium::implementation
             m_settingsViewModel.ShowSameAccountDevicesInSidebar(m_settingsModel.ShowSameAccountDevicesInSidebar);
             m_settingsViewModel.ShowLocalDeviceInSidebar(m_settingsModel.ShowLocalDeviceInSidebar);
             m_settingsViewModel.ConnectionModeIndex(static_cast<int>(m_settingsModel.ConnectionMode));
+            m_settingsViewModel.AutomaticRelayFallback(m_settingsModel.AutomaticRelayFallback);
+            m_settingsViewModel.ShowLaunchAnimation(m_settingsModel.ShowLaunchAnimation);
+            m_settingsViewModel.BossKeyText(hstring(::Osmium::Core::BossKeyController::Format(
+                m_settingsModel.BossKeyModifiers, m_settingsModel.BossKeyVirtualKey)));
             m_settingsViewModel.AllowRemoteControl(m_settingsModel.AllowRemoteControl);
             m_settingsViewModel.RequireApproval(m_settingsModel.RequireApprovalDialog);
             m_settingsViewModel.EnableEncryption(m_settingsModel.EnableEncryption);

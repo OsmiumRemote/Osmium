@@ -13,6 +13,7 @@ import 'package:osmium_mobile/core/models/osmium_settings.dart';
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/services/session/remote_session_controller.dart';
+import 'package:osmium_mobile/services/session/touch_input_router.dart';
 import 'package:osmium_mobile/ui/session/widgets/session_signals.dart';
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 
@@ -75,7 +76,7 @@ class TouchControlLayer extends StatefulWidget {
     required this.onUserInteraction,
     this.keyboardBar,
     this.gesturesEnabled = true,
-    this.inputOverlay,
+    this.inputOverlayBuilder,
   });
 
   final RemoteSessionController controller;
@@ -100,7 +101,11 @@ class TouchControlLayer extends StatefulWidget {
   final bool enableHaptics;
   final VoidCallback onUserInteraction;
   final bool gesturesEnabled;
-  final Widget? inputOverlay;
+  final Widget Function(
+    TouchInputRouter input,
+    Offset Function(Offset) placeCursor,
+  )?
+  inputOverlayBuilder;
 
   /// Visible height of the keyboard bar above the system IME; with the IME
   /// it is what the picture lifts the host caret clear of.
@@ -110,8 +115,18 @@ class TouchControlLayer extends StatefulWidget {
   State<TouchControlLayer> createState() => TouchControlLayerState();
 }
 
+class _DockPress {
+  _DockPress(PointerDownEvent event, this.button)
+    : position = event.position,
+      time = event.timeStamp;
+
+  final int? button;
+  Offset position;
+  Duration time;
+}
+
 class TouchControlLayerState extends State<TouchControlLayer>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   // Video zoom & pan transform
   double _zoom = 1.0;
   Offset _pan = Offset.zero;
@@ -120,8 +135,16 @@ class TouchControlLayerState extends State<TouchControlLayer>
   Timer? _zoomBadgeTimer;
   static const Duration _zoomBadgeHold = Duration(seconds: 3);
 
-  // Persistent alignment for the draggable floating virtual mouse (Image 5).
-  static Alignment _virtualMouseAlign = const Alignment(0.86, 0.88);
+  static Alignment _savedDockAlignment = const Alignment(0.86, 0.88);
+  final ValueNotifier<Alignment> _dockAlignment = ValueNotifier(
+    _savedDockAlignment,
+  );
+  final Map<int, _DockPress> _dockPresses = {};
+  int? _dockMovePointer;
+  late TouchInputRouter _input = _createInputRouter(widget.controller);
+  final Object _screenDragOwner = Object();
+  final Object _lockedDragOwner = Object();
+  final Object _physicalMouseOwner = Object();
 
   // How far the picture is raised to keep the host caret above a keyboard.
   double _lift = 0.0;
@@ -173,6 +196,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
   final Map<int, TouchContact> _remoteContacts = {};
   Offset? _downPos;
   Offset? _lastSinglePos;
+  Duration _lastSingleTime = Duration.zero;
   bool _movedBeyondSlop = false;
   bool _armed = false;
   bool _dragging = false;
@@ -254,9 +278,22 @@ class TouchControlLayerState extends State<TouchControlLayer>
   @visibleForTesting
   double get debugLift => _lift;
 
+  bool get _showDock =>
+      widget.gesturesEnabled &&
+      widget.controlMode == ControlMode.precisionMouse &&
+      widget.showPrecisionDock;
+
+  static TouchInputRouter _createInputRouter(
+    RemoteSessionController controller,
+  ) => TouchInputRouter(
+    sendKey: controller.sendKey,
+    sendMouseButton: controller.sendMouseButton,
+  );
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _rippleRepaint = _RippleRepaint();
     _rippleTicker = createTicker(_onRippleTick);
     _loupe = AnimationController(
@@ -287,6 +324,17 @@ class TouchControlLayerState extends State<TouchControlLayer>
   @override
   void didUpdateWidget(covariant TouchControlLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final controllerChanged = widget.controller != oldWidget.controller;
+    if (controllerChanged ||
+        widget.controlMode != oldWidget.controlMode ||
+        (!widget.gesturesEnabled && oldWidget.gesturesEnabled)) {
+      _cancelGestures(oldWidget.controller);
+      _setLoupe(false);
+    }
+    if (controllerChanged) {
+      _input.releaseAll();
+      _input = _createInputRouter(widget.controller);
+    }
     if (widget.signals != oldWidget.signals) {
       oldWidget.signals.textFocus.removeListener(_updateLift);
       widget.signals.textFocus.addListener(_updateLift);
@@ -303,23 +351,15 @@ class TouchControlLayerState extends State<TouchControlLayer>
             _precisionDragging && widget.magnifierEnabled,
       );
     }
-    if (widget.pinchZoomEnabled != oldWidget.pinchZoomEnabled ||
-        widget.controlMode != oldWidget.controlMode) {
+    if (widget.pinchZoomEnabled != oldWidget.pinchZoomEnabled) {
       _cancelRemoteContacts();
       if (_touchPointer != null) {
         _activePointers.remove(_touchPointer);
         _touchLift(TouchPhase.cancel);
       }
     }
-    if (widget.controlMode != oldWidget.controlMode) {
-      _cancelSingleFingerPending();
-    }
-    if ((!widget.showPrecisionDock && oldWidget.showPrecisionDock ||
-            widget.controlMode != ControlMode.precisionMouse &&
-                oldWidget.controlMode == ControlMode.precisionMouse) &&
-        _precisionDragging) {
-      _precisionDragging = false;
-      widget.controller.sendMouseButton(_leftButton, false);
+    if (!_showDock && (_dockPresses.isNotEmpty || _precisionDragging)) {
+      _cancelDockPresses();
       _setLoupe(_isFineMoving || _dragging);
     }
     if (!widget.pinchZoomEnabled && oldWidget.pinchZoomEnabled) {
@@ -334,19 +374,35 @@ class TouchControlLayerState extends State<TouchControlLayer>
   }
 
   @override
-  void dispose() {
-    _cancelRemoteContacts();
-    if (_touchPointer != null) _touchLift(TouchPhase.cancel);
-    // Leaving mid-drag must not leave the host's left button held down.
-    if (_dragging || _precisionDragging) {
-      widget.controller.sendMouseButton(_leftButton, false);
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) return;
+    setState(() => _cancelGestures(widget.controller));
+    _setLoupe(false);
+  }
+
+  void _cancelGestures(RemoteSessionController controller) {
+    _cancelRemoteContacts(controller);
+    if (_touchPointer != null) {
+      _touchLift(TouchPhase.cancel, controller: controller);
     }
+    _cancelSingleFingerPending();
+    _resetSingle();
+    _cancelDockPresses();
     _syncPhysicalMouseButtons(0);
-    _longPressTimer?.cancel();
-    _multiTapTimer?.cancel();
-    _doubleTapTimer?.cancel();
-    _discardPrecisionTap();
     _fineMoveFadeTimer?.cancel();
+    _isFineMoving = false;
+    _activePointers.clear();
+    _multiTapTimer?.cancel();
+    _multiTapEligible = false;
+    _twoMode = _TwoFingerMode.undecided;
+    _forgetTap();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cancelGestures(widget.controller);
+    _input.releaseAll();
     _zoomBadgeTimer?.cancel();
     _rippleTicker.dispose();
     _rippleRepaint.dispose();
@@ -357,6 +413,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
     _zoomSpring.dispose();
     _liftAnim.dispose();
     _cursorNorm.dispose();
+    _dockAlignment.dispose();
     super.dispose();
   }
 
@@ -596,8 +653,14 @@ class TouchControlLayerState extends State<TouchControlLayer>
 
   /// Moves the host pointer to [pos] on screen (direct touch semantics).
   Offset _pointAt(Offset pos, Size viewport) {
+    final norm = _placeCursor(pos, viewport);
+    widget.controller.sendAbsoluteMouse(norm.dx, norm.dy);
+    return norm;
+  }
+
+  Offset _placeCursor(Offset pos, Size viewport) {
     final norm = _viewportToNorm(pos, _computeVideoRect(viewport));
-    _sendPointer(norm);
+    _cursorNorm.value = norm;
     return norm;
   }
 
@@ -608,15 +671,12 @@ class TouchControlLayerState extends State<TouchControlLayer>
 
   /// Moves the precision cursor by a finger step, slowed down for tiny steps so
   /// small Windows targets stay hittable.
-  void _moveCursorBy(Offset step, Size viewport) {
+  void _moveCursorBy(Offset step, Size viewport, Duration elapsed) {
     final videoRect = _computeVideoRect(viewport);
-    final speed = step.distance;
-    final accel = speed < 3.5
-        ? 0.38
-        : speed < 10.0
-        ? 0.85
-        : (1.0 + ((speed - 10.0) * 0.045)).clamp(1.0, 2.2);
-    final gain = widget.sensitivity * accel;
+    final elapsedUs = elapsed.inMicroseconds.clamp(4000, 32000);
+    final speed = step.distance * Duration.microsecondsPerSecond / elapsedUs;
+    final acceleration = (0.45 + (speed - 60.0) / 510.0).clamp(0.45, 1.9);
+    final gain = widget.sensitivity * acceleration;
     final current = _cursorNorm.value;
     final next = Offset(
       (current.dx + step.dx * gain / math.max(1.0, videoRect.width)).clamp(
@@ -630,7 +690,6 @@ class TouchControlLayerState extends State<TouchControlLayer>
     );
     // The cursor moves through a notifier, so dragging in precision mode
     // repaints the cursor layer only — never the whole video surface.
-    _cursorNorm.value = next;
     _isFineMoving = true;
     _setLoupe(true);
     _fineMoveFadeTimer?.cancel();
@@ -638,7 +697,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
       _isFineMoving = false;
       if (mounted) _setLoupe(_precisionDragging || _dragging);
     });
-    widget.controller.sendAbsoluteMouse(next.dx, next.dy);
+    _sendPointer(next);
     _keepCursorInView(viewport);
   }
 
@@ -672,10 +731,12 @@ class TouchControlLayerState extends State<TouchControlLayer>
     if (diff == 0) return;
     void check(int flutterMask, int osmButton) {
       if ((diff & flutterMask) != 0) {
-        widget.controller.sendMouseButton(
-          osmButton,
-          (nextButtons & flutterMask) != 0,
-        );
+        final owner = (_physicalMouseOwner, osmButton);
+        if ((nextButtons & flutterMask) != 0) {
+          _input.setMouseButton(owner, osmButton);
+        } else {
+          _input.release(owner);
+        }
       }
     }
 
@@ -814,6 +875,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
 
     _downPos = e.localPosition;
     _lastSinglePos = e.localPosition;
+    _lastSingleTime = e.timeStamp;
     _movedBeyondSlop = false;
     _armed = false;
     _dragging = false;
@@ -829,7 +891,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
     _tapDragCandidate = false;
     _dragging = true;
     _sendPointer(_cursorNorm.value);
-    widget.controller.sendMouseButton(_leftButton, true);
+    _input.setMouseButton(_screenDragOwner, _leftButton);
     _setLoupe(true);
   }
 
@@ -906,16 +968,18 @@ class TouchControlLayerState extends State<TouchControlLayer>
       // The dock's drag toggle already holds the button down.
       if (_armed && !_precisionDragging) {
         _dragging = true;
-        widget.controller.sendMouseButton(_leftButton, true);
+        _input.setMouseButton(_screenDragOwner, _leftButton);
       }
     }
 
     // Measured from the last applied position, so the slop is not lost.
     final step = e.localPosition - _lastSinglePos!;
+    final elapsed = e.timeStamp - _lastSingleTime;
     _lastSinglePos = e.localPosition;
+    _lastSingleTime = e.timeStamp;
 
     if (widget.controlMode == ControlMode.precisionMouse) {
-      _moveCursorBy(step, viewport);
+      if (step != Offset.zero) _moveCursorBy(step, viewport, elapsed);
     } else if (_dragging || !_zoomed) {
       _pointAt(e.localPosition, viewport);
     } else {
@@ -1029,7 +1093,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
     _longPressTimer?.cancel();
     if (!_singleConsumed) {
       if (_dragging) {
-        widget.controller.sendMouseButton(_leftButton, false);
+        _input.release(_screenDragOwner);
         if (widget.controlMode == ControlMode.precisionMouse) {
           _setLoupe(_precisionDragging || _isFineMoving);
         }
@@ -1139,9 +1203,9 @@ class TouchControlLayerState extends State<TouchControlLayer>
     }
   }
 
-  void _cancelRemoteContacts() {
+  void _cancelRemoteContacts([RemoteSessionController? controller]) {
     if (_remoteContacts.isEmpty) return;
-    widget.controller.sendTouch([
+    (controller ?? widget.controller).sendTouch([
       for (final contact in _remoteContacts.values)
         TouchContact(
           id: contact.id,
@@ -1250,7 +1314,12 @@ class TouchControlLayerState extends State<TouchControlLayer>
     });
   }
 
-  void _touchLift(TouchPhase phase, {Offset? at, Size? viewport}) {
+  void _touchLift(
+    TouchPhase phase, {
+    Offset? at,
+    Size? viewport,
+    RemoteSessionController? controller,
+  }) {
     final tap =
         phase == TouchPhase.up &&
         !_touchPanning &&
@@ -1274,7 +1343,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
           _touchNorm = _viewportToNorm(at, _computeVideoRect(viewport));
         }
       }
-      if (_touchDownSent) _sendTouch(phase);
+      if (_touchDownSent) _sendTouch(phase, controller: controller);
     }
     if (tap && (!_touchTapSupported || tapSent)) {
       _rememberTap(_touchTapPos, _touchNorm);
@@ -1298,9 +1367,9 @@ class TouchControlLayerState extends State<TouchControlLayer>
     _touchPanning = false;
   }
 
-  void _sendTouch(TouchPhase phase) {
+  void _sendTouch(TouchPhase phase, {RemoteSessionController? controller}) {
     _touchMovePending = false;
-    widget.controller.sendTouch([
+    (controller ?? widget.controller).sendTouch([
       TouchContact(id: 0, phase: phase, x: _touchNorm.dx, y: _touchNorm.dy),
     ]);
   }
@@ -1308,7 +1377,8 @@ class TouchControlLayerState extends State<TouchControlLayer>
   /// Left or right click: at the finger in direct touch, at the cursor in
   /// precision mode. The ripple is the feedback; no vibration.
   void _click(Size viewport, {required bool right, required Offset at}) {
-    if (!right && (_precisionDragging || _dragging)) return;
+    final button = right ? _rightButton : _leftButton;
+    if (_input.isMouseButtonHeld(button)) return;
 
     final Offset position;
     final Offset ripplePos;
@@ -1327,11 +1397,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
         _rememberTap(ripplePos, position);
       }
     }
-    widget.controller.sendMouseClick(
-      right ? _rightButton : _leftButton,
-      x: position.dx,
-      y: position.dy,
-    );
+    widget.controller.sendMouseClick(button, x: position.dx, y: position.dy);
     _addRipple(ripplePos, rightClick: right);
   }
 
@@ -1373,6 +1439,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
   }
 
   void _finishPrecisionTap(Size viewport) {
+    if (_input.isMouseButtonHeld(_leftButton)) return;
     final position = _cursorNorm.value;
     _addRipple(_cursorPosition(viewport));
     if (_tapDragCandidate) {
@@ -1382,7 +1449,13 @@ class TouchControlLayerState extends State<TouchControlLayer>
     }
     _pendingPrecisionTap = Timer(kDoubleTapTimeout, () {
       _pendingPrecisionTap = null;
-      widget.controller.sendMouseClick(_leftButton, x: position.dx, y: position.dy);
+      if (!_input.isMouseButtonHeld(_leftButton)) {
+        widget.controller.sendMouseClick(
+          _leftButton,
+          x: position.dx,
+          y: position.dy,
+        );
+      }
     });
   }
 
@@ -1396,7 +1469,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
     _longPressTimer?.cancel();
     if (_dragging) {
       _dragging = false;
-      widget.controller.sendMouseButton(_leftButton, false);
+      _input.release(_screenDragOwner);
     }
     _singleConsumed = true;
   }
@@ -1425,11 +1498,89 @@ class TouchControlLayerState extends State<TouchControlLayer>
   }
 
   void _togglePrecisionDrag() {
+    if (!_showDock) return;
     _discardPrecisionTap();
-    if (!_precisionDragging) _hapticHeavy();
-    setState(() => _precisionDragging = !_precisionDragging);
+    setState(() {
+      _precisionDragging = !_precisionDragging;
+      if (_precisionDragging) {
+        _hapticHeavy();
+        if (!_input.isMouseButtonHeld(_leftButton)) {
+          _sendPointer(_cursorNorm.value);
+        }
+        _input.setMouseButton(_lockedDragOwner, _leftButton);
+      } else {
+        _input.release(_lockedDragOwner);
+      }
+    });
     _setLoupe(_precisionDragging || _isFineMoving);
-    widget.controller.sendMouseButton(_leftButton, _precisionDragging);
+  }
+
+  void _startDockPress(PointerDownEvent event, int? button, Size viewport) {
+    if (!_showDock ||
+        _dockPresses.values.any((press) => press.button == button)) {
+      return;
+    }
+    widget.onUserInteraction();
+    setState(() {
+      _dockPresses[event.pointer] = _DockPress(event, button);
+      if (button != null) {
+        _discardPrecisionTap();
+        if (!_input.isMouseButtonHeld(button)) {
+          _sendPointer(_cursorNorm.value);
+          _addRipple(
+            _cursorPosition(viewport),
+            rightClick: button == _rightButton,
+          );
+        }
+        _input.setMouseButton(event.pointer, button);
+      }
+    });
+  }
+
+  void _moveDock(PointerMoveEvent event, Size viewport, Size travel) {
+    final press = _dockPresses[event.pointer];
+    if (press == null) return;
+    final delta = event.position - press.position;
+    final movingPointer = _dockMovePointer;
+    if (movingPointer == null && delta.distance < _tapDragSlop) return;
+    final elapsed = event.timeStamp - press.time;
+    press.position = event.position;
+    press.time = event.timeStamp;
+    if (movingPointer != null && movingPointer != event.pointer) return;
+    if (delta == Offset.zero) return;
+
+    _dockMovePointer = event.pointer;
+    _moveCursorBy(delta, viewport, elapsed);
+    final alignment = _dockAlignment.value;
+    final next = Alignment(
+      travel.width > 0
+          ? (alignment.x + 2 * delta.dx / travel.width).clamp(-1.0, 1.0)
+          : alignment.x,
+      travel.height > 0
+          ? (alignment.y + 2 * delta.dy / travel.height).clamp(-1.0, 1.0)
+          : alignment.y,
+    );
+    _savedDockAlignment = next;
+    _dockAlignment.value = next;
+  }
+
+  void _endDockPress(int pointer) {
+    if (!_dockPresses.containsKey(pointer)) return;
+    setState(() {
+      _dockPresses.remove(pointer);
+      _input.release(pointer);
+      if (_dockMovePointer == pointer) _dockMovePointer = null;
+    });
+  }
+
+  void _cancelDockPresses() {
+    for (final pointer in _dockPresses.keys) {
+      _input.release(pointer);
+    }
+    _dockPresses.clear();
+    _dockMovePointer = null;
+    _input.release(_lockedDragOwner);
+    _precisionDragging = false;
   }
 
   @override
@@ -1626,12 +1777,11 @@ class TouchControlLayerState extends State<TouchControlLayer>
               ),
             ),
 
-            ?widget.inputOverlay,
-            // Floating draggable virtual mouse overlay (Image 5)
-            if (widget.gesturesEnabled &&
-                widget.controlMode == ControlMode.precisionMouse &&
-                widget.showPrecisionDock)
-              _buildFloatingVirtualMouse(context, viewport),
+            ?widget.inputOverlayBuilder?.call(
+              _input,
+              (position) => _placeCursor(position, viewport),
+            ),
+            if (_showDock) _buildFloatingVirtualMouse(context, viewport),
           ],
         );
       },
@@ -1659,32 +1809,35 @@ class TouchControlLayerState extends State<TouchControlLayer>
           margin * 2 -
           _FloatingVirtualMouse.totalHeight,
     );
-    final left = minLeft + (_virtualMouseAlign.x + 1) / 2 * freeW;
-    final top = minTop + (_virtualMouseAlign.y + 1) / 2 * freeH;
-
-    return Positioned(
+    return ValueListenableBuilder<Alignment>(
       key: TouchControlLayer.precisionDockKey,
-      left: left,
-      top: top,
-      child: GestureDetector(
-        onPanUpdate: (details) {
-          final delta = details.delta;
-          setState(() {
-            _virtualMouseAlign = Alignment(
-              freeW > 0
-                  ? (_virtualMouseAlign.x + delta.dx * 2 / freeW)
-                      .clamp(-1.0, 1.0)
-                  : _virtualMouseAlign.x,
-              freeH > 0
-                  ? (_virtualMouseAlign.y + delta.dy * 2 / freeH)
-                      .clamp(-1.0, 1.0)
-                  : _virtualMouseAlign.y,
-            );
-          });
+      valueListenable: _dockAlignment,
+      builder: (_, alignment, child) {
+        return Positioned(
+          left: minLeft + (alignment.x + 1) / 2 * freeW,
+          top: minTop + (alignment.y + 1) / 2 * freeH,
+          child: child!,
+        );
+      },
+      child: Listener(
+        onPointerMove: (event) {
+          _moveDock(event, viewport, Size(freeW, freeH));
         },
+        onPointerUp: (event) => _endDockPress(event.pointer),
+        onPointerCancel: (event) => _endDockPress(event.pointer),
         child: _FloatingVirtualMouse(
           key: widget.precisionDockBoundsKey,
           dragging: _precisionDragging,
+          leftPressed: _dockPresses.values.any(
+            (press) => press.button == _leftButton,
+          ),
+          rightPressed: _dockPresses.values.any(
+            (press) => press.button == _rightButton,
+          ),
+          onLeftDown: (event) => _startDockPress(event, _leftButton, viewport),
+          onRightDown: (event) =>
+              _startDockPress(event, _rightButton, viewport),
+          onGripDown: (event) => _startDockPress(event, null, viewport),
           onLeftClick: () => _click(viewport, right: false, at: Offset.zero),
           onToggleDrag: _togglePrecisionDrag,
           onRightClick: () => _click(viewport, right: true, at: Offset.zero),
@@ -1700,17 +1853,15 @@ class TouchControlLayerState extends State<TouchControlLayer>
       _normToViewport(_cursorNorm.value, _computeVideoRect(viewport));
 }
 
-/// Draggable floating pale-blue virtual mouse matching Image 5:
-/// - Upper-left zone: Left click
-/// - Upper-right zone: Right click
-/// - Center upper capsule (▲ / ▼): tap or drag vertically to scroll wheel
-/// - Center midline `=` square: toggle left-button drag lock (cobalt blue when active)
-/// - Lower palm area: drag to reposition the virtual mouse anywhere on screen
-/// - Floating dark circular `×` button to the upper-right to dismiss
 class _FloatingVirtualMouse extends StatefulWidget {
   const _FloatingVirtualMouse({
     super.key,
     required this.dragging,
+    required this.leftPressed,
+    required this.rightPressed,
+    required this.onLeftDown,
+    required this.onRightDown,
+    required this.onGripDown,
     required this.onLeftClick,
     required this.onToggleDrag,
     required this.onRightClick,
@@ -1727,6 +1878,11 @@ class _FloatingVirtualMouse extends StatefulWidget {
   static const double totalHeight = bodyHeight;
 
   final bool dragging;
+  final bool leftPressed;
+  final bool rightPressed;
+  final PointerDownEventListener onLeftDown;
+  final PointerDownEventListener onRightDown;
+  final PointerDownEventListener onGripDown;
   final VoidCallback onLeftClick;
   final VoidCallback onToggleDrag;
   final VoidCallback onRightClick;
@@ -1789,22 +1945,20 @@ class _FloatingVirtualMouseState extends State<_FloatingVirtualMouse> {
                       child: Row(
                         children: [
                           Expanded(
-                            child: Semantics(
-                              button: true,
+                            child: _MouseHalfButton(
                               label: context.l10n.shortMouseLeft,
-                              child: _MouseHalfButton(
-                                onTap: widget.onLeftClick,
-                              ),
+                              pressed: widget.leftPressed,
+                              onDown: widget.onLeftDown,
+                              onTap: widget.onLeftClick,
                             ),
                           ),
                           Container(width: 1.4, color: stroke),
                           Expanded(
-                            child: Semantics(
-                              button: true,
+                            child: _MouseHalfButton(
                               label: context.l10n.shortMouseRight,
-                              child: _MouseHalfButton(
-                                onTap: widget.onRightClick,
-                              ),
+                              pressed: widget.rightPressed,
+                              onDown: widget.onRightDown,
+                              onTap: widget.onRightClick,
                             ),
                           ),
                         ],
@@ -1820,16 +1974,21 @@ class _FloatingVirtualMouseState extends State<_FloatingVirtualMouse> {
                     ),
 
                     Positioned(
-                      bottom: 17,
+                      top: 77.4,
+                      bottom: 0,
                       left: 0,
                       right: 0,
                       child: Semantics(
                         label: context.l10n.drag,
-                        child: const Center(
-                          child: Icon(
-                            Icons.drag_handle_rounded,
-                            color: stroke,
-                            size: 22,
+                        child: Listener(
+                          behavior: HitTestBehavior.opaque,
+                          onPointerDown: widget.onGripDown,
+                          child: const Center(
+                            child: Icon(
+                              Icons.drag_handle_rounded,
+                              color: stroke,
+                              size: 22,
+                            ),
                           ),
                         ),
                       ),
@@ -2000,33 +2159,34 @@ class _FloatingVirtualMouseState extends State<_FloatingVirtualMouse> {
   }
 }
 
-class _MouseHalfButton extends StatefulWidget {
-  const _MouseHalfButton({required this.onTap});
+class _MouseHalfButton extends StatelessWidget {
+  const _MouseHalfButton({
+    required this.label,
+    required this.pressed,
+    required this.onDown,
+    required this.onTap,
+  });
 
+  final String label;
+  final bool pressed;
+  final PointerDownEventListener onDown;
   final VoidCallback onTap;
 
   @override
-  State<_MouseHalfButton> createState() => _MouseHalfButtonState();
-}
-
-class _MouseHalfButtonState extends State<_MouseHalfButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        widget.onTap();
-      },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 90),
-        color: _pressed
-            ? OsmiumColors.brandLight.withValues(alpha: 0.22)
-            : Colors.transparent,
+    return Semantics(
+      button: true,
+      label: label,
+      onTap: onTap,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: onDown,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 90),
+          color: pressed
+              ? OsmiumColors.brandLight.withValues(alpha: 0.22)
+              : Colors.transparent,
+        ),
       ),
     );
   }

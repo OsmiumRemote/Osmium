@@ -34,6 +34,7 @@ pkg_check_modules(XKBCOMMON IMPORTED_TARGET xkbcommon)
 add_library(osmium_linux_engine SHARED
   LinuxVideoDecoder.cpp
   LinuxHost.cpp
+  "${REPO}/native/posix/PosixTerminal.cpp"
   X11Desktop.cpp
   X11Clipboard.cpp
   PulseStream.cpp
@@ -47,7 +48,7 @@ set_target_properties(osmium_linux_engine PROPERTIES CXX_VISIBILITY_PRESET hidde
 target_include_directories(osmium_linux_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
   PRIVATE compat "${REPO}/mac/macos/engine/compat" "${MOBILE}" "${REPO}/native/osmium-engine/include")
 target_link_libraries(osmium_linux_engine PRIVATE mbedcrypto opus
-  PkgConfig::FFMPEG PkgConfig::XDESKTOP PkgConfig::PULSE Threads::Threads ${CMAKE_DL_LIBS})
+  PkgConfig::FFMPEG PkgConfig::XDESKTOP PkgConfig::PULSE Threads::Threads util ${CMAKE_DL_LIBS})
 target_link_options(osmium_linux_engine PRIVATE -Wl,--no-undefined)
 
 if(WAYLAND_HOST_FOUND)

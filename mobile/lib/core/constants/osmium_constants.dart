@@ -237,6 +237,71 @@ class WinKeys {
   static WinKeySpec? fromPhysicalKey(PhysicalKeyboardKey key) =>
       _byPhysicalKey[key];
 
+  static WinKeySpec? fromAndroidKeyboardKey(int scanCode, int keyCode) =>
+      _byAndroidScanCode[scanCode] ?? _byAndroidKeyCode[keyCode];
+
+  static final List<int> androidKeyboardScanCodes = List.unmodifiable(
+    _byAndroidScanCode.keys,
+  );
+  static final List<int> androidKeyboardKeyCodes = List.unmodifiable(
+    _byAndroidKeyCode.keys,
+  );
+
+  static final _byAndroidScanCode = <int, WinKeySpec>{
+    for (final entry in kAndroidToPhysicalKey.entries)
+      entry.key: ?_byPhysicalKey[entry.value],
+  };
+
+  static final _byAndroidKeyCode = <int, WinKeySpec>{
+    for (final entry in kAndroidToLogicalKey.entries)
+      entry.key: ?_androidLogicalSpec(entry.value),
+  };
+
+  static WinKeySpec? _androidLogicalSpec(LogicalKeyboardKey key) {
+    final label = key.keyLabel;
+    return _androidLogicalKeys[key] ??
+        (label.length == 1 ? byLabel[label.toUpperCase()] : null);
+  }
+
+  static final _androidLogicalKeys = <LogicalKeyboardKey, WinKeySpec>{
+    LogicalKeyboardKey.escape: esc,
+    LogicalKeyboardKey.tab: tab,
+    LogicalKeyboardKey.capsLock: capsLock,
+    LogicalKeyboardKey.shiftLeft: lShift,
+    LogicalKeyboardKey.shiftRight: rShift,
+    LogicalKeyboardKey.controlLeft: lCtrl,
+    LogicalKeyboardKey.controlRight: rCtrl,
+    LogicalKeyboardKey.altLeft: lAlt,
+    LogicalKeyboardKey.altRight: rAlt,
+    LogicalKeyboardKey.metaLeft: lWin,
+    LogicalKeyboardKey.metaRight: rWin,
+    LogicalKeyboardKey.space: space,
+    LogicalKeyboardKey.enter: enter,
+    LogicalKeyboardKey.backspace: backspace,
+    LogicalKeyboardKey.delete: delete,
+    LogicalKeyboardKey.insert: insert,
+    LogicalKeyboardKey.home: home,
+    LogicalKeyboardKey.end: end,
+    LogicalKeyboardKey.pageUp: pageUp,
+    LogicalKeyboardKey.pageDown: pageDown,
+    LogicalKeyboardKey.arrowUp: arrowUp,
+    LogicalKeyboardKey.arrowDown: arrowDown,
+    LogicalKeyboardKey.arrowLeft: arrowLeft,
+    LogicalKeyboardKey.arrowRight: arrowRight,
+    LogicalKeyboardKey.f1: f1,
+    LogicalKeyboardKey.f2: f2,
+    LogicalKeyboardKey.f3: f3,
+    LogicalKeyboardKey.f4: f4,
+    LogicalKeyboardKey.f5: f5,
+    LogicalKeyboardKey.f6: f6,
+    LogicalKeyboardKey.f7: f7,
+    LogicalKeyboardKey.f8: f8,
+    LogicalKeyboardKey.f9: f9,
+    LogicalKeyboardKey.f10: f10,
+    LogicalKeyboardKey.f11: f11,
+    LogicalKeyboardKey.f12: f12,
+  };
+
   static final Map<PhysicalKeyboardKey, WinKeySpec> _byPhysicalKey = {
     PhysicalKeyboardKey.escape: esc,
     PhysicalKeyboardKey.tab: tab,

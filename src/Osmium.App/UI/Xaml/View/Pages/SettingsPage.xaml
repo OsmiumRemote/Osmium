@@ -64,6 +64,17 @@
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HideToTrayOnMinimize, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="LaunchAnimationRow">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.ShowLaunchAnimation, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="BossKeyRow">
+                                <controls:SettingsRowCard.ActionContent>
+                                    <Button Content="{x:Bind ViewModel.BossKeyText, Mode=OneWay}" Tag="ConfigureBossKey"
+                                            Click="{x:Bind ViewModel.RequestAction}" />
+                                </controls:SettingsRowCard.ActionContent>
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
                             <controls:SettingsRowCard x:Uid="Xaml_Start_Osmium_when_I_sign_in_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.AutoStart, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
@@ -171,6 +182,10 @@
                             <ComboBoxItem x:Uid="Xaml_Set_ConnModeDirect_Content" />
                             <ComboBoxItem x:Uid="Xaml_Relay_only_Content" />
                         </ComboBox>
+                    </controls:SettingsRowCard>
+                    <controls:SettingsRowCard x:Name="AutomaticRelayFallbackRow">
+                        <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
+                                      IsOn="{x:Bind ViewModel.AutomaticRelayFallback, Mode=TwoWay}" />
                     </controls:SettingsRowCard>
                 </StackPanel>
                 <StackPanel x:Name="DevicesPanel" Spacing="10" Padding="0,4,4,12" Visibility="Collapsed">

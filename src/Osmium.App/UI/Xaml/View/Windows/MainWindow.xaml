@@ -26,6 +26,21 @@
                 </ContentDialog>
             </ResourceDictionary>
         </Grid.Resources>
+        <Border x:Name="LaunchSplashHost" Grid.RowSpan="2" Canvas.ZIndex="100" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+                Visibility="Collapsed" IsHitTestVisible="False" Opacity="1">
+            <Viewbox Width="144" Height="144" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Canvas Width="192" Height="192">
+                    <Canvas.Clip>
+                        <RectangleGeometry Rect="0,0,192,192" />
+                    </Canvas.Clip>
+                    <Image x:Name="LaunchSplashAtlasImage" Width="3072" Height="2880" Stretch="Fill">
+                        <Image.RenderTransform>
+                            <TranslateTransform x:Name="LaunchSplashOffset" />
+                        </Image.RenderTransform>
+                    </Image>
+                </Canvas>
+            </Viewbox>
+        </Border>
         <Grid
             x:Name="AppTitleBar"
             Grid.Row="0"

@@ -26,12 +26,19 @@ export namespace Osmium::Core
             std::uint64_t transferRevision{};
             bool firstFrame{};
             int cursorShape{-1};
+            int cursorImageShape{-1}, cursorImageWidth{}, cursorImageHeight{}, cursorImageHotX{}, cursorImageHotY{};
+            bool cursorImageHasColor{};
+            std::uint64_t cursorImageRevision{};
+            std::shared_ptr<std::vector<std::uint8_t> const> cursorImage;
         };
 
         EmbeddedClientSession(Engine& engine, std::wstring id, std::wstring deviceId,
-            Engine::Transport transport, Engine::ClientProfile profile, OsmiumSettings preferences, bool viewOnly)
+            Engine::Transport transport, Engine::ClientProfile profile, OsmiumSettings preferences, bool viewOnly,
+            std::shared_ptr<std::atomic_bool> automaticFallback = {})
             : engine_(engine), id_(std::move(id)), deviceId_(std::move(deviceId)), transport_(std::move(transport)),
-              profile_(std::move(profile)), preferences_(std::move(preferences)), viewOnly_(viewOnly) {}
+              profile_(std::move(profile)), preferences_(std::move(preferences)), viewOnly_(viewOnly),
+              automaticFallback_(automaticFallback ? std::move(automaticFallback) :
+                  std::make_shared<std::atomic_bool>(preferences_.AutomaticRelayFallback)) {}
 
         EmbeddedClientSession(EmbeddedClientSession const&) = delete;
         EmbeddedClientSession& operator=(EmbeddedClientSession const&) = delete;
@@ -62,6 +69,20 @@ export namespace Osmium::Core
         OsmiumSettings const& Preferences() const noexcept { return preferences_; }
         bool ViewOnly() const noexcept { return viewOnly_; }
         bool StopRequested() const noexcept { return stopRequested_.load(std::memory_order_acquire); }
+
+        bool DesktopPairDisplayed()
+        {
+            std::scoped_lock lock(handleMutex_);
+            return handle_ && phase_ == Phase::Running && !StopRequested() &&
+                engine_.CallEmbedded<decltype(&Osmium_ClientIsDesktopPairDisplayed)>(
+                    "Osmium_ClientIsDesktopPairDisplayed", handle_) != 0;
+        }
+
+        void SetAutomaticRelayFallback(bool enabled)
+        {
+            automaticFallback_->store(enabled, std::memory_order_release);
+            engine_.SetAutomaticRelayFallback(transport_, enabled);
+        }
 
         void AttachAux(std::shared_ptr<AuxTransferChannel> const& channel)
         {
@@ -130,6 +151,8 @@ export namespace Osmium::Core
                     phase_ = Phase::Running;
                     engine_.CallEmbedded<decltype(&Osmium_ClientSetCursorShapeCallback)>(
                         "Osmium_ClientSetCursorShapeCallback", handle_, &OnCursor);
+                    engine_.CallEmbedded<decltype(&Osmium_ClientSetCursorImageCallback)>(
+                        "Osmium_ClientSetCursorImageCallback", handle_, &OnCursorImage);
                     return true;
                 }
             }
@@ -281,6 +304,34 @@ export namespace Osmium::Core
             }
         }
 
+        static void OnCursorImage(std::int32_t shape, std::int32_t width, std::int32_t height,
+            std::int32_t hotX, std::int32_t hotY, std::int32_t hasColor,
+            std::uint8_t const* pixels, std::int32_t length) noexcept
+        {
+            if (length < 0 || length > 2 * 1024 * 1024 ||
+                (length > 0 && (!pixels || width <= 0 || width > 512 || height <= 0 || height > 512 ||
+                    hotX < 0 || hotX >= width || hotY < 0 || hotY >= height))) return;
+            if (auto self = Active())
+            {
+                try
+                {
+                    std::shared_ptr<std::vector<std::uint8_t> const> image;
+                    if (length > 0)
+                        image = std::make_shared<std::vector<std::uint8_t> const>(pixels, pixels + length);
+                    std::scoped_lock lock(self->snapshotMutex_);
+                    self->snapshot_.cursorImageShape = shape;
+                    self->snapshot_.cursorImageWidth = width;
+                    self->snapshot_.cursorImageHeight = height;
+                    self->snapshot_.cursorImageHotX = hotX;
+                    self->snapshot_.cursorImageHotY = hotY;
+                    self->snapshot_.cursorImageHasColor = hasColor != 0;
+                    self->snapshot_.cursorImage = std::move(image);
+                    ++self->snapshot_.cursorImageRevision;
+                }
+                catch (...) {}
+            }
+        }
+
         Engine& engine_;
         std::wstring id_;
         std::wstring deviceId_;
@@ -288,6 +339,7 @@ export namespace Osmium::Core
         Engine::ClientProfile profile_;
         OsmiumSettings preferences_;
         bool viewOnly_{};
+        std::shared_ptr<std::atomic_bool> automaticFallback_;
         std::atomic_bool stopRequested_{};
         std::mutex handleMutex_;
         std::condition_variable_any finished_;

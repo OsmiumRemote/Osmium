@@ -1,33 +1,76 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:osmium_mobile/app.dart';
+import 'package:osmium_mobile/core/models/account_models.dart';
 import 'package:osmium_mobile/services/storage/crash_log.dart';
 import 'package:osmium_mobile/services/storage/secure_storage_service.dart';
 import 'package:osmium_mobile/state/app_controller.dart';
+import 'package:osmium_mobile/ui/shell/android_launch_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     for (final project in ['Touch2Key', 'TouchPort']) {
-      final license = await rootBundle.loadString('assets/licenses/$project.txt');
+      final license = await rootBundle.loadString(
+        'assets/licenses/$project.txt',
+      );
       yield LicenseEntryWithLineBreaks([project], license);
     }
   });
+
+  final platformReady = _initializePlatform();
+  final savedAccount = await SecureStorageService()
+      .loadAccountSession()
+      .then(
+        (session) =>
+            (session: session, signedOut: session?.isStokenValid != true),
+      )
+      .timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => (session: null, signedOut: false),
+      );
+
+  if (Platform.isAndroid && savedAccount.signedOut) {
+    final homeReady = Completer<void>();
+    runApp(
+      AndroidLaunchScreen(
+        app: platformReady.then(
+          (_) => _createApp(
+            savedAccount.session,
+            onHomeReady: () {
+              if (!homeReady.isCompleted) homeReady.complete();
+            },
+          ),
+        ),
+        homeReady: homeReady.future,
+      ),
+    );
+  } else {
+    await platformReady;
+    runApp(_createApp(savedAccount.session));
+  }
+}
+
+Future<void> _initializePlatform() async {
   await CrashLog.initialize();
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  // Read the saved sign-in before the first frame, so a returning user opens
-  // signed in while the token and device list refresh behind it.
-  final session = await SecureStorageService().loadAccountSession().timeout(
-    const Duration(seconds: 2),
-    onTimeout: () => null,
-  );
-  runApp(
-    ProviderScope(
-      overrides: [savedAccountSessionProvider.overrideWithValue(session)],
-      child: const OsmiumApp(),
-    ),
+  try {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  } on PlatformException catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(exception: error, stack: stack),
+    );
+  }
+}
+
+Widget _createApp(AccountSessionData? session, {VoidCallback? onHomeReady}) {
+  return ProviderScope(
+    overrides: [savedAccountSessionProvider.overrideWithValue(session)],
+    child: OsmiumApp(onHomeReady: onHomeReady),
   );
 }

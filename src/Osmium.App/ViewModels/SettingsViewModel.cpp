@@ -41,6 +41,27 @@ namespace winrt::Osmium::ViewModels::implementation
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ConnectionModeIndex"});
     }
 
+    void SettingsViewModel::AutomaticRelayFallback(bool value)
+    {
+        if (m_automaticRelayFallback == value) return;
+        m_automaticRelayFallback = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"AutomaticRelayFallback"});
+    }
+
+    void SettingsViewModel::ShowLaunchAnimation(bool value)
+    {
+        if (m_showLaunchAnimation == value) return;
+        m_showLaunchAnimation = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ShowLaunchAnimation"});
+    }
+
+    void SettingsViewModel::BossKeyText(hstring const& value)
+    {
+        if (m_bossKeyText == value) return;
+        m_bossKeyText = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"BossKeyText"});
+    }
+
     void SettingsViewModel::AllowRemoteControl(bool value)
     {
         if (m_allowRemoteControl == value) return;

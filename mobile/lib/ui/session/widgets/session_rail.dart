@@ -9,12 +9,14 @@ class SessionRailAction {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.onLongPress,
     this.active = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final bool active;
 }
 
@@ -334,6 +336,7 @@ class _RailButtonState extends State<_RailButton> {
       onTapUp: (_) => _press(false),
       onTapCancel: () => _press(false),
       onTap: widget.onTap,
+      onLongPress: action.onLongPress,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 120),
         padding: EdgeInsets.symmetric(

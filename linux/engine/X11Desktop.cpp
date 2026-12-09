@@ -373,5 +373,6 @@ int WaylandPermissions() { return 0; }
 std::vector<DisplayInfo> WaylandDisplays() { return {}; }
 void RequestWaylandPermissions(bool, bool, std::function<void(const char*)> reply) { reply("unsupported"); }
 void ReleaseWaylandPermissions() {}
+void SetWaylandPermissionChangedCallback(std::function<void()>) {}
 #endif
 } // namespace osmium::linux_desktop

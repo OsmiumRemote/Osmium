@@ -20,6 +20,12 @@ namespace winrt::Osmium::ViewModels::implementation
         int32_t ThemeIndex() const { return m_themeIndex; }
         void ThemeIndex(int32_t value);
         int32_t ConnectionModeIndex() const { return m_connectionModeIndex; }
+        bool AutomaticRelayFallback() const noexcept { return m_automaticRelayFallback; }
+        void AutomaticRelayFallback(bool value);
+        bool ShowLaunchAnimation() const noexcept { return m_showLaunchAnimation; }
+        void ShowLaunchAnimation(bool value);
+        hstring BossKeyText() const { return m_bossKeyText; }
+        void BossKeyText(hstring const& value);
         void ConnectionModeIndex(int32_t value);
         bool AllowRemoteControl() const { return m_allowRemoteControl; }
         void AllowRemoteControl(bool value);
@@ -127,6 +133,9 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_languageRestartRequired{};
         int32_t m_themeIndex{};
         int32_t m_connectionModeIndex{};
+        bool m_automaticRelayFallback{true};
+        bool m_showLaunchAnimation{true};
+        hstring m_bossKeyText;
         bool m_allowRemoteControl{};
         bool m_closeToTray{};
         bool m_hideToTrayOnMinimize{};

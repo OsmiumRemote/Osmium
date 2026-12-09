@@ -163,6 +163,11 @@ export namespace Osmium::Core
                     transport.handle, std::clamp(delayMs, 0, 300), samePublicNetwork ? 1 : 0);
         }
 
+        void SetAutomaticRelayFallback(Transport const& transport, bool enabled) const
+        {
+            if (transport.handle) Export<decltype(&Osmium_SetAutomaticRelayFallback)>("Osmium_SetAutomaticRelayFallback")(transport.handle, enabled ? 1 : 0);
+        }
+
         void SetTransportKcp(Transport const& transport, bool enabled) const
         {
             if (transport.handle)

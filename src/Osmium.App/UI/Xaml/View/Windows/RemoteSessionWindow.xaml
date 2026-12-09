@@ -15,8 +15,10 @@
             <Border HorizontalAlignment="Center" VerticalAlignment="Center"
                 Visibility="{x:Bind ViewModel.WaitingVisibility, Mode=OneWay}" Background="#CC202020" CornerRadius="8" Padding="24">
                 <StackPanel Spacing="16" HorizontalAlignment="Center">
-                    <ProgressRing IsActive="{x:Bind ViewModel.Waiting, Mode=OneWay}" Width="36" Height="36" />
+                    <ProgressRing x:Name="ConnectionProgressRing" IsActive="{x:Bind ViewModel.Waiting, Mode=OneWay}" Width="36" Height="36" />
                     <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" TextWrapping="Wrap" />
+                    <Button x:Name="ConnectionCancelButton" Content="Cancel" Click="CancelConnection_Click"
+                            HorizontalAlignment="Center" Visibility="Collapsed" />
                 </StackPanel>
             </Border>
             <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12" Padding="12" CornerRadius="6"
@@ -149,6 +151,8 @@
                                 <RadioMenuFlyoutItem x:Name="FullscreenRightItem" Tag="Right" GroupName="FullscreenBarCorner" Click="FullscreenCorner_Click" />
                             </MenuFlyoutSubItem>
                             <MenuFlyoutItem x:Uid="Xaml_Set_UiFullscreen_Text" x:Name="FullscreenMenuItem" Click="Fullscreen_Click" />
+                            <MenuFlyoutItem x:Name="ImmersiveFullscreenMenuItem" Click="ImmersiveFullscreen_Click" />
+                            <ToggleMenuFlyoutItem x:Name="AutomaticRelayFallbackItem" Click="AutomaticRelayFallback_Click" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Uid="Xaml_Home_DisconnectBtn_Text" Click="Disconnect_Click" />
                         </MenuFlyout>

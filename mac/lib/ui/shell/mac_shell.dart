@@ -321,8 +321,8 @@ class _MacShellState extends ConsumerState<MacShell>
         : DeviceIdentity.formatDeviceId(request.clientId);
     return showOsmiumConfirm(
       context,
-      title: '允许远程 Shell 协助？',
-      message: '设备 $device 请求打开本机 SSH 终端。通过本机 SSH 身份验证后，对方可执行命令。',
+      title: '允许远程Shell协助？',
+      message: '设备$device请求打开本机终端。允许后，对方可使用本机用户的权限执行命令。',
       confirmLabel: '允许',
       cancelLabel: '拒绝',
     );

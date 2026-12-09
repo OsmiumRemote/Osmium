@@ -13,6 +13,7 @@ class SessionDebugLog {
   static const _flushIntervalMs = 3000;
   static const _sampleIntervalMs = 1000;
   static int _lastFileId = 0;
+  static final _activeNames = <String>{};
 
   static Future<Directory> _directory() async {
     final root = Platform.isIOS
@@ -28,7 +29,9 @@ class SessionDebugLog {
     try {
       final directory = await _directory();
       await directory.create(recursive: true);
-      return File('${directory.path}/osmium-session-$id.log');
+      final name = 'osmium-session-$id.log';
+      _activeNames.add(name);
+      return File('${directory.path}/$name');
     } catch (_) {
       return null;
     }
@@ -43,7 +46,7 @@ class SessionDebugLog {
       if (entry is! File) continue;
       final name = entry.uri.pathSegments.last;
       final match = _namePattern.firstMatch(name);
-      if (match == null) continue;
+      if (match == null || _activeNames.contains(name)) continue;
       final stat = await entry.stat();
       if (stat.type != FileSystemEntityType.file || stat.size == 0) continue;
       logs.add((
@@ -53,6 +56,30 @@ class SessionDebugLog {
     }
     logs.sort((a, b) => b.startedAt.compareTo(a.startedAt));
     return logs;
+  }
+
+  static Future<bool> deleteSaved(String name) async {
+    if (_namePattern.firstMatch(name)?.end != name.length ||
+        _activeNames.contains(name)) {
+      return false;
+    }
+    try {
+      final directory = await _directory();
+      final file = File('${directory.path}/$name');
+      switch (await FileSystemEntity.type(file.path, followLinks: false)) {
+        case FileSystemEntityType.file:
+          await file.delete();
+          return true;
+        case FileSystemEntityType.notFound:
+          return true;
+        default:
+          return false;
+      }
+    } on PathNotFoundException {
+      return true;
+    } on FileSystemException {
+      return false;
+    }
   }
 
   final Future<File?> _file;
@@ -89,9 +116,14 @@ class SessionDebugLog {
     }
   }
 
-  Future<void> close() {
+  Future<void> close() async {
     _closed = true;
-    return _flush();
+    try {
+      await _flush();
+    } finally {
+      final file = await _file;
+      if (file != null) _activeNames.remove(file.uri.pathSegments.last);
+    }
   }
 
   Future<void> _flush() {

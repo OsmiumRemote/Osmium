@@ -121,6 +121,8 @@
     <ClCompile Include="App.LocalDevice.cpp" />
     <ClCompile Include="App.ExtendedDisplay.cpp" />
     <ClCompile Include="App.TouchLayouts.cpp" />
+    <ClCompile Include="App.BossKey.cpp" />
+    <ClCompile Include="Core\BossKeyController.ixx" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Core\AppRuntime.ixx" />
     <ClCompile Include="Core\SettingsService.ixx" />
@@ -498,6 +500,7 @@
     <ClCompile Include="ViewModels\RemoteSessionViewModel.cpp" />
     <Page Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml" />
     <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.NetworkOsd.cpp" />
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.Immersive.cpp" />
     <Midl Include="UI\Xaml\View\Windows\RemoteSessionWindow.idl">
       <DependentUpon>UI\Xaml\View\Windows\RemoteSessionWindow.xaml</DependentUpon>
     </Midl>
@@ -527,6 +530,10 @@
     <ClCompile Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml.cpp">
       <DependentUpon>UI\Xaml\View\Windows\ShellAssistanceWindow.xaml</DependentUpon>
     </ClCompile>
+    <Content Include="..\..\assets\launch\osmium-launch-atlas.png">
+      <Link>Assets\launch\osmium-launch-atlas.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="Assets\Shell\**\*.*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

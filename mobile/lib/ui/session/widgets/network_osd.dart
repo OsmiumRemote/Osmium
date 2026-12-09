@@ -105,7 +105,6 @@ class _NetworkOsdState extends State<NetworkOsd> {
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
             decoration: BoxDecoration(
               color: const Color(0xF0131A24),
-              border: Border.all(color: const Color(0x407AB4FF)),
               borderRadius: BorderRadius.circular(9),
             ),
             child: Column(

@@ -14,7 +14,9 @@ import 'package:osmium_mobile/ui/shell/home_shell.dart';
 import 'package:osmium_mobile/ui/widgets/osmium_page_transitions.dart';
 
 class OsmiumApp extends ConsumerStatefulWidget {
-  const OsmiumApp({super.key});
+  const OsmiumApp({super.key, this.onHomeReady});
+
+  final VoidCallback? onHomeReady;
 
   @override
   ConsumerState<OsmiumApp> createState() => _OsmiumAppState();
@@ -171,7 +173,7 @@ class _OsmiumAppState extends ConsumerState<OsmiumApp> {
           ),
         );
       },
-      home: const HomeShell(),
+      home: HomeShell(onReady: widget.onHomeReady),
     );
   }
 }

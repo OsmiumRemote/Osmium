@@ -13,6 +13,9 @@ import kotlin.math.roundToInt
 
 class InputCaptureBridge : EventChannel.StreamHandler {
     private var eventSink: EventChannel.EventSink? = null
+    private var physicalKeyboardFocused = false
+    private var physicalKeyboardScanCodes = emptySet<Int>()
+    private var physicalKeyboardKeyCodes = emptySet<Int>()
     private var pendingSurfaceHandleId: Long? = null
     private var lastMouseButtons: Int = 0
     private var gamepadButtonsMask: Int = 0
@@ -26,6 +29,7 @@ class InputCaptureBridge : EventChannel.StreamHandler {
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         eventSink = events
+        updatePhysicalKeyboardCapture()
         val pending = pendingSurfaceHandleId
         if (events != null && pending != null) {
             pendingSurfaceHandleId = null
@@ -36,6 +40,43 @@ class InputCaptureBridge : EventChannel.StreamHandler {
     override fun onCancel(arguments: Any?) {
         setGamepadRumble(0, 0)
         eventSink = null
+        updatePhysicalKeyboardCapture()
+    }
+
+    fun setPhysicalKeyboardKeys(scanCodes: Set<Int>, keyCodes: Set<Int>) {
+        physicalKeyboardScanCodes = scanCodes
+        physicalKeyboardKeyCodes = keyCodes
+        updatePhysicalKeyboardCapture()
+    }
+
+    fun setPhysicalKeyboardFocused(focused: Boolean) {
+        physicalKeyboardFocused = focused
+        updatePhysicalKeyboardCapture()
+    }
+
+    fun canCapturePhysicalKey(scanCode: Int, keyCode: Int): Boolean =
+        scanCode in physicalKeyboardScanCodes || keyCode in physicalKeyboardKeyCodes
+
+    fun emitPhysicalKey(deviceId: Int, scanCode: Int, keyCode: Int, isDown: Boolean): Boolean {
+        val sink = eventSink ?: return false
+        sink.success(
+            mapOf(
+                "kind" to "physical_key",
+                "deviceId" to deviceId,
+                "scanCode" to scanCode,
+                "keyCode" to keyCode,
+                "isDown" to isDown
+            )
+        )
+        return true
+    }
+
+    private fun updatePhysicalKeyboardCapture() {
+        RemoteKeyboardAccessibilityService.setCaptureTarget(
+            this,
+            physicalKeyboardFocused && eventSink != null &&
+                (physicalKeyboardScanCodes.isNotEmpty() || physicalKeyboardKeyCodes.isNotEmpty())
+        )
     }
 
     fun emitSurfaceChanged(surfaceHandleId: Long) {

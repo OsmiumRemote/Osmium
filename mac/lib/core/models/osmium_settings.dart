@@ -81,6 +81,7 @@ class OsmiumSettings {
     this.bypassLocalProxy = true,
     this.requireApprovalDialog = false,
     this.useFixedAccessCode = false,
+    this.allowRemoteControl = true,
     this.hostCaptureAudio = true,
     this.hostCaptureCursor = true,
     this.hostAllowInputControl = true,
@@ -206,6 +207,7 @@ class OsmiumSettings {
 
   /// Also accept the Keychain-stored fixed code (Windows UseFixedAccessCode).
   final bool useFixedAccessCode;
+  final bool allowRemoteControl;
   final bool hostCaptureAudio;
   final bool hostCaptureCursor;
   final bool hostAllowInputControl;
@@ -299,6 +301,7 @@ class OsmiumSettings {
     bool? bypassLocalProxy,
     bool? requireApprovalDialog,
     bool? useFixedAccessCode,
+    bool? allowRemoteControl,
     bool? hostCaptureAudio,
     bool? hostCaptureCursor,
     bool? hostAllowInputControl,
@@ -368,6 +371,7 @@ class OsmiumSettings {
       requireApprovalDialog:
           requireApprovalDialog ?? this.requireApprovalDialog,
       useFixedAccessCode: useFixedAccessCode ?? this.useFixedAccessCode,
+      allowRemoteControl: allowRemoteControl ?? this.allowRemoteControl,
       hostCaptureAudio: hostCaptureAudio ?? this.hostCaptureAudio,
       hostCaptureCursor: hostCaptureCursor ?? this.hostCaptureCursor,
       hostAllowInputControl:
@@ -448,6 +452,7 @@ class OsmiumSettings {
     'bypassLocalProxy': bypassLocalProxy,
     'requireApprovalDialog': requireApprovalDialog,
     'useFixedAccessCode': useFixedAccessCode,
+    'allowRemoteControl': allowRemoteControl,
     'hostCaptureAudio': hostCaptureAudio,
     'hostCaptureCursor': hostCaptureCursor,
     'hostAllowInputControl': hostAllowInputControl,
@@ -533,6 +538,7 @@ class OsmiumSettings {
       bypassLocalProxy: json['bypassLocalProxy'] != false,
       requireApprovalDialog: json['requireApprovalDialog'] == true,
       useFixedAccessCode: json['useFixedAccessCode'] == true,
+      allowRemoteControl: json['allowRemoteControl'] != false,
       hostCaptureAudio: json['hostCaptureAudio'] != false,
       hostCaptureCursor: json['hostCaptureCursor'] != false,
       hostAllowInputControl: json['hostAllowInputControl'] != false,

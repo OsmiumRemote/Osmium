@@ -74,7 +74,15 @@ int main()
     assert(probe.Observe(250, 180, 0, 4000, 4000, 4000, 6000, false, false) == 4000);
     rate = probe.Observe(750, 180, 0, 4000, 4000, 4000, 6000, false, false);
     assert(rate == 6000);
-    assert(probe.CheckTimeout(2300, rate) == 4000);
+    probe.CheckTimeout(2300);
+    assert(probe.Observe(2550, 180, 0, 0, rate, rate, 6000, false, false) == rate);
+
+    probe.Reset(3000);
+    assert(probe.Observe(3250, 30, 0, 4000, 4000, 4000, 8000, false, false) == 4000);
+    rate = probe.Observe(3500, 30, 0, 4000, 4000, 4000, 8000, false, false);
+    assert(rate == 6600);
+    assert(probe.Observe(3750, 100, 0, 0, rate, rate, 8000, false, false) == rate);
+    assert(probe.Observe(4000, 110, 0, 0, rate, rate, 8000, false, false) == rate);
     static_assert(IsVideoReassemblyStalled(2200, 1000, 2190, 60));
     static_assert(!IsVideoReassemblyStalled(1700, 1000, 1690, 60));
     static_assert(!IsVideoReassemblyStalled(2200, 1000, 1000, 60));

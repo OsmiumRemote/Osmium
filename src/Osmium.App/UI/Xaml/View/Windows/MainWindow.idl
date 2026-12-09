@@ -28,6 +28,7 @@ namespace Osmium.UI.Xaml.View.Windows
         Windows.Foundation.IAsyncAction ShowErrorAsync(String message);
         void ApplyTheme(Microsoft.UI.Xaml.ElementTheme theme);
         void InitializeChrome();
+        void StartLaunchAnimation();
         event Windows.Foundation.EventHandler<Object> UserInteraction;
         Osmium.ViewModels.RemoteHomeViewModel OverviewViewModel { get; };
         Osmium.ViewModels.RemoteConnectViewModel RemoteConnectViewModel { get; };

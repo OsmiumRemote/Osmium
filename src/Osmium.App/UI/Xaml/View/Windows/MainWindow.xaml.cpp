@@ -6,6 +6,8 @@
 #endif
 
 import winrt.Microsoft.UI.Xaml.Media;
+import winrt.Microsoft.UI.Xaml.Media.Imaging;
+import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Windowing;
 import winrt.Microsoft.UI;
 import winrtplus.Microsoft.UI.Interop;
@@ -25,6 +27,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     MainWindow::MainWindow()
     {
         InitializeComponent();
+        LaunchSplashAtlasImage().ImageFailed([weak = get_weak()](auto const&, auto const&)
+        {
+            if (auto self = weak.get()) self->DismissLaunchAnimation();
+        });
         AccountPage().SetDeviceListModel(RemoteConnectPage().ViewModel());
 
         try
@@ -96,6 +102,80 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void MainWindow::ApplyTheme(ElementTheme theme)
     {
         Root().RequestedTheme(theme);
+    }
+
+    void MainWindow::StartLaunchAnimation()
+    {
+        try
+        {
+            LaunchSplashAtlasImage().Source(Media::Imaging::BitmapImage{
+                winrt::Windows::Foundation::Uri{L"ms-appx:///Assets/launch/osmium-launch-atlas.png"}});
+            LaunchSplashHost().Opacity(1);
+            LaunchSplashHost().Visibility(Visibility::Visible);
+            LaunchSplashOffset().X(0);
+            LaunchSplashOffset().Y(0);
+            m_launchSplashFrame = -1;
+            m_launchSplashStarted = std::chrono::steady_clock::now();
+            if (!m_launchSplashTimer)
+            {
+                m_launchSplashTimer = DispatcherQueue().CreateTimer();
+                m_launchSplashTimer.Interval(std::chrono::milliseconds(8));
+                m_launchSplashTimer.Tick([weak = get_weak()](auto const&, auto const&)
+                {
+                    if (auto self = weak.get())
+                    {
+                        try { self->AdvanceLaunchAnimation(); }
+                        catch (...) { self->DismissLaunchAnimation(); }
+                    }
+                });
+            }
+            m_launchSplashTimer.Start();
+            AdvanceLaunchAnimation();
+        }
+        catch (...)
+        {
+            DismissLaunchAnimation();
+        }
+    }
+
+    void MainWindow::AdvanceLaunchAnimation()
+    {
+        if (!m_launchSplashTimer || LaunchSplashHost().Visibility() != Visibility::Visible) return;
+        const auto elapsed = std::chrono::steady_clock::now() - m_launchSplashStarted;
+        constexpr auto playback = std::chrono::seconds(2);
+        constexpr auto fade = std::chrono::milliseconds(260);
+        if (elapsed < playback)
+        {
+            const int frame = std::min(239, static_cast<int>(
+                std::chrono::duration<double>(elapsed).count() * 120.0));
+            if (frame != m_launchSplashFrame)
+            {
+                m_launchSplashFrame = frame;
+                LaunchSplashOffset().X(-static_cast<double>(frame % 16) * 192);
+                LaunchSplashOffset().Y(-static_cast<double>(frame / 16) * 192);
+            }
+            return;
+        }
+        const auto fadeElapsed = elapsed - playback;
+        const double opacity = std::clamp(1.0 -
+            std::chrono::duration<double>(fadeElapsed).count() / std::chrono::duration<double>(fade).count(), 0.0, 1.0);
+        LaunchSplashHost().Opacity(opacity);
+        if (fadeElapsed >= fade) DismissLaunchAnimation();
+    }
+
+    void MainWindow::DismissLaunchAnimation() noexcept
+    {
+        if (m_launchSplashTimer) m_launchSplashTimer.Stop();
+        try
+        {
+            if (LaunchSplashHost())
+            {
+                LaunchSplashHost().Visibility(Visibility::Collapsed);
+                LaunchSplashHost().Opacity(0);
+            }
+            LaunchSplashAtlasImage().Source(nullptr);
+        }
+        catch (...) {}
     }
 
     void MainWindow::InitializeChrome()

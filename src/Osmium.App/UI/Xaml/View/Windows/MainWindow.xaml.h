@@ -1,7 +1,9 @@
 ﻿#pragma once
 
 import std;
+import std;
 import winrt_base;
+import winrt.Microsoft.UI.Dispatching;
 import winrt.Windows.Foundation;
 import winrt.Windows.Foundation.Collections;
 import winrt.Microsoft.UI.Xaml;
@@ -31,6 +33,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         winrt::Windows::Foundation::IAsyncAction ShowErrorAsync(hstring const& message);
         void ApplyTheme(Microsoft::UI::Xaml::ElementTheme theme);
         void InitializeChrome();
+        void StartLaunchAnimation();
         void Root_PointerPressed(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
         event_token UserInteraction(winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable> const& handler);
         void UserInteraction(event_token const& token) noexcept;
@@ -53,6 +56,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     private:
         winrt::Windows::Foundation::IAsyncOperation<Microsoft::UI::Xaml::Controls::ContentDialog> PrepareDialogAsync(hstring key, hstring message);
         void UpdateChrome();
+        void AdvanceLaunchAnimation();
+        void DismissLaunchAnimation() noexcept;
         void ApplySelection(hstring const& tag);
         bool m_chromeInitialized{};
         winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> m_userInteraction;
@@ -61,6 +66,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         std::map<hstring, Microsoft::UI::Xaml::Controls::NavigationViewItem> m_peerItems;
         winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> m_peerDeviceSelected;
         bool m_initialized{};
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_launchSplashTimer{nullptr};
+        std::chrono::steady_clock::time_point m_launchSplashStarted{};
+        int m_launchSplashFrame{-1};
         winrt::Osmium::UI::Xaml::View::Pages::GamepadMapperPage m_gamepadPage{nullptr};
         winrt::event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
         winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> m_gamepadSettingsChanged;

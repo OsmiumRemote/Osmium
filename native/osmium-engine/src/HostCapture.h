@@ -5,7 +5,11 @@
 #include <d3d11_1.h>
 #include <dxgi1_6.h>
 #include <wrl/client.h>
+#include <algorithm>
 #include <atomic>
+#include <array>
+#include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -14,7 +18,7 @@ namespace osmium
     struct CapturedFrame
     {
         std::vector<uint8_t> pixels;
-        Microsoft::WRL::ComPtr<ID3D11Texture2D> nv12Texture;
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> yuv420Texture;
         int width = 0;
         int height = 0;
         int stride = 0;
@@ -23,7 +27,14 @@ namespace osmium
         uint64_t pixelRevision = 0;
         bool updated = false;
         bool isHdr10Pq = false;
-        bool isNv12 = false;
+        bool isYuv420 = false;
+    };
+
+    struct CapturedCursorShape
+    {
+        DXGI_OUTDUPL_POINTER_SHAPE_INFO info{};
+        std::span<const uint8_t> pixels;
+        uint64_t generation = 0;
     };
 
     class HostCapture
@@ -33,24 +44,34 @@ namespace osmium
         ~HostCapture();
 
         static std::vector<OsmiumDisplayInfo> EnumerateDisplays(std::vector<std::wstring>* gdiNames = nullptr);
+        static bool GetDesktopPairBounds(const std::vector<OsmiumDisplayInfo>& displays, RECT& bounds);
 
         bool Initialize(int displayIndex, bool captureCursor, const std::wstring& targetDeviceName = L"");
+        bool InitializeDesktopPair(int displayIndex);
         void Shutdown();
+        bool IsDesktopPair() const { return m_DesktopPair[0] != nullptr; }
+        bool IsDesktopPairValid() const { return IsDesktopPair() && m_DesktopPairValid; }
 
         void SetCaptureCursor(bool captureCursor) { m_CaptureCursor.store(captureCursor, std::memory_order_relaxed); }
 
-        void SetNv12OutputSize(int width, int height, ID3D11Device* encoderDevice = nullptr)
+        void SetYuv420OutputSize(int width, int height, DXGI_FORMAT format, ID3D11Device* encoderDevice)
         {
-            m_Nv12Width = width;
-            m_Nv12Height = height;
+            m_Yuv420Width = width;
+            m_Yuv420Height = height;
+            m_Yuv420Format = format;
             m_EncoderDevice = encoderDevice;
         }
 
         ID3D11Device* GetDevice() const { return m_Device.Get(); }
         bool CaptureNextFrame(CapturedFrame& outFrame, int initialWaitMs, bool preferPqHdr = false,
                               const std::atomic<bool>* privacyScreenActive = nullptr, int cachedFrameWaitMs = -1);
+        CapturedCursorShape GetCursorShape(HCURSOR cursor) const;
         bool OnSecureDesktop() const { return m_OnSecureDesktop.load(std::memory_order_relaxed); }
-        bool HasDesktopDuplication() const { return m_Duplication != nullptr; }
+        bool HasDesktopDuplication() const
+        {
+            return m_Duplication != nullptr || (IsDesktopPair() &&
+                m_DesktopPair[0]->HasDesktopDuplication() && m_DesktopPair[1]->HasDesktopDuplication());
+        }
         void RefreshOutputHdrState();
         bool RefreshOutputRefreshRate();
 
@@ -58,6 +79,17 @@ namespace osmium
         int GetWidth() const { return m_Width; }
         int GetHeight() const { return m_Height; }
         int GetRefreshRate() const { return m_RefreshRateHz; }
+        void GetDesktopPairReferenceSize(int& width, int& height) const
+        {
+            if (!IsDesktopPair())
+            {
+                width = m_Width;
+                height = m_Height;
+                return;
+            }
+            width = std::max(m_DesktopPair[0]->GetWidth(), m_DesktopPair[1]->GetWidth());
+            height = std::max(m_DesktopPair[0]->GetHeight(), m_DesktopPair[1]->GetHeight());
+        }
         RECT GetDesktopRect() const { return m_DesktopRect; }
         bool IsOutputHdr() const { return m_OutputIsHdr && !m_OnSecureDesktop.load(std::memory_order_relaxed); }
         float GetSdrWhiteScale() const { return m_SdrWhiteScale; }
@@ -76,7 +108,7 @@ namespace osmium
         bool EnsureGpuCursorPipeline();
         bool EnsureGpuCursorTextures(int minWidth, int minHeight);
         bool DrawGpuCursorOntoInput(bool freshFrame, bool& outChanged);
-        bool RefreshCachedNv12Cursor(bool keepOnGpu, bool captureCursor);
+        bool RefreshCachedYuv420Cursor(bool keepOnGpu, bool captureCursor);
         bool RefreshMonitorBoundsForGdi();
         bool CaptureViaGdi(CapturedFrame& outFrame, bool captureCursor, bool requireSecure = false);
         bool CaptureSecureDesktop(CapturedFrame& outFrame, bool captureCursor);
@@ -85,17 +117,28 @@ namespace osmium
         bool IsHdrCaptureFormat(DXGI_FORMAT format) const;
         bool ConvertAcquiredTexture(ID3D11Texture2D* srcTex, const D3D11_TEXTURE2D_DESC& srcDesc, bool outputPqHdr,
                                     bool copyToStaging = true);
-        bool QueueHdrReadback(ID3D11Texture2D* source, const D3D11_TEXTURE2D_DESC& desc);
+        bool StageRgbTexture(ID3D11Texture2D* source);
+        bool CaptureHdrFrame(ID3D11Texture2D* source, const D3D11_TEXTURE2D_DESC& desc,
+                             bool wantYuv420, bool keepOnGpu, bool captureCursor);
         HRESULT ReadPendingHdrFrame();
-        bool PrepareNv12Conversion(int sourceWidth, int sourceHeight);
-        bool CaptureNv12(ID3D11Texture2D* source, bool keepOnGpu, bool captureCursor);
-        bool FlushPendingNv12Readback();
+        bool PrepareYuv420Conversion(int sourceWidth, int sourceHeight);
+        bool PrepareP010Conversion();
+        bool BlitYuv420();
+        bool CaptureYuv420(ID3D11Texture2D* source, bool keepOnGpu, bool captureCursor);
+        bool FlushPendingYuv420Readback();
         bool ReadStagingPixels(ID3D11Texture2D* texture, size_t rowBytes, size_t rows);
         HRESULT MapStagingPixels(ID3D11Texture2D* texture, size_t rowBytes, size_t rows, UINT flags);
         void QueryOutputHdrStateAndWhite(const wchar_t* gdiDeviceName, DXGI_COLOR_SPACE_TYPE dxgiColorSpace,
                                          bool& outIsHdr, float& outSdrScale) const;
+        bool CaptureDesktopPair(CapturedFrame& outFrame, int waitMs, const std::atomic<bool>* privacyScreenActive);
 
         int m_DisplayIndex = 0;
+        std::array<std::unique_ptr<HostCapture>, 2> m_DesktopPair;
+        std::array<RECT, 2> m_DesktopPairRects{};
+        std::array<CapturedFrame, 2> m_DesktopPairFrames{};
+        bool m_DesktopPairValid = false;
+        bool m_DesktopPairDirty = false;
+        uint64_t m_LastCompleteDesktopPairMs = 0;
         std::wstring m_TargetDeviceName;
         std::atomic<bool> m_CaptureCursor{true};
         int m_Width = 1920;
@@ -150,7 +193,6 @@ namespace osmium
         bool m_DuplicationOpenedForHdr = false;
         bool m_DuplicationFrameHeld = false;
         Microsoft::WRL::ComPtr<ID3D11Texture2D> m_StagingTex;
-        DXGI_FORMAT m_StagingFmt = DXGI_FORMAT_UNKNOWN;
         uint64_t m_HdrReadbackQueuedUs = 0;
 
         Microsoft::WRL::ComPtr<ID3D11Texture2D> m_SrcCopyTex;
@@ -168,16 +210,19 @@ namespace osmium
         Microsoft::WRL::ComPtr<ID3D11PixelShader> m_TonemapPs;
         Microsoft::WRL::ComPtr<ID3D11Buffer> m_TonemapCb;
 
-        int m_Nv12Width = 0;
-        int m_Nv12Height = 0;
+        int m_Yuv420Width = 0;
+        int m_Yuv420Height = 0;
+        DXGI_FORMAT m_Yuv420Format = DXGI_FORMAT_UNKNOWN;
         ID3D11Device* m_EncoderDevice = nullptr;
 
-        struct Nv12Conversion
+        struct Yuv420Conversion
         {
             int sourceWidth = 0;
             int sourceHeight = 0;
             int outputWidth = 0;
             int outputHeight = 0;
+            DXGI_FORMAT outputFormat = DXGI_FORMAT_UNKNOWN;
+            bool ready = false;
             bool gpuCursorSupported = false;
             bool hasCleanInput = false;
             bool hasDrawnCursor = false;
@@ -215,6 +260,10 @@ namespace osmium
             Microsoft::WRL::ComPtr<ID3D11PixelShader> cursorPs;
             Microsoft::WRL::ComPtr<ID3D11Buffer> cursorCb;
             Microsoft::WRL::ComPtr<ID3D11Texture2D> output;
+            Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> pqInputSrv;
+            Microsoft::WRL::ComPtr<ID3D11Buffer> pqGeometry;
+            std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 2> pqShaders;
+            std::array<Microsoft::WRL::ComPtr<ID3D11RenderTargetView>, 2> pqOutputViews;
             Microsoft::WRL::ComPtr<ID3D11Texture2D> readback;
 
 
@@ -222,7 +271,10 @@ namespace osmium
             int readbackIndex = 0;
             bool readbackPending = false;
             bool readbackHasUnflushed = false;
-        } m_Nv12;
+
+            bool IsP010() const { return outputFormat == DXGI_FORMAT_P010; }
+            int RowBytes() const { return outputWidth * (IsP010() ? 2 : 1); }
+        } m_Yuv420;
 
         HDC m_CursorScreenDc = nullptr;
         HDC m_CursorBlackDc = nullptr;
@@ -253,6 +305,9 @@ namespace osmium
         int m_DxgiPointerW = 0;
         int m_DxgiPointerH = 0;
         uint64_t m_DxgiPointerShapeGen = 0;
+        DXGI_OUTDUPL_POINTER_SHAPE_INFO m_DxgiPointerShapeInfo{};
+        size_t m_DxgiPointerShapeBytes = 0;
+        HCURSOR m_DxgiPointerHandle = nullptr;
         std::vector<uint8_t> m_DxgiPointerRawBuf;
         std::vector<uint32_t> m_DxgiPointerBlack;
         std::vector<uint32_t> m_DxgiPointerWhite;
@@ -260,7 +315,7 @@ namespace osmium
         std::vector<uint8_t> m_LastFramePixels;
         uint64_t m_LastFrameRevision = 0;
         bool m_LastFrameIsHdr10Pq = false;
-        bool m_LastFrameIsNv12 = false;
+        bool m_LastFrameIsYuv420 = false;
         bool m_LastFrameInGpu = false;
         int m_LastFrameWidth = 0;
         int m_LastFrameHeight = 0;

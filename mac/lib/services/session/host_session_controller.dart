@@ -21,6 +21,8 @@ import 'host_port_mapping.dart';
 import 'relay_packets.dart';
 import 'session_clipboard.dart';
 
+enum _HostAuthorization { systemSettings, waylandPortal, x11, unavailable }
+
 class ExtendedDisplaySessionInfo {
   const ExtendedDisplaySessionInfo({
     required this.sessionId,
@@ -119,14 +121,14 @@ class HostSessionController extends ChangeNotifier {
         disconnectExtendedDisplay(sid, notifyPeer: false);
         return;
       }
-      final attempt = _attempt;
-      if (attempt?.request.sessionId == sid) {
-        if (event.$2 == SignalingClient.peerOfflineReason &&
-            _isDirectRoute(attempt?.transport)) {
-          return;
-        }
-        _end(notifyPeer: false);
+      final owner = _attempt;
+      final attempt = owner?.request.sessionId == sid ? owner : _replacement;
+      if (attempt == null || attempt.request.sessionId != sid) return;
+      if (event.$2 == SignalingClient.peerOfflineReason &&
+          _isDirectRoute(attempt.transport)) {
+        return;
       }
+      _cancelAttempt(attempt, notifyPeer: false);
     });
   }
 
@@ -168,8 +170,19 @@ class HostSessionController extends ChangeNotifier {
   late final StreamSubscription<IncomingConnectEvent> _incoming;
   late final StreamSubscription<(String, String)> _ended;
   _HostAttempt? _attempt;
+  _HostAttempt? _replacement;
   final Map<String, _ExtendedDisplayRuntime> _extendedDisplays = {};
   bool _enabled = false, _changing = false, _disposed = false;
+  _HostAuthorization _authorization = Platform.isMacOS
+      ? _HostAuthorization.systemSettings
+      : Platform.isLinux
+      ? _HostAuthorization.x11
+      : _HostAuthorization.unavailable;
+  int? _remainingMacPermissions = 0;
+  bool _requestingPortal = false;
+  ({bool screen, bool input})? _portalPermissions;
+  StreamSubscription<void>? _portalPermissionChanges;
+  bool _portalRefreshPending = false;
   String? _controllerTargetId;
   String _code = '';
   String? _error;
@@ -199,8 +212,41 @@ class HostSessionController extends ChangeNotifier {
   }
 
   bool get enabled => _enabled;
-  bool get canAcceptConnection => _enabled && _attempt == null;
+  bool get canAcceptConnection =>
+      _enabled && _attempt == null && _replacement == null;
   bool get changing => _changing;
+  bool get _usesSystemSettings =>
+      _authorization == _HostAuthorization.systemSettings;
+  bool get _usesWaylandPortal =>
+      _authorization == _HostAuthorization.waylandPortal;
+  bool get _usesLinuxAuthorization =>
+      _usesWaylandPortal || _authorization == _HostAuthorization.x11;
+
+  String? get authorizationPrompt {
+    if (!_settings().allowRemoteControl) return null;
+    if (_usesSystemSettings) {
+      return switch (_remainingMacPermissions) {
+        0 => null,
+        2 => '授权远程连接（还需 2 项权限）',
+        1 => '授权远程连接（已获得 1 项权限，还需 1 项权限）',
+        _ => '授权远程连接',
+      };
+    }
+    if (!_usesWaylandPortal) {
+      return _usesLinuxAuthorization && !_enabled && _error != null
+          ? '重新检查远程连接'
+          : null;
+    }
+    if (_requestingPortal) return '正在等待系统授权…';
+    final permissions = _portalPermissions;
+    if (permissions == null) return _enabled ? null : '授权远程连接';
+    final missing = [
+      if (!permissions.screen) '屏幕共享',
+      if (_settings().hostAllowInputControl && !permissions.input) '键鼠控制',
+    ];
+    if (missing.isEmpty) return _enabled ? null : '授权远程连接';
+    return '授权远程连接（还需 ${missing.length} 项权限 · ${missing.join('、')}）';
+  }
   String get code => _enabled ? _code : '';
   String? get error => _error;
   String? get controllerName => _attempt?.request.clientName;
@@ -438,51 +484,186 @@ class HostSessionController extends ChangeNotifier {
   }
 
   Future<void> setEnabled(bool enabled) async {
-    if (_changing || enabled == _enabled || _disposed) return;
-    _error = null;
-    if (!enabled) {
-      _enabled = false;
-      _end();
-      _signaling.setAllowRemote(false);
-      _changed();
-      if (Platform.isLinux) await _platform.releaseHostPermissions();
+    if (_changing || _disposed) return;
+    if (enabled) {
+      await authorizeRemoteAccess();
       return;
     }
-    _changing = true;
+    _error = null;
+    _changing = _usesLinuxAuthorization;
+    _updateEnabled(false);
     _changed();
-    final permission = await _platform.hostPermissions(
-      request: true,
-      input: _settings().hostAllowInputControl,
-      remember: _settings().hostRememberAuthorization,
-    );
+    if (_usesLinuxAuthorization) {
+      await _releaseRemotePermissions();
+      _changing = false;
+      if (_portalRefreshPending) {
+        await refreshAuthorization();
+      } else {
+        _changed();
+      }
+    }
+  }
+
+  Future<void> refreshAuthorization() async {
+    if (_changing || _disposed) return;
+    _changing = true;
+    _portalRefreshPending = false;
+    final status = await _platform.hostPermissionStatus();
     if (_disposed) return;
+    switch (status['wayland']) {
+      case true:
+        _authorization = _HostAuthorization.waylandPortal;
+        _portalPermissionChanges ??= _platform.hostPermissionChanges.listen(
+          (_) {
+            _portalRefreshPending = true;
+            unawaited(refreshAuthorization());
+          },
+          onError: (Object _) {},
+        );
+        _portalPermissions = _readPortalPermissions(status) ?? _portalPermissions;
+      case false:
+        _authorization = _HostAuthorization.x11;
+    }
     _changing = false;
-    _error = switch (permission) {
-      'ready' when _engine.isAvailable => null,
-      'screen' => '请在系统设置中允许 Osmium 屏幕录制，再开启远程控制。',
-      'input' => '请在系统设置中允许 Osmium 使用辅助功能，再开启远程控制。',
-      'wayland_cancelled' => '已取消共享授权。点击「允许远程控制」可以重新申请。',
-      'wayland_screen' => '请在系统弹窗中选择要共享的屏幕。',
-      'wayland_input' => '请在系统弹窗中同时允许键盘和鼠标控制。',
-      'wayland_error' => '无法开启 Wayland 屏幕共享。请检查当前桌面的远程控制门户，再重试。',
-      'unsupported' =>
-        Platform.isLinux
-            ? '当前桌面缺少远程控制支持。请使用 X11 或支持远程控制门户的 Wayland 桌面。'
-            : '受控需要 macOS 12.3 或更新版本。',
-      _ => '受控引擎不可用。',
-    };
-    if (_error == null) {
-      _enabled = true;
-      if (_code.isEmpty) _rotateCode();
-      _signaling.setAllowRemote(true);
-    } else if (Platform.isLinux) {
-      unawaited(_platform.releaseHostPermissions());
+    if (_portalRefreshPending) {
+      await refreshAuthorization();
+      return;
+    }
+    if (!_settings().allowRemoteControl) {
+      _updateEnabled(false);
+    } else if (_usesSystemSettings || _authorization == _HostAuthorization.x11) {
+      await _checkHostAuthorization(request: false);
+      return;
+    } else if (_usesWaylandPortal) {
+      final ready = _portalReady && _engine.isAvailable;
+      if (ready) _error = null;
+      _updateEnabled(ready);
     }
     _changed();
   }
 
+  Future<void> authorizeRemoteAccess() async {
+    if (!_settings().allowRemoteControl) return;
+    await _checkHostAuthorization(
+      request: _usesLinuxAuthorization,
+      openSettings: _usesSystemSettings,
+    );
+  }
+
+  ({bool screen, bool input})? _readPortalPermissions(
+    Map<Object?, Object?> status,
+  ) {
+    final screen = status['screen'];
+    final input = status['input'];
+    return screen is bool && input is bool
+        ? (screen: screen, input: input)
+        : null;
+  }
+
+  bool get _portalReady =>
+      _portalPermissions?.screen == true &&
+      (!_settings().hostAllowInputControl || _portalPermissions?.input == true);
+
+  Future<void> _releaseRemotePermissions() async {
+    if (_usesWaylandPortal) _portalPermissions = (screen: false, input: false);
+    await _platform.releaseHostPermissions();
+  }
+
+  Future<int?> _countMissingMacPermissions(String? permission) async {
+    return switch (permission) {
+      'input' => 1,
+      'screen' => switch ((await _platform.hostPermissionStatus())['input']) {
+        true => 1,
+        false => 2,
+        _ => null,
+      },
+      _ => 0,
+    };
+  }
+
+  Future<void> _checkHostAuthorization({
+    required bool request,
+    bool openSettings = false,
+  }) async {
+    if (_changing || _disposed) return;
+    _changing = true;
+    _requestingPortal = request && _usesWaylandPortal;
+    if (_requestingPortal) _updateEnabled(false);
+    _changed();
+    final input = _settings().hostAllowInputControl;
+    final permission = await _platform.hostPermissions(
+      request: request,
+      input: input,
+      remember: request && _settings().hostRememberAuthorization,
+    );
+    if (_disposed) return;
+    if (_usesSystemSettings && permission != null) {
+      _remainingMacPermissions = await _countMissingMacPermissions(permission);
+      if (_disposed) return;
+    }
+    if (openSettings && (permission == 'screen' || permission == 'input')) {
+      await _platform.openHostPermissionSettings(permission!);
+      if (_disposed) return;
+    }
+    if (permission == null && _usesSystemSettings) {
+      _changing = false;
+      if (!_enabled && _remainingMacPermissions == 0) {
+        debugPrint('macOS remote authorization check did not return a result');
+        _remainingMacPermissions = null;
+        _error = '暂时无法读取受控权限，请重试。';
+      }
+      _changed();
+      return;
+    }
+    _error = switch (permission) {
+      'ready' when _engine.isAvailable => null,
+      'screen' => '请在系统设置中允许 Osmium 屏幕录制。',
+      'input' => '请在系统设置中允许 Osmium 使用辅助功能。',
+      'wayland_cancelled' => '已取消共享授权。点击「授权远程连接」可以重新申请。',
+      'wayland_screen' => '请在系统弹窗中选择要共享的屏幕。',
+      'wayland_input' => '请在系统弹窗中同时允许键盘和鼠标控制。',
+      'wayland_error' => '无法开启 Wayland 屏幕共享。请检查当前桌面的远程控制门户，再重试。',
+      'unsupported' =>
+        _usesSystemSettings
+            ? '受控需要 macOS 12.3 或更新版本。'
+            : '当前桌面缺少远程控制支持。请使用 X11 或支持远程控制门户的 Wayland 桌面。',
+      _ => '受控引擎不可用。',
+    };
+    if (_error != null && _usesLinuxAuthorization) {
+      await _releaseRemotePermissions();
+    } else if (_usesWaylandPortal) {
+      final status = await _platform.hostPermissionStatus();
+      if (!_disposed) _portalPermissions = _readPortalPermissions(status);
+    }
+    if (_disposed) return;
+    _requestingPortal = false;
+    _changing = false;
+    if (_portalRefreshPending ||
+        (_usesLinuxAuthorization && input != _settings().hostAllowInputControl)) {
+      await refreshAuthorization();
+      return;
+    }
+    _updateEnabled(
+      _error == null &&
+          _settings().allowRemoteControl &&
+          (!_usesWaylandPortal || _portalReady),
+    );
+    _changed();
+  }
+
+  void _updateEnabled(bool enabled) {
+    if (_enabled == enabled) return;
+    _enabled = enabled;
+    if (enabled) {
+      if (_code.isEmpty) _rotateCode();
+    } else {
+      _end();
+    }
+    _signaling.setAllowRemote(enabled);
+  }
+
   void refreshCode() {
-    if (_enabled && _attempt == null) {
+    if (canAcceptConnection) {
       _rotateCode();
       _changed();
     }
@@ -514,10 +695,19 @@ class HostSessionController extends ChangeNotifier {
     };
   }
 
-  void _end({bool notifyPeer = true}) {
-    final attempt = _attempt;
-    if (attempt == null || attempt.cancelled.isCompleted) return;
+  void _end() {
+    if (_replacement case final pending?) _cancelAttempt(pending);
+    if (_attempt case final owner?) _cancelAttempt(owner);
+  }
+
+  void _cancelAttempt(_HostAttempt attempt, {bool notifyPeer = true}) {
+    if (!attempt.active) return;
     attempt.cancelled.complete();
+    attempt.relay?.close();
+    if (identical(_replacement, attempt)) {
+      _replacement = null;
+      _changed();
+    }
     attempt.portMapping?.dispose();
     attempt.fileWorkspace?.dispose();
     final transport = attempt.transport;
@@ -567,11 +757,16 @@ class HostSessionController extends ChangeNotifier {
         'Mac host disabled remote control',
       );
     }
-    if (_attempt != null) {
-      if (_attempt!.request.sessionId != sid) {
-        _reject(request, 'HOST_BUSY', 'Mac host is busy');
-      }
+    final previous = _attempt;
+    if (previous?.request.sessionId == sid ||
+        _replacement?.request.sessionId == sid) {
       return;
+    }
+    if (_replacement != null ||
+        (previous != null &&
+            (!previous.handshakeStarted ||
+                previous.request.clientId != request.clientId))) {
+      return _reject(request, 'HOST_BUSY', 'Mac host is busy');
     }
     final settings = _settings();
     final relayOnly = settings.relayOnly || request.relayOnly;
@@ -592,9 +787,13 @@ class HostSessionController extends ChangeNotifier {
       );
     }
     final attempt = _HostAttempt(request);
-    _attempt = attempt;
-    _error = null;
-    _changed();
+    if (previous == null) {
+      _attempt = attempt;
+      _error = null;
+      _changed();
+    } else {
+      _replacement = attempt;
+    }
     final token = Uint8List.fromList(
       List.generate(
         16,
@@ -631,14 +830,24 @@ class HostSessionController extends ChangeNotifier {
           );
         }
       }
-      if (await _platform.hostPermissions(input: !viewOnly) != 'ready') {
+      final permission = await _platform.hostPermissions(input: !viewOnly);
+      if (permission != 'ready') {
         if (!attempt.active) return;
+        if (permission == null && _usesSystemSettings) {
+          debugPrint('macOS remote authorization unavailable for this connection');
+          return _reject(request, 'REMOTE_DISABLED', 'Could not verify Mac host permissions');
+        }
+        if (_usesSystemSettings) {
+          final remaining = await _countMissingMacPermissions(permission);
+          if (!attempt.active) return;
+          _remainingMacPermissions = remaining;
+        }
         _enabled = false;
         _signaling.setAllowRemote(false);
-        _error = Platform.isLinux
-            ? '受控权限已失效，请重新开启「允许远程控制」。'
-            : '受控权限已失效，请检查系统设置。';
-        if (Platform.isLinux) unawaited(_platform.releaseHostPermissions());
+        _error = _authorization == _HostAuthorization.x11
+            ? '远程控制暂不可用，请重新检查。'
+            : '受控权限已失效，请点击「授权远程连接」。';
+        if (_usesLinuxAuthorization) unawaited(_releaseRemotePermissions());
         return _reject(
           request,
           'REMOTE_DISABLED',
@@ -689,6 +898,7 @@ class HostSessionController extends ChangeNotifier {
         (e) => e.$1 == sid && e.$2 == request.clientId,
         const Duration(seconds: 15),
       );
+      attempt.handshakeStarted = true;
       if (!_signaling.sendJson({
         'type': 'connect_challenge',
         'sessionId': sid,
@@ -719,7 +929,24 @@ class HostSessionController extends ChangeNotifier {
         );
       }
       authenticated = true;
-
+      if (previous != null) {
+        if (!_enabled || isControllingDevice(request.clientId)) {
+          return _reject(request, 'HOST_BUSY', 'Mac host is busy');
+        }
+        _cancelAttempt(previous);
+        final released = await attempt.race(
+          previous.released.future,
+          const Duration(seconds: 15),
+        );
+        if (!attempt.active) return;
+        if (released != true || _attempt != null || !_enabled) {
+          return _reject(request, 'HOST_BUSY', 'Mac host is busy');
+        }
+        _replacement = null;
+        _attempt = attempt;
+        _error = null;
+        _changed();
+      }
       _engine.setNatPunchConservative(settings.conservativeNatPunch);
       final (stunHost, stunPort) = _signaling.stunEndpoint(
         relayOnly: relayOnly,
@@ -1044,8 +1271,16 @@ class HostSessionController extends ChangeNotifier {
             approveShell: !viewOnly && (Platform.isLinux || Platform.isMacOS)
                 ? () async {
                     final confirm = confirmShell;
-                    if (confirm == null || !attempt.active) return false;
-                    return await confirm(request) && attempt.active;
+                    if (confirm == null ||
+                        !attempt.active ||
+                        !attempt.streaming ||
+                        !_settings().hostAllowInputControl) {
+                      return false;
+                    }
+                    return await confirm(request) &&
+                        attempt.active &&
+                        attempt.streaming &&
+                        _settings().hostAllowInputControl;
                   }
                 : null,
           );
@@ -1157,7 +1392,7 @@ class HostSessionController extends ChangeNotifier {
       }
     } catch (_) {
       if (attempt.active) {
-        _error = '无法建立远程控制连接。';
+        if (identical(_attempt, attempt)) _error = '无法建立远程控制连接。';
         if (!tunnelReady) {
           _reject(request, 'TRANSPORT_ERROR', 'Cannot start Mac host session');
         }
@@ -1192,14 +1427,18 @@ class HostSessionController extends ChangeNotifier {
       _engine.destroyTransport(transport);
       material?.aesKey32.fillRange(0, 32, 0);
       material?.authTag32.fillRange(0, 32, 0);
-      _attempt = null;
-      if (tunnelReady &&
-          refreshesCodeAfterSession(
-            _settings().accessCodeRefreshPolicy,
-            sameAccount: request.sameAccountVerified,
-          )) {
-        _rotateCode();
+      if (identical(_replacement, attempt)) _replacement = null;
+      if (identical(_attempt, attempt)) {
+        _attempt = null;
+        if (tunnelReady &&
+            refreshesCodeAfterSession(
+              _settings().accessCodeRefreshPolicy,
+              sameAccount: request.sameAccountVerified,
+            )) {
+          _rotateCode();
+        }
       }
+      attempt.released.complete(true);
       _changed();
     }
   }
@@ -1841,7 +2080,8 @@ class HostSessionController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _enabled = false;
-    if (Platform.isLinux) unawaited(_platform.releaseHostPermissions());
+    unawaited(_portalPermissionChanges?.cancel());
+    if (_usesLinuxAuthorization) unawaited(_releaseRemotePermissions());
     _signaling.setAllowRemote(false);
     disconnectAllExtendedDisplays(notifyPeers: true);
     _end();
@@ -1904,6 +2144,8 @@ class _HostAttempt implements _ActiveSignal {
   _HostAttempt(this.request);
   final IncomingConnectEvent request;
   final cancelled = Completer<void>();
+  final released = Completer<bool>();
+  bool handshakeStarted = false;
   @override
   bool get active => !cancelled.isCompleted;
   bool streaming = false;

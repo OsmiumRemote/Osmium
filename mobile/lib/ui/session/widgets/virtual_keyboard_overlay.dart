@@ -61,7 +61,6 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
   double _barHeight = 0;
   Alignment _floatingAlignment = const Alignment(0.85, 0.9);
   bool _floatingCollapsed = false;
-  bool _phoneImeWasVisible = false;
 
   bool get _android => defaultTargetPlatform == TargetPlatform.android;
 
@@ -120,7 +119,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     }
     final floating = _shownMode == KeyboardOverlayMode.floatingIme;
     final directPhoneIme =
-        _android && _shownMode == KeyboardOverlayMode.systemIme && !_draftMode;
+        _android && _shownMode == KeyboardOverlayMode.systemIme;
     notifier.value = floating || directPhoneIme ? 0 : _barHeight * _shown;
   }
 
@@ -166,8 +165,8 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
 
     if (widget.mode == KeyboardOverlayMode.systemIme &&
         oldWidget.mode != KeyboardOverlayMode.systemIme) {
-      if (!_android) _draftMode = false;
-      _phoneImeWasVisible = false;
+      if (_android) _draftMode = false;
+      _releaseAllModifiers();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || widget.mode != KeyboardOverlayMode.systemIme) return;
         if (_draftMode) {
@@ -181,7 +180,6 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
       _directIme.close();
       _imeFocus.unfocus();
       _draftMode = false;
-      _phoneImeWasVisible = false;
     }
   }
 
@@ -224,6 +222,10 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
 
   void _emitDirectText(String text) {
     if (text.isEmpty) return;
+    if (_android) {
+      widget.controller.sendUnicodeText(text);
+      return;
+    }
     final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     final parts = normalized.split('\n');
     for (var i = 0; i < parts.length; i++) {
@@ -482,75 +484,6 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     );
   }
 
-  Widget _buildPhoneIme(BuildContext context, double inset) {
-    if (inset > 0) {
-      _phoneImeWasVisible = true;
-    } else if (_phoneImeWasVisible) {
-      _phoneImeWasVisible = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            widget.mode == KeyboardOverlayMode.systemIme &&
-            MediaQuery.viewInsetsOf(context).bottom == 0) {
-          widget.onModeChanged(KeyboardOverlayMode.floatingIme);
-        }
-      });
-    }
-    final padding = MediaQuery.viewPaddingOf(context);
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned(
-            top: padding.top + 8,
-            right: padding.right + 8,
-            child: _keyboardBubble(
-              label: context.l10n.expandFloatingKeyboard,
-              onTap: () =>
-                  widget.onModeChanged(KeyboardOverlayMode.floatingIme),
-            ),
-          ),
-          if (_draftMode)
-            Positioned(
-              left: padding.left + 12,
-              right: padding.right + 12,
-              bottom: math.max(inset, padding.bottom) + 6,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 360),
-                  child: Material(
-                    key: _barKey,
-                    color: OsmiumColors.keyboardBodyBg,
-                    borderRadius: BorderRadius.circular(10),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: TextField(
-                        controller: _imeCtrl,
-                        focusNode: _imeFocus,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          border: InputBorder.none,
-                          hintText: context.l10n.pendingText,
-                          hintStyle: const TextStyle(color: Colors.white70),
-                          suffixIcon: IconButton(
-                            icon: const Icon(Icons.send_rounded),
-                            color: OsmiumColors.accentOnGlass,
-                            tooltip: context.l10n.sendDraftText,
-                            onPressed: _submitImeText,
-                          ),
-                        ),
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _submitImeText(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback(_measureBar);
@@ -564,11 +497,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     if (widget.mode == KeyboardOverlayMode.floatingIme) {
       return _buildFloatingKeyboard(context, isZh);
     }
-    if (_android && isIme) {
-      return widget.mode == KeyboardOverlayMode.systemIme
-          ? _buildPhoneIme(context, bottomInset)
-          : const SizedBox.shrink();
-    }
+    if (_android && isIme) return const SizedBox.shrink();
     if (_shownMode == KeyboardOverlayMode.floatingIme) {
       return const SizedBox.shrink();
     }
@@ -608,11 +537,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
                         _KeyboardHeaderTab(
                           label: context.l10n.ime,
                           selected: _shownMode == KeyboardOverlayMode.systemIme,
-                          onTap: () => widget.onModeChanged(
-                            _android
-                                ? KeyboardOverlayMode.floatingIme
-                                : KeyboardOverlayMode.systemIme,
-                          ),
+                          onTap: _openPhoneIme,
                         ),
                         _KeyboardHeaderTab(
                           label: context.l10n.keyboardShortcuts,
@@ -1477,24 +1402,12 @@ class _DirectImeClient with TextInputClient {
 
     final committedEnd = isComposing ? composing.start : text.length;
     var leadingSentinels = 0;
-    while (leadingSentinels < committedEnd &&
+    while (leadingSentinels < math.min(committedEnd, _anchorSentinels) &&
         text.codeUnitAt(leadingSentinels) == _sentinelCodeUnit) {
       leadingSentinels++;
     }
 
-    final rawCommitted = text.substring(leadingSentinels, committedEnd);
-    final committed = rawCommitted.contains(_sentinelChar)
-        ? rawCommitted.replaceAll(_sentinelChar, '')
-        : rawCommitted;
-
-    var common = 0;
-    final minLen = math.min(_sentPrefix.length, committed.length);
-    while (common < minLen &&
-        _sentPrefix.codeUnitAt(common) == committed.codeUnitAt(common)) {
-      common++;
-    }
-    final deletedSent = _sentPrefix.length - common;
-    final added = committed.substring(common);
+    final committed = text.substring(leadingSentinels, committedEnd);
 
     var deletedSentinels = 0;
     if (committed.isEmpty && !isComposing) {
@@ -1505,13 +1418,7 @@ class _DirectImeClient with TextInputClient {
       }
     }
 
-    final backspaces = deletedSent + deletedSentinels;
-    if (backspaces > 0) {
-      onBackspace(backspaces);
-    }
-    if (added.isNotEmpty) {
-      onCommitText(added);
-    }
+    _sendCommittedChange(committed, deletedSentinels);
 
     if (isComposing) {
       _anchorSentinels = leadingSentinels;
@@ -1530,19 +1437,27 @@ class _DirectImeClient with TextInputClient {
   void performAction(TextInputAction action) {
     final text = _lastValue.text;
     var leading = 0;
-    while (leading < text.length &&
+    while (leading < math.min(text.length, _anchorSentinels) &&
         text.codeUnitAt(leading) == _sentinelCodeUnit) {
       leading++;
     }
-    final remaining = text.substring(leading).replaceAll(_sentinelChar, '');
-    if (remaining.length > _sentPrefix.length &&
-        remaining.startsWith(_sentPrefix)) {
-      onCommitText(remaining.substring(_sentPrefix.length));
-    } else if (remaining.isNotEmpty && _sentPrefix.isEmpty) {
-      onCommitText(remaining);
-    }
+    _sendCommittedChange(text.substring(leading), 0);
     onEnter();
     _resetBuffer();
+  }
+
+  void _sendCommittedChange(String committed, int deletedSentinels) {
+    final previous = _sentPrefix.characters.toList();
+    final next = committed.characters.toList();
+    var shared = 0;
+    while (shared < math.min(previous.length, next.length) &&
+        previous[shared] == next[shared]) {
+      shared++;
+    }
+    final backspaces = previous.length - shared + deletedSentinels;
+    if (backspaces > 0) onBackspace(backspaces);
+    final added = next.skip(shared).join();
+    if (added.isNotEmpty) onCommitText(added);
   }
 
   @override

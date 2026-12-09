@@ -9,6 +9,7 @@ import winrt.Windows.Data.Json;
 import winrt.Windows.Foundation.Collections;
 import winrt.Microsoft.Windows.AppLifecycle;
 import Osmium.Core.Engine;
+import Osmium.Core.BossKeyController;
 import Osmium.Core.AccountService;
 import Osmium.Core.AccountModels;
 import Osmium.UI.Xaml.View.Windows.AccountChallengePresenter;
@@ -42,6 +43,10 @@ export namespace winrt::Osmium::implementation
         ::Osmium::Core::AccountApiResult ResolveCaptcha(::Osmium::Core::AccountApiResult result, bool applyLoginSession = false);
         static std::wstring AccountError(int code, std::wstring_view prefix);
         void InitializeAccount();
+        void InitializeBossKey();
+        void ToggleBossKey();
+        static void OnBossHotkey(void* context) noexcept;
+        winrt::fire_and_forget ConfigureBossKey();
         void SynchronizeClipboard();
         void RefreshPortMappings();
         void HandlePortMappingAction(std::wstring_view action);
@@ -241,6 +246,10 @@ export namespace winrt::Osmium::implementation
         void Refresh();
         void StartLtokenRefresh();
         std::unique_ptr<::Osmium::Core::Engine> m_engine;
+        std::unique_ptr<::Osmium::Core::BossKeyController> m_bossKey;
+        std::vector<HWND> m_bossKeyWindows;
+        HWND m_bossKeyForegroundWindow{};
+        bool m_bossKeyHidden{}, m_bossMainWasVisible{};
         std::unique_ptr<::Osmium::Core::AccountService> m_account;
         std::unique_ptr<::Osmium::UI::Xaml::View::Windows::AccountChallengePresenter> m_captchaPresenter;
         std::unique_ptr<::Osmium::Core::LoggingService> m_logging;
@@ -271,7 +280,7 @@ export namespace winrt::Osmium::implementation
         winrt::Osmium::ViewModels::RemoteConnectViewModel m_remoteConnectViewModel{ nullptr };
         std::jthread m_connectWorker;
         std::wstring m_activeConnectSessionId;
-        bool m_connectCancelRequested{};
+        bool m_connectCancelRequested{}, m_remoteConnectionWindowPending{};
         std::optional<std::wstring> m_touchLayoutCursor, m_touchLayoutNext;
         std::vector<std::optional<std::wstring>> m_touchLayoutHistory;
         std::map<std::wstring, std::wstring, std::less<>> m_ownedTouchLayoutPayloads;

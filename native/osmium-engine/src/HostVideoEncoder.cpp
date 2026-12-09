@@ -78,7 +78,7 @@ namespace osmium
             return deviceRef;
         }
 
-        AVBufferRef* CreateD3D11Nv12Frames(ID3D11Device* device, int width, int height)
+        AVBufferRef* CreateD3D11Frames(ID3D11Device* device, int width, int height, AVPixelFormat format)
         {
             AVBufferRef* deviceRef = WrapD3D11Device(device);
             if (!deviceRef) return nullptr;
@@ -88,7 +88,7 @@ namespace osmium
 
             auto* ctx = reinterpret_cast<AVHWFramesContext*>(frames->data);
             ctx->format = AV_PIX_FMT_D3D11;
-            ctx->sw_format = AV_PIX_FMT_NV12;
+            ctx->sw_format = format;
             ctx->width = width;
             ctx->height = height;
             if (av_hwframe_ctx_init(frames) < 0) av_buffer_unref(&frames);
@@ -609,7 +609,9 @@ namespace osmium
                 Shutdown();
                 return false;
             }
-            m_YuvFrame->format = m_HardwareFrame ? AV_PIX_FMT_NV12 : m_CodecCtx->pix_fmt;
+            m_YuvFrame->format = m_HardwareFrame
+                ? reinterpret_cast<const AVHWFramesContext*>(m_CodecCtx->hw_frames_ctx->data)->sw_format
+                : m_CodecCtx->pix_fmt;
             m_YuvFrame->width = m_OutWidth;
             m_YuvFrame->height = m_OutHeight;
             m_YuvFrame->color_primaries = m_CodecCtx->color_primaries;
@@ -1083,19 +1085,20 @@ namespace osmium
                 (isNvenc && gpuTarget->vendorId == 0x10DE) ||
                 (isAmf && gpuTarget->vendorId == 0x1002) ||
                 (isQsv && gpuTarget->vendorId == 0x8086);
-            if (vendorMatches && allowHardwareFrames && !qsvCompatibility && chosenFmt == AV_PIX_FMT_NV12 &&
-                !wantHdr && !wantYuv444)
+            const bool allowNv12Frames = chosenFmt == AV_PIX_FMT_NV12 && !wantYuv444;
+            const bool allowP010Frames = chosenFmt == AV_PIX_FMT_P010LE && gpuTarget->isCaptureDevice;
+            if (vendorMatches && allowHardwareFrames && !qsvCompatibility && (allowNv12Frames || allowP010Frames))
             {
                 if (supportsD3D11 && (isNvenc || isAmf))
                 {
-                    ctx->hw_frames_ctx = CreateD3D11Nv12Frames(gpuTarget->device, m_OutWidth, m_OutHeight);
+                    ctx->hw_frames_ctx = CreateD3D11Frames(gpuTarget->device, m_OutWidth, m_OutHeight, chosenFmt);
                     if (ctx->hw_frames_ctx)
                     {
                         ctx->pix_fmt = AV_PIX_FMT_D3D11;
                         usedHwFrames = true;
                     }
                 }
-                else if (isQsv && supportsQsv)
+                else if (allowNv12Frames && isQsv && supportsQsv)
                 {
                     AVBufferRef* qsvFrames = nullptr;
                     if (CreateQsvDerivedD3D11Frames(gpuTarget->device, m_OutWidth, m_OutHeight,
@@ -1226,7 +1229,7 @@ namespace osmium
             b = static_cast<int>((px >> 20) & 0x3FFU);
         };
 
-        if (m_CodecCtx->pix_fmt == AV_PIX_FMT_P010LE)
+        if (m_YuvFrame->format == AV_PIX_FMT_P010LE)
         {
             for (int y = 0; y < m_OutHeight; ++y)
             {
@@ -1274,7 +1277,7 @@ namespace osmium
             return true;
         }
 
-        if (m_CodecCtx->pix_fmt == AV_PIX_FMT_YUV444P10LE)
+        if (m_YuvFrame->format == AV_PIX_FMT_YUV444P10LE)
         {
             for (int y = 0; y < m_OutHeight; ++y)
             {
@@ -1310,6 +1313,13 @@ namespace osmium
         return true;
     }
 
+    AVPixelFormat HostVideoEncoder::GetYuv420InputFormat() const
+    {
+        if (m_YuvFrame && (m_YuvFrame->format == AV_PIX_FMT_NV12 || m_YuvFrame->format == AV_PIX_FMT_P010LE))
+            return static_cast<AVPixelFormat>(m_YuvFrame->format);
+        return AV_PIX_FMT_NONE;
+    }
+
     ID3D11Device* HostVideoEncoder::GetD3dInputDevice() const
     {
         if (!m_HardwareFrame || !m_CodecCtx) return nullptr;
@@ -1323,14 +1333,14 @@ namespace osmium
         return static_cast<AVD3D11VADeviceContext*>(frames->device_ctx->hwctx)->device;
     }
 
-    bool HostVideoEncoder::PrepareHardwareFrame(ID3D11Texture2D* nv12Texture)
+    bool HostVideoEncoder::PrepareHardwareFrame(ID3D11Texture2D* yuv420Texture)
     {
         auto copyTextureToD3dFrame = [&](AVBufferRef* d3dFramesRef, AVFrame* d3dFrame) -> bool
         {
             auto* frames = reinterpret_cast<AVHWFramesContext*>(d3dFramesRef->data);
             auto* d3d = static_cast<AVD3D11VADeviceContext*>(frames->device_ctx->hwctx);
             ID3D11Device* textureDevice = nullptr;
-            nv12Texture->GetDevice(&textureDevice);
+            yuv420Texture->GetDevice(&textureDevice);
             const bool sameDevice = textureDevice == d3d->device;
             if (textureDevice) textureDevice->Release();
             if (!sameDevice) return false;
@@ -1339,20 +1349,21 @@ namespace osmium
             const auto slice = static_cast<UINT>(reinterpret_cast<intptr_t>(d3dFrame->data[1]));
             D3D11_TEXTURE2D_DESC srcDesc{};
             D3D11_TEXTURE2D_DESC dstDesc{};
-            nv12Texture->GetDesc(&srcDesc);
+            yuv420Texture->GetDesc(&srcDesc);
             target->GetDesc(&dstDesc);
+            if (srcDesc.Format != dstDesc.Format) return false;
 
             d3d->lock(d3d->lock_ctx);
             if (srcDesc.Width == dstDesc.Width && srcDesc.Height == dstDesc.Height)
             {
-                d3d->device_context->CopySubresourceRegion(target, slice, 0, 0, 0, nv12Texture, 0, nullptr);
+                d3d->device_context->CopySubresourceRegion(target, slice, 0, 0, 0, yuv420Texture, 0, nullptr);
             }
             else
             {
                 const UINT copyW = std::min(srcDesc.Width, dstDesc.Width) & ~1U;
                 const UINT copyH = std::min(srcDesc.Height, dstDesc.Height) & ~1U;
                 D3D11_BOX srcBox{0, 0, 0, copyW, copyH, 1};
-                d3d->device_context->CopySubresourceRegion(target, slice, 0, 0, 0, nv12Texture, 0, &srcBox);
+                d3d->device_context->CopySubresourceRegion(target, slice, 0, 0, 0, yuv420Texture, 0, &srcBox);
             }
             d3d->unlock(d3d->lock_ctx);
             return true;
@@ -1364,7 +1375,7 @@ namespace osmium
             av_frame_unref(m_HardwareFrame);
             av_frame_unref(m_D3dInputFrame);
             if (av_hwframe_get_buffer(m_D3dFramesCtx, m_D3dInputFrame, 0) < 0) return false;
-            if (nv12Texture)
+            if (yuv420Texture)
             {
                 if (!copyTextureToD3dFrame(m_D3dFramesCtx, m_D3dInputFrame)) return false;
             }
@@ -1389,7 +1400,7 @@ namespace osmium
 
         av_frame_unref(m_HardwareFrame);
         if (av_hwframe_get_buffer(m_CodecCtx->hw_frames_ctx, m_HardwareFrame, 0) < 0) return false;
-        if (nv12Texture)
+        if (yuv420Texture)
         {
             if (!copyTextureToD3dFrame(m_CodecCtx->hw_frames_ctx, m_HardwareFrame)) return false;
         }
@@ -1406,32 +1417,35 @@ namespace osmium
         AVPixelFormat inputFormat,
         std::vector<EncodedPacket>& outPackets,
         uint64_t pixelRevision,
-        ID3D11Texture2D* nv12Texture)
+        ID3D11Texture2D* yuv420Texture)
     {
         outPackets.clear();
         m_LastCodecError = 0;
-        if (!m_CodecCtx || !m_YuvFrame || (nv12Texture ? !m_HardwareFrame : !pixels)) return false;
+        if (!m_CodecCtx || !m_YuvFrame || (yuv420Texture ? !m_HardwareFrame : !pixels)) return false;
 
         const bool pixelsChanged = (pixelRevision == 0 || pixelRevision != m_ConvertedPixelRevision);
-        if (pixelsChanged || (m_D3dFramesCtx && nv12Texture))
+        if (pixelsChanged || (m_D3dFramesCtx && yuv420Texture))
         {
             m_ConvertedPixelRevision = 0;
-            if (!nv12Texture && av_frame_make_writable(m_YuvFrame) < 0) return false;
+            if (!yuv420Texture && av_frame_make_writable(m_YuvFrame) < 0) return false;
 
-            if (nv12Texture)
+            if (yuv420Texture)
             {
-                if (!PrepareHardwareFrame(nv12Texture)) return false;
+                if (!PrepareHardwareFrame(yuv420Texture)) return false;
             }
-            else if (inputFormat == AV_PIX_FMT_NV12)
+            else if (inputFormat == AV_PIX_FMT_NV12 || inputFormat == AV_PIX_FMT_P010LE)
             {
-                if (!AcceptsNv12()) return false;
+                if (inputFormat != GetYuv420InputFormat()) return false;
+                const size_t rowBytes = static_cast<size_t>(m_OutWidth) * (inputFormat == AV_PIX_FMT_P010LE ? 2 : 1);
+                if (srcStride < 0 || static_cast<size_t>(srcStride) < rowBytes) return false;
                 const uint8_t* plane = pixels;
                 for (int p = 0; p < 2; ++p)
                 {
                     const int rows = p == 0 ? m_OutHeight : m_OutHeight / 2;
-                    if (srcStride == m_OutWidth && m_YuvFrame->linesize[p] == m_OutWidth)
+                    if (static_cast<size_t>(srcStride) == rowBytes &&
+                        static_cast<size_t>(m_YuvFrame->linesize[p]) == rowBytes)
                     {
-                        const size_t planeBytes = static_cast<size_t>(rows) * static_cast<size_t>(m_OutWidth);
+                        const size_t planeBytes = static_cast<size_t>(rows) * rowBytes;
                         std::memcpy(m_YuvFrame->data[p], plane, planeBytes);
                         plane += planeBytes;
                     }
@@ -1440,7 +1454,7 @@ namespace osmium
                         for (int y = 0; y < rows; ++y)
                         {
                             std::memcpy(m_YuvFrame->data[p] + static_cast<size_t>(y) * m_YuvFrame->linesize[p],
-                                        plane, m_OutWidth);
+                                        plane, rowBytes);
                             plane += srcStride;
                         }
                     }
@@ -1461,7 +1475,7 @@ namespace osmium
                     return false;
                 }
             }
-            if (m_HardwareFrame && !nv12Texture && !PrepareHardwareFrame(nullptr)) return false;
+            if (m_HardwareFrame && !yuv420Texture && !PrepareHardwareFrame(nullptr)) return false;
             m_ConvertedPixelRevision = pixelRevision;
         }
         else if (m_D3dFramesCtx && m_HardwareFrame)

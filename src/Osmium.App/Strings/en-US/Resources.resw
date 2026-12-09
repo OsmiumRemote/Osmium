@@ -60,8 +60,6 @@
   <data name="Status_Offline" xml:space="preserve"><value>Offline</value></data>
   <data name="Status_Streaming" xml:space="preserve"><value>Streaming</value></data>
   <data name="Home_MenuGoAssist" xml:space="preserve"><value>Open Remote Assist</value></data>
-  <data name="Home_MenuEnableRemote" xml:space="preserve"><value>Allow Remote Access</value></data>
-  <data name="Home_MenuDisableRemote" xml:space="preserve"><value>Disable Remote Access</value></data>
   <data name="Home_MenuReconnect" xml:space="preserve"><value>Reconnect Device</value></data>
   <data name="Home_DisconnectBtn" xml:space="preserve"><value>Disconnect</value></data>
   <data name="Dock_ViewOnlyOn" xml:space="preserve"><value>View Only</value></data>
@@ -172,6 +170,7 @@
   <data name="Set_KeepAwakeDesc" xml:space="preserve"><value>Keep this PC available for remote access by preventing automatic sleep while Osmium is running</value></data>
   <data name="Set_CloseToTray" xml:space="preserve"><value>Hide to System Tray on Close</value></data>
   <data name="Set_HideToTrayOnMinimize" xml:space="preserve"><value>Hide Directly to System Tray on Minimize</value></data>
+  <data name="Set_ShowLaunchAnimation" xml:space="preserve"><value>Launch Animation</value></data>
   <data name="Set_AutoStart" xml:space="preserve"><value>Launch at Windows Startup</value></data>
   <data name="Set_AutoStartDesc" xml:space="preserve"><value>Automatically start Osmium when signing in to Windows</value></data>
   <data name="Tray_OpenMain" xml:space="preserve"><value>Open Osmium</value></data>
@@ -190,6 +189,8 @@
   <data name="Set_FpsLocalDisplay" xml:space="preserve"><value>Cap at local display refresh rate</value></data>
   <data name="Session_TitlePacketLossFmt" xml:space="preserve"><value>{0:F2}% loss</value></data>
   <data name="Session_WeakNetworkNotice" xml:space="preserve"><value>Poor network connection. Audio and video may stutter, and input may be delayed.</value></data>
+  <data name="Session_AutomaticRelayFallback" xml:space="preserve"><value>Switch to relay during a session</value></data>
+  <data name="Session_AutomaticRelayFallbackDesc" xml:space="preserve"><value>Switch automatically if a direct internet connection remains unusable. Relay can still be used if a new connection fails.</value></data>
   <data name="Session_UseRelay" xml:space="preserve"><value>Use relay</value></data>
   <data name="Session_RelaySwitching" xml:space="preserve"><value>Connecting to a relay</value></data>
   <data name="Session_RelaySwitched" xml:space="preserve"><value>Using relay</value></data>
@@ -506,6 +507,17 @@
   <data name="Session_ToggleFullscreenTooltip" xml:space="preserve"><value>Toggle Fullscreen</value></data>
   <data name="Session_FullscreenEnter" xml:space="preserve"><value>Fullscreen</value></data>
   <data name="Session_FullscreenExit" xml:space="preserve"><value>Exit Fullscreen</value></data>
+  <data name="Session_ImmersiveFullscreen" xml:space="preserve"><value>Immersive fullscreen</value></data>
+  <data name="Session_ImmersiveFullscreenShortcut" xml:space="preserve"><value>Ctrl+Alt+Shift+I</value></data>
+  <data name="Set_BossKey" xml:space="preserve"><value>Quick hide shortcut</value></data>
+  <data name="Set_BossKeyPrompt" xml:space="preserve"><value>Hold a modifier and press a letter, number, or function key</value></data>
+  <data name="Set_BossKeyInvalid" xml:space="preserve"><value>Choose a key combination that is available for this shortcut.</value></data>
+  <data name="Set_BossKeyUnavailable" xml:space="preserve"><value>Windows or another application has reserved this shortcut.</value></data>
+  <data name="Set_BossKeySaveFailed" xml:space="preserve"><value>The shortcut could not be saved.</value></data>
+  <data name="Set_BossKeyCtrl" xml:space="preserve"><value>Ctrl</value></data>
+  <data name="Set_BossKeyAlt" xml:space="preserve"><value>Alt</value></data>
+  <data name="Set_BossKeyShift" xml:space="preserve"><value>Shift</value></data>
+  <data name="Set_BossKeyWin" xml:space="preserve"><value>Win</value></data>
   <data name="Session_DisconnectBtn" xml:space="preserve"><value>Disconnect Remote</value></data>
   <data name="Session_DisconnectTooltip" xml:space="preserve"><value>Exit remote control</value></data>
   <data name="Session_DebugInfoTitle" xml:space="preserve"><value>Live Connection &amp; Network Diagnostics</value></data>
@@ -783,6 +795,14 @@
   <data name="Conn_AlreadyControlling" xml:space="preserve"><value>This device is already open in another session window</value></data>
   <data name="Session_RouteRelay" xml:space="preserve"><value>Cloud Relay</value></data>
   <data name="Conn_ConnectingRelay" xml:space="preserve"><value>Connecting to Cloud Relay…</value></data>
+  <data name="Conn_RequestingRelay" xml:space="preserve"><value>Requesting Cloud Relay…</value></data>
+  <data name="Conn_StageCountdownFmt" xml:space="preserve"><value>Times out in {0}s</value></data>
+  <data name="Conn_RelayStartupTimeout" xml:space="preserve"><value>Cloud relay connection timed out</value></data>
+  <data name="Conn_WaitingRelayPeer" xml:space="preserve"><value>Waiting for the relay peer…</value></data>
+  <data name="Conn_DirectPathFailed" xml:space="preserve"><value>Direct connection failed</value></data>
+  <data name="Conn_PunchPathFailed" xml:space="preserve"><value>P2P hole punching failed</value></data>
+  <data name="Conn_DirectOrPunchFailed" xml:space="preserve"><value>Direct/P2P connection failed</value></data>
+  <data name="Conn_MultiplePathsFailedFmt" xml:space="preserve"><value>Connection failed ({0}, {1})</value></data>
   <data name="Conn_RelayQueue" xml:space="preserve"><value>Relay full - Position {0} of {1}</value></data>
   <data name="Acc_RegistrationDisabled" xml:space="preserve"><value>Registration is unavailable on this server.</value></data>
   <data name="Conn_RelayFailed" xml:space="preserve"><value>Could not connect to Cloud Relay</value></data>
@@ -1123,7 +1143,6 @@
   <data name="About_UpToDate" xml:space="preserve"><value>Up to date</value></data>
   <data name="About_CheckUpdateFailed" xml:space="preserve"><value>Check failed. Try again later.</value></data>
   <data name="About_PlatformsSupported" xml:space="preserve"><value>Available Now</value></data>
-  <data name="About_PlatformsUpcoming" xml:space="preserve"><value>Coming Soon</value></data>
   <data name="About_PlatformLinuxLabel" xml:space="preserve"><value>Linux (Ubuntu, Debian, etc.)</value></data>
   <data name="Acc_RowRecoveryEmail" xml:space="preserve"><value>Recovery Email</value></data>
   <data name="Acc_RowRecoveryEmailDesc" xml:space="preserve"><value>Reset password or sign in when locked out</value></data>
@@ -1462,6 +1481,7 @@
   <data name="About_VersionFmt" xml:space="preserve"><value>Version {0}</value></data>
   <data name="Shell_MenuAction" xml:space="preserve"><value>Shell assistance</value></data>
   <data name="Shell_ApprovalTitle" xml:space="preserve"><value>Allow remote shell assistance?</value></data>
+  <data name="Shell_DirectApprovalMessageFmt" xml:space="preserve"><value>Device {0} is requesting a local terminal. If allowed, it can run commands with the current Windows user’s permissions. Ending the remote session closes the terminal.</value></data>
   <data name="PortMapping_ApprovalTitle" xml:space="preserve"><value>Allow port mapping?</value></data>
   <data name="Shell_ApprovalMessageFmt" xml:space="preserve"><value>{0} requests a shell on this computer. This grants command access after local SSH authentication.</value></data>
   <data name="PortMapping_ApprovalMessageFmt" xml:space="preserve"><value>{0} is requesting access to {1} through this computer.</value></data>
@@ -1481,6 +1501,7 @@
   <data name="About_PlatformWindows" xml:space="preserve"><value>Windows</value></data>
   <data name="About_PlatformAndroid" xml:space="preserve"><value>Android</value></data>
   <data name="About_PlatformMac" xml:space="preserve"><value>macOS</value></data>
+  <data name="About_PlatformIos" xml:space="preserve"><value>iOS</value></data>
   <data name="About_Copyright" xml:space="preserve"><value>A project of Osmium Dev Team &amp; CodeCubist © All rights reserved.</value></data>
   <data name="Settings_MegabytesFmt" xml:space="preserve"><value>{0} MB</value></data>
   <data name="Settings_FrameRateFmt" xml:space="preserve"><value>{0} FPS</value></data>

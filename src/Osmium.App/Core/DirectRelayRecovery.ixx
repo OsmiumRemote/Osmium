@@ -18,9 +18,11 @@ export namespace Osmium::Core
     public:
         DirectRelayRecovery(Engine& engine, SignalingClient& signaling, LoggingService& logging,
             Engine::Transport transport, std::wstring sessionId, std::span<std::uint8_t const> token,
-            int role, OsmiumSettings settings)
+            int role, OsmiumSettings settings, std::shared_ptr<std::atomic_bool> automaticFallback = {})
             : engine_(engine), signaling_(signaling), logging_(logging), transport_(std::move(transport)),
-              sessionId_(std::move(sessionId)), role_(role), settings_(std::move(settings))
+              sessionId_(std::move(sessionId)), role_(role), settings_(std::move(settings)),
+              automaticFallback_(automaticFallback ? std::move(automaticFallback) :
+                  std::make_shared<std::atomic_bool>(settings_.AutomaticRelayFallback))
         {
             if (token.size() != token_.size()) throw std::invalid_argument("Invalid session token");
             std::ranges::copy(token, token_.begin());
@@ -97,6 +99,13 @@ export namespace Osmium::Core
                 }
                 catch (...) {}
             });
+        }
+
+        void SetAutomaticRelayFallback(bool enabled) noexcept
+        {
+            automaticFallback_->store(enabled, std::memory_order_release);
+            try { engine_.SetAutomaticRelayFallback(transport_, enabled); } catch (...) {}
+            changed_.notify_all();
         }
 
         void Cancel() noexcept
@@ -203,10 +212,10 @@ export namespace Osmium::Core
                     activeRoute_.reset();
                     if (!WaitForRelay()) return;
                 }
-                else if (!relay_ && (role_ == 2 || nativeState == 2))
+                else if (!relay_ && (role_ == 2 || (nativeState == 2 && automaticFallback_->load(std::memory_order_acquire))))
                 {
                     if (auto route = TakeOffer()) ConnectOffer(*route);
-                    if (!relay_ && nativeState == 2 && now >= nextRequest)
+                    if (!relay_ && role_ == 1 && automaticFallback_->load(std::memory_order_acquire) && nativeState == 2 && now >= nextRequest)
                     {
                         signaling_.SendRelayFallback(sessionId_, L"video");
                         nextRequest = now + std::chrono::seconds(6);
@@ -240,6 +249,7 @@ export namespace Osmium::Core
         int punchDelay_{};
         bool sameNetwork_{}, kcp_{};
         bool relayOnly_{}, relayAllowed_{};
+        std::shared_ptr<std::atomic_bool> automaticFallback_;
         std::unique_ptr<CloudRelayTransport> relay_;
         std::optional<RelayFallbackRoute> activeRoute_;
         std::jthread recovery_;

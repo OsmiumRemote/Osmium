@@ -146,6 +146,7 @@ class SessionSignals {
       nextHost.privacyScreenActive,
       nextHost.requiresSecureDesktopInput,
       _controller.canChooseCursorSize,
+      nextStats.yuv420FallbackActive,
     );
     if (misc != _lastMisc) {
       _lastMisc = misc;
@@ -153,8 +154,22 @@ class SessionSignals {
     }
   }
 
-  (bool, double, bool, bool, bool, int, bool, int, int, bool, bool, bool, bool)?
-  _lastMisc;
+  (
+    bool,
+    double,
+    bool,
+    bool,
+    bool,
+    int,
+    bool,
+    int,
+    int,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+  )? _lastMisc;
 
   bool _disposed = false;
 

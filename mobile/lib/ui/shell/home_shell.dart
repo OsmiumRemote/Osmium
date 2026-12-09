@@ -34,7 +34,9 @@ const double _dockHeight = 52;
 const double _dockBottomGap = 12;
 
 class HomeShell extends ConsumerStatefulWidget {
-  const HomeShell({super.key});
+  const HomeShell({super.key, this.onReady});
+
+  final VoidCallback? onReady;
 
   @override
   ConsumerState<HomeShell> createState() => _HomeShellState();
@@ -91,7 +93,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
     });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      await app.initialize();
+      try {
+        await app.initialize();
+      } finally {
+        if (mounted) widget.onReady?.call();
+      }
       if (!mounted) return;
       unawaited(_checkForUpdate());
       unawaited(_fetchStartupAnnouncements(app.signaling.serverUrl));

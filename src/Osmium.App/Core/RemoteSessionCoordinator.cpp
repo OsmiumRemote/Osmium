@@ -139,6 +139,7 @@ namespace Osmium::Core
         bool viewOnly{};
         bool bridgeStarted{}; // protected by coordinator mutex
         std::atomic_bool cancelled{};
+        std::shared_ptr<std::atomic_bool> automaticRelayFallback{std::make_shared<std::atomic_bool>(true)};
         std::shared_ptr<EmbeddedClientSession> embedded; // protected by coordinator mutex
         std::shared_ptr<AuxTransferChannel> aux;
         std::shared_ptr<PortMappingBridge> portMapping;
@@ -319,6 +320,7 @@ namespace Osmium::Core
             session->targetDeviceId = target;
             session->accessCode = accessCode;
             session->viewOnly = viewOnly;
+            session->automaticRelayFallback->store(preferences.AutomaticRelayFallback, std::memory_order_relaxed);
             session->relayOnly = relayOnly;
             session->encryptionEnabled = preferences.EnableEncryption;
             session->publicKey = session->keyPair.PublicKeySubjectPublicKeyInfo();
@@ -330,8 +332,9 @@ namespace Osmium::Core
             }
             session->transport = engine_.CreateTransport(stunHost, stunPort, relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
             if (!session->transport.handle) return { false, session->id, L"Could not create a local transport" };
+            engine_.SetAutomaticRelayFallback(session->transport, preferences.AutomaticRelayFallback);
             session->relay = std::make_shared<DirectRelayRecovery>(engine_, signaling_, logging_, session->transport,
-                                                                   session->id, session->token, 1, preferences);
+                                                                   session->id, session->token, 1, preferences, session->automaticRelayFallback);
             const auto candidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
             {
                 std::lock_guard lock(mutex_);
@@ -470,6 +473,15 @@ namespace Osmium::Core
         {
             std::lock_guard lock(profileMutex_);
             appSettings_ = settings;
+        }
+        {
+            std::lock_guard lock(mutex_);
+            for (auto const& [id, session] : sessions_)
+            {
+                session->automaticRelayFallback->store(settings.AutomaticRelayFallback, std::memory_order_release);
+                if (session->relay) session->relay->SetAutomaticRelayFallback(settings.AutomaticRelayFallback);
+                else engine_.SetAutomaticRelayFallback(session->transport, settings.AutomaticRelayFallback);
+            }
         }
         std::shared_ptr<AuxTransferChannel> channel;
         {
@@ -1836,6 +1848,7 @@ namespace Osmium::Core
                 {
                     std::lock_guard lock(profileMutex_); preferences = appSettings_;
                 }
+                engine_.SetAutomaticRelayFallback(session->transport, preferences.AutomaticRelayFallback);
                 const bool customResolution = preferences.TargetWidth > 0 && preferences.TargetHeight > 0;
                 profile.targetWidth = customResolution ? preferences.TargetWidth : 0;
                 profile.targetHeight = customResolution ? preferences.TargetHeight : 0;
@@ -1899,7 +1912,7 @@ namespace Osmium::Core
                     if (launchWindow)
                     {
                         embedded = std::make_shared<EmbeddedClientSession>(engine_, session->id, session->targetDeviceId,
-                                                                           session->transport, profile, preferences, session->viewOnly);
+                            session->transport, profile, preferences, session->viewOnly, session->automaticRelayFallback);
                         if (!embedded->Register()) throw std::runtime_error("Another embedded session is active");
                         {
                             std::lock_guard lock(mutex_);

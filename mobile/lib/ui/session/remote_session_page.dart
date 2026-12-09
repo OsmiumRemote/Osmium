@@ -267,40 +267,68 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
     List<TouchLayoutPreset> presets,
   ) => presets.where((preset) => !preset.builtIn).toList();
 
+  static const _deviceTouchPresetPrefix = 'device:';
+
+  bool _isDeviceTouchPreset(String id) => id.startsWith(_deviceTouchPresetPrefix);
+
+  List<TouchLayoutPreset> _withDeviceTouchPresets(
+    List<TouchLayoutPreset> presets,
+    String activeId,
+  ) {
+    final ids = presets.map((preset) => preset.id).toSet();
+    return [
+      ...presets,
+      for (final preset in _localTouchPresets)
+        if (!ids.contains(preset.id) ||
+            '$_deviceTouchPresetPrefix${preset.id}' == activeId)
+          preset.copyWith(id: '$_deviceTouchPresetPrefix${preset.id}'),
+    ];
+  }
+
   Map<String, String> _encodeTouchPresets(List<TouchLayoutPreset> presets) => {
     for (final preset in presets) preset.id: jsonEncode(preset.toJson()),
   };
 
+  String _deviceTouchPresetId(TouchLayoutPreset preset) =>
+      preset.id.substring(_deviceTouchPresetPrefix.length);
+
   Future<void> _loadTouchLayouts() async {
     try {
       final loaded = await _layoutStore.load(accountScope: _touchStorageScope);
+      final scope = _touchAccountScope;
+      if (scope != null) {
+        final local = await _layoutStore.load();
+        if (!mounted) return;
+        _localTouchPresets = _customTouchPresets(local.presets);
+      }
       if (!mounted) return;
+      final presets = scope == null
+          ? loaded.presets
+          : loaded.presets
+              .where((preset) => !_isDeviceTouchPreset(preset.id))
+              .toList();
+      final visible = _withDeviceTouchPresets(presets, loaded.activeId);
       setState(() {
-        _touchPresets = loaded.presets;
-        _savedTouchPresets = _encodeTouchPresets(
-          _customTouchPresets(loaded.presets),
-        );
-        _touchActiveId = loaded.activeId;
+        _touchPresets = visible;
+        _savedTouchPresets = _encodeTouchPresets(_customTouchPresets(presets));
+        _touchActiveId = visible.any((preset) => preset.id == loaded.activeId)
+            ? loaded.activeId
+            : defaultTouchLayoutId;
         _touchEnabled = loaded.enabled;
         _touchGameMode = loaded.gameMode;
       });
-      if (_touchAccountScope != null) {
-        final local = await _layoutStore.load();
-        if (!mounted) return;
-        _localTouchPresets = [
-          for (final preset in _customTouchPresets(local.presets))
-            preset.duplicate(
-              id: 'local-${sha256.convert(utf8.encode(preset.id))}',
-            ),
-        ];
+      if (scope != null) {
         if (await _refreshTouchCloud() &&
             _touchCloudPaged &&
+            !_isDeviceTouchPreset(_touchActiveId) &&
             !defaultTouchLayoutPresets().any((preset) => preset.id == _touchActiveId)) {
           unawaited(_touchAccountService.markTouchLayoutUsed(
-            _touchAccountScope, _touchActiveId, recordUsage: _touchEnabled,
+            scope, _touchActiveId, recordUsage: _touchEnabled,
           ));
         }
       }
+    } catch (_) {
+      if (mounted) _showTouchNotice(context.l10n.touchLayoutsOffline);
     } finally {
       if (mounted) setState(() => _touchBusy = false);
     }
@@ -317,19 +345,21 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
       return false;
     }
     final builtIns = defaultTouchLayoutPresets();
-    final visible = [...builtIns, ...snapshot.presets];
-    if (snapshot.paged && !visible.any((preset) => preset.id == _touchActiveId)) {
+    final cloud = [...builtIns, ...snapshot.presets];
+    if (snapshot.paged &&
+        !_isDeviceTouchPreset(_touchActiveId) &&
+        !cloud.any((preset) => preset.id == _touchActiveId)) {
       final active = await _touchAccountService.fetchTouchLayout(scope, _touchActiveId);
       if (!mounted) return false;
-      if (active.ok && active.data != null) visible.add(active.data!);
+      if (active.ok && active.data != null) cloud.add(active.data!);
     }
     setState(() {
       _touchRevision = snapshot.revision;
       _touchNextCursor = snapshot.nextCursor;
       _touchCloudTotal = snapshot.total;
       _touchCloudPaged = snapshot.paged;
-      _savedTouchPresets = _encodeTouchPresets(_customTouchPresets(visible));
-      _touchPresets = visible;
+      _savedTouchPresets = _encodeTouchPresets(_customTouchPresets(cloud));
+      _touchPresets = _withDeviceTouchPresets(cloud, _touchActiveId);
       if (!_touchPresets.any((preset) => preset.id == _touchActiveId)) {
         _touchActiveId = defaultTouchLayoutId;
       }
@@ -375,7 +405,13 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
   }
 
   Future<void> _cacheTouchLayouts() => _layoutStore.save(
-    _touchPresets,
+    _touchAccountScope == null
+        ? _touchPresets
+        : [
+            for (final preset in _touchPresets)
+              if (!_isDeviceTouchPreset(preset.id) || preset.id == _touchActiveId)
+                preset,
+          ],
     _touchActiveId,
     enabled: _touchEnabled,
     gameMode: _touchGameMode,
@@ -427,6 +463,38 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
     unawaited(_saveTouchLayouts(_touchPresets, presetId, enabled: true));
   }
 
+  Future<void> _saveDeviceTouchEdits(List<TouchLayoutPreset> presets) async {
+    final saved = _encodeTouchPresets(_localTouchPresets);
+    final present = <String, TouchLayoutPreset>{
+      for (final preset in presets)
+        if (_isDeviceTouchPreset(preset.id))
+          preset.id: preset.copyWith(id: _deviceTouchPresetId(preset)),
+    };
+    final changed = {
+      for (final preset in present.values)
+        if (saved[preset.id] != jsonEncode(preset.toJson())) preset.id: preset,
+    };
+    final removed = {
+      for (final preset in _touchPresets)
+        if (_isDeviceTouchPreset(preset.id) && !present.containsKey(preset.id))
+          _deviceTouchPresetId(preset),
+    };
+    if (changed.isEmpty && removed.isEmpty) return;
+
+    final local = await _layoutStore.load();
+    final updated = [
+      for (final preset in local.presets)
+        if (!removed.contains(preset.id)) (changed[preset.id] ?? preset),
+    ];
+    await _layoutStore.save(
+      updated,
+      removed.contains(local.activeId) ? defaultTouchLayoutId : local.activeId,
+      enabled: local.enabled,
+      gameMode: local.gameMode,
+    );
+    _localTouchPresets = _customTouchPresets(updated);
+  }
+
   Future<bool> _saveTouchLayouts(
     List<TouchLayoutPreset> presets,
     String activeId, {
@@ -439,22 +507,29 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
       _touchNotice = null;
     });
     try {
-      final custom = _customTouchPresets(presets);
+      final scope = _touchAccountScope;
+      final cloud = scope == null
+          ? presets
+          : presets
+              .where((preset) => !_isDeviceTouchPreset(preset.id))
+              .toList();
+      final custom = _customTouchPresets(cloud);
       if (!_touchCloudPaged && custom.length > TouchLayoutPreset.maxSaved) {
         _showTouchNotice(context.l10n.touchLayoutLimit(TouchLayoutPreset.maxSaved));
         return false;
       }
-      if (custom.any(
-        (preset) =>
-            utf8.encode(jsonEncode(preset.toJson())).length >
-            TouchLayoutPreset.maxBytes,
-      )) {
+      if (presets.where((preset) => !preset.builtIn).any((preset) {
+        final model = scope != null && _isDeviceTouchPreset(preset.id)
+            ? preset.copyWith(id: _deviceTouchPresetId(preset))
+            : preset;
+        return utf8.encode(jsonEncode(model.toJson())).length >
+            TouchLayoutPreset.maxBytes;
+      })) {
         _showTouchNotice(context.l10n.touchLayoutTooLarge);
         return false;
       }
 
       final encoded = _encodeTouchPresets(custom);
-      final scope = _touchAccountScope;
       final upserts = custom
           .where((preset) => encoded[preset.id] != _savedTouchPresets[preset.id])
           .toList();
@@ -494,6 +569,8 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
         _touchRevision = result.data!.revision;
         _touchCloudTotal = result.data!.total ?? custom.length;
       }
+      if (scope != null) await _saveDeviceTouchEdits(presets);
+      if (!mounted) return false;
       final activeChanged = _touchActiveId != activeId;
       final visible = _touchCloudPaged && custom.length > TouchLayoutPreset.cloudPageSize
           ? [
@@ -501,10 +578,10 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
               ...custom.where((preset) => preset.id == activeId),
               ...custom.where((preset) => preset.id != activeId).take(TouchLayoutPreset.cloudPageSize - 1),
             ]
-          : presets;
+          : cloud;
       setState(() {
         _savedTouchPresets = _encodeTouchPresets(_customTouchPresets(visible));
-        _touchPresets = visible;
+        _touchPresets = _withDeviceTouchPresets(visible, activeId);
         _touchActiveId = activeId;
         if (enabled != null) _touchEnabled = enabled;
         if (gameMode != null) _touchGameMode = gameMode;
@@ -515,6 +592,9 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
       }
       await _cacheTouchLayouts();
       return true;
+    } catch (_) {
+      if (mounted) _showTouchNotice(context.l10n.touchLayoutsSaveFailed);
+      return false;
     } finally {
       if (mounted) setState(() => _touchBusy = false);
     }
@@ -523,6 +603,12 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
   List<TouchLayoutPreset> get _unimportedLocalTouchPresets {
     final existing = _touchPresets.map((preset) => preset.id).toSet();
     return _localTouchPresets
+        .where((preset) => !existing.contains(preset.id))
+        .map(
+          (preset) => preset.duplicate(
+            id: 'local-${sha256.convert(utf8.encode(preset.id))}',
+          ),
+        )
         .where((preset) => !existing.contains(preset.id))
         .toList();
   }
@@ -711,11 +797,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
           return;
         }
         if (_keyboardMode != KeyboardOverlayMode.none) {
-          _setKeyboardMode(
-            Platform.isAndroid && _keyboardMode == KeyboardOverlayMode.systemIme
-                ? KeyboardOverlayMode.floatingIme
-                : KeyboardOverlayMode.none,
-          );
+          _setKeyboardMode(KeyboardOverlayMode.none);
           return;
         }
         if (_touchEditing) {

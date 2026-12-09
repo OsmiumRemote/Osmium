@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_keyboard_accessibility_name">Osmium Physical Keyboard Shortcuts</string>
+    <string name="remote_keyboard_accessibility_description">Send physical keyboard shortcuts to the remote computer while the remote session is in focus. Keyboard input stays local when you leave the session or use the phone keyboard.</string>
+</resources>

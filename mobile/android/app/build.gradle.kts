@@ -46,6 +46,7 @@ android {
                 cppFlags += listOf("-std=c++20", "-O2", "-fexceptions", "-frtti")
                 arguments += listOf(
                     "-DANDROID_STL=c++_shared",
+                    "-DANDROID_WEAK_API_DEFS=ON",
                     "-DENABLE_TESTING=OFF",
                     "-DENABLE_PROGRAMS=OFF",
                     "-DOPUS_BUILD_TESTING=OFF",

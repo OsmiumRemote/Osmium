@@ -7,6 +7,10 @@ namespace Osmium.UI.Xaml.View.Windows
     {
         RemoteSessionWindow();
         Boolean AttachSession(String sessionId);
+        void BeginConnection(String targetName);
+        void ReportConnectionStage(String stage);
+        void ShowConnectionFailure(String message);
+        void SetBossKeyHidden(Boolean hidden);
         Osmium.ViewModels.RemoteSessionViewModel ViewModel { get; };
     }
 }

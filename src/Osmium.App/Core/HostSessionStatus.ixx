@@ -9,6 +9,7 @@ export namespace Osmium::Core
     struct HostDisplayStatus final
     {
         int Index{-1}, Width{}, Height{}, RefreshRate{};
+        std::optional<int> Left, Top;
         bool IsPrimary{};
         std::wstring Name, DeviceName;
         bool operator==(HostDisplayStatus const&) const = default;
@@ -43,6 +44,12 @@ export namespace Osmium::Core
         bool Ready{}, StreamFailed{};
     };
 
+    struct HostDesktopPairStatus final
+    {
+        bool Available{}, Active{};
+        std::uint32_t RequestId{};
+    };
+
     struct HostSessionStatus final
     {
         int ActiveDisplayIndex{-1}, NativeWidth{}, NativeHeight{}, StreamWidth{}, StreamHeight{};
@@ -55,6 +62,7 @@ export namespace Osmium::Core
         std::wstring LastAction;
         std::vector<HostDisplayStatus> Displays;
         std::optional<HostSmartMouseStatus> SmartMouse;
+        std::optional<HostDesktopPairStatus> DesktopPair;
         std::optional<HostSessionVirtualDisplayStatus> SessionVirtualDisplay;
         bool RequiresSecureDesktopInput() const noexcept { return ScreenLocked || SecureDesktopActive; }
     };
@@ -149,6 +157,14 @@ export namespace Osmium::Core
                 result.HasUsbIpDriver = root.GetNamedBoolean(L"hasUsbIpDriver", false);
                 result.LastActionSequence = UInt32(root, L"lastActionSeq");
                 result.LastAction = root.GetNamedString(L"lastAction", L"");
+                if (auto pair = root.GetNamedObject(L"desktopPair", nullptr))
+                {
+                    HostDesktopPairStatus state;
+                    state.Available = pair.GetNamedBoolean(L"available", false);
+                    state.Active = pair.GetNamedBoolean(L"active", false);
+                    state.RequestId = UInt32(pair, L"requestId");
+                    result.DesktopPair = state;
+                }
                 if (auto keyboard = root.GetNamedObject(L"keyboard", nullptr))
                 {
                     result.PhysicalKeyboard = Number(keyboard, L"protocol") == 1;
@@ -199,6 +215,8 @@ export namespace Osmium::Core
                         item.Width = Number(display, L"width");
                         item.Height = Number(display, L"height");
                         item.RefreshRate = Number(display, L"refreshRate");
+                        if (display.HasKey(L"left")) item.Left = Number(display, L"left");
+                        if (display.HasKey(L"top")) item.Top = Number(display, L"top");
                         item.IsPrimary = display.GetNamedBoolean(L"isPrimary", false);
                         item.Name = display.GetNamedString(L"name", L"");
                         item.DeviceName = display.GetNamedString(L"deviceName", L"");

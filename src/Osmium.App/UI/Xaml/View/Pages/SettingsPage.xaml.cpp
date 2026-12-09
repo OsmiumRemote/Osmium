@@ -16,6 +16,10 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     SettingsPage::SettingsPage()
     {
         InitializeComponent();
+        LaunchAnimationRow().Title(::Osmium::Core::LocalizationService::GetString(L"Set_ShowLaunchAnimation"));
+        BossKeyRow().Title(::Osmium::Core::LocalizationService::GetString(L"Set_BossKey"));
+        AutomaticRelayFallbackRow().Title(::Osmium::Core::LocalizationService::GetString(L"Session_AutomaticRelayFallback"));
+        AutomaticRelayFallbackRow().Description(::Osmium::Core::LocalizationService::GetString(L"Session_AutomaticRelayFallbackDesc"));
         HostFixedFrameRateRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_FixedFrameRate"));
         HostFixedFrameRateRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_FixedFrameRateDesc"));
         SettingsNavigation().SelectedItem(SettingsNavigation().MenuItems().GetAt(0));

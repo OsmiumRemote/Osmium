@@ -73,17 +73,17 @@ namespace osmium::video
             retryAtMs = (std::max)(retryAtMs, now + uint64_t{1400});
         }
 
-        int Observe(uint64_t now, uint32_t rttMs, uint32_t lossPermille, int trafficKbps,
+        int Observe(uint64_t now, uint32_t rttMs, uint32_t lossPermille, int offeredVideoKbps,
                     int current, int applied, int ceiling, bool disruptiveEncoder, bool pressured,
                     BitrateProbePath path = BitrateProbePath::Wan)
         {
             const bool relay = path == BitrateProbePath::Relay;
             if (pressured || lossPermille >= 20) return Interrupt(now, current);
             if (!rttMs) return current;
-            if (lastFeedbackMs && now - lastFeedbackMs > FeedbackTimeout()) {
-                current = Interrupt(now, current);
-            }
+            CheckTimeout(now);
             lastFeedbackMs = now;
+            const bool hasEnoughTraffic = offeredVideoKbps >= current / 3;
+            if (!hasEnoughTraffic && previousKbps) FinishUnverifiedProbe(now);
             if (relay) {
                 const uint32_t previousRttMs = lastRelayRttMs;
                 lastRelayRttMs = rttMs;
@@ -93,7 +93,8 @@ namespace osmium::video
                 } else if (previousRttMs) {
                     const uint32_t lowRttMs = (std::min)(rttMs, previousRttMs);
                     rttMs = (std::max)(rttMs, previousRttMs);
-                    if (rttMs > lowRttMs + (std::max)(35U, lowRttMs / 3)) return Interrupt(now, current);
+                    if (rttMs > lowRttMs + (std::max)(35U, lowRttMs / 3) && hasEnoughTraffic)
+                        return Interrupt(now, current);
                 }
                 olderRelayRttMs = previousRttMs;
             }
@@ -103,13 +104,12 @@ namespace osmium::video
             if (risingDelay || probeDelay || lossPermille > 6) {
                 cleanSinceMs = 0;
                 cleanSamples = 0;
-                if (++noisySamples >= 2) return Interrupt(now, current);
+                if (hasEnoughTraffic && ++noisySamples >= 2) return Interrupt(now, current);
                 return current;
             }
 
             noisySamples = 0;
             if (!cleanSinceMs) cleanSinceMs = now;
-            const bool hasEnoughTraffic = trafficKbps >= current / 3;
             const int lowTrafficCeiling = relay ? kRelayRecoveryCeilingKbps :
                 (path == BitrateProbePath::Lan ? kLanRecoveryCeilingKbps : 0);
             const int recoveryCeiling = (std::min)(ceiling, lowTrafficCeiling);
@@ -132,7 +132,7 @@ namespace osmium::video
             const int relayStartTarget = (std::min)(recoveryCeiling, std::clamp(ceiling / 2, 2500, 5000));
             const bool fastRelayStart = relay && current < relayStartTarget && retryAtMs == 0;
             if (recovering) ceiling = (std::min)(ceiling, recoveryCeiling);
-            if (!hasEnoughTraffic && (!recovering || trafficKbps == 0)) return current;
+            if (!hasEnoughTraffic && (!recovering || offeredVideoKbps == 0)) return current;
             if (current >= ceiling || now < retryAtMs || cleanSamples < 2 ||
                 now - cleanSinceMs < (fastRelayStart ? 200U : 250U) ||
                 (!fastRelayStart && now - lastChangeMs < settleMs)) return current;
@@ -149,21 +149,22 @@ namespace osmium::video
             return (std::min)(probeCeiling, current + step);
         }
 
-        int CheckTimeout(uint64_t now, int current)
+        void CheckTimeout(uint64_t now)
         {
-            if (previousKbps && now - lastFeedbackMs > FeedbackTimeout()) {
-                return Interrupt(now, current);
-            }
-            if (previousKbps && now - lastChangeMs > uint64_t{4500}) {
-                current = (std::min)(current, previousKbps);
-                previousKbps = 0;
-                cleanSamples = 0;
-                lastChangeMs = now;
-            }
-            return current;
+            if (previousKbps && (now - lastFeedbackMs > FeedbackTimeout() || now - lastChangeMs > 4500))
+                FinishUnverifiedProbe(now);
         }
 
     private:
+        void FinishUnverifiedProbe(uint64_t now)
+        {
+            previousKbps = 0;
+            cleanSinceMs = 0;
+            cleanSamples = 0;
+            noisySamples = 0;
+            lastChangeMs = now;
+        }
+
         uint64_t FeedbackTimeout() const { return std::clamp(bestRttMs * 4ULL + 700, 1300ULL, 3500ULL); }
 
         uint64_t lastChangeMs = 0;

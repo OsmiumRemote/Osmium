@@ -100,10 +100,12 @@ namespace osmium::mobile
         void EnableIpv4Standby() { m_Ipv4StandbyEnabled.store(true, std::memory_order_release); }
         void RequestIpv4StandbySwitch(bool enabled);
         int32_t GetDirectStandbyStatus();
+        bool IsAutomaticRelayFallbackEnabled() const { return m_AutomaticRelayFallback.load(std::memory_order_acquire); }
+        void SetAutomaticRelayFallback(bool enabled) { m_AutomaticRelayFallback.store(enabled, std::memory_order_release); }
         bool ManagesDirectRecovery() const { return m_Ipv4StandbyActive.load(std::memory_order_acquire); }
 #endif
         uint8_t GetPeerCaps() const { return m_PeerCaps.load(std::memory_order_acquire); }
-        int32_t SetRelayPreference(bool enabled);
+        int32_t SetRelayPreference(bool enabled, bool automaticFallback = false);
         void ConfigureP2pUpgrade(
             bool enabled,
             const char* stunHost,
@@ -148,6 +150,7 @@ namespace osmium::mobile
         uint32_t GetRttMs() const { return m_RttMs.load(std::memory_order_relaxed); }
         uint64_t GetRttSampleSeq() const { return m_RttSampleSeq.load(std::memory_order_acquire); }
         uint32_t GetPacketLossPercentX100() const;
+        int32_t GetCongestionFeedbackLossX100() const;
 
         static uint64_t NowMillis();
         static uint64_t NowMicros();
@@ -194,10 +197,11 @@ namespace osmium::mobile
             const std::string& candidatesJson, bool standby = false, uint8_t flags = 0);
         bool VerifyProbeDirectEncrypted(MobileTransport& probe, bool separateKey);
         bool UsesPersistentRoutes() const;
+        bool IsLanPath() const;
         bool WaitForAlternateDirect(MobileTransport& probe, int32_t fromRoute);
         bool ConfirmProbeOnRelay(uint16_t round, const uint8_t token[16]);
         void TickDirectPath();
-        void ReturnToRelay(uint16_t epoch);
+        void ReturnToRelay(uint16_t epoch, bool stayOnRelay);
         int DetachWinningDirectSocket(
             sockaddr_storage& outPeer,
             socklen_t& outPeerLen,
@@ -209,6 +213,7 @@ namespace osmium::mobile
         static std::string BuildCandidatesJson(const std::vector<CandidateEndpoint>& list);
         static std::vector<CandidateEndpoint> ParseCandidatesJson(const char* jsonStr);
         static std::string SockAddrToString(const sockaddr_storage& ss);
+        bool IsOnLinkIPv6Peer(const sockaddr_storage& addr) const;
 
         int m_Sock4 = -1;
         int m_Sock6 = -1;
@@ -223,6 +228,7 @@ namespace osmium::mobile
         bool m_HasPublicV6 = false;
         std::vector<uint32_t> m_LocalLanIps;
         std::vector<uint32_t> m_LocalPublicIps;
+        std::vector<natpunch::IPv6OnLinkNetwork> m_IPv6OnLinkNetworks;
         std::vector<int> m_ExtraSocks; // symmetric-NAT punch sockets, kept across attempts
         std::vector<BoundV6Socket> m_ExtraV6Socks; // per-IPv6 explicit source-bound punch sockets
         portmap::PortMapResult m_PortMap;          // active UPnP IGD / NAT-PMP UDP mapping
@@ -258,6 +264,7 @@ namespace osmium::mobile
         bool m_QualityProbe = false;
         bool m_BackgroundProbe = false;
         std::atomic<bool> m_ProbeCancelled{false};
+        std::atomic<bool> m_AutomaticRelayFallback{true};
         std::atomic<bool> m_VideoReassemblyStalled{false};
 #if defined(__ANDROID__)
         std::atomic<bool> m_ReceivingVideo{false};
@@ -293,6 +300,8 @@ namespace osmium::mobile
         uint64_t m_PrevWinRecv = 0;
         uint64_t m_PrevWinLost = 0;
         std::atomic<uint32_t> m_RecentLossX100{0};
+        std::atomic<uint64_t> m_RecentReceivedSamples{0};
+        std::atomic<uint64_t> m_RecentLossSampleMs{0};
         std::atomic<uint64_t> m_RecvPacketCount{0};
         std::atomic<uint64_t> m_LostPacketCount{0};
 
@@ -320,6 +329,7 @@ namespace osmium::mobile
         std::condition_variable m_UpgradeCv;
         bool m_UpgradeEnabled = false;
         bool m_RelayPreferred = false;
+        bool m_AutomaticRelayRequested = false;
         bool m_UpgradeStop = false;
         bool m_UpgradeDeclined = false;
         relaypath::RelayCycleBudget m_RelayCycles;

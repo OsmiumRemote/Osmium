@@ -136,7 +136,7 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
           return;
         }
         if (cursor != null) _local.clear();
-        if (_cloudRevision != data.revision) _cloudMembership.clear();
+        if (_cloudRevision != data.revision || data.degraded) _cloudMembership.clear();
         _cloudRevision = data.revision;
         _cloudQuota = (
           data.total,
@@ -318,6 +318,13 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
   TouchLayoutPreset? _cloudPreset(String id) =>
       _cloudMembership[id] ?? _cloud.where((preset) => preset.id == id).firstOrNull;
 
+  bool _canChangeCloudMembership(TouchLayoutPreset preset) =>
+      !preset.builtIn &&
+      widget.scope != null &&
+      _cloudQuota != null &&
+      (_cloudPreset(preset.id) != null ||
+          _cloudMembership.containsKey(preset.id));
+
   Future<void> _checkCloudMembership(
     AccountRequestScope scope,
     int revision,
@@ -352,6 +359,26 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
       return l10n.layoutWorkshopLocalOnly;
     }
     return l10n.layoutWorkshopCloudStatusUnknown;
+  }
+
+  Widget _cloudActionButton(TouchLayoutPreset preset) {
+    final l10n = context.l10n;
+    final onCloud = _cloudPreset(preset.id) != null;
+    return Tooltip(
+      message: onCloud
+          ? l10n.layoutWorkshopRemoveFromCloud
+          : l10n.layoutWorkshopUploadToCloud,
+      child: MiuixIconButton(
+        minWidth: 44,
+        minHeight: 44,
+        onPressed: _action || _loading
+            ? null
+            : () => _setPresetOnCloud(preset, onCloud: !onCloud),
+        child: Icon(
+          onCloud ? Icons.cloud_off_outlined : Icons.cloud_upload_outlined,
+        ),
+      ),
+    );
   }
 
   Future<void> _openWorkspace(TouchLayoutPreset? preset, {bool copy = false}) async {
@@ -402,11 +429,13 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
 
   Future<String?> _saveLocalPreset(
     TouchLayoutPreset preset,
-    AppLocalizations l10n,
-  ) async {
-    final local = await _store.load();
+    AppLocalizations l10n, {
+    bool keepExisting = false,
+  }) async {
+    final local = await _store.load(refresh: keepExisting);
     final presets = [...local.presets];
     final index = presets.indexWhere((item) => item.id == preset.id);
+    if (keepExisting && index >= 0) return null;
     if (index == -1 && presets.where((item) => !item.builtIn).length >= TouchLayoutPreset.maxSaved) {
       return l10n.touchLayoutLimit(TouchLayoutPreset.maxSaved);
     }
@@ -420,21 +449,25 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
   }
 
   Future<String?> _changeCloudPreset(
-    TouchLayoutPreset original,
+    TouchLayoutPreset? original,
     int? revision,
     TouchLayoutPreset? replacement,
-    AppLocalizations l10n,
-  ) async {
+    AppLocalizations l10n, {
+    bool keepLocalCopy = false,
+  }) async {
     final scope = widget.scope;
     if (scope == null || revision == null) return l10n.touchLayoutsOffline;
+    final id = replacement?.id ?? original!.id;
     final upserts = [?replacement];
-    final removes = [if (replacement == null) original.id];
+    final removes = [if (replacement == null) id];
     final account = widget.account;
     var result = await account.saveTouchLayoutChanges(
       scope, revision, upserts, removes,
     );
-    if (mounted && result.code == OsmiumErrorCode.concurrentOperation) {
-      final latest = await account.fetchTouchLayoutVersion(scope, original.id);
+    if (mounted &&
+        original != null &&
+        result.code == OsmiumErrorCode.concurrentOperation) {
+      final latest = await account.fetchTouchLayoutVersion(scope, id);
       final snapshot = latest.data;
       final current = snapshot?.preset;
       if (mounted && latest.ok && snapshot != null && current != null &&
@@ -447,29 +480,95 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
       if (result.code == OsmiumErrorCode.concurrentOperation && mounted) await _load();
       return switch (result.code) {
         OsmiumErrorCode.concurrentOperation => l10n.touchLayoutsConflict,
-        OsmiumErrorCode.touchLayoutLimitExceeded => l10n.touchLayoutLimit(TouchLayoutPreset.maxAccountSaved),
+        OsmiumErrorCode.touchLayoutLimitExceeded => l10n.touchLayoutLimit(
+          _cloudQuota?.$2 ?? TouchLayoutPreset.maxAccountSaved,
+        ),
         OsmiumErrorCode.payloadTooLarge => l10n.touchLayoutTooLarge,
         _ => l10n.touchLayoutsSaveFailed,
       };
     }
     await _store.changeExistingPreset(
-      original.id,
+      id,
       replacement,
       accountScope: TouchLayoutStore.accountStorageScope(scope.baseUrl, scope.userId),
     );
-    if (_local.any((preset) => preset.id == original.id)) {
-      await _store.changeExistingPreset(original.id, replacement);
+    if (!keepLocalCopy && _local.any((preset) => preset.id == id)) {
+      await _store.changeExistingPreset(id, replacement);
     }
     if (mounted) {
       setState(() {
         _cloudRevision = saved.revision;
-        _cloudMembership[original.id] = replacement;
-        _cloud.removeWhere((preset) => preset.id == original.id);
-        _local.removeWhere((preset) => preset.id == original.id);
+        if (saved.total case final total?) {
+          if (_cloudQuota case (_, final limit)) _cloudQuota = (total, limit);
+        }
+        _cloudMembership[id] = replacement;
+        _cloud.removeWhere((preset) => preset.id == id);
+        if (!keepLocalCopy) _local.removeWhere((preset) => preset.id == id);
         if (replacement != null) _cloud.insert(0, replacement);
       });
     }
     return null;
+  }
+
+  Future<void> _setPresetOnCloud(
+    TouchLayoutPreset preset, {
+    required bool onCloud,
+  }) async {
+    if (_action || _loading || !_canChangeCloudMembership(preset)) return;
+    final original = _cloudPreset(preset.id);
+    if (onCloud == (original != null)) return;
+    final revision = _cloudRevision;
+    final l10n = context.l10n;
+    setState(() {
+      _action = true;
+      _notice = null;
+    });
+    try {
+      if (original != null) {
+        final confirmed = await showMiuixConfirmDialog(
+          context: context,
+          title: l10n.layoutWorkshopRemoveFromCloud,
+          message: '${original.name}\n${l10n.layoutWorkshopRemoveFromCloudHint}',
+          confirmLabel: l10n.layoutWorkshopRemoveFromCloud,
+          destructive: true,
+        );
+        if (!confirmed || !mounted) return;
+        final localError = await _saveLocalPreset(
+          original,
+          l10n,
+          keepExisting: true,
+        );
+        if (!mounted) return;
+        if (localError != null) {
+          setState(() => _notice = localError);
+          return;
+        }
+      }
+      final error = await _changeCloudPreset(
+        original,
+        revision,
+        onCloud ? preset : null,
+        l10n,
+        keepLocalCopy: true,
+      );
+      if (!mounted) return;
+      if (error != null) {
+        setState(() => _notice = error);
+        return;
+      }
+      _resetPage();
+      await _load();
+      if (mounted) {
+        showMiuixToast(
+          context,
+          onCloud ? l10n.layoutWorkshopOnCloud : l10n.layoutWorkshopRemovedFromCloud,
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => _notice = l10n.touchLayoutsSaveFailed);
+    } finally {
+      if (mounted) setState(() => _action = false);
+    }
   }
 
   Future<void> _deleteSavedPreset(TouchLayoutPreset preset) async {
@@ -514,10 +613,11 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
     final l10n = context.l10n;
     final canEdit = !preset.builtIn;
     final canShare = widget.scope != null && preset.buttons.isNotEmpty;
+    final onCloud = _cloudPreset(preset.id) != null;
     final action = await showMiuixModalSheet<_PresetAction>(
       context: context,
       title: preset.name,
-      builder: (ctx) => Padding(
+      builder: (ctx) => SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -535,6 +635,19 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
               title: l10n.touchEditorCopyAndEdit,
               onTap: () => Navigator.of(ctx).pop(_PresetAction.editCopy),
             ),
+            if (_canChangeCloudMembership(preset)) ...[
+              const MobileDivider(indent: 52),
+              MobileListTile(
+                icon: onCloud
+                    ? Icons.cloud_off_outlined
+                    : Icons.cloud_upload_outlined,
+                title: onCloud
+                    ? l10n.layoutWorkshopRemoveFromCloud
+                    : l10n.layoutWorkshopUploadToCloud,
+                onTap: () =>
+                    Navigator.of(ctx).pop(_PresetAction.changeCloudMembership),
+              ),
+            ],
             if (canShare) ...[
               const MobileDivider(indent: 52),
               MobileListTile(
@@ -568,6 +681,8 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
         await _openWorkspace(preset);
       case _PresetAction.editCopy:
         await _openWorkspace(preset, copy: true);
+      case _PresetAction.changeCloudMembership:
+        await _setPresetOnCloud(preset, onCloud: !onCloud);
       case _PresetAction.delete:
         await _deleteSavedPreset(preset);
       case _PresetAction.share:
@@ -792,20 +907,27 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
                       radius: 14,
                       child: Column(
                         children: [
-                          for (var i = 0; i < ownPresets.length; i++) ...[
+                          for (final (i, preset) in ownPresets.indexed) ...[
                             if (i > 0) const MobileDivider(indent: 52),
                             MobileListTile(
                               icon: Icons.keyboard_outlined,
-                              title: ownPresets[i].name,
-                              subtitle: _cloudStatus(ownPresets[i], l10n),
+                              title: preset.name,
+                              subtitle: _cloudStatus(preset, l10n),
                               enabled: !_action && !_loading,
                               showChevron: false,
-                              trailing: Icon(
-                                Icons.more_horiz_rounded,
-                                size: 20,
-                                color: OsmiumColors.textSecondary(isDark),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_canChangeCloudMembership(preset))
+                                    _cloudActionButton(preset),
+                                  Icon(
+                                    Icons.more_horiz_rounded,
+                                    size: 20,
+                                    color: OsmiumColors.textSecondary(isDark),
+                                  ),
+                                ],
                               ),
-                              onTap: () => _openPresetActions(ownPresets[i]),
+                              onTap: () => _openPresetActions(preset),
                             ),
                           ],
                         ],
@@ -880,7 +1002,7 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
   }
 }
 
-enum _PresetAction { edit, editCopy, share, publish, delete }
+enum _PresetAction { edit, editCopy, changeCloudMembership, share, publish, delete }
 
 enum _PreviewAction { import, share, editCopy, delete }
 

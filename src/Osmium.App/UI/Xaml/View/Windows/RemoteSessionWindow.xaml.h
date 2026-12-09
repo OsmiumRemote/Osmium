@@ -8,11 +8,13 @@ import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.UI.Xaml.Controls.Primitives;
 import winrt.Microsoft.UI.Xaml.Input;
+import winrt.Microsoft.UI.Xaml.Shapes;
 import winrt.Osmium.ViewModels;
 import winrt.Osmium.UI.Xaml.Control;
 import Osmium.Core.EmbeddedClientSession;
 import Osmium.Core.OsmiumSettings;
 import Osmium.Core.NativeEngineApi;
+import winrt.Microsoft.UI.Windowing;
 import Osmium.Core.HostSessionStatus;
 import Osmium.Core.SessionMouseCapture;
 import winrt.Microsoft.UI.Input;
@@ -24,6 +26,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         RemoteSessionWindow();
         bool AttachSession(hstring const& sessionId);
+        void BeginConnection(hstring const& targetName);
+        void ReportConnectionStage(hstring const& stage);
+        void ShowConnectionFailure(hstring const& message);
+        void CancelConnection_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void SetBossKeyHidden(bool hidden);
         winrt::Osmium::ViewModels::RemoteSessionViewModel ViewModel() const
         {
             return m_viewModel;
@@ -51,10 +58,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void KeyboardMapping_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void VirtualKeyboard_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void SystemAction_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void AutomaticRelayFallback_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void NetworkOsdToggle_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void NetworkOsdSize_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void CopyStats_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Fullscreen_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void ImmersiveFullscreen_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void FullscreenReveal_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void FullscreenCollapse_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void FullscreenCorner_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -73,6 +82,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Input_LostFocus(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
 
     private:
+        struct DesktopPairLayout
+        {
+            int X{}, Y{}, Width{}, Height{};
+            OsmiumDesktopPairView First{}, Second{};
+            bool operator==(DesktopPairLayout const&) const = default;
+        };
         void Start();
         void Stop() noexcept;
         void Tick();
@@ -86,6 +101,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool RestoreWindowPlacement(::Osmium::Core::RemoteSessionWindowSize const& placement, bool recenter);
         void CaptureWindowPlacement();
         void CollapseFullscreenBar();
+        void UpdateDesktopPair(bool displaysChanged = false);
+        std::optional<DesktopPairLayout> GetDesktopPairLayout() const;
+        bool DesktopPairDisplayed();
+        void StopDesktopPair(bool keepFullscreen);
+        bool TryMapDesktopPairPoint(double x, double y, float& remoteX, float& remoteY) noexcept;
+        void RequestDesktopPair(bool enabled);
         void UpdateFullscreenBarCorner();
         void ScheduleFullscreenBarHide();
         void ApplyVolume();
@@ -138,10 +159,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         std::uint64_t m_transferRevision{};
         std::chrono::steady_clock::time_point m_transferExpires{};
         std::map<int, winrt::Microsoft::UI::Input::InputCursor> m_cursorCache;
+        winrt::Microsoft::UI::Input::InputCursor m_remoteCursorImage{nullptr};
+        void* m_remoteCursorImageHandle{};
+        int m_remoteCursorImageShape{-1};
+        std::uint64_t m_cursorImageRevision{};
         winrt::Microsoft::UI::Input::InputCursor m_blankCursor{ nullptr };
         std::set<std::uint16_t> m_shortcutKeys;
         int m_cursorShape{ -1 }, m_appliedCursorShape{ -2 };
         bool m_capturePaused{}, m_captureVisualActive{}, m_firstFrame{}, m_linkInterrupted{};
+        bool m_bossKeyHidden{};
         std::string m_lastHostStatus, m_lastSystemDisplay;
         ::Osmium::Core::HostSessionStatus m_hostStatus;
         std::optional<::Osmium::Core::HostSystemDisplayStatus> m_systemDisplay;
@@ -157,11 +183,18 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             int Route;
         };
         std::deque<NetworkSample> m_networkSamples;
-        bool m_showNetworkOsd{};
+        bool m_showNetworkOsd{}, m_automaticRelayFallback{true};
         ::Osmium::Core::NetworkOsdSize m_networkOsdSize{::Osmium::Core::NetworkOsdSize::Medium};
         float m_panX{}, m_panY{};
         winrt::Windows::Foundation::Point m_panLast{};
         bool m_panning{}, m_menuOpen{}, m_restoredDisplay{};
+        bool m_immersiveFullscreen{}, m_wasFullscreenBeforeImmersive{};
+        bool m_desktopPairRequested{}, m_desktopPairRestoring{};
+        std::uint32_t m_desktopPairRequestId{};
+        std::chrono::steady_clock::time_point m_desktopPairRequestAt{}, m_desktopPairSentAt{};
+        std::optional<DesktopPairLayout> m_desktopPairLayout;
+        winrt::Microsoft::UI::Windowing::OverlappedPresenter m_desktopPairPresenter{nullptr};
+        std::optional<std::array<int, 4>> m_preImmersiveWindowBounds;
         bool m_hostStatusReceived{};
         int m_displayMode{};
         int m_quarterTurns{};
@@ -182,6 +215,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         float m_lastScale{};
         int m_lastWidth{};
         int m_lastHeight{};
+        bool m_connectionPending{}, m_connectionFailed{};
         bool m_loaded{};
         bool m_started{};
         bool m_closed{};
