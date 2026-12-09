@@ -1376,7 +1376,7 @@ namespace Osmium::Core
                                });
 
         std::wstring_view errorCode, reason;
-        std::unique_ptr<ExtendedDisplaySession> replaced;
+        std::shared_ptr<ExtendedDisplaySession> replaced;
         {
             std::lock_guard lock(mutex_);
             std::erase_if(m_extendedDisplays, [](auto const& item)
@@ -1414,7 +1414,7 @@ namespace Osmium::Core
                     existing->second->notifyPeer.store(false, std::memory_order_release);
                     existing->second->cancel.request_stop();
                     existing->second->changed.notify_all();
-                    replaced = std::move(existing->second);
+                    replaced = std::shared_ptr<ExtendedDisplaySession>(std::move(existing->second));
                     m_extendedDisplays.erase(existing);
                 }
             }
@@ -1464,13 +1464,14 @@ namespace Osmium::Core
                     auto* session = position->second.get();
                     try
                     {
-                        session->worker = std::jthread([this, session, replacedSession = std::move(replaced)]
+                        session->worker = std::jthread([this, session, replacedSession = replaced]
                         (std::stop_token stop) mutable
                                                        {
                                                            if (replacedSession)
                                                            {
                                                                replacedSession->worker.request_stop();
                                                                if (replacedSession->worker.joinable()) replacedSession->worker.join();
+                                replacedSession.reset();
                                                            }
                                                            RunExtendedDisplay(*session, stop);
                                                        });
