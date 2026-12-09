@@ -451,6 +451,9 @@ class RemoteSessionController extends ChangeNotifier {
   StreamSubscription<String>? _relayBitrateSub;
   StreamSubscription<String>? _sessionEstablishedSub;
   int _clipboardGeneration = 0;
+  Timer? _clipboardWatch;
+  bool _checkingClipboard = false;
+  int? _observedClipboardRevision;
   ClipboardTransferPhase _clipboardStatus = ClipboardTransferPhase.idle;
 
   ClipboardTransferPhase get clipboardStatus => _clipboardStatus;
@@ -2062,6 +2065,12 @@ class RemoteSessionController extends ChangeNotifier {
               );
         };
     _sendAuxFeatureConfig();
+    _observedClipboardRevision = null;
+    _clipboardWatch?.cancel();
+    _clipboardWatch = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      unawaited(_watchLocalClipboard(clipboardPeer));
+    });
+    unawaited(_watchLocalClipboard(clipboardPeer));
 
     _auxFilesSub = _auxChannel!.filesReceivedStream.listen((paths) {
       _emitToast(Platform.isIOS
@@ -3143,21 +3152,54 @@ class RemoteSessionController extends ChangeNotifier {
     );
   }
 
-  Future<void> pushLocalClipboard() async {
+  Future<void> _watchLocalClipboard(AuxTransferChannel channel) async {
+    if (_checkingClipboard || _disposed || _cancelling || _viewOnly ||
+        !identical(_auxChannel, channel)) {
+      return;
+    }
+    bool ready() => _hasReceivedFirstFrame &&
+        channel.clipboardSharingActive && channel.peerSupportsRawClipboard;
+    if (!_settings.sharedClipboardEnabled || (_hasReceivedFirstFrame && !ready())) {
+      _observedClipboardRevision = null;
+      return;
+    }
+    if (_observedClipboardRevision != null && !ready()) return;
+
+    _checkingClipboard = true;
+    try {
+      final revision = await platformBridge.clipboardRevision();
+      if (revision == null || !identical(_auxChannel, channel) || !_settings.sharedClipboardEnabled) return;
+      final previous = _observedClipboardRevision;
+      if (previous == null || ready()) _observedClipboardRevision = revision;
+      if (previous != null && previous != revision && ready()) {
+        unawaited(_pushLocalClipboard(automatic: true));
+      }
+    } on Exception {
+      // A native clipboard is only readable while the system grants this window access.
+    } finally {
+      _checkingClipboard = false;
+    }
+  }
+
+  Future<void> pushLocalClipboard() => _pushLocalClipboard();
+
+  Future<void> _pushLocalClipboard({bool automatic = false}) async {
     final channel = _auxChannel;
     if (channel == null || !_settings.sharedClipboardEnabled) return;
     if (!channel.clipboardSharingActive) {
-      _setClipboardStatus(ClipboardTransferPhase.disabled);
+      if (!automatic) _setClipboardStatus(ClipboardTransferPhase.disabled);
       return;
     }
     if (!channel.peerSupportsRawClipboard) {
-      _setClipboardStatus(ClipboardTransferPhase.failed);
+      if (!automatic) _setClipboardStatus(ClipboardTransferPhase.failed);
       return;
     }
     final copiedAt = DateTime.now().millisecondsSinceEpoch;
     final generation = ++_clipboardGeneration;
-    channel.replaceLocalClipboardSelection();
-    _setClipboardStatus(ClipboardTransferPhase.syncing);
+    if (!automatic) {
+      channel.replaceLocalClipboardSelection();
+      _setClipboardStatus(ClipboardTransferPhase.syncing);
+    }
     bool isCurrent() =>
         !_disposed &&
         generation == _clipboardGeneration &&
@@ -3175,8 +3217,15 @@ class RemoteSessionController extends ChangeNotifier {
       }
       final revision = content?['revision'];
       if (content == null || revision is! int || content['formats'] is! Map) {
-        _setClipboardStatus(ClipboardTransferPhase.failed);
+        if (!automatic || _clipboardStatus == ClipboardTransferPhase.syncing) {
+          _setClipboardStatus(ClipboardTransferPhase.failed);
+        }
         return;
+      }
+      _observedClipboardRevision = revision;
+      if (automatic) {
+        channel.replaceLocalClipboardSelection();
+        _setClipboardStatus(ClipboardTransferPhase.syncing);
       }
       final sent = await channel.sendClipboardSnapshot(
         content,
@@ -3192,7 +3241,9 @@ class RemoteSessionController extends ChangeNotifier {
         _setClipboardStatus(ClipboardTransferPhase.failed);
       }
     } on Exception {
-      if (isCurrent()) _setClipboardStatus(ClipboardTransferPhase.failed);
+      if (isCurrent() && (!automatic || _clipboardStatus == ClipboardTransferPhase.syncing)) {
+        _setClipboardStatus(ClipboardTransferPhase.failed);
+      }
     }
   }
 
@@ -3263,6 +3314,8 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   Future<void> _releaseNative() async {
+    _clipboardWatch?.cancel();
+    _clipboardWatch = null;
     _clipboardGeneration++;
     unawaited(platformBridge.cancelPendingClipboardWrite());
     _clipboardStatus = ClipboardTransferPhase.idle;
