@@ -294,7 +294,7 @@ class AuxTransferChannel {
 
   final Map<int, _OutgoingTransfer> _outgoing = {};
   final Map<int, _IncomingTransfer> _incoming = {};
-  final Map<int, (int totalChunks, int completedAtMs, bool superseded)> _recentlyCompleted = {};
+  final Map<int, (int totalChunks, int completedAtMs, bool superseded, int rejection)> _recentlyCompleted = {};
 
   Future<int?> Function()? clipboardRevision;
   ClipboardWrite? writeClipboardContent;
@@ -419,6 +419,7 @@ class AuxTransferChannel {
         .toList();
     for (final transfer in incomingBodies) {
       _incoming.remove(transfer.id);
+      _rememberClipboardRejection(transfer.id, _rejectDisabled);
       _sendTransferCancel(transfer.id, _rejectDisabled);
     }
     onClipboardStateChanged?.call(true, ClipboardTransferPhase.disabled);
@@ -712,6 +713,8 @@ class AuxTransferChannel {
           }
           final inc = _incoming.remove(id);
           if (inc != null && inc.type.isClipboardContent) {
+            final reason = data[5];
+            _rememberClipboardRejection(id, reason == 0 ? _rejectIoError : reason);
             _receiver.endTransfer(
               id,
               data[5] == _rejectDisabled ? 'disabled' : 'failed',
@@ -750,8 +753,10 @@ class AuxTransferChannel {
     }
     final completed = _recentlyCompleted[id];
     if (completed != null) {
-      _sendStartAck(id, true, 0);
-      _sendTransferAck(id, completed.$1, 0, 0, complete: true, superseded: completed.$3);
+      _sendStartAck(id, completed.$4 == 0, completed.$4);
+      if (completed.$4 == 0) {
+        _sendTransferAck(id, completed.$1, 0, 0, complete: true, superseded: completed.$3);
+      }
       return;
     }
     if (_incoming.containsKey(id)) {
@@ -812,6 +817,7 @@ class AuxTransferChannel {
       }
       if (previous != null && _incoming.remove(previous) != null) {
         unawaited(_cancelPendingClipboardWrite?.call());
+        _rememberClipboardRejection(previous, _rejectIoError);
         _sendTransferCancel(previous, _rejectIoError);
       }
     }
@@ -876,7 +882,11 @@ class AuxTransferChannel {
 
     final completed = _recentlyCompleted[id];
     if (completed != null) {
-      _sendTransferAck(id, completed.$1, 0, 0, complete: true, superseded: completed.$3);
+      if (completed.$4 != 0) {
+        _sendTransferCancel(id, completed.$4);
+      } else {
+        _sendTransferAck(id, completed.$1, 0, 0, complete: true, superseded: completed.$3);
+      }
       return;
     }
 
@@ -946,6 +956,7 @@ class AuxTransferChannel {
     if (_disposed || !identical(_incoming[inc.id], inc)) return;
     if (receipt == ClipboardReceipt.failed) {
       _incoming.remove(inc.id);
+      _rememberClipboardRejection(inc.id, _rejectIoError);
       _sendTransferCancel(inc.id, _rejectIoError);
     } else {
       _acknowledgeIncoming(inc, superseded: receipt == ClipboardReceipt.cancelled);
@@ -953,11 +964,15 @@ class AuxTransferChannel {
     _receiver.endTransfer(inc.id, receipt.name);
   }
 
+  void _rememberClipboardRejection(int id, int reason) {
+    _recentlyCompleted[id] = (0, DateTime.now().millisecondsSinceEpoch, false, reason);
+  }
+
   void _acknowledgeIncoming(_IncomingTransfer inc, {bool superseded = false}) {
     _incoming.remove(inc.id);
     _recentlyCompleted[inc.id] = (
       inc.totalChunks,
-      DateTime.now().millisecondsSinceEpoch, superseded,
+      DateTime.now().millisecondsSinceEpoch, superseded, 0,
     );
     final ackCopies = _reliableUnderlyingTransport ? 1 : 3;
     for (var i = 0; i < ackCopies; i++) {
@@ -1189,6 +1204,7 @@ class AuxTransferChannel {
     for (final id in expiredIn) {
       final inc = _incoming.remove(id);
       if (inc == null || !inc.type.isClipboardContent) continue;
+      _rememberClipboardRejection(id, _rejectIoError);
       _sendTransferCancel(id, _rejectIoError);
       _receiver.endTransfer(id, 'failed');
     }

@@ -102,9 +102,9 @@ class SessionClipboard {
   }
 
   Future<bool> _publishFileOffer(
-    int remote, Uint8List? bytes, int? expected, ClipboardStamp? stamp,
+    int remote, Uint8List? bytes, int? expected, ClipboardStamp? stamp, bool Function() receiving,
   ) => ClipboardReceiver.ordered(() async {
-    if (_timer == null) return false;
+    if (_timer == null || !receiving()) return false;
     final previous = _incomingOffer;
     final last = _lastFileOfferRevision;
     if (last != null && (remote - last).toSigned(32) <= 0) return true;
@@ -138,8 +138,14 @@ class SessionClipboard {
         } finally {
           _publishingOffer = null;
         }
-        if (!_canReceiveClipboardFiles) {
-          if (result == 1) await _withdrawNativeOffer(offer);
+        if (!_canReceiveClipboardFiles || !receiving()) {
+          if (result == 1) {
+            if (previous != null && identical(_incomingOffer, previous)) {
+              _incomingOffer = null;
+              _fileOfferChanged();
+            }
+            await _withdrawNativeOffer(offer);
+          }
           return false;
         }
         if (result == 1) next = offer;

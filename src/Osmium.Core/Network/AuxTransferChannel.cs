@@ -162,8 +162,9 @@ public sealed class AuxTransferChannel : IDisposable
     private uint _latestIncomingClipboard;
     private readonly ConcurrentDictionary<uint, IncomingTransfer> _incoming = new();
 
-    private readonly ConcurrentDictionary<uint, (long TotalChunks, long CompletedAtMs, bool Superseded)> _recentlyCompletedIncoming =
-        new();
+    private readonly record struct IncomingReceipt(long TotalChunks, long CompletedAtMs, bool Superseded,
+        AuxTransferRejectReason Rejection = AuxTransferRejectReason.None);
+    private readonly ConcurrentDictionary<uint, IncomingReceipt> _recentlyCompletedIncoming = new();
 
     private readonly object _laneLock = new();
     private uint _activeFileOutId;
@@ -911,8 +912,9 @@ public sealed class AuxTransferChannel : IDisposable
 
         if (_recentlyCompletedIncoming.TryGetValue(transferId, out var completed))
         {
-            TransmitTransferStartAckPacket(transferId, accepted: true, AuxTransferRejectReason.None);
-            TransmitTransferAckPacket(transferId, completed.TotalChunks, 0, complete: true, superseded: completed.Superseded);
+            TransmitTransferStartAckPacket(transferId, completed.Rejection == AuxTransferRejectReason.None, completed.Rejection);
+            if (completed.Rejection == AuxTransferRejectReason.None)
+                TransmitTransferAckPacket(transferId, completed.TotalChunks, 0, complete: true, superseded: completed.Superseded);
             return;
         }
 
@@ -1111,7 +1113,10 @@ public sealed class AuxTransferChannel : IDisposable
 
         if (_recentlyCompletedIncoming.TryGetValue(transferId, out var done))
         {
-            TransmitTransferAckPacket(transferId, done.TotalChunks, 0, complete: true, superseded: done.Superseded);
+            if (done.Rejection != AuxTransferRejectReason.None)
+                TransmitTransferCancelPacket(transferId, done.Rejection);
+            else
+                TransmitTransferAckPacket(transferId, done.TotalChunks, 0, complete: true, superseded: done.Superseded);
             return;
         }
 
@@ -1501,7 +1506,8 @@ public sealed class AuxTransferChannel : IDisposable
                     break;
                 case AuxTransferType.FileClipboard:
                     if (_fileClipboard is { } files &&
-                        await files.HandleMessageAsync(packet, inc.ClipboardSequenceAtStart).ConfigureAwait(false))
+                        await files.HandleMessageAsync(packet, inc.ClipboardSequenceAtStart,
+                            () => !_disposed && _incoming.ContainsKey(inc.TransferId)).ConfigureAwait(false))
                         result = ClipboardWriteResult.Written;
                     break;
                 case AuxTransferType.ClipboardRaw:
@@ -1522,17 +1528,24 @@ public sealed class AuxTransferChannel : IDisposable
 
         if (_disposed || clipboard && !_incoming.ContainsKey(inc.TransferId)) return;
         bool delivered = result is ClipboardWriteResult.Written or ClipboardWriteResult.Superseded;
-        if (delivered) AcknowledgeIncoming(inc, result == ClipboardWriteResult.Superseded);
+        var rejected = result == ClipboardWriteResult.TooLarge ? AuxTransferRejectReason.TooLarge : AuxTransferRejectReason.IoError;
+        if (delivered)
+            AcknowledgeIncoming(inc, result == ClipboardWriteResult.Superseded);
+        else if (clipboard)
+            RememberClipboardRejection(inc.TransferId, rejected);
         _incoming.TryRemove(inc.TransferId, out _);
         if (IsClipboardContent(inc.TransferType) && inc.TransferId == Volatile.Read(ref _latestIncomingClipboard))
             _contentClipboard?.OnIncomingFinished(result);
-        if (!delivered) TransmitTransferCancelPacket(inc.TransferId,
-            result == ClipboardWriteResult.TooLarge ? AuxTransferRejectReason.TooLarge : AuxTransferRejectReason.IoError);
+        if (!delivered) TransmitTransferCancelPacket(inc.TransferId, rejected);
     }
+
+    private void RememberClipboardRejection(uint id, AuxTransferRejectReason reason) =>
+        _recentlyCompletedIncoming[id] = new(0, Environment.TickCount64, false,
+            reason == AuxTransferRejectReason.None ? AuxTransferRejectReason.Cancelled : reason);
 
     private void AcknowledgeIncoming(IncomingTransfer inc, bool superseded = false)
     {
-        _recentlyCompletedIncoming[inc.TransferId] = (inc.TotalChunks, Environment.TickCount64, superseded);
+        _recentlyCompletedIncoming[inc.TransferId] = new(inc.TotalChunks, Environment.TickCount64, superseded);
         for (int i = 0; i < 3; i++)
             TransmitTransferAckPacket(inc.TransferId, inc.TotalChunks, 0, complete: true, superseded: superseded);
     }
@@ -1605,6 +1618,8 @@ public sealed class AuxTransferChannel : IDisposable
             inc.DisposeAndCleanup(deleteStaging: true);
         }
 
+        if (wasActive && RequiresClipboardDelivery(inc.TransferType))
+            RememberClipboardRejection(transferId, reason);
         if (notifyPeer && wasActive)
         {
             TransmitTransferCancelPacket(transferId, reason);

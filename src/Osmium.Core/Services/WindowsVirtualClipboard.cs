@@ -57,11 +57,22 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
             _operations++;
             paste = _paste;
         }
-        if (paste.Value != null) return;
+        ClipboardPasteDownload? download;
+        try { download = paste.Value; }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException) { download = null; }
         lock (_operationGate)
         {
-            if (ReferenceEquals(_paste, paste) && --_operations == 0) _paste = new(begin);
+            if (ReferenceEquals(_paste, paste))
+            {
+                if (download != null) return;
+                if (--_operations == 0)
+                {
+                    _operationSucceeded = true;
+                    _paste = new(begin);
+                }
+            }
         }
+        download?.Finish(false);
         throw new COMException("The clipboard file offer is no longer available.", ReadFailed);
     }
 

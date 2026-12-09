@@ -231,9 +231,9 @@ internal sealed class WindowsFileClipboard : IDisposable
         _selection = null;
     }
 
-    internal Task<bool> HandleMessageAsync(byte[] message, uint? expectedSequence)
+    internal Task<bool> HandleMessageAsync(byte[] message, uint? expectedSequence, Func<bool> receiving)
     {
-        if (_disposed || message.Length < MessageSize) return Task.FromResult(false);
+        if (_disposed || !receiving() || message.Length < MessageSize) return Task.FromResult(false);
         var kind = (MessageKind)message[0];
         uint revision = BinaryPrimitives.ReadUInt32LittleEndian(message.AsSpan(1));
         uint request = BinaryPrimitives.ReadUInt32LittleEndian(message.AsSpan(5));
@@ -241,13 +241,13 @@ internal sealed class WindowsFileClipboard : IDisposable
         {
             case MessageKind.Offer when message.Length > MessageSize + StampLength && request == 0 &&
                 _channel.PeerSupportsClipboardFileRanges:
-                return PublishVirtualOfferAsync(revision, message.AsSpan(MessageSize), expectedSequence);
+                return PublishVirtualOfferAsync(revision, message.AsSpan(MessageSize), expectedSequence, receiving);
             case MessageKind.Withdraw when message.Length == MessageSize && request == 0:
                 ClearVirtualOffer(revision);
                 break;
             case MessageKind.OpenPaste when message.Length == MessageSize && request != 0 &&
                 _channel.PeerSupportsClipboardFileRanges:
-                return Task.FromResult(OpenSourcePaste(revision, request));
+                return Task.FromResult(OpenSourcePaste(revision, request, receiving));
             case MessageKind.RangeRequest when message.Length == RangeRequestSize && request != 0 &&
                 _channel.PeerSupportsClipboardFileRanges:
                 int entryIndex = BinaryPrimitives.ReadInt32LittleEndian(message.AsSpan(9));
@@ -277,7 +277,8 @@ internal sealed class WindowsFileClipboard : IDisposable
         return Task.FromResult(true);
     }
 
-    private Task<bool> PublishVirtualOfferAsync(uint revision, ReadOnlySpan<byte> payload, uint? expectedSequence)
+    private Task<bool> PublishVirtualOfferAsync(uint revision, ReadOnlySpan<byte> payload,
+        uint? expectedSequence, Func<bool> receiving)
     {
         byte[] stamp = payload[..StampLength].ToArray();
         if (!_channel.IsFromClipboardPeer(stamp) || ClipboardFileOffer.Read(payload[StampLength..]) is not { } files ||
@@ -286,7 +287,7 @@ internal sealed class WindowsFileClipboard : IDisposable
         {
             lock (_gate)
             {
-                if (!CanPublish || !_channel.IsFromClipboardPeer(stamp)) return false;
+                if (!receiving() || !CanPublish || !_channel.IsFromClipboardPeer(stamp)) return false;
                 if (unchecked((int)(revision - _remoteRevision)) <= 0) return true;
                 if (WindowsClipboardHelper.HasSameOrNewerClipboardCopy(stamp)) return true;
                 if (expectedSequence is not uint expected || WindowsClipboardHelper.GetSequenceNumber() != expected) return true;
@@ -294,6 +295,15 @@ internal sealed class WindowsFileClipboard : IDisposable
                 var offer = new VirtualOffer(revision, stamp, files);
                 var clipboard = new WindowsVirtualClipboard(files, stamp, () => BeginDemand(offer));
                 if (!clipboard.Publish()) return false;
+                if (!receiving())
+                {
+                    clipboard.ClearIfCurrent();
+                    var replaced = _virtualOffer;
+                    _virtualOffer = null;
+                    if (replaced != null)
+                        _channel.RaiseClipboardFileState(false, ClipboardFileState.Unavailable, replaced.Files.Summary);
+                    return false;
+                }
                 offer.Clipboard = clipboard;
                 _virtualOffer = offer;
                 _remoteRevision = revision;
@@ -317,9 +327,17 @@ internal sealed class WindowsFileClipboard : IDisposable
         }
         _channel.RaiseClipboardFileState(false, ClipboardFileState.Downloading, paste.Summary, totalBytes: paste.TotalBytes);
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        if (!_channel.SendFileClipboardMessageAsync(Encode(MessageKind.OpenPaste, paste.Revision, paste.Id),
-            keepSending: () => CanPublish && !paste.Closed, cancellationToken: deadline.Token).GetAwaiter().GetResult() ||
-            paste.Closed)
+        bool opened = false;
+        try
+        {
+            opened = _channel.SendFileClipboardMessageAsync(Encode(MessageKind.OpenPaste, paste.Revision, paste.Id),
+                keepSending: () => CanPublish && !paste.Closed, cancellationToken: deadline.Token).GetAwaiter().GetResult();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The session may close while Explorer is waiting for the grant.
+        }
+        if (!opened || paste.Closed)
         {
             EndTarget(paste, false);
             return null;
@@ -455,18 +473,20 @@ internal sealed class WindowsFileClipboard : IDisposable
         }
     }
 
-    private bool OpenSourcePaste(uint revision, uint pasteId)
+    private bool OpenSourcePaste(uint revision, uint pasteId, Func<bool> receiving)
     {
         lock (_gate)
         {
-            if (!CanPublish || !_channel.HasClipboardPeer || _closedSources.Contains((revision, pasteId))) return false;
+            if (!receiving() || !CanPublish || !_channel.HasClipboardPeer || _closedSources.Contains((revision, pasteId))) return false;
             if (_sources.TryGetValue(pasteId, out var existing)) return !existing.Closed && existing.Revision == revision;
             if (_sources.Count >= MaxConcurrentRanges * 4 ||
                 CurrentSelection(revision) is not { Source: { } source }) return false;
             var paste = new SourcePaste(revision, source.Retain());
             _sources.Add(pasteId, paste);
             _channel.RaiseClipboardFileState(true, ClipboardFileState.Downloading, paste.Summary, totalBytes: paste.TotalBytes);
-            return CanPublish && !paste.Closed;
+            if (receiving() && CanPublish && !paste.Closed) return true;
+            if (!paste.Closed) StopSource(pasteId, paste);
+            return false;
         }
     }
 

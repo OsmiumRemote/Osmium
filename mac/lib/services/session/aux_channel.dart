@@ -413,11 +413,11 @@ class AuxTransferChannel {
   bool get canReceiveClipboardFiles => canSendClipboard && _peerClipboardFileRanges &&
       publishClipboardFileOffer != null;
 
-  Future<bool> Function(int revision, Uint8List? manifest, int? expected, ClipboardStamp?)?
+  Future<bool> Function(int revision, Uint8List? manifest, int? expected, ClipboardStamp?, bool Function())?
       publishClipboardFileOffer;
 
   void enableNativeClipboardFiles(
-    Future<bool> Function(int, Uint8List?, int?, ClipboardStamp?) publish,
+    Future<bool> Function(int, Uint8List?, int?, ClipboardStamp?, bool Function()) publish,
   ) {
     if (_disposed) return;
     publishClipboardFileOffer = publish;
@@ -535,8 +535,8 @@ class AuxTransferChannel {
 
   final Map<int, _OutgoingTransfer> _outgoing = {};
   final Map<int, _IncomingTransfer> _incoming = {};
-  final Map<int, (int, int, bool)> _finished = {};
-  final Map<int, (int, int, bool)> _finishedPortPackets = {};
+  final Map<int, (int chunks, int endedAt, bool superseded, bool rejected)> _finished = {};
+  final Map<int, (int chunks, int endedAt, bool superseded, bool rejected)> _finishedPortPackets = {};
 
   Future<int?> Function()? readClipboardRevision;
   ClipboardWrite? writeClipboard;
@@ -806,14 +806,16 @@ class AuxTransferChannel {
     return done.future;
   }
 
-  Future<bool> _handleFileControl(Uint8List packet, Future<int?>? expected) async {
+  Future<bool> _handleFileControl(
+    Uint8List packet, Future<int?>? expected, bool Function() receiving,
+  ) async {
     if (!_peerClipboardFileRanges || packet.length < _fileControlHeader) return false;
     final header = ByteData.sublistView(packet);
     final kind = header.getUint8(0);
     final revision = header.getUint32(1, Endian.little);
     final request = header.getUint32(5, Endian.little);
     if (kind == _clipboardRangeOpen && request != 0 && packet.length == _fileControlHeader) {
-      return _openClipboardPaste(revision, request);
+      return _openClipboardPaste(revision, request, receiving);
     }
     if (kind == _clipboardRangeRequest && packet.length == 29 && request != 0) {
       return _sendClipboardRange(revision, request, header);
@@ -848,16 +850,16 @@ class AuxTransferChannel {
       final stamp = ClipboardStamp.decode(packet, offset: _fileControlHeader);
       if (stamp == null || !acceptsClipboardStamp(stamp)) return false;
       return await publishClipboardFileOffer?.call(
-          revision, Uint8List.sublistView(packet, manifestOffset), await expected, stamp) ?? false;
+          revision, Uint8List.sublistView(packet, manifestOffset), await expected, stamp, receiving) ?? false;
     }
     if (kind == _clipboardWithdraw && request == 0 && packet.length == _fileControlHeader) {
-      return await publishClipboardFileOffer?.call(revision, null, null, null) ?? true;
+      return await publishClipboardFileOffer?.call(revision, null, null, null, receiving) ?? true;
     }
     return false;
   }
 
-  Future<bool> _openClipboardPaste(int revision, int pasteId) async {
-    bool allowed() => canSendClipboardFiles && !_closedClipboardRangePastes.contains((revision, pasteId));
+  Future<bool> _openClipboardPaste(int revision, int pasteId, bool Function() receiving) async {
+    bool allowed() => receiving() && canSendClipboardFiles && !_closedClipboardRangePastes.contains((revision, pasteId));
     if (!allowed()) return false;
     final existing = _clipboardRangePastes[pasteId];
     if (existing != null) return existing.$1.revision == revision;
@@ -878,7 +880,9 @@ class AuxTransferChannel {
     offer.retain();
     _clipboardRangePastes[pasteId] = (offer, _clipboardPasteDeadline());
     outgoingClipboardFileStatus?.call('transferring');
-    return allowed();
+    if (allowed()) return true;
+    _clipboardRangePastes.remove(pasteId)?.$1.release();
+    return false;
   }
 
   int _clipboardPasteDeadline() => DateTime.now().millisecondsSinceEpoch + _clipboardPasteIdleMs;
@@ -975,8 +979,9 @@ class AuxTransferChannel {
 
   void _abortIncoming(int id, {bool notify = false}) {
     final inc = _incoming.remove(id);
-    if (inc != null && _isClipboard(inc.type)) {
-      _receiver.endTransfer(id, 'failed');
+    if (inc != null && _usesClipboardReceipt(inc.type)) {
+      _rememberIncoming(inc, rejected: true);
+      if (_isClipboard(inc.type)) _receiver.endTransfer(id, 'failed');
     }
     final workspace = inc?.workspace;
     if (workspace != null) unawaited(workspace.abort());
@@ -1119,8 +1124,10 @@ class AuxTransferChannel {
     }
     final previous = _finished[id] ?? _finishedPortPackets[id];
     if (previous != null) {
-      _sendStartAck(id, true, 0);
-      _sendTransferAck(id, previous.$1, 0, complete: true, superseded: previous.$3);
+      _sendStartAck(id, !previous.$4, previous.$4 ? 4 : 0);
+      if (!previous.$4) {
+        _sendTransferAck(id, previous.$1, 0, complete: true, superseded: previous.$3);
+      }
       return;
     }
     if (_incoming.containsKey(id)) {
@@ -1249,7 +1256,11 @@ class AuxTransferChannel {
 
     final finished = _finished[id] ?? _finishedPortPackets[id];
     if (finished != null) {
-      _sendTransferAck(id, finished.$1, 0, complete: true, superseded: finished.$3);
+      if (finished.$4) {
+        _sendCancel(id);
+      } else {
+        _sendTransferAck(id, finished.$1, 0, complete: true, superseded: finished.$3);
+      }
       return;
     }
     final inc = _incoming[id];
@@ -1429,12 +1440,21 @@ class AuxTransferChannel {
   }
 
   Future<void> _completeIncoming(_IncomingTransfer inc) async {
-    final saved = await _finalizeIncoming(inc);
+    bool saved;
+    try {
+      saved = await _finalizeIncoming(inc);
+    } on Exception {
+      if (!_usesClipboardReceipt(inc.type)) rethrow;
+      saved = false;
+    }
     if (!_stillReceiving(inc)) return;
     _incoming.remove(inc.id);
     if (_isClipboard(inc.type)) {
       _receiver.endTransfer(inc.id,
           inc.superseded ? 'cancelled' : saved ? 'synced' : 'failed');
+    }
+    if (saved || _usesClipboardReceipt(inc.type)) {
+      _rememberIncoming(inc, rejected: !saved);
     }
     if (!saved) {
       final workspace = inc.workspace;
@@ -1442,14 +1462,20 @@ class AuxTransferChannel {
       _sendCancel(inc.id);
       return;
     }
+    _sendTransferAck(inc.id, inc.totalChunks, 0, complete: true, superseded: inc.superseded);
+  }
+
+  static bool _usesClipboardReceipt(AuxTransferType type) =>
+      _isClipboard(type) || type == AuxTransferType.fileClipboard;
+
+  void _rememberIncoming(_IncomingTransfer inc, {required bool rejected}) {
     final finished = inc.type == AuxTransferType.portMapping
         ? _finishedPortPackets
         : _finished;
     if (inc.type != AuxTransferType.portMapping && finished.length >= 256) {
       finished.remove(finished.keys.first);
     }
-    finished[inc.id] = (inc.totalChunks, DateTime.now().millisecondsSinceEpoch, inc.superseded);
-    _sendTransferAck(inc.id, inc.totalChunks, 0, complete: true, superseded: inc.superseded);
+    finished[inc.id] = (inc.totalChunks, DateTime.now().millisecondsSinceEpoch, inc.superseded, rejected);
   }
 
   bool _stillReceiving(_IncomingTransfer inc) =>
@@ -1468,7 +1494,7 @@ class AuxTransferChannel {
     }
     final bytes = inc.assembled.takeBytes();
     if (inc.type == AuxTransferType.fileClipboard) {
-      return _handleFileControl(bytes, inc.clipboardRevision);
+      return _handleFileControl(bytes, inc.clipboardRevision, () => _stillReceiving(inc));
     } else if (inc.type == AuxTransferType.portMapping) {
       return await portPacketReceived?.call(bytes) ?? false;
     } else if (inc.type == AuxTransferType.workspaceControl) {
@@ -1605,7 +1631,7 @@ class AuxTransferChannel {
         )
         .toList();
     for (final tr in expiredIn) {
-      _abortIncoming(tr.id, notify: tr.workspace != null);
+      _abortIncoming(tr.id, notify: tr.workspace != null || _usesClipboardReceipt(tr.type));
     }
 
     final expiredOut = <int>[];
