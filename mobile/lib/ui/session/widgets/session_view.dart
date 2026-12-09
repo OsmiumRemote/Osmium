@@ -357,6 +357,13 @@ class _SessionViewState extends State<SessionView>
     final phoneIme =
         _androidKeyboard &&
         widget.keyboardMode == KeyboardOverlayMode.systemIme;
+    final sessionInputEnabled =
+        phase == SessionPhase.streaming &&
+        _currentRoute &&
+        !widget.controller.viewOnly &&
+        !widget.panelOpen &&
+        !widget.portMappingOpen &&
+        !widget.touchSchemePickerOpen;
     final railVisible =
         phase == SessionPhase.streaming &&
         widget.keyboardMode == KeyboardOverlayMode.none;
@@ -401,7 +408,11 @@ class _SessionViewState extends State<SessionView>
                   sensitivity: settings.cursorSensitivity,
                   cursorScale: settings.cursorScale,
                   magnifierEnabled: settings.precisionMagnifierEnabled,
-                  showPrecisionDock: settings.precisionDockEnabled && !phoneIme,
+                  showPrecisionDock:
+                      settings.precisionDockEnabled &&
+                      sessionInputEnabled &&
+                      !widget.touchEditorOpen &&
+                      !phoneIme,
                   onClosePrecisionDock: () => widget.onSettingsChanged(
                     settings.copyWith(precisionDockEnabled: false),
                   ),
@@ -410,25 +421,26 @@ class _SessionViewState extends State<SessionView>
                   enableHaptics: settings.enableHaptics,
                   onUserInteraction: () {},
                   keyboardBar: _keyboardBar,
-                  gesturesEnabled: !widget.touchEditing,
-                  inputOverlay: phoneIme
+                  gesturesEnabled:
+                      phase == SessionPhase.streaming &&
+                      _currentRoute &&
+                      !widget.touchEditing,
+                  inputOverlayBuilder: phoneIme
                       ? null
-                      : TouchKeyOverlay(
+                      : (input, placeCursor) => TouchKeyOverlay(
+                          key: ValueKey(settings.controlMode),
                           controller: widget.controller,
+                          input: input,
+                          placeCursor: placeCursor,
                           buttons: widget.touchButtons,
                           enabled: widget.touchEnabled,
                           inputEnabled:
-                              phase == SessionPhase.streaming &&
-                              !widget.panelOpen &&
-                              !widget.portMappingOpen &&
+                              sessionInputEnabled &&
                               widget.keyboardMode == KeyboardOverlayMode.none,
                           gameMode: widget.touchGameMode,
                           lookSpeed: settings.gameLookSpeed,
                           lookSensitivity: settings.gameLookSensitivity,
-                          displayMode: settings.displayMode,
-                          devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                            context,
-                          ),
+                          enableHaptics: settings.enableHaptics,
                           editing: widget.touchEditing,
                           onButtonsChanged: widget.onTouchButtonsChanged,
                           onEditButton: (button) =>

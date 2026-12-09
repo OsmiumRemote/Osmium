@@ -1166,7 +1166,7 @@ class _TouchLayoutEditorSheetState extends State<TouchLayoutEditorSheet>
                   value: current.toggle,
                   onChanged: (value) => apply(current.copyWith(toggle: value)),
                 ),
-              if (current.action == TouchButtonAction.mouse)
+              if (current.action != TouchButtonAction.joystick)
                 SessionToggleRow(
                   label: context.l10n.touchLayoutAimDrag,
                   value: current.aimDrag,

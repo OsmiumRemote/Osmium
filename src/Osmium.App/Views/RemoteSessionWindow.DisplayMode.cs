@@ -58,10 +58,25 @@ public sealed partial class RemoteSessionWindow
         if (_displayMode == RemoteDisplayMode.Stretch) return new Rect(0, 0, sw, sh);
         double sourceW = srcW / scale, sourceH = srcH / scale;
         if (_displayMode == RemoteDisplayMode.Tile) return new Rect(0, 0, sourceW, sourceH);
+        if (_displayMode == RemoteDisplayMode.Original)
+        {
+            int backbufferW = _lastSwapChainPxW;
+            int backbufferH = _lastSwapChainPxH;
+            if (backbufferW == 0 || backbufferH == 0)
+            {
+                backbufferW = Math.Max(1, (int)Math.Round(sw * scale));
+                backbufferH = Math.Max(1, (int)Math.Round(sh * scale));
+            }
+            double pixelsPerUnit = backbufferW / sw;
+            float extraX = backbufferW - srcW;
+            float extraY = backbufferH - srcH;
+            float x = MathF.Ceiling((extraX - _viewPanX * Math.Max(0f, -extraX)) * 0.5f - 0.5f);
+            float y = MathF.Ceiling((extraY - _viewPanY * Math.Max(0f, -extraY)) * 0.5f - 0.5f);
+            return new Rect(x / pixelsPerUnit, y / pixelsPerUnit, srcW / pixelsPerUnit, srcH / pixelsPerUnit);
+        }
         double fit = Math.Min(sw / sourceW, sh / sourceH);
         double zoom = _displayMode switch
         {
-            RemoteDisplayMode.Original => 1,
             RemoteDisplayMode.Fill => Math.Max(sw / sourceW, sh / sourceH),
             RemoteDisplayMode.Expand => Math.Max(1, fit),
             _ => fit

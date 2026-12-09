@@ -416,7 +416,7 @@ class _TouchLayoutToolbarState extends State<TouchLayoutToolbar> {
             value: button.toggle,
             onChanged: (value) => _update(button.copyWith(toggle: value)),
           ),
-        if (button.action == TouchButtonAction.mouse)
+        if (button.action != TouchButtonAction.joystick)
           SessionToggleRow(
             label: l10n.touchLayoutAimDrag,
             value: button.aimDrag,

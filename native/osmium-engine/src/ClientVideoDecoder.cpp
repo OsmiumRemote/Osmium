@@ -5,6 +5,7 @@
 
 #include <d3dcompiler.h>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 
@@ -145,6 +146,8 @@ cbuffer CbYuv : register(b0) {
     float2 uvMaxC;
     float2 uvScaleFrac;
     float2 tiles;
+    float chromaOffsetX;
+    float3 padding;
 };
 Texture2DArray texY : register(t0);
 Texture2DArray texUV : register(t1);
@@ -197,7 +200,8 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
     if (quarterTurns == 3) uv = float2(1 - uv.y, uv.x);
     float2 uvScaled = uv * uvScaleFrac;
     float yRaw = texY.Sample(samp0, float3(clamp(uvScaled, uvMinY, uvMaxY), 0.0)).r;
-    float2 cbcrRaw = texUV.Sample(samp0, float3(clamp(uvScaled, uvMinC, uvMaxC), 0.0)).rg;
+    float2 uvChroma = float2(uvScaled.x + chromaOffsetX, uvScaled.y);
+    float2 cbcrRaw = texUV.Sample(samp0, float3(clamp(uvChroma, uvMinC, uvMaxC), 0.0)).rg;
 
     float y = (yRaw - yOffset) * yScale;
     float cb = (cbcrRaw.x - uvOffset) * uvScale;
@@ -256,6 +260,8 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             float uvMaxC[2];
             float uvScaleFrac[2];
             float tiles[2];
+            float chromaOffsetX;
+            float padding[3];
         };
         static_assert((sizeof(CbYuvData) % 16) == 0, "CbYuvData must be 16-byte aligned");
 
@@ -407,6 +413,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         m_LastHwFmt = DXGI_FORMAT_UNKNOWN;
         m_LastHwHdr = false;
         m_LastHwFullRange = false;
+        m_LastHwChromaLocation = AVCHROMA_LOC_UNSPECIFIED;
         m_LastHwSnapshotMs = 0;
         m_LastSrcHdr = false;
         m_HasLastFrame = false;
@@ -1255,7 +1262,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             if (m_LastWasHw && m_LastHwTex && m_LastHwW > 0 && m_LastHwH > 0)
             {
                 if (RenderHwSurfaceLocked(m_LastHwTex.Get(), 0, m_LastHwW, m_LastHwH, m_LastHwHdr,
-                                          m_LastHwFullRange, 0, nullptr))
+                                          m_LastHwFullRange, m_LastHwChromaLocation, 0, nullptr))
                 {
                     return;
                 }
@@ -1842,6 +1849,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         int frameH,
         bool srcHdr,
         bool fullRange,
+        AVChromaLocation chromaLocation,
         UINT syncInterval,
         const OsmiumClientStats* stats)
     {
@@ -1981,6 +1989,9 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             const bool swapAxes = (quarterTurns & 1) != 0;
             cb->tiles[0] = tiled ? vp.Width / (swapAxes ? frameH : frameW) : 0.0f;
             cb->tiles[1] = tiled ? vp.Height / (swapAxes ? frameW : frameH) : 0.0f;
+            const bool alignLeftChroma =
+                isNv12 && quadMode == 0 && !pair && chromaLocation == AVCHROMA_LOC_LEFT;
+            cb->chromaOffsetX = alignLeftChroma ? 0.5f / texW : 0.0f;
             m_Context->Unmap(m_YuvCb.Get(), 0);
         }
 
@@ -2032,6 +2043,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         int frameH,
         bool srcHdr,
         bool fullRange,
+        AVChromaLocation chromaLocation,
         UINT syncInterval,
         const OsmiumClientStats* stats)
     {
@@ -2042,7 +2054,8 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
 
         // Fast path: direct NV12/P010 pixel shader (single 3D draw call, zero VideoProcessorBlt,
         // avoids AMD RDNA2/3 VideoProcessor overhead and cross-engine synchronization).
-        if (RenderYuvShaderLocked(srcTex, subresource, srcDesc, frameW, frameH, srcHdr, fullRange, syncInterval, stats))
+        if (RenderYuvShaderLocked(srcTex, subresource, srcDesc, frameW, frameH, srcHdr, fullRange,
+                                  chromaLocation, syncInterval, stats))
         {
             return true;
         }
@@ -2256,6 +2269,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         if (!srcTex) return false;
 
         const bool fullRange = (frame->color_range == AVCOL_RANGE_JPEG);
+        const AVChromaLocation chromaLocation = frame->chroma_location;
         D3D11_TEXTURE2D_DESC srcDesc{};
         srcTex->GetDesc(&srcDesc);
         const bool planar = srcDesc.Format == DXGI_FORMAT_NV12 || srcDesc.Format == DXGI_FORMAT_P010;
@@ -2294,6 +2308,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             m_LastHwH = frame->height;
             m_LastHwHdr = srcHdr;
             m_LastHwFullRange = fullRange;
+            m_LastHwChromaLocation = chromaLocation;
         }
 
         const UINT syncInterval = (forceImmediatePresent || !m_Vsync.load()) ? 0U : 1U;
@@ -2303,10 +2318,10 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             D3D11_TEXTURE2D_DESC copyDesc{};
             m_LastHwTex->GetDesc(&copyDesc);
             presented = RenderYuvShaderLocked(m_LastHwTex.Get(), 0, copyDesc, frame->width, frame->height, srcHdr,
-                                              fullRange, syncInterval, &stats);
+                                              fullRange, chromaLocation, syncInterval, &stats);
         }
         if (!presented && !RenderHwSurfaceLocked(srcTex, subresource, frame->width, frame->height, srcHdr, fullRange,
-                                   syncInterval, &stats))
+                                                chromaLocation, syncInterval, &stats))
         {
             return false;
         }
@@ -2354,6 +2369,11 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         const float overflowY = std::max(0.0f, vp.Height - winH);
         vp.TopLeftX = (winW - vp.Width - m_ViewPanX.load(std::memory_order_relaxed) * overflowX) * 0.5f;
         vp.TopLeftY = (winH - vp.Height - m_ViewPanY.load(std::memory_order_relaxed) * overflowY) * 0.5f;
+        if (mode == 2)
+        {
+            vp.TopLeftX = std::ceil(vp.TopLeftX - 0.5f);
+            vp.TopLeftY = std::ceil(vp.TopLeftY - 0.5f);
+        }
         return vp;
     }
 

@@ -47,7 +47,6 @@ class TouchBinding {
       mouseButton: mouseButton,
       stickLabels: stickLabels,
       toggle: !isStick && button.toggle,
-      aimDrag: action == TouchButtonAction.mouse && button.aimDrag,
       sprintShift: isStick && button.sprintShift,
       stickAsWheel: isStick && button.stickAsWheel,
       size: isStick && button.size < 0.20 ? 0.20 : button.size,

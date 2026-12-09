@@ -6,8 +6,8 @@ import 'package:flutter/material.dart';
 
 import 'package:osmium_mobile/core/constants/osmium_constants.dart';
 import 'package:osmium_mobile/core/constants/osmium_strings.dart';
-import 'package:osmium_mobile/core/models/osmium_settings.dart';
 import 'package:osmium_mobile/core/models/touch_key_layout.dart';
+import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/services/session/remote_session_controller.dart';
 import 'package:osmium_mobile/services/session/touch_input_router.dart';
@@ -31,7 +31,9 @@ Offset _scaledAimDelta(Offset delta, double speed, double sensitivity) {
 class TouchKeyOverlay extends StatefulWidget {
   const TouchKeyOverlay({
     super.key,
-    required this.controller,
+    required RemoteSessionController this.controller,
+    required TouchInputRouter this.input,
+    required Offset Function(Offset) this.placeCursor,
     required this.buttons,
     required this.editing,
     required this.onButtonsChanged,
@@ -40,8 +42,7 @@ class TouchKeyOverlay extends StatefulWidget {
     this.gameMode = true,
     this.lookSpeed = 1.0,
     this.lookSensitivity = 1.0,
-    this.displayMode = DisplayMode.fit,
-    this.devicePixelRatio = 1.0,
+    this.enableHaptics = false,
     this.onEditButton,
     this.editorOpen = false,
     this.onCloseEditor,
@@ -57,20 +58,23 @@ class TouchKeyOverlay extends StatefulWidget {
     required this.onEditButton,
     this.selectedButtonId,
   }) : controller = null,
+       input = null,
+       placeCursor = null,
        editing = true,
        enabled = false,
        inputEnabled = false,
        gameMode = false,
        lookSpeed = 1,
        lookSensitivity = 1,
-       displayMode = DisplayMode.fit,
-       devicePixelRatio = 1,
+       enableHaptics = false,
        editorOpen = false,
        onCloseEditor = null,
        tapAsTouch = false,
        onTapModeChanged = null;
 
   final RemoteSessionController? controller;
+  final TouchInputRouter? input;
+  final Offset Function(Offset)? placeCursor;
   final String? selectedButtonId;
   final List<TouchButtonSpec> buttons;
   final bool editing;
@@ -97,21 +101,38 @@ class TouchKeyOverlay extends StatefulWidget {
   final double lookSpeed;
   final double lookSensitivity;
 
-  /// Needed to map a tap to normalized host coordinates when sending touch.
-  final DisplayMode displayMode;
-  final double devicePixelRatio;
+  final bool enableHaptics;
 
   @override
   State<TouchKeyOverlay> createState() => _TouchKeyOverlayState();
 }
 
+class _ButtonPress {
+  _ButtonPress(this.pointer, this.position);
+
+  final int pointer;
+  Offset position;
+  bool aiming = false;
+}
+
 class _TouchKeyOverlayState extends State<TouchKeyOverlay>
     with WidgetsBindingObserver {
-  late TouchInputRouter _input = _createInputRouter();
-  final Map<String, int> _buttonPointers = {};
+  static const _holdDelay = Duration(milliseconds: 380);
+  static const _aimSlop = 8.0;
+  static const _buttonAimSlop = 4.0;
+  static const _leftButton = 1;
+
+  final Map<String, _ButtonPress> _buttonPresses = {};
   final Set<String> _latchedButtons = {};
   final Map<String, Set<int>> _stickDirections = {};
   final Map<String, Offset> _wheelMotions = {};
+  final Object _aimDragOwner = Object();
+  int? _aimPointer;
+  Offset _aimPosition = Offset.zero;
+  Offset _aimRemainder = Offset.zero;
+  bool _aimMoving = false;
+  bool _aimDragging = false;
+  Timer? _aimHoldTimer;
   Timer? _wheelTimer;
   int _inputEpoch = 0;
   TouchButtonSpec? _draggingButton;
@@ -124,13 +145,7 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
       !widget.editing &&
       !widget.editorOpen;
 
-  TouchInputRouter _createInputRouter() {
-    final controller = widget.controller;
-    return TouchInputRouter(
-      sendKey: (key, down) => controller?.sendKey(key, down),
-      sendMouseButton: (button, down) => controller?.sendMouseButton(button, down),
-    );
-  }
+  TouchInputRouter get _input => widget.input!;
 
   @override
   void initState() {
@@ -147,46 +162,56 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
         oldWidget.editorOpen != widget.editorOpen ||
         oldWidget.gameMode != widget.gameMode ||
         oldWidget.controller != widget.controller ||
+        oldWidget.input != widget.input ||
         !listEquals(oldWidget.buttons, widget.buttons)) {
-      _releaseInputs();
-    }
-    if (oldWidget.controller != widget.controller) {
-      _input = _createInputRouter();
+      _releaseInputs(oldWidget.input);
+    } else if (oldWidget.tapAsTouch != widget.tapAsTouch) {
+      _endAim(oldWidget.input);
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) setState(_releaseInputs);
+    if (state != AppLifecycleState.resumed) {
+      setState(() => _releaseInputs(widget.input));
+    }
   }
 
   @override
   void didChangeMetrics() {
-    if (mounted) setState(_releaseInputs);
+    if (mounted) setState(() => _releaseInputs(widget.input));
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _releaseInputs();
+    _releaseInputs(widget.input);
     super.dispose();
   }
 
-  void _releaseInputs() {
-    _input.releaseAll();
-    _buttonPointers.clear();
+  void _releaseInputs(TouchInputRouter? input) {
+    _endAim(input);
+    for (final id in {
+      ..._buttonPresses.keys,
+      ..._latchedButtons,
+      ..._stickDirections.keys,
+    }) {
+      input?.release(id);
+    }
+    _buttonPresses.clear();
     _latchedButtons.clear();
     _stickDirections.clear();
     _wheelMotions.clear();
     _wheelTimer?.cancel();
     _wheelTimer = null;
+    _aimRemainder = Offset.zero;
     _inputEpoch++;
   }
 
-  void _pressButton(TouchButtonSpec button, int pointer) {
-    if (!_canPlay || _buttonPointers.containsKey(button.id)) return;
+  void _pressButton(TouchButtonSpec button, PointerDownEvent event) {
+    if (!_canPlay || _buttonPresses.containsKey(button.id)) return;
     setState(() {
-      _buttonPointers[button.id] = pointer;
+      _buttonPresses[button.id] = _ButtonPress(event.pointer, event.position);
       if (button.toggle && _latchedButtons.remove(button.id)) {
         _input.release(button.id);
         return;
@@ -213,36 +238,121 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
     int pointer, {
     bool canceled = false,
   }) {
-    if (_buttonPointers[button.id] != pointer) return;
+    if (_buttonPresses[button.id]?.pointer != pointer) return;
     setState(() {
-      _buttonPointers.remove(button.id);
+      _buttonPresses.remove(button.id);
       if (canceled) _latchedButtons.remove(button.id);
       if (!_latchedButtons.contains(button.id)) _input.release(button.id);
     });
   }
 
   void _dragAimButton(TouchButtonSpec button, PointerMoveEvent event) {
+    final press = _buttonPresses[button.id];
     if (!_canPlay ||
         !button.aimDrag ||
-        _buttonPointers[button.id] != event.pointer) {
+        press == null ||
+        press.pointer != event.pointer ||
+        (button.toggle && !_latchedButtons.contains(button.id))) {
       return;
     }
-    final offset = _scaledAimDelta(
-      event.delta,
-      widget.lookSpeed,
-      widget.lookSensitivity,
-    );
-    widget.controller?.sendRelativeMouse(offset.dx, offset.dy);
+    final delta = event.position - press.position;
+    if (!press.aiming && delta.distance < _buttonAimSlop) return;
+    press.aiming = true;
+    press.position = event.position;
+    _turn(delta);
   }
 
-  void _tapAimPad(Offset? position) {
+  void _turn(Offset delta) {
+    if (delta == Offset.zero) return;
+    final offset =
+        _scaledAimDelta(delta, widget.lookSpeed, widget.lookSensitivity) +
+        _aimRemainder;
+    final pixels = Offset(offset.dx.roundToDouble(), offset.dy.roundToDouble());
+    _aimRemainder = offset - pixels;
+    if (pixels != Offset.zero) {
+      widget.controller?.sendRelativeMouse(pixels.dx, pixels.dy);
+    }
+  }
+
+  void _tapAimPad(Offset localPosition) {
     if (!_canPlay) return;
+    final position = widget.tapAsTouch
+        ? widget.placeCursor!(localPosition)
+        : null;
     final controller = widget.controller!;
-    if (_input.isMouseButtonHeld(1)) {
-      if (position != null) controller.sendAbsoluteMouse(position.dx, position.dy);
+    if (_input.isMouseButtonHeld(_leftButton)) {
+      if (position != null) {
+        controller.sendAbsoluteMouse(position.dx, position.dy);
+      }
       return;
     }
-    controller.sendMouseClick(1, x: position?.dx, y: position?.dy);
+    controller.sendMouseClick(_leftButton, x: position?.dx, y: position?.dy);
+  }
+
+  void _onAimDown(PointerDownEvent event) {
+    if (!_canPlay || _aimPointer != null) return;
+    _aimPointer = event.pointer;
+    _aimPosition = event.localPosition;
+    _aimHoldTimer = Timer(_holdDelay, _startAimDrag);
+  }
+
+  void _startAimDrag() {
+    if (!_canPlay || _aimPointer == null) return;
+    if (widget.tapAsTouch) _moveAimTo(_aimPosition);
+    _input.setMouseButton(_aimDragOwner, _leftButton);
+    _aimDragging = true;
+    if (widget.enableHaptics) OsmiumHaptics.confirm();
+  }
+
+  void _moveAimTo(Offset position) {
+    final norm = widget.placeCursor!(position);
+    widget.controller!.sendAbsoluteMouse(norm.dx, norm.dy);
+  }
+
+  void _moveAim(Offset position) {
+    final delta = position - _aimPosition;
+    if (delta == Offset.zero || (!_aimMoving && delta.distance <= _aimSlop)) {
+      return;
+    }
+    _aimMoving = true;
+    _aimPosition = position;
+    _aimHoldTimer?.cancel();
+    if (_aimDragging && widget.tapAsTouch) {
+      _moveAimTo(position);
+    } else {
+      _turn(delta);
+    }
+  }
+
+  void _onAimMove(PointerMoveEvent event) {
+    if (_canPlay && event.pointer == _aimPointer) {
+      _moveAim(event.localPosition);
+    }
+  }
+
+  void _onAimUp(PointerUpEvent event) {
+    if (event.pointer != _aimPointer) return;
+    if (_canPlay) {
+      if (_aimMoving || _aimDragging) {
+        _moveAim(event.localPosition);
+      } else if ((event.localPosition - _aimPosition).distance <= _aimSlop) {
+        _tapAimPad(_aimPosition);
+      }
+    }
+    _endAim(widget.input);
+  }
+
+  void _onAimCancel(PointerCancelEvent event) {
+    if (event.pointer == _aimPointer) _endAim(widget.input);
+  }
+
+  void _endAim(TouchInputRouter? input) {
+    _aimHoldTimer?.cancel();
+    _aimHoldTimer = null;
+    if (_aimDragging) input?.release(_aimDragOwner);
+    _aimPointer = null;
+    _aimMoving = false;
+    _aimDragging = false;
   }
 
   void _onStickDirection(TouchButtonSpec button, Offset delta, double radius) {
@@ -402,15 +512,12 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
             // the left and aiming on the right can be used at the same time.
             if (_canPlay && widget.gameMode)
               Positioned.fill(
-                child: _AimPad(
-                  key: ValueKey(_inputEpoch),
-                  controller: widget.controller!,
-                  onTap: _tapAimPad,
-                  lookSpeed: widget.lookSpeed,
-                  lookSensitivity: widget.lookSensitivity,
-                  tapAsTouch: widget.tapAsTouch,
-                  displayMode: widget.displayMode,
-                  devicePixelRatio: widget.devicePixelRatio,
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: _onAimDown,
+                  onPointerMove: _onAimMove,
+                  onPointerUp: _onAimUp,
+                  onPointerCancel: _onAimCancel,
                 ),
               ),
             // Tap mode toggle: click vs native touch on the picture.
@@ -490,7 +597,7 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
     } else if (_canPlay) {
       face = Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (event) => _pressButton(button, event.pointer),
+        onPointerDown: (event) => _pressButton(button, event),
         onPointerMove: (event) => _dragAimButton(button, event),
         onPointerUp: (event) => _releaseButton(button, event.pointer),
         onPointerCancel: (event) =>
@@ -501,7 +608,7 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
           editing: false,
           pressed:
               _latchedButtons.contains(button.id) ||
-              (!button.toggle && _buttonPointers.containsKey(button.id)),
+              (!button.toggle && _buttonPresses.containsKey(button.id)),
           diameter: diameter,
         ),
       );
@@ -803,163 +910,6 @@ class _StickPadState extends State<_StickPad> {
       onPanEnd: widget.editing ? (_) => widget.onEndMove?.call() : null,
       onPanCancel: widget.editing ? widget.onEndMove : null,
       child: face,
-    );
-  }
-}
-
-/// In game mode this pad owns the whole picture area: a drag turns the host
-/// cursor with relative mouse deltas (mouse-look), a tap clicks — either at
-/// the current cursor (mouse mode) or at the tapped spot (touch mode).
-///
-/// It uses raw pointer events so a tap is only sent on pointer-up when the
-/// finger never moved past the slop. A plain GestureDetector would fire
-/// onTapDown at the START of a look swipe, landing a stray click at the swipe
-/// origin and shifting the view before the drag even began.
-///
-/// Virtual buttons are stacked above this pad, so they keep their own taps.
-class _AimPad extends StatefulWidget {
-  const _AimPad({
-    super.key,
-    required this.controller,
-    required this.onTap,
-    required this.lookSpeed,
-    required this.lookSensitivity,
-    required this.tapAsTouch,
-    required this.displayMode,
-    required this.devicePixelRatio,
-  });
-
-  final RemoteSessionController controller;
-  final ValueChanged<Offset?> onTap;
-  final double lookSpeed;
-  final double lookSensitivity;
-  final bool tapAsTouch;
-  final DisplayMode displayMode;
-  final double devicePixelRatio;
-
-  @override
-  State<_AimPad> createState() => _AimPadState();
-}
-
-class _AimPadState extends State<_AimPad> {
-  static const double _tapSlop = 8.0;
-
-  int? _pointer;
-  Offset? _downPos;
-  Offset? _lastPos;
-  bool _moved = false;
-  Size _area = Size.zero;
-
-  void _turn(Offset delta) {
-    final offset = _scaledAimDelta(
-      delta,
-      widget.lookSpeed,
-      widget.lookSensitivity,
-    );
-    widget.controller.sendRelativeMouse(offset.dx, offset.dy);
-  }
-
-  Rect _videoRect(Size area) {
-    final stats = widget.controller.stats;
-    final host = widget.controller.hostStatus;
-    final vw = (stats.videoWidth > 0 ? stats.videoWidth : host.streamWidth)
-        .toDouble();
-    final vh = (stats.videoHeight > 0 ? stats.videoHeight : host.streamHeight)
-        .toDouble();
-    if (vw <= 0 || vh <= 0) return Offset.zero & area;
-    switch (widget.displayMode) {
-      case DisplayMode.stretch:
-        return Offset.zero & area;
-      case DisplayMode.original:
-        final dpr = widget.devicePixelRatio > 0 ? widget.devicePixelRatio : 1.0;
-        return Rect.fromCenter(
-          center: Offset(area.width / 2, area.height / 2),
-          width: vw / dpr,
-          height: vh / dpr,
-        );
-      case DisplayMode.fit:
-        final aspect = vw / vh;
-        final viewAspect = area.width / math.max(1.0, area.height);
-        if (viewAspect > aspect) {
-          final w = area.height * aspect;
-          return Rect.fromCenter(
-            center: Offset(area.width / 2, area.height / 2),
-            width: w,
-            height: area.height,
-          );
-        }
-        final h = area.width / aspect;
-        return Rect.fromCenter(
-          center: Offset(area.width / 2, area.height / 2),
-          width: area.width,
-          height: h,
-        );
-    }
-  }
-
-  void _tapAt(Offset local, Size area) {
-    if (!widget.tapAsTouch) {
-      widget.onTap(null);
-      return;
-    }
-    final rect = _videoRect(area);
-    final nx = ((local.dx - rect.left) / math.max(1.0, rect.width))
-        .clamp(0.0, 1.0)
-        .toDouble();
-    final ny = ((local.dy - rect.top) / math.max(1.0, rect.height))
-        .clamp(0.0, 1.0)
-        .toDouble();
-
-    widget.onTap(Offset(nx, ny));
-  }
-
-  void _onDown(PointerDownEvent e) {
-    if (_pointer != null) return; // ignore extra fingers
-    _pointer = e.pointer;
-    _downPos = e.localPosition;
-    _lastPos = e.localPosition;
-    _moved = false;
-  }
-
-  void _onMove(PointerMoveEvent e) {
-    if (e.pointer != _pointer || _downPos == null || _lastPos == null) return;
-    if (!_moved && (e.localPosition - _downPos!).distance > _tapSlop) {
-      _moved = true;
-    }
-    if (_moved) {
-      _turn(e.localPosition - _lastPos!);
-    }
-    _lastPos = e.localPosition;
-  }
-
-  void _onUp(PointerUpEvent e) {
-    if (e.pointer != _pointer) return;
-    if (!_moved && _downPos != null) {
-      _tapAt(_downPos!, _area);
-    }
-    _reset();
-  }
-
-  void _reset() {
-    _pointer = null;
-    _downPos = null;
-    _lastPos = null;
-    _moved = false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        _area = Size(constraints.maxWidth, constraints.maxHeight);
-        return Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: _onDown,
-          onPointerMove: _onMove,
-          onPointerUp: _onUp,
-          onPointerCancel: (_) => _reset(),
-        );
-      },
     );
   }
 }

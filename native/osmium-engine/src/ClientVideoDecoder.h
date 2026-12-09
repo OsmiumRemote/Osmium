@@ -156,10 +156,11 @@ namespace osmium
         bool PresentSoftwareFrame(AVFrame* frame, bool srcHdr, const OsmiumClientStats& stats,
                                   bool forceImmediatePresent);
         bool RenderHwSurfaceLocked(ID3D11Texture2D* srcTex, UINT subresource, int frameW, int frameH, bool srcHdr,
-                                   bool fullRange, UINT syncInterval, const OsmiumClientStats* stats);
-        bool RenderYuvShaderLocked(ID3D11Texture2D* srcTex, UINT subresource, const D3D11_TEXTURE2D_DESC& srcDesc,
-                                   int frameW, int frameH, bool srcHdr, bool fullRange, UINT syncInterval,
+                                   bool fullRange, AVChromaLocation chromaLocation, UINT syncInterval,
                                    const OsmiumClientStats* stats);
+        bool RenderYuvShaderLocked(ID3D11Texture2D* srcTex, UINT subresource, const D3D11_TEXTURE2D_DESC& srcDesc,
+                                   int frameW, int frameH, bool srcHdr, bool fullRange, AVChromaLocation chromaLocation,
+                                   UINT syncInterval, const OsmiumClientStats* stats);
         void ClearHwViewCaches();
         bool RenderQuadSrvLocked(ID3D11ShaderResourceView* srv, int fw, int fh, bool srcHdr, UINT syncInterval,
                                  const OsmiumClientStats* stats);
@@ -256,6 +257,7 @@ namespace osmium
         DXGI_FORMAT m_LastHwFmt = DXGI_FORMAT_UNKNOWN;
         bool m_LastHwHdr = false;
         bool m_LastHwFullRange = false;
+        AVChromaLocation m_LastHwChromaLocation = AVCHROMA_LOC_UNSPECIFIED;
         uint64_t m_LastHwSnapshotMs = 0;
         bool m_HasLastFrame = false;
         bool m_LastWasHw = false;
