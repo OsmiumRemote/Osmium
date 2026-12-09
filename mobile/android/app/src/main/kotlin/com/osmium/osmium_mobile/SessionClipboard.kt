@@ -202,8 +202,7 @@ internal class SessionClipboard(private val activity: MainActivity) {
     fun read(call: MethodCall, result: MethodChannel.Result) {
         val args = call.arguments as? Map<*, *>
         val revision = revision()
-        val expected = (args?.get("expectedRevision") as? Number)?.toLong()
-        if (revision == null || revision == 0L || (expected != null && expected != revision)) {
+        if (revision == null || revision == 0L) {
             result.success(null)
             return
         }
@@ -235,7 +234,6 @@ internal class SessionClipboard(private val activity: MainActivity) {
             result.success(null)
             return
         }
-        val describe = args?.get("describeFormats") == true
         val limit = byteLimit(args)
         val offered = (0 until clip.description.mimeTypeCount).map(clip.description::getMimeType)
         if (offered.size !in 1..MAX_FORMATS || offered.any(String::isFileMimeType)) {
@@ -251,10 +249,10 @@ internal class SessionClipboard(private val activity: MainActivity) {
             if (PLAIN in offered || UTF8_PLAIN in offered) item.text?.let { put(UTF8_PLAIN, it) }
             if (HTML in offered) item.htmlText?.let { put(HTML, it) }
         }
-        fun inspect(uriTypes: List<String>): Map<String, Any>? {
+        fun readItem(uriTypes: List<String>): Map<String, Any>? {
             if (HTML in offered && HTML !in inline && HTML !in uriTypes) return null
             return try {
-                readRepresentations(revision, inline, uriTypes, limit, describe) { type ->
+                readRepresentations(revision, inline, uriTypes, limit) { type ->
                     uri?.let { activity.contentResolver.openTypedAssetFileDescriptor(it, type, null) }
                 }
             } catch (_: ClipboardTooLarge) {
@@ -265,11 +263,11 @@ internal class SessionClipboard(private val activity: MainActivity) {
         }
 
         if (uri == null) {
-            result.success(inspect(emptyList())?.takeIf { revision() == revision })
+            result.success(readItem(emptyList())?.takeIf { revision() == revision })
         } else {
             clipboardReader.execute {
                 val data = try {
-                    typedUriFormats(uri, offered)?.let(::inspect)
+                    typedUriFormats(uri, offered)?.let(::readItem)
                 } catch (_: Exception) {
                     null
                 }
@@ -457,67 +455,41 @@ private fun stampMatchesSource(encoded: String, source: ByteArray): Boolean {
 private class ClipboardTooLarge : Exception()
 
 private fun readRepresentations(
-    revision: Long, inline: Map<String, CharSequence>, uriTypes: List<String>, limit: Int, describe: Boolean,
+    revision: Long, inline: Map<String, CharSequence>, uriTypes: List<String>, limit: Int,
     openStream: (String) -> AssetFileDescriptor?,
 ): Map<String, Any>? {
     val types = inline.keys + uriTypes
     if (types.size !in 1..MAX_FORMATS) return null
     var remaining = limit
-    val sizes = linkedMapOf<String, Int>()
     val formats = linkedMapOf<String, ByteArray>()
     for (type in types) {
-        val length = if (type in uriTypes) {
+        val bytes = if (type in uriTypes) {
             openStream(type)?.use { descriptor ->
-                val length = descriptor.length
-                if (length > remaining) throw ClipboardTooLarge()
-                if (describe && length >= 0) {
-                    length.toInt()
-                } else {
-                    descriptor.createInputStream().use { stream ->
-                        if (describe) {
-                            stream.readChunksWithin(remaining) { _, _, _ -> }
-                        } else {
-                            val bytes = stream.readWithin(remaining)
-                            formats[type] = bytes
-                            bytes.size
-                        }
-                    }
-                }
+                if (descriptor.length > remaining) throw ClipboardTooLarge()
+                descriptor.createInputStream().use { it.readWithin(remaining) }
             }
         } else {
             val text = inline[type] ?: return null
             val length = text.utf8LengthWithin(remaining, signalOverflow = true) ?: return null
-            if (!describe) {
-                val bytes = text.toString().encodeToByteArray(throwOnInvalidSequence = true)
-                if (bytes.size != length) return null
-                formats[type] = bytes
-            }
-            length
+            text.toString().encodeToByteArray(throwOnInvalidSequence = true).takeIf { it.size == length }
         } ?: return null
-        remaining -= length
-        if (describe) sizes[type] = length
+        remaining -= bytes.size
+        formats[type] = bytes
     }
     if (remaining == limit) return null
-    return if (describe) mapOf("revision" to revision, "formatSizes" to sizes)
-    else mapOf("revision" to revision, "formats" to formats)
+    return mapOf("revision" to revision, "formats" to formats)
 }
 
 private fun InputStream.readWithin(limit: Int): ByteArray {
     val output = ByteArrayOutputStream()
-    readChunksWithin(limit, output::write)
-    return output.toByteArray()
-}
-
-private inline fun InputStream.readChunksWithin(limit: Int, consume: (ByteArray, Int, Int) -> Unit): Int {
     val buffer = ByteArray(16 * 1024)
-    var length = 0
     while (true) {
-        val count = read(buffer, 0, minOf(buffer.size, limit - length + 1))
-        if (count < 0) return length
+        val remaining = limit - output.size()
+        val count = read(buffer, 0, minOf(buffer.size, remaining + 1))
+        if (count < 0) return output.toByteArray()
         if (count == 0) throw IOException("Clipboard stream returned no data")
-        if (count > limit - length) throw ClipboardTooLarge()
-        consume(buffer, 0, count)
-        length += count
+        if (count > remaining) throw ClipboardTooLarge()
+        output.write(buffer, 0, count)
     }
 }
 

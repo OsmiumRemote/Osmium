@@ -22,7 +22,7 @@ public sealed partial class SessionClipboardStatus : UserControl
                 ? ClipboardFileState.Available : ClipboardFileState.Downloading;
             if (_current is ClipboardUpdate.File current && current.State == state &&
                 current.Outgoing == file.Outgoing && current.Name == file.Name &&
-                (file.Total == 0 || file.Total == current.Total))
+                (file.Total == current.Total || (file.State == ClipboardFileState.Unavailable && file.Total == 0)))
             {
                 Reset();
             }
