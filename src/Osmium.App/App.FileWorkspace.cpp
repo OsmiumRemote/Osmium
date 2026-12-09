@@ -747,9 +747,9 @@ namespace winrt::Osmium::implementation
             auto row = found == existing.end() ? winrt::Osmium::ViewModels::FileTransferJobRow(job.Id,
                 hstring((job.Upload ? L"↑ " : L"↓ ") + job.Name)) : found->second;
             const auto bytes = std::clamp(job.Bytes, int64_t{}, std::max(int64_t{}, job.Size));
-            const auto percent = TransferPercentage(bytes, job.Size, job.State == FileJobState::Completed);
+            const auto percent = TransferPercentage(static_cast<long double>(bytes), static_cast<long double>(job.Size), job.State == FileJobState::Completed);
             auto metrics = TransferStatus(job) + L" · " + TransferSize(bytes) + L" / " + TransferSize(job.Size);
-            if (job.Active()) metrics += L" · " + TransferSpeed(job.Speed, std::max(int64_t{}, job.Size - bytes));
+            if (job.Active()) metrics += L" · " + TransferSpeed(job.Speed, static_cast<long double>(std::max(int64_t{}, job.Size - bytes)));
             row.Update(job.Source + L" → " + job.Destination, metrics, percent, std::format(L"{:.2f}%", percent), cancellable);
             if (found == existing.end()) rows.Append(row);
 
@@ -758,11 +758,11 @@ namespace winrt::Osmium::implementation
             completed += job.State == FileJobState::Completed;
             failed += job.State == FileJobState::Failed;
             cancelled += job.State == FileJobState::Cancelled;
-            total += std::max(int64_t{}, job.Size);
-            sent += bytes;
+            total += static_cast<long double>(std::max(int64_t{}, job.Size));
+            sent += static_cast<long double>(bytes);
             if (job.Active())
             {
-                remaining += std::max(int64_t{}, job.Size - bytes);
+                remaining += static_cast<long double>(std::max(int64_t{}, job.Size - bytes));
                 speed += job.Speed;
             }
         }

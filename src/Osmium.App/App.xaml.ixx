@@ -144,6 +144,7 @@ export namespace winrt::Osmium::implementation
                                                        std::shared_ptr<std::promise<bool>> result);
         void ShowErrorDialog(winrt::hstring const& message);
         void ShowErrorDialog(wchar_t const* message);
+        void ShowErrorDialog(std::wstring message);
         winrt::fire_and_forget ShowErrorDialogAsync(std::wstring message);
         winrt::fire_and_forget FetchStartupAnnouncements();
         void RefreshOAuthProviders();

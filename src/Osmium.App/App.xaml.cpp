@@ -1911,6 +1911,11 @@ namespace winrt::Osmium::implementation
         ShowErrorDialogAsync(message ? std::wstring(message) : std::wstring{});
     }
 
+    void App::ShowErrorDialog(std::wstring message)
+    {
+        ShowErrorDialogAsync(std::move(message));
+    }
+
     winrt::fire_and_forget App::ShowErrorDialogAsync(std::wstring message)
     {
         auto self = get_strong();

@@ -16,13 +16,13 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         InitializeComponent();
     }
 
-    void FileTransferPage::LocalCommand_Click(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const&)
+    void FileTransferPage::LocalCommand_Click(winrt::Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
         if (auto button = sender.try_as<Microsoft::UI::Xaml::Controls::AppBarButton>())
             m_viewModel.RequestNamedAction(unbox_value_or<hstring>(button.Tag(), L""));
     }
 
-    void FileTransferPage::LocalFiles_SelectionChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&)
+    void FileTransferPage::LocalFiles_SelectionChanged(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&)
     {
         if (!LocalFiles()) return;
         std::vector<hstring> names;
@@ -31,7 +31,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         m_viewModel.SelectedLocalNames().ReplaceAll(names);
     }
 
-    void FileTransferPage::RemoteFiles_SelectionChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&)
+    void FileTransferPage::RemoteFiles_SelectionChanged(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&)
     {
         if (!RemoteFiles()) return;
         std::vector<hstring> names;
@@ -46,20 +46,20 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         m_viewModel.SelectedWorkspaceEntries(names.size() == 1 ? selected : nullptr);
     }
 
-    void FileTransferPage::LocalFiles_DoubleTapped(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const&)
+    void FileTransferPage::LocalFiles_DoubleTapped(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const&)
     {
         if (m_viewModel.SelectedLocalNames().Size() == 1) m_viewModel.RequestNamedAction(L"OpenLocalWorkspaceSelection");
     }
 
-    void FileTransferPage::RemoteFiles_DoubleTapped(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const&)
+    void FileTransferPage::RemoteFiles_DoubleTapped(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::DoubleTappedRoutedEventArgs const&)
     {
         const auto selected = m_viewModel.SelectedWorkspaceEntries();
         if (selected && selected.IsDirectory()) m_viewModel.RequestNamedAction(L"OpenWorkspaceSelection");
     }
 
-    void FileTransferPage::LocalFiles_KeyDown(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args)
+    void FileTransferPage::LocalFiles_KeyDown(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args)
     {
-        using Windows::System::VirtualKey;
+        using winrt::Windows::System::VirtualKey;
         if (args.Key() == VirtualKey::Enter && m_viewModel.SelectedLocalNames().Size() == 1)
             m_viewModel.RequestNamedAction(L"OpenLocalWorkspaceSelection");
         else if (args.Key() == VirtualKey::F5)
@@ -68,9 +68,9 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         args.Handled(true);
     }
 
-    void FileTransferPage::RemoteFiles_KeyDown(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args)
+    void FileTransferPage::RemoteFiles_KeyDown(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const& args)
     {
-        using Windows::System::VirtualKey;
+        using winrt::Windows::System::VirtualKey;
         if (args.Key() == VirtualKey::Enter)
         {
             auto selected = m_viewModel.SelectedWorkspaceEntries();
@@ -83,24 +83,24 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         args.Handled(true);
     }
 
-    void FileTransferPage::RemotePane_DragOver(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::DragEventArgs const& args)
+    void FileTransferPage::RemotePane_DragOver(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::DragEventArgs const& args)
     {
-        using namespace Windows::ApplicationModel::DataTransfer;
+        using namespace winrt::Windows::ApplicationModel::DataTransfer;
         const bool accept = m_viewModel.CanUpload() && args.DataView().Contains(StandardDataFormats::StorageItems());
         args.AcceptedOperation(accept ? DataPackageOperation::Copy : DataPackageOperation::None);
         if (DropTargetHint()) DropTargetHint().Opacity(accept ? 1.0 : 0.65);
         args.Handled(true);
     }
 
-    void FileTransferPage::RemotePane_DragLeave(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::DragEventArgs const& args)
+    void FileTransferPage::RemotePane_DragLeave(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::DragEventArgs const& args)
     {
         if (DropTargetHint()) DropTargetHint().Opacity(0.65);
         args.Handled(true);
     }
 
-    winrt::fire_and_forget FileTransferPage::RemotePane_Drop(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::DragEventArgs args)
+    winrt::fire_and_forget FileTransferPage::RemotePane_Drop(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::DragEventArgs args)
     {
-        using namespace Windows::ApplicationModel::DataTransfer;
+        using namespace winrt::Windows::ApplicationModel::DataTransfer;
         using ::Osmium::Core::LocalizationService;
         auto lifetime = get_strong();
         auto deferral = args.GetDeferral();
@@ -141,12 +141,12 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         deferral.Complete();
     }
 
-    void FileTransferPage::BrowserPanes_SizeChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::SizeChangedEventArgs const&)
+    void FileTransferPage::BrowserPanes_SizeChanged(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::SizeChangedEventArgs const&)
     {
         UpdateBrowserLayout();
     }
 
-    void FileTransferPage::BrowserTabs_SelectionChanged(Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&)
+    void FileTransferPage::BrowserTabs_SelectionChanged(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Controls::SelectionChangedEventArgs const&)
     {
         UpdateBrowserLayout();
     }
@@ -165,7 +165,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         RemotePane().Visibility(compact && !remote ? Visibility::Collapsed : Visibility::Visible);
     }
 
-    void FileTransferPage::CancelJob_Click(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args)
+    void FileTransferPage::CancelJob_Click(winrt::Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args)
     {
         m_viewModel.RequestAction(sender, args);
     }
