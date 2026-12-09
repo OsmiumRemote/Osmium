@@ -8,6 +8,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:osmium_clipboard/clipboard_codec.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -1971,41 +1972,21 @@ class RemoteSessionController extends ChangeNotifier {
         _setClipboardStatus(outgoing, phase);
       }
     };
-    clipboardPeer.writeClipboardContent = (type, bytes, revision) async {
+    clipboardPeer.writeClipboardContent = (type, bytes, revision, stillCurrent) async {
       bool isCurrent() =>
           !_disposed &&
           _settings.sharedClipboardEnabled &&
           clipboardPeer.clipboardSharingActive &&
           identical(_auxChannel, clipboardPeer);
       if (!isCurrent()) return false;
-      String? text;
-      String? html;
-      Uint8List? image;
-      switch (type) {
-        case AuxTransferType.clipboardText:
-          text = utf8.decode(bytes);
-        case AuxTransferType.clipboardHtml:
-          final value = jsonDecode(utf8.decode(bytes));
-          if (value is! List ||
-              value.length != 2 ||
-              value[0] is! String ||
-              value[1] is! String) {
-            return false;
-          }
-          text = value[0] as String;
-          html = value[1] as String;
-        case AuxTransferType.clipboardImage:
-          image = await decodeClipboardImage(bytes);
-          if (image == null) return false;
-        default:
-          return false;
-      }
-      return isCurrent() &&
+      final format = ClipboardFormat.fromWire(type.wireValue);
+      if (format == null) return false;
+      final data = await _clipboardCodec.decode(format, bytes);
+      if (!stillCurrent()) return null;
+      return data != null && isCurrent() &&
           await platformBridge.writeRemoteClipboardContent(
-            type: type.clipboardFormat!,
-            text: text,
-            html: html,
-            image: image,
+            type: format.name,
+            content: data,
             expectedRevision: revision,
             maxBytes: AuxTransferChannel.maxClipboardContentBytes,
           );
@@ -3054,6 +3035,10 @@ class RemoteSessionController extends ChangeNotifier {
   Future<void> pushLocalClipboard() async {
     final channel = _auxChannel;
     if (channel == null || !_settings.sharedClipboardEnabled) return;
+    if (!channel.clipboardSharingActive) {
+      _setClipboardStatus(true, ClipboardTransferPhase.disabled);
+      return;
+    }
     final generation = ++_clipboardGeneration;
     channel.replaceLocalClipboardSelection();
     _setClipboardStatus(true, ClipboardTransferPhase.syncing);
@@ -3067,64 +3052,25 @@ class RemoteSessionController extends ChangeNotifier {
         maxBytes: AuxTransferChannel.maxClipboardContentBytes,
       );
       if (!isCurrent()) return;
-      if (content == null) {
+      final revision = content?['revision'];
+      if (content == null || revision is! int) {
         _setClipboardStatus(true, ClipboardTransferPhase.failed);
         return;
       }
-
-      final type = content.html.isNotEmpty && channel.canSendClipboardHtml
-          ? AuxTransferType.clipboardHtml
-          : content.text.isNotEmpty
-          ? AuxTransferType.clipboardText
-          : AuxTransferType.clipboardImage;
-      final payload = await _encodeClipboardSelection(type, content);
-      if (!isCurrent()) return;
-      if (payload == null ||
-          await platformBridge.clipboardRevision() != content.revision) {
-        if (isCurrent()) {
-          _setClipboardStatus(true, ClipboardTransferPhase.failed);
-        }
-        return;
-      }
-      if (isCurrent()) {
-        await channel.sendClipboardContent(
-          type,
-          payload,
-          _clipboardLoader(type, content.revision),
-        );
-      }
+      await channel.sendClipboardSnapshot(_clipboardCodec, content, isCurrent,
+          readSource: _clipboardSource(revision),
+          ownsClipboard: () async => await platformBridge.clipboardRevision() == revision);
     } on Exception {
       if (isCurrent()) _setClipboardStatus(true, ClipboardTransferPhase.failed);
     }
   }
 
-  Future<Uint8List?> Function() _clipboardLoader(
-    AuxTransferType type,
-    int revision,
-  ) => () async {
-    final content = await platformBridge.readLocalClipboardContent(
-      maxBytes: AuxTransferChannel.maxClipboardContentBytes,
-      expectedRevision: revision,
-    );
-    if (content == null || content.revision != revision) return null;
-    final payload = await _encodeClipboardSelection(type, content);
-    if (await platformBridge.clipboardRevision() != revision) return null;
-    return payload;
-  };
+  static const _clipboardCodec = ClipboardCodec('image', encodeClipboardImage, decodeClipboardImage);
 
-  static Future<Uint8List?> _encodeClipboardSelection(
-    AuxTransferType type,
-    ({int revision, String text, String html, Uint8List? image}) content,
-  ) async => switch (type) {
-    AuxTransferType.clipboardText when content.text.isNotEmpty => utf8.encode(
-      content.text,
-    ),
-    AuxTransferType.clipboardHtml when content.html.isNotEmpty => utf8.encode(
-      jsonEncode([content.text, content.html]),
-    ),
-    AuxTransferType.clipboardImage when content.image != null =>
-      await encodeClipboardImage(content.image!),
-    _ => null,
+  Future<Map<String, Object?>?> Function() _clipboardSource(int revision) => () async {
+    final content = await platformBridge.readLocalClipboardContent(
+        maxBytes: AuxTransferChannel.maxClipboardContentBytes, expectedRevision: revision);
+    return content?['revision'] == revision ? content : null;
   };
 
   Future<bool> sendFile(File file, {String? fileName}) async {

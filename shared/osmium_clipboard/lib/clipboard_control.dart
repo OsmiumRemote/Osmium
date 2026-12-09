@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'clipboard_codec.dart';
+
 abstract final class ClipboardControl {
   static const offer = 5, request = 6, withdraw = 7, unavailable = 8;
   static const headerSize = 9;
@@ -24,10 +26,11 @@ Uint8List clipboardPacket(
 }
 
 class ClipboardContentOffer {
-  const ClipboardContentOffer(this.revision, this.type, this.size);
+  const ClipboardContentOffer(this.revision, this.format, this.size);
 
   final int revision;
-  final String type;
+  final ClipboardFormat format;
+  String get type => format.name;
   final int size;
 
   Uint8List encode() => utf8.encode(jsonEncode({'type': type, 'size': size}));
@@ -40,10 +43,9 @@ class ClipboardContentOffer {
     try {
       final value = jsonDecode(utf8.decode(Uint8List.sublistView(packet, ClipboardControl.headerSize)));
       if (value is Map) {
-        final type = value['type'];
+        final type = ClipboardFormat.values.where((format) => format.name == value['type']).firstOrNull;
         final size = value['size'];
-        if (type is String &&
-            const {'text', 'html', 'image'}.contains(type) &&
+        if (type != null &&
             size is int &&
             (size == -1 || size > 0 && size <= maxBytes)) {
           return ClipboardContentOffer(revision, type, size);
@@ -56,90 +58,189 @@ class ClipboardContentOffer {
   }
 }
 
-/// Offers and automatic content share a transfer sequence. A withdrawal may
-/// reference the last advertised revision while a newer body is in flight.
-class ClipboardOrder {
-  int? latestTransfer;
-  int? _offerRevision;
-
-  bool apply(
-    int revision,
-    int transfer, {
-    required bool withdraw,
-    int? currentOffer,
-  }) {
-    final last = _offerRevision;
-    if (last != null) {
-      final order = (revision - last).toSigned(32);
-      if (order < 0 || (order == 0 && (!withdraw || currentOffer != revision)))
-        return false;
-    }
-    final latest = latestTransfer;
-    final newer = latest == null || (transfer - latest).toSigned(32) > 0;
-    if (!withdraw && !newer) return false;
-    if (newer) latestTransfer = transfer;
-    _offerRevision = revision;
-    return true;
-  }
+/// The advertised copy owns a way to read its source, never the original payload.
+class _LocalCopy {
+  _LocalCopy(this.offer, this.expires, this.read, this.current);
+  final ClipboardContentOffer offer;
+  final int expires;
+  final Future<Uint8List?> Function() read;
+  final bool Function() current;
+  int? lastRequest;
+  bool serving = false;
 }
 
-/// Owns the right to reload one advertised copy, without retaining its body.
-class LocalClipboardOffer<T> {
-  LocalClipboardOffer(
-    this.revision,
-    this.type,
-    this.size,
-    Duration lifetime,
-    this._load, {
-    this.sourceCurrent,
-  }) : expiresAtMs =
-           DateTime.now().millisecondsSinceEpoch + lifetime.inMilliseconds;
+enum ClipboardReceipt { synced, cancelled, failed }
 
-  final int revision;
-  final T type;
-  final int size;
-  final int expiresAtMs;
-  final Future<Uint8List?> Function() _load;
-  final bool Function()? sourceCurrent;
-  int? _lastRequest;
-  bool sending = false;
+/// Per-peer clipboard protocol. AUX delivers bytes; this object owns both the
+/// local copy and the matching remote offer, request, expiry and receipts.
+class ClipboardExchange {
+  ClipboardExchange({required this.enabled, required this.control,
+      required this.body, required this.status, void Function()? changed})
+      : received = ClipboardReceiver((phase, type, size) => status(false, phase, type, size), changed: changed);
 
-  bool get hasBeenRequested => _lastRequest != null;
-  bool get expired => DateTime.now().millisecondsSinceEpoch >= expiresAtMs;
+  final ClipboardReceiver received;
 
-  // One active read per offer. Duplicate control packets must not restart it.
-  Future<void> serve(
-    int request, {
-    required bool Function() current,
-    required Future<void> Function(Uint8List bytes) send,
-    required void Function() unavailable,
-    required void Function() sourceChanged,
+  static const maxBytes = 64 * 1024 * 1024;
+  final bool Function() enabled;
+  final Future<bool> Function(int kind, int revision, int request, [Uint8List? data]) control;
+  final Future<ClipboardReceipt> Function(ClipboardFormat type, Uint8List bytes, int request, bool Function() allowed) body;
+  final void Function(bool outgoing, String phase, String type, int size) status;
+  _LocalCopy? _offer;
+  int _revision = 0;
+
+  void clear({String phase = 'cancelled'}) {
+    _revision = _revision % 0xffffffff + 1;
+    final old = _offer;
+    _offer = null;
+    if (old == null) return;
+    unawaited(control(ClipboardControl.withdraw, old.offer.revision, 0));
+    if (old.lastRequest == null) status(true, phase, old.offer.type, old.offer.size);
+  }
+
+  Future<bool> copy(ClipboardCodec codec, Map<Object?, Object?> snapshot, {
+    required bool richText, required int inlineLimit, required bool demand, required Duration lifetime,
+    required bool Function() current, Future<Map<Object?, Object?>?> Function()? readSource,
+    Future<bool> Function()? ownsClipboard,
   }) async {
-    final last = _lastRequest;
-    if (last != null && (request - last).toSigned(32) <= 0) return;
-    bool valid() => !expired && current() && (sourceCurrent?.call() ?? true);
-    if (sending || !valid()) {
+    if (!enabled() || !current()) return false;
+    clear();
+    final revision = _revision;
+    bool stillCurrent() => revision == _revision && enabled() && current();
+    final format = codec.select(snapshot, richText: richText);
+    if (format == null) {
+      status(true, 'failed', 'text', 0);
+      return false;
+    }
+    final bytes = await codec.encode(format, snapshot);
+    if (!stillCurrent()) return false;
+    if (bytes == null || bytes.isEmpty || bytes.length > maxBytes ||
+        (ownsClipboard != null && !await ownsClipboard())) {
+      if (stillCurrent()) status(true, 'failed', format.name, bytes?.length ?? 0);
+      return false;
+    }
+    if (!stillCurrent()) return false;
+    final offer = ClipboardContentOffer(revision, format, bytes.length);
+    if (bytes.length <= inlineLimit) {
+      return _deliver(offer, bytes, 0, stillCurrent);
+    }
+    if (!demand || readSource == null) {
+      status(true, 'failed', offer.type, offer.size);
+      return false;
+    }
+    final copy = _LocalCopy(offer, DateTime.now().millisecondsSinceEpoch + lifetime.inMilliseconds,
+        codec.loader(format, readSource, ownsClipboard), current);
+    _offer = copy;
+    status(true, 'offered', offer.type, offer.size);
+    final sent = await control(ClipboardControl.offer, revision, 0, offer.encode());
+    if (!sent && identical(copy, _offer) && copy.lastRequest == null) clear(phase: 'failed');
+    return sent || copy.lastRequest != null;
+  }
+
+  Future<bool> _deliver(ClipboardContentOffer offer, Uint8List bytes, int request, bool Function() allowed) async {
+    status(true, 'transferring', offer.type, offer.size);
+    ClipboardReceipt receipt;
+    try {
+      receipt = await body(offer.format, bytes, request, allowed);
+    } on Exception {
+      receipt = ClipboardReceipt.failed;
+    }
+    if (_revision == offer.revision && allowed()) status(true, receipt.name, offer.type, offer.size);
+    return receipt != ClipboardReceipt.failed;
+  }
+
+  Future<void> _serve(int revision, int request) async {
+    final copy = _offer;
+    void unavailable() => unawaited(control(ClipboardControl.unavailable, revision, request));
+    if (copy == null || copy.offer.revision != revision || !enabled()) {
       unavailable();
       return;
     }
-    _lastRequest = request;
-    sending = true;
+    final last = copy.lastRequest;
+    if (last != null && (request - last).toSigned(32) <= 0) return;
+    bool current() => identical(copy, _offer) && enabled() && copy.current() &&
+        DateTime.now().millisecondsSinceEpoch < copy.expires;
+    if (copy.serving || !current()) {
+      unavailable();
+      return;
+    }
+    copy.lastRequest = request;
+    copy.serving = true;
     try {
       Uint8List? bytes;
       try {
-        bytes = await _load();
+        bytes = await copy.read();
       } on Exception {
-        // The platform can lose access between advertising the copy and reading it.
+        // Native access can end while reading the advertised revision.
       }
-      if (!valid() || bytes == null || bytes.length != size) {
-        if (current()) sourceChanged();
+      if (!current() || bytes == null || bytes.length != copy.offer.size) {
+        if (identical(copy, _offer)) {
+          clear();
+          status(true, 'failed', copy.offer.type, copy.offer.size);
+        }
         unavailable();
         return;
       }
-      await send(bytes);
+      // Once accepted, the paste owns its bytes independently of later copies.
+      if (!await _deliver(copy.offer, bytes, request, enabled)) unavailable();
     } finally {
-      sending = false;
+      copy.serving = false;
     }
+  }
+
+  bool handleControl(Uint8List packet, int transfer, Duration lifetime, {bool richContent = true}) {
+    if (!enabled() || packet.length < ClipboardControl.headerSize || packet.length > ClipboardControl.headerSize + 256) {
+      return false;
+    }
+    final header = ByteData.sublistView(packet);
+    final kind = packet[0];
+    final revision = header.getUint32(1, Endian.little);
+    final request = header.getUint32(5, Endian.little);
+    if (revision == 0 || kind != ClipboardControl.offer && packet.length != ClipboardControl.headerSize) {
+      return false;
+    }
+    switch (kind) {
+      case ClipboardControl.offer:
+        if (request != 0) return false;
+        final next = ClipboardContentOffer.decode(packet, revision, maxBytes);
+        if (next == null || !richContent && next.type != 'text') return false;
+        if (received._acceptOffer(revision, transfer, withdraw: false)) received.set(next, lifetime);
+        return true;
+      case ClipboardControl.withdraw:
+        if (request != 0) return false;
+        final previous = received.offer;
+        if (received._acceptOffer(revision, transfer, withdraw: true)) {
+          received.set(null, lifetime);
+          if (previous != null && received.pending == null) status(false, 'cancelled', previous.type, previous.size);
+        }
+        return true;
+      case ClipboardControl.request:
+        if (request == 0) return false;
+        unawaited(_serve(revision, request));
+        return true;
+      case ClipboardControl.unavailable:
+        if (request == 0) return false;
+        final active = received.pending;
+        if (active != null && active.id == request && active.offer.revision == revision && active.transfer == null) {
+          received.finish(active, 'failed', discard: true);
+        }
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  Future<ClipboardContentRequest?> request(ClipboardContentOffer offer, Future<int?> Function() readRevision) =>
+      received.start(offer, enabled, readRevision, (revision, id) => control(ClipboardControl.request, revision, id));
+
+  void dispose() {
+    _offer = null;
+    received.clear();
+  }
+
+  void expire(int now) {
+    received.expire(now);
+    final copy = _offer;
+    if (copy != null && !copy.serving && now >= copy.expires) clear(phase: 'expired');
   }
 }
 
@@ -157,8 +258,9 @@ class ClipboardContentRequest {
 
 /// A request retains its own offer if another copy arrives while it is reading.
 class ClipboardReceiver {
-  ClipboardReceiver(this.status, {this.changed});
-  final void Function(String phase, ClipboardContentOffer offer) status;
+  ClipboardReceiver(this._emit, {this.changed});
+  final void Function(String phase, String type, int size) _emit;
+  void _offerStatus(String phase, ClipboardContentOffer offer) => _emit(phase, offer.type, offer.size);
   final void Function()? changed;
   ClipboardContentOffer? offer;
   ClipboardContentRequest? pending;
@@ -167,48 +269,70 @@ class ClipboardReceiver {
   bool _checking = false;
   bool get canRequest => offer != null && pending == null && !_checking;
 
-  final order = ClipboardOrder();
+  int? _latestTransfer;
+  int? _offerRevision;
+  int? get latestTransfer => _latestTransfer;
+  bool _newer(int transfer) => _latestTransfer == null || (transfer - _latestTransfer!).toSigned(32) > 0;
 
-  bool handleControl(Uint8List packet, int transfer, int maxBytes, Duration lifetime,
-      Future<void> Function(int revision, int request) serve, {bool richContent = true}) {
-    if (packet.length < ClipboardControl.headerSize || packet.length > ClipboardControl.headerSize + 256) {
+  // Content and offers share the transfer sequence. A withdrawal can refer to
+  // the currently advertised revision after a newer transfer has started.
+  bool _acceptOffer(int revision, int transfer, {required bool withdraw}) {
+    final last = _offerRevision;
+    if (last != null) {
+      final difference = (revision - last).toSigned(32);
+      if (difference < 0 || difference == 0 && (!withdraw || offer?.revision != revision)) return false;
+    }
+    if (_newer(transfer)) {
+      _latestTransfer = transfer;
+    } else if (!withdraw) {
       return false;
     }
-    final header = ByteData.sublistView(packet);
-    final kind = packet[0];
-    final revision = header.getUint32(1, Endian.little);
-    final request = header.getUint32(5, Endian.little);
-    if (revision == 0 || kind != ClipboardControl.offer && packet.length != ClipboardControl.headerSize) {
-      return false;
+    _offerRevision = revision;
+    return true;
+  }
+
+  ClipboardContentRequest? matchResponse(ByteData header, int offset, ClipboardFormat format, int size) {
+    final request = pending;
+    if (header.lengthInBytes != offset + 4 || request == null || request.transfer != null ||
+        header.getUint32(offset, Endian.little) != request.id || request.offer.format != format ||
+        (request.offer.size >= 0 && request.offer.size != size)) return null;
+    return request;
+  }
+
+  bool beginTransfer(int id, ClipboardContentRequest? request, ClipboardFormat format, int size, Duration lifetime) {
+    if (request != null) {
+      request.transfer = id;
+      return true;
     }
-    switch (kind) {
-      case ClipboardControl.offer:
-        if (request != 0) return false;
-        final next = ClipboardContentOffer.decode(packet, revision, maxBytes);
-        if (next == null || !richContent && next.type != 'text') return false;
-        if (order.apply(revision, transfer, withdraw: false)) set(next, lifetime);
-        return true;
-      case ClipboardControl.withdraw:
-        if (request != 0) return false;
-        final previous = offer;
-        if (order.apply(revision, transfer, withdraw: true, currentOffer: previous?.revision)) {
-          set(null, lifetime);
-          if (previous != null && pending == null) status('cancelled', previous);
-        }
-        return true;
-      case ClipboardControl.request:
-        if (request == 0) return false;
-        unawaited(serve(revision, request));
-        return true;
-      case ClipboardControl.unavailable:
-        if (request == 0) return false;
-        final active = pending;
-        if (active != null && active.id == request && active.offer.revision == revision && active.transfer == null) {
-          finish(active, 'failed', discard: true);
-        }
-        return true;
-      default:
-        return false;
+    if (!_newer(id)) return false;
+    _latestTransfer = id;
+    set(null, lifetime);
+    if (pending == null) _emit('transferring', format.name, size);
+    return true;
+  }
+
+  void endTransfer(int id, ClipboardContentRequest? request, ClipboardFormat format, int size, String phase) {
+    if (request != null) {
+      finish(request, phase, discard: phase == 'cancelled');
+    } else if (id == _latestTransfer && pending == null && offer == null) {
+      _emit(phase, format.name, size);
+    }
+  }
+
+  Future<ClipboardReceipt> deliver(int transfer, ClipboardContentRequest? request, Future<int?>? revision,
+      bool Function() active, Future<bool?> Function(int revision, bool Function() current) write) async {
+    bool current() => active() && (request == null ? transfer == _latestTransfer : identical(request, pending));
+    try {
+      final expected = request?.expected ?? await revision;
+      if (!active() || expected == null) return ClipboardReceipt.failed;
+      if (!current()) return ClipboardReceipt.cancelled;
+      return switch (await write(expected, current)) {
+        true => ClipboardReceipt.synced,
+        false => ClipboardReceipt.failed,
+        null => ClipboardReceipt.cancelled,
+      };
+    } on Exception {
+      return ClipboardReceipt.failed;
     }
   }
 
@@ -218,7 +342,7 @@ class ClipboardReceiver {
     if (next != null) {
       _expires = DateTime.now().millisecondsSinceEpoch + lifetime.inMilliseconds;
       if (pending == null) {
-        status('offered', next);
+        _offerStatus('offered', next);
         return;
       }
     }
@@ -238,13 +362,13 @@ class ClipboardReceiver {
     }
     if (!allowed() || !identical(selected, offer) || pending != null) return null;
     if (expected == null) {
-      status('failed', selected);
+      _offerStatus('failed', selected);
       return null;
     }
     _serial = _serial % 0xffffffff + 1;
     final request = ClipboardContentRequest(_serial, selected, expected);
     pending = request;
-    status('transferring', selected);
+    _offerStatus('transferring', selected);
     request.dispatched = send(selected.revision, request.id).then((sent) {
       if (!sent && request.transfer == null) finish(request, 'failed');
     });
@@ -259,9 +383,9 @@ class ClipboardReceiver {
     if ((ok || discard) && identical(request.offer, offer)) offer = null;
     final newest = offer;
     if (newest != null && !identical(newest, request.offer)) {
-      status('offered', newest);
+      _offerStatus('offered', newest);
     } else {
-      status(phase, request.offer);
+      _offerStatus(phase, request.offer);
     }
   }
 
@@ -269,7 +393,7 @@ class ClipboardReceiver {
     final current = offer;
     if (current != null && now >= _expires) {
       offer = null;
-      if (pending == null) status('expired', current);
+      if (pending == null) _offerStatus('expired', current);
       changed?.call();
     }
     final request = pending;

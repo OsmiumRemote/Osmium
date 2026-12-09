@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:osmium_clipboard/bitmap.dart';
 import 'package:osmium_clipboard/clipboard_control.dart';
+import 'package:osmium_clipboard/clipboard_codec.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/models/osmium_settings.dart' show FileTransferDirection;
@@ -489,7 +490,7 @@ class AuxTransferChannel {
   static const _nativeDemandClipboardCapability = 64;
   static const _demandContentCapability = 128;
   static const _mebibyte = 1024 * 1024;
-  static const _maxContentBytes = 64 * _mebibyte;
+  static const _maxContentBytes = ClipboardExchange.maxBytes;
   static const _defaultInlineMiB = 5;
   static const _fileControlHeader = 9;
   static const _maxFileManifest = 4 * 1024 * 1024;
@@ -748,51 +749,38 @@ class AuxTransferChannel {
     _sendRaw(_featureConfig!);
   }
 
+  static const _codec = ClipboardCodec('bmp', encodeClipboardBmp, decodeClipboardBmp);
+
   Future<bool> sendClipboardSnapshot(Map<Object?, Object?> snapshot, bool Function() current,
       {Future<Map<Object?, Object?>?> Function()? readSource}) {
-    final type = switch (snapshot) {
-      {'html': String()} when canSendClipboardHtml => AuxTransferType.clipboardHtml,
-      {'text': String()} => AuxTransferType.clipboardText,
-      {'bmp': Uint8List()} => AuxTransferType.clipboardImage,
-      _ => null,
-    };
-    if (type == null) return Future.value(false);
-    Uint8List? encode(Map<Object?, Object?>? value) {
-      final text = value?['text'];
-      final html = value?['html'];
-      final bmp = value?['bmp'];
-      return switch (type) {
-        AuxTransferType.clipboardText when text is String => utf8.encode(text),
-        AuxTransferType.clipboardHtml when html is String => utf8.encode(jsonEncode([text is String ? text : '', html])),
-        AuxTransferType.clipboardImage when bmp is Uint8List => encodeClipboardBmp(bmp),
-        _ => null,
-      };
+    var limit = _inlineBytes;
+    if (!_peerSupportsContentOffers) {
+      limit = limit.clamp(0, _maxClipBytes);
+      if (_isHost) limit = limit.clamp(0, _peerMaxClipBytes);
     }
-    final bytes = encode(snapshot);
-    if (bytes == null) return Future.value(false);
-    return _sendClipboard(type, bytes, current,
-        load: readSource == null ? null : () async => encode(await readSource()));
+    return _clipboard.copy(_codec, snapshot, richText: canSendClipboardHtml, inlineLimit: limit,
+        demand: _peerSupportsContentOffers, lifetime: _contentOfferLifetime, current: current, readSource: readSource);
   }
 
   int get _inlineBytes =>
       (_localInlineMiB < _peerInlineMiB ? _localInlineMiB : _peerInlineMiB) * _mebibyte;
 
-  late final _receiver = ClipboardReceiver(
-    (phase, offer) => _contentStatus(false, phase, offer.type, offer.size),
-    changed: () => clipboardContentChanged?.call(),
-  );
+  ClipboardReceiver get _receiver => _clipboard.received;
   ClipboardContentOffer? get incomingContentOffer => _receiver.offer;
   bool get canCancelContentRequest => _receiver.pending != null;
-  int _contentOfferRevision = 0;
-  int _outgoingContentGeneration = 0;
-  LocalClipboardOffer<AuxTransferType>? _offeredContent;
+  late final _clipboard = ClipboardExchange(
+    enabled: () => !_disposed && canSendClipboard,
+    control: _sendFileControl,
+    body: _sendContentBody,
+    status: _contentStatus,
+    changed: () => clipboardContentChanged?.call(),
+  );
   ClipboardContentStatus? outgoingContentStatus;
   ClipboardContentStatus? incomingContentStatus;
   void Function()? clipboardContentChanged;
 
   void markClipboardContentUnavailable(String type, int size) {
     withdrawClipboardContent();
-    _outgoingContentGeneration++;
     _contentStatus(true, 'failed', type, size);
   }
 
@@ -800,7 +788,6 @@ class AuxTransferChannel {
     if (outgoingContentStatus?.phase == 'paused') return;
     final previous = outgoingContentStatus;
     withdrawClipboardContent();
-    _outgoingContentGeneration++;
     _contentStatus(true, 'paused', previous?.type ?? 'text', previous?.size ?? -1);
   }
 
@@ -815,8 +802,7 @@ class AuxTransferChannel {
   }
 
   Future<bool> requestClipboardContent(ClipboardContentOffer offer) async {
-    final request = await _receiver.start(offer, () => !_disposed && canSendClipboard,
-        () async => await readClipboardRevision?.call(), (revision, id) => _sendFileControl(ClipboardControl.request, revision, id));
+    final request = await _clipboard.request(offer, () async => readClipboardRevision?.call());
     return request == null ? false : await request.result.future;
   }
 
@@ -827,72 +813,14 @@ class AuxTransferChannel {
     if (pending.transfer case final transfer?) _abortIncoming(transfer, notify: true);
   }
 
-  void withdrawClipboardContent({bool expired = false}) {
-    final offer = _offeredContent;
-    if (offer == null) return;
-    _offeredContent = null;
-    if (!_disposed) unawaited(_sendFileControl(ClipboardControl.withdraw, ++_contentOfferRevision, 0));
-    if (outgoingContentStatus?.phase == 'offered') {
-      _outgoingContentGeneration++;
-      _contentStatus(true, expired ? 'expired' : 'cancelled', _contentType(offer.type), offer.size);
-    }
-  }
+  void withdrawClipboardContent() => _clipboard.clear();
 
-  static String _contentType(AuxTransferType type) => switch (type) {
-    AuxTransferType.clipboardText => 'text',
-    AuxTransferType.clipboardHtml => 'html',
-    AuxTransferType.clipboardImage => 'image',
-    _ => throw ArgumentError.value(type),
-  };
-
-  Future<bool> _sendClipboard(
-    AuxTransferType type,
-    Uint8List bytes,
-    bool Function() current, {
-    Future<Uint8List?> Function()? load,
-  }) async {
-    if (_disposed || !canSendClipboard || !current() || bytes.isEmpty) return false;
-    if (bytes.length > _maxContentBytes) {
-      markClipboardContentUnavailable(_contentType(type), bytes.length);
-      return false;
-    }
-    if (bytes.length <= _inlineBytes && (_peerSupportsContentOffers || _fitsClipboardLimit(bytes.length))) {
-      withdrawClipboardContent();
-      return _sendContentBody(type, bytes, current);
-    }
-    if (!_peerSupportsContentOffers || load == null) {
-      markClipboardContentUnavailable(_contentType(type), bytes.length);
-      return false;
-    }
-    withdrawClipboardContent();
-    final revision = ++_contentOfferRevision;
-    _outgoingContentGeneration++;
-    _offeredContent = LocalClipboardOffer(revision, type, bytes.length, _contentOfferLifetime,
-        load, sourceCurrent: current);
-    _contentStatus(true, 'offered', _contentType(type), bytes.length);
-    final manifest = ClipboardContentOffer(revision, _contentType(type), bytes.length).encode();
-    final sent = await _sendFileControl(ClipboardControl.offer, revision, 0, manifest);
-    if (!sent && _offeredContent?.revision == revision) withdrawClipboardContent();
-    return sent;
-  }
-
-  Future<bool> _sendContentBody(AuxTransferType type, Uint8List bytes,
-      bool Function() keepSending, [int request = 0]) async {
-    if (_disposed || !canSendClipboard || !keepSending()) return false;
+  Future<ClipboardReceipt> _sendContentBody(ClipboardFormat format, Uint8List bytes, int request, bool Function() allowed) async {
     final completion = Completer<bool>();
-    final generation = ++_outgoingContentGeneration;
-    final transfer = _startOutgoing(type, bytes, 1, '', completion, keepSending, null, request);
-    _contentStatus(true, 'transferring', _contentType(type), bytes.length);
+    final transfer = _startOutgoing(AuxTransferType.fromWire(format.wire)!, bytes, 1, '', completion, allowed, null, request);
     final sent = await completion.future;
-    if (!_disposed && generation == _outgoingContentGeneration && keepSending()) {
-      _contentStatus(true, transfer.superseded ? 'cancelled' : sent ? 'synced' : 'failed',
-          _contentType(type), bytes.length);
-    }
-    return sent;
+    return transfer.superseded ? ClipboardReceipt.cancelled : sent ? ClipboardReceipt.synced : ClipboardReceipt.failed;
   }
-
-  bool _fitsClipboardLimit(int length) =>
-      length <= _maxClipBytes && (!_isHost || length <= _peerMaxClipBytes);
 
   static bool _isClipboard(AuxTransferType type) =>
       type == AuxTransferType.clipboardText ||
@@ -1135,24 +1063,8 @@ class AuxTransferChannel {
   }
 
   bool _handleContentControl(Uint8List packet, int transfer) =>
-      _peerSupportsContentOffers && canSendClipboard &&
-      _receiver.handleControl(packet, transfer, _maxContentBytes, _contentOfferLifetime,
-          _serveContentRequest, richContent: _richClipboardSupported);
-
-  Future<void> _serveContentRequest(int revision, int request) async {
-    final offer = _offeredContent;
-    void unavailable() {
-      if (!_disposed) unawaited(_sendFileControl(ClipboardControl.unavailable, revision, request));
-    }
-    if (offer == null || offer.revision != revision) {
-      unavailable();
-      return;
-    }
-    await offer.serve(request, current: () => canSendClipboard && identical(offer, _offeredContent),
-        unavailable: unavailable, sourceChanged: () => withdrawClipboardContent(expired: true), send: (bytes) async {
-      if (!await _sendContentBody(offer.type, bytes, () => canSendClipboard, request)) unavailable();
-    });
-  }
+      _peerSupportsContentOffers &&
+      _clipboard.handleControl(packet, transfer, _contentOfferLifetime, richContent: _richClipboardSupported);
 
   static String _baseName(String path) => _safeRelativePath(
     path
@@ -1208,11 +1120,8 @@ class AuxTransferChannel {
 
   void _abortIncoming(int id, {bool notify = false}) {
     final inc = _incoming.remove(id);
-    final requested = inc?.contentRequest;
-    if (requested != null) _receiver.finish(requested, 'failed');
-    if (inc != null && requested == null && _isClipboard(inc.type) &&
-        inc.id == _receiver.order.latestTransfer && _receiver.pending == null) {
-      _contentStatus(false, 'failed', _contentType(inc.type), inc.totalBytes);
+    if (inc != null && _isClipboard(inc.type)) {
+      _receiver.endTransfer(id, inc.contentRequest, ClipboardFormat.fromWire(inc.type.wireValue)!, inc.totalBytes, 'failed');
     }
     final workspace = inc?.workspace;
     if (workspace != null) unawaited(workspace.abort());
@@ -1370,15 +1279,12 @@ class AuxTransferChannel {
     final clipboard = _isClipboard(type);
     ClipboardContentRequest? contentRequest;
     if (clipboard && data.length != requestOffset) {
-      final pending = _receiver.pending;
-      if (data.length != requestOffset + 4 || !_peerSupportsContentOffers || pending == null ||
-          pending.transfer != null || bd.getUint32(requestOffset, Endian.little) != pending.id ||
-          pending.offer.type != _contentType(type) ||
-          (pending.offer.size > 0 && pending.offer.size != totalBytes)) {
+      contentRequest = _peerSupportsContentOffers
+          ? _receiver.matchResponse(bd, requestOffset, ClipboardFormat.fromWire(type.wireValue)!, totalBytes) : null;
+      if (contentRequest == null) {
         _sendStartAck(id, false, 4);
         return;
       }
-      contentRequest = pending;
     }
     final localInlineBytes = _localInlineMiB * _mebibyte;
     final inlineReceiveLimit = !_peerSupportsContentOffers && _maxClipBytes < localInlineBytes
@@ -1474,15 +1380,8 @@ class AuxTransferChannel {
         contentRequest: contentRequest,
       ),
     );
-    if (contentRequest != null) {
-      contentRequest.transfer = id;
-    } else if (clipboard) {
-      final latest = _receiver.order.latestTransfer;
-      if (latest == null || (id - latest).toSigned(32) > 0) {
-        _receiver.order.latestTransfer = id;
-        _receiver.set(null, _contentOfferLifetime);
-        if (_receiver.pending == null) _contentStatus(false, 'transferring', _contentType(type), totalBytes);
-      }
+    if (clipboard) {
+      _receiver.beginTransfer(id, contentRequest, ClipboardFormat.fromWire(type.wireValue)!, totalBytes, _contentOfferLifetime);
     }
     _sendStartAck(id, true, 0);
     if (totalChunks == 0) unawaited(_completeIncoming(inc));
@@ -1685,13 +1584,9 @@ class AuxTransferChannel {
     final saved = await _finalizeIncoming(inc);
     if (!_stillReceiving(inc)) return;
     _incoming.remove(inc.id);
-    final requested = inc.contentRequest;
-    if (requested != null) {
-      _receiver.finish(requested, saved && !inc.superseded ? 'synced' : 'failed');
-    } else if (_isClipboard(inc.type) && inc.id == _receiver.order.latestTransfer &&
-        _receiver.pending == null) {
-      _contentStatus(false, saved && !inc.superseded ? 'synced' : 'failed',
-          _contentType(inc.type), inc.totalBytes);
+    if (_isClipboard(inc.type)) {
+      _receiver.endTransfer(inc.id, inc.contentRequest, ClipboardFormat.fromWire(inc.type.wireValue)!, inc.totalBytes,
+          inc.superseded ? 'cancelled' : saved ? 'synced' : 'failed');
     }
     if (!saved) {
       final workspace = inc.workspace;
@@ -1741,41 +1636,16 @@ class AuxTransferChannel {
       return true;
     } else if (_isClipboard(inc.type)) {
       if (_disposed || !canSendClipboard || bytes.length != inc.totalBytes) return false;
-      final requested = inc.contentRequest;
-      bool isCurrent() => _stillReceiving(inc) && (requested != null
-          ? identical(_receiver.pending, requested)
-          : inc.id == _receiver.order.latestTransfer);
-      if (!isCurrent()) {
-        inc.superseded = true;
-        return true;
-      }
-      final Object? value;
-      if (inc.type == AuxTransferType.clipboardText) {
-        value = utf8.decode(bytes, allowMalformed: true);
-      } else if (inc.type == AuxTransferType.clipboardImage) {
-        value = decodeClipboardBmp(bytes);
-      } else {
-        try {
-          final formats = jsonDecode(utf8.decode(bytes));
-          value = switch (formats) {
-            [String text, String html] => {'text': text, 'html': html},
-            _ => null,
-          };
-        } on FormatException {
-          return false;
-        }
-      }
-      if (value == null) return false;
-      try {
-        final expected = requested?.expected ?? await inc.clipboardRevision;
+      final receipt = await _receiver.deliver(inc.id, inc.contentRequest, inc.clipboardRevision,
+          () => canSendClipboard && _stillReceiving(inc), (revision, current) async {
+        final data = await _codec.decode(ClipboardFormat.fromWire(inc.type.wireValue)!, bytes, allowMalformedText: true);
         final write = writeClipboard;
-        if (write == null) return false;
-        final published = await write(value, expected, isCurrent);
-        inc.superseded = published == null;
-        return published != false;
-      } on Exception {
-        return false;
-      }
+        if (data == null || write == null) return false;
+        final value = data.containsKey('html') ? data : (data['text'] ?? data['bmp'])!;
+        return write(value, revision, current);
+      });
+      inc.superseded = receipt == ClipboardReceipt.cancelled;
+      return receipt != ClipboardReceipt.failed;
     } else if (inc.type == AuxTransferType.desktopWallpaper) {
       if (bytes.isNotEmpty && bytes.length == inc.totalBytes) {
         _desktopWallpaperCtrl.add(bytes);
@@ -1828,8 +1698,7 @@ class AuxTransferChannel {
   void _pump() {
     if (_disposed) return;
     final now = DateTime.now().millisecondsSinceEpoch;
-    _receiver.expire(now);
-    if (_offeredContent?.expired == true) withdrawClipboardContent(expired: true);
+    _clipboard.expire(now);
     _expireClipboardFiles(now);
     if (_featureConfig != null && now >= _nextConfigSendMs) {
       _sendFeatureConfig(now, _hostAllowsFiles == null ? 500 : 5000);
@@ -2103,9 +1972,7 @@ class AuxTransferChannel {
     _disposed = true;
     _pumpTimer?.cancel();
     clipboardContentChanged = null;
-    withdrawClipboardContent();
-    _receiver.set(null, _contentOfferLifetime);
-    cancelContentRequest();
+    _clipboard.dispose();
     for (final transfer in _outgoing.values.toList()) {
       _closeOutgoing(transfer, false);
     }

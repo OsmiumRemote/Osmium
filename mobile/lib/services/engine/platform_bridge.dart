@@ -155,33 +155,17 @@ class PlatformBridge {
     return _methodChannel.invokeMethod<int>('clipboardRevision');
   }
 
-  Future<({int revision, String text, String html, Uint8List? image})?>
-  readLocalClipboardContent({
-    required int maxBytes,
-    int? expectedRevision,
-  }) async {
+  Future<Map<String, Object?>?> readLocalClipboardContent({required int maxBytes, int? expectedRevision}) async {
     if (!_hasMobileBridge) return null;
-    final content = await _methodChannel.invokeMapMethod<String, Object?>(
-      'readLocalClipboardContent',
-      {'maxBytes': maxBytes, 'expectedRevision': ?expectedRevision},
-    );
-    final revision = content?['revision'];
-    if (content == null || revision is! int) return null;
-    return (
-      revision: revision,
-      text: content['text'] as String? ?? '',
-      html: content['html'] as String? ?? '',
-      image: content['image'] as Uint8List?,
-    );
+    return _methodChannel.invokeMapMethod<String, Object?>('readLocalClipboardContent',
+        {'maxBytes': maxBytes, 'expectedRevision': ?expectedRevision});
   }
 
   Future<bool> writeRemoteClipboardContent({
     required String type,
     required int expectedRevision,
     required int maxBytes,
-    String? text,
-    String? html,
-    Uint8List? image,
+    required Map<String, Object> content,
   }) async {
     if (!_hasMobileBridge) return false;
     return await _methodChannel.invokeMethod<bool>(
@@ -190,9 +174,7 @@ class PlatformBridge {
             'type': type,
             'expectedRevision': expectedRevision,
             'maxBytes': maxBytes,
-            'text': ?text,
-            'html': ?html,
-            'image': ?image,
+            ...content,
           },
         ) ??
         false;
