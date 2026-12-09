@@ -20,6 +20,10 @@ namespace winrt::Osmium::ViewModels::implementation
         int32_t ThemeIndex() const { return m_themeIndex; }
         void ThemeIndex(int32_t value);
         int32_t ConnectionModeIndex() const { return m_connectionModeIndex; }
+        int32_t HostDisplayBehaviorIndex() const { return m_hostDisplayBehaviorIndex; }
+        void HostDisplayBehaviorIndex(int32_t value);
+        bool HostDisplayBehaviorEnabled() const noexcept { return m_hostDisplayBehaviorEnabled; }
+        void HostDisplayBehaviorEnabled(bool value);
         bool AutomaticRelayFallback() const noexcept { return m_automaticRelayFallback; }
         void AutomaticRelayFallback(bool value);
         bool ShowLaunchAnimation() const noexcept { return m_showLaunchAnimation; }
@@ -133,6 +137,8 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_languageRestartRequired{};
         int32_t m_themeIndex{};
         int32_t m_connectionModeIndex{};
+        int32_t m_hostDisplayBehaviorIndex{};
+        bool m_hostDisplayBehaviorEnabled{};
         bool m_automaticRelayFallback{true};
         bool m_showLaunchAnimation{true};
         hstring m_bossKeyText;

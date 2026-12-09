@@ -4,6 +4,8 @@
 #include "ViewModels/SettingsViewModel.g.cpp"
 #endif
 
+import std;
+
 namespace winrt::Osmium::ViewModels::implementation
 {
     void SettingsViewModel::SystemServiceStatus(hstring const& value)
@@ -39,6 +41,21 @@ namespace winrt::Osmium::ViewModels::implementation
         if (m_connectionModeIndex == value) return;
         m_connectionModeIndex = value;
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ConnectionModeIndex"});
+    }
+
+    void SettingsViewModel::HostDisplayBehaviorIndex(int32_t value)
+    {
+        value = std::clamp(value, 0, 3);
+        if (m_hostDisplayBehaviorIndex == value) return;
+        m_hostDisplayBehaviorIndex = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostDisplayBehaviorIndex"});
+    }
+
+    void SettingsViewModel::HostDisplayBehaviorEnabled(bool value)
+    {
+        if (m_hostDisplayBehaviorEnabled == value) return;
+        m_hostDisplayBehaviorEnabled = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostDisplayBehaviorEnabled"});
     }
 
     void SettingsViewModel::AutomaticRelayFallback(bool value)

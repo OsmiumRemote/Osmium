@@ -171,6 +171,7 @@ export namespace winrt::Osmium::implementation
         void RefreshPeerDetails();
         void RefreshSidebarNavigation();
         void SaveSidebarPreference(hstring const& propertyName);
+        void SaveHostDisplayBehavior();
         void RefreshPeerActions();
         void HandlePeerAction(hstring const& action);
         winrt::fire_and_forget RunPeerManagement(hstring action);

@@ -6,6 +6,7 @@
 #include "UI/Xaml/View/Pages/SettingsPage.g.cpp"
 #endif
 
+import std;
 import Osmium.Core.LocalizationService;
 
 namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
@@ -22,6 +23,13 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         AutomaticRelayFallbackRow().Description(::Osmium::Core::LocalizationService::GetString(L"Session_AutomaticRelayFallbackDesc"));
         HostFixedFrameRateRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_FixedFrameRate"));
         HostFixedFrameRateRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_FixedFrameRateDesc"));
+        HostDisplayBehaviorRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_DisplayBehavior"));
+        constexpr std::array<std::wstring_view, 4> hostDisplayBehaviorKeys{
+            L"Host_DisplayBehaviorUnchanged", L"Host_DisplayBehaviorExtend",
+            L"Host_DisplayBehaviorPrimary", L"Host_DisplayBehaviorOnly"};
+        for (const auto key : hostDisplayBehaviorKeys)
+            HostDisplayBehaviorCombo().Items().Append(winrt::box_value(
+                winrt::hstring(::Osmium::Core::LocalizationService::GetString(key))));
         SettingsNavigation().SelectedItem(SettingsNavigation().MenuItems().GetAt(0));
         m_updateStatusToolTip.Enable(updateStatus_());
         m_logStatusToolTip.Enable(logStatus_());

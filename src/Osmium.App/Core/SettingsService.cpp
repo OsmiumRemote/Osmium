@@ -352,6 +352,8 @@ namespace Osmium::Core
         READ_BOOL(AllowRemoteControl); READ_BOOL(AllowLanRemoteControl); READ_INT(LanListenPort);
         READ_BOOL(RequireApprovalDialog); READ_BOOL(FullscreenBarOnLeft);
         READ_INT(ClientOutputVolume); READ_INT(HostDisplayIndex); READ_INT(HostMaxWidth); READ_INT(HostMaxHeight);
+        settings.HostDisplayBehaviorMode = static_cast<HostDisplayBehavior>(std::clamp(
+            ReadInteger(json, JsonFieldKey(L"HostDisplayBehavior"), static_cast<long long>(settings.HostDisplayBehaviorMode)), 0LL, 3LL));
         READ_BOOL(HostLimitVideoRates); READ_BOOL(HostFixedFrameRate); READ_INT(HostMaxFps); READ_INT(HostMaxBitrateKbps);
         READ_BOOL(HostCaptureAudio); READ_BOOL(HostAllowInputControl); READ_BOOL(HostCaptureCursor); READ_BOOL(HostWakeDisplayOnConnect);
         READ_BOOL(HostAllowPrivacyScreen); READ_BOOL(HostUsePrivacyWallpaper); READ_BOOL(HostAllowRemoteDriverMgmt);
@@ -526,6 +528,7 @@ namespace Osmium::Core
         WRITE_BOOL(AllowRemoteControl); WRITE_BOOL(AllowLanRemoteControl); WRITE_INT(LanListenPort);
         WRITE_BOOL(RequireApprovalDialog); WRITE_BOOL(FullscreenBarOnLeft);
         WRITE_INT(ClientOutputVolume); WRITE_INT(HostDisplayIndex); WRITE_INT(HostMaxWidth); WRITE_INT(HostMaxHeight);
+        WriteNumber(json, JsonFieldKey(L"HostDisplayBehavior"), static_cast<int>(settings.HostDisplayBehaviorMode));
         WRITE_BOOL(HostLimitVideoRates); WRITE_BOOL(HostFixedFrameRate); WRITE_INT(HostMaxFps); WRITE_INT(HostMaxBitrateKbps);
         WRITE_BOOL(HostCaptureAudio); WRITE_BOOL(HostAllowInputControl); WRITE_BOOL(HostCaptureCursor); WRITE_BOOL(HostWakeDisplayOnConnect);
         WRITE_BOOL(HostAllowPrivacyScreen); WRITE_BOOL(HostUsePrivacyWallpaper); WRITE_BOOL(HostAllowRemoteDriverMgmt);

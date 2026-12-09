@@ -322,6 +322,30 @@ export namespace Osmium::Core
             }
         }
 
+        std::optional<OsmiumVirtualDisplayInfo> BeginHostDisplayBehavior(
+            HostDisplayBehavior behavior, OsmiumClientConfig const& profile) const
+        {
+            if (behavior == HostDisplayBehavior::Unchanged) return std::nullopt;
+            OsmiumVirtualDisplayInfo display{};
+            try
+            {
+                if (!Export<decltype(&Osmium_BeginHostDisplayBehavior)>("Osmium_BeginHostDisplayBehavior")(
+                    static_cast<std::int32_t>(behavior), profile.targetWidth, profile.targetHeight, profile.fps, &display))
+                    return std::nullopt;
+                return display;
+            }
+            catch (...) { return std::nullopt; }
+        }
+
+        bool EndHostDisplayBehavior(std::uint32_t slotId) const noexcept
+        {
+            try
+            {
+                return Export<decltype(&Osmium_EndHostDisplayBehavior)>("Osmium_EndHostDisplayBehavior")(slotId) != 0;
+            }
+            catch (...) { return false; }
+        }
+
         std::optional<OsmiumVirtualDisplayPlacement> GetVirtualDisplayPlacement(std::uint32_t slotId) const
         {
             OsmiumVirtualDisplayPlacement placement{};
@@ -496,11 +520,18 @@ export namespace Osmium::Core
         }
 
         void* StartHostSession(Transport const& transport, LocalProfile const& settings,
-                               OsmiumSettings const& preferences, OsmiumClientConfig const& negotiatedProfile, bool viewOnly, bool webClient) const
+                               OsmiumSettings const& preferences, OsmiumClientConfig const& negotiatedProfile,
+                               bool viewOnly, bool webClient,
+                               OsmiumVirtualDisplayInfo const* displayBehavior = nullptr) const
         {
             OsmiumHostConfig config{};
             std::string gpuId;
             BuildHostConfig(config, gpuId, settings, preferences, viewOnly, webClient, false);
+            if (displayBehavior)
+            {
+                config.displayIndex = displayBehavior->displayIndex;
+                config.targetDisplayDeviceName = displayBehavior->deviceName;
+            }
             void* host = StartHostSession(transport, config, negotiatedProfile);
             if (!host) return nullptr;
             Export<decltype(&Osmium_HostSetVirtualKeyboardPermission)>("Osmium_HostSetVirtualKeyboardPermission")(
@@ -510,11 +541,17 @@ export namespace Osmium::Core
 
         void* StartLanHostSession(Transport const& transport, LocalProfile const& settings,
                                   OsmiumSettings const& preferences, OsmiumClientConfig const& negotiatedProfile,
-                                  OsmiumHostEndedContextCallback onEnded, void* context) const
+                                  OsmiumHostEndedContextCallback onEnded, void* context,
+                                  OsmiumVirtualDisplayInfo const* displayBehavior = nullptr) const
         {
             OsmiumHostConfig config{};
             std::string gpuId;
             BuildHostConfig(config, gpuId, settings, preferences, false, false, true);
+            if (displayBehavior)
+            {
+                config.displayIndex = displayBehavior->displayIndex;
+                config.targetDisplayDeviceName = displayBehavior->deviceName;
+            }
             void* host = StartHostSessionWithContext(transport, config, negotiatedProfile, onEnded, context);
             if (!host) return nullptr;
             Export<decltype(&Osmium_HostSetVirtualKeyboardPermission)>("Osmium_HostSetVirtualKeyboardPermission")(

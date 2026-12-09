@@ -127,7 +127,13 @@ namespace winrt::Osmium::implementation
                                             {
                                                 const auto name = args.PropertyName();
                                                 if (name == L"ShowSameAccountDevicesInSidebar" || name == L"ShowLocalDeviceInSidebar")
+                                                {
                                                     if (auto self = weak.get()) self->SaveSidebarPreference(name);
+                                                }
+                                                else if (name == L"HostDisplayBehaviorIndex")
+                                                {
+                                                    if (auto self = weak.get()) self->SaveHostDisplayBehavior();
+                                                }
                                             });
         m_fileTransferViewModel = m_window.FileTransferViewModel();
         m_fileTransferViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
@@ -234,8 +240,12 @@ namespace winrt::Osmium::implementation
                                     self->RefreshConnectCooldown();
                                     self->RefreshFileWorkspaceQueue();
                                     self->RefreshPortMappings();
+                                    const bool hostStreaming = (self->m_remoteSessions && self->m_remoteSessions->IsHostStreaming()) ||
+                                                               ::Osmium::Core::IsServiceHostStreaming();
                                     self->m_overviewViewModel.UpdateHostState(self->m_signaling && self->m_signaling->IsConnected(),
-                                                                              (self->m_remoteSessions && self->m_remoteSessions->IsHostStreaming()) || ::Osmium::Core::IsServiceHostStreaming());
+                                                                              hostStreaming);
+                                    self->m_settingsViewModel.HostDisplayBehaviorEnabled(
+                                        ::Osmium::Core::SupportsVirtualDisplay() && !hostStreaming);
                                     self->RefreshHomeActions();
                                     self->RefreshHomeHostPresentation();
                                     self->RefreshExtendedDisplays();
@@ -4586,6 +4596,8 @@ namespace winrt::Osmium::implementation
                 };
             m_settingsModel.HostMaxWidth = std::clamp(readNumber(m_settingsViewModel.HostMaxWidth(), m_settingsModel.HostMaxWidth), 0, 8192);
             m_settingsModel.HostMaxHeight = std::clamp(readNumber(m_settingsViewModel.HostMaxHeight(), m_settingsModel.HostMaxHeight), 0, 4320);
+            m_settingsModel.HostDisplayBehaviorMode = static_cast<::Osmium::Core::HostDisplayBehavior>(
+                std::clamp(m_settingsViewModel.HostDisplayBehaviorIndex(), 0, 3));
             m_settingsModel.AutomaticRelayFallback = m_settingsViewModel.AutomaticRelayFallback();
             m_settingsModel.ShowLaunchAnimation = m_settingsViewModel.ShowLaunchAnimation();
             m_settingsModel.HostFixedFrameRate = m_settingsViewModel.HostFixedFrameRate();
@@ -4620,6 +4632,42 @@ namespace winrt::Osmium::implementation
         catch (winrt::hresult_error const& error)
         {
             ShowErrorDialog(error.message());
+        }
+    }
+
+    void App::SaveHostDisplayBehavior()
+    {
+        if (!m_identityInitialized || m_exiting) return;
+        const auto previous = m_settingsModel.HostDisplayBehaviorMode;
+        const auto mode = static_cast<::Osmium::Core::HostDisplayBehavior>(
+            std::clamp(m_settingsViewModel.HostDisplayBehaviorIndex(), 0, 3));
+        if (mode == previous) return;
+        if ((m_remoteSessions && m_remoteSessions->IsHostStreaming()) || ::Osmium::Core::IsServiceHostStreaming())
+        {
+            m_settingsViewModel.HostDisplayBehaviorIndex(static_cast<std::int32_t>(previous));
+            return;
+        }
+
+        try
+        {
+            const ::Osmium::Core::SettingsService service(::Osmium::Core::ExecutableDirectory());
+            auto settings = service.ReadSettings();
+            settings.HostDisplayBehaviorMode = mode;
+            service.SaveSettings(settings);
+            m_settingsModel.HostDisplayBehaviorMode = mode;
+            if (m_remoteSessions)
+            {
+                try { m_remoteSessions->UpdateSettings(settings); }
+                catch (...)
+                {
+                    if (m_logging) m_logging->Warn("Could not update the remote session host display behavior");
+                }
+            }
+        }
+        catch (...)
+        {
+            m_settingsViewModel.HostDisplayBehaviorIndex(static_cast<std::int32_t>(previous));
+            ShowErrorDialog(LocalizationService::GetString(L"Settings_HostDisplayBehaviorSaveFailed"));
         }
     }
 
@@ -4957,6 +5005,7 @@ namespace winrt::Osmium::implementation
             m_settingsViewModel.HostMaxHeight(std::to_wstring(m_settingsModel.HostMaxHeight));
             m_settingsViewModel.HostMaxFps(std::to_wstring(m_settingsModel.HostMaxFps));
             m_settingsViewModel.HostFixedFrameRate(m_settingsModel.HostFixedFrameRate);
+            m_settingsViewModel.HostDisplayBehaviorIndex(static_cast<std::int32_t>(m_settingsModel.HostDisplayBehaviorMode));
             m_settingsViewModel.HostMaxBitrate(std::to_wstring(m_settingsModel.HostMaxBitrateKbps));
             m_settingsViewModel.FixedAccessCode(profile.fixedAccessCode);
             m_settingsViewModel.UseFixedAccessCode(profile.useFixedAccessCode);

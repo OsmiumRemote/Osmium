@@ -244,6 +244,7 @@ namespace Osmium::Core
         std::array<std::uint8_t, 32> fixedTag{};
         std::vector<std::uint8_t> sessionKey;
         Engine::Transport transport;
+        std::optional<std::uint32_t> hostDisplayBehaviorSlot; // protected by coordinator mutex
         bool hasFixedCode{};
         bool encryptionEnabled{ true };
         bool relayOnly{};
@@ -835,6 +836,7 @@ namespace Osmium::Core
 
             LocalProfile hostProfile;
             OsmiumSettings preferences;
+            std::optional<OsmiumVirtualDisplayInfo> displayBehavior;
             {
                 std::lock_guard lock(profileMutex_);
                 hostProfile = profile_;
@@ -856,6 +858,19 @@ namespace Osmium::Core
                 std::make_error_code(std::errc::operation_canceled), "LAN host session cancelled");
             if (!identities.Find(fingerprint, true)) throw LanRemoteException(L"Lan_ErrorNotPaired");
             if (!EffectiveAllowRemoteControl()) throw LanRemoteException(L"Lan_ErrorUnavailable");
+            if (preferences.HostDisplayBehaviorMode != HostDisplayBehavior::Unchanged)
+            {
+                if (!SupportsVirtualDisplay() || !engine_.EnsureVirtualDisplayDriverInstalled())
+                    throw LanRemoteException(L"Lan_ErrorUnavailable");
+                if (operation.stop_requested()) throw std::system_error(
+                    std::make_error_code(std::errc::operation_canceled), "LAN host session cancelled");
+                displayBehavior = engine_.BeginHostDisplayBehavior(preferences.HostDisplayBehaviorMode, negotiated);
+                if (!displayBehavior) throw LanRemoteException(L"Lan_ErrorUnavailable");
+                std::lock_guard lock(mutex_);
+                session->hostDisplayBehaviorSlot = displayBehavior->slotId;
+            }
+            if (operation.stop_requested()) throw std::system_error(
+                std::make_error_code(std::errc::operation_canceled), "LAN host session cancelled");
 
             const auto onEnded = [](void* context, std::int32_t, char const*) noexcept
                 {
@@ -864,7 +879,8 @@ namespace Osmium::Core
                     host.cancellation.request_stop();
                 };
             void* nativeHost = engine_.StartLanHostSession(session->transport, hostProfile, preferences,
-                                                           negotiated, onEnded, session.get());
+                                                           negotiated, onEnded, session.get(),
+                                                           displayBehavior ? &*displayBehavior : nullptr);
             if (!nativeHost) throw LanRemoteException(L"Lan_ErrorMedia");
             {
                 std::lock_guard lock(mutex_);
@@ -1138,13 +1154,17 @@ namespace Osmium::Core
                 std::lock_guard lock(profileMutex_);
                 return DeviceIdentity::NormalizeDeviceId(profile_.deviceId);
             }();
+        const auto now = std::chrono::steady_clock::now();
         std::lock_guard lock(mutex_);
         if (m_virtualDisplayAccountId.empty() || stopping_) return {};
         std::erase_if(devices, [&](AccountDevice const& device)
                       {
                           const auto id = DeviceIdentity::NormalizeDeviceId(device.deviceId);
+                          const auto pendingInvite = m_extendedDisplayInvites.find(id);
+                          const bool invitePending = pendingInvite != m_extendedDisplayInvites.end() &&
+                              pendingInvite->second.Expires > now;
                           return id == localId || !device.online || !SupportsExtendedDisplayTarget(device) ||
-                              m_startingExtendedDisplayClients.contains(id) ||
+                              invitePending || m_startingExtendedDisplayClients.contains(id) ||
                               std::ranges::any_of(m_extendedDisplays, [&](auto const& entry)
                                                   {
                                                       return !entry.second->finished && entry.second->clientId == id;
@@ -1920,14 +1940,43 @@ namespace Osmium::Core
             }
             if (session->cancelled) throw std::runtime_error("Host session cancelled");
             session->sessionKey.clear();
+            std::optional<OsmiumVirtualDisplayInfo> displayBehavior;
+            if (preferences.HostDisplayBehaviorMode != HostDisplayBehavior::Unchanged)
+            {
+                if (!SupportsVirtualDisplay() || !engine_.EnsureVirtualDisplayDriverInstalled())
+                {
+                    signaling_.SendConnectRejected(session->id, session->clientDeviceId,
+                                                   L"VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE",
+                                                   L"Virtual display driver is unavailable on host");
+                    FinishHostSession(session);
+                    return;
+                }
+                if (session->cancelled) throw std::runtime_error("Host session cancelled");
+                displayBehavior = engine_.BeginHostDisplayBehavior(preferences.HostDisplayBehaviorMode, negotiated);
+                if (!displayBehavior)
+                {
+                    signaling_.SendConnectRejected(session->id, session->clientDeviceId,
+                                                   L"VIRTUAL_DISPLAY_PLUG_FAILED",
+                                                   L"Could not apply the host display behavior");
+                    FinishHostSession(session);
+                    return;
+                }
+                {
+                    std::lock_guard lock(mutex_);
+                    session->hostDisplayBehaviorSlot = displayBehavior->slotId;
+                }
+                if (session->cancelled) throw std::runtime_error("Host session cancelled");
+            }
             const auto nativeHost = engine_.StartHostSession(session->transport, profile, preferences, negotiated,
-                                                             session->viewOnly, session->webClient);
+                                                             session->viewOnly, session->webClient,
+                                                             displayBehavior ? &*displayBehavior : nullptr);
             {
                 std::lock_guard lock(mutex_);
                 session->startedAt = std::chrono::steady_clock::now();
                 session->nativeHost = nativeHost;
                 if (nativeHost && !session->cancelled && session->sameAccount && session->encryptionEnabled &&
                     profile.hostAllowInputControl && !session->viewOnly && SupportsVirtualDisplay() &&
+                    preferences.HostDisplayBehaviorMode != HostDisplayBehavior::Only &&
                     signaling_.IsAccountAuthenticated() && !m_virtualDisplayAccountId.empty() &&
                     session->controllerUserId == m_virtualDisplayAccountId)
                 {
@@ -2148,12 +2197,17 @@ namespace Osmium::Core
             if (activePortMapping_ == session->portMapping) activePortMapping_.reset();
         }
         void* nativeHost{};
+        std::optional<std::uint32_t> hostDisplayBehaviorSlot;
         {
             std::lock_guard lock(mutex_);
             nativeHost = session->nativeHost.exchange(nullptr);
+            hostDisplayBehaviorSlot = session->hostDisplayBehaviorSlot;
+            session->hostDisplayBehaviorSlot.reset();
             session->virtualDisplayGranted = false;
         }
         engine_.StopHostSession(nativeHost);
+        if (hostDisplayBehaviorSlot && !engine_.EndHostDisplayBehavior(*hostDisplayBehaviorSlot))
+            logging_.Warn("Could not restore the host display behavior");
         engine_.DestroyTransport(session->transport);
         {
             std::lock_guard lock(mutex_); hostSessions_.erase(session->id);

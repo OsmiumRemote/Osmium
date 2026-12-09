@@ -21,6 +21,7 @@ export namespace Osmium::Core
     enum class OsdDetailLevel { Compact = 0, Standard = 1, Detailed = 2 };
     enum class RemoteMouseMode { ControllerMouse = 0, VirtualMouse = 1, SmartMode = 2 };
     enum class FileTransferDirection { Bidirectional = 0, ControllerToHostOnly = 1, HostToControllerOnly = 2 };
+    enum class HostDisplayBehavior { Unchanged = 0, Extend = 1, Primary = 2, Only = 3 };
 
     struct RecentSessionRecord final
     {
@@ -100,6 +101,7 @@ export namespace Osmium::Core
         int HostDisplayIndex{};
         int HostMaxWidth{};
         int HostMaxHeight{};
+        HostDisplayBehavior HostDisplayBehaviorMode{ HostDisplayBehavior::Unchanged };
         bool HostLimitVideoRates{};
         bool HostFixedFrameRate{};
         bool HostWakeDisplayOnConnect{true};

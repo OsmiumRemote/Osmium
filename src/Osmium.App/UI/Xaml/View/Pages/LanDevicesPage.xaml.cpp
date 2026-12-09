@@ -17,7 +17,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 
     LanDevicesPage::LanDevicesPage()
     {
-        InitializeComponent();
+        LanDevicesPageT::InitializeComponent();
     }
 
     void LanDevicesPage::Refresh_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
