@@ -60,6 +60,11 @@ class ConnectionHistoryEntry {
 }
 
 class OsmiumSettings {
+  static const defaultClipboardInlineLimitMiB = 5;
+  static const maxClipboardInlineLimitMiB = 64;
+  static const defaultClipboardOfferLifetimeMinutes = 10;
+  static const maxClipboardOfferLifetimeMinutes = 60;
+
   const OsmiumSettings({
     this.desiredWidth = 1920,
     this.desiredHeight = 1080,
@@ -92,6 +97,8 @@ class OsmiumSettings {
     this.osdLevel = OsdLevel.compact,
     this.themePreference = ThemePreference.system,
     this.sharedClipboardEnabled = true,
+    this.clipboardInlineLimitMiB = defaultClipboardInlineLimitMiB,
+    this.clipboardOfferLifetimeMinutes = defaultClipboardOfferLifetimeMinutes,
     this.fileTransferEnabled = true,
     this.fileTransferDirection = FileTransferDirection.bidirectional,
     this.sessionWindowMode = SessionWindowMode.windowed,
@@ -218,6 +225,11 @@ class OsmiumSettings {
   final OsdLevel osdLevel;
   final ThemePreference themePreference;
   final bool sharedClipboardEnabled;
+  final int clipboardInlineLimitMiB;
+  final int clipboardOfferLifetimeMinutes;
+  int get clipboardInlineLimitBytes => clipboardInlineLimitMiB * 1024 * 1024;
+  Duration get clipboardOfferLifetime =>
+      Duration(minutes: clipboardOfferLifetimeMinutes);
   final bool fileTransferEnabled;
   final FileTransferDirection fileTransferDirection;
   final SessionWindowMode sessionWindowMode;
@@ -310,6 +322,8 @@ class OsmiumSettings {
     OsdLevel? osdLevel,
     ThemePreference? themePreference,
     bool? sharedClipboardEnabled,
+    int? clipboardInlineLimitMiB,
+    int? clipboardOfferLifetimeMinutes,
     bool? fileTransferEnabled,
     FileTransferDirection? fileTransferDirection,
     SessionWindowMode? sessionWindowMode,
@@ -383,6 +397,10 @@ class OsmiumSettings {
       themePreference: themePreference ?? this.themePreference,
       sharedClipboardEnabled:
           sharedClipboardEnabled ?? this.sharedClipboardEnabled,
+      clipboardInlineLimitMiB:
+          clipboardInlineLimitMiB ?? this.clipboardInlineLimitMiB,
+      clipboardOfferLifetimeMinutes:
+          clipboardOfferLifetimeMinutes ?? this.clipboardOfferLifetimeMinutes,
       fileTransferEnabled: fileTransferEnabled ?? this.fileTransferEnabled,
       fileTransferDirection:
           fileTransferDirection ?? this.fileTransferDirection,
@@ -459,6 +477,8 @@ class OsmiumSettings {
     'osdLevel': osdLevel.index,
     'themePreference': themePreference.index,
     'sharedClipboardEnabled': sharedClipboardEnabled,
+    'clipboardInlineLimitMiB': clipboardInlineLimitMiB,
+    'clipboardOfferLifetimeMinutes': clipboardOfferLifetimeMinutes,
     'fileTransferEnabled': fileTransferEnabled,
     'fileTransferDirection': fileTransferDirection.index,
     'sessionWindowMode': sessionWindowMode.index,
@@ -548,6 +568,16 @@ class OsmiumSettings {
         ThemePreference.system,
       ),
       sharedClipboardEnabled: json['sharedClipboardEnabled'] != false,
+      clipboardInlineLimitMiB:
+          (json['clipboardInlineLimitMiB'] is int
+                  ? json['clipboardInlineLimitMiB'] as int
+                  : defaultClipboardInlineLimitMiB)
+              .clamp(1, maxClipboardInlineLimitMiB),
+      clipboardOfferLifetimeMinutes:
+          (json['clipboardOfferLifetimeMinutes'] is int
+                  ? json['clipboardOfferLifetimeMinutes'] as int
+                  : defaultClipboardOfferLifetimeMinutes)
+              .clamp(1, maxClipboardOfferLifetimeMinutes),
       fileTransferEnabled: json['fileTransferEnabled'] != false,
       fileTransferDirection: enumAt(
         FileTransferDirection.values,

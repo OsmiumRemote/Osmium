@@ -222,6 +222,11 @@ class HostSessionController extends ChangeNotifier {
   DateTime? get streamingSince => _attempt?.streamingSince;
   bool get canSendClipboard =>
       streaming && _attempt?.aux?.canSendClipboard == true;
+  SessionClipboard? get clipboard => streaming ? _attempt?.clipboard : null;
+  bool Function()? shouldWatchClipboard;
+
+  bool get clipboardSharingPaused =>
+      !_settings().hostAllowClipboard && !_settings().hostAllowFileTransfer;
   bool get canSendFile => streaming && _attempt?.aux?.canSendFile == true;
   AuxTransferProgressEvent? get transfer => _attempt?.transfer;
 
@@ -1066,7 +1071,12 @@ class HostSessionController extends ChangeNotifier {
           platform: _platform,
           channel: aux,
           canShare: () => attempt.active && attempt.streaming,
-          canWatch: () => true,
+          canWatch: () => shouldWatchClipboard?.call() ?? true,
+          inlineLimit: () => _settings().clipboardInlineLimitBytes,
+          offerLifetime: () => _settings().clipboardOfferLifetime,
+          onChanged: () {
+            if (attempt.active) _changed();
+          },
         );
         aux.progressStream.listen((progress) {
           if (!attempt.active) return;

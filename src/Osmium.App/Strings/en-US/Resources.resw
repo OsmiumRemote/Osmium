@@ -733,9 +733,9 @@
   <data name="Host_AlertConnectedTitle" xml:space="preserve"><value>Remote Control Connected</value></data>
   <data name="Host_AlertConnectedBodyFmt" xml:space="preserve"><value>{0} is now remotely controlling this computer</value></data>
   <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>Clipboard &amp; File Transfer</value></data>
-  <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>Shared Clipboard (Controller → Host)</value></data>
+  <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>Shared clipboard</value></data>
   <data name="Session_FileTransferHeader" xml:space="preserve"><value>File Transfer (Copy &amp; Paste)</value></data>
-  <data name="Session_ToastSharedClipboardOn" xml:space="preserve"><value>Shared clipboard enabled (Controller → Host)</value></data>
+  <data name="Session_ToastSharedClipboardOn" xml:space="preserve"><value>Shared clipboard enabled</value></data>
   <data name="Session_ToastSharedClipboardOff" xml:space="preserve"><value>Shared clipboard disabled</value></data>
   <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>File transfer enabled; copy and paste files directly</value></data>
   <data name="Session_ToastFileTransferOff" xml:space="preserve"><value>File transfer disabled</value></data>
@@ -751,10 +751,39 @@
   <data name="Session_ToastFileTransferFailed" xml:space="preserve"><value>File transfer failed; please copy and try again</value></data>
   <data name="Set_SecClipboardTransfer" xml:space="preserve"><value>Clipboard &amp; File Transfer</value></data>
   <data name="Set_SharedClipboardDefault" xml:space="preserve"><value>Enable shared clipboard by default</value></data>
-  <data name="Set_SharedClipboardDefaultDesc" xml:space="preserve"><value>One-way sync of controller clipboard to host; can be toggled anytime in the session menu</value></data>
+  <data name="Set_SharedClipboardDefaultDesc" xml:space="preserve"><value>Sync clipboard content between devices. Change this for a session in its menu.</value></data>
   <data name="Set_SharedClipboardImages" xml:space="preserve"><value>Sync clipboard images</value></data>
   <data name="Set_SharedClipboardImagesDesc" xml:space="preserve"><value>Sync screenshots and images in addition to plain text when shared clipboard is active</value></data>
-  <data name="Set_SharedClipboardMaxSize" xml:space="preserve"><value>Max clipboard sync size</value></data>
+  <data name="Set_SharedClipboardMaxSize" xml:space="preserve"><value>Automatic clipboard sync limit (MiB)</value></data>
+  <data name="Session_ClipboardStatusFmt" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="Session_ClipboardSending" xml:space="preserve"><value>Outgoing</value></data>
+  <data name="Session_ClipboardReceiving" xml:space="preserve"><value>Incoming</value></data>
+  <data name="Session_ClipboardReady" xml:space="preserve"><value>Clipboard content ready</value></data>
+  <data name="Session_ClipboardAwaitingReceive" xml:space="preserve"><value>Clipboard content awaiting receipt</value></data>
+  <data name="Session_ClipboardReceiveAction" xml:space="preserve"><value>Receive clipboard content</value></data>
+  <data name="Session_ClipboardSyncing" xml:space="preserve"><value>Syncing clipboard</value></data>
+  <data name="Session_ClipboardProgressFmt" xml:space="preserve"><value>{0} {1} / {2}</value></data>
+  <data name="Session_ClipboardSyncedFromController" xml:space="preserve"><value>Synced from the controller</value></data>
+  <data name="Session_ClipboardSyncedFromHost" xml:space="preserve"><value>Synced from the host</value></data>
+  <data name="Session_ClipboardSyncedToController" xml:space="preserve"><value>Synced to the controller</value></data>
+  <data name="Session_ClipboardSyncedToHost" xml:space="preserve"><value>Synced to the host</value></data>
+  <data name="Session_ClipboardSyncCancelled" xml:space="preserve"><value>Clipboard sync cancelled</value></data>
+  <data name="Session_ClipboardExpired" xml:space="preserve"><value>Clipboard content expired or withdrawn</value></data>
+  <data name="Session_ClipboardNamedFileSyncingFmt" xml:space="preserve"><value>Transferring {0}</value></data>
+  <data name="Session_ClipboardFileTransferred" xml:space="preserve"><value>Clipboard file data transferred</value></data>
+  <data name="Session_ClipboardSyncFailed" xml:space="preserve"><value>Clipboard sync failed</value></data>
+  <data name="Session_ClipboardUnavailable" xml:space="preserve"><value>Clipboard content unavailable</value></data>
+  <data name="Session_ClipboardFileAwaitingPaste" xml:space="preserve"><value>Clipboard files awaiting paste</value></data>
+  <data name="Session_ClipboardFileReady" xml:space="preserve"><value>Clipboard files ready to paste</value></data>
+  <data name="Session_ClipboardNamedFileAwaitingPasteFmt" xml:space="preserve"><value>Awaiting paste for {0}</value></data>
+  <data name="Session_ClipboardNamedFileReadyFmt" xml:space="preserve"><value>Ready to paste {0}</value></data>
+  <data name="Session_ClipboardFileSyncing" xml:space="preserve"><value>Transferring clipboard files</value></data>
+  <data name="Session_ClipboardFileSynced" xml:space="preserve"><value>Clipboard files transferred</value></data>
+  <data name="Session_ClipboardFileSyncFailed" xml:space="preserve"><value>Clipboard file transfer failed</value></data>
+  <data name="Session_ClipboardFileUnavailable" xml:space="preserve"><value>Clipboard files expired or unavailable</value></data>
+  <data name="Set_SharedClipboardMaxSizeDesc" xml:space="preserve"><value>Applies to text, rich text, and images. Receive larger items manually from the session.</value></data>
+  <data name="Set_ClipboardOfferLifetime" xml:space="preserve"><value>Clipboard offer lifetime (minutes)</value></data>
+  <data name="Set_ClipboardOfferLifetimeDesc" xml:space="preserve"><value>Time available to receive copied content or paste copied files on the other device.</value></data>
   <data name="Set_FileTransferDefault" xml:space="preserve"><value>Enable file transfer by default</value></data>
   <data name="Set_FileTransferDefaultDesc" xml:space="preserve"><value>Copy and paste files directly between controller and host; can be toggled in the session menu</value></data>
   <data name="Set_FileTransferDirection" xml:space="preserve"><value>File transfer direction</value></data>

@@ -260,16 +260,41 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           );
         },
       ),
-      const _Header('剪切板与文件传输'),
+      const _Header('剪贴板与文件传输'),
       _Group(
         children: [
           _Row(
             icon: CupertinoIcons.doc_on_clipboard,
-            title: '默认开启共享剪切板',
+            title: '默认开启共享剪贴板',
             trailing: _Switch(
-              label: '默认开启共享剪切板',
+              label: '默认开启共享剪贴板',
               value: s.sharedClipboardEnabled,
               onChanged: (v) => save(s.copyWith(sharedClipboardEnabled: v)),
+            ),
+          ),
+          _Row(
+            title: '自动同步大小上限',
+            caption: '适用于文本和图片。超出上限的内容由接收方确认接收。',
+            trailing: _clipboardSetting(
+              title: '自动同步大小上限',
+              value: s.clipboardInlineLimitMiB,
+              unit: 'MiB',
+              maximum: OsmiumSettings.maxClipboardInlineLimitMiB,
+              onChanged: (value) =>
+                  save(app.settings.copyWith(clipboardInlineLimitMiB: value)),
+            ),
+          ),
+          _Row(
+            title: '待接收内容有效期',
+            caption: '剪贴板文件和待确认内容超过此时间后需重新复制。',
+            trailing: _clipboardSetting(
+              title: '待接收内容有效期',
+              value: s.clipboardOfferLifetimeMinutes,
+              unit: '分钟',
+              maximum: OsmiumSettings.maxClipboardOfferLifetimeMinutes,
+              onChanged: (value) => save(
+                app.settings.copyWith(clipboardOfferLifetimeMinutes: value),
+              ),
             ),
           ),
         ],
@@ -304,6 +329,32 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       ),
     ];
   }
+
+  Widget _clipboardSetting({
+    required String title,
+    required int value,
+    required String unit,
+    required int maximum,
+    required Future<void> Function(int value) onChanged,
+  }) => OsmiumButton(
+    secondary: true,
+    onPressed: () async {
+      final text = await showOsmiumTextInput(
+        context,
+        title: '$title（$unit）',
+        initial: '$value',
+        maxLength: 2,
+        validate: (text) {
+          final parsed = int.tryParse(text);
+          return parsed != null && parsed >= 1 && parsed <= maximum
+              ? null
+              : '请输入 1–$maximum';
+        },
+      );
+      if (mounted && text != null) await onChanged(int.parse(text));
+    },
+    child: Text('$value $unit'),
+  );
 
   // 采集与安全
 

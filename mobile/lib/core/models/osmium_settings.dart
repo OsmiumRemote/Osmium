@@ -113,6 +113,7 @@ class OsmiumSettings {
     this.themePreference = ThemePreference.system,
     this.languagePreference = AppLanguage.system,
     this.sharedClipboardEnabled = true,
+    this.clipboardInlineMb = 5,
     this.fileTransferEnabled = true,
     this.keyboardOpacity = 0.78,
     this.displayMode = DisplayMode.fit,
@@ -231,6 +232,7 @@ class OsmiumSettings {
   /// Language used by the UI; [AppLanguage.system] follows the OS.
   final AppLanguage languagePreference;
   final bool sharedClipboardEnabled;
+  final int clipboardInlineMb;
   final bool fileTransferEnabled;
   final double keyboardOpacity;
 
@@ -276,6 +278,7 @@ class OsmiumSettings {
     ThemePreference? themePreference,
     AppLanguage? languagePreference,
     bool? sharedClipboardEnabled,
+    int? clipboardInlineMb,
     bool? fileTransferEnabled,
     double? keyboardOpacity,
     DisplayMode? displayMode,
@@ -323,6 +326,7 @@ class OsmiumSettings {
       languagePreference: languagePreference ?? this.languagePreference,
       sharedClipboardEnabled:
           sharedClipboardEnabled ?? this.sharedClipboardEnabled,
+      clipboardInlineMb: clipboardInlineMb ?? this.clipboardInlineMb,
       fileTransferEnabled: fileTransferEnabled ?? this.fileTransferEnabled,
       keyboardOpacity: keyboardOpacity ?? this.keyboardOpacity,
       displayMode: displayMode ?? this.displayMode,
@@ -369,6 +373,7 @@ class OsmiumSettings {
     'themePreference': themePreference.index,
     'languagePreference': languagePreference.name,
     'sharedClipboardEnabled': sharedClipboardEnabled,
+    'clipboardInlineMb': clipboardInlineMb,
     'fileTransferEnabled': fileTransferEnabled,
     'keyboardOpacity': keyboardOpacity,
     'displayMode': displayMode.index,
@@ -476,6 +481,8 @@ class OsmiumSettings {
       ),
       languagePreference: _languagePreferenceFromJson(json),
       sharedClipboardEnabled: json['sharedClipboardEnabled'] != false,
+      clipboardInlineMb:
+          (json['clipboardInlineMb'] as num?)?.toInt().clamp(1, 64) ?? 5,
       fileTransferEnabled: json['fileTransferEnabled'] != false,
       keyboardOpacity: (json['keyboardOpacity'] as num?)?.toDouble() ?? 0.78,
       displayMode: enumAt(DisplayMode.values, json['displayMode'], DisplayMode.fit),

@@ -141,16 +141,60 @@ class PlatformBridge {
     }
   }
 
-  Future<String?> readLocalClipboardText() async {
-    if (!_hasMobileBridge) return null;
-    return _methodChannel.invokeMethod<String>('readLocalClipboardText');
+  Future<void> cancelPendingClipboardWrite() async {
+    if (!_hasMobileBridge) return;
+    try {
+      await _methodChannel.invokeMethod<void>('cancelPendingClipboardWrite');
+    } on Exception {
+      return;
+    }
   }
 
-  Future<bool> writeRemoteClipboardText(String text) async {
+  Future<int?> clipboardRevision() async {
+    if (!_hasMobileBridge) return null;
+    return _methodChannel.invokeMethod<int>('clipboardRevision');
+  }
+
+  Future<({int revision, String text, String html, Uint8List? image})?>
+  readLocalClipboardContent({
+    required int maxBytes,
+    int? expectedRevision,
+  }) async {
+    if (!_hasMobileBridge) return null;
+    final content = await _methodChannel.invokeMapMethod<String, Object?>(
+      'readLocalClipboardContent',
+      {'maxBytes': maxBytes, 'expectedRevision': ?expectedRevision},
+    );
+    final revision = content?['revision'];
+    if (content == null || revision is! int) return null;
+    return (
+      revision: revision,
+      text: content['text'] as String? ?? '',
+      html: content['html'] as String? ?? '',
+      image: content['image'] as Uint8List?,
+    );
+  }
+
+  Future<bool> writeRemoteClipboardContent({
+    required String type,
+    required int expectedRevision,
+    required int maxBytes,
+    String? text,
+    String? html,
+    Uint8List? image,
+  }) async {
     if (!_hasMobileBridge) return false;
-    return await _methodChannel.invokeMethod<bool>('writeRemoteClipboardText', {
-          'text': text,
-        }) ??
+    return await _methodChannel.invokeMethod<bool>(
+          'writeRemoteClipboardContent',
+          {
+            'type': type,
+            'expectedRevision': expectedRevision,
+            'maxBytes': maxBytes,
+            'text': ?text,
+            'html': ?html,
+            'image': ?image,
+          },
+        ) ??
         false;
   }
 

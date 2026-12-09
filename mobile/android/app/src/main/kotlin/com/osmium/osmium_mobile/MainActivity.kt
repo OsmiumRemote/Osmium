@@ -1,7 +1,6 @@
 package com.osmium.osmium_mobile
 
 import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -13,7 +12,6 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
-import android.os.PersistableBundle
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.view.KeyEvent
@@ -44,7 +42,8 @@ import kotlin.math.roundToInt
 class SessionDebugLogProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
-    private val remoteClipboardMarker = "org.osmium.clipboard.remote"
+    private val sessionClipboard = SessionClipboard(this)
+    private var clipboardForeground = false
     private var surfaceBridge: VideoSurfaceBridge? = null
     private val sessionRefreshRate by lazy { SessionRefreshRate(window) }
     private val inputBridge = InputCaptureBridge()
@@ -79,8 +78,16 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        clipboardForeground = true
         if (sessionFps > 0) applySessionFrameRate(sessionFps)
     }
+
+    override fun onPause() {
+        clipboardForeground = false
+        super.onPause()
+    }
+
+    fun canAccessSessionClipboard(): Boolean = clipboardForeground && hasWindowFocus()
 
     /** 进入串流会话时调用：按设置的目标帧率投票；页面上没有 Surface 时会每秒重试。 */
     private fun applySessionFrameRate(fps: Int) {
@@ -303,27 +310,12 @@ class MainActivity : FlutterActivity() {
             "com.osmium.mobile/native"
         ).setMethodCallHandler { call, result ->
             when (call.method) {
-                "readLocalClipboardText" -> {
-                    val clipboard = getSystemService(ClipboardManager::class.java)
-                    val clip = clipboard?.primaryClip
-                    val remote = clip?.description?.extras?.getBoolean(remoteClipboardMarker) == true
-                    result.success(if (clip != null && !remote && clip.itemCount > 0) {
-                        clip.getItemAt(0).text?.toString()
-                    } else null)
-                }
-                "writeRemoteClipboardText" -> {
-                    val text = call.argument<String>("text")
-                    val clipboard = getSystemService(ClipboardManager::class.java)
-                    if (clipboard == null || text == null) {
-                        result.success(false)
-                    } else {
-                        val clip = ClipData.newPlainText("Osmium", text)
-                        clip.description.extras = PersistableBundle().apply {
-                            putBoolean(remoteClipboardMarker, true)
-                        }
-                        clipboard.setPrimaryClip(clip)
-                        result.success(true)
-                    }
+                "clipboardRevision" -> result.success(sessionClipboard.revision())
+                "readLocalClipboardContent" -> sessionClipboard.read(call, result)
+                "writeRemoteClipboardContent" -> sessionClipboard.write(call, result)
+                "cancelPendingClipboardWrite" -> {
+                    sessionClipboard.cancelPendingWrite()
+                    result.success(null)
                 }
                 "shareSessionDebugLog" -> {
                     result.success(shareSessionDebugLog(call.argument<String>("name")))
@@ -725,6 +717,7 @@ class MainActivity : FlutterActivity() {
         setLowLatencyWifiLock(false)
         lowLatencyWifiLock = null
         avatarExecutor.shutdownNow()
+        sessionClipboard.close()
         surfaceBridge?.destroySurface()
         sessionRefreshRate.attachSurface(null)
         super.onDestroy()

@@ -181,15 +181,20 @@
 
                                 <controls:SettingsRowCard x:Name="RowSharedClipboardMaxSize" IsGrouped="True"
                                                           ShowIcon="False">
-                                    <ComboBox x:Name="SharedClipboardMaxSizeCombo"
-                                              Style="{StaticResource OsmiumRowComboBoxStyle}"
-                                              SelectionChanged="ClientCombo_Changed">
-                                        <ComboBoxItem Tag="2" />
-                                        <ComboBoxItem Tag="5" />
-                                        <ComboBoxItem Tag="8" />
-                                        <ComboBoxItem Tag="16" />
-                                        <ComboBoxItem Tag="32" />
-                                    </ComboBox>
+                                    <NumberBox x:Name="SharedClipboardMaxSizeBox"
+                                               Style="{StaticResource OsmiumRowNumberBoxStyle}"
+                                               Minimum="1" Maximum="64"
+                                               ValueChanged="ClipboardNumberBox_ValueChanged" />
+                                </controls:SettingsRowCard>
+
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+
+                                <controls:SettingsRowCard x:Name="RowClipboardOfferLifetime" IsGrouped="True"
+                                                          ShowIcon="False">
+                                    <NumberBox x:Name="ClipboardOfferLifetimeBox"
+                                               Style="{StaticResource OsmiumRowNumberBoxStyle}"
+                                               Minimum="1" Maximum="60"
+                                               ValueChanged="ClipboardNumberBox_ValueChanged" />
                                 </controls:SettingsRowCard>
                             </StackPanel>
                         </Border>

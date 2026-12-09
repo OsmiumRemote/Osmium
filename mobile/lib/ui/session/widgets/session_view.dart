@@ -15,6 +15,7 @@ import 'package:osmium_mobile/core/models/osmium_settings.dart';
 import 'package:osmium_mobile/core/models/touch_key_layout.dart';
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
+import 'package:osmium_mobile/services/session/aux_channel.dart';
 import 'package:osmium_mobile/services/session/remote_session_controller.dart';
 import 'package:osmium_mobile/ui/session/widgets/connect_transition_overlay.dart';
 import 'package:osmium_mobile/ui/session/widgets/control_panel_sheet.dart';
@@ -584,6 +585,16 @@ class _SessionViewState extends State<SessionView>
             ),
           ),
 
+          if (phase == SessionPhase.streaming)
+            Positioned(
+              top: pad.top + 12,
+              right: pad.right + railRightInset + 12,
+              child: _ClipboardStatus(
+                signals: widget.signals,
+                request: widget.controller.requestRemoteClipboard,
+              ),
+            ),
+
           // Floating status toast pill
           Positioned(
             top: pad.top + 54,
@@ -962,6 +973,93 @@ class _OsdHost extends StatelessWidget {
               : const SizedBox.shrink(key: ValueKey('osd-empty')),
         );
       },
+    );
+  }
+}
+
+class _ClipboardStatus extends StatelessWidget {
+  const _ClipboardStatus({required this.signals, required this.request});
+
+  final SessionSignals signals;
+  final Future<void> Function() request;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: signals.clipboard,
+      builder: (context, state, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (state.receiving != ClipboardTransferPhase.idle)
+            _buildStatus(context, state.receiving, outgoing: false),
+          if (state.receiving != ClipboardTransferPhase.idle &&
+              state.sending != ClipboardTransferPhase.idle)
+            const SizedBox(height: 6),
+          if (state.sending != ClipboardTransferPhase.idle)
+            _buildStatus(context, state.sending, outgoing: true),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatus(
+    BuildContext context,
+    ClipboardTransferPhase phase, {
+    required bool outgoing,
+  }) {
+    final l10n = context.l10n;
+    final label = switch (phase) {
+      ClipboardTransferPhase.idle => '',
+      ClipboardTransferPhase.ready => l10n.clipboardReady,
+      ClipboardTransferPhase.syncing => l10n.clipboardSyncing,
+      ClipboardTransferPhase.succeeded =>
+        outgoing ? l10n.sentToTheRemoteClipboard : l10n.remoteClipboardSynced,
+      ClipboardTransferPhase.failed => l10n.clipboardTransferFailed,
+      ClipboardTransferPhase.expired => l10n.clipboardTransferExpired,
+      ClipboardTransferPhase.cancelled => l10n.clipboardTransferCancelled,
+      ClipboardTransferPhase.disabled => l10n.clipboardTransferDisabled,
+    };
+    final direction = outgoing
+        ? l10n.clipboardToRemoteDevice
+        : l10n.clipboardToThisDevice;
+    final actionable = !outgoing && phase == ClipboardTransferPhase.ready;
+    return IgnorePointer(
+      ignoring: !actionable,
+      child: Semantics(
+        liveRegion: true,
+        child: Material(
+          color: const Color(0xEE252529),
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: math.min(280, MediaQuery.sizeOf(context).width / 1.4),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    direction,
+                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
+                  Text(
+                    label,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                  ),
+                  if (actionable)
+                    TextButton(
+                      onPressed: () => unawaited(request()),
+                      child: Text(l10n.clipboardReceiveHere),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

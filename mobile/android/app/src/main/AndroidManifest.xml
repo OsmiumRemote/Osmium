@@ -70,6 +70,12 @@
                 android:resource="@xml/session_debug_log_paths" />
         </provider>
 
+        <provider
+            android:name=".SessionClipboardProvider"
+            android:authorities="${applicationId}.session-clipboard"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

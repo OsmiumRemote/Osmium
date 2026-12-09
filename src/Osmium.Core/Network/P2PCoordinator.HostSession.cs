@@ -14,6 +14,13 @@ public sealed partial class P2PCoordinator : IDisposable
 {
     public Func<IntPtr, bool>? IsRemoteClipboardWindow { get; set; }
     public Func<Func<bool>, Task<bool>>? OnClipboardThread { get; set; }
+    public event Action<ClipboardContentOffer?, ClipboardContentState>? HostClipboardContentOfferChanged;
+    public event Action<bool, ClipboardContentState>? HostClipboardContentTransferChanged;
+    public event Action<bool, long, long>? HostClipboardContentTransferProgress;
+    public event Action<bool, ClipboardFileState, string, long, long>? HostClipboardFileStateChanged;
+
+    public bool RequestHostClipboardContent(uint revision) =>
+        Volatile.Read(ref _hostClipboardSync)?.RequestContent(revision) == true;
 
     private const string ApprovalTimeoutCode = "APPROVAL_TIMEOUT";
 
@@ -1114,10 +1121,31 @@ public sealed partial class P2PCoordinator : IDisposable
                 var clipboard = new WindowsClipboardSync(auxChannel,
                     isActive: () => !_hostViewOnlySession,
                     canShare: () => _hostRemoteSharedClipboardEnabled,
-                    imagesEnabled: () => true,
-                    maxBytes: () => (long)Math.Clamp(_hostRemoteMaxClipboardMb, 1, 64) * 1024 * 1024,
-                    canWatch: () => IsRemoteClipboardWindow?.Invoke((IntPtr)PInvoke.GetForegroundWindow()) != true);
+                    imagesEnabled: () => _settings.Settings.SharedClipboardSyncImages,
+                    maxBytes: () => (long)Math.Clamp(_settings.Settings.SharedClipboardMaxSizeMb, 0, 64) * 1024 * 1024,
+                    canWatch: () => IsRemoteClipboardWindow?.Invoke((IntPtr)PInvoke.GetForegroundWindow()) != true,
+                    offerLifetime: () => TimeSpan.FromMinutes(_settings.Settings.ClipboardOfferLifetimeMinutes));
                 Volatile.Write(ref _hostClipboardSync, clipboard);
+                clipboard.ContentOfferChanged += (offer, state) =>
+                {
+                    if (ReferenceEquals(Volatile.Read(ref _hostClipboardSync), clipboard))
+                        HostClipboardContentOfferChanged?.Invoke(offer, state);
+                };
+                clipboard.ContentTransferChanged += (outgoing, state) =>
+                {
+                    if (ReferenceEquals(Volatile.Read(ref _hostClipboardSync), clipboard))
+                        HostClipboardContentTransferChanged?.Invoke(outgoing, state);
+                };
+                clipboard.ContentTransferProgress += (outgoing, transferred, total) =>
+                {
+                    if (ReferenceEquals(Volatile.Read(ref _hostClipboardSync), clipboard))
+                        HostClipboardContentTransferProgress?.Invoke(outgoing, transferred, total);
+                };
+                auxChannel.ClipboardFileStateChanged += (outgoing, state, summary, transferred, total) =>
+                {
+                    if (ReferenceEquals(Volatile.Read(ref _hostClipboardSync), clipboard))
+                        HostClipboardFileStateChanged?.Invoke(outgoing, state, summary, transferred, total);
+                };
 
                 auxChannel.RemoteFeatureConfigReceived += cfg =>
                 {
@@ -1142,7 +1170,8 @@ public sealed partial class P2PCoordinator : IDisposable
                               FileTransferDirection.Bidirectional or FileTransferDirection.HostToControllerOnly
                         ? (long)Math.Clamp(_hostRemoteMaxFileTransferMb, 1, 4096) * 1024 * 1024
                         : 0,
-                    clipboard.RecordRemoteWrite, IsRemoteClipboardWindow, OnClipboardThread);
+                    clipboard.RecordRemoteWrite, OnClipboardThread,
+                    () => TimeSpan.FromMinutes(_settings.Settings.ClipboardOfferLifetimeMinutes));
 
                 _hostStatsDelegate = (in OsmiumHostStats stats) =>
                 {

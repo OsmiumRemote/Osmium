@@ -32,6 +32,7 @@ add_library(osmium_mac_engine SHARED
     AppleVideoDecoder.mm
     AppleHost.mm
     "${REPO}/native/posix/PosixTerminal.cpp"
+    "${REPO}/native/posix/ClipboardFile.cpp"
     "${MOBILE}/MobileCrypto.cpp"
     "${MOBILE}/MobileTransport.cpp"
     "${MOBILE}/VideoReassembler.cpp"

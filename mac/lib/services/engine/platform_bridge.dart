@@ -102,7 +102,7 @@ class PlatformBridge {
   static const _eventChannel = EventChannel('com.osmium.mac/input_events');
   static const _deepLinkChannel = EventChannel('com.osmium.mac/deep_links');
   static const _clipboardFilesChannel = EventChannel('com.osmium.mac/clipboard_files');
-  Stream<Map<Object?, Object?>>? _clipboardFiles;
+  static Stream<Map<Object?, Object?>>? _clipboardFiles;
 
   Stream<Map<Object?, Object?>> get clipboardFileEvents => _clipboardFiles ??=
       _clipboardFilesChannel.receiveBroadcastStream().where((event) => event is Map)
@@ -124,11 +124,25 @@ class PlatformBridge {
   Future<bool> completeClipboardFilePaste(String requestID, bool success) async =>
       await _invoke<bool>('completeClipboardFilePaste', {'requestID': requestID, 'success': success}) ?? false;
 
+  Future<bool> claimClipboardFilePaste(String requestID) async =>
+      await _invoke<bool>('claimClipboardFilePaste', {'requestID': requestID}) ?? false;
+
+  Future<String?> chooseClipboardFileDestination() =>
+      _invoke<String>('chooseClipboardFileDestination');
+
+  Future<bool> publishStagedClipboardFiles(
+    String targetDirectory,
+    String stagingName,
+    List<String> roots,
+  ) async =>
+      await _invoke<bool>('publishStagedClipboardFiles', {
+        'targetDirectory': targetDirectory,
+        'stagingName': stagingName,
+        'roots': roots,
+      }) ?? false;
+
   Stream<NativeInputEvent>? _events;
   Stream<String>? _deepLinks;
-  String? _lastClipboardText;
-  String? _remoteClipboardText;
-  int _clipboardRevision = 0;
 
   Stream<String> get deepLinks {
     _deepLinks ??= _deepLinkChannel
@@ -247,26 +261,12 @@ class PlatformBridge {
     bool manual = false,
     bool includeTextAndImage = true,
     bool includeFiles = false,
-  }) async {
-    if (Platform.isLinux) {
-      final clip = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-      if (clip != _lastClipboardText) {
-        _lastClipboardText = clip;
-        ++_clipboardRevision;
-      }
-      if (!includeTextAndImage || clip == _remoteClipboardText) return {'revision': _clipboardRevision};
-      _remoteClipboardText = null;
-      if (clip == null ||
-          (!manual && previousRevision == _clipboardRevision)) return null;
-      return {'revision': _clipboardRevision, 'text': clip};
-    }
-    return _invoke<Map<Object?, Object?>>('readSessionClipboard', {
+  }) => _invoke<Map<Object?, Object?>>('readSessionClipboard', {
       'previousRevision': previousRevision,
       'manual': manual,
       'includeTextAndImage': includeTextAndImage,
       'includeFiles': includeFiles,
     });
-  }
 
   Future<int?> readClipboardRevision() async {
     final snapshot = await readSessionClipboard(includeTextAndImage: false);
@@ -274,14 +274,6 @@ class PlatformBridge {
   }
 
   Future<bool?> writeSessionClipboard(Object value, {required int expectedRevision}) async {
-    if (Platform.isLinux) {
-      if (value is! String) return false;
-      if (await readClipboardRevision() != expectedRevision) return null;
-      await Clipboard.setData(ClipboardData(text: value));
-      if (_lastClipboardText != value) ++_clipboardRevision;
-      _lastClipboardText = _remoteClipboardText = value;
-      return true;
-    }
     final result = await _invoke<int>('writeSessionClipboard', {
       'value': value,
       'expectedRevision': expectedRevision,

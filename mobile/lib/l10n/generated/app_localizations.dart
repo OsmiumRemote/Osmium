@@ -4754,6 +4754,18 @@ abstract class AppLocalizations {
   String get layoutWorkshopRemoveFromCloud;
   String get layoutWorkshopRemoveFromCloudHint;
   String get layoutWorkshopRemovedFromCloud;
+  String get clipboardInlineLimit;
+  String get clipboardInlineLimitDetails;
+  String get clipboardInlineLimitRange;
+  String get clipboardSyncing;
+  String get clipboardReady;
+  String get clipboardReceiveHere;
+  String get clipboardTransferFailed;
+  String get clipboardTransferExpired;
+  String get clipboardTransferCancelled;
+  String get clipboardTransferDisabled;
+  String get clipboardToThisDevice;
+  String get clipboardToRemoteDevice;
 }
 
 class _AppLocalizationsDelegate

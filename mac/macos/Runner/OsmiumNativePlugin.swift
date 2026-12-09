@@ -475,10 +475,23 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       if #available(macOS 13.0, *) { result(true) } else { result(false) }
     case "clipboardFilePasteAvailable":
       result(clipboardFiles.isAvailable())
+    case "chooseClipboardFileDestination":
+      let panel = NSOpenPanel()
+      panel.canChooseFiles = false
+      panel.canChooseDirectories = true
+      panel.canCreateDirectories = true
+      panel.prompt = "粘贴到此处"
+      panel.begin { response in
+        result(response == .OK ? panel.url?.path : nil)
+      }
+    case "publishStagedClipboardFiles":
+      FinderClipboardFiles.publishStaged(args, result: result)
     case "publishClipboardFileOffer":
       result(clipboardFiles.publish(args))
     case "withdrawClipboardFileOffer":
       result(clipboardFiles.withdraw(args))
+    case "claimClipboardFilePaste":
+      result(clipboardFiles.claim(args))
     case "completeClipboardFilePaste":
       clipboardFiles.complete(args, result: result)
     case "readSessionClipboard":
@@ -499,27 +512,44 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
           snapshot["paths"] = urls.map(\.path)
         }
       } else if includeFormats {
-        if let html = board.data(forType: .html), html.count <= 16 * 1024 * 1024,
-           let markup = String(data: html, encoding: .utf8), !markup.isEmpty {
-          snapshot["html"] = markup
+        let limit = 64 * 1024 * 1024
+        let hasHTML = board.availableType(from: [.html]) != nil
+        let hasText = board.availableType(from: [.string]) != nil
+        func unavailable(_ tooLarge: Bool = false) {
+          let type = hasHTML ? "html" : hasText ? "text" : "image"
+          result(["revision": revision, (tooLarge ? "tooLarge" : "retry"): true, "type": type, "size": -1])
         }
-        if let text = board.string(forType: .string), !text.isEmpty {
-          if text.utf8.count <= 16 * 1024 * 1024 { snapshot["text"] = text }
-        } else if let image = NSImage(pasteboard: board),
-                  image.representations.contains(where: {
-                    $0.pixelsWide > 0 && $0.pixelsHigh > 0 &&
-                    $0.pixelsWide <= (16 * 1024 * 1024) / $0.pixelsHigh
-                  }),
-                  let tiff = image.tiffRepresentation,
-                  let bitmap = NSBitmapImageRep(data: tiff),
-                  let bmp = bitmap.representation(using: .bmp, properties: [:]), bmp.count <= 64 * 1024 * 1024 {
+        if hasHTML || hasText {
+          var length = 0
+          if hasHTML {
+            guard let data = board.data(forType: .html) else { unavailable(); return }
+            guard data.count <= limit else { unavailable(true); return }
+            guard let html = String(data: data, encoding: .utf8) else { unavailable(); return }
+            snapshot["html"] = html
+            length = data.count
+          }
+          if hasText {
+            guard let text = board.string(forType: .string) else { unavailable(); return }
+            guard text.utf8.count <= limit - length else { unavailable(true); return }
+            snapshot["text"] = text
+          }
+        } else if let type = board.availableType(from: [.png, .tiff, .init("public.jpeg")]) {
+          guard let data = board.data(forType: type) else { unavailable(); return }
+          guard data.count <= limit else { unavailable(true); return }
+          guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                let width = info[kCGImagePropertyPixelWidth] as? Int, width > 0,
+                let height = info[kCGImagePropertyPixelHeight] as? Int, height > 0
+          else { unavailable(); return }
+          guard width <= (limit / 4) / height else { unavailable(true); return }
+          guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+                let bmp = NSBitmapImageRep(cgImage: image).representation(using: .bmp, properties: [:])
+          else { unavailable(); return }
+          guard bmp.count <= limit else { unavailable(true); return }
           snapshot["bmp"] = FlutterStandardTypedData(bytes: bmp)
         }
       }
-      let textTypes: [NSPasteboard.PasteboardType] = [.string, .html, .png, .tiff]
-      if snapshot.count == 1 &&
-          ((includeFiles && board.availableType(from: [.fileURL]) != nil) ||
-           (includeFormats && board.availableType(from: textTypes) != nil)) {
+      if snapshot.count == 1 && includeFiles && board.availableType(from: [.fileURL]) != nil {
         snapshot["retry"] = true
       }
       result(board.changeCount == revision ? snapshot : ["revision": revision, "retry": true])
@@ -1101,25 +1131,10 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
         return false
       }
       let roots = entries.keys.filter { !$0.contains("/") }.sorted()
-      guard roots.allSatisfy({ destination.info($0) == nil }) else {
-        restoreProxy()
+      let publication = FinderClipboardFiles.moveRoots(roots, from: payload, to: destination)
+      if !publication.success {
+        if publication.rolledBack { restoreProxy() }
         return false
-      }
-      var moved: [(String, Identity)] = []
-      for root in roots {
-        guard let entry = payload.info(root), payload.move(root, to: destination, as: root) else {
-          var rolledBack = true
-          for (name, identity) in moved.reversed() {
-            if destination.info(name).map(Identity.init) != identity ||
-               !destination.move(name, to: payload, as: name) {
-              rolledBack = false
-            }
-          }
-          // Preserve any files that couldn't be returned to staging.
-          if rolledBack { restoreProxy() }
-          return false
-        }
-        moved.append((root, Identity(entry)))
       }
       unlinkat(stage.fd, "proxy", 0)
       cleanStage()
@@ -1175,6 +1190,7 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
   private var offer: Offer?
   private var handled = Set<Identity>()
   private var pastes: [String: Paste] = [:]
+  private var unclaimedPastes = Set<String>()
 
   init(board: NSPasteboard = .general, root: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)) {
     self.board = board
@@ -1277,10 +1293,61 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
       result(false)
       return
     }
+    unclaimedPastes.remove(id)
     DispatchQueue.global(qos: .userInitiated).async {
       let published = paste.finish(success: success)
       DispatchQueue.main.async { result(published) }
     }
+  }
+
+  func claim(_ args: [String: Any]) -> Bool {
+    guard let id = args["requestID"] as? String, pastes[id] != nil else { return false }
+    return unclaimedPastes.remove(id) != nil
+  }
+
+  static func publishStaged(_ args: [String: Any], result: @escaping FlutterResult) {
+    guard let path = args["targetDirectory"] as? String, path.hasPrefix("/"), !path.utf8.contains(0),
+          let staging = args["stagingName"] as? String, staging.hasPrefix(workPrefix), safeName(staging),
+          let roots = args["roots"] as? [String], !roots.isEmpty, roots.count <= 10_000,
+          roots.allSatisfy(safeName) else {
+      result(false)
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      var success = false
+      if let destination = Directory(path), let payload = Directory(staging, relativeTo: destination) {
+        success = moveRoots(roots, from: payload, to: destination).success
+      }
+      let published = success
+      DispatchQueue.main.async { result(published) }
+    }
+  }
+
+  private static func safeName(_ name: String) -> Bool {
+    !name.isEmpty && name != "." && name != ".." && !name.contains("/") &&
+      !name.contains("\\") && !name.utf8.contains(0)
+  }
+
+  private static func moveRoots(_ roots: [String], from payload: Directory, to destination: Directory)
+    -> (success: Bool, rolledBack: Bool) {
+    guard roots.allSatisfy({ destination.info($0) == nil }) else { return (false, true) }
+    var moved: [(String, Identity)] = []
+    for root in roots {
+      guard let entry = payload.info(root),
+            entry.st_mode & S_IFMT == S_IFREG || entry.st_mode & S_IFMT == S_IFDIR,
+            payload.move(root, to: destination, as: root) else {
+        var rolledBack = true
+        for (name, identity) in moved.reversed() {
+          if destination.info(name).map(Identity.init) != identity ||
+             !destination.move(name, to: payload, as: name) {
+            rolledBack = false
+          }
+        }
+        return (false, rolledBack)
+      }
+      moved.append((root, Identity(entry)))
+    }
+    return (true, true)
   }
 
   private func consider(_ path: String) {
@@ -1305,8 +1372,13 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
     guard let paste = Paste(destination: destination, url: parent, name: name, identity: identity, id: id,
       entries: offer.entries) else { return }
     pastes[id] = paste
+    unclaimedPastes.insert(id)
     sink(["type": "clipboardFilePaste", "offerRevision": offer.revision, "requestID": id,
       "stagingRoot": paste.stagingRoot.path])
+    DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+      guard let self, self.unclaimedPastes.contains(id) else { return }
+      self.complete(["requestID": id, "success": false]) { _ in }
+    }
   }
 
   private func discardSource(_ state: Offer?) {

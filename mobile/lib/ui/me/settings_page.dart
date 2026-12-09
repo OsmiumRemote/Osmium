@@ -227,6 +227,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                     ],
                                   ),
                                 ),
+                                if (s.sharedClipboardEnabled) ...[
+                                  const MobileDivider(),
+                                  _ClipboardInlineLimitTile(
+                                    value: s.clipboardInlineMb,
+                                    onSelected: (value) => _update(
+                                      s.copyWith(clipboardInlineMb: value),
+                                    ),
+                                  ),
+                                ],
                                 const MobileDivider(),
                                 MobileListTile(
                                   title: context.l10n.serverAddress,
@@ -695,6 +704,14 @@ class AudioTransferSettingsPage extends ConsumerWidget {
                             onChanged: (v) =>
                                 update(s.copyWith(sharedClipboardEnabled: v)),
                           ),
+                          if (s.sharedClipboardEnabled) ...[
+                            const MobileDivider(),
+                            _ClipboardInlineLimitTile(
+                              value: s.clipboardInlineMb,
+                              onSelected: (value) =>
+                                  update(s.copyWith(clipboardInlineMb: value)),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -705,6 +722,44 @@ class AudioTransferSettingsPage extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ClipboardInlineLimitTile extends StatelessWidget {
+  const _ClipboardInlineLimitTile({
+    required this.value,
+    required this.onSelected,
+  });
+
+  final int value;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return MobileListTile(
+      title: l10n.clipboardInlineLimit,
+      subtitle: l10n.clipboardInlineLimitDetails,
+      trailingText: '$value MiB',
+      onTap: () async {
+        final result = await showMiuixInputDialog(
+          context: context,
+          title: l10n.clipboardInlineLimit,
+          initialValue: '$value',
+          keyboardType: TextInputType.number,
+          hintText: l10n.clipboardInlineLimitRange,
+          validator: (input) {
+            final limit = int.tryParse(input);
+            return limit == null || limit < 1 || limit > 64
+                ? l10n.clipboardInlineLimitRange
+                : null;
+          },
+        );
+        if (context.mounted && result != null) {
+          onSelected(int.parse(result));
+        }
+      },
     );
   }
 }

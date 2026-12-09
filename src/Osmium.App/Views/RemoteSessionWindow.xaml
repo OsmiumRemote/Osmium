@@ -228,6 +228,11 @@
                     Click="FullscreenBarRevealButton_Click">
                 <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE70D;" FontSize="12" />
             </Button>
+
+            <controls:SessionClipboardStatus x:Name="ClipboardStatus"
+                                             HorizontalAlignment="Right"
+                                             VerticalAlignment="Top"
+                                             Margin="12,12,14,0" />
         </Grid>
 
 
@@ -515,6 +520,9 @@
                                 </MenuFlyoutSubItem.Icon>
                                 <ToggleMenuFlyoutItem x:Name="SharedClipboardMenuItem"
                                                       Click="SharedClipboardMenuItem_Click" />
+                                <MenuFlyoutItem x:Name="ReceiveClipboardContentMenuItem"
+                                                Click="ReceiveClipboardContentMenuItem_Click"
+                                                Visibility="Collapsed" />
                                 <ToggleMenuFlyoutItem x:Name="FileTransferMenuItem" Click="FileTransferMenuItem_Click" />
                                 <MenuFlyoutItem x:Name="TransferStatusMenuItem"
                                                 IsEnabled="False"

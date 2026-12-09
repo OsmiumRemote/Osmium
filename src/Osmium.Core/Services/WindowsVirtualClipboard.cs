@@ -16,7 +16,8 @@ public interface IDataObjectAsyncCapability
 
 [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
 internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<ClipboardPasteDownload?> begin,
-    Action cancel) : IDataObject, IDataObjectAsyncCapability
+    Action<bool> finishEmptyPaste)
+    : IDataObject, IDataObjectAsyncCapability
 {
     private const int Unsupported = unchecked((int)0x80004001);
     private const int InvalidFormat = unchecked((int)0x80040064);
@@ -41,16 +42,39 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
     }
 
     private volatile bool _asynchronous = true;
-    private volatile bool _operation;
+    private readonly object _operationGate = new();
+    private Lazy<ClipboardPasteDownload?> _paste = new(begin);
+    private int _operations;
+    private bool _operationSucceeded = true;
 
     public void SetAsyncMode(bool enabled) => _asynchronous = enabled;
     public void GetAsyncMode(out bool enabled) => enabled = _asynchronous;
-    public void StartOperation(IBindCtx? context) => _operation = true;
-    public void InOperation(out bool pending) => pending = _operation;
+    public void StartOperation(IBindCtx? context)
+    {
+        lock (_operationGate) _operations++;
+    }
+
+    public void InOperation(out bool pending)
+    {
+        lock (_operationGate) pending = _operations != 0;
+    }
+
     public void EndOperation(int result, IBindCtx? context, uint effects)
     {
-        _operation = false;
-        if (result < 0) cancel();
+        Lazy<ClipboardPasteDownload?> paste;
+        bool success;
+        lock (_operationGate)
+        {
+            if (_operations == 0) return;
+            _operationSucceeded &= result >= 0;
+            if (--_operations != 0) return;
+            success = _operationSucceeded;
+            _operationSucceeded = true;
+            paste = _paste;
+            _paste = new(begin);
+        }
+        if (paste.IsValueCreated) paste.Value?.Finish(success);
+        else if (offer.TotalBytes == 0) finishEmptyPaste(success);
     }
 
     public int QueryGetData(ref FORMATETC format)
@@ -77,9 +101,11 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
                     throw new COMException("A clipboard file index is required.", InvalidFormat);
                 index = 0;
             }
+            Lazy<ClipboardPasteDownload?> paste;
+            lock (_operationGate) paste = _operations > 0 ? _paste : new(begin);
             medium.tymed = TYMED.TYMED_ISTREAM;
             medium.unionmember = Marshal.GetComInterfaceForObject(
-                new RemoteFileStream(offer.Entries[index], begin), typeof(IStream));
+                new RemoteFileStream(index, offer.Entries[index], paste), typeof(IStream));
             return;
         }
 
@@ -166,26 +192,44 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
     }
 
     [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
-    private sealed class RemoteFileStream(ClipboardFileEntry entry, Func<ClipboardPasteDownload?> begin) : IStream
+    private sealed class RemoteFileStream(int index, ClipboardFileEntry entry, Lazy<ClipboardPasteDownload?> paste) : IStream
     {
         private long _position;
-        private ClipboardPasteDownload? _download;
+        private long _rangeStart;
+        private byte[]? _range;
 
         public void Read(byte[] buffer, int count, IntPtr read)
         {
             try
             {
+                if (count < 0 || count > buffer.Length) throw new COMException(null, InvalidFormat);
+                int requested = (int)Math.Min(count, Math.Max(0, entry.Size - _position));
+                long start = _position;
                 int bytes = 0;
-                if (count > 0 && _position < entry.Size)
+                while (bytes < requested)
                 {
-                    _download ??= begin() ?? throw new IOException("The clipboard file offer is no longer available.");
-                    bytes = _download.Read(entry, _position, buffer, count);
-                    _position += bytes;
+                    if (_range == null || _position < _rangeStart ||
+                        _position - _rangeStart >= _range.Length - WindowsFileClipboard.MessageSize)
+                    {
+                        var download = paste.Value ?? throw new IOException("The clipboard file offer is no longer available.");
+                        int length = (int)Math.Min(ClipboardPasteDownload.RangeSize, entry.Size - _position);
+                        _range = download.ReadRange(index, _position, length);
+                        _rangeStart = _position;
+                    }
+                    int offset = (int)(_position - _rangeStart) + WindowsFileClipboard.MessageSize;
+                    int toCopy = Math.Min(requested - bytes, _range.Length - offset);
+                    Buffer.BlockCopy(_range, offset, buffer, bytes, toCopy);
+                    _position += toCopy;
+                    bytes += toCopy;
                 }
                 if (read != IntPtr.Zero) Marshal.WriteInt32(read, bytes);
+                if (bytes > 0) paste.Value?.ReportRead(index, start, bytes);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { throw new COMException(ex.Message, ReadFailed); }
+            {
+                if (paste.IsValueCreated) paste.Value?.Finish(false);
+                throw new COMException(ex.Message, ReadFailed);
+            }
         }
 
         public void Seek(long move, int origin, IntPtr position)
@@ -216,7 +260,10 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
         public void Stat(out STATSTG stat, int flags) =>
             stat = new() { cbSize = entry.Size, type = 2, pwcsName = (flags & 1) == 0 ? entry.Path : null! };
         public void Clone(out IStream stream) =>
-            stream = new RemoteFileStream(entry, begin) { _position = _position, _download = _download };
+            stream = new RemoteFileStream(index, entry, paste)
+            {
+                _position = _position, _rangeStart = _rangeStart, _range = _range
+            };
         public void Write(byte[] buffer, int count, IntPtr written) => throw new COMException(null, Unsupported);
         public void SetSize(long size) => throw new COMException(null, Unsupported);
         public void Commit(int flags) { }

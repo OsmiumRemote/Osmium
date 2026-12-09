@@ -629,6 +629,8 @@ public sealed partial class RemoteSessionWindow : Window
 
             MenuSubClipboardTransfer.Text = LocalizationService.GetString("Session_ClipboardTransferTitle");
             SharedClipboardMenuItem.Text = LocalizationService.GetString("Session_SharedClipboardHeader");
+            ReceiveClipboardContentMenuItem.Text = LocalizationService.GetString("Session_ClipboardReceiveAction");
+            ClipboardStatus.Render();
             FileTransferMenuItem.Text = LocalizationService.GetString("Session_FileTransferHeader");
             UpdateTransferStatusHintUi();
 

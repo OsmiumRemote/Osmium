@@ -422,6 +422,16 @@ class RemoteSessionController extends ChangeNotifier {
   StreamSubscription<String>? _relayBitrateSub;
   StreamSubscription<String>? _sessionEstablishedSub;
   SessionClipboard? _clipboard;
+  SessionClipboard? get clipboard =>
+      _hasReceivedFirstFrame && !_viewOnly && !_cancelling ? _clipboard : null;
+  bool get clipboardSharingPaused =>
+      !_settings.sharedClipboardEnabled && !_settings.fileTransferEnabled;
+  bool get watchesLocalClipboard =>
+      clipboard != null &&
+      _host?.windowLocked != true &&
+      (_auxChannel?.canSendClipboard == true ||
+          _auxChannel?.canAutomaticallySendFile == true) &&
+      isSessionFocused?.call() == true;
   StreamSubscription<List<String>>? _auxFilesSub;
   StreamSubscription<Uint8List>? _auxWallpaperSub;
   StreamSubscription<AuxTransferProgressEvent>? _auxProgressSub;
@@ -1505,7 +1515,14 @@ class RemoteSessionController extends ChangeNotifier {
       platform: platformBridge,
       channel: aux,
       canShare: () => _hasReceivedFirstFrame && !_viewOnly && !_cancelling,
-      canWatch: () => isSessionFocused?.call() == true,
+      canWatch: () => watchesLocalClipboard,
+      inlineLimit: () => _settings.clipboardInlineLimitBytes,
+      offerLifetime: () => _settings.clipboardOfferLifetime,
+      onChanged: () {
+        if (!_disposed && !_cancelling && identical(_auxChannel, aux)) {
+          notifyListeners();
+        }
+      },
     );
 
     _publishAuxSettings();

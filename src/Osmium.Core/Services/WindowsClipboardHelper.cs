@@ -124,7 +124,7 @@ public static class WindowsClipboardHelper
         return freedBytes;
     }
 
-    public static bool TryReadText(out string text)
+    public static bool TryReadText(out string text, int maxBytes = int.MaxValue)
     {
         text = string.Empty;
         if (!IsClipboardFormatAvailable(CfUnicodeText)) return false;
@@ -133,11 +133,19 @@ public static class WindowsClipboardHelper
         {
             IntPtr hData = GetClipboardData(CfUnicodeText);
             if (hData == IntPtr.Zero) return false;
+            nuint byteCount = GlobalSize(hData);
+            if (byteCount < sizeof(char) || byteCount > (nuint)maxBytes) return false;
             IntPtr ptr = GlobalLock(hData);
             if (ptr == IntPtr.Zero) return false;
             try
             {
-                text = Marshal.PtrToStringUni(ptr) ?? string.Empty;
+                unsafe
+                {
+                    var chars = new ReadOnlySpan<char>(ptr.ToPointer(), (int)byteCount / sizeof(char));
+                    int terminator = chars.IndexOf('\0');
+                    if (terminator < 0) return false;
+                    text = new string(chars[..terminator]);
+                }
                 return true;
             }
             finally
