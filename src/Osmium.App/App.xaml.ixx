@@ -14,6 +14,8 @@ import Osmium.UI.Xaml.View.Windows.AccountChallengePresenter;
 import Osmium.Core.SettingsService;
 import Osmium.Core.SignalingClient;
 import Osmium.Core.RemoteSessionCoordinator;
+import Osmium.Core.PortMappingTypes;
+import Osmium.Core.QuickLaunchLocalCatalog;
 import Osmium.Core.QuickLaunchHostService;
 import Osmium.Core.FileWorkspaceQueue;
 import Osmium.Core.DeviceWallpaperStore;
