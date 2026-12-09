@@ -249,11 +249,6 @@ struct ReadRequest {
     }
     revision = state->Revision();
     fl_value_set_string_take(snapshot, "revision", fl_value_new_int(revision));
-    auto* expected = Argument(call, "expectedRevision");
-    if (expected && (fl_value_get_type(expected) != FL_VALUE_TYPE_INT || fl_value_get_int(expected) != revision)) {
-      Finish();
-      return;
-    }
     formats = BoolArg(call, "includeTextAndImage");
     files = BoolArg(call, "includeFiles");
     auto* maxBytes = Argument(call, "maxBytes");
@@ -423,7 +418,8 @@ struct ReadRequest {
     }
     totalBytes += length;
     if (totalBytes > maxContent) {
-      TooLarge(totalBytes);
+      fl_value_set_string_take(snapshot, "tooLarge", fl_value_new_bool(true));
+      Finish();
       return;
     }
     const auto* buffer = bytes ? bytes : reinterpret_cast<const guchar*>("");
@@ -432,16 +428,6 @@ struct ReadRequest {
     ++nextFormat;
     nextAlias = 0;
     ContinueRead();
-  }
-
-  void TooLarge(int64_t size) {
-    fl_value_unref(snapshot);
-    snapshot = fl_value_new_map();
-    fl_value_set_string_take(snapshot, "revision", fl_value_new_int(revision));
-    fl_value_set_string_take(snapshot, "tooLarge", fl_value_new_bool(true));
-    fl_value_set_string_take(snapshot, "type", fl_value_new_string("formats"));
-    fl_value_set_string_take(snapshot, "size", fl_value_new_int(size));
-    Finish();
   }
 
   void Finish(bool retry = false) {

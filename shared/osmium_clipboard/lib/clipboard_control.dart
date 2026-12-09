@@ -138,21 +138,6 @@ class ClipboardExchange {
             ClipboardRawManifest.headerBytes +
             ClipboardRawManifest.maxMetadataBytes;
 
-  static ({ClipboardStamp stamp, Map<String, Uint8List> formats})?
-  decodeRawBody(
-    Uint8List bytes, {
-    required int inlineLimit,
-    required Uint8List peerSource,
-  }) {
-    final stamp = ClipboardStamp.decode(bytes);
-    if (stamp == null || !stamp.matchesSource(peerSource)) return null;
-    final formats = ClipboardRawManifest.decodePacket(
-      Uint8List.sublistView(bytes, ClipboardStamp.headerBytes),
-      rawLimit: inlineLimit,
-    );
-    return formats == null ? null : (stamp: stamp, formats: formats);
-  }
-
   void clear() => _generation++;
 
   Future<bool> copyRaw(
@@ -188,7 +173,22 @@ class ClipboardExchange {
   }
 }
 
+typedef ClipboardWrite = Future<bool?> Function(
+  Map<String, Uint8List> formats,
+  ClipboardStamp stamp,
+  int revision,
+  bool Function() current,
+);
+
 class ClipboardReceiver {
+  static Future<void> _pendingWrite = Future.value();
+
+  static Future<T> ordered<T>(Future<T> Function() action) {
+    final result = _pendingWrite.then((_) => action());
+    _pendingWrite = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
   ClipboardReceiver(this._emit);
   final void Function(String phase) _emit;
   int? latestTransfer;
@@ -207,20 +207,35 @@ class ClipboardReceiver {
 
   Future<ClipboardReceipt> deliver(
     int transfer,
-    Future<int?>? revision,
-    bool Function() active,
-    Future<bool?> Function(int revision, bool Function() current) write,
-  ) async {
+    Uint8List bytes,
+    Future<int?>? revision, {
+    required Uint8List? source,
+    required int limit,
+    required bool Function() active,
+    required ClipboardWrite? write,
+  }) async {
+    if (write == null || source == null) return ClipboardReceipt.failed;
+    final stamp = ClipboardStamp.decode(bytes);
+    if (stamp == null || !stamp.matchesSource(source)) return ClipboardReceipt.failed;
+    final formats = ClipboardRawManifest.decodePacket(
+      Uint8List.sublistView(bytes, ClipboardStamp.headerBytes), rawLimit: limit,
+    );
+    if (formats == null) return ClipboardReceipt.failed;
     bool current() => active() && transfer == latestTransfer;
     try {
       final expected = await revision;
       if (!current()) return ClipboardReceipt.cancelled;
       if (expected == null) return ClipboardReceipt.failed;
-      return switch (await write(expected, current)) {
-        true => ClipboardReceipt.synced,
-        false => ClipboardReceipt.failed,
-        null => ClipboardReceipt.cancelled,
-      };
+      return await ordered(() async {
+        if (!current() || ClipboardCopyHistory.supersedes(stamp)) return ClipboardReceipt.cancelled;
+        final result = await write(formats, stamp, expected, current);
+        if (result != false && current()) ClipboardCopyHistory.remember(stamp);
+        return switch (result) {
+          true => ClipboardReceipt.synced,
+          false => ClipboardReceipt.failed,
+          null => ClipboardReceipt.cancelled,
+        };
+      });
     } on Exception {
       return ClipboardReceipt.failed;
     }

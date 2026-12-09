@@ -56,7 +56,7 @@ internal static class ClipboardRaw
         return bytes.ToArray();
     }
 
-    internal static ClipboardRawFormat[]? ReadManifest(ReadOnlyMemory<byte> metadata)
+    private static ClipboardRawFormat[]? ReadManifest(ReadOnlyMemory<byte> metadata, int remaining)
     {
         if (metadata.Length is 0 or > MaxMetadataBytes) return null;
         try
@@ -65,28 +65,24 @@ internal static class ClipboardRaw
             if (json.RootElement.ValueKind != JsonValueKind.Array ||
                 json.RootElement.GetArrayLength() is 0 or > MaxFormats) return null;
             var ids = new HashSet<string>(StringComparer.Ordinal);
-            var formats = new List<ClipboardRawFormat>();
+            var formats = new ClipboardRawFormat[json.RootElement.GetArrayLength()];
+            int index = 0;
             foreach (var entry in json.RootElement.EnumerateArray())
             {
                 if (entry.ValueKind != JsonValueKind.Array || entry.GetArrayLength() != 2 ||
                     entry[0].ValueKind != JsonValueKind.String || entry[0].GetString() is not { Length: > 0 } id ||
                     Encoding.UTF8.GetByteCount(id) > MaxFormatBytes || id.Any(char.IsControl) || !ids.Add(id) ||
                     entry[1].ValueKind != JsonValueKind.Number || !entry[1].TryGetInt32(out int size) ||
-                    size is <= 0 or > WindowsClipboardSync.MaxContentBytes) return null;
-                formats.Add(new ClipboardRawFormat(id, size));
+                    size <= 0 || size > remaining) return null;
+                remaining -= size;
+                formats[index++] = new ClipboardRawFormat(id, size);
             }
-            return formats.ToArray();
+            return remaining == 0 ? formats : null;
         }
         catch (JsonException)
         {
             return null;
         }
-    }
-
-    internal static int? GetBodySize(ClipboardRawFormat[] formats)
-    {
-        long size = formats.Sum(format => (long)format.Size);
-        return size is > 0 and <= WindowsClipboardSync.MaxContentBytes ? (int)size : null;
     }
 
     internal static byte[] AllocatePacket(ReadOnlySpan<byte> stamp, byte[] metadata, int bodySize)
@@ -105,8 +101,10 @@ internal static class ClipboardRaw
         if (metadataLength is 0 or > MaxMetadataBytes || metadataLength > packet.Length - MinPacketHeaderBytes)
             return null;
         int headerLength = MinPacketHeaderBytes + (int)metadataLength;
-        if (ReadManifest(packet.AsMemory(MinPacketHeaderBytes, (int)metadataLength)) is not { } formats ||
-            GetBodySize(formats) != packet.Length - headerLength) return null;
+        int bodySize = packet.Length - headerLength;
+        if (bodySize > WindowsClipboardSync.MaxContentBytes ||
+            ReadManifest(packet.AsMemory(MinPacketHeaderBytes, (int)metadataLength), bodySize) is not { } formats)
+            return null;
         return new ClipboardRawBundle(packet.AsMemory(0, StampBytes), formats, packet.AsMemory(headerLength));
     }
 }

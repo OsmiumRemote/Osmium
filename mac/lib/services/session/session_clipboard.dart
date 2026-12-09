@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:osmium_clipboard/clipboard_control.dart' show ClipboardReceiver;
 import 'package:osmium_clipboard/clipboard_source.dart';
 
 import '../engine/platform_bridge.dart';
@@ -23,12 +24,12 @@ class SessionClipboard {
     required this._canWatch,
     void Function()? onChanged,
   }) : _onChanged = onChanged {
-    _channel.readClipboardRevision = () => _orderedWrite(_platform.readClipboardRevision);
+    _channel.readClipboardRevision = () => ClipboardReceiver.ordered(_platform.readClipboardRevision);
     _channel.writeClipboard = _writeIncoming;
     _channel.clipboardContentChanged = (outgoing, phase) =>
         _setStatus(phase, incoming: !outgoing, file: false);
     _channel.onClipboardSourceDisconnected = (source) {
-      unawaited(_orderedWrite(() async {
+      unawaited(ClipboardReceiver.ordered(() async {
         if (!ClipboardSourceLease.isConnected(source)) {
           ClipboardCopyHistory.clear(source);
           await _platform.clearSessionClipboard(source);
@@ -57,13 +58,6 @@ class SessionClipboard {
     _onChanged?.call();
   }
 
-  static Future<void> _writes = Future.value();
-
-  static Future<T> _orderedWrite<T>(Future<T> Function() write) {
-    final result = _writes.then((_) => write());
-    _writes = result.then<void>((_) {}, onError: (Object _) {});
-    return result;
-  }
   static int _localOfferSerial = 0;
   int? _lastFileOfferRevision;
   _ClipboardFileOffer? _incomingOffer;
@@ -113,7 +107,7 @@ class SessionClipboard {
 
   Future<bool> _publishFileOffer(
     int remote, Uint8List? bytes, int? expected, ClipboardStamp? stamp,
-  ) => _orderedWrite(() async {
+  ) => ClipboardReceiver.ordered(() async {
     if (_timer == null) return false;
     final previous = _incomingOffer;
     final last = _lastFileOfferRevision;
@@ -251,19 +245,15 @@ class SessionClipboard {
 
   Future<bool?> _writeIncoming(
     Map<String, Uint8List> formats,
-    int expected,
-    bool Function() isCurrent,
     ClipboardStamp origin,
-  ) => _orderedWrite(() async {
-    if (!isCurrent()) return null;
-    if (!_active || !_channel.canSendClipboard) return false;
-    if (ClipboardCopyHistory.supersedes(origin)) return null;
-    final result = await _platform.writeSessionClipboard(
+    int expected,
+    bool Function() _,
+  ) async {
+    if (!_active) return false;
+    return _platform.writeSessionClipboard(
       {'formats': formats}, expectedRevision: expected, stamp: origin.encode(),
     );
-    if (result != false) ClipboardCopyHistory.remember(origin);
-    return result;
-  });
+  }
 
   Timer? _timer;
   int? _revision;

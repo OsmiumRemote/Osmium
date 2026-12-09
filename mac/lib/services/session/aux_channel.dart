@@ -225,7 +225,6 @@ class _OutgoingTransfer {
   final int grant;
   final bool Function()? keepSending;
   final workspaceChunks = <int, Uint8List>{};
-  bool get streaming => source != null;
   int get totalBytes => source == null ? payload.length : fileBytes;
 
   bool startAccepted = false;
@@ -548,8 +547,7 @@ class AuxTransferChannel {
       return true;
     });
   }
-  bool get canReceiveFile =>
-      !_disposed &&
+  bool get _canReceiveFile =>
       _fileEnabled &&
       (_isHost
           ? _peerFiles &&
@@ -562,7 +560,7 @@ class AuxTransferChannel {
   Future<bool> Function(Uint8List)? portPacketReceived;
   void Function(Uint8List)? workspaceControlReceived;
   AuxWorkspaceFile? Function(int id, int size)? openWorkspaceFile;
-  bool get canReceiveWorkspaceFile => canReceiveFile;
+  bool get canReceiveWorkspaceFile => _canReceiveFile;
 
   final Map<int, _OutgoingTransfer> _outgoing = {};
   final Map<int, _IncomingTransfer> _incoming = {};
@@ -570,8 +568,7 @@ class AuxTransferChannel {
   final Map<int, (int, int, bool)> _finishedPortPackets = {};
 
   Future<int?> Function()? readClipboardRevision;
-  Future<bool?> Function(Map<String, Uint8List>, int, bool Function(), ClipboardStamp)?
-      writeClipboard;
+  ClipboardWrite? writeClipboard;
   final _filesReceivedCtrl = StreamController<List<String>>.broadcast();
   final _desktopWallpaperCtrl = StreamController<Uint8List>.broadcast();
   final _progressCtrl = StreamController<AuxTransferProgressEvent>.broadcast();
@@ -579,15 +576,6 @@ class AuxTransferChannel {
   Stream<List<String>> get filesReceivedStream => _filesReceivedCtrl.stream;
   Stream<Uint8List> get desktopWallpaperStream => _desktopWallpaperCtrl.stream;
   Stream<AuxTransferProgressEvent> get progressStream => _progressCtrl.stream;
-
-  void _fileProgress(bool outgoing, String name, int total,
-      {int transferred = 0, bool completed = false, String error = ''}) {
-    _progressCtrl.add(AuxTransferProgressEvent(
-      isOutgoing: outgoing, type: AuxTransferType.fileBatch, summaryName: name,
-      transferredBytes: transferred, totalBytes: total, completed: completed,
-      failed: error.isNotEmpty, message: error,
-    ));
-  }
 
   void sendFeatureConfig({
     required bool sharedClipboard,
@@ -648,7 +636,7 @@ class AuxTransferChannel {
       AuxTransferType.workspaceData => true,
     };
     for (final transfer in _incoming.values.toList()) {
-      if (!allowed(transfer.type, canReceiveFile)) {
+      if (!allowed(transfer.type, _canReceiveFile)) {
         _abortIncoming(transfer.id, notify: true);
       }
     }
@@ -1113,7 +1101,16 @@ class AuxTransferChannel {
     tr.lastStartSendMs = DateTime.now().millisecondsSinceEpoch;
 
     if (type == AuxTransferType.fileBatch) {
-      _fileProgress(true, summary, tr.totalBytes);
+      _progressCtrl.add(
+        AuxTransferProgressEvent(
+          isOutgoing: true,
+          type: type,
+          summaryName: summary,
+          transferredBytes: 0,
+          totalBytes: payload.length,
+          completed: false,
+        ),
+      );
     }
     return tr;
   }
@@ -1173,7 +1170,18 @@ class AuxTransferChannel {
           if (outgoing != null) _closeOutgoing(outgoing, false);
           _abortIncoming(id);
           if (outgoing != null && outgoing.type == AuxTransferType.fileBatch) {
-            _fileProgress(true, outgoing.summaryName, outgoing.totalBytes, error: '接收端未能保存文件');
+            _progressCtrl.add(
+              AuxTransferProgressEvent(
+                isOutgoing: true,
+                type: outgoing.type,
+                summaryName: outgoing.summaryName,
+                transferredBytes: 0,
+                totalBytes: outgoing.payload.length,
+                completed: false,
+                failed: true,
+                message: '接收端未能保存文件',
+              ),
+            );
           }
         }
         break;
@@ -1215,13 +1223,13 @@ class AuxTransferChannel {
               _finishedPortPackets.length < 32768 =>
         maxPortPacketBytes,
       AuxTransferType.clipboardRaw => ClipboardExchange.rawPacketLimit(clipboardInlineLimit),
-      AuxTransferType.fileBatch => canReceiveFile ? _maxFileBytes : 0,
+      AuxTransferType.fileBatch => _canReceiveFile ? _maxFileBytes : 0,
       AuxTransferType.fileClipboard =>
         _fileControlHeader + ClipboardStamp.headerBytes + _maxFileManifest,
       AuxTransferType.workspaceControl when workspaceControlReceived != null =>
         maxPortPacketBytes,
       AuxTransferType.workspaceData
-          when openWorkspaceFile != null && canReceiveFile =>
+          when openWorkspaceFile != null && _canReceiveFile =>
         null,
       _ => 0,
     };
@@ -1295,12 +1303,23 @@ class AuxTransferChannel {
     if (!accepted) {
       _closeOutgoing(tr, false);
       if (tr.type == AuxTransferType.fileBatch) {
-        _fileProgress(true, tr.summaryName, tr.totalBytes, error: '主机拒绝接收');
+        _progressCtrl.add(
+          AuxTransferProgressEvent(
+            isOutgoing: true,
+            type: tr.type,
+            summaryName: tr.summaryName,
+            transferredBytes: 0,
+            totalBytes: tr.payload.length,
+            completed: false,
+            failed: true,
+            message: '主机拒绝接收',
+          ),
+        );
       }
       return;
     }
     tr.startAccepted = true;
-    if (tr.streaming) _scheduleWorkspacePump();
+    if (tr.source != null) _scheduleWorkspacePump();
   }
 
   void _handleTransferChunk(Uint8List data) {
@@ -1422,12 +1441,12 @@ class AuxTransferChannel {
     tr.lastActivityMs = DateTime.now().millisecondsSinceEpoch;
     tr.startAccepted = true;
 
-    final baseSeq = tr.streaming
+    final baseSeq = tr.source != null
         ? _expandChunkIndex(wireBase, tr.baseSeq)
         : wireBase;
     if (baseSeq < 0 ||
         baseSeq > tr.totalChunks ||
-        (tr.streaming &&
+        (tr.source != null &&
             (baseSeq > tr.nextSendSeq ||
                 (complete && baseSeq != tr.totalChunks)))) {
       return;
@@ -1463,14 +1482,33 @@ class AuxTransferChannel {
       tr.superseded = superseded;
       _closeOutgoing(tr, true);
       if (tr.type == AuxTransferType.fileBatch) {
-        _fileProgress(true, tr.summaryName, tr.totalBytes, transferred: tr.totalBytes, completed: true);
+        _progressCtrl.add(
+          AuxTransferProgressEvent(
+            isOutgoing: true,
+            type: tr.type,
+            summaryName: tr.summaryName,
+            transferredBytes: tr.payload.length,
+            totalBytes: tr.payload.length,
+            completed: true,
+          ),
+        );
       }
-    } else {
-      if (tr.streaming) _scheduleWorkspacePump();
-      if (tr.type == AuxTransferType.fileBatch) {
-        _fileProgress(true, tr.summaryName, tr.totalBytes,
-            transferred: (tr.baseSeq * _chunkSize).clamp(0, tr.totalBytes));
-      }
+    } else if (tr.source != null) {
+      _scheduleWorkspacePump();
+    } else if (tr.type == AuxTransferType.fileBatch) {
+      _progressCtrl.add(
+        AuxTransferProgressEvent(
+          isOutgoing: true,
+          type: tr.type,
+          summaryName: tr.summaryName,
+          transferredBytes: (tr.baseSeq * _chunkSize).clamp(
+            0,
+            tr.payload.length,
+          ),
+          totalBytes: tr.payload.length,
+          completed: false,
+        ),
+      );
     }
   }
 
@@ -1523,15 +1561,12 @@ class AuxTransferChannel {
       receive(bytes);
       return true;
     } else if (_isClipboard(inc.type)) {
-      final peer = _peerClipboardInfo?.source;
-      if (_disposed || !canSendClipboard || peer == null || bytes.length != inc.totalBytes) return false;
-      final content = ClipboardExchange.decodeRawBody(
-        bytes, inlineLimit: clipboardInlineLimit, peerSource: peer,
+      if (bytes.length != inc.totalBytes) return false;
+      final receipt = await _receiver.deliver(
+        inc.id, bytes, inc.clipboardRevision,
+        source: _peerClipboardInfo?.source, limit: clipboardInlineLimit,
+        active: () => canSendClipboard && _stillReceiving(inc), write: writeClipboard,
       );
-      final write = writeClipboard;
-      if (content == null || write == null) return false;
-      final receipt = await _receiver.deliver(inc.id, inc.clipboardRevision,
-          () => canSendClipboard && _stillReceiving(inc), (revision, current) => write(content.formats, revision, current, content.stamp));
       inc.superseded = receipt == ClipboardReceipt.cancelled;
       return receipt != ClipboardReceipt.failed;
     } else if (inc.type == AuxTransferType.desktopWallpaper) {
@@ -1679,7 +1714,7 @@ class AuxTransferChannel {
         continue;
       }
 
-      if (tr.streaming) continue;
+      if (tr.source != null) continue;
 
       var burst = 0;
       final portMapping = tr.type == AuxTransferType.portMapping;
@@ -1712,10 +1747,21 @@ class AuxTransferChannel {
       final tr = _outgoing[id];
       if (tr != null) {
         _closeOutgoing(tr, false);
-        if (tr.streaming) _sendCancel(id);
+        if (tr.source != null) _sendCancel(id);
       }
       if (tr?.type != AuxTransferType.fileBatch) continue;
-      _fileProgress(true, tr!.summaryName, tr.totalBytes, error: '传输超时');
+      _progressCtrl.add(
+        AuxTransferProgressEvent(
+          isOutgoing: true,
+          type: tr!.type,
+          summaryName: tr.summaryName,
+          transferredBytes: 0,
+          totalBytes: tr.payload.length,
+          completed: false,
+          failed: true,
+          message: '传输超时',
+        ),
+      );
     }
 
     _scheduleWorkspacePump();
@@ -1740,7 +1786,7 @@ class AuxTransferChannel {
   void _scheduleWorkspacePump() {
     if (_disposed ||
         _workspacePumpScheduled ||
-        !_outgoing.values.any((tr) => tr.streaming && tr.startAccepted)) {
+        !_outgoing.values.any((tr) => tr.source != null && tr.startAccepted)) {
       return;
     }
     _workspacePumpScheduled = true;
@@ -1750,7 +1796,7 @@ class AuxTransferChannel {
       final now = DateTime.now().millisecondsSinceEpoch;
       var continuePumping = false;
       for (final tr in _outgoing.values.toList()) {
-        if (!tr.streaming ||
+        if (tr.source == null ||
             !tr.startAccepted ||
             tr.keepSending?.call() == false)
           continue;

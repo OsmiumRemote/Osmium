@@ -241,7 +241,6 @@ class AuxTransferChannel {
   static const int _standardSackCapability = 8;
   static const int _clipboardRawCapability = 0x08;
   static const int _clipboardSourceBytes = ClipboardStamp.sourceBytes;
-  static Future<void> _clipboardWrites = Future<void>.value();
   static final List<int> _crc32Table = _buildCrc32Table();
 
   late final bool Function(Uint8List data) _sendRaw;
@@ -299,13 +298,7 @@ class AuxTransferChannel {
   final Map<int, (int totalChunks, int completedAtMs, bool superseded)> _recentlyCompleted = {};
 
   Future<int?> Function()? clipboardRevision;
-  Future<bool?> Function(
-    Map<String, Uint8List> formats,
-    ClipboardStamp stamp,
-    int expectedRevision,
-    bool Function() current,
-  )?
-  writeClipboardContent;
+  ClipboardWrite? writeClipboardContent;
   void Function(bool outgoing, ClipboardTransferPhase phase)?
   onClipboardStateChanged;
   final _filesReceivedCtrl = StreamController<List<String>>.broadcast();
@@ -438,13 +431,13 @@ class AuxTransferChannel {
     }
   }
 
-  Future<int?> _getClipboardRevision() async {
+  Future<int?> _getClipboardRevision() => ClipboardReceiver.ordered(() async {
     try {
       return await clipboardRevision?.call();
     } on Exception {
       return null;
     }
-  }
+  });
 
   Future<bool> sendFile(File file, {String? fileName}) async {
     if (_disposed) return false;
@@ -954,30 +947,13 @@ class AuxTransferChannel {
         clipboardSharingActive &&
         peerSupportsRawClipboard &&
         identical(_incoming[inc.id], inc);
-    final write = writeClipboardContent;
-    final peerSource = _peerClipboard?.source;
-    final content = peerSource != null && bytes.length == inc.totalBytes
-        ? ClipboardExchange.decodeRawBody(
-            bytes,
-            inlineLimit: clipboardLimitBytes,
-            peerSource: peerSource,
-          )
-        : null;
-    final receipt = write == null || content == null
+    final receipt = bytes.length != inc.totalBytes
         ? ClipboardReceipt.failed
-        : await _receiver.deliver(inc.id, inc.clipboardRevision, active, (
-            revision,
-            current,
-          ) {
-            final delivery = _clipboardWrites.then<bool?>((_) async {
-              if (!current() || ClipboardCopyHistory.supersedes(content.stamp)) return null;
-              final stored = await write(content.formats, content.stamp, revision, current);
-              if (stored == true && current()) ClipboardCopyHistory.remember(content.stamp);
-              return stored;
-            });
-            _clipboardWrites = delivery.then<void>((_) {}, onError: (_, _) {});
-            return delivery;
-          });
+        : await _receiver.deliver(
+            inc.id, bytes, inc.clipboardRevision,
+            source: _peerClipboard?.source, limit: clipboardLimitBytes,
+            active: active, write: writeClipboardContent,
+          );
     if (_disposed || !identical(_incoming[inc.id], inc)) return;
     if (receipt == ClipboardReceipt.failed) {
       _incoming.remove(inc.id);

@@ -24,7 +24,6 @@ public static partial class WindowsClipboardHelper
     private static readonly SemaphoreSlim ClipboardAccess = new(1, 1);
     private static readonly uint CfRemoteClipboard = RegisterClipboardFormatW("Osmium Remote Clipboard");
     private static readonly uint CfHtml = RegisterClipboardFormatW("HTML Format");
-    private static readonly uint CfPng = RegisterClipboardFormatW("PNG");
     private static readonly uint CfFileGroupDescriptor = RegisterClipboardFormatW("FileGroupDescriptorW");
 
     public static string StagingRootDir

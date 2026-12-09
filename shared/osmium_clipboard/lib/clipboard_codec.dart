@@ -1,10 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// Ordered sizes for every non-empty representation in one native copy.
-class ClipboardRawManifest {
-  ClipboardRawManifest._(List<({String id, int size})> entries, this.size)
-    : entries = List.unmodifiable(entries);
+/// Encodes all non-empty representations of one native copy.
+abstract final class ClipboardRawManifest {
 
   static const maxFormats = 64;
   static const maxFormatIdBytes = 255;
@@ -12,45 +10,10 @@ class ClipboardRawManifest {
   static const maxBytes = 64 * 1024 * 1024;
   static const headerBytes = 4;
 
-  final List<({String id, int size})> entries;
-  final int size;
-
   static bool _validId(String id) =>
       id.isNotEmpty &&
       !id.contains('\u0000') &&
       utf8.encode(id).length <= maxFormatIdBytes;
-
-  static ClipboardRawManifest? decode(
-    Uint8List metadata, {
-    int rawLimit = maxBytes,
-  }) {
-    if (metadata.isEmpty || metadata.length > maxMetadataBytes) return null;
-    try {
-      final value = jsonDecode(utf8.decode(metadata));
-      if (value is! List || value.isEmpty || value.length > maxFormats) {
-        return null;
-      }
-      final entries = <({String id, int size})>[];
-      final names = <String>{};
-      var total = 0;
-      final limit = rawLimit.clamp(0, maxBytes);
-      for (final item in value) {
-        if (item case [String id, int size]
-            when size > 0 &&
-                size <= limit - total &&
-                _validId(id) &&
-                names.add(id)) {
-          entries.add((id: id, size: size));
-          total += size;
-        } else {
-          return null;
-        }
-      }
-      return ClipboardRawManifest._(entries, total);
-    } on FormatException {
-      return null;
-    }
-  }
 
   static ({Uint8List? bytes, bool tooLarge}) encodeSnapshot(
     Map<Object?, Object?> snapshot,
@@ -99,29 +62,29 @@ class ClipboardRawManifest {
     required int rawLimit,
   }) {
     if (packet.length <= headerBytes) return null;
-    final metadataBytes = ByteData.sublistView(packet)
-        .getUint32(0, Endian.little);
-    final bodyOffset = headerBytes + metadataBytes;
-    if (metadataBytes == 0 ||
-        metadataBytes > maxMetadataBytes ||
-        bodyOffset >= packet.length)
+    final metadataBytes = ByteData.sublistView(packet).getUint32(0, Endian.little);
+    final start = headerBytes + metadataBytes;
+    final size = packet.length - start;
+    if (metadataBytes == 0 || metadataBytes > maxMetadataBytes ||
+        size <= 0 || size > rawLimit.clamp(0, maxBytes)) return null;
+    try {
+      final metadata = jsonDecode(utf8.decode(Uint8List.sublistView(packet, headerBytes, start)));
+      if (metadata is! List || metadata.isEmpty || metadata.length > maxFormats) return null;
+      final formats = <String, Uint8List>{};
+      var offset = start;
+      for (final entry in metadata) {
+        if (entry case [String id, int length]
+            when length > 0 && length <= packet.length - offset &&
+                _validId(id) && !formats.containsKey(id)) {
+          formats[id] = Uint8List.sublistView(packet, offset, offset + length);
+          offset += length;
+        } else {
+          return null;
+        }
+      }
+      return offset == packet.length ? formats : null;
+    } on FormatException {
       return null;
-    final manifest = decode(
-      Uint8List.sublistView(packet, headerBytes, bodyOffset),
-      rawLimit: rawLimit,
-    );
-    if (manifest == null || manifest.size != packet.length - bodyOffset)
-      return null;
-    final formats = <String, Uint8List>{};
-    var offset = bodyOffset;
-    for (final entry in manifest.entries) {
-      formats[entry.id] = Uint8List.sublistView(
-        packet,
-        offset,
-        offset + entry.size,
-      );
-      offset += entry.size;
     }
-    return formats;
   }
 }
