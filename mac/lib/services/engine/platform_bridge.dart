@@ -263,7 +263,6 @@ class PlatformBridge {
     bool includeFiles = false,
     bool rawFormats = false,
     bool describeFormats = false,
-    List<String>? requestedFormats,
     int? expectedRevision,
   }) => _invoke<Map<Object?, Object?>>('readSessionClipboard', {
       'previousRevision': previousRevision,
@@ -272,17 +271,8 @@ class PlatformBridge {
       'includeFiles': includeFiles,
       'rawFormats': rawFormats,
       if (describeFormats) 'describeFormats': true,
-      if (requestedFormats != null) 'requestedFormats': requestedFormats,
       if (expectedRevision != null) 'expectedRevision': expectedRevision,
     });
-
-  Future<List<String>> supportedClipboardFormats(List<String> formats) async {
-    final result = await _invoke<List<Object?>>(
-      'supportedClipboardFormats',
-      {'formats': formats},
-    );
-    return result?.whereType<String>().toList() ?? const [];
-  }
 
   Future<int?> readClipboardRevision() async {
     final snapshot = await readSessionClipboard(includeTextAndImage: false);

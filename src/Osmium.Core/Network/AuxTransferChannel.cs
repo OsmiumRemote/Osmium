@@ -103,6 +103,7 @@ public sealed class AuxTransferChannel : IDisposable
     private const byte StandardSackCapability = 8;
     private const byte DemandClipboardCapability = 32;
     private const byte NativeDemandClipboardCapability = 64;
+    private const byte WholeClipboardCapability = 0x04;
     private const byte ClipboardFileFlag = 2;
     private const int StartRetransmitMs = 180;
     private const int StartTimeoutMs = 8000;
@@ -896,7 +897,7 @@ public sealed class AuxTransferChannel : IDisposable
     {
         PeerClipboardAutoLimitMb = data.Length > offset + 1 && data[offset + 1] <= 64 ? data[offset + 1] : 5;
         PeerSupportsClipboardFileRanges = data.Length > offset + 2 && (data[offset + 2] & 1) != 0;
-        PeerSupportsRawClipboard = data.Length > offset + 2 && (data[offset + 2] & 2) != 0;
+        PeerSupportsRawClipboard = data.Length > offset + 2 && (data[offset + 2] & WholeClipboardCapability) != 0;
         _peerClipboardCapabilities = data.Length > offset ? data[offset] : (byte)0;
     }
 
@@ -1532,7 +1533,7 @@ public sealed class AuxTransferChannel : IDisposable
                 {
                     bool isNewer = IsNewerClipboardTransfer(inc.TransferId);
                     written = WindowsClipboardSync.IsContentOffer(bytes[0]) && !isNewer;
-                    if (!written && _contentClipboard?.HandleContentControl(bytes, inc.ClipboardSequenceAtStart, out bool changedOffer) == true)
+                    if (!written && _contentClipboard?.HandleContentControl(bytes, out bool changedOffer) == true)
                     {
                         if (changedOffer && isNewer) _latestIncomingClipboard = inc.TransferId;
                         written = true;
@@ -1738,7 +1739,7 @@ public sealed class AuxTransferChannel : IDisposable
     {
         byte[] buf = new byte[15];
         buf[13] = (byte)(_contentClipboard?.AutoLimitMb ?? 5);
-        buf[14] = (byte)(_contentClipboard != null ? 3 : 1);
+        buf[14] = (byte)(1 | (_contentClipboard != null ? WholeClipboardCapability : 0));
         buf[0] = KindFeatureConfig;
         buf[12] = ClipboardCapabilities;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(1, 4), seq);
@@ -1754,7 +1755,7 @@ public sealed class AuxTransferChannel : IDisposable
     {
         byte[] buf = new byte[9];
         buf[7] = (byte)(_contentClipboard?.AutoLimitMb ?? 5);
-        buf[8] = (byte)(_contentClipboard != null ? 3 : 1);
+        buf[8] = (byte)(1 | (_contentClipboard != null ? WholeClipboardCapability : 0));
         buf[0] = KindFeatureConfigAck;
         buf[6] = ClipboardCapabilities;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(1, 4), seq);

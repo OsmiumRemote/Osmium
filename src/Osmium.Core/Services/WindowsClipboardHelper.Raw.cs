@@ -26,16 +26,11 @@ public static partial class WindowsClipboardHelper
         try
         {
             if (GetSequenceNumber() != expectedSequence || HasFileClipboard() || HasRemoteOrigin()) return null;
-            var available = new List<(uint Native, string Id, bool IsAlias)>();
-            // Clipboard enumeration also includes on-demand bitmap conversions. Keep the first bitmap entry.
-            bool sawBitmapGroup = false;
+            var available = new List<(uint Native, string Id, string? NativeAlias)>();
             for (uint native = EnumerateRawClipboardFormat(0); native != 0; native = EnumerateRawClipboardFormat(native))
             {
-                if (native is CfBitmap or CfDib or CfDibV5)
-                {
-                    if (sawBitmapGroup) continue;
-                    sawBitmapGroup = true;
-                }
+                // CF_BITMAP exposes a GDI handle. Both bitmap byte formats can be read from the clipboard.
+                if (native == CfBitmap) continue;
                 string? nativeName = GetRawFormatName(native);
                 string? id = native switch
                 {
@@ -57,32 +52,44 @@ public static partial class WindowsClipboardHelper
                 };
                 if (id != null && (includeImages || !ClipboardRaw.IsImage(id)))
                 {
-                    bool alias = native == CfTiff || nativeName != null && id != nativeName &&
-                        !id.StartsWith("win32:", StringComparison.Ordinal);
+                    string? alias = native == CfTiff ? ClipboardRaw.WinTiff :
+                        nativeName != null && id != nativeName && !id.StartsWith("win32:", StringComparison.Ordinal)
+                            ? $"win32:{nativeName}" : null;
                     available.Add((native, id, alias));
                 }
             }
 
             var entries = new List<ClipboardRawNativeFormat>();
-            var originals = available.Where(item => !item.IsAlias).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            bool incomplete = false;
+            var originals = available.Select(item => item.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var aliasesWithIndependentBytes = available.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var (native, id, isAlias) in available)
+            foreach (var (native, id, alias) in available)
             {
-                if (isAlias && originals.Contains(id)) continue;
-                AddRawEntry(native, id, ClipboardRawProjection.Native);
+                // A Windows alias can contain different bytes from an independently declared MIME representation.
+                string nativeId = alias != null && aliasesWithIndependentBytes.Contains(id) ? alias : id;
+                AddRawEntry(native, nativeId, ClipboardRawProjection.Native);
                 if (id == ClipboardRaw.WinText && !originals.Contains(ClipboardRaw.PlainText) && !originals.Contains("text/plain"))
                     AddRawEntry(native, ClipboardRaw.PlainText, ClipboardRawProjection.PlainText);
                 if (id == ClipboardRaw.WinHtml && !originals.Contains(ClipboardRaw.Html) && !originals.Contains("text/html;charset=utf-8"))
                     AddRawEntry(native, ClipboardRaw.Html, ClipboardRawProjection.HtmlFragment);
             }
-            return entries.Count == 0 || GetSequenceNumber() != expectedSequence
+            return incomplete || entries.Count == 0 || GetSequenceNumber() != expectedSequence
                 ? null : new ClipboardRawSource(entries.ToArray());
 
             void AddRawEntry(uint native, string id, ClipboardRawProjection projection)
             {
-                if (entries.Count == ClipboardRaw.MaxFormats || !seen.Add(id)) return;
+                if (incomplete || !seen.Add(id)) return;
                 if (TryGetRawValue(native, projection, [], out int size))
-                    entries.Add(new ClipboardRawNativeFormat(native, new ClipboardRawFormat(id, size), projection));
+                {
+                    if (entries.Count == ClipboardRaw.MaxFormats)
+                        incomplete = true;
+                    else
+                        entries.Add(new ClipboardRawNativeFormat(native, new ClipboardRawFormat(id, size), projection));
+                }
+                else if (size > WindowsClipboardSync.MaxContentBytes)
+                    incomplete = true;
             }
         }
         finally
@@ -91,23 +98,22 @@ public static partial class WindowsClipboardHelper
         }
     }
 
-    internal static byte[]? ReadRawClipboardBody(ClipboardRawSource source, ClipboardRawSelection selection,
+    internal static byte[]? ReadRawClipboardPacket(ClipboardRawSource source, byte[] metadata, int bodySize,
         uint expectedSequence)
     {
         if (!TryOpenClipboardWithRetry()) return null;
         try
         {
             if (HasFileClipboard() || HasRemoteOrigin() || GetSequenceNumber() != expectedSequence) return null;
-            var body = new byte[selection.Size];
-            int offset = 0;
-            foreach (int index in selection.Indexes)
+            byte[] packet = ClipboardRaw.AllocatePacket(metadata, bodySize);
+            int offset = ClipboardRaw.LengthFieldBytes + metadata.Length;
+            foreach (var entry in source.Entries)
             {
-                var entry = source.Entries[index];
-                if (!TryGetRawValue(entry.NativeFormat, entry.Projection, body.AsSpan(offset, entry.Format.Size), out _))
+                if (!TryGetRawValue(entry.NativeFormat, entry.Projection, packet.AsSpan(offset, entry.Format.Size), out _))
                     return null;
                 offset += entry.Format.Size;
             }
-            return GetSequenceNumber() == expectedSequence ? body : null;
+            return GetSequenceNumber() == expectedSequence ? packet : null;
         }
         finally
         {
@@ -122,7 +128,12 @@ public static partial class WindowsClipboardHelper
         IntPtr data = GetClipboardData(format);
         if (data == IntPtr.Zero) return false;
         nuint length = GlobalSize(data);
-        if (length == 0 || length > WindowsClipboardSync.MaxContentBytes) return false;
+        if (length == 0) return false;
+        if (length > WindowsClipboardSync.MaxContentBytes)
+        {
+            size = WindowsClipboardSync.MaxContentBytes + 1;
+            return false;
+        }
         IntPtr pointer = GlobalLock(data);
         if (pointer == IntPtr.Zero) return false;
         try
@@ -161,11 +172,6 @@ public static partial class WindowsClipboardHelper
             GlobalUnlock(data);
         }
     }
-
-    internal static bool SupportsRawClipboardFormat(string id, bool includeImages) =>
-        (includeImages || !ClipboardRaw.IsImage(id)) &&
-        (id is ClipboardRaw.WinText or ClipboardRaw.WinDib or ClipboardRaw.WinDibV5 ||
-         id == ClipboardRaw.WinHtml && CfHtml != 0 || IsSafeRawMime(id));
 
     private static bool IsSafeRawMime(string id)
     {
@@ -207,54 +213,61 @@ public static partial class WindowsClipboardHelper
         ClipboardRaw.WinHtml => CfHtml,
         ClipboardRaw.WinDib => CfDib,
         ClipboardRaw.WinDibV5 => CfDibV5,
-        "image/png" => CfPng,
-        "image/jpeg" => RegisterClipboardFormatW("JFIF"),
-        "image/gif" => RegisterClipboardFormatW("GIF"),
-        "image/tiff" => CfTiff,
-        "text/rtf" => RegisterClipboardFormatW("Rich Text Format"),
+        ClipboardRaw.WinPng => CfPng,
+        ClipboardRaw.WinJpeg => RegisterClipboardFormatW("JFIF"),
+        ClipboardRaw.WinGif => RegisterClipboardFormatW("GIF"),
+        ClipboardRaw.WinTiff => CfTiff,
+        ClipboardRaw.WinNamedTiff => RegisterClipboardFormatW("TIFF"),
+        ClipboardRaw.WinRtf => RegisterClipboardFormatW("Rich Text Format"),
         _ when IsSafeRawMime(id) => RegisterClipboardFormatW(id),
         _ => 0
     };
 
-    internal static bool WriteRawClipboard(ClipboardRawSelection selection, byte[] body, uint expectedSequence,
+    internal static bool WriteRawClipboard(ClipboardRawBundle bundle, uint expectedSequence, bool includeImages,
         Action<uint> onWritten)
     {
-        if (body.Length != selection.Size || CfRemoteClipboard == 0) return false;
+        if (CfRemoteClipboard == 0) return false;
         var writes = new List<(uint Format, IntPtr Handle)>();
         var usedFormats = new HashSet<uint>();
         try
         {
-            bool hasWinText = selection.Formats.Any(format => format.Id == ClipboardRaw.WinText);
-            bool hasWinHtml = selection.Formats.Any(format => format.Id == ClipboardRaw.WinHtml);
+            ReadOnlyMemory<byte> portableText = default;
+            ReadOnlyMemory<byte> portableHtml = default;
+            var compatibleAliases = new List<(string Mime, ReadOnlyMemory<byte> Bytes)>();
             int offset = 0;
-            foreach (var entry in selection.Formats)
+            foreach (var entry in bundle.Formats)
             {
-                var bytes = body.AsSpan(offset, entry.Size);
+                var representation = bundle.Body.Slice(offset, entry.Size);
                 offset += entry.Size;
+                if ((!includeImages && ClipboardRaw.IsImage(entry.Id)) || !IsValidRawNativeBytes(entry.Id, representation.Span))
+                    continue;
                 uint format = ResolveRawClipboardFormat(entry.Id);
-                if (format == 0 || !IsValidRawNativeBytes(entry.Id, bytes) || !Prepare(format, bytes)) return false;
-                if (entry.Id is "image/png" or "image/jpeg" or "image/gif" or "image/tiff" or "text/rtf")
+                if (format == 0 || usedFormats.Contains(format)) continue;
+                if (!Prepare(format, representation.Span)) return false;
+
+                compatibleAliases.Add((entry.Id, representation));
+                if (portableText.IsEmpty && entry.Id is ClipboardRaw.PlainText or "text/plain")
+                    portableText = representation;
+                if (portableHtml.IsEmpty && entry.Id is ClipboardRaw.Html or "text/html;charset=utf-8")
+                    portableHtml = representation;
+            }
+            if (writes.Count == 0) return false;
+            foreach (var (mime, bytes) in compatibleAliases)
+                if (!PrepareCompatibleAliases(mime, bytes.Span)) return false;
+            if (!portableText.IsEmpty && !usedFormats.Contains(CfUnicodeText))
+            {
+                try
                 {
-                    uint exact = RegisterClipboardFormatW(entry.Id);
-                    if (exact == 0 || exact != format && !Prepare(exact, bytes)) return false;
-                    if (entry.Id == "image/tiff")
-                    {
-                        uint namedTiff = RegisterClipboardFormatW("TIFF");
-                        if (namedTiff == 0 || !Prepare(namedTiff, bytes)) return false;
-                    }
-                }
-                if (!hasWinText && entry.Id is ClipboardRaw.PlainText or "text/plain")
-                {
-                    byte[] unicode = Encoding.Unicode.GetBytes(RawUtf8.GetString(bytes) + "\0");
+                    byte[] unicode = Encoding.Unicode.GetBytes(RawUtf8.GetString(portableText.Span) + "\0");
                     if (!Prepare(CfUnicodeText, unicode)) return false;
-                    hasWinText = true;
                 }
-                if (!hasWinHtml && CfHtml != 0 && entry.Id is ClipboardRaw.Html or "text/html;charset=utf-8")
+                catch (DecoderFallbackException)
                 {
-                    if (!Prepare(CfHtml, BuildRawCfHtml(bytes))) return false;
-                    hasWinHtml = true;
+                    // The registered MIME representation still contains the original bytes.
                 }
             }
+            if (!portableHtml.IsEmpty && CfHtml != 0 && !usedFormats.Contains(CfHtml) &&
+                !Prepare(CfHtml, BuildRawCfHtml(portableHtml.Span))) return false;
             if (!Prepare(CfRemoteClipboard, [1])) return false;
             if (!TryOpenClipboardForWrite(out IntPtr owner)) return false;
             try
@@ -277,15 +290,24 @@ public static partial class WindowsClipboardHelper
                 DestroyWindow(owner);
             }
         }
-        catch (DecoderFallbackException)
-        {
-            return false;
-        }
         finally
         {
             foreach (var (_, handle) in writes)
                 if (handle != IntPtr.Zero) GlobalFree(handle);
         }
+
+        bool PrepareCompatibleAliases(string mime, ReadOnlySpan<byte> bytes) => mime.ToLowerInvariant() switch
+        {
+            "image/png" => PrepareAlias(CfPng, bytes),
+            "image/jpeg" => PrepareAlias(RegisterClipboardFormatW("JFIF"), bytes),
+            "image/gif" => PrepareAlias(RegisterClipboardFormatW("GIF"), bytes),
+            "image/tiff" => PrepareAlias(CfTiff, bytes) && PrepareAlias(RegisterClipboardFormatW("TIFF"), bytes),
+            "text/rtf" => PrepareAlias(RegisterClipboardFormatW("Rich Text Format"), bytes),
+            _ => true
+        };
+
+        bool PrepareAlias(uint alias, ReadOnlySpan<byte> bytes) =>
+            alias == 0 || usedFormats.Contains(alias) || Prepare(alias, bytes);
 
         bool Prepare(uint format, ReadOnlySpan<byte> bytes)
         {

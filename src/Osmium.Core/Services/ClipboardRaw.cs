@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
 
@@ -5,24 +6,33 @@ namespace Osmium.Core.Services;
 
 internal sealed record ClipboardRawFormat(string Id, int Size);
 
-internal sealed record ClipboardRawSelection(ClipboardRawFormat[] Formats, int[] Indexes, int Size);
+internal sealed record ClipboardRawBundle(ClipboardRawFormat[] Formats, ReadOnlyMemory<byte> Body);
 
 internal static class ClipboardRaw
 {
     internal const int MaxFormats = 64;
     internal const int MaxFormatBytes = 255;
     internal const int MaxMetadataBytes = 32 * 1024;
+    internal const int LengthFieldBytes = sizeof(uint);
+    internal const int MaxPacketHeaderBytes = LengthFieldBytes + MaxMetadataBytes;
+    internal const int MaxPacketBytes = MaxPacketHeaderBytes + WindowsClipboardSync.MaxContentBytes;
     internal const string PlainText = "text/plain;charset=utf-8";
     internal const string Html = "text/html";
     internal const string WinText = "win32:CF_UNICODETEXT";
     internal const string WinHtml = "win32:CF_HTML";
     internal const string WinDib = "win32:CF_DIB";
     internal const string WinDibV5 = "win32:CF_DIBV5";
+    internal const string WinPng = "win32:PNG";
+    internal const string WinJpeg = "win32:JFIF";
+    internal const string WinGif = "win32:GIF";
+    internal const string WinNamedTiff = "win32:TIFF";
+    internal const string WinTiff = "win32:CF_TIFF";
+    internal const string WinRtf = "win32:Rich Text Format";
 
     internal static bool IsImage(string id)
     {
         int slash = id.IndexOf('/');
-        return id is WinDib or WinDibV5 || slash >= 0 &&
+        return id is WinDib or WinDibV5 or WinPng or WinJpeg or WinGif or WinNamedTiff or WinTiff || slash >= 0 &&
             id.AsSpan(0, slash).Trim().Equals("image", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -71,37 +81,29 @@ internal static class ClipboardRaw
         }
     }
 
-    internal static int[]? ReadIndexes(ReadOnlyMemory<byte> metadata)
+    internal static int? GetBodySize(ClipboardRawFormat[] formats)
     {
-        if (metadata.Length is 0 or > MaxMetadataBytes) return null;
-        try
-        {
-            using var json = JsonDocument.Parse(metadata);
-            if (json.RootElement.ValueKind != JsonValueKind.Array ||
-                json.RootElement.GetArrayLength() is 0 or > MaxFormats) return null;
-            var indexes = new List<int>();
-            int previous = -1;
-            foreach (var entry in json.RootElement.EnumerateArray())
-            {
-                if (entry.ValueKind != JsonValueKind.Number || !entry.TryGetInt32(out int index) ||
-                    index <= previous || index >= MaxFormats) return null;
-                indexes.Add(index);
-                previous = index;
-            }
-            return indexes.ToArray();
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        long size = formats.Sum(format => (long)format.Size);
+        return size is > 0 and <= WindowsClipboardSync.MaxContentBytes ? (int)size : null;
     }
 
-    internal static ClipboardRawSelection? Select(ClipboardRawFormat[] manifest, int[] indexes)
+    internal static byte[] AllocatePacket(byte[] metadata, int bodySize)
     {
-        if (indexes.Length == 0 || indexes[^1] >= manifest.Length) return null;
-        ClipboardRawFormat[] formats = Array.ConvertAll(indexes, index => manifest[index]);
-        long size = formats.Sum(format => (long)format.Size);
-        return size <= WindowsClipboardSync.MaxContentBytes
-            ? new ClipboardRawSelection(formats, indexes, (int)size) : null;
+        var packet = new byte[LengthFieldBytes + metadata.Length + bodySize];
+        BinaryPrimitives.WriteUInt32LittleEndian(packet, (uint)metadata.Length);
+        metadata.CopyTo(packet, LengthFieldBytes);
+        return packet;
+    }
+
+    internal static ClipboardRawBundle? ReadPacket(byte[] packet)
+    {
+        if (packet.Length is <= LengthFieldBytes or > MaxPacketBytes) return null;
+        uint metadataLength = BinaryPrimitives.ReadUInt32LittleEndian(packet);
+        if (metadataLength is 0 or > MaxMetadataBytes || metadataLength > packet.Length - LengthFieldBytes)
+            return null;
+        int headerLength = LengthFieldBytes + (int)metadataLength;
+        if (ReadManifest(packet.AsMemory(LengthFieldBytes, (int)metadataLength)) is not { } formats ||
+            GetBodySize(formats) != packet.Length - headerLength) return null;
+        return new ClipboardRawBundle(formats, packet.AsMemory(headerLength));
     }
 }

@@ -25,22 +25,25 @@ enum NativeClipboardFormat {
       type.conforms(to: .bookmark)
   }
 
-  static func name(for identifier: String) -> String? {
-    guard identifier.utf8.count <= 255, identifier.contains("."),
+  private static func allowsIdentifier(_ identifier: String) -> Bool {
+    guard identifier.contains("."),
           !identifier.split(separator: ".", omittingEmptySubsequences: false).contains(where: \.isEmpty),
           identifier.utf8.allSatisfy({ byte in
             (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte) ||
               byte == 45 || byte == 46 || byte >= 128
-          }), !isFile(identifier) else { return nil }
+          }), !isFile(identifier) else { return false }
     let lower = identifier.lowercased()
-    guard !lower.hasPrefix("org.nspasteboard."), !lower.hasPrefix("com.apple.pasteboard."),
-          !lower.hasPrefix("com.apple.appkit.pasteboard."), !lower.hasPrefix("com.apple.finder."),
-          !lower.hasPrefix("com.osmium.clipboard."), !lower.hasPrefix("org.osmium.clipboard.")
-    else { return nil }
+    return !lower.hasPrefix("org.nspasteboard.") && !lower.hasPrefix("com.apple.pasteboard.") &&
+      !lower.hasPrefix("com.apple.appkit.pasteboard.") && !lower.hasPrefix("com.apple.finder.") &&
+      !lower.hasPrefix("com.osmium.clipboard.") && !lower.hasPrefix("org.osmium.clipboard.")
+  }
+
+  static func name(for identifier: String) -> String? {
+    guard allowsIdentifier(identifier) else { return nil }
     if identifier == UTType.utf8PlainText.identifier { return utf8 }
     if identifier == UTType.rtf.identifier { return "text/rtf" }
     if let type = UTType(identifier), let mime = type.preferredMIMEType, mime.utf8.count <= 255,
-       !type.isDynamic, UTType(mimeType: mime)?.identifier == identifier {
+       UTType(mimeType: mime)?.identifier == identifier {
       return mime
     }
     let wire = "apple:" + identifier
@@ -51,21 +54,13 @@ enum NativeClipboardFormat {
     guard name.utf8.count <= 255 else { return nil }
     if name == utf8 { return UTType.utf8PlainText.identifier }
     if name == "text/rtf" || name == "application/rtf" { return UTType.rtf.identifier }
-    if name.contains("/"), !name.contains(":"),
-       let type = UTType(mimeType: name),
-       !type.isDynamic, self.name(for: type.identifier) == name { return type.identifier }
-    guard name.hasPrefix("apple:") else { return nil }
-    let identifier = String(name.dropFirst("apple:".count))
-    return self.name(for: identifier) != nil ? identifier : nil
-  }
-
-  static func supported(_ raw: Any?) -> [String] {
-    guard let names = raw as? [String], names.count <= maxCount else { return [] }
-    var seen = Set<String>()
-    return names.filter { name in
-      guard let id = identifier(for: name) else { return false }
-      return seen.insert(id).inserted
+    if name.hasPrefix("apple:") {
+      let identifier = String(name.dropFirst("apple:".count))
+      return allowsIdentifier(identifier) ? identifier : nil
     }
+    guard let slash = name.firstIndex(of: "/"), !name[..<slash].contains(":"),
+          let type = UTType(mimeType: name), allowsIdentifier(type.identifier) else { return nil }
+    return type.identifier
   }
 
   static func category(_ format: String) -> String {
@@ -81,17 +76,20 @@ enum NativeClipboardFormat {
     return scheme.lowercased() != "file" && !url.isFileURL
   }
 
-  static func validate(_ raw: Any?, limit: Int = NativeClipboardFormat.maxBytes) -> [String: Data]? {
+  static func writableRepresentations(
+    _ raw: Any?, limit: Int = NativeClipboardFormat.maxBytes
+  ) -> [String: Data]? {
     guard let formats = raw as? [String: FlutterStandardTypedData],
           !formats.isEmpty, formats.count <= maxCount else { return nil }
     var native: [String: Data] = [:]
     var remaining = limit
     for (format, value) in formats {
       guard let identifier = identifier(for: format), native[identifier] == nil,
-            value.data.count <= remaining, canPublish(value.data, as: identifier) else { return nil }
+            canPublish(value.data, as: identifier) else { continue }
+      guard value.data.count <= remaining else { return nil }
       native[identifier] = value.data
       remaining -= value.data.count
     }
-    return native
+    return native.isEmpty ? nil : native
   }
 }

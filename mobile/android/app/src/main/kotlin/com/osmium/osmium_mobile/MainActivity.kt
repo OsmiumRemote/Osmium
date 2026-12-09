@@ -311,7 +311,6 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "clipboardRevision" -> result.success(sessionClipboard.revision())
-                "supportedClipboardFormats" -> result.success(sessionClipboard.supportedFormats(call))
                 "readLocalClipboardContent" -> sessionClipboard.read(call, result)
                 "writeRemoteClipboardContent" -> sessionClipboard.write(call, result)
                 "cancelPendingClipboardWrite" -> {

@@ -159,7 +159,6 @@ class PlatformBridge {
     required int maxBytes,
     required bool rawFormats,
     bool describeFormats = false,
-    List<String>? requestedFormats,
     int? expectedRevision,
   }) async {
     if (!_hasMobileBridge) return null;
@@ -170,18 +169,8 @@ class PlatformBridge {
         'expectedRevision': ?expectedRevision,
         'rawFormats': rawFormats,
         if (describeFormats) 'describeFormats': true,
-        'requestedFormats': ?requestedFormats,
       },
     );
-  }
-
-  Future<List<String>> supportedClipboardFormats(List<String> formats) async {
-    if (!_hasMobileBridge) return const [];
-    return await _methodChannel.invokeListMethod<String>(
-          'supportedClipboardFormats',
-          {'formats': formats},
-        ) ??
-        const [];
   }
 
   Future<bool> writeRemoteClipboardContent({

@@ -44,9 +44,18 @@ private val fileMimeTypes = setOf(
     ClipDescription.MIMETYPE_TEXT_URILIST,
     ClipDescription.MIMETYPE_TEXT_INTENT,
     "application/octet-stream",
+    "application/vnd.portal.files",
+    "application/vnd.portal.filetransfer",
+    "application/x-file-list",
+    "application/x-file-promise",
+    "application/x-gnome-copied-files",
     "application/x-java-file-list",
     "application/x-kde-cutselection",
+    "application/x-kde-urilist",
+    "application/x-kde4-urilist",
     "application/x-moz-file",
+    "application/x-qt-windows-mime",
+    "application/x-windows-file-drop",
     "inode/directory",
     "x-special/gnome-copied-files",
 )
@@ -133,12 +142,6 @@ internal class SessionClipboard(private val activity: MainActivity) {
         }
     }
 
-    fun supportedFormats(call: MethodCall): List<String> {
-        val formats = (call.arguments as? Map<*, *>)?.get("formats") as? List<*> ?: return emptyList()
-        if (formats.size > MAX_FORMATS) return emptyList()
-        return formats.filterIsInstance<String>().mapNotNull(String::concreteMimeType).distinct()
-    }
-
     fun read(call: MethodCall, result: MethodChannel.Result) {
         val args = call.arguments as? Map<*, *>
         val revision = revision()
@@ -177,14 +180,6 @@ internal class SessionClipboard(private val activity: MainActivity) {
         }
         val raw = args?.get("rawFormats") == true
         val describe = raw && args["describeFormats"] == true
-        val requested = if (raw && args.containsKey("requestedFormats")) {
-            val ids = requestedFormatIds(args["requestedFormats"])
-            if (describe || ids == null) {
-                result.success(null)
-                return
-            }
-            ids
-        } else null
         val limit = byteLimit(args)
         val offered = (0 until clip.description.mimeTypeCount).map(clip.description::getMimeType)
         if (offered.size !in 1..MAX_FORMATS || offered.any(String::isFileMimeType)) {
@@ -206,16 +201,12 @@ internal class SessionClipboard(private val activity: MainActivity) {
                 uri?.let { activity.contentResolver.openTypedAssetFileDescriptor(it, type, null) }
             }
             return if (describe) {
-                val sizes = describeFormats(types, inline, uriTypes, limit, openStream)
-                if (sizes.values.none { it > 0 }) null else mapOf("revision" to revision, "formatSizes" to sizes)
+                val sizes = describeFormats(types, inline, uriTypes, limit, openStream) ?: return null
+                if ((HTML in offered && HTML !in sizes) || sizes.values.none { it > 0 }) null
+                else mapOf("revision" to revision, "formatSizes" to sizes)
             } else {
-                val formats = loadFormats(requested ?: types, inline, uriTypes, limit, raw, openStream)
-                    ?: return null
-                when {
-                    requested != null -> mapOf("revision" to revision, "formats" to formats)
-                    HTML in offered && HTML !in formats -> null
-                    else -> readResult(revision, raw, formats)
-                }
+                val formats = loadFormats(types, inline, uriTypes, limit, raw, openStream) ?: return null
+                if (HTML in offered && HTML !in formats) null else readResult(revision, raw, formats)
             }
         }
 
@@ -335,11 +326,15 @@ internal class SessionClipboard(private val activity: MainActivity) {
             if (received.size !in 1..MAX_FORMATS) return null
             var remaining = limit
             for ((key, value) in received) {
-                val type = (key as? String)?.concreteMimeType() ?: return null
+                val id = key as? String ?: return null
                 val data = value as? ByteArray ?: return null
-                if (type in formats || data.size > remaining) return null
-                formats[type] = data
+                if (id.isEmpty() || id.utf8LengthWithin(MAX_MIME_LENGTH) == null ||
+                    '\u0000' in id || data.size > remaining
+                ) return null
                 remaining -= data.size
+                // Interchange carries the whole copy. Android only publishes its MIME representations.
+                val type = id.concreteMimeType() ?: continue
+                formats[type] = data
             }
         } else {
             val type = args["type"] as? String
@@ -393,41 +388,30 @@ internal class SessionClipboard(private val activity: MainActivity) {
 private fun byteLimit(args: Map<*, *>?): Int =
     (args?.get("maxBytes") as? Number)?.toLong()?.coerceIn(1, MAX_BYTES.toLong())?.toInt() ?: MAX_BYTES
 
-private fun requestedFormatIds(value: Any?): Set<String>? {
-    val values = value as? List<*> ?: return null
-    if (values.size !in 1..MAX_FORMATS) return null
-    val requested = linkedSetOf<String>()
-    for (entry in values) {
-        val type = (entry as? String)?.concreteMimeType() ?: return null
-        if (!requested.add(type)) return null
-    }
-    return requested
-}
-
 private fun describeFormats(
     types: Set<String>, inline: Map<String, CharSequence>, uriTypes: List<String>, limit: Int,
     openStream: (String) -> AssetFileDescriptor?,
-): Map<String, Int> = buildMap {
+): Map<String, Int>? {
+    if (types.size > MAX_FORMATS) return null
+    val sizes = linkedMapOf<String, Int>()
+    var remaining = limit
     for (type in types) {
-        if (size == MAX_FORMATS) break
         val length = if (type in uriTypes) {
-            try {
-                openStream(type)?.use { descriptor ->
-                    val length = descriptor.length
-                    when {
-                        length > limit -> null
-                        length >= 0 -> length.toInt()
-                        else -> descriptor.createInputStream().use { it.countWithin(limit) }
-                    }
+            openStream(type)?.use { descriptor ->
+                val length = descriptor.length
+                when {
+                    length > remaining -> null
+                    length >= 0 -> length.toInt()
+                    else -> descriptor.createInputStream().use { it.countWithin(remaining) }
                 }
-            } catch (_: Exception) {
-                null
             }
         } else {
-            inline[type]?.utf8LengthWithin(limit)
-        }
-        if (length != null) put(type, length)
+            inline[type]?.utf8LengthWithin(remaining)
+        } ?: return null
+        remaining -= length
+        sizes[type] = length
     }
+    return sizes
 }
 
 private fun loadFormats(

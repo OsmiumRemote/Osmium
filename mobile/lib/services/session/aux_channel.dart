@@ -249,7 +249,7 @@ class AuxTransferChannel {
   static const int _mib = 1024 * 1024;
   static const int maxClipboardContentBytes = ClipboardExchange.maxBytes;
   static const int _clipboardCapabilities = 1 | 8;
-  static const int _clipboardRawCapability = 0x02;
+  static const int _clipboardRawCapability = 0x04;
   static const _legacyClipboardCodec = ClipboardCodec();
 
   static final List<int> _crc32Table = _buildCrc32Table();
@@ -285,10 +285,6 @@ class AuxTransferChannel {
     control: _sendClipboardControl,
     body: (type, bytes, request, allowed) => _sendClipboardPacket(AuxTransferType.fromWire(type.wire)!, bytes, request, allowed),
     status: (outgoing, phase, _, _) => _clipboardStatus(outgoing, phase),
-    supportedFormats: (formats) async =>
-        await supportedClipboardFormats?.call(formats) ?? const [],
-    readRevision: _getClipboardRevision,
-    inlineLimit: () => _inlineSendBytes,
   );
   ClipboardReceiver get _receiver => _clipboard.received;
 
@@ -323,7 +319,6 @@ class AuxTransferChannel {
   final Map<int, (int totalChunks, int completedAtMs, bool superseded)> _recentlyCompleted = {};
 
   Future<int?> Function()? clipboardRevision;
-  Future<List<String>> Function(List<String>)? supportedClipboardFormats;
   Future<bool?> Function(Map<String, Object>, String?, int, bool Function())?
   writeClipboardContent;
   void Function(bool outgoing, ClipboardTransferPhase phase)?
@@ -398,7 +393,7 @@ class AuxTransferChannel {
     Map<Object?, Object?> snapshot,
     bool Function() current, {
     required bool rawFormats,
-    required Future<Map<Object?, Object?>?> Function(List<String>) readSource,
+    required Future<Map<Object?, Object?>?> Function() readSource,
     required Future<bool> Function() ownsClipboard,
   }) {
     if (rawFormats != peerSupportsRawClipboard) {
@@ -408,6 +403,7 @@ class AuxTransferChannel {
     if (rawFormats) {
       return _clipboard.copyRaw(
         snapshot,
+        inlineLimit: _inlineSendBytes,
         lifetime: _clipboardOfferLifetime,
         current: current,
         readSource: readSource,
@@ -482,10 +478,9 @@ class AuxTransferChannel {
   Future<bool> _sendClipboardControl(int kind, int revision, int request, [Uint8List? data]) async =>
       await _sendClipboardPacket(AuxTransferType.clipboardControl, clipboardPacket(kind, revision, request, data)) == ClipboardReceipt.synced;
 
-  bool _handleClipboardControl(Uint8List packet, _IncomingTransfer transfer) =>
+  bool _handleClipboardControl(Uint8List packet, int transfer) =>
       peerSupportsRawClipboard &&
-      _clipboard.handleControl(packet, transfer.id, _clipboardOfferLifetime,
-          initialRevision: transfer.clipboardRevision);
+      _clipboard.handleControl(packet, transfer, _clipboardOfferLifetime);
 
   Future<bool> sendFile(File file, {String? fileName}) async {
     if (_disposed) return false;
@@ -842,13 +837,13 @@ class AuxTransferChannel {
         return;
       }
       final raw = type == AuxTransferType.clipboardRaw;
-      final expectedLength = summaryEnd + (raw ? 4 : 0);
-      if (raw != peerSupportsRawClipboard || data.length != expectedLength) {
+      final requested = raw && data.length == summaryEnd + 4;
+      if (raw != peerSupportsRawClipboard ||
+          !requested && data.length != summaryEnd) {
         _sendStartAck(id, false, _rejectDisabled);
         return;
       }
-      var limit = _inlineReceiveBytes;
-      if (raw) {
+      if (requested) {
         pending = _receiver.matchResponse(
           bd,
           summaryEnd,
@@ -859,8 +854,12 @@ class AuxTransferChannel {
           _sendStartAck(id, false, _rejectDisabled);
           return;
         }
-        limit = maxClipboardContentBytes;
       }
+      final limit = raw
+          ? ClipboardExchange.rawPacketLimit(
+              requested ? maxClipboardContentBytes : _inlineSendBytes,
+            )
+          : _inlineReceiveBytes;
       if (totalBytes <= 0 || totalBytes > limit) {
         _sendStartAck(id, false, _rejectTooLarge);
         return;
@@ -901,8 +900,9 @@ class AuxTransferChannel {
       totalChunks: totalChunks,
       itemCount: itemCount,
       summaryName: summary,
-      clipboardRevision: type == AuxTransferType.clipboardControl ||
-          (type.isClipboardContent && pending == null) ? _getClipboardRevision() : null,
+      clipboardRevision: type.isClipboardContent && pending == null
+          ? _getClipboardRevision()
+          : null,
       contentRequest: pending,
     );
     _incoming[id] = inc;
@@ -1001,7 +1001,7 @@ class AuxTransferChannel {
     }
     if (inc.type == AuxTransferType.clipboardControl) {
       final data = inc.assembled.takeBytes();
-      if (_handleClipboardControl(data, inc)) {
+      if (_handleClipboardControl(data, inc.id)) {
         _acknowledgeIncoming(inc);
       } else {
         _incoming.remove(inc.id);
@@ -1029,7 +1029,11 @@ class AuxTransferChannel {
               final Map<String, Object>? content;
               final String? legacyType;
               if (format == ClipboardFormat.raw) {
-                final formats = inc.contentRequest!.offer.decodeRawBody(bytes);
+                final formats = ClipboardExchange.decodeRawBody(
+                  bytes,
+                  inlineLimit: _inlineSendBytes,
+                  request: inc.contentRequest,
+                );
                 content = formats == null ? null : {'formats': formats};
                 legacyType = null;
               } else {
@@ -1499,7 +1503,6 @@ class AuxTransferChannel {
     _recentlyCompleted.clear();
     _clipboard.dispose();
     clipboardRevision = null;
-    supportedClipboardFormats = null;
     writeClipboardContent = null;
     onClipboardStateChanged = null;
     _filesReceivedCtrl.close();

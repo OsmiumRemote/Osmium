@@ -1962,8 +1962,6 @@ class RemoteSessionController extends ChangeNotifier {
     _setClipboardStatus(true, ClipboardTransferPhase.idle);
     _setClipboardStatus(false, ClipboardTransferPhase.idle);
     clipboardPeer.clipboardRevision = platformBridge.clipboardRevision;
-    clipboardPeer.supportedClipboardFormats =
-        platformBridge.supportedClipboardFormats;
     clipboardPeer.onClipboardStateChanged = (outgoing, phase) {
       if (identical(_auxChannel, clipboardPeer)) {
         if (phase == ClipboardTransferPhase.disabled) {
@@ -3076,17 +3074,15 @@ class RemoteSessionController extends ChangeNotifier {
     }
   }
 
-  Future<Map<String, Object?>?> Function(List<String>) _clipboardSource(
-    int revision,
-  ) => (requestedFormats) async {
-    final content = await platformBridge.readLocalClipboardContent(
-      maxBytes: AuxTransferChannel.maxClipboardContentBytes,
-      expectedRevision: revision,
-      rawFormats: true,
-      requestedFormats: requestedFormats,
-    );
-    return content?['revision'] == revision ? content : null;
-  };
+  Future<Map<String, Object?>?> Function() _clipboardSource(int revision) =>
+      () async {
+        final content = await platformBridge.readLocalClipboardContent(
+          maxBytes: AuxTransferChannel.maxClipboardContentBytes,
+          expectedRevision: revision,
+          rawFormats: true,
+        );
+        return content?['revision'] == revision ? content : null;
+      };
 
   Future<bool> sendFile(File file, {String? fileName}) async {
     if (_auxChannel == null) return false;

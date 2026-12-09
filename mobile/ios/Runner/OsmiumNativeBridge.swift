@@ -80,8 +80,6 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
     switch call.method {
     case "clipboardRevision":
       result(canAccessClipboard ? UIPasteboard.general.changeCount : nil)
-    case "supportedClipboardFormats":
-      result(NativeClipboardFormat.supported(args?["formats"]))
     case "readLocalClipboardContent":
       readClipboardContent(args, result: result)
     case "writeRemoteClipboardContent":
@@ -187,25 +185,15 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
       let registered = provider.registeredTypeIdentifiers
       guard !registered.contains(remoteClipboardMarker),
             !registered.contains(where: NativeClipboardFormat.isFile) else { result(nil); return }
-      let requested: Set<String>?
-      if let raw = args?["requestedFormats"], !(raw is NSNull) {
-        guard let names = raw as? [String], !names.isEmpty, names.count <= NativeClipboardFormat.maxCount,
-              Set(names).count == names.count else { result(nil); return }
-        requested = Set(names)
-      } else {
-        requested = nil
-      }
       let declared = Set(types)
       let formats = registered.compactMap { type -> (format: String, identifier: String)? in
-        guard declared.contains(type), let format = NativeClipboardFormat.name(for: type),
-              requested?.contains(format) ?? true else { return nil }
+        guard declared.contains(type), let format = NativeClipboardFormat.name(for: type) else { return nil }
         return (format: format, identifier: type)
       }
-      guard !formats.isEmpty, formats.count <= NativeClipboardFormat.maxCount,
-            requested.map({ formats.count == $0.count }) ?? true else { result(nil); return }
+      guard !formats.isEmpty, formats.count <= NativeClipboardFormat.maxCount else { result(nil); return }
       readRawClipboardFormats(
         provider, formats: formats[...], board: board, revision: revision,
-        describe: args?["describeFormats"] as? Bool == true, requireAll: requested != nil,
+        describe: args?["describeFormats"] as? Bool == true,
         remaining: limit, values: [:], order: [], result: result
       )
       return
@@ -241,7 +229,7 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
 
   private func readRawClipboardFormats(
     _ provider: NSItemProvider, formats: ArraySlice<(format: String, identifier: String)>,
-    board: UIPasteboard, revision: Int, describe: Bool, requireAll: Bool, remaining: Int,
+    board: UIPasteboard, revision: Int, describe: Bool, remaining: Int,
     values: [String: Any], order: [String], result: @escaping FlutterResult
   ) {
     guard canAccessClipboard, board.changeCount == revision else { result(nil); return }
@@ -270,11 +258,11 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
           nextOrder.append(first.format)
           left -= data.count
         default:
-          if requireAll { result(nil); return }
+          break
         }
         self.readRawClipboardFormats(
           provider, formats: formats.dropFirst(), board: board, revision: revision,
-          describe: describe, requireAll: requireAll, remaining: left,
+          describe: describe, remaining: left,
           values: next, order: nextOrder, result: result
         )
       }
@@ -331,7 +319,8 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
     let limit = clipboardLimit(args)
     var item: [String: Any] = [remoteClipboardMarker: Data([1])]
     if let formats = args?["formats"] {
-      guard let validated = NativeClipboardFormat.validate(formats, limit: limit) else { return false }
+      guard let validated = NativeClipboardFormat.writableRepresentations(formats, limit: limit)
+      else { return false }
       for (identifier, data) in validated { item[identifier] = data }
     } else {
       guard let type = args?["type"] as? String, type == "text" || type == "html" else { return false }

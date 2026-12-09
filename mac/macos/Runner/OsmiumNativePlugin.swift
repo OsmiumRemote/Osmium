@@ -494,8 +494,6 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       result(clipboardFiles.claim(args))
     case "completeClipboardFilePaste":
       clipboardFiles.complete(args, result: result)
-    case "supportedClipboardFormats":
-      result(NativeClipboardFormat.supported(args["formats"]))
     case "readSessionClipboard":
       let board = NSPasteboard.general
       let revision = board.changeCount
@@ -517,24 +515,13 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       } else if includeFormats && args["rawFormats"] as? Bool == true {
         guard let item = board.pasteboardItems?.first else { result(snapshot); return }
         let describe = args["describeFormats"] as? Bool == true
-        let requested: Set<String>?
-        if let raw = args["requestedFormats"], !(raw is NSNull) {
-          guard let names = raw as? [String], !names.isEmpty, names.count <= NativeClipboardFormat.maxCount,
-                Set(names).count == names.count else { result(snapshot); return }
-          requested = Set(names)
-        } else {
-          requested = nil
-        }
         let available = item.types.compactMap { type -> (NSPasteboard.PasteboardType, String)? in
-          guard let format = NativeClipboardFormat.name(for: type.rawValue),
-                requested?.contains(format) ?? true else { return nil }
-          return (type, format)
+          NativeClipboardFormat.name(for: type.rawValue).map { (type, $0) }
         }
         if available.count > NativeClipboardFormat.maxCount {
           result(["revision": revision, "tooLarge": true, "type": "text", "size": -1])
           return
         }
-        if let requested, available.count != requested.count { result(snapshot); return }
         var values: [String: Any] = [:]
         var order: [String] = []
         var remaining = NativeClipboardFormat.maxBytes
@@ -560,9 +547,7 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
           }
           order.append(format)
         }
-        if let requested, values.count != requested.count {
-          snapshot["retry"] = true
-        } else if !values.isEmpty {
+        if !values.isEmpty {
           snapshot[describe ? "formatSizes" : "formats"] = values
           snapshot["formatOrder"] = order
         } else if failed {
@@ -600,7 +585,8 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       let items: [NSPasteboardItem]
       switch args["value"] {
       case let value as [String: Any] where value["formats"] != nil:
-        guard let formats = NativeClipboardFormat.validate(value["formats"]) else { result(0); return }
+        guard let formats = NativeClipboardFormat.writableRepresentations(value["formats"])
+        else { result(0); return }
         let item = NSPasteboardItem()
         guard formats.allSatisfy({ item.setData($0.value, forType: .init($0.key)) })
         else { result(0); return }

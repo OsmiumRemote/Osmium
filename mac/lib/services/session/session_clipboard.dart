@@ -27,7 +27,6 @@ class SessionClipboard {
        _offerLifetime = offerLifetime,
        _onChanged = onChanged {
     _channel.readClipboardRevision = () => _orderedWrite(_platform.readClipboardRevision);
-    _channel.supportedClipboardFormats = _platform.supportedClipboardFormats;
     _channel.writeClipboard = _writeIncoming;
     _channel.clipboardContentChanged = onChanged;
     _channel.outgoingClipboardFileStatus = (phase, progress) {
@@ -418,8 +417,10 @@ class SessionClipboard {
     final readSource = raw ? _clipboardSource(revision, isCurrent) : null;
     Future<bool> ownsClipboard() async =>
         isCurrent() && await _platform.readClipboardRevision() == revision && isCurrent();
-    final sent = await _retrySend(isCurrent,
-        () => _channel.sendClipboardSnapshot(snapshot, isCurrent, readSource: readSource, ownsClipboard: ownsClipboard));
+    Future<bool> send() => _channel.sendClipboardSnapshot(
+      snapshot, isCurrent, readSource: readSource, ownsClipboard: ownsClipboard,
+    );
+    final sent = raw ? await send() : await _retrySend(isCurrent, send);
     if (!sent && isCurrent()) {
       developer.log('Clipboard sync stopped: peer did not confirm delivery', name: 'osmium.clipboard');
     }
@@ -442,13 +443,12 @@ class SessionClipboard {
     return false;
   }
 
-  Future<Map<Object?, Object?>?> Function(List<String>) _clipboardSource(int revision, bool Function() current) =>
-      (requestedFormats) async {
+  Future<Map<Object?, Object?>?> Function() _clipboardSource(int revision, bool Function() current) =>
+      () async {
         if (!current() || await _platform.readClipboardRevision() != revision) return null;
         final snapshot = await _platform.readSessionClipboard(
           manual: true,
           rawFormats: true,
-          requestedFormats: requestedFormats,
           expectedRevision: revision,
         );
         if (!current() || snapshot?['revision'] != revision || snapshot?['retry'] == true ||
@@ -462,7 +462,6 @@ class SessionClipboard {
     _timer?.cancel();
     _timer = null;
     _channel.clipboardContentChanged = null;
-    _channel.supportedClipboardFormats = null;
     _channel.withdrawClipboardContent();
     _channel.cancelContentRequest();
     unawaited(_clipboardFileEvents?.cancel());

@@ -123,11 +123,13 @@ bool CanReadRevision(GtkWindow* window) {
   return !IsWayland(window) || gtk_window_is_active(window);
 }
 
-bool CanPublishFormat(GtkWindow* window, std::string_view name) {
-  if (name.starts_with("gtk:")) {
-    return !IsWayland(window) && (name == "gtk:COMPOUND_TEXT" || name == "gtk:STRING");
+const char* NativeTargetForFormat(GtkWindow* window, const char* name) {
+  const std::string_view format(name);
+  if (format.starts_with("gtk:")) {
+    if (!IsWayland(window) && (format == "gtk:COMPOUND_TEXT" || format == "gtk:STRING")) return name + 4;
+    return nullptr;
   }
-  return !CanonicalMime(name).empty();
+  return CanonicalMime(format).empty() ? nullptr : name;
 }
 
 // GtkClipboard reports ownership changes even when the new selection has the
@@ -218,24 +220,7 @@ struct ReadRequest {
     formats = BoolArg(call, "includeTextAndImage");
     files = BoolArg(call, "includeFiles");
     describeFormats = BoolArg(call, "describeFormats");
-    auto* requested = Argument(call, "requestedFormats");
-    if (requested && fl_value_get_type(requested) != FL_VALUE_TYPE_NULL) {
-      if (fl_value_get_type(requested) != FL_VALUE_TYPE_LIST ||
-          fl_value_get_length(requested) > kMaxFormats) {
-        Finish();
-        return;
-      }
-      requestedFormats.emplace();
-      for (size_t index = 0; index < fl_value_get_length(requested); ++index) {
-        const char* id = ReadString(fl_value_get_list_value(requested, index), 255);
-        if (!id) {
-          Finish();
-          return;
-        }
-        requestedFormats->emplace_back(id);
-      }
-    }
-    rawFormats = BoolArg(call, "rawFormats") || describeFormats || requestedFormats.has_value();
+    rawFormats = BoolArg(call, "rawFormats") || describeFormats;
     auto* last = Argument(call, "previousRevision");
     const bool changed = last && fl_value_get_type(last) == FL_VALUE_TYPE_INT &&
                          fl_value_get_int(last) != revision;
@@ -265,8 +250,6 @@ struct ReadRequest {
         if (!target) continue;
         auto name = FormatForTarget(target);
         if (name.empty() || (IsWayland(window) && name.starts_with("gtk:"))) continue;
-        if (requestedFormats && std::find(requestedFormats->begin(), requestedFormats->end(), name) ==
-                                    requestedFormats->end()) continue;
         const bool exact = name == target;
         const auto existing = std::find_if(available.begin(), available.end(), [&name](const auto& item) {
           return item.name == name;
@@ -487,7 +470,6 @@ struct ReadRequest {
     std::vector<GdkAtom> targets;
   };
   std::vector<Representation> available;
-  std::optional<std::vector<std::string_view>> requestedFormats;
   size_t nextFormat = 0;
   size_t nextAlias = 0;
   size_t totalBytes = 0;
@@ -503,7 +485,7 @@ struct ReadRequest {
 
 struct ClipboardContent {
   ~ClipboardContent() {
-    if (formats) fl_value_unref(formats);
+    if (publishedValues) fl_value_unref(publishedValues);
   }
 
   struct Entry {
@@ -530,7 +512,7 @@ struct ClipboardContent {
   }
 
   std::vector<Entry> entries;
-  FlValue* formats = nullptr;
+  FlValue* publishedValues = nullptr;
   std::string text;
   std::string html;
   std::string uris;
@@ -615,6 +597,7 @@ struct WriteRequest {
   bool SetFormats(FlValue* formats) {
     if (fl_value_get_type(formats) != FL_VALUE_TYPE_MAP || fl_value_get_length(formats) > kMaxFormats) return false;
     size_t total = 0;
+    g_autoptr(FlValue) publishedValues = fl_value_new_list();
     std::optional<ClipboardContent::Entry> text;
     std::optional<ClipboardContent::Entry> rtf;
     std::optional<ClipboardContent::Entry> bmp;
@@ -622,15 +605,16 @@ struct WriteRequest {
       const char* name = ReadString(fl_value_get_map_key(formats, index), 255);
       if (!name) return false;
       const std::string_view id(name);
-      if (!CanPublishFormat(window, id)) continue;
+      const char* target = NativeTargetForFormat(window, name);
+      if (!target) continue;
       auto* value = fl_value_get_map_value(formats, index);
       if (fl_value_get_type(value) != FL_VALUE_TYPE_UINT8_LIST) return false;
       const auto length = fl_value_get_length(value);
       if (length > kMaxContent - total) return false;
       total += length;
       const auto* bytes = fl_value_get_uint8_list(value);
-      content->Add(id.starts_with("gtk:") ? name + 4 : name,
-                   bytes ? bytes : reinterpret_cast<const guchar*>(""), length);
+      content->Add(target, bytes ? bytes : reinterpret_cast<const guchar*>(""), length);
+      fl_value_append(publishedValues, value);
       if (id == "text/plain;charset=utf-8") text = content->entries.back();
       if (id == "text/rtf") rtf = content->entries.back();
       if (id == "image/bmp") bmp = content->entries.back();
@@ -644,8 +628,9 @@ struct WriteRequest {
       content->AddAlias("image/x-bmp", *bmp);
       content->AddAlias("image/x-MS-bmp", *bmp);
     }
-    content->formats = fl_value_ref(formats);
-    return !content->entries.empty();
+    if (content->entries.empty()) return false;
+    content->publishedValues = g_steal_pointer(&publishedValues);
+    return true;
   }
 
   bool SetPaths(FlValue* value) {
@@ -708,30 +693,10 @@ struct WriteRequest {
   std::unique_ptr<ClipboardContent> content = std::make_unique<ClipboardContent>();
 };
 
-void RespondSupportedFormats(GtkWindow* window, FlMethodCall* call) {
-  g_autoptr(FlValue) supported = fl_value_new_list();
-  auto* formats = Argument(call, "formats");
-  if (formats && fl_value_get_type(formats) == FL_VALUE_TYPE_LIST &&
-      fl_value_get_length(formats) <= kMaxFormats) {
-    std::vector<std::string_view> selected;
-    for (size_t index = 0; index < fl_value_get_length(formats); ++index) {
-      const char* name = ReadString(fl_value_get_list_value(formats, index), 255);
-      if (!name || !CanPublishFormat(window, name) ||
-          std::find(selected.begin(), selected.end(), name) != selected.end()) continue;
-      selected.push_back(name);
-      fl_value_append_take(supported, fl_value_new_string(name));
-    }
-  }
-  fl_method_call_respond_success(call, supported, nullptr);
-}
 }  // namespace
 
 bool HandleSessionClipboard(GtkWindow* window, FlMethodCall* call) {
   const char* method = fl_method_call_get_name(call);
-  if (strcmp(method, "supportedClipboardFormats") == 0) {
-    RespondSupportedFormats(window, call);
-    return true;
-  }
   const bool read = strcmp(method, "readSessionClipboard") == 0;
   if (!read && strcmp(method, "writeSessionClipboard") != 0) return false;
   auto* board = gtk_widget_get_clipboard(GTK_WIDGET(window), GDK_SELECTION_CLIPBOARD);
