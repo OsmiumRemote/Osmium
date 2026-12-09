@@ -2161,6 +2161,30 @@ namespace Osmium::Core
         SetState(L"Remote session ended");
     }
 
+    void RemoteSessionCoordinator::DisconnectLanController(std::wstring_view fingerprint)
+    {
+        const auto deviceId = L"lan:" + std::wstring(fingerprint);
+        std::vector<std::wstring> sessions;
+        {
+            std::lock_guard lock(mutex_);
+            for (auto const& [id, session] : hostSessions_)
+                if (session && session->isLan && session->clientDeviceId == deviceId) sessions.push_back(id);
+        }
+        for (auto const& id : sessions) CloseHostSession(id);
+    }
+
+    void RemoteSessionCoordinator::DisconnectLanTarget(std::wstring_view fingerprint)
+    {
+        const auto deviceId = L"lan:" + std::wstring(fingerprint);
+        std::vector<std::wstring> sessions;
+        {
+            std::lock_guard lock(mutex_);
+            for (auto const& [id, session] : sessions_)
+                if (session && session->isLan && session->targetDeviceId == deviceId) sessions.push_back(id);
+        }
+        for (auto const& id : sessions) Cancel(id);
+    }
+
     bool RemoteSessionCoordinator::HasActiveSessions() const
     {
         std::lock_guard lock(mutex_);

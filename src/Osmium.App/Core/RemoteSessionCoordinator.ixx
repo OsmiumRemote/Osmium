@@ -75,6 +75,8 @@ export namespace Osmium::Core
                               std::stop_token cancellation);
         void RunLanHost(LanChannel channel, std::vector<std::byte> request, LanIdentityStore& identities,
                         std::wstring controllerName, std::stop_token cancellation);
+        void DisconnectLanController(std::wstring_view fingerprint);
+        void DisconnectLanTarget(std::wstring_view fingerprint);
         bool IsHostStreaming() const noexcept;
         std::optional<ActiveHostSession> ReadActiveHostSession() const;
         bool HasActiveSessions() const;

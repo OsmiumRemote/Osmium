@@ -57,6 +57,22 @@ namespace winrt::Osmium::ViewModels::implementation
         {
             return m_openPairingLabel;
         }
+        hstring AuthorizedTitle() const
+        {
+            return m_authorizedTitle;
+        }
+        hstring AuthorizedStatus() const
+        {
+            return m_authorizedStatus;
+        }
+        hstring ForgetLabel() const
+        {
+            return m_forgetLabel;
+        }
+        hstring RevokeLabel() const
+        {
+            return m_revokeLabel;
+        }
         hstring PairingStatus() const
         {
             return m_pairingStatus;
@@ -115,18 +131,32 @@ namespace winrt::Osmium::ViewModels::implementation
         }
         bool CanPair() const noexcept;
         bool CanConnect() const noexcept;
+        bool CanForget() const noexcept;
+        bool CanRevoke() const noexcept;
         std::int32_t SelectedIndex() const noexcept
         {
             return m_selectedIndex;
         }
         void SelectedIndex(std::int32_t value);
+        std::int32_t AuthorizedSelectedIndex() const noexcept
+        {
+            return m_authorizedSelectedIndex;
+        }
+        void AuthorizedSelectedIndex(std::int32_t value);
+        hstring SelectedPeerName() const;
+        hstring SelectedControllerName() const;
         Windows::Foundation::Collections::IObservableVector<hstring> Devices() const
         {
             return m_devices;
         }
+        Windows::Foundation::Collections::IObservableVector<hstring> AuthorizedControllers() const
+        {
+            return m_authorizedDevices;
+        }
         Windows::Foundation::IAsyncAction RefreshAsync();
         Windows::Foundation::IAsyncAction ProbeAsync();
         Windows::Foundation::IAsyncAction ConnectAsync();
+        Windows::Foundation::IAsyncAction ForgetSelectedAsync(bool controller);
         void ApplyLanPort();
         Windows::Foundation::IAsyncOperation<hstring> BeginPairingAsync();
         Windows::Foundation::IAsyncAction CompletePairingAsync(bool approved);
@@ -139,15 +169,22 @@ namespace winrt::Osmium::ViewModels::implementation
         void SetStatus(hstring const& value);
         void SetFeedback(hstring const& value);
         void RefreshHostingState();
+        Windows::Foundation::IAsyncAction RefreshAuthorizedControllersAsync();
         void ApplyHosting(bool enabled);
         void UpdateDevices(std::vector<::Osmium::Core::LanPeer> peers);
+        void UpdateAuthorizedControllers(std::vector<::Osmium::Core::LanPeer> controllers);
         void Notify(hstring const& name);
 
         Windows::Foundation::Collections::IObservableVector<hstring> m_devices{ single_threaded_observable_vector<hstring>() };
+        Windows::Foundation::Collections::IObservableVector<hstring> m_authorizedDevices{ single_threaded_observable_vector<hstring>() };
         hstring m_title;
         hstring m_refreshLabel;
         hstring m_pairLabel;
         hstring m_connectLabel;
+        hstring m_authorizedTitle;
+        hstring m_authorizedStatus;
+        hstring m_forgetLabel;
+        hstring m_revokeLabel;
         hstring m_allowHostingLabel;
         hstring m_hostEnabledLabel;
         hstring m_hostDisabledLabel;
@@ -165,12 +202,15 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring m_listenPortText;
         hstring m_status;
         std::vector<::Osmium::Core::LanPeer> m_peers;
+        std::vector<::Osmium::Core::LanPeer> m_authorizedPeers;
         std::stop_source m_scan;
         std::shared_ptr<::Osmium::Core::LanRemoteService> m_service; // retained by background discovery and pairing work
         Microsoft::UI::Dispatching::DispatcherQueueTimer m_hostingTimer{ nullptr };
         std::int32_t m_selectedIndex{ -1 };
+        std::int32_t m_authorizedSelectedIndex{ -1 };
         std::uint32_t m_connectCount{};
         bool m_isBusy{}, m_isPairing{}, m_pairingPending{}, m_isHosting{};
+        bool m_authorizedRefreshInProgress{};
         bool m_remoteControlAllowed{}, m_hostPipelineBusy{}, m_acceptingNewPairs{}, m_pairingBusy{};
         event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };

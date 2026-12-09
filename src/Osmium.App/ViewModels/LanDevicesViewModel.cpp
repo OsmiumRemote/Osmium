@@ -25,6 +25,10 @@ namespace winrt::Osmium::ViewModels::implementation
         m_refreshLabel(hstring(LocalizationService::GetString(L"Lan_Refresh"))),
         m_pairLabel(hstring(LocalizationService::GetString(L"Lan_Pair"))),
         m_connectLabel(hstring(LocalizationService::GetString(L"Lan_Connect"))),
+        m_authorizedTitle(hstring(LocalizationService::GetString(L"Lan_AuthorizedTitle"))),
+        m_authorizedStatus(hstring(LocalizationService::GetString(L"Lan_NoAuthorizedControllers"))),
+        m_forgetLabel(hstring(LocalizationService::GetString(L"Lan_Forget"))),
+        m_revokeLabel(hstring(LocalizationService::GetString(L"Lan_Revoke"))),
         m_allowHostingLabel(hstring(LocalizationService::GetString(L"Lan_AllowHosting"))),
         m_hostEnabledLabel(hstring(LocalizationService::GetString(L"Lan_HostEnabled"))),
         m_hostDisabledLabel(hstring(LocalizationService::GetString(L"Lan_HostDisabled"))),
@@ -46,7 +50,11 @@ namespace winrt::Osmium::ViewModels::implementation
             m_hostingTimer.IsRepeating(true);
             m_hostingTimer.Tick([weak = get_weak()](auto const&, auto const&)
                                 {
-                                    if (auto self = weak.get()) self->RefreshHostingState();
+                                    if (auto self = weak.get())
+                                    {
+                                        self->RefreshHostingState();
+                                        static_cast<void>(self->RefreshAuthorizedControllersAsync());
+                                    }
                                 });
             m_hostingTimer.Start();
         }
@@ -73,6 +81,7 @@ namespace winrt::Osmium::ViewModels::implementation
         }
         Notify(L"ListenPortText");
         RefreshHostingState();
+        static_cast<void>(RefreshAuthorizedControllersAsync());
     }
 
     void LanDevicesViewModel::RefreshHostingState()
@@ -104,6 +113,32 @@ namespace winrt::Osmium::ViewModels::implementation
             m_pairingStatus = pairingStatus;
             Notify(L"PairingStatus");
         }
+        Notify(L"CanRevoke");
+    }
+
+    IAsyncAction LanDevicesViewModel::RefreshAuthorizedControllersAsync()
+    {
+        if (!m_service || m_authorizedRefreshInProgress) co_return;
+        m_authorizedRefreshInProgress = true;
+        const auto service = m_service;
+        const auto weak = get_weak();
+        const winrt::apartment_context ui;
+        std::vector<::Osmium::Core::LanPeer> controllers;
+        bool succeeded{};
+        co_await winrt::resume_background();
+        try
+        {
+            controllers = service->GetAuthorizedControllers();
+            succeeded = true;
+        }
+        catch (...) { }
+        try { co_await ui; }
+        catch (...) { co_return; }
+        auto self = weak.get();
+        if (!self) co_return;
+        self->m_authorizedRefreshInProgress = false;
+        if (self->m_service == service && succeeded)
+            self->UpdateAuthorizedControllers(std::move(controllers));
     }
 
     void LanDevicesViewModel::IsHosting(bool value)
@@ -130,6 +165,8 @@ namespace winrt::Osmium::ViewModels::implementation
         const auto service = m_service;
         m_isBusy = true;
         Notify(L"IsBusy");
+        Notify(L"CanForget");
+        Notify(L"CanRevoke");
         Notify(L"CanPair");
         Notify(L"CanConnect");
         SetFeedback({});
@@ -152,6 +189,8 @@ namespace winrt::Osmium::ViewModels::implementation
         if (failureKey.empty()) m_listenPortText = hstring(std::to_wstring(port));
         RefreshHostingState();
         Notify(L"IsBusy");
+        Notify(L"CanForget");
+        Notify(L"CanRevoke");
         Notify(L"CanPair");
         Notify(L"CanConnect");
         SetFeedback(failureKey.empty() ? hstring{} : hstring(LocalizationService::GetString(failureKey)));
@@ -191,17 +230,27 @@ namespace winrt::Osmium::ViewModels::implementation
         const hstring searchFailed{ LocalizationService::GetString(L"Lan_SearchFailed") };
         m_isBusy = true;
         Notify(L"IsBusy");
+        Notify(L"CanForget");
+        Notify(L"CanRevoke");
         Notify(L"CanPair");
         Notify(L"CanConnect");
         SetStatus(hstring(LocalizationService::GetString(L"Lan_Searching")));
 
         std::vector<::Osmium::Core::LanPeer> peers;
+        std::vector<::Osmium::Core::LanPeer> controllers;
         std::wstring failure;
         bool cancelled{};
         co_await winrt::resume_background();
         try
         {
             peers = service->RefreshDiscovery(cancellation);
+            try
+            {
+                controllers = service->GetAuthorizedControllers();
+            }
+            catch (...)
+            {
+            }
         }
         catch (...)
         {
@@ -212,6 +261,7 @@ namespace winrt::Osmium::ViewModels::implementation
                 try
                 {
                     peers = service->GetDevices();
+                    controllers = service->GetAuthorizedControllers();
                 }
                 catch (...)
                 {
@@ -242,6 +292,7 @@ namespace winrt::Osmium::ViewModels::implementation
         else
         {
             self->UpdateDevices(std::move(peers));
+            self->UpdateAuthorizedControllers(std::move(controllers));
             if (!failure.empty()) self->SetStatus(hstring(failure));
             else if (self->m_peers.empty()) self->SetStatus(hstring(LocalizationService::GetString(L"Lan_NoDevices")));
             else
@@ -252,6 +303,8 @@ namespace winrt::Osmium::ViewModels::implementation
         }
         self->m_isBusy = false;
         self->Notify(L"IsBusy");
+        self->Notify(L"CanForget");
+        self->Notify(L"CanRevoke");
         self->Notify(L"CanPair");
         self->Notify(L"CanConnect");
     }
@@ -276,11 +329,14 @@ namespace winrt::Osmium::ViewModels::implementation
         const auto weak = get_weak();
         m_isBusy = true;
         Notify(L"IsBusy");
+        Notify(L"CanForget");
+        Notify(L"CanRevoke");
         Notify(L"CanPair");
         Notify(L"CanConnect");
         SetStatus(hstring(LocalizationService::GetString(L"Lan_Probing")));
 
         std::vector<::Osmium::Core::LanPeer> peers;
+        std::vector<::Osmium::Core::LanPeer> controllers;
         std::wstring failureKey;
         std::wstring fingerprint;
         std::wstring peerName;
@@ -294,6 +350,7 @@ namespace winrt::Osmium::ViewModels::implementation
             peerName = peer.Name;
             peerAddress = peer.Address;
             peers = service->GetDevices();
+            controllers = service->GetAuthorizedControllers();
         }
         catch (LanRemoteException const& error)
         {
@@ -318,6 +375,8 @@ namespace winrt::Osmium::ViewModels::implementation
         if (!self) co_return;
         self->m_isBusy = false;
         self->Notify(L"IsBusy");
+        self->Notify(L"CanForget");
+        self->Notify(L"CanRevoke");
         self->Notify(L"CanPair");
         self->Notify(L"CanConnect");
         if (cancelled) co_return;
@@ -328,6 +387,7 @@ namespace winrt::Osmium::ViewModels::implementation
         }
 
         self->UpdateDevices(std::move(peers));
+        self->UpdateAuthorizedControllers(std::move(controllers));
         for (std::size_t index = 0; index < self->m_peers.size(); ++index)
         {
             if (self->m_peers[index].Fingerprint == fingerprint)
@@ -357,6 +417,7 @@ namespace winrt::Osmium::ViewModels::implementation
         std::wstring failureKey;
         bool cancelled{};
         std::vector<::Osmium::Core::LanPeer> peers;
+        std::vector<::Osmium::Core::LanPeer> controllers;
         co_await winrt::resume_background();
         try
         {
@@ -375,6 +436,7 @@ namespace winrt::Osmium::ViewModels::implementation
         try
         {
             peers = service->GetDevices();
+            controllers = service->GetAuthorizedControllers();
         }
         catch (...)
         {
@@ -392,12 +454,86 @@ namespace winrt::Osmium::ViewModels::implementation
         auto self = weak.get();
         if (!self) co_return;
         self->UpdateDevices(std::move(peers));
+        self->UpdateAuthorizedControllers(std::move(controllers));
         self->RefreshHostingState();
         if (self->m_connectCount) --self->m_connectCount;
         if (cancelled) co_return;
         if (!failureKey.empty()) self->SetStatus(hstring(LocalizationService::GetString(failureKey)));
         else if (self->m_connectCount == 0)
             self->SetStatus(hstring(LocalizationService::GetString(L"Lan_ConnectionEnded")));
+    }
+
+    IAsyncAction LanDevicesViewModel::ForgetSelectedAsync(bool controller)
+    {
+        if (!m_service || (controller ? !CanRevoke() : !CanForget())) co_return;
+        const auto peer = controller
+            ? m_authorizedPeers[static_cast<std::size_t>(m_authorizedSelectedIndex)]
+            : m_peers[static_cast<std::size_t>(m_selectedIndex)];
+        const auto service = m_service;
+        const auto weak = get_weak();
+        const winrt::apartment_context ui;
+        m_isBusy = true;
+        Notify(L"IsBusy");
+        Notify(L"CanPair");
+        Notify(L"CanConnect");
+        Notify(L"CanForget");
+        Notify(L"CanRevoke");
+
+        bool removed{};
+        std::wstring failureKey;
+        std::vector<::Osmium::Core::LanPeer> peers;
+        std::vector<::Osmium::Core::LanPeer> controllers;
+        co_await winrt::resume_background();
+        try
+        {
+            removed = service->Forget(peer.Fingerprint, controller);
+        }
+        catch (LanRemoteException const& error)
+        {
+            failureKey = error.ResourceKey();
+        }
+        catch (...)
+        {
+            failureKey = L"Lan_ErrorStorage";
+        }
+        try
+        {
+            peers = service->GetDevices();
+        }
+        catch (...)
+        {
+            if (failureKey.empty()) failureKey = L"Lan_ErrorStorage";
+        }
+        try
+        {
+            controllers = service->GetAuthorizedControllers();
+        }
+        catch (...)
+        {
+            if (failureKey.empty()) failureKey = L"Lan_ErrorStorage";
+        }
+
+        try
+        {
+            co_await ui;
+        }
+        catch (...)
+        {
+            co_return;
+        }
+        auto self = weak.get();
+        if (!self) co_return;
+        self->m_isBusy = false;
+        self->UpdateDevices(std::move(peers));
+        self->UpdateAuthorizedControllers(std::move(controllers));
+        self->RefreshHostingState();
+        self->Notify(L"IsBusy");
+        self->Notify(L"CanPair");
+        self->Notify(L"CanConnect");
+        self->Notify(L"CanForget");
+        self->Notify(L"CanRevoke");
+        if (!failureKey.empty()) self->SetStatus(hstring(LocalizationService::GetString(failureKey)));
+        else if (!removed) self->SetStatus(hstring(LocalizationService::GetString(L"Lan_ErrorNotPaired")));
     }
 
     bool LanDevicesViewModel::CanPair() const noexcept
@@ -415,6 +551,31 @@ namespace winrt::Osmium::ViewModels::implementation
             m_peers[static_cast<std::size_t>(m_selectedIndex)].IsPaired;
     }
 
+    bool LanDevicesViewModel::CanForget() const noexcept
+    {
+        return !IsBusy() && !m_pairingPending && !m_hostPipelineBusy && m_selectedIndex >= 0 &&
+            static_cast<std::size_t>(m_selectedIndex) < m_peers.size() &&
+            m_peers[static_cast<std::size_t>(m_selectedIndex)].IsPaired;
+    }
+
+    bool LanDevicesViewModel::CanRevoke() const noexcept
+    {
+        return !IsBusy() && !m_pairingPending && !m_hostPipelineBusy && m_authorizedSelectedIndex >= 0 &&
+            static_cast<std::size_t>(m_authorizedSelectedIndex) < m_authorizedPeers.size();
+    }
+
+    hstring LanDevicesViewModel::SelectedPeerName() const
+    {
+        return m_selectedIndex >= 0 && static_cast<std::size_t>(m_selectedIndex) < m_peers.size()
+            ? hstring(m_peers[static_cast<std::size_t>(m_selectedIndex)].Name) : hstring{};
+    }
+
+    hstring LanDevicesViewModel::SelectedControllerName() const
+    {
+        return m_authorizedSelectedIndex >= 0 && static_cast<std::size_t>(m_authorizedSelectedIndex) < m_authorizedPeers.size()
+            ? hstring(m_authorizedPeers[static_cast<std::size_t>(m_authorizedSelectedIndex)].Name) : hstring{};
+    }
+
     void LanDevicesViewModel::SelectedIndex(std::int32_t value)
     {
         if (value < -1 || (value >= 0 && static_cast<std::size_t>(value) >= m_peers.size())) value = -1;
@@ -423,6 +584,18 @@ namespace winrt::Osmium::ViewModels::implementation
         Notify(L"SelectedIndex");
         Notify(L"CanPair");
         Notify(L"CanConnect");
+        Notify(L"CanForget");
+        Notify(L"SelectedPeerName");
+    }
+
+    void LanDevicesViewModel::AuthorizedSelectedIndex(std::int32_t value)
+    {
+        if (value < -1 || (value >= 0 && static_cast<std::size_t>(value) >= m_authorizedPeers.size())) value = -1;
+        if (m_authorizedSelectedIndex == value) return;
+        m_authorizedSelectedIndex = value;
+        Notify(L"AuthorizedSelectedIndex");
+        Notify(L"CanRevoke");
+        Notify(L"SelectedControllerName");
     }
 
     void LanDevicesViewModel::UpdateDevices(std::vector<::Osmium::Core::LanPeer> peers)
@@ -440,6 +613,42 @@ namespace winrt::Osmium::ViewModels::implementation
         Notify(L"SelectedIndex");
         Notify(L"CanPair");
         Notify(L"CanConnect");
+        Notify(L"CanForget");
+        Notify(L"SelectedPeerName");
+    }
+
+    void LanDevicesViewModel::UpdateAuthorizedControllers(std::vector<::Osmium::Core::LanPeer> controllers)
+    {
+        const bool unchanged = controllers.size() == m_authorizedPeers.size() &&
+            std::ranges::equal(controllers, m_authorizedPeers, [](auto const& left, auto const& right)
+            {
+                return left.Fingerprint == right.Fingerprint && left.Name == right.Name &&
+                    left.Address == right.Address && left.Port == right.Port;
+            });
+        if (unchanged) return;
+        std::wstring selectedFingerprint;
+        if (m_authorizedSelectedIndex >= 0 && static_cast<std::size_t>(m_authorizedSelectedIndex) < m_authorizedPeers.size())
+            selectedFingerprint = m_authorizedPeers[static_cast<std::size_t>(m_authorizedSelectedIndex)].Fingerprint;
+        m_authorizedPeers = std::move(controllers);
+        m_authorizedDevices.Clear();
+        for (auto const& peer : m_authorizedPeers)
+        {
+            m_authorizedDevices.Append(hstring(std::format(L"{}\n{}:{} · {}", peer.Name, peer.Address,
+                                                           peer.Port, peer.Fingerprint.substr(0, 16))));
+        }
+        m_authorizedStatus = m_authorizedPeers.empty()
+            ? hstring(LocalizationService::GetString(L"Lan_NoAuthorizedControllers")) : hstring{};
+        m_authorizedSelectedIndex = -1;
+        if (!selectedFingerprint.empty())
+        {
+            const auto selected = std::ranges::find(m_authorizedPeers, selectedFingerprint, &::Osmium::Core::LanPeer::Fingerprint);
+            if (selected != m_authorizedPeers.end())
+                m_authorizedSelectedIndex = static_cast<std::int32_t>(selected - m_authorizedPeers.begin());
+        }
+        Notify(L"AuthorizedStatus");
+        Notify(L"AuthorizedSelectedIndex");
+        Notify(L"CanRevoke");
+        Notify(L"SelectedControllerName");
     }
 
     IAsyncOperation<hstring> LanDevicesViewModel::BeginPairingAsync()
@@ -454,6 +663,8 @@ namespace winrt::Osmium::ViewModels::implementation
         const auto weak = get_weak();
         m_isPairing = true;
         Notify(L"IsBusy");
+        Notify(L"CanForget");
+        Notify(L"CanRevoke");
         Notify(L"CanPair");
         Notify(L"CanConnect");
         SetStatus(hstring(LocalizationService::GetString(L"Lan_PairingStarting")));
@@ -489,6 +700,8 @@ namespace winrt::Osmium::ViewModels::implementation
         if (!self) co_return hstring{};
         self->m_isPairing = false;
         self->Notify(L"IsBusy");
+        self->Notify(L"CanForget");
+        self->Notify(L"CanRevoke");
         self->Notify(L"CanPair");
         self->Notify(L"CanConnect");
         if (cancelled) co_return hstring{};
@@ -517,6 +730,8 @@ namespace winrt::Osmium::ViewModels::implementation
         const auto weak = get_weak();
         m_isPairing = true;
         Notify(L"IsBusy");
+        Notify(L"CanForget");
+        Notify(L"CanRevoke");
         Notify(L"CanPair");
         Notify(L"CanConnect");
 
@@ -568,6 +783,8 @@ namespace winrt::Osmium::ViewModels::implementation
         else if (self->m_peers.empty())
             self->SetStatus(hstring(LocalizationService::GetString(L"Lan_NoDevices")));
         self->Notify(L"IsBusy");
+        self->Notify(L"CanForget");
+        self->Notify(L"CanRevoke");
         self->Notify(L"CanPair");
         self->Notify(L"CanConnect");
     }

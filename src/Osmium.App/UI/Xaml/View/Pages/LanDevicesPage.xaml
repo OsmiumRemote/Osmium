@@ -51,6 +51,14 @@
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
+                    <Button Content="{x:Bind ViewModel.ForgetLabel, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.CanForget, Mode=OneWay}" Click="Forget_Click" />
+                    <TextBlock Text="{x:Bind ViewModel.AuthorizedTitle, Mode=OneWay}" FontWeight="SemiBold" />
+                    <TextBlock Text="{x:Bind ViewModel.AuthorizedStatus, Mode=OneWay}" TextWrapping="Wrap" />
+                    <ListView ItemsSource="{x:Bind ViewModel.AuthorizedControllers, Mode=OneWay}"
+                              SelectedIndex="{x:Bind ViewModel.AuthorizedSelectedIndex, Mode=TwoWay}" MinHeight="72" />
+                    <Button Content="{x:Bind ViewModel.RevokeLabel, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.CanRevoke, Mode=OneWay}" Click="Revoke_Click" />
                 </StackPanel>
             </Border>
         </StackPanel>

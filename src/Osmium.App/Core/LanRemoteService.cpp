@@ -421,6 +421,19 @@ namespace Osmium::Core
             return peers;
         }
 
+        bool Forget(std::wstring_view fingerprint, bool controller)
+        {
+            if (sessions.HasActiveHostPipeline()) throw LanRemoteException(L"Lan_ErrorBusy");
+            if (!identities.Remove(fingerprint, controller)) return false;
+            if (controller) sessions.DisconnectLanController(fingerprint);
+            else sessions.DisconnectLanTarget(fingerprint);
+            {
+                std::lock_guard lock(gate);
+                detected.erase(fingerprint);
+            }
+            return true;
+        }
+
         LanPeer Probe(std::wstring address, std::uint16_t port, std::stop_token cancellation)
         {
             LanIPv4Address parsed{};
@@ -1224,6 +1237,11 @@ namespace Osmium::Core
     std::vector<LanPeer> LanRemoteService::GetAuthorizedControllers()
     {
         return impl_->GetAuthorizedControllers();
+    }
+
+    bool LanRemoteService::Forget(std::wstring_view fingerprint, bool controller)
+    {
+        return impl_->Forget(fingerprint, controller);
     }
 
     LanPeer LanRemoteService::Probe(std::wstring address, std::uint16_t port, std::stop_token cancellation)

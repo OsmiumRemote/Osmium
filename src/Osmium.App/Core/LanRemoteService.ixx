@@ -45,6 +45,7 @@ export namespace Osmium::Core
         std::vector<LanPeer> RefreshDiscovery(std::stop_token cancellation = {});
         std::vector<LanPeer> GetDevices();
         std::vector<LanPeer> GetAuthorizedControllers();
+        bool Forget(std::wstring_view fingerprint, bool controller);
         LanPeer Probe(std::wstring address, std::uint16_t port, std::stop_token cancellation);
         LanPairingPrompt BeginPairing(LanPeer peer, std::stop_token cancellation);
         LanPeer CompletePairing(bool approved, std::stop_token cancellation);
