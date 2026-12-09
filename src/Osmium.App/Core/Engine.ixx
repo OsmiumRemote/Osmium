@@ -384,7 +384,7 @@ export namespace Osmium::Core
             if (!transport.handle || authTag.size() != 32) return false;
             const auto config = NativeClientConfig(profile);
             return Export<decltype(&Osmium_AuthenticateClient)>("Osmium_AuthenticateClient")(
-                transport.handle, authTag.data(), &config, timeoutMs) != 0;
+                transport.handle, authTag.data(), &config, timeoutMs) == 1;
         }
 
         int RunClientSession(Transport const& transport, ClientProfile const& profile) const
@@ -422,7 +422,7 @@ export namespace Osmium::Core
             if (!transport.handle || temporaryTag.size() != 32 || fixedTag.size() != 32) return false;
             return Export<decltype(&Osmium_WaitClientAuthHost)>("Osmium_WaitClientAuthHost")(
                 transport.handle, temporaryTag.data(), fixedTag.data(), hasFixedCode ? 1 : 0,
-                timeoutMs, &negotiatedProfile) != 0;
+                timeoutMs, &negotiatedProfile) == 1;
         }
 
         void* StartHostSession(Transport const& transport, OsmiumHostConfig const& hostProfile,
@@ -484,16 +484,6 @@ export namespace Osmium::Core
         void StopHostSession(void* host) const noexcept
         {
             if (host) Export<decltype(&Osmium_StopHostSession)>("Osmium_StopHostSession")(host);
-        }
-
-        bool WaitHostClientAuth(Transport const& transport, std::span<std::uint8_t const> temporaryTag,
-            std::span<std::uint8_t const> fixedTag, bool hasFixed, int timeoutMs,
-            OsmiumClientConfig& negotiated) const
-        {
-            if (!transport.handle || temporaryTag.size() != 32 || fixedTag.size() != 32) return false;
-            return Export<decltype(&Osmium_WaitClientAuthHost)>("Osmium_WaitClientAuthHost")(
-                transport.handle, temporaryTag.data(), fixedTag.data(), hasFixed ? 1 : 0,
-                timeoutMs, &negotiated) != 0;
         }
 
         void StopClientSession() const noexcept

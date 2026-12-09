@@ -699,7 +699,7 @@ namespace Osmium::Core
             if (!session->relay->Establish(clientCandidates, session->relayOnly) || session->cancelled)
                 throw std::runtime_error("Could not establish host transport");
             OsmiumClientConfig negotiated{};
-            if (!engine_.WaitHostClientAuth(session->transport, expectedTemporary, expectedFixed,
+            if (!engine_.WaitClientAuthHost(session->transport, expectedTemporary, expectedFixed,
                                             session->hasFixedCode, 15000, negotiated))
             {
                 signaling_.SendConnectRejected(session->id, session->clientDeviceId,
