@@ -71,16 +71,13 @@ enum ClipboardReceipt { synced, cancelled, failed }
 
 /// Deduplicates the same source copy across parallel direct sessions.
 abstract final class ClipboardCopyHistory {
-  static final _copies = <String, ClipboardStamp>{};
+  static final _copies = <String, int>{};
 
   static bool contains(ClipboardStamp stamp) =>
-      _copies[String.fromCharCodes(stamp.source)]?.copyId == stamp.copyId;
+      _copies[String.fromCharCodes(stamp.source)] == stamp.copyId;
 
-  static bool accept(ClipboardStamp stamp) {
-    final key = String.fromCharCodes(stamp.source);
-    if (_copies[key]?.copyId == stamp.copyId) return false;
-    _copies[key] = stamp;
-    return true;
+  static void remember(ClipboardStamp stamp) {
+    _copies[String.fromCharCodes(stamp.source)] = stamp.copyId;
   }
 
   static void clear(Uint8List source) =>
@@ -93,9 +90,7 @@ class ClipboardExchange {
     required this.enabled,
     required this.body,
     required this.status,
-  }) : received = ClipboardReceiver(
-         (phase, size) => status(false, phase, 'raw', size),
-       );
+  }) : received = ClipboardReceiver((phase) => status(false, phase));
 
   final ClipboardReceiver received;
   final bool Function() enabled;
@@ -104,8 +99,7 @@ class ClipboardExchange {
     bool Function() allowed,
   )
   body;
-  final void Function(bool outgoing, String phase, String type, int size)
-  status;
+  final void Function(bool outgoing, String phase) status;
   int _generation = 0;
 
   static const maxBytes = ClipboardRawManifest.maxBytes;
@@ -147,55 +141,43 @@ class ClipboardExchange {
     final generation = ++_generation;
     bool stillCurrent() => generation == _generation && enabled() && current();
 
-    final manifest = ClipboardRawManifest.fromSnapshot(snapshot);
-    if (snapshot['tooLarge'] == true ||
-        (manifest != null && manifest.size > inlineLimit.clamp(0, maxBytes))) {
-      status(true, 'tooLarge', 'raw', manifest?.size ?? -1);
-      return false;
-    }
-    final metadata = manifest?.encode();
-    if (manifest == null ||
-        metadata == null ||
-        metadata.length > ClipboardRawManifest.maxMetadataBytes) {
-      status(true, 'failed', 'raw', -1);
+    final item = ClipboardRawManifest.encodeSnapshot(
+      snapshot, stamp.encode(), inlineLimit.clamp(0, maxBytes),
+    );
+    final bytes = item.bytes;
+    if (bytes == null) {
+      status(true, item.tooLarge ? 'tooLarge' : 'failed');
       return false;
     }
     ClipboardReceipt receipt = ClipboardReceipt.failed;
     try {
       if (ownsClipboard != null && !await ownsClipboard()) return false;
       if (!stillCurrent()) return false;
-      final bytes = manifest.encodePacket(
-        snapshot['formats'],
-        metadata,
-        prefix: stamp.encode(),
-      );
-      if (bytes != null && stillCurrent()) {
-        status(true, 'transferring', 'raw', manifest.size);
-        receipt = await body(bytes, stillCurrent);
-      }
+      status(true, 'transferring');
+      receipt = await body(bytes, stillCurrent);
     } on Exception {
       // Native access can end while reading the clipboard.
     }
-    if (stillCurrent()) status(true, receipt.name, 'raw', manifest.size);
+    if (stillCurrent()) status(true, receipt.name);
     return receipt != ClipboardReceipt.failed;
   }
 }
 
 class ClipboardReceiver {
   ClipboardReceiver(this._emit);
-  final void Function(String phase, int size) _emit;
+  final void Function(String phase) _emit;
   int? latestTransfer;
 
-  bool beginTransfer(int id, int size) {
+  bool beginTransfer(int id) {
     final latest = latestTransfer;
     if (latest != null && (id - latest).toSigned(32) <= 0) return false;
     latestTransfer = id;
-    _emit('transferring', size);
+    _emit('transferring');
     return true;
   }
 
-  void endTransfer(int id, int size, String phase) {
-    if (id == latestTransfer) _emit(phase, size);
+  void endTransfer(int id, String phase) {
+    if (id == latestTransfer) _emit(phase);
   }
 
   Future<ClipboardReceipt> deliver(

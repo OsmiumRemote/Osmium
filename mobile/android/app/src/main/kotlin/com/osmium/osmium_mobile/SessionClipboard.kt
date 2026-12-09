@@ -29,7 +29,6 @@ import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.Executors
 
-private const val REMOTE_MARKER = "org.osmium.clipboard.remote"
 private const val STAMP_MARKER = "org.osmium.clipboard.stamp"
 private const val STAGE_MARKER = "org.osmium.clipboard.stage"
 private const val STAMP_BYTES = 32
@@ -211,7 +210,7 @@ internal class SessionClipboard(private val activity: MainActivity) {
         val clip = try {
             val description = manager?.primaryClipDescription
             if (manager == null || description == null || description.timestamp != revision ||
-                description.extras?.getBoolean(REMOTE_MARKER) == true ||
+                description.remoteStamp() != null ||
                 description.mimeTypeCount !in 1..MAX_FORMATS ||
                 (0 until description.mimeTypeCount).any { description.getMimeType(it).isFileMimeType() }
             ) {
@@ -224,7 +223,7 @@ internal class SessionClipboard(private val activity: MainActivity) {
         }
         if (clip == null || clip.itemCount != 1 ||
             clip.description.timestamp != revision ||
-            clip.description.extras?.getBoolean(REMOTE_MARKER) == true
+            clip.description.remoteStamp() != null
         ) {
             result.success(null)
             return
@@ -341,7 +340,6 @@ internal class SessionClipboard(private val activity: MainActivity) {
                             ?.getString(STAGE_MARKER)?.takeIf(tokenPattern::matches)
                             ?.let { File(clipboardDirectory(activity), it) }
                         clip.description.extras = PersistableBundle().apply {
-                            putBoolean(REMOTE_MARKER, true)
                             putString(STAMP_MARKER, stamp)
                             if (directory != null) putString(STAGE_MARKER, directory.name)
                         }
@@ -429,7 +427,7 @@ private fun byteLimit(args: Map<*, *>?): Int =
     (args?.get("maxBytes") as? Number)?.toLong()?.coerceIn(0, MAX_BYTES.toLong())?.toInt() ?: MAX_BYTES
 
 private fun ClipDescription.remoteStamp(): String? =
-    extras?.takeIf { it.getBoolean(REMOTE_MARKER) }?.getString(STAMP_MARKER)
+    extras?.getString(STAMP_MARKER)
 
 private fun clipboardSourceArgument(call: MethodCall): ByteArray? =
     ((call.arguments as? Map<*, *>)?.get("sourceUuid") as? ByteArray)

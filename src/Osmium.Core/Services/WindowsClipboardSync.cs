@@ -90,20 +90,13 @@ public sealed class WindowsClipboardSync(
             byte[]? packet = null;
             for (int attempt = 1; attempt <= MaxAttempts && MaySend(); attempt++)
             {
-                var source = WindowsClipboardHelper.ReadRawClipboard(sequence, imagesEnabled(), out bool tooLarge);
-                int? size = source == null ? null : ClipboardRaw.GetBodySize(source.Formats);
-                if (tooLarge || source != null && (size == null || size > InlineLimit))
+                packet = WindowsClipboardHelper.ReadRawClipboardPacket(sequence, imagesEnabled(), InlineLimit, out bool tooLarge);
+                if (tooLarge)
                 {
                     if (MaySend()) channel.ReportClipboard(new ClipboardUpdate.TooLarge(true));
                     return;
                 }
-                if (source != null && size is int bodySize)
-                {
-                    byte[] metadata = ClipboardRaw.EncodeManifest(source.Formats);
-                    if (metadata.Length > ClipboardRaw.MaxMetadataBytes) return;
-                    packet = WindowsClipboardHelper.ReadRawClipboardPacket(source, metadata, bodySize, sequence);
-                    if (packet != null) break;
-                }
+                if (packet != null) break;
                 if (attempt < MaxAttempts) await Task.Delay(60 * attempt).ConfigureAwait(false);
             }
 
@@ -140,7 +133,6 @@ public sealed class WindowsClipboardSync(
             !channel.IsFromClipboardPeer(payload.AsSpan(0, ClipboardRaw.StampBytes)) ||
             ClipboardRaw.ReadPacket(payload) is not { } bundle) return ClipboardWriteResult.Unavailable;
         if (bundle.Body.Length > InlineLimit) return ClipboardWriteResult.TooLarge;
-        if (WindowsClipboardHelper.IsCurrentClipboardCopy(bundle.Stamp.Span)) return ClipboardWriteResult.Duplicate;
         if (!WindowsClipboardHelper.WriteRawClipboard(bundle, sequence, imagesEnabled(), RecordRemoteWrite, out bool duplicate))
             return ClipboardWriteResult.Unavailable;
         return duplicate ? ClipboardWriteResult.Duplicate : ClipboardWriteResult.Written;

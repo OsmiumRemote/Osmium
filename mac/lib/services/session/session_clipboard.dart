@@ -67,7 +67,7 @@ class SessionClipboard {
   static int _localOfferSerial = 0;
   int? _lastFileOfferRevision;
   _ClipboardFileOffer? _incomingOffer;
-  final _nativeOffers = <int, _ClipboardFileOffer>{};
+  _ClipboardFileOffer? _publishingOffer;
   StreamSubscription<Map<Object?, Object?>>? _clipboardFileEvents;
   bool _hasFinderPaste = false;
 
@@ -81,7 +81,7 @@ class SessionClipboard {
 
   bool get _canReceiveClipboardFiles => _active && _channel.canReceiveClipboardFiles;
 
-  void _fileStatus(String phase, [double? progress]) {
+  void _fileStatus(String phase) {
     _setStatus(phase, incoming: true, file: true);
   }
 
@@ -107,7 +107,6 @@ class SessionClipboard {
   }
 
   Future<void> _withdrawNativeOffer(_ClipboardFileOffer offer) async {
-    _nativeOffers.remove(offer.local);
     if (_hasFinderPaste) await _platform.withdrawClipboardFileOffer(offer.local);
   }
 
@@ -129,7 +128,6 @@ class SessionClipboard {
         if (previous.stamp.copiedAt != stamp.copiedAt || !previous.manifest.matches(manifest)) return false;
         final retry = (local: previous.local, remote: remote, manifest: manifest, stamp: stamp);
         _incomingOffer = retry;
-        if (_hasFinderPaste) _nativeOffers[retry.local] = retry;
         _lastFileOfferRevision = remote;
         return true;
       }
@@ -139,13 +137,17 @@ class SessionClipboard {
       if (!_hasFinderPaste) {
         next = offer;
       } else if (expected != null) {
-        _nativeOffers[local] = offer;
-        final result = await _platform.publishClipboardFileOffer(
-          local, manifest.nativeEntries, expected, stamp: stamp.encode(),
-        );
-        if (result != 1) _nativeOffers.remove(local);
+        _publishingOffer = offer;
+        int? result;
+        try {
+          result = await _platform.publishClipboardFileOffer(
+            local, manifest.nativeEntries, expected, stamp: stamp.encode(),
+          );
+        } finally {
+          _publishingOffer = null;
+        }
         if (!_canReceiveClipboardFiles) {
-          await _withdrawNativeOffer(offer);
+          if (result == 1) await _withdrawNativeOffer(offer);
           return false;
         }
         if (result == 1) next = offer;
@@ -157,19 +159,26 @@ class SessionClipboard {
     _incomingOffer = next;
     if (handled) {
       _lastFileOfferRevision = remote;
-      if (stamp != null && bytes != null) ClipboardCopyHistory.accept(stamp);
+      if (stamp != null && bytes != null) ClipboardCopyHistory.remember(stamp);
     }
     if (previous != null) await _withdrawNativeOffer(previous);
     _fileOfferChanged();
     return handled;
   });
 
+  _ClipboardFileOffer? _finderOffer(Object? revision) {
+    final current = _incomingOffer;
+    if (current?.local == revision) return current;
+    final publishing = _publishingOffer;
+    return publishing?.local == revision ? publishing : null;
+  }
+
   Future<void> _pasteRequested(Map<Object?, Object?> event) async {
     final request = event['requestID'];
     final root = event['stagingRoot'];
     if (event['type'] != 'clipboardFilePaste' || request is! String || root is! String) return;
     final revision = event['offerRevision'];
-    if (!_nativeOffers.containsKey(revision)) return; // Another session owns this native offer.
+    if (_finderOffer(revision) == null) return; // Another session owns this native offer.
     if (!_canReceiveClipboardFiles) {
       await _platform.completeClipboardFilePaste(request, false);
       return;
@@ -178,7 +187,7 @@ class SessionClipboard {
 
     var ready = false;
     try {
-      final offer = _nativeOffers[revision];
+      final offer = _finderOffer(revision);
       if (offer == null || !_canReceiveClipboardFiles) return;
       ready = await _downloadFiles(
         offer,
@@ -239,8 +248,7 @@ class SessionClipboard {
       succeeded = await result;
       return succeeded;
     } finally {
-      _fileStatus(succeeded ? 'synced' : download.cancelledByUser ? 'cancelled' : 'failed',
-          succeeded ? 1 : null);
+      _fileStatus(succeeded ? 'synced' : download.cancelledByUser ? 'cancelled' : 'failed');
     }
   }
 
@@ -252,30 +260,20 @@ class SessionClipboard {
   }
 
   Future<bool?> _writeIncoming(
-    Object value,
-    int? expected,
-    bool Function() isCurrent, {
-    Uint8List? stamp,
-  }) {
-    if (expected == null) return Future.value(false);
-    return _orderedWrite(() async {
-      if (!isCurrent()) return null;
-      if (!_active ||
-          !(value is List<String> ? _channel.canReceiveClipboardFiles : _channel.canSendClipboard)) {
-        return false;
-      }
-      final origin = stamp == null ? null : ClipboardStamp.decode(stamp);
-      if (stamp != null) {
-        if (origin == null || !_channel.acceptsClipboardStamp(origin)) return false;
-        if (ClipboardCopyHistory.contains(origin)) return null;
-      }
-      final result = await _platform.writeSessionClipboard(
-        value, expectedRevision: expected, stamp: stamp,
-      );
-      if (origin != null && result != false) ClipboardCopyHistory.accept(origin);
-      return result;
-    });
-  }
+    Map<String, Uint8List> formats,
+    int expected,
+    bool Function() isCurrent,
+    ClipboardStamp origin,
+  ) => _orderedWrite(() async {
+    if (!isCurrent()) return null;
+    if (!_active || !_channel.canSendClipboard) return false;
+    if (ClipboardCopyHistory.contains(origin)) return null;
+    final result = await _platform.writeSessionClipboard(
+      {'formats': formats}, expectedRevision: expected, stamp: origin.encode(),
+    );
+    if (result != false) ClipboardCopyHistory.remember(origin);
+    return result;
+  });
 
   Timer? _timer;
   int? _revision;
@@ -455,7 +453,6 @@ class SessionClipboard {
     final offer = _incomingOffer;
     _incomingOffer = null;
     if (offer != null) unawaited(_withdrawNativeOffer(offer));
-    _nativeOffers.clear();
     _channel.cancelAllClipboardDownloads();
     _channel.outgoingClipboardFileStatus = null;
   }

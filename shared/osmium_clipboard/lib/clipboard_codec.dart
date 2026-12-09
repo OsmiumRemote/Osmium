@@ -20,30 +20,6 @@ class ClipboardRawManifest {
       !id.contains('\u0000') &&
       utf8.encode(id).length <= maxFormatIdBytes;
 
-  static ClipboardRawManifest? fromSnapshot(Map<Object?, Object?> snapshot) {
-    final formats = snapshot['formats'];
-    if (formats is! Map || formats.isEmpty || formats.length > maxFormats) {
-      return null;
-    }
-    final nativeOrder = snapshot['formatOrder'];
-    final ordered = <Object?>{
-      if (nativeOrder is List) ...nativeOrder.where(formats.containsKey),
-      ...formats.keys,
-    };
-    final entries = <({String id, int size})>[];
-    var total = 0;
-    for (final id in ordered) {
-      if (id is! String || !_validId(id)) return null;
-      final value = formats[id];
-      if (value is! Uint8List) return null;
-      final length = value.length;
-      if (length == 0) continue;
-      entries.add((id: id, size: length));
-      total += length > maxBytes - total ? maxBytes + 1 - total : length;
-    }
-    return entries.isEmpty ? null : ClipboardRawManifest._(entries, total);
-  }
-
   static ClipboardRawManifest? decode(
     Uint8List metadata, {
     int rawLimit = maxBytes,
@@ -76,50 +52,46 @@ class ClipboardRawManifest {
     }
   }
 
-  Uint8List encode() => utf8.encode(
-    jsonEncode([
-      for (final entry in entries) [entry.id, entry.size],
-    ]),
-  );
-
-  /// Reads bytes by ID in the original order reported by the platform.
-  Uint8List? encodePacket(
-    Object? formats,
-    Uint8List metadata, {
-    required Uint8List prefix,
-  }) {
-    if (formats is! Map ||
-        size > maxBytes ||
-        metadata.isEmpty ||
-        metadata.length > maxMetadataBytes) {
-      return null;
+  static ({Uint8List? bytes, bool tooLarge}) encodeSnapshot(
+    Map<Object?, Object?> snapshot,
+    Uint8List stamp,
+    int limit,
+  ) {
+    const invalid = (bytes: null, tooLarge: false);
+    const oversized = (bytes: null, tooLarge: true);
+    if (snapshot['tooLarge'] == true) return oversized;
+    final formats = snapshot['formats'];
+    if (formats is! Map || formats.isEmpty || formats.length > maxFormats) return invalid;
+    final nativeOrder = snapshot['formatOrder'];
+    final ordered = <Object?>{
+      if (nativeOrder is List) ...nativeOrder.where(formats.containsKey),
+      ...formats.keys,
+    };
+    final entries = <(String, Uint8List)>[];
+    var size = 0;
+    for (final id in ordered) {
+      final value = formats[id];
+      if (id is! String || !_validId(id) || value is! Uint8List) return invalid;
+      if (value.isEmpty) continue;
+      if (value.length > limit - size) return oversized;
+      size += value.length;
+      entries.add((id, value));
     }
-    final bodies = <Uint8List>[];
-    for (final entry in entries) {
-      final bytes = formats[entry.id];
-      if (bytes is! Uint8List || bytes.length != entry.size) return null;
-      bodies.add(bytes);
-    }
-    if (formats.values.any((value) => value is! Uint8List) ||
-        formats.values
-                .where((value) => (value as Uint8List).isNotEmpty)
-                .length !=
-            bodies.length) {
-      return null;
-    }
-    final packet = Uint8List(
-      prefix.length + headerBytes + metadata.length + size,
-    );
-    packet.setAll(0, prefix);
-    ByteData.sublistView(packet)
-        .setUint32(prefix.length, metadata.length, Endian.little);
-    packet.setAll(prefix.length + headerBytes, metadata);
-    var offset = prefix.length + headerBytes + metadata.length;
-    for (final bytes in bodies) {
-      packet.setRange(offset, offset + bytes.length, bytes);
+    if (entries.isEmpty) return invalid;
+    final metadata = utf8.encode(jsonEncode([
+      for (final (id, bytes) in entries) [id, bytes.length],
+    ]));
+    if (metadata.length > maxMetadataBytes) return invalid;
+    final packet = Uint8List(stamp.length + headerBytes + metadata.length + size);
+    packet.setAll(0, stamp);
+    ByteData.sublistView(packet).setUint32(stamp.length, metadata.length, Endian.little);
+    packet.setAll(stamp.length + headerBytes, metadata);
+    var offset = stamp.length + headerBytes + metadata.length;
+    for (final (_, bytes) in entries) {
+      packet.setAll(offset, bytes);
       offset += bytes.length;
     }
-    return packet;
+    return (bytes: packet, tooLarge: false);
   }
 
   static Map<String, Uint8List>? decodePacket(

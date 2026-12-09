@@ -335,7 +335,6 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
   private var gamepadTimer: Timer?
   private var hostGamepads: AnyObject?
   private static let remoteClipboardType = NSPasteboard.PasteboardType("com.osmium.clipboard.remote")
-  private var remoteClipboardRevision: Int?
   private var pads: [GCController] = []
   private var lastStates: [Int: [String: Int]] = [:]
   private var swapFaceButtons = false
@@ -488,8 +487,7 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       let revision = board.changeCount
       var snapshot: [String: Any] = ["revision": revision]
       let manual = args["manual"] as? Bool == true
-      guard remoteClipboardRevision != revision,
-            board.availableType(from: [Self.remoteClipboardType]) == nil,
+      guard board.availableType(from: [Self.remoteClipboardType]) == nil,
             (args["expectedRevision"] as? Int).map({ $0 == revision }) ?? true,
             manual || ((args["previousRevision"] as? Int).map { $0 != revision } ?? false)
       else { result(snapshot); return }
@@ -570,7 +568,6 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       }
       board.clearContents()
       let written = board.writeObjects(items)
-      if written { remoteClipboardRevision = board.changeCount }
       result(written ? 1 : 0)
     case "launchApplication":
       guard let path = args["path"] as? String, path.hasPrefix("/"),

@@ -624,7 +624,7 @@ class AuxTransferChannel {
   final Map<int, (int, int, bool)> _finishedPortPackets = {};
 
   Future<int?> Function()? readClipboardRevision;
-  Future<bool?> Function(Object, int?, bool Function(), {Uint8List? stamp})?
+  Future<bool?> Function(Map<String, Uint8List>, int, bool Function(), ClipboardStamp)?
       writeClipboard;
   final _filesReceivedCtrl = StreamController<List<String>>.broadcast();
   final _desktopWallpaperCtrl = StreamController<Uint8List>.broadcast();
@@ -746,10 +746,10 @@ class AuxTransferChannel {
   void pauseClipboardContent() {
     if (_outgoingClipboardPhase == 'paused') return;
     withdrawClipboardContent();
-    _contentStatus(true, 'paused', 'raw', -1);
+    _contentStatus(true, 'paused');
   }
 
-  void _contentStatus(bool outgoing, String phase, String type, int size) {
+  void _contentStatus(bool outgoing, String phase) {
     if (outgoing) _outgoingClipboardPhase = phase;
     clipboardContentChanged?.call(outgoing, phase);
   }
@@ -1133,7 +1133,7 @@ class AuxTransferChannel {
   void _abortIncoming(int id, {bool notify = false}) {
     final inc = _incoming.remove(id);
     if (inc != null && _isClipboard(inc.type)) {
-      _receiver.endTransfer(id, inc.totalBytes, 'failed');
+      _receiver.endTransfer(id, 'failed');
     }
     final workspace = inc?.workspace;
     if (workspace != null) unawaited(workspace.abort());
@@ -1330,7 +1330,7 @@ class AuxTransferChannel {
         return;
       }
     }
-    if (clipboard && !_receiver.beginTransfer(id, totalBytes)) {
+    if (clipboard && !_receiver.beginTransfer(id)) {
       _sendStartAck(id, false, 4);
       return;
     }
@@ -1547,7 +1547,7 @@ class AuxTransferChannel {
     if (!_stillReceiving(inc)) return;
     _incoming.remove(inc.id);
     if (_isClipboard(inc.type)) {
-      _receiver.endTransfer(inc.id, inc.totalBytes,
+      _receiver.endTransfer(inc.id,
           inc.superseded ? 'cancelled' : saved ? 'synced' : 'failed');
     }
     if (!saved) {
@@ -1599,10 +1599,7 @@ class AuxTransferChannel {
       final write = writeClipboard;
       if (content == null || write == null) return false;
       final receipt = await _receiver.deliver(inc.id, inc.clipboardRevision,
-          () => canSendClipboard && _stillReceiving(inc), (revision, current) async {
-        return write({'formats': content.formats}, revision, current,
-            stamp: content.stamp.encode());
-      });
+          () => canSendClipboard && _stillReceiving(inc), (revision, current) => write(content.formats, revision, current, content.stamp));
       inc.superseded = receipt == ClipboardReceipt.cancelled;
       return receipt != ClipboardReceipt.failed;
     } else if (inc.type == AuxTransferType.desktopWallpaper) {

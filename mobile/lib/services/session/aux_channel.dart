@@ -277,7 +277,7 @@ class AuxTransferChannel {
     enabled: () =>
         !_disposed && clipboardSharingActive && peerSupportsRawClipboard,
     body: _sendClipboardPacket,
-    status: (outgoing, phase, _, _) => _clipboardStatus(outgoing, phase),
+    status: _clipboardStatus,
   );
   ClipboardReceiver get _receiver => _clipboard.received;
 
@@ -736,7 +736,6 @@ class AuxTransferChannel {
           if (inc != null && inc.type.isClipboardContent) {
             _receiver.endTransfer(
               id,
-              inc.totalBytes,
               data[5] == _rejectDisabled ? 'disabled' : 'failed',
             );
           }
@@ -849,7 +848,7 @@ class AuxTransferChannel {
         : '';
     if (type.isClipboardContent) {
       final previous = _receiver.latestTransfer;
-      if (!_receiver.beginTransfer(id, totalBytes)) {
+      if (!_receiver.beginTransfer(id)) {
         _sendStartAck(id, false, _rejectDisabled);
         return;
       }
@@ -997,7 +996,7 @@ class AuxTransferChannel {
             final delivery = _clipboardWrites.then<bool?>((_) async {
               if (!current() || ClipboardCopyHistory.contains(content.stamp)) return null;
               final stored = await write(content.formats, content.stamp, revision, current);
-              if (stored == true && current()) ClipboardCopyHistory.accept(content.stamp);
+              if (stored == true && current()) ClipboardCopyHistory.remember(content.stamp);
               return stored;
             });
             _clipboardWrites = delivery.then<void>((_) {}, onError: (_, _) {});
@@ -1010,7 +1009,7 @@ class AuxTransferChannel {
     } else {
       _acknowledgeIncoming(inc, superseded: receipt == ClipboardReceipt.cancelled);
     }
-    _receiver.endTransfer(inc.id, inc.totalBytes, receipt.name);
+    _receiver.endTransfer(inc.id, receipt.name);
   }
 
   void _acknowledgeIncoming(_IncomingTransfer inc, {bool superseded = false}) {
@@ -1250,7 +1249,7 @@ class AuxTransferChannel {
       final inc = _incoming.remove(id);
       if (inc == null || !inc.type.isClipboardContent) continue;
       _sendTransferCancel(id, _rejectIoError);
-      _receiver.endTransfer(id, inc.totalBytes, 'failed');
+      _receiver.endTransfer(id, 'failed');
     }
   }
 

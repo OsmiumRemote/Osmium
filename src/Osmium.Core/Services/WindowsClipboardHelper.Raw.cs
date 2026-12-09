@@ -6,21 +6,13 @@ using Windows.Win32;
 
 namespace Osmium.Core.Services;
 
-internal enum ClipboardRawProjection { Native, PlainText, HtmlFragment }
-
-internal sealed record ClipboardRawNativeFormat(uint NativeFormat, ClipboardRawFormat Format, ClipboardRawProjection Projection);
-internal sealed record ClipboardRawSource(ClipboardRawNativeFormat[] Entries)
-{
-    internal ClipboardRawFormat[] Formats { get; } = Array.ConvertAll(Entries, entry => entry.Format);
-}
-
 public static partial class WindowsClipboardHelper
 {
     private const uint CfBitmap = 2;
     private const uint CfTiff = 6;
     private static readonly UTF8Encoding RawUtf8 = new(false, true);
 
-    internal static ClipboardRawSource? ReadRawClipboard(uint expectedSequence, bool includeImages, out bool oversized)
+    internal static unsafe byte[]? ReadRawClipboardPacket(uint expectedSequence, bool includeImages, long limit, out bool oversized)
     {
         oversized = false;
         if (!TryOpenClipboardWithRetry()) return null;
@@ -60,119 +52,108 @@ public static partial class WindowsClipboardHelper
                 }
             }
 
-            var entries = new List<ClipboardRawNativeFormat>();
-            bool incomplete = false;
-            bool representationTooLarge = false;
+            var formats = new List<ClipboardRawFormat>();
+            var representations = new List<byte[]>();
+            int bodySize = 0;
+            bool overLimit = false;
+            bool tooManyFormats = false;
             var originals = available.Select(item => item.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var aliasesWithIndependentBytes = available.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
                 .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (native, id, alias) in available)
             {
-                // A Windows alias can contain different bytes from an independently declared MIME representation.
                 string nativeId = alias != null && aliasesWithIndependentBytes.Contains(id) ? alias : id;
-                AddRawEntry(native, nativeId, ClipboardRawProjection.Native);
-                if (id == ClipboardRaw.WinText && !originals.Contains(ClipboardRaw.PlainText) && !originals.Contains("text/plain"))
-                    AddRawEntry(native, ClipboardRaw.PlainText, ClipboardRawProjection.PlainText);
-                if (id == ClipboardRaw.WinHtml && !originals.Contains(ClipboardRaw.Html) && !originals.Contains("text/html;charset=utf-8"))
-                    AddRawEntry(native, ClipboardRaw.Html, ClipboardRawProjection.HtmlFragment);
-            }
-            oversized = representationTooLarge && GetSequenceNumber() == expectedSequence;
-            return incomplete || entries.Count == 0 || GetSequenceNumber() != expectedSequence
-                ? null : new ClipboardRawSource(entries.ToArray());
-
-            void AddRawEntry(uint native, string id, ClipboardRawProjection projection)
-            {
-                if (incomplete || !seen.Add(id)) return;
-                if (TryGetRawValue(native, projection, [], out int size))
+                if (!seen.Add(nativeId)) continue;
+                IntPtr data = GetClipboardData(native);
+                if (data == IntPtr.Zero) continue;
+                nuint length = GlobalSize(data);
+                if (length == 0) continue;
+                if (length > (nuint)(limit - bodySize))
                 {
-                    if (entries.Count == ClipboardRaw.MaxFormats)
-                        incomplete = true;
-                    else
-                        entries.Add(new ClipboardRawNativeFormat(native, new ClipboardRawFormat(id, size), projection));
+                    overLimit = true;
+                    break;
                 }
-                else if (size > WindowsClipboardSync.MaxContentBytes)
-                    incomplete = representationTooLarge = true;
+                IntPtr pointer = GlobalLock(data);
+                if (pointer == IntPtr.Zero) continue;
+                try
+                {
+                    var bytes = new ReadOnlySpan<byte>(pointer.ToPointer(), (int)length);
+                    if (!AddRepresentation(nativeId, bytes)) break;
+                    if (id == ClipboardRaw.WinText && !originals.Contains(ClipboardRaw.PlainText) && !originals.Contains("text/plain"))
+                    {
+                        var chars = MemoryMarshal.Cast<byte, char>(bytes);
+                        int end = chars.IndexOf('\0');
+                        if (end > 0)
+                        {
+                            try
+                            {
+                                chars = chars[..end];
+                                int size = RawUtf8.GetByteCount(chars);
+                                if (!CanAdd(size)) break;
+                                var text = new byte[size];
+                                RawUtf8.GetBytes(chars, text);
+                                AddBytes(ClipboardRaw.PlainText, text);
+                            }
+                            catch (EncoderFallbackException)
+                            {
+                                // The original Unicode representation is still available.
+                            }
+                        }
+                    }
+                    if (id == ClipboardRaw.WinHtml && !originals.Contains(ClipboardRaw.Html) &&
+                        !originals.Contains("text/html;charset=utf-8"))
+                    {
+                        int start = ReadHtmlOffset(bytes, "StartFragment:"u8);
+                        int end = ReadHtmlOffset(bytes, "EndFragment:"u8);
+                        if (start >= 0 && end > start && end <= bytes.Length &&
+                            !AddRepresentation(ClipboardRaw.Html, bytes[start..end])) break;
+                    }
+                }
+                finally
+                {
+                    GlobalUnlock(data);
+                }
             }
-        }
-        finally
-        {
-            CloseClipboard();
-        }
-    }
 
-    internal static byte[]? ReadRawClipboardPacket(ClipboardRawSource source, byte[] metadata, int bodySize,
-        uint expectedSequence)
-    {
-        if (!TryOpenClipboardWithRetry()) return null;
-        try
-        {
-            if (HasFileClipboard() || HasRemoteOrigin() || GetSequenceNumber() != expectedSequence) return null;
+            if (GetSequenceNumber() != expectedSequence) return null;
+            oversized = overLimit;
+            if (overLimit || tooManyFormats || formats.Count == 0) return null;
+            byte[] metadata = ClipboardRaw.EncodeManifest(formats);
+            if (metadata.Length > ClipboardRaw.MaxMetadataBytes) return null;
             byte[] packet = ClipboardRaw.AllocatePacket(ClipboardSessionIdentity.Stamp(expectedSequence), metadata, bodySize);
             int offset = ClipboardRaw.MinPacketHeaderBytes + metadata.Length;
-            foreach (var entry in source.Entries)
+            foreach (byte[] representation in representations)
             {
-                if (!TryGetRawValue(entry.NativeFormat, entry.Projection, packet.AsSpan(offset, entry.Format.Size), out _))
-                    return null;
-                offset += entry.Format.Size;
+                representation.CopyTo(packet, offset);
+                offset += representation.Length;
             }
-            return GetSequenceNumber() == expectedSequence ? packet : null;
+            return packet;
+
+            bool CanAdd(int size)
+            {
+                if (size > limit - bodySize) overLimit = true;
+                tooManyFormats = formats.Count >= ClipboardRaw.MaxFormats;
+                return !overLimit && !tooManyFormats;
+            }
+
+            bool AddRepresentation(string id, ReadOnlySpan<byte> bytes)
+            {
+                if (!CanAdd(bytes.Length)) return false;
+                AddBytes(id, bytes.ToArray());
+                return true;
+            }
+
+            void AddBytes(string id, byte[] bytes)
+            {
+                formats.Add(new ClipboardRawFormat(id, bytes.Length));
+                representations.Add(bytes);
+                bodySize += bytes.Length;
+            }
         }
         finally
         {
             CloseClipboard();
-        }
-    }
-
-    private static unsafe bool TryGetRawValue(uint format, ClipboardRawProjection projection,
-        Span<byte> destination, out int size)
-    {
-        size = 0;
-        IntPtr data = GetClipboardData(format);
-        if (data == IntPtr.Zero) return false;
-        nuint length = GlobalSize(data);
-        if (length == 0) return false;
-        if (length > WindowsClipboardSync.MaxContentBytes)
-        {
-            size = WindowsClipboardSync.MaxContentBytes + 1;
-            return false;
-        }
-        IntPtr pointer = GlobalLock(data);
-        if (pointer == IntPtr.Zero) return false;
-        try
-        {
-            ReadOnlySpan<byte> bytes = new(pointer.ToPointer(), (int)length);
-            if (projection == ClipboardRawProjection.PlainText)
-            {
-                var chars = MemoryMarshal.Cast<byte, char>(bytes);
-                int end = chars.IndexOf('\0');
-                if (end < 0) return false;
-                chars = chars[..end];
-                size = RawUtf8.GetByteCount(chars);
-                if (size is <= 0 or > WindowsClipboardSync.MaxContentBytes) return false;
-                return destination.IsEmpty || destination.Length == size && RawUtf8.GetBytes(chars, destination) == size;
-            }
-
-            if (projection == ClipboardRawProjection.HtmlFragment)
-            {
-                int start = ReadHtmlOffset(bytes, "StartFragment:"u8);
-                int end = ReadHtmlOffset(bytes, "EndFragment:"u8);
-                if (start < 0 || end <= start || end > bytes.Length) return false;
-                bytes = bytes[start..end];
-            }
-            size = bytes.Length;
-            if (destination.IsEmpty) return true;
-            if (destination.Length != size) return false;
-            bytes.CopyTo(destination);
-            return true;
-        }
-        catch (EncoderFallbackException)
-        {
-            return false;
-        }
-        finally
-        {
-            GlobalUnlock(data);
         }
     }
 
@@ -230,11 +211,18 @@ public static partial class WindowsClipboardHelper
         Action<uint> onWritten, out bool duplicate)
     {
         duplicate = false;
-        if (CfRemoteClipboard == 0) return false;
+        if (CfRemoteClipboard == 0 || !TryOpenClipboardForWrite(out IntPtr owner)) return false;
         var writes = new List<(uint Format, IntPtr Handle)>();
         var usedFormats = new HashSet<uint>();
         try
         {
+            if (IsCurrentClipboardCopyLocked(bundle.Stamp.Span))
+            {
+                duplicate = true;
+                return true;
+            }
+            if (GetSequenceNumber() != expectedSequence) return false;
+
             ReadOnlyMemory<byte> portableText = default;
             ReadOnlyMemory<byte> portableHtml = default;
             var compatibleAliases = new List<(string Mime, ReadOnlyMemory<byte> Bytes)>();
@@ -273,35 +261,22 @@ public static partial class WindowsClipboardHelper
             if (!portableHtml.IsEmpty && CfHtml != 0 && !usedFormats.Contains(CfHtml) &&
                 !Prepare(CfHtml, BuildRawCfHtml(portableHtml.Span))) return false;
             if (!Prepare(CfRemoteClipboard, bundle.Stamp.Span)) return false;
-            if (!TryOpenClipboardForWrite(out IntPtr owner)) return false;
-            try
-            {
-                if (GetSequenceNumber() != expectedSequence) return false;
-                if (IsCurrentClipboardCopyLocked(bundle.Stamp.Span))
+            if (!EmptyClipboard()) return false;
+            // Install the origin tag before any content so listeners never relay a partial remote write.
+            if (!Set(writes.Count - 1)) return false;
+            for (int index = 0; index < writes.Count - 1; index++)
+                if (!Set(index))
                 {
-                    duplicate = true;
-                    return true;
+                    EmptyClipboard();
+                    return false;
                 }
-                if (!EmptyClipboard()) return false;
-                // Install the origin tag before any content so listeners never relay a partial remote write.
-                if (!Set(writes.Count - 1)) return false;
-                for (int index = 0; index < writes.Count - 1; index++)
-                    if (!Set(index))
-                    {
-                        EmptyClipboard();
-                        return false;
-                    }
-                onWritten(GetSequenceNumber());
-                return true;
-            }
-            finally
-            {
-                CloseClipboard();
-                DestroyWindow(owner);
-            }
+            onWritten(GetSequenceNumber());
+            return true;
         }
         finally
         {
+            CloseClipboard();
+            DestroyWindow(owner);
             foreach (var (_, handle) in writes)
                 if (handle != IntPtr.Zero) GlobalFree(handle);
         }
