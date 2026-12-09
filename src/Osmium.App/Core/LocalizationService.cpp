@@ -16,6 +16,33 @@ namespace Osmium::Core
         winrt::Microsoft::Windows::ApplicationModel::Resources::ResourceContext resourceContext{nullptr};
         std::wstring activeLanguage;
 
+#if defined(_DEBUG)
+        // Exercise the same indexed property-resource lookup used by WinUI's
+        // ModernResourceProvider, independently of XAML loading.
+        void TraceResourceCandidates(std::wstring_view stage, std::wstring_view language)
+        {
+            std::uint32_t index = 0;
+            try
+            {
+                using namespace winrt::Microsoft::Windows::ApplicationModel::Resources;
+                ResourceManager manager;
+                auto context = manager.CreateResourceContext();
+                context.QualifierValues().Insert(L"Language", winrt::hstring(language));
+                auto resources = manager.MainResourceMap().GetSubtree(L"Resources");
+                const auto count = resources.ResourceCount();
+                if (count == 0) winrt::throw_hresult(HRESULT_FROM_WIN32(ERROR_NOT_FOUND));
+                for (; index < count; ++index)
+                    resources.GetValueByIndex(index, context);
+                OutputDebugStringW(std::format(L"Osmium MRT {}: {} candidates resolved for {}.\r\n", stage, count, language).c_str());
+            }
+            catch (winrt::hresult_error const& error)
+            {
+                OutputDebugStringW(std::format(L"Osmium MRT {}: language={}, index={}, HRESULT=0x{:08X}: {}\r\n",
+                    stage, language, index, static_cast<std::uint32_t>(error.code().value), error.message().c_str()).c_str());
+            }
+        }
+#endif
+
         std::wstring SystemLanguage()
         {
             return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE ? L"zh-CN" : L"en-US";
@@ -29,21 +56,22 @@ namespace Osmium::Core
         return SystemLanguage();
     }
 
-    void LocalizationService::InitializeUiLanguage(std::wstring_view preferredLanguage) noexcept
+    void LocalizationService::InitializeUiLanguage(std::wstring_view preferredLanguage)
     {
         std::lock_guard lock(resourceMutex);
-        try
-        {
-            auto language = ResolveLanguage(preferredLanguage);
-            winrt::Microsoft::Windows::Globalization::ApplicationLanguages::PrimaryLanguageOverride(language);
-            activeLanguage = std::move(language);
-        }
-        catch (...)
-        {
-            activeLanguage = SystemLanguage();
-            OutputDebugStringW(L"Osmium could not apply the preferred application language.\r\n");
-        }
+        auto language = ResolveLanguage(preferredLanguage);
+#if defined(_DEBUG)
+        TraceResourceCandidates(L"before override", language);
+#endif
+        // The unpackaged override is process-local. Restore it from settings on
+        // every UI launch, before Application::Start. Resolve auto to a supported
+        // nonempty tag; older MRT Core releases reject an empty override.
+        winrt::Microsoft::Windows::Globalization::ApplicationLanguages::PrimaryLanguageOverride(winrt::hstring(language));
+        activeLanguage = std::move(language);
         resourceContext = nullptr;
+#if defined(_DEBUG)
+        TraceResourceCandidates(L"after override", activeLanguage);
+#endif
     }
 
     std::wstring LocalizationService::ActiveLanguage()
