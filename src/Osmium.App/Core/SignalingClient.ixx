@@ -19,6 +19,24 @@ export namespace Osmium::Core
         int QueuePosition{}, QueueTotal{};
     };
 
+    struct ExtendedDisplaySpec final
+    {
+        int Width{1920}, Height{1080}, RefreshRate{60};
+        int PhysicalWidthMm{}, PhysicalHeightMm{};
+        std::wstring InviteId;
+    };
+
+    struct ExtendedDisplayInviteReply final
+    {
+        std::wstring InviteId, TargetDeviceId, TargetDeviceName;
+        bool Accepted{};
+        std::wstring Code, Reason;
+        std::optional<ExtendedDisplaySpec> DisplaySpec;
+    };
+
+    std::optional<ExtendedDisplaySpec> ParseExtendedDisplaySpec(
+        winrt::Windows::Data::Json::JsonObject const& root, std::wstring_view property);
+
     class SignalingClient final
     {
     public:
@@ -39,6 +57,8 @@ export namespace Osmium::Core
         bool IsConnected() const noexcept;
         bool GuestControllerEnabled() const noexcept;
         bool IsAccountAuthenticated() const noexcept;
+        ExtendedDisplayInviteReply InviteExtendedDisplay(std::wstring_view inviteId, std::wstring_view targetDeviceId,
+            std::wstring_view hostDeviceName, std::stop_token cancellation = {});
         std::pair<std::wstring, std::uint16_t> StunEndpoint() const;
         std::wstring ServerUrl() const;
         void SetMessageHandler(MessageHandler handler);
@@ -122,6 +142,12 @@ export namespace Osmium::Core
         std::vector<MessageHandler> messageHandlers_;
         std::vector<RelayFallbackHandler> relayFallbackHandlers_;
         std::unordered_map<std::wstring, std::shared_ptr<std::promise<bool>>> relayProofChecks_;
+        struct PendingDisplayInvite final
+        {
+            std::wstring TargetDeviceId;
+            std::promise<ExtendedDisplayInviteReply> Completion;
+        };
+        std::unordered_map<std::wstring, std::shared_ptr<PendingDisplayInvite>> m_displayInvites;
         std::unordered_map<std::wstring, SessionEndNotice> pendingSessionEnds_;
         std::unordered_map<std::wstring, std::pair<std::wstring, std::wstring>> liveSessions_;
         std::unordered_set<std::wstring> remotelyEndedSessions_;

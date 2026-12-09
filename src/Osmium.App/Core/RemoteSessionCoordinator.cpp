@@ -532,6 +532,13 @@ namespace Osmium::Core
         const auto id = JsonString(message, L"sessionId");
         const auto clientId = JsonString(message, L"clientDeviceId");
         if (id.empty() || clientId.empty()) return;
+        // Extended-display sessions must never fall through to ordinary desktop capture.
+        if (JsonBool(message, L"extendedDisplay", false))
+        {
+            signaling_.SendConnectRejected(id, clientId, L"VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE",
+                L"Wireless extended display sessions are not available in this client yet");
+            return;
+        }
         bool busy{};
         {
             std::lock_guard lock(mutex_); busy = stopping_ || !sessions_.empty() || !hostSessions_.empty();

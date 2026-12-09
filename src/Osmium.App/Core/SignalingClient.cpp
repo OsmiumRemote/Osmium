@@ -10,6 +10,7 @@ import Osmium.Core.AppVersionInfo;
 import Osmium.Core.WakeOnLan;
 import winrt.Windows.Data.Json;
 import Osmium.Core.DeviceIdentity;
+import Osmium.Core.OsmiumSettings;
 
 namespace Osmium::Core
 {
@@ -88,6 +89,33 @@ namespace Osmium::Core
         private:
             HINTERNET value_{};
         };
+    }
+
+    std::optional<ExtendedDisplaySpec> ParseExtendedDisplaySpec(
+        winrt::Windows::Data::Json::JsonObject const& root, std::wstring_view property)
+    {
+        using namespace winrt::Windows::Data::Json;
+        const auto value = root.GetNamedValue(winrt::hstring(property), nullptr);
+        if (!value || value.ValueType() != JsonValueType::Object) return std::nullopt;
+        const auto object = value.GetObject();
+        const auto integer = [&](winrt::hstring const& name, int fallback)
+        {
+            const auto item = object.GetNamedValue(name, nullptr);
+            if (!item || item.ValueType() != JsonValueType::Number) return fallback;
+            const auto number = item.GetNumber();
+            if (!std::isfinite(number) || std::trunc(number) != number ||
+                number < std::numeric_limits<int>::min() || number > std::numeric_limits<int>::max()) return fallback;
+            return static_cast<int>(number);
+        };
+        ExtendedDisplaySpec spec;
+        spec.Width = std::clamp(integer(L"width", 1920), 320, OsmiumSettings::MaxStreamWidth) & ~1;
+        spec.Height = std::clamp(integer(L"height", 1080), 320, OsmiumSettings::MaxStreamHeight) & ~1;
+        spec.RefreshRate = std::clamp(integer(L"refreshRate", integer(L"refreshHz", 60)), 30, OsmiumSettings::MaxStreamFps);
+        spec.PhysicalWidthMm = std::clamp(integer(L"physicalWidthMm", 0), 0, 1500);
+        spec.PhysicalHeightMm = std::clamp(integer(L"physicalHeightMm", 0), 0, 1000);
+        const auto invite = object.GetNamedValue(L"inviteId", nullptr);
+        if (invite && invite.ValueType() == JsonValueType::String) spec.InviteId = invite.GetString();
+        return spec;
     }
 
     SignalingClient::SignalingClient(LoggingService& logging) : logging_(logging)
@@ -255,6 +283,76 @@ namespace Osmium::Core
             }
         }
         return result.get();
+    }
+
+    ExtendedDisplayInviteReply SignalingClient::InviteExtendedDisplay(std::wstring_view inviteId,
+        std::wstring_view targetDeviceId, std::wstring_view hostDeviceName, std::stop_token cancellation)
+    {
+        const auto target = DeviceIdentity::NormalizeDeviceId(targetDeviceId);
+        auto key = std::wstring(inviteId);
+        std::ranges::transform(key, key.begin(), [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+        const auto failure = [&](std::wstring_view code)
+        {
+            ExtendedDisplayInviteReply reply;
+            reply.InviteId = inviteId;
+            reply.TargetDeviceId = target;
+            reply.Code = code;
+            return reply;
+        };
+        if (key.empty() || target.empty()) return failure(L"INVALID_DEVICE_ID");
+        if (cancellation.stop_requested()) return failure(L"CANCELLED");
+        auto pending = std::make_shared<PendingDisplayInvite>();
+        pending->TargetDeviceId = target;
+        auto result = pending->Completion.get_future();
+        {
+            std::lock_guard lock(mutex_);
+            if (!IsAccountAuthenticated()) return failure(L"ACCOUNT_AUTH_REQUIRED");
+            if (m_displayInvites.contains(key)) return failure(L"INVITE_BUSY");
+            m_displayInvites.emplace(key, pending);
+        }
+        const auto remove = [&]
+        {
+            std::lock_guard lock(mutex_);
+            const auto found = m_displayInvites.find(key);
+            if (found != m_displayInvites.end() && found->second == pending) m_displayInvites.erase(found);
+        };
+        try
+        {
+            using namespace winrt::Windows::Data::Json;
+            JsonObject request;
+            request.Insert(L"type", JsonValue::CreateStringValue(L"extended_display_invite"));
+            request.Insert(L"inviteId", JsonValue::CreateStringValue(inviteId));
+            request.Insert(L"targetDeviceId", JsonValue::CreateStringValue(target));
+            request.Insert(L"hostDeviceName", JsonValue::CreateStringValue(hostDeviceName));
+            if (!SendJson(request.Stringify().c_str()))
+            {
+                remove();
+                return failure(L"SIGNALING_OFFLINE");
+            }
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
+            while (result.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready)
+            {
+                if (cancellation.stop_requested() || !IsAccountAuthenticated() || std::chrono::steady_clock::now() >= deadline)
+                {
+                    remove();
+                    return failure(cancellation.stop_requested() ? L"CANCELLED" :
+                        !IsAccountAuthenticated() ? L"SIGNALING_OFFLINE" : L"TIMEOUT");
+                }
+            }
+            if (cancellation.stop_requested() || !IsAccountAuthenticated())
+            {
+                remove();
+                return failure(cancellation.stop_requested() ? L"CANCELLED" : L"ACCOUNT_AUTH_REQUIRED");
+            }
+            auto reply = result.get();
+            remove();
+            return reply;
+        }
+        catch (...)
+        {
+            remove();
+            throw;
+        }
     }
 
     void SignalingClient::SendConnectRequest(std::wstring_view sessionId, std::wstring_view targetDeviceId,
@@ -797,6 +895,34 @@ namespace Osmium::Core
                         else if (kind == L"service_policy")
                         {
                             m_guestControllerPolicy = json.GetNamedBoolean(L"guestControllerEnabled", false);
+                        }
+                        else if (kind == L"extended_display_invite_reply")
+                        {
+                            ExtendedDisplayInviteReply reply;
+                            reply.InviteId = json.GetNamedString(L"inviteId", L"");
+                            reply.TargetDeviceId = DeviceIdentity::NormalizeDeviceId(json.GetNamedString(L"targetDeviceId", L""));
+                            reply.TargetDeviceName = json.GetNamedString(L"targetDeviceName", L"");
+                            reply.Accepted = json.GetNamedBoolean(L"accepted", false);
+                            const auto code = json.GetNamedValue(L"code", nullptr);
+                            if (code && code.ValueType() == winrt::Windows::Data::Json::JsonValueType::String) reply.Code = code.GetString();
+                            else if (code && code.ValueType() == winrt::Windows::Data::Json::JsonValueType::Number)
+                                reply.Code = std::wstring(code.Stringify());
+                            reply.Reason = json.GetNamedString(L"reason", L"");
+                            reply.DisplaySpec = ParseExtendedDisplaySpec(json, L"displaySpec");
+                            auto key = reply.InviteId;
+                            std::ranges::transform(key, key.begin(), [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+                            std::shared_ptr<PendingDisplayInvite> pending;
+                            {
+                                std::lock_guard lock(mutex_);
+                                const auto found = m_displayInvites.find(key);
+                                if (found != m_displayInvites.end() &&
+                                    (reply.TargetDeviceId == found->second->TargetDeviceId || (!reply.Accepted && reply.TargetDeviceId.empty())))
+                                {
+                                    pending = found->second;
+                                    m_displayInvites.erase(found);
+                                }
+                            }
+                            if (pending) pending->Completion.set_value(std::move(reply));
                         }
                         else if (kind == L"relay_fallback" || kind == L"relay_queue")
                         {
