@@ -664,7 +664,6 @@
   "connected": "Connected",
   "refreshingSignInState": "Refreshing sign-in state",
   "securityCheckCancelled": "Security check cancelled",
-  "remoteClipboardSynced": "Clipboard synced from the remote device",
   "theHostCouldnTToggleMutePleaseTryAgain": "The host couldn't toggle mute. Please try again.",
   "theHostCouldnTAttachTheVirtualAudioDevicePleaseT": "The host couldn't attach the virtual audio device. Please try again.",
   "theHostSVirtualAudioDriverIsnTReadySoItCanTBeEna": "The host's virtual audio driver isn't ready, so it can't be enabled",
@@ -677,7 +676,6 @@
   "canTStartTheMicrophone": "Can't start the microphone",
   "connectAnExternalMouseThatSupportsCapture": "Connect an external mouse that supports capture",
   "clipboardIsEmpty": "Clipboard is empty",
-  "sentToTheRemoteClipboard": "Clipboard synced to the remote device",
   "theRemoteSessionEnded": "The remote session ended.",
   "thatFolderDoesnTExistOnTheTargetPcCheckThePath": "That folder doesn't exist on the target PC. Check the path.",
   "noRunnableExecutableFoundInTheTargetFolder": "No runnable executable found in the target folder",
@@ -877,10 +875,8 @@
   "layoutWorkshopRemoveFromCloud": "Remove from cloud",
   "layoutWorkshopRemoveFromCloudHint": "This device will keep a copy you can use locally.",
   "layoutWorkshopRemovedFromCloud": "Removed from cloud. A local copy is saved.",
-  "clipboardInlineLimit": "Automatic clipboard limit",
-  "clipboardInlineLimitDetails": "Larger content waits for a request from the receiving device.",
-  "clipboardOfferLifetime": "Clipboard offer lifetime (minutes)",
-  "clipboardOfferLifetimeDetails": "Expired content must be sent again.",
+  "clipboardInlineLimit": "Clipboard sync limit",
+  "clipboardInlineLimitDetails": "Contents larger than this limit show a size error.",
   "clipboardSettingRange": "Enter a whole number from 1 to {maximum}.",
   "@clipboardSettingRange": {
     "placeholders": {
@@ -890,12 +886,8 @@
     }
   },
   "clipboardSyncing": "Syncing clipboard…",
-  "clipboardReady": "Clipboard ready to paste",
-  "clipboardReceiveHere": "Receive here",
+  "clipboardSynced": "Clipboard synced",
+  "clipboardTooLargeToPaste": "Clipboard content is too large to paste",
   "clipboardTransferFailed": "Clipboard not synced",
-  "clipboardTransferExpired": "Clipboard offer expired",
-  "clipboardTransferCancelled": "Clipboard sync canceled",
-  "clipboardTransferDisabled": "Clipboard sync disabled",
-  "clipboardToThisDevice": "Remote → This device",
-  "clipboardToRemoteDevice": "This device → Remote"
+  "clipboardTransferDisabled": "Clipboard sync disabled"
 }

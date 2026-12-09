@@ -424,13 +424,11 @@ class RemoteSessionController extends ChangeNotifier {
   SessionClipboard? _clipboard;
   SessionClipboard? get clipboard =>
       _hasReceivedFirstFrame && !_viewOnly && !_cancelling ? _clipboard : null;
-  bool get clipboardSharingPaused =>
-      !_settings.sharedClipboardEnabled && !_settings.fileTransferEnabled;
+  bool get clipboardSharingPaused => !_settings.sharedClipboardEnabled;
   bool get watchesLocalClipboard =>
       clipboard != null &&
       _host?.windowLocked != true &&
-      (_auxChannel?.canSendClipboard == true ||
-          _auxChannel?.canAutomaticallySendFile == true) &&
+      _auxChannel?.canSendClipboard == true &&
       isSessionFocused?.call() == true;
   StreamSubscription<List<String>>? _auxFilesSub;
   StreamSubscription<Uint8List>? _auxWallpaperSub;
@@ -1501,6 +1499,7 @@ class RemoteSessionController extends ChangeNotifier {
       sharedClipboard: !_viewOnly && _settings.sharedClipboardEnabled,
       fileTransfer: !_viewOnly && _settings.fileTransferEnabled,
       direction: _settings.fileTransferDirection,
+      clipboardInlineLimitBytes: _settings.clipboardInlineLimitBytes,
     );
   }
 
@@ -1516,8 +1515,6 @@ class RemoteSessionController extends ChangeNotifier {
       channel: aux,
       canShare: () => _hasReceivedFirstFrame && !_viewOnly && !_cancelling,
       canWatch: () => watchesLocalClipboard,
-      inlineLimit: () => _settings.clipboardInlineLimitBytes,
-      offerLifetime: () => _settings.clipboardOfferLifetime,
       onChanged: () {
         if (!_disposed && !_cancelling && identical(_auxChannel, aux)) {
           notifyListeners();
@@ -1534,6 +1531,7 @@ class RemoteSessionController extends ChangeNotifier {
               FileTransferDirection.controllerToHost) {
         return;
       }
+      unawaited(platformBridge.writeSessionClipboard(paths));
       lastReceivedFile = paths.firstOrNull;
       _emitToast('已接收${paths.length}个文件');
     });
@@ -2153,6 +2151,7 @@ class RemoteSessionController extends ChangeNotifier {
     }
     final auxChanged =
         _settings.sharedClipboardEnabled != next.sharedClipboardEnabled ||
+        _settings.clipboardInlineLimitBytes != next.clipboardInlineLimitBytes ||
         _settings.fileTransferEnabled != next.fileTransferEnabled ||
         _settings.fileTransferDirection != next.fileTransferDirection;
     final multiControllerChanged =

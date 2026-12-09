@@ -520,9 +520,6 @@
                                 </MenuFlyoutSubItem.Icon>
                                 <ToggleMenuFlyoutItem x:Name="SharedClipboardMenuItem"
                                                       Click="SharedClipboardMenuItem_Click" />
-                                <MenuFlyoutItem x:Name="ReceiveClipboardContentMenuItem"
-                                                Click="ReceiveClipboardContentMenuItem_Click"
-                                                Visibility="Collapsed" />
                                 <ToggleMenuFlyoutItem x:Name="FileTransferMenuItem" Click="FileTransferMenuItem_Click" />
                                 <MenuFlyoutItem x:Name="TransferStatusMenuItem"
                                                 IsEnabled="False"

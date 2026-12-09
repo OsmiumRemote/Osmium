@@ -6,15 +6,17 @@ namespace Osmium.Core.Services;
 
 internal sealed record ClipboardRawFormat(string Id, int Size);
 
-internal sealed record ClipboardRawBundle(ClipboardRawFormat[] Formats, ReadOnlyMemory<byte> Body);
+internal sealed record ClipboardRawBundle(ReadOnlyMemory<byte> Stamp, ClipboardRawFormat[] Formats, ReadOnlyMemory<byte> Body);
 
 internal static class ClipboardRaw
 {
     internal const int MaxFormats = 64;
     internal const int MaxFormatBytes = 255;
     internal const int MaxMetadataBytes = 32 * 1024;
+    internal const int StampBytes = 32;
     internal const int LengthFieldBytes = sizeof(uint);
-    internal const int MaxPacketHeaderBytes = LengthFieldBytes + MaxMetadataBytes;
+    internal const int MinPacketHeaderBytes = StampBytes + LengthFieldBytes;
+    internal const int MaxPacketHeaderBytes = MinPacketHeaderBytes + MaxMetadataBytes;
     internal const int MaxPacketBytes = MaxPacketHeaderBytes + WindowsClipboardSync.MaxContentBytes;
     internal const string PlainText = "text/plain;charset=utf-8";
     internal const string Html = "text/html";
@@ -87,23 +89,24 @@ internal static class ClipboardRaw
         return size is > 0 and <= WindowsClipboardSync.MaxContentBytes ? (int)size : null;
     }
 
-    internal static byte[] AllocatePacket(byte[] metadata, int bodySize)
+    internal static byte[] AllocatePacket(ReadOnlySpan<byte> stamp, byte[] metadata, int bodySize)
     {
-        var packet = new byte[LengthFieldBytes + metadata.Length + bodySize];
-        BinaryPrimitives.WriteUInt32LittleEndian(packet, (uint)metadata.Length);
-        metadata.CopyTo(packet, LengthFieldBytes);
+        var packet = new byte[MinPacketHeaderBytes + metadata.Length + bodySize];
+        stamp.CopyTo(packet);
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(StampBytes), (uint)metadata.Length);
+        metadata.CopyTo(packet, MinPacketHeaderBytes);
         return packet;
     }
 
     internal static ClipboardRawBundle? ReadPacket(byte[] packet)
     {
-        if (packet.Length is <= LengthFieldBytes or > MaxPacketBytes) return null;
-        uint metadataLength = BinaryPrimitives.ReadUInt32LittleEndian(packet);
-        if (metadataLength is 0 or > MaxMetadataBytes || metadataLength > packet.Length - LengthFieldBytes)
+        if (packet.Length is <= MinPacketHeaderBytes or > MaxPacketBytes) return null;
+        uint metadataLength = BinaryPrimitives.ReadUInt32LittleEndian(packet.AsSpan(StampBytes));
+        if (metadataLength is 0 or > MaxMetadataBytes || metadataLength > packet.Length - MinPacketHeaderBytes)
             return null;
-        int headerLength = LengthFieldBytes + (int)metadataLength;
-        if (ReadManifest(packet.AsMemory(LengthFieldBytes, (int)metadataLength)) is not { } formats ||
+        int headerLength = MinPacketHeaderBytes + (int)metadataLength;
+        if (ReadManifest(packet.AsMemory(MinPacketHeaderBytes, (int)metadataLength)) is not { } formats ||
             GetBodySize(formats) != packet.Length - headerLength) return null;
-        return new ClipboardRawBundle(formats, packet.AsMemory(headerLength));
+        return new ClipboardRawBundle(packet.AsMemory(0, StampBytes), formats, packet.AsMemory(headerLength));
     }
 }

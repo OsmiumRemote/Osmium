@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
@@ -111,12 +112,17 @@ class PlatformBridge {
   Future<bool> clipboardFilePasteAvailable() async =>
       Platform.isMacOS && (await _invoke<bool>('clipboardFilePasteAvailable') ?? false);
 
-  Future<int?> publishClipboardFileOffer(int offerRevision, List<Map<String, Object>> files, int expectedRevision) =>
-      _invoke<int>('publishClipboardFileOffer', {
-        'offerRevision': offerRevision,
-        'files': files,
-        'expectedRevision': expectedRevision,
-      });
+  Future<int?> publishClipboardFileOffer(
+    int offerRevision,
+    List<Map<String, Object>> files,
+    int expectedRevision, {
+    required Uint8List stamp,
+  }) => _invoke<int>('publishClipboardFileOffer', {
+    'offerRevision': offerRevision,
+    'files': files,
+    'expectedRevision': expectedRevision,
+    'stamp': stamp,
+  });
 
   Future<void> withdrawClipboardFileOffer(int offerRevision) =>
       _invoke<void>('withdrawClipboardFileOffer', {'offerRevision': offerRevision});
@@ -261,17 +267,13 @@ class PlatformBridge {
     bool manual = false,
     bool includeTextAndImage = true,
     bool includeFiles = false,
-    bool rawFormats = false,
-    bool describeFormats = false,
-    int? expectedRevision,
+    int? maxBytes,
   }) => _invoke<Map<Object?, Object?>>('readSessionClipboard', {
       'previousRevision': previousRevision,
       'manual': manual,
       'includeTextAndImage': includeTextAndImage,
       'includeFiles': includeFiles,
-      'rawFormats': rawFormats,
-      if (describeFormats) 'describeFormats': true,
-      if (expectedRevision != null) 'expectedRevision': expectedRevision,
+      if (maxBytes != null) 'maxBytes': maxBytes,
     });
 
   Future<int?> readClipboardRevision() async {
@@ -279,13 +281,21 @@ class PlatformBridge {
     return snapshot?['revision'] as int?;
   }
 
-  Future<bool?> writeSessionClipboard(Object value, {required int expectedRevision}) async {
+  Future<bool?> writeSessionClipboard(
+    Object value, {
+    int? expectedRevision,
+    Uint8List? stamp,
+  }) async {
     final result = await _invoke<int>('writeSessionClipboard', {
       'value': value,
-      'expectedRevision': expectedRevision,
+      if (expectedRevision != null) 'expectedRevision': expectedRevision,
+      if (stamp != null) 'stamp': stamp,
     });
     return result == 2 ? null : result == 1;
   }
+
+  Future<void> clearSessionClipboard(Uint8List sourceUuid) =>
+      _invoke<void>('clearSessionClipboard', {'sourceUuid': sourceUuid});
 
   Future<int?> launchApplication(String path) =>
       _invoke<int>('launchApplication', {'path': path});

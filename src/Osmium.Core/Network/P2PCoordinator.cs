@@ -555,7 +555,6 @@ public sealed partial class P2PCoordinator : IDisposable
     private volatile bool _hostRemoteFileTransferEnabled;
     private volatile int _hostRemoteFileTransferDirection;
     private volatile int _hostRemoteMaxFileTransferMb = 256;
-    private volatile int _hostRemoteMaxClipboardMb = 16;
     private WindowsClipboardSync? _hostClipboardSync;
 
     public Func<IncomingConnectEventArgs, CancellationToken, Task<bool>>? ConfirmIncomingConnectionAsync

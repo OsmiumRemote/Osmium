@@ -79,6 +79,7 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         clipboardForeground = true
+        sessionClipboard.clearWhenForeground()
         if (sessionFps > 0) applySessionFrameRate(sessionFps)
     }
 
@@ -313,6 +314,8 @@ class MainActivity : FlutterActivity() {
                 "clipboardRevision" -> result.success(sessionClipboard.revision())
                 "readLocalClipboardContent" -> sessionClipboard.read(call, result)
                 "writeRemoteClipboardContent" -> sessionClipboard.write(call, result)
+                "clearSessionClipboard" -> result.success(sessionClipboard.clearSource(call))
+                "clipboardSourceConnected" -> result.success(sessionClipboard.sourceConnected(call))
                 "cancelPendingClipboardWrite" -> {
                     sessionClipboard.cancelPendingWrite()
                     result.success(null)
@@ -534,6 +537,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) sessionClipboard.clearWhenForeground()
         if (!hasFocus) inputBridge.setGamepadRumble(0, 0)
         if (hasFocus && pointerCaptureDesired) {
             applyPointerCaptureOnTarget()

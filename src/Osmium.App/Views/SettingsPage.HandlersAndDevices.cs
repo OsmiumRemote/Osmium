@@ -291,14 +291,7 @@ public sealed partial class SettingsPage : Page
     {
         if (_loading || double.IsNaN(args.NewValue)) return;
         var s = App.Engine.SettingsService.Settings;
-        if (ReferenceEquals(sender, SharedClipboardMaxSizeBox))
-        {
-            s.SharedClipboardMaxSizeMb = ReadClampedInt(sender, s.SharedClipboardMaxSizeMb, 1, 64);
-        }
-        else
-        {
-            s.ClipboardOfferLifetimeMinutes = ReadClampedInt(sender, s.ClipboardOfferLifetimeMinutes, 1, 60);
-        }
+        s.SharedClipboardMaxSizeMb = ReadClampedInt(sender, s.SharedClipboardMaxSizeMb, 1, 64);
         App.Engine.SettingsService.SaveSettings();
     }
 

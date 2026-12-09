@@ -16,9 +16,6 @@ public sealed partial class P2PCoordinator : IDisposable
     public Func<Func<bool>, Task<bool>>? OnClipboardThread { get; set; }
     public event Action<ClipboardUpdate>? HostClipboardChanged;
 
-    public bool RequestHostClipboardContent(uint revision) =>
-        Volatile.Read(ref _hostClipboardSync)?.RequestContent(revision) == true;
-
     private const string ApprovalTimeoutCode = "APPROVAL_TIMEOUT";
 
     private const int HostVideoStallTimeoutMs = 8000;
@@ -1018,7 +1015,6 @@ public sealed partial class P2PCoordinator : IDisposable
                 _hostRemoteFileTransferEnabled = false;
                 _hostRemoteFileTransferDirection = (int)FileTransferDirection.Bidirectional;
                 _hostRemoteMaxFileTransferMb = 256;
-                _hostRemoteMaxClipboardMb = 16;
 
                 _ = Task.Run(() => WindowsClipboardHelper.CleanupOldStagingDirs(TimeSpan.FromHours(6)));
 
@@ -1088,14 +1084,6 @@ public sealed partial class P2PCoordinator : IDisposable
                 {
                     if (_hostViewOnlySession) return AuxTransferRejectReason.Disabled;
 
-                    if (type is AuxTransferType.ClipboardText or AuxTransferType.ClipboardImage or AuxTransferType.ClipboardHtml)
-                    {
-                        long maxClip = (long)Math.Clamp(_hostRemoteMaxClipboardMb, 1, 64) * 1024 * 1024 + 65536;
-                        return totalBytes <= maxClip
-                            ? AuxTransferRejectReason.None
-                            : AuxTransferRejectReason.TooLarge;
-                    }
-
                     if (type == AuxTransferType.FileBatch)
                     {
                         if (!_settings.Settings.HostAllowFileTransfer || !_hostRemoteFileTransferEnabled)
@@ -1120,8 +1108,7 @@ public sealed partial class P2PCoordinator : IDisposable
                     canShare: () => _hostRemoteSharedClipboardEnabled,
                     imagesEnabled: () => _settings.Settings.SharedClipboardSyncImages,
                     maxBytes: () => (long)Math.Clamp(_settings.Settings.SharedClipboardMaxSizeMb, 0, 64) * 1024 * 1024,
-                    canWatch: () => IsRemoteClipboardWindow?.Invoke((IntPtr)PInvoke.GetForegroundWindow()) != true,
-                    offerLifetime: () => TimeSpan.FromMinutes(_settings.Settings.ClipboardOfferLifetimeMinutes));
+                    canWatch: () => IsRemoteClipboardWindow?.Invoke((IntPtr)PInvoke.GetForegroundWindow()) != true);
                 Volatile.Write(ref _hostClipboardSync, clipboard);
                 auxChannel.ClipboardChanged += update =>
                 {
@@ -1135,7 +1122,6 @@ public sealed partial class P2PCoordinator : IDisposable
                     _hostRemoteFileTransferEnabled = cfg.FileTransferEnabled;
                     _hostRemoteFileTransferDirection = (int)cfg.FileTransferDirection;
                     _hostRemoteMaxFileTransferMb = Math.Clamp(cfg.MaxFileTransferMb, 1, 4096);
-                    _hostRemoteMaxClipboardMb = Math.Clamp(cfg.MaxClipboardMb, 1, 64);
                     if (!cfg.FileTransferEnabled)
                     {
                         auxChannel.CancelAllFileTransfers();
@@ -1146,14 +1132,13 @@ public sealed partial class P2PCoordinator : IDisposable
                 clipboard.Bind();
 
                 auxChannel.AttachWindowsFileClipboard(
-                    () => !_hostViewOnlySession && _hostRemoteFileTransferEnabled &&
-                          _settings.Settings.HostAllowFileTransfer &&
+                    () => !_hostViewOnlySession && _hostRemoteSharedClipboardEnabled &&
                           (FileTransferDirection)_hostRemoteFileTransferDirection is
-                              FileTransferDirection.Bidirectional or FileTransferDirection.HostToControllerOnly
-                        ? (long)Math.Clamp(_hostRemoteMaxFileTransferMb, 1, 4096) * 1024 * 1024
-                        : 0,
-                    clipboard.RecordRemoteWrite, OnClipboardThread,
-                    () => TimeSpan.FromMinutes(_settings.Settings.ClipboardOfferLifetimeMinutes));
+                              FileTransferDirection.Bidirectional or FileTransferDirection.HostToControllerOnly,
+                    () => !_hostViewOnlySession && _hostRemoteSharedClipboardEnabled &&
+                          (FileTransferDirection)_hostRemoteFileTransferDirection is
+                              FileTransferDirection.Bidirectional or FileTransferDirection.ControllerToHostOnly,
+                    clipboard.RecordRemoteWrite, OnClipboardThread);
 
                 _hostStatsDelegate = (in OsmiumHostStats stats) =>
                 {

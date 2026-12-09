@@ -46,13 +46,9 @@ class SessionSignals {
   final ValueNotifier<String?> errorMessage = ValueNotifier(null);
   final ValueNotifier<String> hostName = ValueNotifier('');
   final ValueNotifier<String?> toast = ValueNotifier(null);
-  final ValueNotifier<
-    ({ClipboardTransferPhase sending, ClipboardTransferPhase receiving})
-  >
-  clipboard = ValueNotifier((
-    sending: ClipboardTransferPhase.idle,
-    receiving: ClipboardTransferPhase.idle,
-  ));
+  final ValueNotifier<ClipboardTransferPhase> clipboard = ValueNotifier(
+    ClipboardTransferPhase.idle,
+  );
   final ValueNotifier<bool> weakNetwork = ValueNotifier(false);
   final ValueNotifier<SessionStatsSnapshot> stats = ValueNotifier(
     const SessionStatsSnapshot(),

@@ -589,10 +589,7 @@ class _SessionViewState extends State<SessionView>
             Positioned(
               top: pad.top + 12,
               right: pad.right + railRightInset + 12,
-              child: _ClipboardStatus(
-                signals: widget.signals,
-                request: widget.controller.requestRemoteClipboard,
-              ),
+              child: _ClipboardStatus(signals: widget.signals),
             ),
 
           // Floating status toast pill
@@ -978,88 +975,53 @@ class _OsdHost extends StatelessWidget {
 }
 
 class _ClipboardStatus extends StatelessWidget {
-  const _ClipboardStatus({required this.signals, required this.request});
+  const _ClipboardStatus({required this.signals});
 
   final SessionSignals signals;
-  final Future<void> Function() request;
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder(
       valueListenable: signals.clipboard,
-      builder: (context, state, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (state.receiving != ClipboardTransferPhase.idle)
-            _buildStatus(context, state.receiving, outgoing: false),
-          if (state.receiving != ClipboardTransferPhase.idle &&
-              state.sending != ClipboardTransferPhase.idle)
-            const SizedBox(height: 6),
-          if (state.sending != ClipboardTransferPhase.idle)
-            _buildStatus(context, state.sending, outgoing: true),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatus(
-    BuildContext context,
-    ClipboardTransferPhase phase, {
-    required bool outgoing,
-  }) {
-    final l10n = context.l10n;
-    final label = switch (phase) {
-      ClipboardTransferPhase.idle => '',
-      ClipboardTransferPhase.ready => l10n.clipboardReady,
-      ClipboardTransferPhase.syncing => l10n.clipboardSyncing,
-      ClipboardTransferPhase.succeeded =>
-        outgoing ? l10n.sentToTheRemoteClipboard : l10n.remoteClipboardSynced,
-      ClipboardTransferPhase.failed => l10n.clipboardTransferFailed,
-      ClipboardTransferPhase.expired => l10n.clipboardTransferExpired,
-      ClipboardTransferPhase.cancelled => l10n.clipboardTransferCancelled,
-      ClipboardTransferPhase.disabled => l10n.clipboardTransferDisabled,
-    };
-    final direction = outgoing
-        ? l10n.clipboardToRemoteDevice
-        : l10n.clipboardToThisDevice;
-    final actionable = !outgoing && phase == ClipboardTransferPhase.ready;
-    return IgnorePointer(
-      ignoring: !actionable,
-      child: Semantics(
-        liveRegion: true,
-        child: Material(
-          color: const Color(0xEE252529),
-          borderRadius: BorderRadius.circular(12),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: math.min(280, MediaQuery.sizeOf(context).width / 1.4),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    direction,
-                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+      builder: (context, phase, _) {
+        final l10n = context.l10n;
+        final label = switch (phase) {
+          ClipboardTransferPhase.idle => null,
+          ClipboardTransferPhase.syncing => l10n.clipboardSyncing,
+          ClipboardTransferPhase.succeeded => l10n.clipboardSynced,
+          ClipboardTransferPhase.failed => l10n.clipboardTransferFailed,
+          ClipboardTransferPhase.tooLarge => l10n.clipboardTooLargeToPaste,
+          ClipboardTransferPhase.disabled => l10n.clipboardTransferDisabled,
+        };
+        if (label == null) return const SizedBox.shrink();
+        return IgnorePointer(
+          child: Semantics(
+            liveRegion: true,
+            child: Material(
+              color: const Color(0xEE252529),
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.min(
+                    280,
+                    MediaQuery.sizeOf(context).width / 1.4,
                   ),
-                  Text(
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Text(
                     label,
                     style: const TextStyle(color: Colors.white, fontSize: 14),
                   ),
-                  if (actionable)
-                    TextButton(
-                      onPressed: () => unawaited(request()),
-                      child: Text(l10n.clipboardReceiveHere),
-                    ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

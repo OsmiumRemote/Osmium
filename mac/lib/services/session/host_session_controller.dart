@@ -225,8 +225,7 @@ class HostSessionController extends ChangeNotifier {
   SessionClipboard? get clipboard => streaming ? _attempt?.clipboard : null;
   bool Function()? shouldWatchClipboard;
 
-  bool get clipboardSharingPaused =>
-      !_settings().hostAllowClipboard && !_settings().hostAllowFileTransfer;
+  bool get clipboardSharingPaused => !_settings().hostAllowClipboard;
   bool get canSendFile => streaming && _attempt?.aux?.canSendFile == true;
   AuxTransferProgressEvent? get transfer => _attempt?.transfer;
 
@@ -1066,18 +1065,22 @@ class HostSessionController extends ChangeNotifier {
         aux.sendFeatureConfig(
           sharedClipboard: settings.hostAllowClipboard,
           fileTransfer: settings.hostAllowFileTransfer,
+          clipboardInlineLimitBytes: settings.clipboardInlineLimitBytes,
         );
         attempt.clipboard = SessionClipboard(
           platform: _platform,
           channel: aux,
           canShare: () => attempt.active && attempt.streaming,
           canWatch: () => shouldWatchClipboard?.call() ?? true,
-          inlineLimit: () => _settings().clipboardInlineLimitBytes,
-          offerLifetime: () => _settings().clipboardOfferLifetime,
           onChanged: () {
             if (attempt.active) _changed();
           },
         );
+        aux.filesReceivedStream.listen((paths) {
+          if (attempt.active && _settings().hostAllowFileTransfer) {
+            unawaited(_platform.writeSessionClipboard(paths));
+          }
+        });
         aux.progressStream.listen((progress) {
           if (!attempt.active) return;
           attempt.transfer = progress;
@@ -1097,6 +1100,7 @@ class HostSessionController extends ChangeNotifier {
           aux.sendFeatureConfig(
             sharedClipboard: current.hostAllowClipboard,
             fileTransfer: current.hostAllowFileTransfer,
+            clipboardInlineLimitBytes: current.clipboardInlineLimitBytes,
           );
           if (!drainingAux) drainAux();
           final reports = _engine.pollHostGamepads(handle);

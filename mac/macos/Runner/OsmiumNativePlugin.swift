@@ -501,110 +501,73 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
            !urls.isEmpty {
           snapshot["paths"] = urls.map(\.path)
         }
-      } else if includeFormats && args["rawFormats"] as? Bool == true {
-        guard let item = board.pasteboardItems?.first else { result(snapshot); return }
-        let describe = args["describeFormats"] as? Bool == true
-        let available = item.types.compactMap { type -> (NSPasteboard.PasteboardType, String)? in
-          NativeClipboardFormat.name(for: type.rawValue).map { (type, $0) }
-        }
-        if available.count > NativeClipboardFormat.maxCount {
-          result(["revision": revision, "tooLarge": true, "type": "text", "size": -1])
-          return
-        }
-        var values: [String: Any] = [:]
+      } else if includeFormats, let item = board.pasteboardItems?.first {
+        let limit = min(args["maxBytes"] as? Int ?? NativeClipboardFormat.maxBytes, NativeClipboardFormat.maxBytes)
+        var remaining = limit
+        var formats: [String: FlutterStandardTypedData] = [:]
         var order: [String] = []
-        var remaining = NativeClipboardFormat.maxBytes
-        var failed = false
-        for (type, format) in available {
-          guard board.changeCount == revision else { break }
-          let representation = autoreleasepool { () -> (Int, FlutterStandardTypedData?)? in
-            guard let data = item.data(forType: type) else { failed = true; return nil }
-            guard NativeClipboardFormat.canPublish(data, as: type.rawValue) else { return nil }
-            let bytes = !describe && data.count <= remaining ? FlutterStandardTypedData(bytes: data) : nil
-            return (data.count, bytes)
+        for type in item.types {
+          guard let name = NativeClipboardFormat.name(for: type.rawValue), formats[name] == nil else { continue }
+          guard let data = item.data(forType: type) else {
+            result(["revision": revision, "retry": true]); return
           }
-          guard let (size, bytes) = representation else { continue }
-          if describe {
-            values[format] = size
-          } else if let bytes {
-            values[format] = bytes
-            remaining -= size
-          } else {
-            result(["revision": revision, "tooLarge": true, "type": NativeClipboardFormat.category(format),
-                    "size": NativeClipboardFormat.maxBytes - remaining + size])
-            return
+          guard NativeClipboardFormat.canPublish(data, as: type.rawValue), !data.isEmpty else { continue }
+          guard data.count <= remaining, order.count < NativeClipboardFormat.maxCount else {
+            result(["revision": revision, "tooLarge": true]); return
           }
-          order.append(format)
+          remaining -= data.count
+          formats[name] = FlutterStandardTypedData(bytes: data)
+          order.append(name)
         }
-        if !values.isEmpty {
-          snapshot[describe ? "formatSizes" : "formats"] = values
+        if !formats.isEmpty {
+          snapshot["formats"] = formats
           snapshot["formatOrder"] = order
-        } else if failed {
-          snapshot["retry"] = true
-        }
-      } else if includeFormats {
-        let limit = NativeClipboardFormat.maxBytes
-        let hasHTML = board.availableType(from: [.html]) != nil
-        let hasText = board.availableType(from: [.string]) != nil
-        func unavailable(_ tooLarge: Bool = false) {
-          let type = hasHTML ? "html" : "text"
-          result(["revision": revision, (tooLarge ? "tooLarge" : "retry"): true, "type": type, "size": -1])
-        }
-        if hasHTML || hasText {
-          var length = 0
-          if hasHTML {
-            guard let data = board.data(forType: .html) else { unavailable(); return }
-            guard data.count <= limit else { unavailable(true); return }
-            guard let html = String(data: data, encoding: .utf8) else { unavailable(); return }
-            snapshot["html"] = html
-            length = data.count
-          }
-          if hasText {
-            guard let text = board.string(forType: .string) else { unavailable(); return }
-            guard text.utf8.count <= limit - length else { unavailable(true); return }
-            snapshot["text"] = text
-          }
         }
       }
       if snapshot.count == 1 && includeFiles && board.availableType(from: [.fileURL]) != nil {
         snapshot["retry"] = true
       }
       result(board.changeCount == revision ? snapshot : ["revision": revision, "retry": true])
+    case "clearSessionClipboard":
+      let board = NSPasteboard.general
+      let revision = board.changeCount
+      if let id = (args["sourceUuid"] as? FlutterStandardTypedData)?.data, id.count == 16,
+         let marker = board.data(forType: Self.remoteClipboardType), marker.count == 32,
+         marker.subdata(in: 8..<24) == id, board.changeCount == revision {
+        board.clearContents()
+      }
+      result(nil)
     case "writeSessionClipboard":
       let items: [NSPasteboardItem]
       switch args["value"] {
-      case let value as [String: Any] where value["formats"] != nil:
-        guard let formats = NativeClipboardFormat.writableRepresentations(value["formats"])
+      case let value as [String: Any]:
+        guard let formats = NativeClipboardFormat.writableRepresentations(value["formats"]),
+              let stamp = (args["stamp"] as? FlutterStandardTypedData)?.data, stamp.count == 32
         else { result(0); return }
         let item = NSPasteboardItem()
-        guard formats.allSatisfy({ item.setData($0.value, forType: .init($0.key)) })
+        guard item.setData(stamp, forType: Self.remoteClipboardType),
+              formats.allSatisfy({ item.setData($0.value, forType: .init($0.key)) })
         else { result(0); return }
-        items = [item]
-      case let formats as [String: String]:
-        guard let text = formats["text"], let html = formats["html"] else { result(0); return }
-        let item = NSPasteboardItem()
-        guard item.setString(text, forType: .string),
-              item.setData(Data(html.utf8), forType: .html) else { result(0); return }
-        items = [item]
-      case let text as String:
-        let item = NSPasteboardItem()
-        guard item.setString(text, forType: .string) else { result(0); return }
         items = [item]
       case let paths as [String] where !paths.isEmpty:
         items = paths.compactMap { path in
           let item = NSPasteboardItem()
-          return item.setString(URL(fileURLWithPath: path).absoluteString, forType: .fileURL) ? item : nil
+          guard item.setString(URL(fileURLWithPath: path).absoluteString, forType: .fileURL),
+                item.setData(Data([1]), forType: Self.remoteClipboardType) else { return nil }
+          return item
         }
         guard items.count == paths.count else { result(0); return }
       default:
         result(0)
         return
       }
-      guard items.allSatisfy({ $0.setData(Data([1]), forType: Self.remoteClipboardType) })
-      else { result(0); return }
       let board = NSPasteboard.general
-      guard let expected = args["expectedRevision"] as? Int else { result(0); return }
-      if board.changeCount != expected { result(2); return }
+      if let expected = args["expectedRevision"] as? Int {
+        guard board.changeCount == expected else { result(2); return }
+      } else if !(args["value"] is [String]) {
+        result(0)
+        return
+      }
       board.clearContents()
       let written = board.writeObjects(items)
       if written { remoteClipboardRevision = board.changeCount }
@@ -1262,7 +1225,8 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
   }
 
   func publish(_ args: [String: Any]) -> Int {
-    guard let revision = args["offerRevision"] as? Int,
+    guard let stamp = (args["stamp"] as? FlutterStandardTypedData)?.data, stamp.count == 32,
+          let revision = args["offerRevision"] as? Int,
           let expected = args["expectedRevision"] as? Int,
           let raw = args["files"] as? [[String: Any]], let entries = Self.manifest(raw),
           sink != nil, isAvailable() else { return 0 }
@@ -1283,7 +1247,7 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
     let item = NSPasteboardItem()
     guard item.setString(url.absoluteString, forType: .fileURL),
           item.setData(marker, forType: Self.markerType),
-          item.setData(Data([1]), forType: Self.remoteType) else { return 0 }
+          item.setData(stamp, forType: Self.remoteType) else { return 0 }
     guard board.changeCount == expected else { return 2 }
     board.clearContents()
     guard board.writeObjects([item]) else { return 0 }

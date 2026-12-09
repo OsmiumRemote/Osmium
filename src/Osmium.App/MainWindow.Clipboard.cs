@@ -10,10 +10,6 @@ public sealed partial class MainWindow
     {
         var coordinator = App.Engine.Coordinator;
         HostClipboardStatus.IsHost = true;
-        HostClipboardStatus.RequestContent = revision =>
-            _clipboardStatusSession != null &&
-            ReferenceEquals(_clipboardStatusSession, coordinator.ActiveHostSessionInfo) &&
-            coordinator.RequestHostClipboardContent(revision);
         coordinator.HostClipboardChanged += OnHostClipboardChanged;
     }
 

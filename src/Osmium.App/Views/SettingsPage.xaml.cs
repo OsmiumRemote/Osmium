@@ -548,7 +548,6 @@ public sealed partial class SettingsPage : Page
         SharedClipboardDefaultSwitch.IsOn = s.EnableSharedClipboard;
         SharedClipboardImagesSwitch.IsOn = s.SharedClipboardSyncImages;
         SharedClipboardMaxSizeBox.Value = Math.Clamp(s.SharedClipboardMaxSizeMb, 1, 64);
-        ClipboardOfferLifetimeBox.Value = s.ClipboardOfferLifetimeMinutes;
         FileTransferDefaultSwitch.IsOn = s.EnableFileTransfer;
         SelectByTag(FileTransferDirectionCombo, ((int)s.FileTransferDirection).ToString());
         ShowSidebarDevicesSwitch.IsOn = s.ShowSameAccountDevicesInSidebar;
@@ -606,9 +605,6 @@ public sealed partial class SettingsPage : Page
         RowSharedClipboardMaxSize.Title = LocalizationService.GetString("Set_SharedClipboardMaxSize");
         RowSharedClipboardMaxSize.Description = LocalizationService.GetString("Set_SharedClipboardMaxSizeDesc");
         AutomationProperties.SetName(SharedClipboardMaxSizeBox, RowSharedClipboardMaxSize.Title);
-        RowClipboardOfferLifetime.Title = LocalizationService.GetString("Set_ClipboardOfferLifetime");
-        RowClipboardOfferLifetime.Description = LocalizationService.GetString("Set_ClipboardOfferLifetimeDesc");
-        AutomationProperties.SetName(ClipboardOfferLifetimeBox, RowClipboardOfferLifetime.Title);
         RowFileTransferDefault.Title = LocalizationService.GetString("Set_FileTransferDefault");
         RowFileTransferDefault.Description = LocalizationService.GetString("Set_FileTransferDefaultDesc");
         RowFileTransferDirection.Title = LocalizationService.GetString("Set_FileTransferDirection");

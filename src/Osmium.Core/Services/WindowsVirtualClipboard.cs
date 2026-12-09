@@ -15,8 +15,7 @@ public interface IDataObjectAsyncCapability
 }
 
 [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
-internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<ClipboardPasteDownload?> begin,
-    Action<bool> finishEmptyPaste)
+internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] stamp, Func<ClipboardPasteDownload?> begin)
     : IDataObject, IDataObjectAsyncCapability
 {
     private const int Unsupported = unchecked((int)0x80004001);
@@ -51,7 +50,18 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
     public void GetAsyncMode(out bool enabled) => enabled = _asynchronous;
     public void StartOperation(IBindCtx? context)
     {
-        lock (_operationGate) _operations++;
+        Lazy<ClipboardPasteDownload?> paste;
+        lock (_operationGate)
+        {
+            _operations++;
+            paste = _paste;
+        }
+        if (paste.Value != null) return;
+        lock (_operationGate)
+        {
+            if (ReferenceEquals(_paste, paste) && --_operations == 0) _paste = new(begin);
+        }
+        throw new COMException("The clipboard file offer is no longer available.", ReadFailed);
     }
 
     public void InOperation(out bool pending)
@@ -74,7 +84,6 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
             _paste = new(begin);
         }
         if (paste.IsValueCreated) paste.Value?.Finish(success);
-        else if (offer.TotalBytes == 0) finishEmptyPaste(success);
     }
 
     public int QueryGetData(ref FORMATETC format)
@@ -102,7 +111,7 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
                 index = 0;
             }
             Lazy<ClipboardPasteDownload?> paste;
-            lock (_operationGate) paste = _operations > 0 ? _paste : new(begin);
+            lock (_operationGate) paste = _operations > 0 ? _paste : new(JoinOrBegin);
             medium.tymed = TYMED.TYMED_ISTREAM;
             medium.unionmember = Marshal.GetComInterfaceForObject(
                 new RemoteFileStream(index, offer.Entries[index], paste), typeof(IStream));
@@ -112,7 +121,7 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
         medium.tymed = TYMED.TYMED_HGLOBAL;
         if (format.cfFormat == RemoteOrigin)
         {
-            medium.unionmember = Allocate(1, address => Marshal.WriteByte(address, 1));
+            medium.unionmember = Allocate(stamp.Length, address => Marshal.Copy(stamp, 0, address, stamp.Length));
             return;
         }
         int length = Marshal.SizeOf<FileDescriptor>();
@@ -132,6 +141,13 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
                 }, address + 4 + length * i, false);
             }
         });
+    }
+
+    private ClipboardPasteDownload? JoinOrBegin()
+    {
+        Lazy<ClipboardPasteDownload?>? current;
+        lock (_operationGate) current = _operations > 0 ? _paste : null;
+        return current == null ? begin() : current.Value;
     }
 
     public IEnumFORMATETC EnumFormatEtc(DATADIR direction)
@@ -192,7 +208,7 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
     }
 
     [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
-    private sealed class RemoteFileStream(int index, FileBatchItem entry, Lazy<ClipboardPasteDownload?> paste) : IStream
+    private sealed class RemoteFileStream(int index, ClipboardFileEntry entry, Lazy<ClipboardPasteDownload?> paste) : IStream
     {
         private long _position;
         private long _rangeStart;
@@ -203,6 +219,8 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, Func<Cli
             try
             {
                 if (count < 0 || count > buffer.Length) throw new COMException(null, InvalidFormat);
+                if (count > 0 && entry.Size == 0 && paste.Value == null)
+                    throw new IOException("The clipboard file offer is no longer available.");
                 int requested = (int)Math.Min(count, Math.Max(0, entry.Size - _position));
                 long start = _position;
                 int bytes = 0;

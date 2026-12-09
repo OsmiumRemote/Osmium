@@ -273,28 +273,33 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             ),
           ),
           _Row(
-            title: '自动同步大小上限',
-            caption: '适用于文本和图片。超出上限的内容由接收方确认接收。',
-            trailing: _clipboardSetting(
-              title: '自动同步大小上限',
-              value: s.clipboardInlineLimitMiB,
-              unit: 'MiB',
-              maximum: OsmiumSettings.maxClipboardInlineLimitMiB,
-              onChanged: (value) =>
-                  save(app.settings.copyWith(clipboardInlineLimitMiB: value)),
-            ),
-          ),
-          _Row(
-            title: '待接收内容有效期',
-            caption: '剪贴板文件和待确认内容超过此时间后需重新复制。',
-            trailing: _clipboardSetting(
-              title: '待接收内容有效期',
-              value: s.clipboardOfferLifetimeMinutes,
-              unit: '分钟',
-              maximum: OsmiumSettings.maxClipboardOfferLifetimeMinutes,
-              onChanged: (value) => save(
-                app.settings.copyWith(clipboardOfferLifetimeMinutes: value),
-              ),
+            title: '剪贴板大小上限',
+            caption: '文本、图片等非文件内容超出上限后无法粘贴。',
+            trailing: OsmiumButton(
+              secondary: true,
+              onPressed: () async {
+                const maximum = OsmiumSettings.maxClipboardInlineLimitMiB;
+                final text = await showOsmiumTextInput(
+                  context,
+                  title: '剪贴板大小上限（MiB）',
+                  initial: '${app.settings.clipboardInlineLimitMiB}',
+                  maxLength: 2,
+                  validate: (text) {
+                    final value = int.tryParse(text);
+                    return value != null && value >= 1 && value <= maximum
+                        ? null
+                        : '请输入 1–$maximum';
+                  },
+                );
+                if (mounted && text != null) {
+                  await save(
+                    app.settings.copyWith(
+                      clipboardInlineLimitMiB: int.parse(text),
+                    ),
+                  );
+                }
+              },
+              child: Text('${s.clipboardInlineLimitMiB} MiB'),
             ),
           ),
         ],
@@ -329,32 +334,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       ),
     ];
   }
-
-  Widget _clipboardSetting({
-    required String title,
-    required int value,
-    required String unit,
-    required int maximum,
-    required Future<void> Function(int value) onChanged,
-  }) => OsmiumButton(
-    secondary: true,
-    onPressed: () async {
-      final text = await showOsmiumTextInput(
-        context,
-        title: '$title（$unit）',
-        initial: '$value',
-        maxLength: 2,
-        validate: (text) {
-          final parsed = int.tryParse(text);
-          return parsed != null && parsed >= 1 && parsed <= maximum
-              ? null
-              : '请输入 1–$maximum';
-        },
-      );
-      if (mounted && text != null) await onChanged(int.parse(text));
-    },
-    child: Text('$value $unit'),
-  );
 
   // 采集与安全
 

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
@@ -734,13 +734,10 @@
   <data name="Host_AlertConnectedBodyFmt" xml:space="preserve"><value>{0} is now remotely controlling this computer</value></data>
   <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>Clipboard &amp; File Transfer</value></data>
   <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>Shared clipboard</value></data>
-  <data name="Session_FileTransferHeader" xml:space="preserve"><value>File Transfer (Copy &amp; Paste)</value></data>
-  <data name="Session_ToastSharedClipboardOn" xml:space="preserve"><value>Shared clipboard enabled</value></data>
-  <data name="Session_ToastSharedClipboardOff" xml:space="preserve"><value>Shared clipboard disabled</value></data>
-  <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>File transfer enabled; copy and paste files directly</value></data>
+  <data name="Session_FileTransferHeader" xml:space="preserve"><value>File transfer</value></data>
+  <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>File transfer enabled</value></data>
   <data name="Session_ToastFileTransferOff" xml:space="preserve"><value>File transfer disabled</value></data>
   <data name="Session_ToastHostFileTransferDisabled" xml:space="preserve"><value>File transfer is disabled in Host settings</value></data>
-  <data name="Session_ToastClipboardTooLargeFmt" xml:space="preserve"><value>Clipboard content exceeds max sync size ({0} MB)</value></data>
   <data name="Session_FileSendingFmt" xml:space="preserve"><value>Sending to host: {0} ({1}%)</value></data>
   <data name="Session_FileReceivingFmt" xml:space="preserve"><value>Receiving from host: {0} ({1}%)</value></data>
   <data name="Session_FileSentFmt" xml:space="preserve"><value>Sent {0} item(s) to host</value></data>
@@ -753,41 +750,30 @@
   <data name="Set_SharedClipboardDefault" xml:space="preserve"><value>Enable shared clipboard by default</value></data>
   <data name="Set_SharedClipboardDefaultDesc" xml:space="preserve"><value>Sync clipboard content between devices. Change this for a session in its menu.</value></data>
   <data name="Set_SharedClipboardImages" xml:space="preserve"><value>Sync clipboard images</value></data>
-  <data name="Set_SharedClipboardImagesDesc" xml:space="preserve"><value>Sync screenshots and images in addition to plain text when shared clipboard is active</value></data>
-  <data name="Set_SharedClipboardMaxSize" xml:space="preserve"><value>Automatic clipboard sync limit (MiB)</value></data>
+  <data name="Set_SharedClipboardImagesDesc" xml:space="preserve"><value>Sync screenshots and images when shared clipboard is active</value></data>
+  <data name="Set_SharedClipboardMaxSize" xml:space="preserve"><value>Clipboard sync limit (MiB)</value></data>
+  <data name="Session_ClipboardTooLarge" xml:space="preserve"><value>Clipboard too large to paste</value></data>
+  <data name="Session_ClipboardController" xml:space="preserve"><value>controller</value></data>
+  <data name="Session_ClipboardHost" xml:space="preserve"><value>host</value></data>
+  <data name="Session_ClipboardSyncedFrom" xml:space="preserve"><value>Clipboard synced from the {0}</value></data>
+  <data name="Session_ClipboardSyncedTo" xml:space="preserve"><value>Clipboard synced to the {0}</value></data>
   <data name="Session_ClipboardStatusFmt" xml:space="preserve"><value>{0} · {1}</value></data>
-  <data name="Session_ClipboardSending" xml:space="preserve"><value>Outgoing</value></data>
-  <data name="Session_ClipboardReceiving" xml:space="preserve"><value>Incoming</value></data>
-  <data name="Session_ClipboardReady" xml:space="preserve"><value>Clipboard content ready</value></data>
-  <data name="Session_ClipboardAwaitingReceive" xml:space="preserve"><value>Clipboard content awaiting receipt</value></data>
-  <data name="Session_ClipboardReceiveAction" xml:space="preserve"><value>Receive clipboard content</value></data>
+  <data name="Session_ClipboardSending" xml:space="preserve"><value>To the {0}</value></data>
+  <data name="Session_ClipboardReceiving" xml:space="preserve"><value>From the {0}</value></data>
   <data name="Session_ClipboardSyncing" xml:space="preserve"><value>Syncing clipboard</value></data>
   <data name="Session_ClipboardProgressFmt" xml:space="preserve"><value>{0} {1} / {2}</value></data>
-  <data name="Session_ClipboardSyncedFromController" xml:space="preserve"><value>Synced from the controller</value></data>
-  <data name="Session_ClipboardSyncedFromHost" xml:space="preserve"><value>Synced from the host</value></data>
-  <data name="Session_ClipboardSyncedToController" xml:space="preserve"><value>Synced to the controller</value></data>
-  <data name="Session_ClipboardSyncedToHost" xml:space="preserve"><value>Synced to the host</value></data>
-  <data name="Session_ClipboardSyncCancelled" xml:space="preserve"><value>Clipboard sync cancelled</value></data>
-  <data name="Session_ClipboardExpired" xml:space="preserve"><value>Clipboard content expired or withdrawn</value></data>
-  <data name="Session_ClipboardNamedFileSyncingFmt" xml:space="preserve"><value>Transferring {0}</value></data>
   <data name="Session_ClipboardFileTransferred" xml:space="preserve"><value>Clipboard file data transferred</value></data>
-  <data name="Session_ClipboardSyncFailed" xml:space="preserve"><value>Clipboard sync failed</value></data>
-  <data name="Session_ClipboardUnavailable" xml:space="preserve"><value>Clipboard content unavailable</value></data>
+  <data name="Session_ClipboardSyncFailed" xml:space="preserve"><value>Clipboard not synced</value></data>
   <data name="Session_ClipboardFileAwaitingPaste" xml:space="preserve"><value>Clipboard files awaiting paste</value></data>
   <data name="Session_ClipboardFileReady" xml:space="preserve"><value>Clipboard files ready to paste</value></data>
-  <data name="Session_ClipboardNamedFileAwaitingPasteFmt" xml:space="preserve"><value>Awaiting paste for {0}</value></data>
-  <data name="Session_ClipboardNamedFileReadyFmt" xml:space="preserve"><value>Ready to paste {0}</value></data>
   <data name="Session_ClipboardFileSyncing" xml:space="preserve"><value>Transferring clipboard files</value></data>
-  <data name="Session_ClipboardFileSynced" xml:space="preserve"><value>Clipboard files transferred</value></data>
+  <data name="Session_ClipboardFileSynced" xml:space="preserve"><value>Clipboard files pasted</value></data>
   <data name="Session_ClipboardFileSyncFailed" xml:space="preserve"><value>Clipboard file transfer failed</value></data>
-  <data name="Session_ClipboardFileUnavailable" xml:space="preserve"><value>Clipboard files expired or unavailable</value></data>
-  <data name="Set_SharedClipboardMaxSizeDesc" xml:space="preserve"><value>Applies to text, rich text, and images. Receive larger items manually from the session.</value></data>
-  <data name="Set_ClipboardOfferLifetime" xml:space="preserve"><value>Clipboard offer lifetime (minutes)</value></data>
-  <data name="Set_ClipboardOfferLifetimeDesc" xml:space="preserve"><value>Time available to receive copied content or paste copied files on the other device.</value></data>
+  <data name="Set_SharedClipboardMaxSizeDesc" xml:space="preserve"><value>Applies to text, rich text, and images. Content over the limit cannot be pasted.</value></data>
   <data name="Set_FileTransferDefault" xml:space="preserve"><value>Enable file transfer by default</value></data>
-  <data name="Set_FileTransferDefaultDesc" xml:space="preserve"><value>Copy and paste files directly between controller and host; can be toggled in the session menu</value></data>
+  <data name="Set_FileTransferDefaultDesc" xml:space="preserve"><value>Send and receive files from the File Transfer page. Change this for a session in its menu.</value></data>
   <data name="Set_FileTransferDirection" xml:space="preserve"><value>File transfer direction</value></data>
-  <data name="Set_FileDirBidirectional" xml:space="preserve"><value>Bidirectional (Copy &amp; Paste)</value></data>
+  <data name="Set_FileDirBidirectional" xml:space="preserve"><value>Bidirectional</value></data>
   <data name="Set_FileDirCtrlToHost" xml:space="preserve"><value>Controller → Host only</value></data>
   <data name="Set_FileDirHostToCtrl" xml:space="preserve"><value>Host → Controller only</value></data>
   <data name="Set_FileTransferMaxSize" xml:space="preserve"><value>Max single transfer size</value></data>
@@ -805,7 +791,7 @@
   <data name="Set_LocalLogsClearedFmt" xml:space="preserve"><value>Cleared {0} local log file(s) ({1} freed)</value></data>
   <data name="Set_LocalLogsEmpty" xml:space="preserve"><value>No local log files to clear</value></data>
   <data name="Host_RowAllowFileTransfer" xml:space="preserve"><value>Allow controller file transfer</value></data>
-  <data name="Host_RowAllowFileTransferDesc" xml:space="preserve"><value>Allow copying and pasting files between controller and this computer during remote sessions</value></data>
+  <data name="Host_RowAllowFileTransferDesc" xml:space="preserve"><value>Allow sending, receiving, and pasting files during remote sessions.</value></data>
   <data name="Host_SecAlerts" xml:space="preserve"><value>Host Connection Alerts</value></data>
   <data name="Host_RowNotifyOnConnect" xml:space="preserve"><value>Show Windows notification on remote connect</value></data>
   <data name="Host_RowNotifyOnConnectDesc" xml:space="preserve"><value>Display a native Windows bottom-right toast alert when a controller connects to this computer</value></data>

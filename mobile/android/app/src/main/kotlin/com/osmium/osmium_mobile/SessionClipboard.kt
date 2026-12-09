@@ -11,6 +11,7 @@ import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.PersistableBundle
@@ -24,11 +25,17 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.Executors
 
 private const val REMOTE_MARKER = "org.osmium.clipboard.remote"
+private const val STAMP_MARKER = "org.osmium.clipboard.stamp"
 private const val STAGE_MARKER = "org.osmium.clipboard.stage"
+private const val STAMP_BYTES = 32
+private const val ENCODED_STAMP_LENGTH = 44
+private const val SOURCE_OFFSET = 8
+private const val SOURCE_BYTES = 16
 private const val PLAIN = ClipDescription.MIMETYPE_TEXT_PLAIN
 private const val UTF8_PLAIN = "text/plain;charset=utf-8"
 private const val HTML = ClipDescription.MIMETYPE_TEXT_HTML
@@ -62,8 +69,13 @@ private val fileMimeTypes = setOf(
 private val legacyStageNames = mapOf(PLAIN to "text.txt", HTML to "text.html", "image/png" to "image.png")
 private val clipboardReader = Executors.newSingleThreadExecutor()
 private val clipboardWriter = Executors.newSingleThreadExecutor()
-// Clipboard publication and this reference are both confined to the main thread.
-private var lastPublishedStage: File? = null
+private data class PublishedClipboard(val stamp: String, val revision: Long?, val stage: File?) {
+    fun matches(revision: Long, stamp: String?): Boolean = this.revision == revision && this.stamp == stamp
+}
+
+// Clipboard publication and deferred clearing are both confined to the main thread.
+private var publishedClipboard: PublishedClipboard? = null
+private var pendingClear: PublishedClipboard? = null
 
 private fun clipboardDirectory(context: Context) = File(context.cacheDir, "session-clipboard")
 
@@ -131,6 +143,51 @@ internal class SessionClipboard(private val activity: MainActivity) {
         writeGeneration++
     }
 
+    fun clearSource(call: MethodCall): Boolean {
+        val source = clipboardSourceArgument(call) ?: return false
+        val current = publishedClipboard
+        if (current?.revision != null && stampMatchesSource(current.stamp, source)) {
+            pendingClear = current
+            clearWhenForeground()
+        }
+        return true
+    }
+
+    fun sourceConnected(call: MethodCall): Boolean {
+        val source = clipboardSourceArgument(call) ?: return false
+        if (pendingClear?.let { stampMatchesSource(it.stamp, source) } == true) pendingClear = null
+        return true
+    }
+
+    fun clearWhenForeground() {
+        if (closed || !activity.canAccessSessionClipboard()) return
+        val expected = pendingClear ?: return
+        if (publishedClipboard !== expected) {
+            pendingClear = null
+            return
+        }
+        val manager = clipboard ?: return
+        try {
+            val current = manager.primaryClipDescription ?: return
+            if (!expected.matches(current.timestamp, current.remoteStamp())) {
+                pendingClear = null
+                return
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                manager.clearPrimaryClip()
+            } else {
+                manager.setPrimaryClip(ClipData.newPlainText("Osmium", ""))
+            }
+            val after = manager.primaryClipDescription
+            if (after != null && expected.matches(after.timestamp, after.remoteStamp())) return
+            pendingClear = null
+            publishedClipboard = null
+            expected.stage?.let { stage -> clipboardWriter.execute { discardStage(stage) } }
+        } catch (_: RuntimeException) {
+            // The system may not have granted clipboard access to this window yet.
+        }
+    }
+
     fun revision(): Long? {
         if (closed || !activity.canAccessSessionClipboard()) return null
         val manager = clipboard ?: return null
@@ -178,8 +235,7 @@ internal class SessionClipboard(private val activity: MainActivity) {
             result.success(null)
             return
         }
-        val raw = args?.get("rawFormats") == true
-        val describe = raw && args["describeFormats"] == true
+        val describe = args?.get("describeFormats") == true
         val limit = byteLimit(args)
         val offered = (0 until clip.description.mimeTypeCount).map(clip.description::getMimeType)
         if (offered.size !in 1..MAX_FORMATS || offered.any(String::isFileMimeType)) {
@@ -196,17 +252,15 @@ internal class SessionClipboard(private val activity: MainActivity) {
             if (HTML in offered) item.htmlText?.let { put(HTML, it) }
         }
         fun inspect(uriTypes: List<String>): Map<String, Any>? {
-            val types = inline.keys + uriTypes
-            val openStream: (String) -> AssetFileDescriptor? = { type ->
-                uri?.let { activity.contentResolver.openTypedAssetFileDescriptor(it, type, null) }
-            }
-            return if (describe) {
-                val sizes = describeFormats(types, inline, uriTypes, limit, openStream) ?: return null
-                if ((HTML in offered && HTML !in sizes) || sizes.values.none { it > 0 }) null
-                else mapOf("revision" to revision, "formatSizes" to sizes)
-            } else {
-                val formats = loadFormats(types, inline, uriTypes, limit, raw, openStream) ?: return null
-                if (HTML in offered && HTML !in formats) null else readResult(revision, raw, formats)
+            if (HTML in offered && HTML !in inline && HTML !in uriTypes) return null
+            return try {
+                readRepresentations(revision, inline, uriTypes, limit, describe) { type ->
+                    uri?.let { activity.contentResolver.openTypedAssetFileDescriptor(it, type, null) }
+                }
+            } catch (_: ClipboardTooLarge) {
+                mapOf("revision" to revision, "tooLarge" to true)
+            } catch (_: Exception) {
+                null
             }
         }
 
@@ -235,18 +289,6 @@ internal class SessionClipboard(private val activity: MainActivity) {
         false
     }
 
-    private fun readResult(revision: Long, raw: Boolean, formats: Map<String, ByteArray>): Map<String, Any>? {
-        if (formats.values.none { it.isNotEmpty() }) return null
-        if (raw) return mapOf("revision" to revision, "formats" to formats)
-        val plain = (formats[UTF8_PLAIN] ?: formats[PLAIN])?.strictUtf8() ?: return null
-        val richBytes = formats[HTML]
-        if (richBytes == null) {
-            return if (plain.isEmpty()) null else mapOf("revision" to revision, "text" to plain)
-        }
-        val html = richBytes.strictUtf8()?.takeIf { it.isNotEmpty() } ?: return null
-        return mapOf("revision" to revision, "text" to plain, "html" to html)
-    }
-
     private fun typedUriFormats(uri: Uri, offered: List<String>): List<String>? {
         // getType() alone also describes an ordinary file served by a
         // FileProvider. Require explicit typed streams for URI clipboard data.
@@ -262,8 +304,11 @@ internal class SessionClipboard(private val activity: MainActivity) {
     fun write(call: MethodCall, result: MethodChannel.Result) {
         val args = call.arguments as? Map<*, *>
         val expected = (args?.get("expectedRevision") as? Number)?.toLong()
+        val stamp = (args?.get("stamp") as? ByteArray)?.let(::encodeClipboardStamp)
         val generation = writeGeneration
-        if (args == null || expected == null || revision() != expected || writingGeneration == generation) {
+        if (args == null || expected == null || stamp == null ||
+            revision() != expected || writingGeneration == generation
+        ) {
             result.success(false)
             return
         }
@@ -299,12 +344,20 @@ internal class SessionClipboard(private val activity: MainActivity) {
                             ?.let { File(clipboardDirectory(activity), it) }
                         clip.description.extras = PersistableBundle().apply {
                             putBoolean(REMOTE_MARKER, true)
+                            putString(STAMP_MARKER, stamp)
                             if (directory != null) putString(STAGE_MARKER, directory.name)
                         }
                         if (revision() == expected) {
                             manager.setPrimaryClip(clip)
-                            oldStage = lastPublishedStage ?: previous
-                            lastPublishedStage = directory
+                            oldStage = publishedClipboard?.stage ?: previous
+                            pendingClear = null
+                            val installedRevision = try {
+                                manager.primaryClipDescription?.takeIf { it.remoteStamp() == stamp }
+                                    ?.timestamp?.takeIf { it > 0 }
+                            } catch (_: RuntimeException) {
+                                null
+                            }
+                            publishedClipboard = PublishedClipboard(stamp, installedRevision, directory)
                             true
                         } else false
                     } catch (_: RuntimeException) {
@@ -320,31 +373,20 @@ internal class SessionClipboard(private val activity: MainActivity) {
     }
 
     private fun writeFormats(args: Map<*, *>, limit: Int): Map<String, ByteArray>? {
+        val received = args["formats"] as? Map<*, *> ?: return null
+        if (received.size !in 1..MAX_FORMATS) return null
         val formats = linkedMapOf<String, ByteArray>()
-        if (args.containsKey("formats")) {
-            val received = args["formats"] as? Map<*, *> ?: return null
-            if (received.size !in 1..MAX_FORMATS) return null
-            var remaining = limit
-            for ((key, value) in received) {
-                val id = key as? String ?: return null
-                val data = value as? ByteArray ?: return null
-                if (id.isEmpty() || id.utf8LengthWithin(MAX_MIME_LENGTH) == null ||
-                    '\u0000' in id || data.size > remaining
-                ) return null
-                remaining -= data.size
-                // Interchange carries the whole copy. Android only publishes its MIME representations.
-                val type = id.concreteMimeType() ?: continue
-                formats[type] = data
-            }
-        } else {
-            val type = args["type"] as? String
-            if (type != "text" && type != "html") return null
-            val plain = args["text"] as? String ?: return null
-            if (!addNativeText(formats, PLAIN, plain, limit)) return null
-            if (type == "html") {
-                val html = (args["html"] as? String)?.takeIf(String::isNotEmpty) ?: return null
-                if (!addNativeText(formats, HTML, html, limit)) return null
-            }
+        var remaining = limit
+        for ((key, value) in received) {
+            val id = key as? String ?: return null
+            val data = value as? ByteArray ?: return null
+            if (id.isEmpty() || id.utf8LengthWithin(MAX_MIME_LENGTH) == null ||
+                '\u0000' in id || data.size > remaining
+            ) return null
+            remaining -= data.size
+            // Interchange carries the whole copy. Android only publishes its MIME representations.
+            val type = id.concreteMimeType() ?: continue
+            formats[type] = data
         }
         return formats.takeIf { it.values.any(ByteArray::isNotEmpty) }
     }
@@ -386,72 +428,94 @@ internal class SessionClipboard(private val activity: MainActivity) {
 }
 
 private fun byteLimit(args: Map<*, *>?): Int =
-    (args?.get("maxBytes") as? Number)?.toLong()?.coerceIn(1, MAX_BYTES.toLong())?.toInt() ?: MAX_BYTES
+    (args?.get("maxBytes") as? Number)?.toLong()?.coerceIn(0, MAX_BYTES.toLong())?.toInt() ?: MAX_BYTES
 
-private fun describeFormats(
-    types: Set<String>, inline: Map<String, CharSequence>, uriTypes: List<String>, limit: Int,
+private fun ClipDescription.remoteStamp(): String? =
+    extras?.takeIf { it.getBoolean(REMOTE_MARKER) }?.getString(STAMP_MARKER)
+
+private fun clipboardSourceArgument(call: MethodCall): ByteArray? =
+    ((call.arguments as? Map<*, *>)?.get("sourceUuid") as? ByteArray)
+        ?.takeIf { it.size == SOURCE_BYTES && it.any { byte -> byte.toInt() != 0 } }
+
+private fun encodeClipboardStamp(stamp: ByteArray): String? {
+    if (stamp.size != STAMP_BYTES || stamp[7] < 0 ||
+        (SOURCE_OFFSET until SOURCE_OFFSET + SOURCE_BYTES).none { stamp[it].toInt() != 0 }
+    ) return null
+    return Base64.getEncoder().encodeToString(stamp)
+}
+
+private fun stampMatchesSource(encoded: String, source: ByteArray): Boolean {
+    if (encoded.length != ENCODED_STAMP_LENGTH || source.size != SOURCE_BYTES) return false
+    val stamp = try {
+        Base64.getDecoder().decode(encoded)
+    } catch (_: IllegalArgumentException) {
+        return false
+    }
+    return stamp.size == STAMP_BYTES && source.indices.all { source[it] == stamp[SOURCE_OFFSET + it] }
+}
+
+private class ClipboardTooLarge : Exception()
+
+private fun readRepresentations(
+    revision: Long, inline: Map<String, CharSequence>, uriTypes: List<String>, limit: Int, describe: Boolean,
     openStream: (String) -> AssetFileDescriptor?,
-): Map<String, Int>? {
-    if (types.size > MAX_FORMATS) return null
-    val sizes = linkedMapOf<String, Int>()
+): Map<String, Any>? {
+    val types = inline.keys + uriTypes
+    if (types.size !in 1..MAX_FORMATS) return null
     var remaining = limit
+    val sizes = linkedMapOf<String, Int>()
+    val formats = linkedMapOf<String, ByteArray>()
     for (type in types) {
         val length = if (type in uriTypes) {
             openStream(type)?.use { descriptor ->
                 val length = descriptor.length
-                when {
-                    length > remaining -> null
-                    length >= 0 -> length.toInt()
-                    else -> descriptor.createInputStream().use { it.countWithin(remaining) }
+                if (length > remaining) throw ClipboardTooLarge()
+                if (describe && length >= 0) {
+                    length.toInt()
+                } else {
+                    descriptor.createInputStream().use { stream ->
+                        if (describe) {
+                            stream.readChunksWithin(remaining) { _, _, _ -> }
+                        } else {
+                            val bytes = stream.readWithin(remaining)
+                            formats[type] = bytes
+                            bytes.size
+                        }
+                    }
                 }
             }
         } else {
-            inline[type]?.utf8LengthWithin(remaining)
+            val text = inline[type] ?: return null
+            val length = text.utf8LengthWithin(remaining, signalOverflow = true) ?: return null
+            if (!describe) {
+                val bytes = text.toString().encodeToByteArray(throwOnInvalidSequence = true)
+                if (bytes.size != length) return null
+                formats[type] = bytes
+            }
+            length
         } ?: return null
         remaining -= length
-        sizes[type] = length
+        if (describe) sizes[type] = length
     }
-    return sizes
+    if (remaining == limit) return null
+    return if (describe) mapOf("revision" to revision, "formatSizes" to sizes)
+    else mapOf("revision" to revision, "formats" to formats)
 }
 
-private fun loadFormats(
-    types: Set<String>, inline: Map<String, CharSequence>, uriTypes: List<String>, limit: Int, raw: Boolean,
-    openStream: (String) -> AssetFileDescriptor?,
-): Map<String, ByteArray>? {
-    var remaining = limit
-    val formats = linkedMapOf<String, ByteArray>()
-    for (type in types) {
-        if (!raw && type != PLAIN && type != UTF8_PLAIN && type != HTML) continue
-        if (formats.size == MAX_FORMATS) return null
-        val text = inline[type]
-        val data = if (type in uriTypes && (raw || text == null)) {
-            openStream(type)?.use { descriptor ->
-                if (descriptor.length > remaining) null
-                else descriptor.createInputStream().use { it.readWithin(remaining) }
-            }
-        } else {
-            text?.utf8BytesWithin(remaining)
-        } ?: return null
-        remaining -= data.size
-        formats[type] = data
-    }
-    return formats
-}
-
-private fun InputStream.readWithin(limit: Int): ByteArray? {
+private fun InputStream.readWithin(limit: Int): ByteArray {
     val output = ByteArrayOutputStream()
-    return if (readChunksWithin(limit, output::write) != null) output.toByteArray() else null
+    readChunksWithin(limit, output::write)
+    return output.toByteArray()
 }
 
-private fun InputStream.countWithin(limit: Int): Int? = readChunksWithin(limit) { _, _, _ -> }
-
-private inline fun InputStream.readChunksWithin(limit: Int, consume: (ByteArray, Int, Int) -> Unit): Int? {
+private inline fun InputStream.readChunksWithin(limit: Int, consume: (ByteArray, Int, Int) -> Unit): Int {
     val buffer = ByteArray(16 * 1024)
     var length = 0
     while (true) {
         val count = read(buffer, 0, minOf(buffer.size, limit - length + 1))
         if (count < 0) return length
-        if (count == 0 || count > limit - length) return null
+        if (count == 0) throw IOException("Clipboard stream returned no data")
+        if (count > limit - length) throw ClipboardTooLarge()
         consume(buffer, 0, count)
         length += count
     }
@@ -463,25 +527,11 @@ private fun ByteArray.strictUtf8(): String? = try {
     null
 }
 
-private fun addNativeText(
-    formats: MutableMap<String, ByteArray>, type: String, text: String, limit: Int,
-): Boolean {
-    val remaining = limit - formats.values.sumOf(ByteArray::size)
-    formats[type] = text.utf8BytesWithin(remaining) ?: return false
-    return true
-}
-
-private fun CharSequence.utf8BytesWithin(limit: Int): ByteArray? {
-    if (utf8LengthWithin(limit) == null) return null
-    return try {
-        toString().encodeToByteArray(throwOnInvalidSequence = true).takeIf { it.size <= limit }
-    } catch (_: java.nio.charset.CharacterCodingException) {
-        null
+private fun CharSequence.utf8LengthWithin(limit: Int, signalOverflow: Boolean = false): Int? {
+    if (length > limit) {
+        if (signalOverflow) throw ClipboardTooLarge()
+        return null
     }
-}
-
-private fun CharSequence.utf8LengthWithin(limit: Int): Int? {
-    if (length > limit) return null
     var bytes = 0
     var index = 0
     while (index < length) {
@@ -496,7 +546,10 @@ private fun CharSequence.utf8LengthWithin(limit: Int): Int? {
             char.isSurrogate() -> return null
             else -> 3
         }
-        if (bytes > limit) return null
+        if (bytes > limit) {
+            if (signalOverflow) throw ClipboardTooLarge()
+            return null
+        }
     }
     return bytes
 }

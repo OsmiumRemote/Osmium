@@ -718,56 +718,19 @@ List<Widget> _clipboardSettings(
 ) {
   if (!settings.sharedClipboardEnabled) return const [];
   final l10n = context.l10n;
+  const maximum = 64;
+  final range = l10n.clipboardSettingRange(maximum);
   return [
     const MobileDivider(),
-    _ClipboardNumberTile(
+    MobileListTile(
       title: l10n.clipboardInlineLimit,
       subtitle: l10n.clipboardInlineLimitDetails,
-      displayValue: '${settings.clipboardInlineMb} MiB',
-      value: settings.clipboardInlineMb,
-      maximum: 64,
-      onSelected: (value) => update(settings.copyWith(clipboardInlineMb: value)),
-    ),
-    const MobileDivider(),
-    _ClipboardNumberTile(
-      title: l10n.clipboardOfferLifetime,
-      subtitle: l10n.clipboardOfferLifetimeDetails,
-      value: settings.clipboardOfferLifetimeMinutes,
-      maximum: OsmiumSettings.maxClipboardOfferLifetimeMinutes,
-      onSelected: (value) => update(settings.copyWith(clipboardOfferLifetimeMinutes: value)),
-    ),
-  ];
-}
-
-class _ClipboardNumberTile extends StatelessWidget {
-  const _ClipboardNumberTile({
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.maximum,
-    required this.onSelected,
-    this.displayValue,
-  });
-
-  final String title;
-  final String subtitle;
-  final int value;
-  final int maximum;
-  final String? displayValue;
-  final ValueChanged<int> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final range = context.l10n.clipboardSettingRange(maximum);
-    return MobileListTile(
-      title: title,
-      subtitle: subtitle,
-      trailingText: displayValue ?? '$value',
+      trailingText: '${settings.clipboardInlineMb} MiB',
       onTap: () async {
         final result = await showMiuixInputDialog(
           context: context,
-          title: title,
-          initialValue: '$value',
+          title: l10n.clipboardInlineLimit,
+          initialValue: '${settings.clipboardInlineMb}',
           keyboardType: TextInputType.number,
           hintText: range,
           validator: (input) {
@@ -776,11 +739,11 @@ class _ClipboardNumberTile extends StatelessWidget {
           },
         );
         if (context.mounted && result != null) {
-          onSelected(int.parse(result));
+          update(settings.copyWith(clipboardInlineMb: int.parse(result)));
         }
       },
-    );
-  }
+    ),
+  ];
 }
 
 /// Appearance, Language & Performance Overlay Settings sub-page.

@@ -93,16 +93,10 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
     _host.shouldWatchClipboard = _hostClipboardWatch;
     ref.listenManual(
       appControllerProvider.select(
-        (app) => (
-          app.settings.clipboardInlineLimitMiB,
-          app.settings.clipboardOfferLifetimeMinutes,
-        ),
+        (app) => app.settings.clipboardInlineLimitMiB,
       ),
-      (_, policy) => _session.applySettings(
-        _session.settings.copyWith(
-          clipboardInlineLimitMiB: policy.$1,
-          clipboardOfferLifetimeMinutes: policy.$2,
-        ),
+      (_, limit) => _session.applySettings(
+        _session.settings.copyWith(clipboardInlineLimitMiB: limit),
       ),
     );
     _lifecycle = AppLifecycleListener(

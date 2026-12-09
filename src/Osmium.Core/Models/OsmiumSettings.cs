@@ -862,14 +862,6 @@ public sealed class OsmiumSettings
         set;
     } = 5;
 
-    private int _clipboardOfferLifetimeMinutes = 10;
-
-    public int ClipboardOfferLifetimeMinutes
-    {
-        get => _clipboardOfferLifetimeMinutes;
-        set => _clipboardOfferLifetimeMinutes = Math.Clamp(value, 1, 60);
-    }
-
     public bool EnableFileTransfer
     {
         get;

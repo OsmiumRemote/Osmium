@@ -157,25 +157,37 @@ class PlatformBridge {
 
   Future<Map<String, Object?>?> readLocalClipboardContent({
     required int maxBytes,
-    required bool rawFormats,
-    bool describeFormats = false,
-    int? expectedRevision,
   }) async {
     if (!_hasMobileBridge) return null;
     return _methodChannel.invokeMapMethod<String, Object?>(
       'readLocalClipboardContent',
-      {
-        'maxBytes': maxBytes,
-        'expectedRevision': ?expectedRevision,
-        'rawFormats': rawFormats,
-        if (describeFormats) 'describeFormats': true,
-      },
+      {'maxBytes': maxBytes},
     );
   }
 
+  Future<void> clipboardSourceConnected(Uint8List sourceUuid) =>
+      _notifyClipboardSource('clipboardSourceConnected', sourceUuid);
+
+  Future<void> clearSessionClipboard(Uint8List sourceUuid) =>
+      _notifyClipboardSource('clearSessionClipboard', sourceUuid);
+
+  Future<void> _notifyClipboardSource(
+    String method,
+    Uint8List sourceUuid,
+  ) async {
+    if (!_hasMobileBridge) return;
+    try {
+      await _methodChannel.invokeMethod<void>(method, {
+        'sourceUuid': sourceUuid,
+      });
+    } on Exception {
+      return;
+    }
+  }
+
   Future<bool> writeRemoteClipboardContent({
-    String? type,
-    required Map<String, Object> content,
+    required Map<String, Uint8List> formats,
+    required Uint8List stamp,
     required int expectedRevision,
     required int maxBytes,
   }) async {
@@ -183,10 +195,10 @@ class PlatformBridge {
     return await _methodChannel.invokeMethod<bool>(
           'writeRemoteClipboardContent',
           {
-            'type': ?type,
+            'formats': formats,
+            'stamp': stamp,
             'expectedRevision': expectedRevision,
             'maxBytes': maxBytes,
-            ...content,
           },
         ) ??
         false;

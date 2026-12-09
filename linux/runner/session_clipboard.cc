@@ -8,6 +8,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <memory>
 #include <optional>
@@ -18,11 +19,16 @@
 
 namespace {
 constexpr char kOrigin[] = "application/x-osmium-clipboard-remote";
+constexpr char kContentKey[] = "osmium-clipboard-content";
 constexpr char kUris[] = "text/uri-list";
 constexpr char kGnomeFiles[] = "x-special/gnome-copied-files";
 constexpr size_t kMaxContent = 64 * 1024 * 1024;
+constexpr size_t kDefaultReadLimit = 5 * 1024 * 1024;
 constexpr size_t kMaxUris = 4 * 1024 * 1024;
 constexpr size_t kMaxFormats = 64;
+constexpr size_t kStampSize = 32;
+constexpr size_t kSourceOffset = 8;
+constexpr size_t kSourceSize = 16;
 
 bool MimeTokenChar(char value) {
   return g_ascii_isalnum(value) || value == 0x60 || (value && strchr("!#$%&'*+-.^_|~", value));
@@ -98,10 +104,26 @@ bool BoolArg(FlMethodCall* call, const char* key) {
          fl_value_get_bool(value);
 }
 
-const char* ReadString(FlValue* value, size_t limit = kMaxContent) {
+const char* ReadString(FlValue* value, size_t limit) {
   if (!value || fl_value_get_type(value) != FL_VALUE_TYPE_STRING) return nullptr;
   const char* text = fl_value_get_string(value);
   return text && strlen(text) <= limit ? text : nullptr;
+}
+
+const uint8_t* ReadBytes(FlValue* value, size_t length) {
+  return value && fl_value_get_type(value) == FL_VALUE_TYPE_UINT8_LIST &&
+                 fl_value_get_length(value) == length
+             ? fl_value_get_uint8_list(value)
+             : nullptr;
+}
+
+bool ValidSource(const uint8_t* source) {
+  return source && std::any_of(source, source + kSourceSize, [](uint8_t byte) { return byte != 0; });
+}
+
+bool ValidStamp(const uint8_t* stamp, size_t length) {
+  return stamp && length == kStampSize && !(stamp[kSourceOffset - 1] & 0x80) &&
+         ValidSource(stamp + kSourceOffset);
 }
 
 void RespondStatus(FlMethodCall* call, int status) {
@@ -219,8 +241,10 @@ struct ReadRequest {
     }
     formats = BoolArg(call, "includeTextAndImage");
     files = BoolArg(call, "includeFiles");
-    describeFormats = BoolArg(call, "describeFormats");
-    rawFormats = BoolArg(call, "rawFormats") || describeFormats;
+    auto* maxBytes = Argument(call, "maxBytes");
+    if (maxBytes && fl_value_get_type(maxBytes) == FL_VALUE_TYPE_INT) {
+      maxContent = std::clamp<int64_t>(fl_value_get_int(maxBytes), 0, kMaxContent);
+    }
     auto* last = Argument(call, "previousRevision");
     const bool changed = last && fl_value_get_type(last) == FL_VALUE_TYPE_INT &&
                          fl_value_get_int(last) != revision;
@@ -235,8 +259,7 @@ struct ReadRequest {
   }
 
   void ReadTargets(GdkAtom* targets, int count) {
-    if (!CanReadRevision(window) || state->Revision() != revision ||
-        HasTarget(targets, count, kOrigin)) {
+    if (!CanReadRevision(window) || state->Revision() != revision) {
       Finish();
       return;
     }
@@ -244,7 +267,8 @@ struct ReadRequest {
       Finish(state->owner != 0);
       return;
     }
-    if (formats && rawFormats) {
+    checkOrigin = HasTarget(targets, count, kOrigin);
+    if (formats) {
       for (int index = 0; index < count; ++index) {
         g_autofree gchar* target = gdk_atom_name(targets[index]);
         if (!target) continue;
@@ -262,9 +286,6 @@ struct ReadRequest {
           existing->targets.push_back(targets[index]);
         }
       }
-    } else if (formats) {
-      legacyText = gtk_targets_include_text(targets, count);
-      legacyHtml = HasTarget(targets, count, "text/html");
     }
     gnomeFiles = HasTarget(targets, count, kGnomeFiles);
     if (gnomeFiles || HasTarget(targets, count, kUris)) {
@@ -272,14 +293,9 @@ struct ReadRequest {
         Finish();
         return;
       }
-      const auto target = Target(gnomeFiles ? kGnomeFiles : kUris);
-      gtk_clipboard_request_contents(board, target, +[](
-          GtkClipboard*, GtkSelectionData* selection, gpointer data) {
-        static_cast<ReadRequest*>(data)->ReadPaths(selection);
-      }, this);
-      return;
+      fileTarget = Target(gnomeFiles ? kGnomeFiles : kUris);
     }
-    ContinueReadFormats();
+    ContinueRead();
   }
 
   void ReadPaths(GtkSelectionData* selection) {
@@ -319,22 +335,44 @@ struct ReadRequest {
       return;
     }
     // Browsers may expose a web URL and a separate plain-text representation.
-    ContinueReadFormats();
+    ContinueRead();
   }
 
-  void ReadFormats() {
-    if (!rawFormats) {
-      ReadLegacyHtml();
+  void ReadNext() {
+    if (!CanReadRevision(window) || state->Revision() != revision) {
+      Finish();
+      return;
+    }
+    if (checkOrigin) {
+      checkOrigin = false;
+      gtk_clipboard_request_contents(board, Target(kOrigin), +[](
+          GtkClipboard*, GtkSelectionData* selection, gpointer data) {
+        auto* request = static_cast<ReadRequest*>(data);
+        const auto length = gtk_selection_data_get_length(selection);
+        const auto* bytes = gtk_selection_data_get_data(selection);
+        if (bytes && gtk_selection_data_get_format(selection) == 8 &&
+            (ValidStamp(bytes, length) || (length == 1 && bytes[0] == '1'))) {
+          request->Finish();
+        } else {
+          request->ContinueRead();
+        }
+      }, this);
+      return;
+    }
+    if (fileTarget != GDK_NONE) {
+      gtk_clipboard_request_contents(board, std::exchange(fileTarget, GDK_NONE), +[](
+          GtkClipboard*, GtkSelectionData* selection, gpointer data) {
+        static_cast<ReadRequest*>(data)->ReadPaths(selection);
+      }, this);
       return;
     }
     if (available.size() > kMaxFormats) {
-      TooLarge("formats", -1);
+      Finish();
       return;
     }
-    if (!CanReadRevision(window) || state->Revision() != revision ||
-        nextFormat == available.size()) {
+    if (nextFormat == available.size()) {
       if (fl_value_get_length(representations)) {
-        fl_value_set_string(snapshot, describeFormats ? "formatSizes" : "formats", representations);
+        fl_value_set_string(snapshot, "formats", representations);
       }
       Finish(failedRead && !fl_value_get_length(representations));
       return;
@@ -346,11 +384,11 @@ struct ReadRequest {
     }, this);
   }
 
-  void ContinueReadFormats() {
+  void ContinueRead() {
     // GTK clears the X11 selection property after the callback returns.
     // Let it finish before the next request can start an incremental read.
     g_idle_add(+[](gpointer data) -> gboolean {
-      static_cast<ReadRequest*>(data)->ReadFormats();
+      static_cast<ReadRequest*>(data)->ReadNext();
       return G_SOURCE_REMOVE;
     }, this);
   }
@@ -365,72 +403,28 @@ struct ReadRequest {
         ++nextFormat;
         nextAlias = 0;
       }
-      ContinueReadFormats();
+      ContinueRead();
       return;
     }
-    const auto* format = available[nextFormat].name.c_str();
-    if (describeFormats) {
-      fl_value_set_string_take(representations, format, fl_value_new_int(length));
-    } else {
-      totalBytes += length;
-      if (totalBytes > kMaxContent) {
-        TooLarge("formats", totalBytes);
-        return;
-      }
-      const auto* buffer = bytes ? bytes : reinterpret_cast<const guchar*>("");
-      fl_value_set_string_take(representations, format, fl_value_new_uint8_list(buffer, length));
+    totalBytes += length;
+    if (totalBytes > maxContent) {
+      TooLarge(totalBytes);
+      return;
     }
+    const auto* buffer = bytes ? bytes : reinterpret_cast<const guchar*>("");
+    fl_value_set_string_take(representations, available[nextFormat].name.c_str(),
+                             fl_value_new_uint8_list(buffer, length));
     ++nextFormat;
     nextAlias = 0;
-    ContinueReadFormats();
+    ContinueRead();
   }
 
-  void ReadLegacyHtml() {
-    if (!legacyHtml) {
-      ReadLegacyText();
-      return;
-    }
-    gtk_clipboard_request_contents(board, Target("text/html"), +[](
-        GtkClipboard*, GtkSelectionData* selection, gpointer data) {
-      auto* request = static_cast<ReadRequest*>(data);
-      auto length = gtk_selection_data_get_length(selection);
-      const auto* bytes = reinterpret_cast<const char*>(gtk_selection_data_get_data(selection));
-      if (bytes && length > 0 && bytes[length - 1] == '\0') --length;
-      if (length > 0 && static_cast<size_t>(length) > kMaxContent) {
-        request->TooLarge("html", length);
-      } else if (!bytes || length < 0 || !g_utf8_validate(bytes, length, nullptr)) {
-        request->Finish(true);
-      } else {
-        request->totalBytes = length;
-        fl_value_set_string_take(request->snapshot, "html", fl_value_new_string_sized(bytes, length));
-        request->ReadLegacyText();
-      }
-    }, this);
-  }
-
-  void ReadLegacyText() {
-    if (!legacyText) {
-      Finish();
-      return;
-    }
-    gtk_clipboard_request_text(board, +[](GtkClipboard*, const char* text, gpointer data) {
-      auto* request = static_cast<ReadRequest*>(data);
-      const auto length = text ? strlen(text) + request->totalBytes : 0;
-      if (length > kMaxContent) {
-        request->TooLarge(request->legacyHtml ? "html" : "text", length);
-      } else {
-        if (text) fl_value_set_string_take(request->snapshot, "text", fl_value_new_string(text));
-        request->Finish(!text && !request->legacyHtml);
-      }
-    }, this);
-  }
-
-  void TooLarge(const char* type, int64_t size) {
+  void TooLarge(int64_t size) {
     fl_value_unref(snapshot);
     snapshot = fl_value_new_map();
     fl_value_set_string_take(snapshot, "revision", fl_value_new_int(revision));
     fl_value_set_string_take(snapshot, "tooLarge", fl_value_new_bool(true));
-    fl_value_set_string_take(snapshot, "type", fl_value_new_string(type));
+    fl_value_set_string_take(snapshot, "type", fl_value_new_string("formats"));
     fl_value_set_string_take(snapshot, "size", fl_value_new_int(size));
     Finish();
   }
@@ -469,19 +463,19 @@ struct ReadRequest {
   size_t nextFormat = 0;
   size_t nextAlias = 0;
   size_t totalBytes = 0;
+  size_t maxContent = kDefaultReadLimit;
+  GdkAtom fileTarget = GDK_NONE;
   bool formats = false;
   bool files = false;
-  bool rawFormats = false;
-  bool describeFormats = false;
   bool failedRead = false;
-  bool legacyText = false;
-  bool legacyHtml = false;
+  bool checkOrigin = false;
   bool gnomeFiles = false;
 };
 
 struct ClipboardContent {
   ~ClipboardContent() {
     if (publishedValues) fl_value_unref(publishedValues);
+    g_clear_object(&nativeOwner);
   }
 
   struct Entry {
@@ -509,25 +503,20 @@ struct ClipboardContent {
 
   std::vector<Entry> entries;
   FlValue* publishedValues = nullptr;
-  std::string text;
-  std::string html;
+  GdkWindow* nativeOwner = nullptr;
+  std::optional<std::array<uint8_t, kStampSize>> stamp;
   std::string uris;
   std::string gnome;
-  bool legacyText = false;
 };
 
 void ServeClipboard(GtkClipboard*, GtkSelectionData* selection, guint index, gpointer data) {
-  const auto& content = *static_cast<ClipboardContent*>(data);
-  if (index == content.entries.size()) {
-    gtk_selection_data_set_text(selection, content.text.c_str(), content.text.size());
-    return;
-  }
+  const auto& content = *static_cast<ClipboardContent*>(g_object_get_data(G_OBJECT(data), kContentKey));
   const auto& entry = content.entries[index];
   gtk_selection_data_set(selection, entry.target, 8, entry.bytes, entry.length);
 }
 
 struct WriteRequest {
-  WriteRequest(ClipboardState* state, GtkWindow* window, FlMethodCall* call, int64_t expected)
+  WriteRequest(ClipboardState* state, GtkWindow* window, FlMethodCall* call, std::optional<int64_t> expected)
       : state(state), window(GTK_WINDOW(g_object_ref(window))),
         board(GTK_CLIPBOARD(g_object_ref(state->board))),
         call(FL_METHOD_CALL(g_object_ref(call))), expected(expected) {}
@@ -543,7 +532,7 @@ struct WriteRequest {
       Finish(0);
       return;
     }
-    if (state->Revision() != expected) {
+    if (expected && state->Revision() != *expected) {
       Finish(2);
       return;
     }
@@ -553,30 +542,11 @@ struct WriteRequest {
       return;
     }
     switch (fl_value_get_type(value)) {
-      case FL_VALUE_TYPE_STRING: {
-        const char* text = ReadString(value);
-        if (!text) break;
-        content->text = text;
-        content->legacyText = true;
-        Publish();
-        return;
-      }
       case FL_VALUE_TYPE_MAP: {
-        if (auto* formats = fl_value_lookup_string(value, "formats")) {
-          if (!SetFormats(formats)) break;
-          Publish();
-          return;
-        }
-        const char* text = ReadString(fl_value_lookup_string(value, "text"));
-        auto* markup = fl_value_lookup_string(value, "html");
-        const char* html = ReadString(markup);
-        if (!text || (markup && (!html || strlen(text) + strlen(html) > kMaxContent))) break;
-        content->text = text;
-        content->legacyText = true;
-        if (html) {
-          content->html = html;
-          content->Add("text/html", content->html);
-        }
+        auto* formats = fl_value_lookup_string(value, "formats");
+        const auto* stamp = ReadBytes(Argument(call, "stamp"), kStampSize);
+        if (!formats || !ValidStamp(stamp, kStampSize) || !SetFormats(formats)) break;
+        memcpy(content->stamp.emplace().data(), stamp, kStampSize);
         Publish();
         return;
       }
@@ -634,7 +604,7 @@ struct WriteRequest {
     if (!length) return false;
     content->gnome = "copy";
     for (size_t index = 0; index < length; ++index) {
-      const char* path = ReadString(fl_value_get_list_value(value, index));
+      const char* path = ReadString(fl_value_get_list_value(value, index), kMaxUris);
       if (!path || !g_path_is_absolute(path)) return false;
       g_autofree char* uri = g_filename_to_uri(path, nullptr, nullptr);
       if (!uri) return false;
@@ -649,27 +619,41 @@ struct WriteRequest {
 
   void Publish() {
     g_autoptr(GtkTargetList) targets = gtk_target_list_new(nullptr, 0);
-    content->Add(kOrigin, reinterpret_cast<const guchar*>("1"), 1);
+    if (content->stamp) {
+      content->Add(kOrigin, content->stamp->data(), content->stamp->size());
+    } else {
+      content->Add(kOrigin, reinterpret_cast<const guchar*>("1"), 1);
+    }
     for (size_t index = 0; index < content->entries.size(); ++index) {
       gtk_target_list_add(targets, content->entries[index].target, 0, index);
     }
-    if (content->legacyText) gtk_target_list_add_text_targets(targets, content->entries.size());
     if (!CanReadRevision(window)) {
       Finish(0);
       return;
     }
-    if (state->Revision() != expected) {
+    if (expected && state->Revision() != *expected) {
       Finish(2);
       return;
     }
     gint count = 0;
     auto* table = gtk_target_table_new_from_list(targets, &count);
-    const bool written = gtk_clipboard_set_with_data(board, table, count, ServeClipboard,
-        +[](GtkClipboard*, gpointer data) { delete static_cast<ClipboardContent*>(data); },
-        content.get());
+    g_autoptr(GObject) owner = G_OBJECT(g_object_new(G_TYPE_OBJECT, nullptr));
+    auto* published = content.release();
+    g_object_set_data_full(owner, kContentKey, published,
+        +[](gpointer data) { delete static_cast<ClipboardContent*>(data); });
+    const bool written = gtk_clipboard_set_with_owner(board, table, count, ServeClipboard,
+        +[](GtkClipboard*, gpointer data) { g_object_unref(data); }, owner);
     gtk_target_table_free(table, count);
     if (written) {
-      content.release();
+      // The clipboard clear callback releases our reference to the owner.
+      g_steal_pointer(&owner);
+      if (published->stamp) {
+        auto* display = gtk_clipboard_get_display(board);
+        auto* window = gdk_selection_owner_get_for_display(display, GDK_SELECTION_CLIPBOARD);
+        if (window && gdk_window_get_window_type(window) != GDK_WINDOW_FOREIGN) {
+          published->nativeOwner = GDK_WINDOW(g_object_ref(window));
+        }
+      }
       state->owner = state->Owner();
       ++state->revision;
     }
@@ -685,18 +669,59 @@ struct WriteRequest {
   GtkWindow* window;
   GtkClipboard* board;
   FlMethodCall* call;
-  int64_t expected;
+  std::optional<int64_t> expected;
   std::unique_ptr<ClipboardContent> content = std::make_unique<ClipboardContent>();
 };
+
+bool ClearSessionClipboard(GtkWindow* window, ClipboardState* state, const uint8_t* source) {
+  if (!ValidSource(source) || !CanReadRevision(window)) return false;
+  auto* board = state->board;
+  auto* owner = gtk_clipboard_get_owner(board);
+  if (!owner) return false;
+  g_autoptr(GObject) heldOwner = G_OBJECT(g_object_ref(owner));
+  const auto* content = static_cast<const ClipboardContent*>(g_object_get_data(owner, kContentKey));
+  if (!content || !content->stamp || !content->nativeOwner ||
+      memcmp(content->stamp->data() + kSourceOffset, source, kSourceSize) != 0) return false;
+
+  auto* display = gtk_clipboard_get_display(board);
+  // Flush compositor cancellation events before checking the Wayland owner.
+  if (IsWayland(window)) gdk_display_sync(display);
+#ifdef GDK_WINDOWING_X11
+  // Keep another process from taking the selection between the X11 check and clear.
+  const bool x11 = GDK_IS_X11_DISPLAY(display);
+  if (x11) gdk_x11_display_grab(display);
+#endif
+  bool cleared = false;
+  if (CanReadRevision(window) && gtk_clipboard_get_owner(board) == heldOwner &&
+      gdk_selection_owner_get_for_display(display, GDK_SELECTION_CLIPBOARD) == content->nativeOwner) {
+    gtk_clipboard_clear(board);
+    cleared = gdk_selection_owner_get_for_display(display, GDK_SELECTION_CLIPBOARD) == nullptr;
+    if (cleared) {
+      state->owner = 0;
+      ++state->revision;
+    }
+  }
+#ifdef GDK_WINDOWING_X11
+  if (x11) gdk_x11_display_ungrab(display);
+#endif
+  return cleared;
+}
 
 }  // namespace
 
 bool HandleSessionClipboard(GtkWindow* window, FlMethodCall* call) {
   const char* method = fl_method_call_get_name(call);
   const bool read = strcmp(method, "readSessionClipboard") == 0;
-  if (!read && strcmp(method, "writeSessionClipboard") != 0) return false;
+  const bool clear = strcmp(method, "clearSessionClipboard") == 0;
+  if (!read && !clear && strcmp(method, "writeSessionClipboard") != 0) return false;
   auto* board = gtk_widget_get_clipboard(GTK_WIDGET(window), GDK_SELECTION_CLIPBOARD);
   auto* state = StateFor(board);
+  if (clear) {
+    const auto* source = ReadBytes(Argument(call, "sourceUuid"), kSourceSize);
+    g_autoptr(FlValue) value = fl_value_new_bool(ClearSessionClipboard(window, state, source));
+    fl_method_call_respond_success(call, value, nullptr);
+    return true;
+  }
   constexpr char focusSignal[] = "osmium-clipboard-focus-signal";
   if (IsWayland(window) && !g_object_get_data(G_OBJECT(window), focusSignal)) {
     g_signal_connect_object(window, "notify::is-active", G_CALLBACK(+[](
@@ -713,14 +738,18 @@ bool HandleSessionClipboard(GtkWindow* window, FlMethodCall* call) {
     }, new ReadRequest(state, window, call));
   } else {
     auto* revision = Argument(call, "expectedRevision");
-    if (!revision || fl_value_get_type(revision) != FL_VALUE_TYPE_INT) {
+    auto* value = Argument(call, "value");
+    const bool fileList = value && fl_value_get_type(value) == FL_VALUE_TYPE_LIST;
+    if (revision && fl_value_get_type(revision) == FL_VALUE_TYPE_NULL) revision = nullptr;
+    if ((!revision && !fileList) || (revision && fl_value_get_type(revision) != FL_VALUE_TYPE_INT)) {
       RespondStatus(call, 0);
       return true;
     }
+    const auto expected = revision ? std::optional(fl_value_get_int(revision)) : std::nullopt;
     g_idle_add(+[](gpointer data) -> gboolean {
       static_cast<WriteRequest*>(data)->Start();
       return G_SOURCE_REMOVE;
-    }, new WriteRequest(state, window, call, fl_value_get_int(revision)));
+    }, new WriteRequest(state, window, call, expected));
   }
   return true;
 }

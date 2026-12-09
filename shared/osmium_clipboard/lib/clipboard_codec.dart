@@ -1,72 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-enum ClipboardFormat {
-  text(1),
-  html(9),
-  raw(10);
-
-  const ClipboardFormat(this.wire);
-
-  final int wire;
-
-  static ClipboardFormat? fromWire(int wire) => switch (wire) {
-    1 => text,
-    9 => html,
-    10 => raw,
-    _ => null,
-  };
-}
-
-/// Text and HTML used by peers without the raw clipboard capability.
-class ClipboardCodec {
-  const ClipboardCodec();
-
-  ClipboardFormat? select(
-    Map<Object?, Object?> source, {
-    required bool richText,
-  }) {
-    if (source['html'] case final String html
-        when richText && html.isNotEmpty) {
-      return ClipboardFormat.html;
-    }
-    if (source['text'] case final String text when text.isNotEmpty) {
-      return ClipboardFormat.text;
-    }
-    return null;
-  }
-
-  Uint8List? encode(ClipboardFormat format, Map<Object?, Object?>? source) {
-    final text = source?['text'];
-    final html = source?['html'];
-    return switch (format) {
-      ClipboardFormat.text when text is String => utf8.encode(text),
-      ClipboardFormat.html when html is String => utf8.encode(
-        jsonEncode([text is String ? text : '', html]),
-      ),
-      _ => null,
-    };
-  }
-
-  Map<String, Object>? decode(
-    ClipboardFormat format,
-    Uint8List bytes, {
-    bool allowMalformedText = false,
-  }) {
-    switch (format) {
-      case ClipboardFormat.text:
-        return {'text': utf8.decode(bytes, allowMalformed: allowMalformedText)};
-      case ClipboardFormat.html:
-        return switch (jsonDecode(utf8.decode(bytes))) {
-          [String text, String html] => {'text': text, 'html': html},
-          _ => null,
-        };
-      case ClipboardFormat.raw:
-        return null;
-    }
-  }
-}
-
 /// Ordered sizes for every non-empty representation in one native copy.
 class ClipboardRawManifest {
   ClipboardRawManifest._(List<({String id, int size})> entries, this.size)
@@ -87,8 +21,7 @@ class ClipboardRawManifest {
       utf8.encode(id).length <= maxFormatIdBytes;
 
   static ClipboardRawManifest? fromSnapshot(Map<Object?, Object?> snapshot) {
-    final sizes = snapshot['formatSizes'];
-    final formats = sizes ?? snapshot['formats'];
+    final formats = snapshot['formats'];
     if (formats is! Map || formats.isEmpty || formats.length > maxFormats) {
       return null;
     }
@@ -102,15 +35,11 @@ class ClipboardRawManifest {
     for (final id in ordered) {
       if (id is! String || !_validId(id)) return null;
       final value = formats[id];
-      final int? length = sizes == null
-          ? (value is Uint8List ? value.length : null)
-          : (value is int ? value : null);
-      if (length == null || length < 0 || length > maxBytes - total) {
-        return null;
-      }
+      if (value is! Uint8List) return null;
+      final length = value.length;
       if (length == 0) continue;
       entries.add((id: id, size: length));
-      total += length;
+      total += length > maxBytes - total ? maxBytes + 1 - total : length;
     }
     return entries.isEmpty ? null : ClipboardRawManifest._(entries, total);
   }
@@ -153,10 +82,14 @@ class ClipboardRawManifest {
     ]),
   );
 
-  /// Reads bytes by the original IDs, so an unordered platform response does
-  /// not change the advertised wire order.
-  Uint8List? encodePacket(Object? formats, Uint8List metadata) {
+  /// Reads bytes by ID in the original order reported by the platform.
+  Uint8List? encodePacket(
+    Object? formats,
+    Uint8List metadata, {
+    required Uint8List prefix,
+  }) {
     if (formats is! Map ||
+        size > maxBytes ||
         metadata.isEmpty ||
         metadata.length > maxMetadataBytes) {
       return null;
@@ -174,10 +107,14 @@ class ClipboardRawManifest {
             bodies.length) {
       return null;
     }
-    final packet = Uint8List(headerBytes + metadata.length + size);
-    ByteData.sublistView(packet).setUint32(0, metadata.length, Endian.little);
-    packet.setAll(headerBytes, metadata);
-    var offset = headerBytes + metadata.length;
+    final packet = Uint8List(
+      prefix.length + headerBytes + metadata.length + size,
+    );
+    packet.setAll(0, prefix);
+    ByteData.sublistView(packet)
+        .setUint32(prefix.length, metadata.length, Endian.little);
+    packet.setAll(prefix.length + headerBytes, metadata);
+    var offset = prefix.length + headerBytes + metadata.length;
     for (final bytes in bodies) {
       packet.setRange(offset, offset + bytes.length, bytes);
       offset += bytes.length;
@@ -188,7 +125,6 @@ class ClipboardRawManifest {
   static Map<String, Uint8List>? decodePacket(
     Uint8List packet, {
     required int rawLimit,
-    ClipboardRawManifest? expected,
   }) {
     if (packet.length <= headerBytes) return null;
     final metadataBytes = ByteData.sublistView(packet)
@@ -202,9 +138,7 @@ class ClipboardRawManifest {
       Uint8List.sublistView(packet, headerBytes, bodyOffset),
       rawLimit: rawLimit,
     );
-    if (manifest == null ||
-        manifest.size != packet.length - bodyOffset ||
-        (expected != null && !manifest._matches(expected)))
+    if (manifest == null || manifest.size != packet.length - bodyOffset)
       return null;
     final formats = <String, Uint8List>{};
     var offset = bodyOffset;
@@ -217,14 +151,5 @@ class ClipboardRawManifest {
       offset += entry.size;
     }
     return formats;
-  }
-
-  bool _matches(ClipboardRawManifest expected) {
-    if (size != expected.size || entries.length != expected.entries.length)
-      return false;
-    for (var index = 0; index < entries.length; index++) {
-      if (entries[index] != expected.entries[index]) return false;
-    }
-    return true;
   }
 }

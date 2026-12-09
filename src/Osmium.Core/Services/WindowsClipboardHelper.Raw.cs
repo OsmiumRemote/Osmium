@@ -20,8 +20,9 @@ public static partial class WindowsClipboardHelper
     private const uint CfTiff = 6;
     private static readonly UTF8Encoding RawUtf8 = new(false, true);
 
-    internal static ClipboardRawSource? ReadRawClipboard(uint expectedSequence, bool includeImages)
+    internal static ClipboardRawSource? ReadRawClipboard(uint expectedSequence, bool includeImages, out bool oversized)
     {
+        oversized = false;
         if (!TryOpenClipboardWithRetry()) return null;
         try
         {
@@ -61,6 +62,7 @@ public static partial class WindowsClipboardHelper
 
             var entries = new List<ClipboardRawNativeFormat>();
             bool incomplete = false;
+            bool representationTooLarge = false;
             var originals = available.Select(item => item.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var aliasesWithIndependentBytes = available.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
                 .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -75,6 +77,7 @@ public static partial class WindowsClipboardHelper
                 if (id == ClipboardRaw.WinHtml && !originals.Contains(ClipboardRaw.Html) && !originals.Contains("text/html;charset=utf-8"))
                     AddRawEntry(native, ClipboardRaw.Html, ClipboardRawProjection.HtmlFragment);
             }
+            oversized = representationTooLarge && GetSequenceNumber() == expectedSequence;
             return incomplete || entries.Count == 0 || GetSequenceNumber() != expectedSequence
                 ? null : new ClipboardRawSource(entries.ToArray());
 
@@ -89,7 +92,7 @@ public static partial class WindowsClipboardHelper
                         entries.Add(new ClipboardRawNativeFormat(native, new ClipboardRawFormat(id, size), projection));
                 }
                 else if (size > WindowsClipboardSync.MaxContentBytes)
-                    incomplete = true;
+                    incomplete = representationTooLarge = true;
             }
         }
         finally
@@ -105,8 +108,8 @@ public static partial class WindowsClipboardHelper
         try
         {
             if (HasFileClipboard() || HasRemoteOrigin() || GetSequenceNumber() != expectedSequence) return null;
-            byte[] packet = ClipboardRaw.AllocatePacket(metadata, bodySize);
-            int offset = ClipboardRaw.LengthFieldBytes + metadata.Length;
+            byte[] packet = ClipboardRaw.AllocatePacket(ClipboardSessionIdentity.Stamp(expectedSequence), metadata, bodySize);
+            int offset = ClipboardRaw.MinPacketHeaderBytes + metadata.Length;
             foreach (var entry in source.Entries)
             {
                 if (!TryGetRawValue(entry.NativeFormat, entry.Projection, packet.AsSpan(offset, entry.Format.Size), out _))
@@ -224,8 +227,9 @@ public static partial class WindowsClipboardHelper
     };
 
     internal static bool WriteRawClipboard(ClipboardRawBundle bundle, uint expectedSequence, bool includeImages,
-        Action<uint> onWritten)
+        Action<uint> onWritten, out bool duplicate)
     {
+        duplicate = false;
         if (CfRemoteClipboard == 0) return false;
         var writes = new List<(uint Format, IntPtr Handle)>();
         var usedFormats = new HashSet<uint>();
@@ -268,11 +272,17 @@ public static partial class WindowsClipboardHelper
             }
             if (!portableHtml.IsEmpty && CfHtml != 0 && !usedFormats.Contains(CfHtml) &&
                 !Prepare(CfHtml, BuildRawCfHtml(portableHtml.Span))) return false;
-            if (!Prepare(CfRemoteClipboard, [1])) return false;
+            if (!Prepare(CfRemoteClipboard, bundle.Stamp.Span)) return false;
             if (!TryOpenClipboardForWrite(out IntPtr owner)) return false;
             try
             {
-                if (GetSequenceNumber() != expectedSequence || !EmptyClipboard()) return false;
+                if (GetSequenceNumber() != expectedSequence) return false;
+                if (IsCurrentClipboardCopyLocked(bundle.Stamp.Span))
+                {
+                    duplicate = true;
+                    return true;
+                }
+                if (!EmptyClipboard()) return false;
                 // Install the origin tag before any content so listeners never relay a partial remote write.
                 if (!Set(writes.Count - 1)) return false;
                 for (int index = 0; index < writes.Count - 1; index++)
@@ -324,6 +334,35 @@ public static partial class WindowsClipboardHelper
             if (SetClipboardData(format, handle) == IntPtr.Zero) return false;
             writes[index] = (format, IntPtr.Zero);
             return true;
+        }
+    }
+
+    internal static bool IsCurrentClipboardCopy(ReadOnlySpan<byte> stamp)
+    {
+        if (!TryOpenClipboardWithRetry()) return false;
+        try { return IsCurrentClipboardCopyLocked(stamp); }
+        finally { CloseClipboard(); }
+    }
+
+    private static bool IsCurrentClipboardCopyLocked(ReadOnlySpan<byte> stamp) =>
+        stamp.Length == ClipboardRaw.StampBytes &&
+        TryReadFormatLocked(CfRemoteClipboard, ClipboardRaw.StampBytes, out var marker) &&
+        marker.Length == ClipboardRaw.StampBytes && marker.AsSpan(sizeof(ulong)).SequenceEqual(stamp[sizeof(ulong)..]);
+
+    internal static void ClearRemoteClipboard(Guid source, uint expectedSequence)
+    {
+        if (!HasRemoteOrigin() || !TryOpenClipboardForWrite(out IntPtr owner)) return;
+        try
+        {
+            if (GetSequenceNumber() == expectedSequence &&
+                TryReadFormatLocked(CfRemoteClipboard, ClipboardRaw.StampBytes, out var marker) &&
+                ClipboardSessionIdentity.IsFrom(marker, source))
+                EmptyClipboard();
+        }
+        finally
+        {
+            CloseClipboard();
+            DestroyWindow(owner);
         }
     }
 
