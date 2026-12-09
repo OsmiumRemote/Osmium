@@ -2228,7 +2228,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get securityCheckCancelled => 'Security check cancelled';
 
   @override
-  String get remoteClipboardSynced => 'Clipboard synced to this device';
+  String get remoteClipboardSynced => 'Clipboard synced from the remote device';
 
   @override
   String get theHostCouldnTToggleMutePleaseTryAgain =>
@@ -2803,7 +2803,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Larger content waits for a request from the receiving device.';
 
   @override
-  String get clipboardInlineLimitRange => 'Enter a whole number from 1 to 64 MiB.';
+  String get clipboardOfferLifetime => 'Clipboard offer lifetime (minutes)';
+
+  @override
+  String get clipboardOfferLifetimeDetails =>
+      'Expired content must be sent again.';
+
+  @override
+  String clipboardSettingRange(int maximum) {
+    return 'Enter a whole number from 1 to $maximum.';
+  }
 
   @override
   String get clipboardSyncing => 'Syncing clipboard…';

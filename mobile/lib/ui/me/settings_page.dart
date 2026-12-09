@@ -229,10 +229,31 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 ),
                                 if (s.sharedClipboardEnabled) ...[
                                   const MobileDivider(),
-                                  _ClipboardInlineLimitTile(
+                                  _ClipboardNumberTile(
+                                    title: context.l10n.clipboardInlineLimit,
+                                    subtitle: context
+                                        .l10n
+                                        .clipboardInlineLimitDetails,
+                                    displayValue: '${s.clipboardInlineMb} MiB',
                                     value: s.clipboardInlineMb,
+                                    maximum: 64,
                                     onSelected: (value) => _update(
                                       s.copyWith(clipboardInlineMb: value),
+                                    ),
+                                  ),
+                                  const MobileDivider(),
+                                  _ClipboardNumberTile(
+                                    title: context.l10n.clipboardOfferLifetime,
+                                    subtitle: context
+                                        .l10n
+                                        .clipboardOfferLifetimeDetails,
+                                    value: s.clipboardOfferLifetimeMinutes,
+                                    maximum: OsmiumSettings
+                                        .maxClipboardOfferLifetimeMinutes,
+                                    onSelected: (value) => _update(
+                                      s.copyWith(
+                                        clipboardOfferLifetimeMinutes: value,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -706,10 +727,29 @@ class AudioTransferSettingsPage extends ConsumerWidget {
                           ),
                           if (s.sharedClipboardEnabled) ...[
                             const MobileDivider(),
-                            _ClipboardInlineLimitTile(
+                            _ClipboardNumberTile(
+                              title: context.l10n.clipboardInlineLimit,
+                              subtitle:
+                                  context.l10n.clipboardInlineLimitDetails,
+                              displayValue: '${s.clipboardInlineMb} MiB',
                               value: s.clipboardInlineMb,
+                              maximum: 64,
                               onSelected: (value) =>
                                   update(s.copyWith(clipboardInlineMb: value)),
+                            ),
+                            const MobileDivider(),
+                            _ClipboardNumberTile(
+                              title: context.l10n.clipboardOfferLifetime,
+                              subtitle:
+                                  context.l10n.clipboardOfferLifetimeDetails,
+                              value: s.clipboardOfferLifetimeMinutes,
+                              maximum: OsmiumSettings
+                                  .maxClipboardOfferLifetimeMinutes,
+                              onSelected: (value) => update(
+                                s.copyWith(
+                                  clipboardOfferLifetimeMinutes: value,
+                                ),
+                              ),
                             ),
                           ],
                         ],
@@ -726,34 +766,40 @@ class AudioTransferSettingsPage extends ConsumerWidget {
   }
 }
 
-class _ClipboardInlineLimitTile extends StatelessWidget {
-  const _ClipboardInlineLimitTile({
+class _ClipboardNumberTile extends StatelessWidget {
+  const _ClipboardNumberTile({
+    required this.title,
+    required this.subtitle,
     required this.value,
+    required this.maximum,
     required this.onSelected,
+    this.displayValue,
   });
 
+  final String title;
+  final String subtitle;
   final int value;
+  final int maximum;
+  final String? displayValue;
   final ValueChanged<int> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
+    final range = context.l10n.clipboardSettingRange(maximum);
     return MobileListTile(
-      title: l10n.clipboardInlineLimit,
-      subtitle: l10n.clipboardInlineLimitDetails,
-      trailingText: '$value MiB',
+      title: title,
+      subtitle: subtitle,
+      trailingText: displayValue ?? '$value',
       onTap: () async {
         final result = await showMiuixInputDialog(
           context: context,
-          title: l10n.clipboardInlineLimit,
+          title: title,
           initialValue: '$value',
           keyboardType: TextInputType.number,
-          hintText: l10n.clipboardInlineLimitRange,
+          hintText: range,
           validator: (input) {
             final limit = int.tryParse(input);
-            return limit == null || limit < 1 || limit > 64
-                ? l10n.clipboardInlineLimitRange
-                : null;
+            return limit == null || limit < 1 || limit > maximum ? range : null;
           },
         );
         if (context.mounted && result != null) {

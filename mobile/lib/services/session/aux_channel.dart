@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
+import 'package:osmium_mobile/core/models/osmium_settings.dart';
 
 enum AuxTransferType {
   clipboardText(1),
@@ -290,7 +291,6 @@ class AuxTransferChannel {
   static const int _clipboardUnavailable = 8;
   static const int _clipboardControlHeader = 9;
   static const int _clipboardControlLimit = 512;
-  static const int _clipboardOfferLifetimeMs = 10 * 60 * 1000;
   static const int _clipboardRequestTimeoutMs = 12000;
 
   static final List<int> _crc32Table = _buildCrc32Table();
@@ -311,6 +311,9 @@ class AuxTransferChannel {
   int _maxFileMb = 512;
   int _maxClipboardMb = 16;
   int _clipboardInlineMb = 5;
+  Duration _clipboardOfferLifetime = const Duration(
+    minutes: OsmiumSettings.defaultClipboardOfferLifetimeMinutes,
+  );
   int _remoteClipboardInlineMb = 5;
   int _remoteMaxClipboardMb = 16;
   int _remoteClipboardCapabilities = 0;
@@ -378,12 +381,20 @@ class AuxTransferChannel {
     int maxFileMb = 512,
     int maxClipMb = 16,
     int clipboardInlineMb = 5,
+    int clipboardOfferLifetimeMinutes =
+        OsmiumSettings.defaultClipboardOfferLifetimeMinutes,
   }) {
     if (_disposed) return;
     _configSeq++;
     _maxFileMb = maxFileMb.clamp(1, 8192);
     _maxClipboardMb = maxClipMb.clamp(1, 64);
     _clipboardInlineMb = clipboardInlineMb.clamp(1, 64);
+    _clipboardOfferLifetime = Duration(
+      minutes: clipboardOfferLifetimeMinutes.clamp(
+        1,
+        OsmiumSettings.maxClipboardOfferLifetimeMinutes,
+      ),
+    );
     final wasShared = _sharedClipboard;
     _sharedClipboard = sharedClipboard;
     if (wasShared && !sharedClipboard) {
@@ -444,7 +455,8 @@ class AuxTransferChannel {
       revision,
       type,
       payload.length,
-      DateTime.now().millisecondsSinceEpoch + _clipboardOfferLifetimeMs,
+      DateTime.now().millisecondsSinceEpoch +
+          _clipboardOfferLifetime.inMilliseconds,
     );
     final local = _LocalClipboardOffer(offer, reload);
     _localClipboardOffer = local;
@@ -658,7 +670,8 @@ class AuxTransferChannel {
           revision,
           type,
           size,
-          DateTime.now().millisecondsSinceEpoch + _clipboardOfferLifetimeMs,
+          DateTime.now().millisecondsSinceEpoch +
+              _clipboardOfferLifetime.inMilliseconds,
         );
         if (_pendingClipboardRequest == null && !_settingUpClipboardRequest) {
           onClipboardStateChanged?.call(false, ClipboardTransferPhase.ready);
@@ -1601,6 +1614,9 @@ class AuxTransferChannel {
     final local = _localClipboardOffer;
     if (local != null && now >= local.offer.expiresAtMs && !local.sending) {
       _localClipboardOffer = null;
+      unawaited(
+        _sendClipboardControl(_clipboardWithdraw, local.offer.revision, 0),
+      );
       if (local.servedRequests.isEmpty) {
         onClipboardStateChanged?.call(true, ClipboardTransferPhase.expired);
       }

@@ -74,6 +74,9 @@ class ConnectionHistoryEntry {
 }
 
 class OsmiumSettings {
+  static const defaultClipboardOfferLifetimeMinutes = 10;
+  static const maxClipboardOfferLifetimeMinutes = 60;
+
   const OsmiumSettings({
     this.controlMode = ControlMode.directTouch,
     this.cursorSensitivity = 1.15,
@@ -114,6 +117,7 @@ class OsmiumSettings {
     this.languagePreference = AppLanguage.system,
     this.sharedClipboardEnabled = true,
     this.clipboardInlineMb = 5,
+    this.clipboardOfferLifetimeMinutes = defaultClipboardOfferLifetimeMinutes,
     this.fileTransferEnabled = true,
     this.keyboardOpacity = 0.78,
     this.displayMode = DisplayMode.fit,
@@ -233,6 +237,7 @@ class OsmiumSettings {
   final AppLanguage languagePreference;
   final bool sharedClipboardEnabled;
   final int clipboardInlineMb;
+  final int clipboardOfferLifetimeMinutes;
   final bool fileTransferEnabled;
   final double keyboardOpacity;
 
@@ -279,6 +284,7 @@ class OsmiumSettings {
     AppLanguage? languagePreference,
     bool? sharedClipboardEnabled,
     int? clipboardInlineMb,
+    int? clipboardOfferLifetimeMinutes,
     bool? fileTransferEnabled,
     double? keyboardOpacity,
     DisplayMode? displayMode,
@@ -327,6 +333,8 @@ class OsmiumSettings {
       sharedClipboardEnabled:
           sharedClipboardEnabled ?? this.sharedClipboardEnabled,
       clipboardInlineMb: clipboardInlineMb ?? this.clipboardInlineMb,
+      clipboardOfferLifetimeMinutes:
+          clipboardOfferLifetimeMinutes ?? this.clipboardOfferLifetimeMinutes,
       fileTransferEnabled: fileTransferEnabled ?? this.fileTransferEnabled,
       keyboardOpacity: keyboardOpacity ?? this.keyboardOpacity,
       displayMode: displayMode ?? this.displayMode,
@@ -374,6 +382,7 @@ class OsmiumSettings {
     'languagePreference': languagePreference.name,
     'sharedClipboardEnabled': sharedClipboardEnabled,
     'clipboardInlineMb': clipboardInlineMb,
+    'clipboardOfferLifetimeMinutes': clipboardOfferLifetimeMinutes,
     'fileTransferEnabled': fileTransferEnabled,
     'keyboardOpacity': keyboardOpacity,
     'displayMode': displayMode.index,
@@ -483,6 +492,11 @@ class OsmiumSettings {
       sharedClipboardEnabled: json['sharedClipboardEnabled'] != false,
       clipboardInlineMb:
           (json['clipboardInlineMb'] as num?)?.toInt().clamp(1, 64) ?? 5,
+      clipboardOfferLifetimeMinutes:
+          (json['clipboardOfferLifetimeMinutes'] is int
+                  ? json['clipboardOfferLifetimeMinutes'] as int
+                  : defaultClipboardOfferLifetimeMinutes)
+              .clamp(1, maxClipboardOfferLifetimeMinutes),
       fileTransferEnabled: json['fileTransferEnabled'] != false,
       keyboardOpacity: (json['keyboardOpacity'] as num?)?.toDouble() ?? 0.78,
       displayMode: enumAt(DisplayMode.values, json['displayMode'], DisplayMode.fit),

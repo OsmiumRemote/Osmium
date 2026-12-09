@@ -12,18 +12,21 @@ class PinnedClipboardFile {
 
   final Pointer<Void> _file;
   static final _library = DynamicLibrary.open(NativeBindings.engineLibraryPath);
-  static final _open = _library.lookupFunction<
-    Pointer<Void> Function(Pointer<Utf8>, Int64, Int64),
-    Pointer<Void> Function(Pointer<Utf8>, int, int)
-  >('OsmiumPosix_OpenClipboardFile');
-  static final _read = _library.lookupFunction<
-    Int32 Function(Pointer<Void>, Int64, Pointer<Uint8>, Int32),
-    int Function(Pointer<Void>, int, Pointer<Uint8>, int)
-  >('OsmiumPosix_ReadClipboardFile');
-  static final _close = _library.lookupFunction<
-    Void Function(Pointer<Void>),
-    void Function(Pointer<Void>)
-  >('OsmiumPosix_CloseClipboardFile');
+  static final _open = _library
+      .lookupFunction<
+        Pointer<Void> Function(Pointer<Utf8>, Int64, Int64),
+        Pointer<Void> Function(Pointer<Utf8>, int, int)
+      >('OsmiumPosix_OpenClipboardFile');
+  static final _read = _library
+      .lookupFunction<
+        Int32 Function(Pointer<Void>, Int64, Pointer<Uint8>, Int32),
+        int Function(Pointer<Void>, int, Pointer<Uint8>, int)
+      >('OsmiumPosix_ReadClipboardFile');
+  static final _close = _library
+      .lookupFunction<
+        Void Function(Pointer<Void>),
+        void Function(Pointer<Void>)
+      >('OsmiumPosix_CloseClipboardFile');
 
   factory PinnedClipboardFile.open(String path, int size, DateTime modified) {
     try {
@@ -32,8 +35,14 @@ class PinnedClipboardFile {
       final read = _read;
       final close = _close;
       return using((arena) {
-        final handle = open(path.toNativeUtf8(allocator: arena), size, modified.millisecondsSinceEpoch);
-        if (handle == nullptr) throw const FileSystemException('Clipboard file changed');
+        final handle = open(
+          path.toNativeUtf8(allocator: arena),
+          size,
+          modified.millisecondsSinceEpoch,
+        );
+        if (handle == nullptr) {
+          throw const FileSystemException('Clipboard file changed');
+        }
         if (read(handle, 0, nullptr, 0) != 0) {
           close(handle);
           throw const FileSystemException('Clipboard file changed');
@@ -48,7 +57,9 @@ class PinnedClipboardFile {
   Uint8List read(int offset, int length) => using((arena) {
     final buffer = arena<Uint8>(length);
     if (_read(_file, offset, buffer, length) != length) {
-      throw const FileSystemException('Clipboard file changed or could not be read');
+      throw const FileSystemException(
+        'Clipboard file changed or could not be read',
+      );
     }
     return Uint8List.fromList(buffer.asTypedList(length));
   });

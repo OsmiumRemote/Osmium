@@ -8,7 +8,6 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -2774,6 +2773,8 @@ class RemoteSessionController extends ChangeNotifier {
     }
     if (previous.sharedClipboardEnabled != next.sharedClipboardEnabled ||
         previous.clipboardInlineMb != next.clipboardInlineMb ||
+        previous.clipboardOfferLifetimeMinutes !=
+            next.clipboardOfferLifetimeMinutes ||
         previous.fileTransferEnabled != next.fileTransferEnabled) {
       _sendAuxFeatureConfig();
     }
@@ -3046,6 +3047,7 @@ class RemoteSessionController extends ChangeNotifier {
       sharedClipboard: _settings.sharedClipboardEnabled,
       fileTransfer: !_viewOnly && _settings.fileTransferEnabled,
       clipboardInlineMb: _settings.clipboardInlineMb,
+      clipboardOfferLifetimeMinutes: _settings.clipboardOfferLifetimeMinutes,
     );
   }
 

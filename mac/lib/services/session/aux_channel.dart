@@ -342,6 +342,7 @@ class _BatchReader {
     var copied = 0;
     while (copied < count) {
       if (pinnedBuffer == null || pinnedBufferOffset == pinnedBuffer!.length) {
+        // Validate each bounded read with fstat without repeating it for each AUX chunk.
         pinnedBuffer = pinned!.read(fileOffset + copied, (remaining - copied).clamp(0, 64 * 1024));
         pinnedBufferOffset = 0;
       }
@@ -1024,9 +1025,11 @@ class AuxTransferChannel {
     final selection = _ClipboardFileSelection(++_fileOfferRevision, batch, {}, ownsClipboard);
     var retained = false;
     try {
-      for (final file in batch.files) {
+      for (var index = 0; index < batch.files.length; index++) {
         if (!current() || !canAutomaticallySendFile) return false;
+        final file = batch.files[index];
         selection.handles[file.entryIndex] = PinnedClipboardFile.open(file.path, file.size, file.modified);
+        if ((index + 1) % 64 == 0) await Future<void>.delayed(Duration.zero);
       }
       if (!await ownsClipboard() || !current() || !canAutomaticallySendFile) return false;
       _offeredFiles?.release();

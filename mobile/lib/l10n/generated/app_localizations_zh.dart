@@ -2136,7 +2136,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get securityCheckCancelled => '已取消安全人机验证';
 
   @override
-  String get remoteClipboardSynced => '剪贴板已同步到本机';
+  String get remoteClipboardSynced => '剪贴板已从被控端同步';
 
   @override
   String get theHostCouldnTToggleMutePleaseTryAgain => '被控端静音切换失败，请重试';
@@ -2178,7 +2178,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get clipboardIsEmpty => '剪贴板为空';
 
   @override
-  String get sentToTheRemoteClipboard => '剪贴板已同步到远端';
+  String get sentToTheRemoteClipboard => '剪贴板已同步到被控端';
 
   @override
   String get theRemoteSessionEnded => '远程会话已结束。';
@@ -2681,7 +2681,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get clipboardInlineLimitDetails => '超过上限的内容由接收方确认后传输。';
 
   @override
-  String get clipboardInlineLimitRange => '请输入 1 到 64 MiB 之间的整数。';
+  String get clipboardOfferLifetime => '剪贴板内容有效期（分钟）';
+
+  @override
+  String get clipboardOfferLifetimeDetails => '待确认的剪贴板内容到期后需重新发送。';
+
+  @override
+  String clipboardSettingRange(int maximum) {
+    return '请输入 1 到 $maximum 之间的整数。';
+  }
 
   @override
   String get clipboardSyncing => '正在同步剪贴板';

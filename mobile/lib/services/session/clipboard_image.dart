@@ -23,7 +23,7 @@ Future<Uint8List?> encodeClipboardImage(Uint8List png) async {
     );
     final width = image.width;
     final height = image.height;
-    return _encodeDibIsolated(width, height, rgba);
+    return await _encodeDibIsolated(width, height, rgba);
   } finally {
     image.dispose();
   }
