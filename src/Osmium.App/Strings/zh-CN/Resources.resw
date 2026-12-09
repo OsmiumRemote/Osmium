@@ -1295,6 +1295,8 @@
   <data name="Lan_HostAddress" xml:space="preserve"><value>主机局域网IPv4地址</value></data>
   <data name="Lan_Port" xml:space="preserve"><value>端口</value></data>
   <data name="Lan_Probe" xml:space="preserve"><value>探测</value></data>
+  <data name="Lan_Probing" xml:space="preserve"><value>正在验证设备身份…</value></data>
+  <data name="Lan_ProbeSuccessFmt" xml:space="preserve"><value>已发现设备“{0}”，地址为 {1}</value></data>
   <data name="Lan_AuthorizedTitle" xml:space="preserve"><value>允许控制本机的设备</value></data>
   <data name="Lan_NoAuthorizedControllers" xml:space="preserve"><value>暂无已授权的设备</value></data>
   <data name="Lan_Paired" xml:space="preserve"><value>已配对</value></data>

@@ -17,6 +17,7 @@ export namespace Osmium::Core
     };
 
     bool TryParseLanAddress(std::wstring_view text, LanIPv4Address& address) noexcept;
+    bool TryParseLanPort(std::wstring_view text, std::uint16_t& port) noexcept;
     std::vector<LanNetworkInterface> GetLanNetworkInterfaces();
     bool IsPrivateLanAddress(LanIPv4Address const& address) noexcept;
     std::uint32_t LanIPv4Number(LanIPv4Address const& address) noexcept;

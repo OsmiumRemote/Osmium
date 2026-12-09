@@ -1295,6 +1295,8 @@
   <data name="Lan_HostAddress" xml:space="preserve"><value>Host local IPv4 address</value></data>
   <data name="Lan_Port" xml:space="preserve"><value>Port</value></data>
   <data name="Lan_Probe" xml:space="preserve"><value>Find device</value></data>
+  <data name="Lan_Probing" xml:space="preserve"><value>Checking the device identity…</value></data>
+  <data name="Lan_ProbeSuccessFmt" xml:space="preserve"><value>Found {0} at {1}</value></data>
   <data name="Lan_AuthorizedTitle" xml:space="preserve"><value>Devices allowed to control this PC</value></data>
   <data name="Lan_NoAuthorizedControllers" xml:space="preserve"><value>No devices have been authorized</value></data>
   <data name="Lan_Paired" xml:space="preserve"><value>Paired</value></data>

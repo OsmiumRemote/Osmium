@@ -24,6 +24,11 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         static_cast<void>(m_viewModel.RefreshAsync());
     }
 
+    void LanDevicesPage::Probe_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
+    {
+        static_cast<void>(m_viewModel.ProbeAsync());
+    }
+
     winrt::fire_and_forget LanDevicesPage::Pair_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
         const auto lifetime = get_strong();

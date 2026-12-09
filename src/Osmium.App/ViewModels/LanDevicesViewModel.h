@@ -18,6 +18,14 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring Title() const { return m_title; }
         hstring RefreshLabel() const { return m_refreshLabel; }
         hstring PairLabel() const { return m_pairLabel; }
+        hstring ManualTitle() const { return m_manualTitle; }
+        hstring AddressLabel() const { return m_addressLabel; }
+        hstring PortLabel() const { return m_portLabel; }
+        hstring ProbeLabel() const { return m_probeLabel; }
+        hstring AddressText() const { return m_addressText; }
+        void AddressText(hstring value);
+        hstring PortText() const { return m_portText; }
+        void PortText(hstring value);
         hstring Status() const { return m_status; }
         bool IsBusy() const noexcept { return m_isBusy || m_isPairing; }
         bool CanPair() const noexcept;
@@ -25,6 +33,7 @@ namespace winrt::Osmium::ViewModels::implementation
         void SelectedIndex(std::int32_t value);
         Windows::Foundation::Collections::IObservableVector<hstring> Devices() const { return m_devices; }
         Windows::Foundation::IAsyncAction RefreshAsync();
+        Windows::Foundation::IAsyncAction ProbeAsync();
         Windows::Foundation::IAsyncOperation<hstring> BeginPairingAsync();
         Windows::Foundation::IAsyncAction CompletePairingAsync(bool approved);
         void CancelRefresh() noexcept;
@@ -40,6 +49,12 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring m_title;
         hstring m_refreshLabel;
         hstring m_pairLabel;
+        hstring m_manualTitle;
+        hstring m_addressLabel;
+        hstring m_portLabel;
+        hstring m_probeLabel;
+        hstring m_addressText;
+        hstring m_portText;
         hstring m_status;
         std::vector<::Osmium::Core::LanPeer> m_peers;
         std::stop_source m_scan;

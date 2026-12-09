@@ -78,6 +78,25 @@ namespace Osmium::Core
         return true;
     }
 
+    bool TryParseLanPort(std::wstring_view text, std::uint16_t& port) noexcept
+    {
+        port = 0;
+        while (!text.empty() && IsUnicodeWhitespace(text.front())) text.remove_prefix(1);
+        while (!text.empty() && IsUnicodeWhitespace(text.back())) text.remove_suffix(1);
+        if (text.empty() || text.size() > 5) return false;
+
+        std::uint32_t value{};
+        for (const wchar_t digit : text)
+        {
+            if (digit < L'0' || digit > L'9') return false;
+            value = value * 10 + static_cast<std::uint32_t>(digit - L'0');
+            if (value > std::numeric_limits<std::uint16_t>::max()) return false;
+        }
+        if (value == 0) return false;
+        port = static_cast<std::uint16_t>(value);
+        return true;
+    }
+
     std::vector<LanNetworkInterface> GetLanNetworkInterfaces()
     {
         constexpr ULONG Flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
