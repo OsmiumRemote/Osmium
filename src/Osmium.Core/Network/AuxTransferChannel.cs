@@ -19,7 +19,8 @@ public enum AuxTransferType : byte
     PortMapping = 6,
     FileWorkspaceControl = 7,
     FileWorkspaceData = 8,
-    ClipboardHtml = 9
+    ClipboardHtml = 9,
+    ClipboardRaw = 10
 }
 
 public enum AuxTransferRejectReason : byte
@@ -102,7 +103,6 @@ public sealed class AuxTransferChannel : IDisposable
     private const byte StandardSackCapability = 8;
     private const byte DemandClipboardCapability = 32;
     private const byte NativeDemandClipboardCapability = 64;
-    private const byte ContentDemandClipboardCapability = 128;
     private const byte ClipboardFileFlag = 2;
     private const int StartRetransmitMs = 180;
     private const int StartTimeoutMs = 8000;
@@ -146,13 +146,12 @@ public sealed class AuxTransferChannel : IDisposable
     internal bool PeerSupportsClipboardHtml => (_peerClipboardCapabilities & ClipboardHtmlCapability) != 0;
     internal bool PeerSupportsDemandClipboard => (_peerClipboardCapabilities & DemandClipboardCapability) != 0;
     internal bool PeerCanReceiveDemandClipboard => (_peerClipboardCapabilities & NativeDemandClipboardCapability) != 0;
-    internal bool PeerSupportsClipboardContentDemand => (_peerClipboardCapabilities & ContentDemandClipboardCapability) != 0;
     internal bool PeerSupportsClipboardFileRanges { get; private set; }
+    internal bool PeerSupportsRawClipboard { get; private set; }
     internal int PeerClipboardAutoLimitMb { get; private set; } = 5;
     private byte ClipboardCapabilities => (byte)(ClipboardHtmlCapability | ClipboardFileAckCapability |
         StandardSackCapability | DemandClipboardCapability |
-        (_fileClipboard?.CanPublishNative == true ? NativeDemandClipboardCapability : 0) |
-        (_contentClipboard != null ? ContentDemandClipboardCapability : 0));
+        (_fileClipboard?.CanPublishNative == true ? NativeDemandClipboardCapability : 0));
 
     private readonly ConcurrentDictionary<uint, OutgoingTransfer> _outgoing = new();
     private readonly object _clipboardWriteLock = new();
@@ -842,10 +841,13 @@ public sealed class AuxTransferChannel : IDisposable
         int maxFileMb = Math.Clamp((int)BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(8, 2)), 1, 8192);
         int maxClipMb = Math.Clamp((int)BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(10, 2)), 1, 64);
 
+        bool retryClipboard = false;
         if (unchecked((int)(seq - _lastRecvConfigSeq)) > 0)
         {
             _lastRecvConfigSeq = seq;
+            bool oldRaw = PeerSupportsRawClipboard;
             ReadClipboardCapabilities(data, 12);
+            retryClipboard = !ClipboardCapabilitiesKnown || oldRaw != PeerSupportsRawClipboard;
             ClipboardCapabilitiesKnown = true;
             var cfg = new AuxFeatureConfig(sharedClipboard, fileTransfer, direction, maxFileMb, maxClipMb);
             try
@@ -858,6 +860,7 @@ public sealed class AuxTransferChannel : IDisposable
         }
         bool hostAllows = GetHostAllowsFileTransfer?.Invoke() ?? true;
         TransmitFeatureConfigAckPacket(seq, hostAllows);
+        if (retryClipboard) _contentClipboard?.Check(refresh: true);
     }
 
     private void HandleFeatureConfigAckPacket(ReadOnlySpan<byte> data)
@@ -865,18 +868,21 @@ public sealed class AuxTransferChannel : IDisposable
         if (data.Length < 6) return;
         uint seq = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(1, 4));
         bool hostAllows = data[5] != 0;
+        bool retryClipboard = false;
 
         lock (_configLock)
         {
             if (seq == _pendingConfigSeq)
             {
                 _ackedConfigSeq = seq;
+                bool oldRaw = PeerSupportsRawClipboard;
                 ReadClipboardCapabilities(data, 6);
+                retryClipboard = !ClipboardCapabilitiesKnown || oldRaw != PeerSupportsRawClipboard;
                 ClipboardCapabilitiesKnown = true;
             }
         }
 
-        _contentClipboard?.Check();
+        _contentClipboard?.Check(refresh: retryClipboard);
         try
         {
             HostFileTransferPolicyReceived?.Invoke(hostAllows);
@@ -890,6 +896,7 @@ public sealed class AuxTransferChannel : IDisposable
     {
         PeerClipboardAutoLimitMb = data.Length > offset + 1 && data[offset + 1] <= 64 ? data[offset + 1] : 5;
         PeerSupportsClipboardFileRanges = data.Length > offset + 2 && (data[offset + 2] & 1) != 0;
+        PeerSupportsRawClipboard = data.Length > offset + 2 && (data[offset + 2] & 2) != 0;
         _peerClipboardCapabilities = data.Length > offset ? data[offset] : (byte)0;
     }
 
@@ -948,8 +955,10 @@ public sealed class AuxTransferChannel : IDisposable
 
         var reject = type switch
         {
-            AuxTransferType.FileClipboard => (_fileClipboard != null || PeerSupportsClipboardContentDemand && _contentClipboard != null) &&
-                (totalBytes == WindowsFileClipboard.MessageSize || (PeerSupportsDemandClipboard || PeerSupportsClipboardContentDemand) &&
+            AuxTransferType.FileClipboard => (_fileClipboard != null ||
+                PeerSupportsRawClipboard && _contentClipboard != null) &&
+                (totalBytes == WindowsFileClipboard.MessageSize ||
+                 (PeerSupportsDemandClipboard || PeerSupportsRawClipboard) &&
                  totalBytes > WindowsFileClipboard.MessageSize && totalBytes <= WindowsFileClipboard.MessageSize + MaxManifestBytes)
                 ? AuxTransferRejectReason.None
                 : AuxTransferRejectReason.Disabled,
@@ -966,7 +975,8 @@ public sealed class AuxTransferChannel : IDisposable
                 ? AuxTransferRejectReason.None : AuxTransferRejectReason.Disabled,
             _ when clipboardContent && _incoming.Values.Count(t => t.TransferType == type) >= 3 =>
                 AuxTransferRejectReason.Cancelled,
-            _ when hasContentRequest || clipboardContent && PeerSupportsClipboardContentDemand =>
+            AuxTransferType.ClipboardImage => AuxTransferRejectReason.Disabled,
+            _ when clipboardContent =>
                 _contentClipboard?.ValidateIncoming(type, totalBytes, hasContentRequest, contentRequestId, transferId) ??
                     AuxTransferRejectReason.Disabled,
             _ => ValidateIncomingTransfer?.Invoke(type, totalBytes) ?? AuxTransferRejectReason.None
@@ -1500,7 +1510,7 @@ public sealed class AuxTransferChannel : IDisposable
     }
 
     private static bool IsClipboardContent(AuxTransferType type) =>
-        type is AuxTransferType.ClipboardText or AuxTransferType.ClipboardImage or AuxTransferType.ClipboardHtml;
+        type is AuxTransferType.ClipboardText or AuxTransferType.ClipboardImage or AuxTransferType.ClipboardHtml or AuxTransferType.ClipboardRaw;
 
     private bool IsNewerClipboardTransfer(uint transferId) => _latestIncomingClipboard == 0 ||
         unchecked((int)(transferId - _latestIncomingClipboard)) > 0;
@@ -1522,7 +1532,7 @@ public sealed class AuxTransferChannel : IDisposable
                 {
                     bool isNewer = IsNewerClipboardTransfer(inc.TransferId);
                     written = WindowsClipboardSync.IsContentOffer(bytes[0]) && !isNewer;
-                    if (!written && _contentClipboard?.HandleContentControl(bytes, out bool changedOffer) == true)
+                    if (!written && _contentClipboard?.HandleContentControl(bytes, inc.ClipboardSequenceAtStart, out bool changedOffer) == true)
                     {
                         if (changedOffer && isNewer) _latestIncomingClipboard = inc.TransferId;
                         written = true;
@@ -1728,7 +1738,7 @@ public sealed class AuxTransferChannel : IDisposable
     {
         byte[] buf = new byte[15];
         buf[13] = (byte)(_contentClipboard?.AutoLimitMb ?? 5);
-        buf[14] = 1;
+        buf[14] = (byte)(_contentClipboard != null ? 3 : 1);
         buf[0] = KindFeatureConfig;
         buf[12] = ClipboardCapabilities;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(1, 4), seq);
@@ -1744,7 +1754,7 @@ public sealed class AuxTransferChannel : IDisposable
     {
         byte[] buf = new byte[9];
         buf[7] = (byte)(_contentClipboard?.AutoLimitMb ?? 5);
-        buf[8] = 1;
+        buf[8] = (byte)(_contentClipboard != null ? 3 : 1);
         buf[0] = KindFeatureConfigAck;
         buf[6] = ClipboardCapabilities;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(1, 4), seq);

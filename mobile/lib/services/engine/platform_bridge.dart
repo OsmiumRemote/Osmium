@@ -155,23 +155,46 @@ class PlatformBridge {
     return _methodChannel.invokeMethod<int>('clipboardRevision');
   }
 
-  Future<Map<String, Object?>?> readLocalClipboardContent({required int maxBytes, int? expectedRevision}) async {
+  Future<Map<String, Object?>?> readLocalClipboardContent({
+    required int maxBytes,
+    required bool rawFormats,
+    bool describeFormats = false,
+    List<String>? requestedFormats,
+    int? expectedRevision,
+  }) async {
     if (!_hasMobileBridge) return null;
-    return _methodChannel.invokeMapMethod<String, Object?>('readLocalClipboardContent',
-        {'maxBytes': maxBytes, 'expectedRevision': ?expectedRevision});
+    return _methodChannel.invokeMapMethod<String, Object?>(
+      'readLocalClipboardContent',
+      {
+        'maxBytes': maxBytes,
+        'expectedRevision': ?expectedRevision,
+        'rawFormats': rawFormats,
+        if (describeFormats) 'describeFormats': true,
+        'requestedFormats': ?requestedFormats,
+      },
+    );
+  }
+
+  Future<List<String>> supportedClipboardFormats(List<String> formats) async {
+    if (!_hasMobileBridge) return const [];
+    return await _methodChannel.invokeListMethod<String>(
+          'supportedClipboardFormats',
+          {'formats': formats},
+        ) ??
+        const [];
   }
 
   Future<bool> writeRemoteClipboardContent({
-    required String type,
+    String? type,
+    required Map<String, Object> content,
     required int expectedRevision,
     required int maxBytes,
-    required Map<String, Object> content,
   }) async {
     if (!_hasMobileBridge) return false;
     return await _methodChannel.invokeMethod<bool>(
           'writeRemoteClipboardContent',
           {
-            'type': type,
+            'type': ?type,
             'expectedRevision': expectedRevision,
             'maxBytes': maxBytes,
             ...content,

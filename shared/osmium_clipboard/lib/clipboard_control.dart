@@ -1,12 +1,21 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'clipboard_codec.dart';
 
 abstract final class ClipboardControl {
-  static const offer = 5, request = 6, withdraw = 7, unavailable = 8;
+  static const withdraw = 7;
+  static const unavailable = 8;
+  static const rawOffer = 12;
+  static const rawRequest = 13;
   static const headerSize = 9;
+  static const maxRawControlBytes = 32 * 1024;
+
+  static bool isContent(int kind) =>
+      kind == withdraw ||
+      kind == unavailable ||
+      kind == rawOffer ||
+      kind == rawRequest;
 }
 
 /// Shared AUX clipboard control header. File-control packets use the same header.
@@ -16,7 +25,9 @@ Uint8List clipboardPacket(
   int request, [
   Uint8List? payload,
 ]) {
-  final packet = Uint8List(ClipboardControl.headerSize + (payload?.length ?? 0));
+  final packet = Uint8List(
+    ClipboardControl.headerSize + (payload?.length ?? 0),
+  );
   ByteData.sublistView(packet)
     ..setUint8(0, kind)
     ..setUint32(1, revision, Endian.little)
@@ -26,44 +37,32 @@ Uint8List clipboardPacket(
 }
 
 class ClipboardContentOffer {
-  const ClipboardContentOffer(this.revision, this.format, this.size);
+  const ClipboardContentOffer(this.revision, this._selection);
 
   final int revision;
-  final ClipboardFormat format;
+  final ClipboardRawSelection _selection;
+  ClipboardFormat get format => ClipboardFormat.raw;
   String get type => format.name;
-  final int size;
+  int get size => _selection.size;
 
-  Uint8List encode() => utf8.encode(jsonEncode({'type': type, 'size': size}));
-
-  static ClipboardContentOffer? decode(
-    Uint8List packet,
-    int revision,
-    int maxBytes,
-  ) {
-    try {
-      final value = jsonDecode(utf8.decode(Uint8List.sublistView(packet, ClipboardControl.headerSize)));
-      if (value is Map) {
-        final type = ClipboardFormat.values.where((format) => format.name == value['type']).firstOrNull;
-        final size = value['size'];
-        if (type != null &&
-            size is int &&
-            (size == -1 || size > 0 && size <= maxBytes)) {
-          return ClipboardContentOffer(revision, type, size);
-        }
-      }
-    } on FormatException {
-      return null;
-    }
-    return null;
-  }
+  Map<String, Uint8List>? decodeRawBody(Uint8List bytes) =>
+      _selection.decodeBody(bytes);
 }
 
 /// The advertised copy owns a way to read its source, never the original payload.
 class _LocalCopy {
-  _LocalCopy(this.offer, this.expires, this.read, this.current);
-  final ClipboardContentOffer offer;
+  _LocalCopy(
+    this.revision,
+    this.manifest,
+    this.expires,
+    this.read,
+    this.current,
+  );
+
+  final int revision;
+  final ClipboardRawManifest manifest;
   final int expires;
-  final Future<Uint8List?> Function() read;
+  final Future<Object?> Function(List<String>) read;
   final bool Function() current;
   int? lastRequest;
   bool serving = false;
@@ -74,92 +73,177 @@ enum ClipboardReceipt { synced, cancelled, failed }
 /// Per-peer clipboard protocol. AUX delivers bytes; this object owns both the
 /// local copy and the matching remote offer, request, expiry and receipts.
 class ClipboardExchange {
-  ClipboardExchange({required this.enabled, required this.control,
-      required this.body, required this.status, void Function()? changed})
-      : received = ClipboardReceiver((phase, type, size) => status(false, phase, type, size), changed: changed);
+  ClipboardExchange({
+    required this.enabled,
+    required this.control,
+    required this.body,
+    required this.status,
+    void Function()? changed,
+    this.supportedFormats,
+    this.readRevision,
+    this.inlineLimit,
+  }) : received = ClipboardReceiver(
+         (phase, type, size) => status(false, phase, type, size),
+         changed: changed,
+       );
 
   final ClipboardReceiver received;
-
   static const maxBytes = 64 * 1024 * 1024;
   final bool Function() enabled;
-  final Future<bool> Function(int kind, int revision, int request, [Uint8List? data]) control;
-  final Future<ClipboardReceipt> Function(ClipboardFormat type, Uint8List bytes, int request, bool Function() allowed) body;
-  final void Function(bool outgoing, String phase, String type, int size) status;
+  final Future<bool> Function(
+    int kind,
+    int revision,
+    int request, [
+    Uint8List? data,
+  ])
+  control;
+  final Future<ClipboardReceipt> Function(
+    ClipboardFormat format,
+    Uint8List bytes,
+    int request,
+    bool Function() allowed,
+  )
+  body;
+  final void Function(bool outgoing, String phase, String type, int size)
+  status;
+  final Future<List<String>> Function(List<String>)? supportedFormats;
+  final Future<int?> Function()? readRevision;
+  final int Function()? inlineLimit;
   _LocalCopy? _offer;
+  ({ClipboardContentOffer offer, Future<int?> expected})? _automaticRequest;
   int _revision = 0;
+  bool _disposed = false;
+
+  bool _enabled() => !_disposed && enabled();
 
   void clear({String phase = 'cancelled'}) {
     _revision = _revision % 0xffffffff + 1;
     final old = _offer;
     _offer = null;
     if (old == null) return;
-    unawaited(control(ClipboardControl.withdraw, old.offer.revision, 0));
-    if (old.lastRequest == null) status(true, phase, old.offer.type, old.offer.size);
+    unawaited(control(ClipboardControl.withdraw, old.revision, 0));
+    if (old.lastRequest == null) status(true, phase, 'raw', -1);
   }
 
-  Future<bool> copy(ClipboardCodec codec, Map<Object?, Object?> snapshot, {
-    required bool richText, required int inlineLimit, required bool demand, required Duration lifetime,
-    required bool Function() current, Future<Map<Object?, Object?>?> Function()? readSource,
+  Future<bool> copy(
+    ClipboardCodec codec,
+    Map<Object?, Object?> snapshot, {
+    required bool richText,
+    required int inlineLimit,
+    required bool Function() current,
     Future<bool> Function()? ownsClipboard,
   }) async {
-    if (!enabled() || !current()) return false;
+    if (!_enabled() || !current()) return false;
     clear();
     final revision = _revision;
-    bool stillCurrent() => revision == _revision && enabled() && current();
+    bool stillCurrent() => revision == _revision && _enabled() && current();
     final format = codec.select(snapshot, richText: richText);
     if (format == null) {
       status(true, 'failed', 'text', 0);
       return false;
     }
-    final bytes = await codec.encode(format, snapshot);
-    if (!stillCurrent()) return false;
-    if (bytes == null || bytes.isEmpty || bytes.length > maxBytes ||
+    final bytes = codec.encode(format, snapshot);
+    if (bytes == null ||
+        bytes.isEmpty ||
+        bytes.length > inlineLimit ||
+        bytes.length > maxBytes ||
         (ownsClipboard != null && !await ownsClipboard())) {
-      if (stillCurrent()) status(true, 'failed', format.name, bytes?.length ?? 0);
+      if (stillCurrent())
+        status(true, 'failed', format.name, bytes?.length ?? 0);
       return false;
     }
-    if (!stillCurrent()) return false;
-    final offer = ClipboardContentOffer(revision, format, bytes.length);
-    if (bytes.length <= inlineLimit) {
-      return _deliver(offer, bytes, 0, stillCurrent);
-    }
-    if (!demand || readSource == null) {
-      status(true, 'failed', offer.type, offer.size);
+    return stillCurrent() &&
+        await _deliver(format, revision, bytes, 0, stillCurrent);
+  }
+
+  Future<bool> copyRaw(
+    Map<Object?, Object?> snapshot, {
+    required Duration lifetime,
+    required bool Function() current,
+    required Future<Map<Object?, Object?>?> Function(List<String>) readSource,
+    Future<bool> Function()? ownsClipboard,
+  }) async {
+    if (!_enabled() || !current()) return false;
+    clear();
+    final revision = _revision;
+    final manifest = ClipboardRawManifest.fromSnapshot(snapshot);
+    final metadata = manifest?.encode();
+    if (manifest == null ||
+        metadata == null ||
+        metadata.length + ClipboardControl.headerSize >
+            ClipboardControl.maxRawControlBytes) {
+      status(true, 'failed', 'raw', -1);
       return false;
     }
-    final copy = _LocalCopy(offer, DateTime.now().millisecondsSinceEpoch + lifetime.inMilliseconds,
-        codec.loader(format, readSource, ownsClipboard), current);
+    if (ownsClipboard != null && !await ownsClipboard()) return false;
+    if (revision != _revision || !_enabled() || !current()) return false;
+    final expires =
+        DateTime.now().millisecondsSinceEpoch + lifetime.inMilliseconds;
+    final copy = _LocalCopy(
+      revision,
+      manifest,
+      expires,
+      _rawSource(readSource, ownsClipboard),
+      current,
+    );
     _offer = copy;
-    status(true, 'offered', offer.type, offer.size);
-    final sent = await control(ClipboardControl.offer, revision, 0, offer.encode());
-    if (!sent && identical(copy, _offer) && copy.lastRequest == null) clear(phase: 'failed');
+    status(true, 'offered', 'raw', -1);
+    final sent = await control(
+      ClipboardControl.rawOffer,
+      revision,
+      0,
+      metadata,
+    );
+    if (!sent && identical(copy, _offer) && copy.lastRequest == null)
+      clear(phase: 'failed');
     return sent || copy.lastRequest != null;
   }
 
-  Future<bool> _deliver(ClipboardContentOffer offer, Uint8List bytes, int request, bool Function() allowed) async {
-    status(true, 'transferring', offer.type, offer.size);
+  Future<Object?> Function(List<String>) _rawSource(
+    Future<Map<Object?, Object?>?> Function(List<String>) read,
+    Future<bool> Function()? ownsClipboard,
+  ) => (formats) async {
+    final snapshot = await read(formats);
+    if (ownsClipboard != null && !await ownsClipboard()) return null;
+    return snapshot?['formats'];
+  };
+
+  Future<bool> _deliver(
+    ClipboardFormat format,
+    int revision,
+    Uint8List bytes,
+    int request,
+    bool Function() allowed,
+  ) async {
+    status(true, 'transferring', format.name, bytes.length);
     ClipboardReceipt receipt;
     try {
-      receipt = await body(offer.format, bytes, request, allowed);
+      receipt = await body(format, bytes, request, allowed);
     } on Exception {
       receipt = ClipboardReceipt.failed;
     }
-    if (_revision == offer.revision && allowed()) status(true, receipt.name, offer.type, offer.size);
+    if (_revision == revision && allowed())
+      status(true, receipt.name, format.name, bytes.length);
     return receipt != ClipboardReceipt.failed;
   }
 
-  Future<void> _serve(int revision, int request) async {
+  Future<void> _serve(int revision, int request, Uint8List selection) async {
     final copy = _offer;
-    void unavailable() => unawaited(control(ClipboardControl.unavailable, revision, request));
-    if (copy == null || copy.offer.revision != revision || !enabled()) {
+    void unavailable() =>
+        unawaited(control(ClipboardControl.unavailable, revision, request));
+    if (copy == null || copy.revision != revision || !_enabled()) {
       unavailable();
       return;
     }
     final last = copy.lastRequest;
     if (last != null && (request - last).toSigned(32) <= 0) return;
-    bool current() => identical(copy, _offer) && enabled() && copy.current() &&
+    bool current() =>
+        identical(copy, _offer) &&
+        _enabled() &&
+        copy.current() &&
         DateTime.now().millisecondsSinceEpoch < copy.expires;
-    if (copy.serving || !current()) {
+    final selected = copy.manifest.decodeRequest(selection, maxBytes);
+    if (selected == null || copy.serving || !current()) {
       unavailable();
       return;
     }
@@ -168,59 +252,90 @@ class ClipboardExchange {
     try {
       Uint8List? bytes;
       try {
-        bytes = await copy.read();
+        bytes = selected.encodeBody(await copy.read(selected.formatIds));
       } on Exception {
         // Native access can end while reading the advertised revision.
       }
-      if (!current() || bytes == null || bytes.length != copy.offer.size) {
+      if (!current() || bytes == null) {
         if (identical(copy, _offer)) {
           clear();
-          status(true, 'failed', copy.offer.type, copy.offer.size);
+          status(true, 'failed', 'raw', selected.size);
         }
         unavailable();
         return;
       }
       // Once accepted, the paste owns its bytes independently of later copies.
-      if (!await _deliver(copy.offer, bytes, request, enabled)) unavailable();
+      if (!await _deliver(
+        ClipboardFormat.raw,
+        revision,
+        bytes,
+        request,
+        _enabled,
+      ))
+        unavailable();
     } finally {
       copy.serving = false;
     }
   }
 
-  bool handleControl(Uint8List packet, int transfer, Duration lifetime, {bool richContent = true}) {
-    if (!enabled() || packet.length < ClipboardControl.headerSize || packet.length > ClipboardControl.headerSize + 256) {
+  bool handleControl(
+    Uint8List packet,
+    int transfer,
+    Duration lifetime, {
+    Future<int?>? initialRevision,
+  }) {
+    if (!_enabled() ||
+        packet.length < ClipboardControl.headerSize ||
+        packet.length > ClipboardControl.maxRawControlBytes)
       return false;
-    }
     final header = ByteData.sublistView(packet);
     final kind = packet[0];
     final revision = header.getUint32(1, Endian.little);
     final request = header.getUint32(5, Endian.little);
-    if (revision == 0 || kind != ClipboardControl.offer && packet.length != ClipboardControl.headerSize) {
-      return false;
-    }
+    final hasPayload = packet.length > ClipboardControl.headerSize;
+    if (revision == 0) return false;
     switch (kind) {
-      case ClipboardControl.offer:
-        if (request != 0) return false;
-        final next = ClipboardContentOffer.decode(packet, revision, maxBytes);
-        if (next == null || !richContent && next.type != 'text') return false;
-        if (received._acceptOffer(revision, transfer, withdraw: false)) received.set(next, lifetime);
+      case ClipboardControl.rawOffer:
+        if (request != 0 || !hasPayload) return false;
+        final manifest = ClipboardRawManifest.decode(
+          Uint8List.sublistView(packet, ClipboardControl.headerSize),
+        );
+        if (manifest == null) return false;
+        if (received._acceptOffer(revision, transfer, withdraw: false)) {
+          final expected = _readAutomaticRevision(initialRevision);
+          received.set(null, lifetime);
+          unawaited(
+            _selectRawFormats(manifest, revision, transfer, lifetime, expected),
+          );
+        }
+        return true;
+      case ClipboardControl.rawRequest:
+        if (request == 0 || !hasPayload) return false;
+        unawaited(
+          _serve(
+            revision,
+            request,
+            Uint8List.sublistView(packet, ClipboardControl.headerSize),
+          ),
+        );
         return true;
       case ClipboardControl.withdraw:
-        if (request != 0) return false;
+        if (request != 0 || hasPayload) return false;
         final previous = received.offer;
         if (received._acceptOffer(revision, transfer, withdraw: true)) {
           received.set(null, lifetime);
-          if (previous != null && received.pending == null) status(false, 'cancelled', previous.type, previous.size);
+          if (previous != null && received.pending == null) {
+            status(false, 'cancelled', previous.type, previous.size);
+          }
         }
         return true;
-      case ClipboardControl.request:
-        if (request == 0) return false;
-        unawaited(_serve(revision, request));
-        return true;
       case ClipboardControl.unavailable:
-        if (request == 0) return false;
+        if (request == 0 || hasPayload) return false;
         final active = received.pending;
-        if (active != null && active.id == request && active.offer.revision == revision && active.transfer == null) {
+        if (active != null &&
+            active.id == request &&
+            active.offer.revision == revision &&
+            active.transfer == null) {
           received.finish(active, 'failed', discard: true);
         }
         return true;
@@ -229,27 +344,104 @@ class ClipboardExchange {
     }
   }
 
-  Future<ClipboardContentRequest?> request(ClipboardContentOffer offer, Future<int?> Function() readRevision) =>
-      received.start(offer, enabled, readRevision, (revision, id) => control(ClipboardControl.request, revision, id));
+  Future<void> _selectRawFormats(
+    ClipboardRawManifest manifest,
+    int revision,
+    int transfer,
+    Duration lifetime,
+    Future<int?> expected,
+  ) async {
+    final expires =
+        DateTime.now().millisecondsSinceEpoch + lifetime.inMilliseconds;
+    ClipboardRawSelection? selected;
+    try {
+      final supported = await supportedFormats?.call(manifest.formatIds);
+      if (supported != null)
+        selected = manifest.selectSupported(supported, maxBytes);
+    } on Exception {
+      // Availability can change if the native clipboard loses focus.
+    }
+    if (!_enabled() || !received._isCurrentOffer(revision, transfer)) return;
+    final remaining = expires - DateTime.now().millisecondsSinceEpoch;
+    if (remaining <= 0) return;
+    if (selected == null) {
+      if (received.pending == null) status(false, 'failed', 'raw', -1);
+      return;
+    }
+    final offer = ClipboardContentOffer(revision, selected);
+    received.set(offer, Duration(milliseconds: remaining));
+    if (offer.size <= (inlineLimit?.call() ?? 0) && readRevision != null) {
+      _automaticRequest = (offer: offer, expected: expected);
+      _startAutomaticRequest();
+    }
+  }
+
+  Future<int?> _readAutomaticRevision(Future<int?>? initialRevision) async {
+    try {
+      return await (initialRevision ?? readRevision?.call());
+    } on Exception {
+      return null;
+    }
+  }
+
+  void _startAutomaticRequest() {
+    final automatic = _automaticRequest;
+    if (automatic == null) return;
+    if (!identical(automatic.offer, received.offer)) {
+      _automaticRequest = null;
+    } else if (received.canRequest && _enabled()) {
+      _automaticRequest = null;
+      unawaited(
+        _request(automatic.offer, () => automatic.expected, automatic: true),
+      );
+    }
+  }
+
+  Future<ClipboardContentRequest?> request(
+    ClipboardContentOffer offer,
+    Future<int?> Function() readRevision,
+  ) => _request(offer, readRevision, automatic: false);
+
+  Future<ClipboardContentRequest?> _request(
+    ClipboardContentOffer offer,
+    Future<int?> Function() readRevision, {
+    required bool automatic,
+  }) => received.start(
+    offer,
+    _enabled,
+    readRevision,
+    (revision, id) => control(
+      ClipboardControl.rawRequest,
+      revision,
+      id,
+      offer._selection.encodeRequest(),
+    ),
+    automatic: automatic,
+  );
 
   void dispose() {
+    _disposed = true;
     _offer = null;
+    _automaticRequest = null;
     received.clear();
   }
 
   void expire(int now) {
     received.expire(now);
+    _startAutomaticRequest();
     final copy = _offer;
-    if (copy != null && !copy.serving && now >= copy.expires) clear(phase: 'expired');
+    if (copy != null && !copy.serving && now >= copy.expires)
+      clear(phase: 'expired');
   }
 }
 
 class ClipboardContentRequest {
-  ClipboardContentRequest(this.id, this.offer, this.expected)
+  ClipboardContentRequest(this.id, this.offer, this.expected, {required this.automatic})
       : startDeadline = DateTime.now().millisecondsSinceEpoch + 12000;
   final int id;
   final ClipboardContentOffer offer;
   final int expected;
+  final bool automatic;
   final int startDeadline;
   final result = Completer<bool>();
   late final Future<void> dispatched;
@@ -271,6 +463,7 @@ class ClipboardReceiver {
 
   int? _latestTransfer;
   int? _offerRevision;
+  bool _offerWithdrawn = false;
   int? get latestTransfer => _latestTransfer;
   bool _newer(int transfer) => _latestTransfer == null || (transfer - _latestTransfer!).toSigned(32) > 0;
 
@@ -280,7 +473,7 @@ class ClipboardReceiver {
     final last = _offerRevision;
     if (last != null) {
       final difference = (revision - last).toSigned(32);
-      if (difference < 0 || difference == 0 && (!withdraw || offer?.revision != revision)) return false;
+      if (difference < 0 || difference == 0 && (!withdraw || _offerWithdrawn)) return false;
     }
     if (_newer(transfer)) {
       _latestTransfer = transfer;
@@ -288,14 +481,18 @@ class ClipboardReceiver {
       return false;
     }
     _offerRevision = revision;
+    _offerWithdrawn = withdraw;
     return true;
   }
+
+  bool _isCurrentOffer(int revision, int transfer) =>
+      _offerRevision == revision && _latestTransfer == transfer && !_offerWithdrawn;
 
   ClipboardContentRequest? matchResponse(ByteData header, int offset, ClipboardFormat format, int size) {
     final request = pending;
     if (header.lengthInBytes != offset + 4 || request == null || request.transfer != null ||
         header.getUint32(offset, Endian.little) != request.id || request.offer.format != format ||
-        (request.offer.size >= 0 && request.offer.size != size)) return null;
+        request.offer.size != size) return null;
     return request;
   }
 
@@ -321,7 +518,10 @@ class ClipboardReceiver {
 
   Future<ClipboardReceipt> deliver(int transfer, ClipboardContentRequest? request, Future<int?>? revision,
       bool Function() active, Future<bool?> Function(int revision, bool Function() current) write) async {
-    bool current() => active() && (request == null ? transfer == _latestTransfer : identical(request, pending));
+    bool current() => active() && (request == null
+        ? transfer == _latestTransfer
+        : identical(request, pending) &&
+            (!request.automatic || (_offerRevision == request.offer.revision && !_offerWithdrawn)));
     try {
       final expected = request?.expected ?? await revision;
       if (!active() || expected == null) return ClipboardReceipt.failed;
@@ -351,12 +551,14 @@ class ClipboardReceiver {
 
   Future<ClipboardContentRequest?> start(ClipboardContentOffer selected,
       bool Function() allowed, Future<int?> Function() revision,
-      Future<bool> Function(int revision, int id) send) async {
+      Future<bool> Function(int revision, int id) send, {required bool automatic}) async {
     if (!canRequest || !identical(selected, offer) || !allowed()) return null;
     _checking = true;
     int? expected;
     try {
       expected = await revision();
+    } on Exception {
+      // A native platform can lose access while resolving the revision.
     } finally {
       _checking = false;
     }
@@ -366,7 +568,7 @@ class ClipboardReceiver {
       return null;
     }
     _serial = _serial % 0xffffffff + 1;
-    final request = ClipboardContentRequest(_serial, selected, expected);
+    final request = ClipboardContentRequest(_serial, selected, expected, automatic: automatic);
     pending = request;
     _offerStatus('transferring', selected);
     request.dispatched = send(selected.revision, request.id).then((sent) {

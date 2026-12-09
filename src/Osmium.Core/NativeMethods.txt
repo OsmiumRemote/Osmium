@@ -21,9 +21,11 @@ DragQueryFileW
 DrawIconEx
 DuplicateTokenEx
 EmptyClipboard
+EnumClipboardFormats
 EnumWindows
 GetAsyncKeyState
 GetClipboardData
+GetClipboardFormatNameW
 GetClipboardSequenceNumber
 GetCurrentThreadId
 GetForegroundWindow

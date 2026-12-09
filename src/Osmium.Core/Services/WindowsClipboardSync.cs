@@ -6,7 +6,11 @@ using Osmium.Core.Network;
 
 namespace Osmium.Core.Services;
 
-public sealed record ClipboardContentOffer(uint Revision, AuxTransferType Type, long Size);
+public sealed record ClipboardContentOffer(uint Revision, AuxTransferType Type, long Size)
+{
+    internal ClipboardRawSelection? RawSelection { get; init; }
+    internal uint? AutoSequenceAtOffer { get; init; }
+}
 
 public enum ClipboardContentState { Available, Downloading, Completed, Expired, Cancelled, Unavailable }
 
@@ -16,27 +20,31 @@ public sealed class WindowsClipboardSync(
 {
     internal const int MaxContentBytes = 64 * 1024 * 1024;
     private const int MiB = 1024 * 1024;
-    internal const int MaxControlBytes = 128;
     private const int MaxAttempts = 3;
     private const int RequestStartTimeoutMs = 12000;
     private const int HeaderSize = 9;
 
-    private enum MessageKind : byte { Offer = 5, Request, Withdraw, Unavailable }
+    private enum MessageKind : byte { Withdraw = 7, Unavailable, RawOffer = 12, RawRequest }
 
-    private sealed record LocalOffer(ClipboardContentOffer Info, uint Sequence, long ExpiresAt);
+    private sealed record LocalOffer(uint Revision, uint Sequence, long ExpiresAt, ClipboardRawSource RawSource)
+    {
+        public bool WasRequested { get; set; }
+    }
 
-    private sealed class ContentRequest(ClipboardContentOffer offer, uint id, uint sequence)
+    private sealed class ContentRequest(ClipboardContentOffer offer, uint id, uint sequence, bool automatic)
     {
         public ClipboardContentOffer Offer { get; } = offer;
         public uint Id { get; } = id;
         public uint Sequence { get; } = sequence;
+        public bool Automatic { get; } = automatic;
         public long StartDeadline { get; } = Environment.TickCount64 + RequestStartTimeoutMs;
         public uint TransferId { get; set; }
     }
 
     private readonly object _gate = new();
     private uint _lastServedRequest;
-    private bool _serving;
+    private int _activeServes;
+    private (uint Original, uint Before, uint After)? _automaticWrite;
     private LocalOffer? _localOffer;
     private ClipboardContentOffer? _remoteOffer;
     private long _remoteExpiresAt;
@@ -77,9 +85,6 @@ public sealed class WindowsClipboardSync(
             case AuxTransferType.ClipboardHtml:
                 return JsonSerializer.Deserialize(payload, ClipboardWireJsonContext.Default.StringArray) is [string plain, string html] &&
                     CanShareContent && WindowsClipboardHelper.TrySetHtml(plain, html, RecordRemoteWrite, sequence);
-            case AuxTransferType.ClipboardImage:
-                return WindowsClipboardHelper.DecompressDib(payload, MaxContentBytes) is { Length: >= 40 } dib &&
-                    CanShareContent && imagesEnabled() && WindowsClipboardHelper.TrySetDib(dib, RecordRemoteWrite, sequence);
             default:
                 return false;
         }
@@ -151,15 +156,37 @@ public sealed class WindowsClipboardSync(
 
             if (!IsCurrent()) return;
             channel.WithdrawWindowsFileClipboard(IsCurrent);
-            if (!CanSendSnapshot()) return;
+            if (!CanSendSnapshot() || !channel.ClipboardCapabilitiesKnown) return;
+
+            if (channel.PeerSupportsRawClipboard)
+            {
+                ClipboardRawSource? raw = null;
+                for (int attempt = 1; attempt <= MaxAttempts && CanSendSnapshot(); attempt++)
+                {
+                    raw = WindowsClipboardHelper.ReadRawClipboard(sequence, imagesEnabled());
+                    if (raw != null) break;
+                    if (attempt < MaxAttempts) await Task.Delay(60 * attempt).ConfigureAwait(false);
+                }
+                if (raw != null && CanSendSnapshot())
+                    await PublishOfferAsync(raw, sequence, CanSendSnapshot).ConfigureAwait(false);
+                else if (IsCurrent() && WindowsClipboardHelper.GetSequenceNumber() != sequence)
+                    Check();
+                else if (CanSendSnapshot() && (WindowsClipboardHelper.HasUnicodeText() || WindowsClipboardHelper.HasHtml() ||
+                    imagesEnabled() && WindowsClipboardHelper.HasDibImage()))
+                    TransferStateChanged(true, ClipboardContentState.Unavailable);
+                return;
+            }
 
             bool hasText = WindowsClipboardHelper.HasUnicodeText();
             bool hasHtml = channel.PeerSupportsClipboardHtml && WindowsClipboardHelper.HasHtml();
-            var type = hasHtml ? AuxTransferType.ClipboardHtml : hasText ? AuxTransferType.ClipboardText
-                : AuxTransferType.ClipboardImage;
-            if (!hasHtml && !hasText && (!imagesEnabled() || !WindowsClipboardHelper.HasDibImage())) return;
+            var type = hasHtml ? AuxTransferType.ClipboardHtml : AuxTransferType.ClipboardText;
+            if (!hasHtml && !hasText)
+            {
+                if (imagesEnabled() && WindowsClipboardHelper.HasDibImage())
+                    TransferStateChanged(true, ClipboardContentState.Unavailable);
+                return;
+            }
 
-            bool demand = channel.PeerSupportsClipboardContentDemand;
             byte[]? payload = null;
             for (int attempt = 1; attempt <= MaxAttempts; attempt++)
             {
@@ -186,13 +213,7 @@ public sealed class WindowsClipboardSync(
 
             if (payload == null || payload.Length > autoLimit)
             {
-                if (demand)
-                {
-                    long size = payload?.LongLength ?? -1;
-                    payload = null;
-                    await PublishOfferAsync(type, size, sequence, CanSendSnapshot).ConfigureAwait(false);
-                }
-                else if (payload != null)
+                if (payload != null)
                     channel.ReportClipboardTooLarge(type, payload.Length);
                 else
                     channel.LogClipboardFailure("could not read the selected format");
@@ -228,10 +249,6 @@ public sealed class WindowsClipboardSync(
 
     private static byte[]? ReadPayload(AuxTransferType type, bool hasText)
     {
-        if (type == AuxTransferType.ClipboardImage)
-            return WindowsClipboardHelper.TryReadDib(MaxContentBytes, out var dib)
-                ? WindowsClipboardHelper.CompressDib(dib) : null;
-
         string plain = string.Empty;
         if (hasText && !WindowsClipboardHelper.TryReadText(out plain, 2 * MaxContentBytes + sizeof(char))) return null;
         if (type == AuxTransferType.ClipboardText)
@@ -241,35 +258,28 @@ public sealed class WindowsClipboardSync(
             : null;
     }
 
-    private async Task PublishOfferAsync(AuxTransferType type, long size, uint sequence, Func<bool> mayPublish)
+    private async Task PublishOfferAsync(ClipboardRawSource raw, uint sequence, Func<bool> mayPublish)
     {
         LocalOffer offer;
         lock (_gate)
         {
             if (!mayPublish()) return;
-            if (_localOffer is { } existing && existing.Sequence == sequence && existing.Info.Type == type)
+            if (_localOffer?.Sequence == sequence)
                 return;
             uint revision = NextId(ref _localRevision);
-            offer = new LocalOffer(new ClipboardContentOffer(revision, type, size),
-                sequence, ExpiresAt);
+            offer = new LocalOffer(revision, sequence, ExpiresAt, raw);
             _localOffer = offer;
         }
 
-        string format = type switch
-        {
-            AuxTransferType.ClipboardText => "text",
-            AuxTransferType.ClipboardHtml => "html",
-            _ => "image"
-        };
-        byte[] metadata = Encoding.UTF8.GetBytes(FormattableString.Invariant(
-            $"{{\"type\":\"{format}\",\"size\":{offer.Info.Size}}}"));
-        bool sent = await channel.SendFileClipboardOfferAsync(
-            Encode(MessageKind.Offer, offer.Info.Revision, 0, metadata),
+        byte[] metadata = ClipboardRaw.EncodeManifest(raw.Formats);
+        bool sent = metadata.Length <= ClipboardRaw.MaxMetadataBytes && await channel.SendFileClipboardOfferAsync(
+            Encode(MessageKind.RawOffer, offer.Revision, 0, metadata),
             () => CanShareContent && ReferenceEquals(Volatile.Read(ref _localOffer), offer)).ConfigureAwait(false);
         if (sent)
         {
-            if (ReferenceEquals(Volatile.Read(ref _localOffer), offer))
-                TransferStateChanged(true, ClipboardContentState.Available);
+            lock (_gate)
+                if (ReferenceEquals(_localOffer, offer) && !offer.WasRequested)
+                    TransferStateChanged(true, ClipboardContentState.Available);
             return;
         }
 
@@ -277,54 +287,47 @@ public sealed class WindowsClipboardSync(
         {
             if (_localOffer != offer) return;
             _localOffer = null;
+            TransferStateChanged(true, ClipboardContentState.Unavailable);
         }
     }
 
-    internal static bool IsContentControl(byte kind) => kind is >= (byte)MessageKind.Offer and <= (byte)MessageKind.Unavailable;
+    internal static bool IsContentControl(byte kind) => kind is (byte)MessageKind.RawOffer or (byte)MessageKind.RawRequest
+        or (byte)MessageKind.Withdraw or (byte)MessageKind.Unavailable;
 
-    internal static bool IsContentOffer(byte kind) => kind == (byte)MessageKind.Offer;
+    internal static bool IsContentOffer(byte kind) => kind == (byte)MessageKind.RawOffer;
 
-    internal bool HandleContentControl(byte[] message, out bool changedOffer)
+    internal bool HandleContentControl(byte[] message, uint? sequenceAtOffer, out bool changedOffer)
     {
         changedOffer = false;
-        if (_stopped || !channel.PeerSupportsClipboardContentDemand || message.Length < HeaderSize ||
-            message.Length > MaxControlBytes) return false;
+        if (_stopped || !channel.PeerSupportsRawClipboard ||
+            message.Length is < HeaderSize or > HeaderSize + ClipboardRaw.MaxMetadataBytes) return false;
         var kind = (MessageKind)message[0];
+        bool carriesMetadata = kind is MessageKind.RawOffer or MessageKind.RawRequest;
         uint revision = BinaryPrimitives.ReadUInt32LittleEndian(message.AsSpan(1));
         uint request = BinaryPrimitives.ReadUInt32LittleEndian(message.AsSpan(5));
-        if (revision == 0 || kind != MessageKind.Offer && message.Length != HeaderSize) return false;
+        if (revision == 0 || !carriesMetadata && message.Length != HeaderSize) return false;
 
         switch (kind)
         {
-            case MessageKind.Offer when request == 0 && TryReadOffer(revision, message.AsMemory(HeaderSize)) is { } offer:
-                lock (_gate)
+            case MessageKind.RawOffer when request == 0 && ClipboardRaw.ReadManifest(message.AsMemory(HeaderSize)) is { } manifest:
+                bool includeImages = imagesEnabled();
+                var installedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                int[] indexes = Enumerable.Range(0, manifest.Length)
+                    .Where(index => WindowsClipboardHelper.SupportsRawClipboardFormat(manifest[index].Id, includeImages) &&
+                        installedIds.Add(manifest[index].Id)).ToArray();
+                var selection = ClipboardRaw.Select(manifest, indexes);
+                var rawOffer = selection == null ? null : new ClipboardContentOffer(revision, AuxTransferType.ClipboardRaw, selection.Size)
                 {
-                    if (unchecked((int)(revision - _remoteRevision)) <= 0) return true;
-                    _remoteRevision = revision;
-                    changedOffer = true;
-                    _remoteOffer = CanShareContent && (offer.Type != AuxTransferType.ClipboardImage || imagesEnabled())
-                        ? offer : null;
-                    _remoteExpiresAt = ExpiresAt;
-                    if (_request == null)
-                        OfferChanged(_remoteOffer, _remoteOffer != null ? ClipboardContentState.Available : ClipboardContentState.Unavailable);
-                }
+                    RawSelection = selection,
+                    AutoSequenceAtOffer = sequenceAtOffer
+                };
+                changedOffer = AcceptOffer(revision, rawOffer);
                 return true;
-            case MessageKind.Request when request != 0:
-                _ = Task.Run(() => ServeRequestAsync(revision, request));
+            case MessageKind.RawRequest when request != 0 && ClipboardRaw.ReadIndexes(message.AsMemory(HeaderSize)) is { } requestedIndexes:
+                _ = Task.Run(() => ServeRequestAsync(revision, request, requestedIndexes));
                 return true;
             case MessageKind.Withdraw when request == 0:
-                lock (_gate)
-                {
-                    if (unchecked((int)(revision - _remoteRevision)) < 0) return true;
-                    _remoteRevision = revision;
-                    changedOffer = true;
-                    if (_remoteOffer is { } withdrawn)
-                    {
-                        _remoteOffer = null;
-                        if (_request?.Offer != withdrawn)
-                            OfferChanged(withdrawn, ClipboardContentState.Expired);
-                    }
-                }
+                changedOffer = WithdrawOffer(revision);
                 return true;
             case MessageKind.Unavailable when request != 0:
                 lock (_gate)
@@ -337,70 +340,111 @@ public sealed class WindowsClipboardSync(
         }
     }
 
-    private static ClipboardContentOffer? TryReadOffer(uint revision, ReadOnlyMemory<byte> bytes)
+    private bool AcceptOffer(uint revision, ClipboardContentOffer? offer)
     {
-        try
+        ContentRequest? superseded;
+        lock (_gate)
         {
-            using var json = JsonDocument.Parse(bytes);
-            if (json.RootElement.ValueKind != JsonValueKind.Object ||
-                !json.RootElement.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String ||
-                !json.RootElement.TryGetProperty("size", out var size) || size.ValueKind != JsonValueKind.Number ||
-                !size.TryGetInt64(out long length) || length != -1 && (length <= 0 || length > MaxContentBytes)) return null;
+            if (unchecked((int)(revision - _remoteRevision)) <= 0) return false;
+            _remoteRevision = revision;
+            _remoteOffer = CanShareContent ? offer : null;
+            _remoteExpiresAt = ExpiresAt;
+            superseded = SupersedeAutomaticRequest();
+            if (_request == null) ShowOrRequestOffer();
+        }
+        if (superseded?.TransferId is > 0) channel.CancelIncomingContent(superseded.TransferId);
+        return true;
+    }
 
-            return type.GetString() switch
-            {
-                "text" => new ClipboardContentOffer(revision, AuxTransferType.ClipboardText, length),
-                "html" => new ClipboardContentOffer(revision, AuxTransferType.ClipboardHtml, length),
-                "image" => new ClipboardContentOffer(revision, AuxTransferType.ClipboardImage, length),
-                _ => null
-            };
-        }
-        catch (JsonException)
+    private bool WithdrawOffer(uint revision)
+    {
+        ContentRequest? superseded;
+        lock (_gate)
         {
-            return null;
+            if (unchecked((int)(revision - _remoteRevision)) < 0) return false;
+            var withdrawn = _remoteOffer;
+            _remoteRevision = revision;
+            _remoteOffer = null;
+            superseded = SupersedeAutomaticRequest();
+            if (withdrawn != null && _request?.Offer != withdrawn && superseded == null)
+                OfferChanged(withdrawn, ClipboardContentState.Expired);
         }
+        if (superseded?.TransferId is > 0) channel.CancelIncomingContent(superseded.TransferId);
+        return true;
+    }
+
+    private ContentRequest? SupersedeAutomaticRequest()
+    {
+        if (_request is not { Automatic: true } automatic) return null;
+        _request = null;
+        OfferChanged(automatic.Offer, ClipboardContentState.Cancelled);
+        return automatic;
+    }
+
+    private void ShowOrRequestOffer()
+    {
+        var offer = _remoteOffer;
+        long inlineLimit = (long)Math.Min(AutoLimitMb, channel.PeerClipboardAutoLimitMb) * MiB;
+        if (offer?.RawSelection != null && offer.Size <= inlineLimit && offer.AutoSequenceAtOffer is uint sequence)
+        {
+            uint current = WindowsClipboardHelper.GetSequenceNumber();
+            bool stillCurrent = current == sequence || _automaticWrite is { } last && current == last.After &&
+                (sequence == last.Before || sequence == last.Original);
+            if (stillCurrent && RequestContentLocked(offer, current, automatic: true)) return;
+        }
+        OfferChanged(offer, offer == null ? ClipboardContentState.Unavailable : ClipboardContentState.Available);
     }
 
     public bool RequestContent(uint revision)
     {
         lock (_gate)
-        {
-            if (!CanShareContent || _request != null || _remoteOffer is not { } offer ||
-                offer.Revision != revision || Environment.TickCount64 >= _remoteExpiresAt ||
-                offer.Type == AuxTransferType.ClipboardImage && !imagesEnabled()) return false;
-            uint id = NextId(ref _nextRequest);
-            _request = new ContentRequest(offer, id, WindowsClipboardHelper.GetSequenceNumber());
-            OfferChanged(offer, ClipboardContentState.Downloading);
-            if (channel.SendFileClipboardMessage(Encode(MessageKind.Request, revision, id))) return true;
-            FinishRequest(_request, succeeded: false);
-            return false;
-        }
+            return _remoteOffer is { } offer && offer.Revision == revision &&
+                RequestContentLocked(offer, WindowsClipboardHelper.GetSequenceNumber());
     }
 
-    private async Task ServeRequestAsync(uint revision, uint request)
+    private bool RequestContentLocked(ClipboardContentOffer offer, uint sequence, bool automatic = false)
+    {
+        if (!CanShareContent || !channel.PeerSupportsRawClipboard || _request != null ||
+            Environment.TickCount64 >= _remoteExpiresAt || offer.RawSelection is not { } selection || !CanShareSelection(selection)) return false;
+        uint id = NextId(ref _nextRequest);
+        var request = new ContentRequest(offer, id, sequence, automatic);
+        _request = request;
+        OfferChanged(offer, ClipboardContentState.Downloading);
+        byte[] message = Encode(MessageKind.RawRequest, offer.Revision, id,
+            JsonSerializer.SerializeToUtf8Bytes(selection.Indexes, ClipboardWireJsonContext.Default.Int32Array));
+        if (channel.SendFileClipboardMessage(message)) return true;
+        if (_request == request) FinishRequest(request, succeeded: false);
+        return false;
+    }
+
+    private bool CanShareSelection(ClipboardRawSelection selection) => imagesEnabled() ||
+        !selection.Formats.Any(format => ClipboardRaw.IsImage(format.Id));
+
+    private async Task ServeRequestAsync(uint revision, uint request, int[] rawIndexes)
     {
         LocalOffer? offer;
         lock (_gate)
         {
             if (_stopped || _lastServedRequest != 0 && unchecked((int)(request - _lastServedRequest)) <= 0) return;
             offer = _localOffer;
-            if (!CanShareContent || offer?.Info.Revision != revision || Environment.TickCount64 >= offer.ExpiresAt ||
-                offer.Sequence != WindowsClipboardHelper.GetSequenceNumber() || _serving)
+            if (!CanShareContent || offer?.Revision != revision || Environment.TickCount64 >= offer.ExpiresAt ||
+                offer.Sequence != WindowsClipboardHelper.GetSequenceNumber() || _activeServes >= 4)
             {
                 channel.SendFileClipboardMessage(Encode(MessageKind.Unavailable, revision, request));
                 return;
             }
             _lastServedRequest = request;
-            _serving = true;
+            _activeServes++;
+            offer.WasRequested = true;
         }
 
         bool delivered = false;
         try
         {
-            if (offer.Info.Size > MaxContentBytes) return;
-            byte[]? payload = ReadPayload(offer.Info.Type, WindowsClipboardHelper.HasUnicodeText());
+            if (ClipboardRaw.Select(offer.RawSource.Formats, rawIndexes) is not { } selection ||
+                !CanShareSelection(selection)) return;
+            byte[]? payload = WindowsClipboardHelper.ReadRawClipboardBody(offer.RawSource, selection, offer.Sequence);
             if (payload is not { Length: > 0 and <= MaxContentBytes } ||
-                offer.Info.Size >= 0 && offer.Info.Size != payload.Length ||
                 WindowsClipboardHelper.GetSequenceNumber() != offer.Sequence)
                 return;
 
@@ -410,10 +454,10 @@ public sealed class WindowsClipboardSync(
                 Volatile.Write(ref _visibleOutgoingRequestId, request);
                 OnOutgoingProgress(request, 0, payload.LongLength);
             }
-            var result = await channel.SendClipboardAsync(offer.Info.Type, payload, () => CanShareContent, request)
+            var result = await channel.SendClipboardAsync(AuxTransferType.ClipboardRaw, payload, () => CanShareContent, request)
                 .ConfigureAwait(false);
             delivered = result != ClipboardContentState.Unavailable;
-            if (ReferenceEquals(Volatile.Read(ref _localOffer), offer))
+            if (delivered && ReferenceEquals(Volatile.Read(ref _localOffer), offer))
                 TransferStateChanged(true, result);
         }
         catch (ObjectDisposedException)
@@ -421,27 +465,35 @@ public sealed class WindowsClipboardSync(
         }
         finally
         {
-            lock (_gate) _serving = false;
+            lock (_gate) _activeServes--;
             if (!delivered && !_stopped)
+            {
+                if (ReferenceEquals(Volatile.Read(ref _localOffer), offer))
+                    TransferStateChanged(true, ClipboardContentState.Unavailable);
                 channel.SendFileClipboardMessage(Encode(MessageKind.Unavailable, revision, request));
+            }
         }
     }
 
     internal AuxTransferRejectReason ValidateIncoming(AuxTransferType type, long bytes, bool isDemand, uint requestId, uint transferId)
     {
-        if (!CanShareContent || type == AuxTransferType.ClipboardImage && !imagesEnabled())
+        bool raw = type == AuxTransferType.ClipboardRaw;
+        if (!CanShareContent || type == AuxTransferType.ClipboardImage ||
+            (raw ? !isDemand || !channel.PeerSupportsRawClipboard : isDemand || channel.PeerSupportsRawClipboard))
             return AuxTransferRejectReason.Disabled;
         if (!isDemand)
         {
             long limit = (long)Math.Min(AutoLimitMb, channel.PeerClipboardAutoLimitMb) * MiB;
             return bytes > 0 && bytes <= limit ? AuxTransferRejectReason.None : AuxTransferRejectReason.TooLarge;
         }
-        if (!channel.PeerSupportsClipboardContentDemand || requestId == 0) return AuxTransferRejectReason.Disabled;
+        if (requestId == 0) return AuxTransferRejectReason.Disabled;
         lock (_gate)
         {
             if (_request is not { } request || request.Id != requestId ||
                 request.Offer.Type != type || request.TransferId != 0 && request.TransferId != transferId)
                 return AuxTransferRejectReason.Cancelled;
+            if (request.Offer.RawSelection is { } selection && !CanShareSelection(selection))
+                return AuxTransferRejectReason.Disabled;
             if (bytes <= 0 || bytes > MaxContentBytes || request.Offer.Size >= 0 && request.Offer.Size != bytes)
                 return AuxTransferRejectReason.TooLarge;
         }
@@ -467,7 +519,18 @@ public sealed class WindowsClipboardSync(
         {
             if (_request is not { } request || request.Id != requestId ||
                 request.TransferId != transferId || !CanShareContent) return false;
-            return WriteContent(type, payload, request.Sequence);
+            return type == AuxTransferType.ClipboardRaw && request.Offer.RawSelection is { } selection &&
+                CanShareSelection(selection) && WindowsClipboardHelper.WriteRawClipboard(selection, payload,
+                    request.Sequence, sequence =>
+                    {
+                        if (request.Automatic)
+                        {
+                            uint original = _automaticWrite is { } last && last.After == request.Sequence
+                                ? last.Original : request.Sequence;
+                            _automaticWrite = (original, request.Sequence, sequence);
+                        }
+                        RecordRemoteWrite(sequence);
+                    });
         }
     }
 
@@ -505,7 +568,7 @@ public sealed class WindowsClipboardSync(
         var state = GetFinalState(succeeded, cancelled);
         OfferChanged(request.Offer, state);
         if (_remoteOffer != null && _remoteOffer != request.Offer && CanShareContent)
-            OfferChanged(_remoteOffer, ClipboardContentState.Available);
+            ShowOrRequestOffer();
     }
 
     private void ExpireOffers()
@@ -521,7 +584,7 @@ public sealed class WindowsClipboardSync(
             {
                 _localOffer = null;
                 channel.SendFileClipboardMessage(Encode(MessageKind.Withdraw, NextId(ref _localRevision), 0));
-                if (!_serving)
+                if (_activeServes == 0)
                     TransferStateChanged(true, now >= local.ExpiresAt ? ClipboardContentState.Expired : ClipboardContentState.Cancelled);
             }
             if (_remoteOffer is { } remote && (!enabled || now >= _remoteExpiresAt))
@@ -565,4 +628,5 @@ public sealed class WindowsClipboardSync(
 }
 
 [JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(int[]))]
 internal partial class ClipboardWireJsonContext : JsonSerializerContext;

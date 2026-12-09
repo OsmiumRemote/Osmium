@@ -1,9 +1,9 @@
 import AVFoundation
 import CoreVideo
 import Flutter
-import ImageIO
 import UIKit
 import UniformTypeIdentifiers
+
 
 final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLifeCycleDelegate {
   private let registry: FlutterTextureRegistry
@@ -12,7 +12,6 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
   private var linkSink: FlutterEventSink?
   private var pendingLink: String?
   private let remoteClipboardMarker = "org.osmium.clipboard.remote"
-  private let clipboardByteLimit = 64 * 1024 * 1024
 
   init(registrar: FlutterPluginRegistrar) {
     registry = registrar.textures()
@@ -81,6 +80,8 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
     switch call.method {
     case "clipboardRevision":
       result(canAccessClipboard ? UIPasteboard.general.changeCount : nil)
+    case "supportedClipboardFormats":
+      result(NativeClipboardFormat.supported(args?["formats"]))
     case "readLocalClipboardContent":
       readClipboardContent(args, result: result)
     case "writeRemoteClipboardContent":
@@ -156,18 +157,14 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
   }
 
   private func clipboardLimit(_ args: [String: Any]?) -> Int {
-    min(clipboardByteLimit, max(1, args?["maxBytes"] as? Int ?? clipboardByteLimit))
+    min(NativeClipboardFormat.maxBytes, max(1, args?["maxBytes"] as? Int ?? NativeClipboardFormat.maxBytes))
   }
 
-  private func isClipboardFileType(_ identifier: String) -> Bool {
-    if identifier.hasPrefix("com.apple.DocumentManager.") ||
-      identifier.hasPrefix("com.apple.fileprovider.") ||
-      identifier == "com.apple.pasteboard.promised-file-url" ||
-      identifier == "com.apple.NSURL.file-url" {
-      return true
-    }
-    guard let type = UTType(identifier) else { return false }
-    return type.conforms(to: .fileURL) || type.conforms(to: .directory) || type.conforms(to: .aliasFile)
+  private enum ClipboardRead {
+    case bytes(Data)
+    case size(Int)
+    case unavailable
+    case tooLarge
   }
 
   private func readClipboardContent(_ args: [String: Any]?, result: @escaping FlutterResult) {
@@ -180,18 +177,44 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
     }
     guard board.numberOfItems == 1 else { result(nil); return }
     let types = board.types
-    guard !types.contains(remoteClipboardMarker), !types.contains(where: isClipboardFileType) else {
+    guard !types.contains(remoteClipboardMarker), !types.contains(where: NativeClipboardFormat.isFile),
+          board.changeCount == revision, let provider = board.itemProviders.first else {
       result(nil)
       return
     }
-    let imageType = types.first { $0 == UTType.png.identifier }
-      ?? types.first { UTType($0)?.conforms(to: .image) == true }
+    let limit = clipboardLimit(args)
+    if args?["rawFormats"] as? Bool == true {
+      let registered = provider.registeredTypeIdentifiers
+      guard !registered.contains(remoteClipboardMarker),
+            !registered.contains(where: NativeClipboardFormat.isFile) else { result(nil); return }
+      let requested: Set<String>?
+      if let raw = args?["requestedFormats"], !(raw is NSNull) {
+        guard let names = raw as? [String], !names.isEmpty, names.count <= NativeClipboardFormat.maxCount,
+              Set(names).count == names.count else { result(nil); return }
+        requested = Set(names)
+      } else {
+        requested = nil
+      }
+      let declared = Set(types)
+      let formats = registered.compactMap { type -> (format: String, identifier: String)? in
+        guard declared.contains(type), let format = NativeClipboardFormat.name(for: type),
+              requested?.contains(format) ?? true else { return nil }
+        return (format: format, identifier: type)
+      }
+      guard !formats.isEmpty, formats.count <= NativeClipboardFormat.maxCount,
+            requested.map({ formats.count == $0.count }) ?? true else { result(nil); return }
+      readRawClipboardFormats(
+        provider, formats: formats[...], board: board, revision: revision,
+        describe: args?["describeFormats"] as? Bool == true, requireAll: requested != nil,
+        remaining: limit, values: [:], order: [], result: result
+      )
+      return
+    }
+
     let plainType = types.first { $0 == UTType.utf8PlainText.identifier }
       ?? types.first { UTType($0)?.conforms(to: .plainText) == true }
     let htmlType = types.first { UTType($0)?.conforms(to: .html) == true }
-    guard imageType != nil || plainType != nil, board.changeCount == revision,
-          let provider = board.itemProviders.first else { result(nil); return }
-    let limit = clipboardLimit(args)
+    guard let plainType else { result(nil); return }
     let finish: ([String: Any]?) -> Void = { [weak self] content in
       DispatchQueue.main.async {
         guard let self, self.canAccessClipboard, board.changeCount == revision,
@@ -201,48 +224,94 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
       }
     }
 
-    if let imageType {
-      loadClipboardData(provider, type: imageType, limit: limit) { [weak self] data in
-        let png = data.flatMap { self?.normalizedClipboardImage($0, limit: limit) }
-        finish(png.map { ["image": FlutterStandardTypedData(bytes: $0)] })
+    loadClipboardData(provider, type: plainType, limit: limit) { [weak self] read in
+      guard let self, case let .bytes(data) = read, let text = self.clipboardText(data, type: plainType),
+            text.utf8.count <= limit else { finish(nil); return }
+      guard let htmlType else {
+        finish(text.isEmpty ? nil : ["text": text])
+        return
       }
-    } else if let plainType {
-      loadClipboardData(provider, type: plainType, limit: limit) { [weak self] data in
-        guard let self, let data, let text = self.clipboardText(data, type: plainType),
-              text.utf8.count <= limit else { finish(nil); return }
-        guard let htmlType else {
-          finish(text.isEmpty ? nil : ["text": text])
+      self.loadClipboardData(provider, type: htmlType, limit: limit - text.utf8.count) { read in
+        guard case let .bytes(data) = read, let html = String(data: data, encoding: .utf8),
+              !html.isEmpty else { finish(nil); return }
+        finish(["text": text, "html": html])
+      }
+    }
+  }
+
+  private func readRawClipboardFormats(
+    _ provider: NSItemProvider, formats: ArraySlice<(format: String, identifier: String)>,
+    board: UIPasteboard, revision: Int, describe: Bool, requireAll: Bool, remaining: Int,
+    values: [String: Any], order: [String], result: @escaping FlutterResult
+  ) {
+    guard canAccessClipboard, board.changeCount == revision else { result(nil); return }
+    guard let first = formats.first else {
+      let snapshot: [String: Any] = [
+        "revision": revision, describe ? "formatSizes" : "formats": values, "formatOrder": order,
+      ]
+      result(values.isEmpty ? nil : snapshot)
+      return
+    }
+    loadClipboardData(provider, type: first.identifier, limit: remaining, describe: describe) { [weak self] read in
+      DispatchQueue.main.async {
+        guard let self else { result(nil); return }
+        var next = values
+        var nextOrder = order
+        var left = remaining
+        switch read {
+        case let .size(size):
+          next[first.format] = size
+          nextOrder.append(first.format)
+        case .tooLarge:
+          result(nil)
           return
+        case let .bytes(data) where NativeClipboardFormat.canPublish(data, as: first.identifier):
+          next[first.format] = FlutterStandardTypedData(bytes: data)
+          nextOrder.append(first.format)
+          left -= data.count
+        default:
+          if requireAll { result(nil); return }
         }
-        self.loadClipboardData(provider, type: htmlType, limit: limit - text.utf8.count) { data in
-          let html = data.flatMap { String(data: $0, encoding: .utf8) }
-          guard let html, !html.isEmpty else { finish(nil); return }
-          finish(["text": text, "html": html])
-        }
+        self.readRawClipboardFormats(
+          provider, formats: formats.dropFirst(), board: board, revision: revision,
+          describe: describe, requireAll: requireAll, remaining: left,
+          values: next, order: nextOrder, result: result
+        )
       }
     }
   }
 
   private func loadClipboardData(
-    _ provider: NSItemProvider, type: String, limit: Int, completion: @escaping (Data?) -> Void
+    _ provider: NSItemProvider, type: String, limit: Int, describe: Bool = false,
+    completion: @escaping (ClipboardRead) -> Void
   ) {
-    guard limit > 0, provider.hasItemConformingToTypeIdentifier(type) else {
-      completion(nil)
+    guard limit >= 0, provider.hasItemConformingToTypeIdentifier(type) else {
+      completion(.unavailable)
       return
     }
-    // Read only the chosen representation, after checking its file size. The
-    // system removes this temporary representation when the callback returns.
+    // The system removes the temporary representation when the callback returns.
     provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
       guard let url,
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-            values.isRegularFile == true, let size = values.fileSize, (0...limit).contains(size),
-            let file = try? FileHandle(forReadingFrom: url) else { completion(nil); return }
+            values.isRegularFile == true, let size = values.fileSize, size >= 0
+      else { completion(.unavailable); return }
+      if describe && UTType(type)?.conforms(to: .url) != true {
+        completion(.size(size))
+        return
+      }
+      guard size <= limit else { completion(describe ? .unavailable : .tooLarge); return }
+      guard let file = try? FileHandle(forReadingFrom: url) else { completion(.unavailable); return }
       defer { try? file.close() }
       do {
         let data = try file.read(upToCount: size + 1) ?? Data()
-        completion(data.count == size ? data : nil)
+        guard data.count == size else { completion(.unavailable); return }
+        if describe {
+          completion(NativeClipboardFormat.canPublish(data, as: type) ? .size(size) : .unavailable)
+        } else {
+          completion(.bytes(data))
+        }
       } catch {
-        completion(nil)
+        completion(.unavailable)
       }
     }
   }
@@ -256,40 +325,16 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
     }
   }
 
-  private func clipboardImageSource(_ data: Data) -> (CGImageSource, Int)? {
-    guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-          let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-          let width = metadata[kCGImagePropertyPixelWidth] as? Int, width > 0,
-          let height = metadata[kCGImagePropertyPixelHeight] as? Int, height > 0,
-          width <= clipboardByteLimit / 4 / height else { return nil }
-    return (source, max(width, height))
-  }
-
-  private func normalizedClipboardImage(_ data: Data, limit: Int) -> Data? {
-    guard let (source, maxDimension) = clipboardImageSource(data) else { return nil }
-    let options: [CFString: Any] = [
-      kCGImageSourceThumbnailMaxPixelSize: maxDimension,
-      kCGImageSourceCreateThumbnailFromImageAlways: true,
-      kCGImageSourceCreateThumbnailWithTransform: true,
-    ]
-    let png = NSMutableData()
-    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-          let destination = CGImageDestinationCreateWithData(
-            png as CFMutableData, UTType.png.identifier as CFString, 1, nil
-          ) else {
-      return nil
-    }
-    CGImageDestinationAddImage(destination, image, nil)
-    return CGImageDestinationFinalize(destination) && png.length <= limit ? png as Data : nil
-  }
-
   private func writeClipboardContent(_ args: [String: Any]?) -> Bool {
-    guard let expected = args?["expectedRevision"] as? Int, let type = args?["type"] as? String,
+    guard let expected = args?["expectedRevision"] as? Int,
           canAccessClipboard, UIPasteboard.general.changeCount == expected else { return false }
     let limit = clipboardLimit(args)
     var item: [String: Any] = [remoteClipboardMarker: Data([1])]
-    switch type {
-    case "text", "html":
+    if let formats = args?["formats"] {
+      guard let validated = NativeClipboardFormat.validate(formats, limit: limit) else { return false }
+      for (identifier, data) in validated { item[identifier] = data }
+    } else {
+      guard let type = args?["type"] as? String, type == "text" || type == "html" else { return false }
       guard let text = args?["text"] as? String, text.utf8.count <= limit else { return false }
       item[UTType.utf8PlainText.identifier] = text
       if type == "html" {
@@ -299,13 +344,6 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
       } else if text.isEmpty {
         return false
       }
-    case "image":
-      guard let image = args?["image"] as? FlutterStandardTypedData, image.data.count <= limit,
-            let (source, _) = clipboardImageSource(image.data),
-            CGImageSourceGetType(source) == UTType.png.identifier as CFString else { return false }
-      item[UTType.png.identifier] = image.data
-    default:
-      return false
     }
     let board = UIPasteboard.general
     guard canAccessClipboard, board.changeCount == expected else { return false }

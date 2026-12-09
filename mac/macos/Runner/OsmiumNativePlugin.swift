@@ -494,6 +494,8 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       result(clipboardFiles.claim(args))
     case "completeClipboardFilePaste":
       clipboardFiles.complete(args, result: result)
+    case "supportedClipboardFormats":
+      result(NativeClipboardFormat.supported(args["formats"]))
     case "readSessionClipboard":
       let board = NSPasteboard.general
       let revision = board.changeCount
@@ -501,6 +503,7 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       let manual = args["manual"] as? Bool == true
       guard remoteClipboardRevision != revision,
             board.availableType(from: [Self.remoteClipboardType]) == nil,
+            (args["expectedRevision"] as? Int).map({ $0 == revision }) ?? true,
             manual || ((args["previousRevision"] as? Int).map { $0 != revision } ?? false)
       else { result(snapshot); return }
       let includeFiles = args["includeFiles"] as? Bool == true
@@ -511,12 +514,66 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
            !urls.isEmpty {
           snapshot["paths"] = urls.map(\.path)
         }
+      } else if includeFormats && args["rawFormats"] as? Bool == true {
+        guard let item = board.pasteboardItems?.first else { result(snapshot); return }
+        let describe = args["describeFormats"] as? Bool == true
+        let requested: Set<String>?
+        if let raw = args["requestedFormats"], !(raw is NSNull) {
+          guard let names = raw as? [String], !names.isEmpty, names.count <= NativeClipboardFormat.maxCount,
+                Set(names).count == names.count else { result(snapshot); return }
+          requested = Set(names)
+        } else {
+          requested = nil
+        }
+        let available = item.types.compactMap { type -> (NSPasteboard.PasteboardType, String)? in
+          guard let format = NativeClipboardFormat.name(for: type.rawValue),
+                requested?.contains(format) ?? true else { return nil }
+          return (type, format)
+        }
+        if available.count > NativeClipboardFormat.maxCount {
+          result(["revision": revision, "tooLarge": true, "type": "text", "size": -1])
+          return
+        }
+        if let requested, available.count != requested.count { result(snapshot); return }
+        var values: [String: Any] = [:]
+        var order: [String] = []
+        var remaining = NativeClipboardFormat.maxBytes
+        var failed = false
+        for (type, format) in available {
+          guard board.changeCount == revision else { break }
+          let representation = autoreleasepool { () -> (Int, FlutterStandardTypedData?)? in
+            guard let data = item.data(forType: type) else { failed = true; return nil }
+            guard NativeClipboardFormat.canPublish(data, as: type.rawValue) else { return nil }
+            let bytes = !describe && data.count <= remaining ? FlutterStandardTypedData(bytes: data) : nil
+            return (data.count, bytes)
+          }
+          guard let (size, bytes) = representation else { continue }
+          if describe {
+            values[format] = size
+          } else if let bytes {
+            values[format] = bytes
+            remaining -= size
+          } else {
+            result(["revision": revision, "tooLarge": true, "type": NativeClipboardFormat.category(format),
+                    "size": NativeClipboardFormat.maxBytes - remaining + size])
+            return
+          }
+          order.append(format)
+        }
+        if let requested, values.count != requested.count {
+          snapshot["retry"] = true
+        } else if !values.isEmpty {
+          snapshot[describe ? "formatSizes" : "formats"] = values
+          snapshot["formatOrder"] = order
+        } else if failed {
+          snapshot["retry"] = true
+        }
       } else if includeFormats {
-        let limit = 64 * 1024 * 1024
+        let limit = NativeClipboardFormat.maxBytes
         let hasHTML = board.availableType(from: [.html]) != nil
         let hasText = board.availableType(from: [.string]) != nil
         func unavailable(_ tooLarge: Bool = false) {
-          let type = hasHTML ? "html" : hasText ? "text" : "image"
+          let type = hasHTML ? "html" : "text"
           result(["revision": revision, (tooLarge ? "tooLarge" : "retry"): true, "type": type, "size": -1])
         }
         if hasHTML || hasText {
@@ -533,20 +590,6 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
             guard text.utf8.count <= limit - length else { unavailable(true); return }
             snapshot["text"] = text
           }
-        } else if let type = board.availableType(from: [.png, .tiff, .init("public.jpeg")]) {
-          guard let data = board.data(forType: type) else { unavailable(); return }
-          guard data.count <= limit else { unavailable(true); return }
-          guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-                let width = info[kCGImagePropertyPixelWidth] as? Int, width > 0,
-                let height = info[kCGImagePropertyPixelHeight] as? Int, height > 0
-          else { unavailable(); return }
-          guard width <= (limit / 4) / height else { unavailable(true); return }
-          guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
-                let bmp = NSBitmapImageRep(cgImage: image).representation(using: .bmp, properties: [:])
-          else { unavailable(); return }
-          guard bmp.count <= limit else { unavailable(true); return }
-          snapshot["bmp"] = FlutterStandardTypedData(bytes: bmp)
         }
       }
       if snapshot.count == 1 && includeFiles && board.availableType(from: [.fileURL]) != nil {
@@ -556,6 +599,12 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
     case "writeSessionClipboard":
       let items: [NSPasteboardItem]
       switch args["value"] {
+      case let value as [String: Any] where value["formats"] != nil:
+        guard let formats = NativeClipboardFormat.validate(value["formats"]) else { result(0); return }
+        let item = NSPasteboardItem()
+        guard formats.allSatisfy({ item.setData($0.value, forType: .init($0.key)) })
+        else { result(0); return }
+        items = [item]
       case let formats as [String: String]:
         guard let text = formats["text"], let html = formats["html"] else { result(0); return }
         let item = NSPasteboardItem()
@@ -565,13 +614,6 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       case let text as String:
         let item = NSPasteboardItem()
         guard item.setString(text, forType: .string) else { result(0); return }
-        items = [item]
-      case let bmp as FlutterStandardTypedData:
-        guard bmp.data.count <= 64 * 1024 * 1024,
-              let image = NSImage(data: bmp.data),
-              let tiff = image.tiffRepresentation else { result(0); return }
-        let item = NSPasteboardItem()
-        guard item.setData(tiff, forType: .tiff) else { result(0); return }
         items = [item]
       case let paths as [String] where !paths.isEmpty:
         items = paths.compactMap { path in
@@ -1033,6 +1075,7 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
     setPreventSleep(false)
   }
 }
+
 
 private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
   private static let proxyExtension = "osmium-receive"

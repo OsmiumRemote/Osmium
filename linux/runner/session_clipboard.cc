@@ -10,17 +10,80 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
 constexpr char kOrigin[] = "application/x-osmium-clipboard-remote";
 constexpr char kUris[] = "text/uri-list";
 constexpr char kGnomeFiles[] = "x-special/gnome-copied-files";
-constexpr char kHtml[] = "text/html";
 constexpr size_t kMaxContent = 64 * 1024 * 1024;
 constexpr size_t kMaxUris = 4 * 1024 * 1024;
-constexpr int kMaxPixels = 16 * 1024 * 1024;
+constexpr size_t kMaxFormats = 64;
+
+bool MimeTokenChar(char value) {
+  return g_ascii_isalnum(value) || value == 0x60 || (value && strchr("!#$%&'*+-.^_|~", value));
+}
+
+std::string LowerAscii(std::string_view value) {
+  std::string lower(value);
+  std::transform(lower.begin(), lower.end(), lower.begin(), [](char ch) { return g_ascii_tolower(ch); });
+  return lower;
+}
+
+bool IsClipboardTransportType(std::string_view type) {
+  constexpr std::string_view reserved[] = {
+      "text/uri-list", "text/x-moz-url", "text/x-moz-url-data", "text/x-moz-url-desc",
+      "application/vnd.portal.filetransfer", "application/vnd.portal.files",
+      "application/x-gnome-icon-list", "application/x-gnome-copied-files",
+      "application/x-kde-cutselection", "application/x-kde-urilist", "application/x-kde4-urilist",
+      "application/x-kde-suggestedfilename", "application/x-kde-passwordmanagerhint",
+      "application/x-moz-file", "application/x-qt-windows-mime",
+      "application/x-gtk-text-buffer-contents",
+  };
+  return type.starts_with("x-special/") || type.starts_with("application/x-osmium-") ||
+         std::find(std::begin(reserved), std::end(reserved), type) != std::end(reserved);
+}
+
+// GTK transports MIME targets as selection bytes. Canonicalize the media type
+// only; a custom application's parameter spelling may be part of its format.
+std::string CanonicalMime(std::string_view mime) {
+  if (mime.empty() || mime.size() > 255 || !g_utf8_validate(mime.data(), mime.size(), nullptr)) return {};
+  const size_t separator = mime.find(';');
+  auto type = mime.substr(0, separator);
+  while (!type.empty() && (type.back() == ' ' || type.back() == '\t')) type.remove_suffix(1);
+  const size_t slash = type.find('/');
+  if (slash == 0 || slash == std::string_view::npos || slash == type.size() - 1 ||
+      type.substr(0, slash) == "*" || type.substr(slash + 1) == "*" ||
+      !std::all_of(type.begin(), type.begin() + slash, MimeTokenChar) ||
+      !std::all_of(type.begin() + slash + 1, type.end(), MimeTokenChar)) return {};
+  auto name = LowerAscii(type);
+  if (IsClipboardTransportType(name)) return {};
+  if (name == "application/rtf") name = "text/rtf";
+  if (name == "image/x-bmp" || name == "image/x-ms-bmp") name = "image/bmp";
+  if (separator == std::string_view::npos) return name;
+
+  const auto parameters = mime.substr(separator + 1);
+  if (std::any_of(parameters.begin(), parameters.end(), [](unsigned char ch) {
+        return (ch < 32 && ch != '\t') || ch == 127;
+      })) return {};
+  const auto first = parameters.find_first_not_of(" \t");
+  const auto last = parameters.find_last_not_of(" \t");
+  if (first == std::string_view::npos) return {};
+  if (name == "text/plain" && LowerAscii(parameters.substr(first, last - first + 1)) == "charset=utf-8") {
+    return "text/plain;charset=utf-8";
+  }
+  return name.append(mime.substr(separator));
+}
+std::string FormatForTarget(std::string_view target) {
+  if (target == "UTF8_STRING") return "text/plain;charset=utf-8";
+  if (target == "COMPOUND_TEXT") return "gtk:COMPOUND_TEXT";
+  if (target == "STRING") return "gtk:STRING";
+  return CanonicalMime(target);
+}
 
 FlValue* Argument(FlMethodCall* call, const char* key) {
   auto* args = fl_method_call_get_args(call);
@@ -35,10 +98,10 @@ bool BoolArg(FlMethodCall* call, const char* key) {
          fl_value_get_bool(value);
 }
 
-const char* ReadString(FlValue* value) {
+const char* ReadString(FlValue* value, size_t limit = kMaxContent) {
   if (!value || fl_value_get_type(value) != FL_VALUE_TYPE_STRING) return nullptr;
   const char* text = fl_value_get_string(value);
-  return text && strlen(text) <= kMaxContent ? text : nullptr;
+  return text && strlen(text) <= limit ? text : nullptr;
 }
 
 void RespondStatus(FlMethodCall* call, int status) {
@@ -58,6 +121,13 @@ bool IsWayland(GtkWindow* window) {
 bool CanReadRevision(GtkWindow* window) {
   // The Wayland compositor only reports clipboard changes to the focused app.
   return !IsWayland(window) || gtk_window_is_active(window);
+}
+
+bool CanPublishFormat(GtkWindow* window, std::string_view name) {
+  if (name.starts_with("gtk:")) {
+    return !IsWayland(window) && (name == "gtk:COMPOUND_TEXT" || name == "gtk:STRING");
+  }
+  return !CanonicalMime(name).empty();
 }
 
 // GtkClipboard reports ownership changes even when the new selection has the
@@ -118,125 +188,16 @@ bool HasTarget(GdkAtom* targets, int count, const char* name) {
   return count > 0 && std::find(targets, targets + count, Target(name)) != targets + count;
 }
 
-GdkAtom ImageTarget(GdkAtom* targets, int count) {
-  for (const auto* name : {"image/png", "image/bmp", "image/x-bmp", "image/jpeg",
-                           "image/webp", "image/tiff", "image/gif"}) {
-    if (HasTarget(targets, count, name)) return Target(name);
-  }
-  return GDK_NONE;
-}
-
-// The GdkPixbuf BMP encoder drops alpha. Use a BITMAPV5HEADER with BGRA masks
-// for sources with an alpha channel so the existing DIB wire format keeps it.
-GBytes* EncodeAlphaBitmap(GdkPixbuf* image) {
-  constexpr uint32_t fileHeader = 14;
-  constexpr uint32_t infoHeader = 124;
-  constexpr uint32_t pixelsOffset = fileHeader + infoHeader;
-  const int width = gdk_pixbuf_get_width(image);
-  const int height = gdk_pixbuf_get_height(image);
-  const uint32_t pixelBytes = width * height * 4;
-  const uint32_t length = pixelsOffset + pixelBytes;
-  if (length > kMaxContent) return nullptr;
-  auto* bitmap = static_cast<guchar*>(g_malloc0(length));
-  auto write16 = [](guchar* dest, uint16_t value) {
-    const auto bytes = GUINT16_TO_LE(value);
-    memcpy(dest, &bytes, sizeof(bytes));
-  };
-  auto write32 = [](guchar* dest, uint32_t value) {
-    const auto bytes = GUINT32_TO_LE(value);
-    memcpy(dest, &bytes, sizeof(bytes));
-  };
-  bitmap[0] = 'B';
-  bitmap[1] = 'M';
-  write32(bitmap + 2, length);
-  write32(bitmap + 10, pixelsOffset);
-  auto* info = bitmap + fileHeader;
-  write32(info, infoHeader);
-  write32(info + 4, width);
-  write32(info + 8, height);
-  write16(info + 12, 1);   // Planes
-  write16(info + 14, 32);  // Bits per pixel
-  write32(info + 16, 3);   // BI_BITFIELDS
-  write32(info + 20, pixelBytes);
-  write32(info + 40, 0x00ff0000);
-  write32(info + 44, 0x0000ff00);
-  write32(info + 48, 0x000000ff);
-  write32(info + 52, 0xff000000);
-  write32(info + 56, 0x73524742);  // LCS_sRGB
-  write32(info + 108, 4);         // LCS_GM_IMAGES
-  const auto* pixels = gdk_pixbuf_read_pixels(image);
-  const int rowBytes = gdk_pixbuf_get_rowstride(image);
-  auto* destination = bitmap + pixelsOffset;
-  for (int y = height - 1; y >= 0; --y) {
-    const auto* source = pixels + static_cast<size_t>(y) * rowBytes;
-    for (int x = 0; x < width; ++x) {
-      *destination++ = source[2];
-      *destination++ = source[1];
-      *destination++ = source[0];
-      *destination++ = source[3];
-      source += 4;
-    }
-  }
-  return g_bytes_new_take(bitmap, length);
-}
-
-void ConvertImage(GBytes* bytes, const char* output, GAsyncReadyCallback callback,
-                  gpointer user_data) {
-  g_autoptr(GTask) task = g_task_new(nullptr, nullptr, callback, user_data);
-  g_task_set_task_data(task, g_bytes_ref(bytes), reinterpret_cast<GDestroyNotify>(g_bytes_unref));
-  g_task_set_source_tag(task, const_cast<char*>(output));
-  g_task_run_in_thread(task, [](GTask* task, gpointer, gpointer data, GCancellable*) {
-    auto* bytes = static_cast<GBytes*>(data);
-    auto* output = static_cast<const char*>(g_task_get_source_tag(task));
-    g_autoptr(GdkPixbufLoader) loader = gdk_pixbuf_loader_new();
-    bool oversized = false;
-    g_signal_connect(loader, "size-prepared", G_CALLBACK(+[](
-        GdkPixbufLoader* loader, int width, int height, gpointer data) {
-      auto* oversized = static_cast<bool*>(data);
-      if (width <= 0 || height <= 0 || width > kMaxPixels / height) {
-        *oversized = true;
-        gdk_pixbuf_loader_set_size(loader, 1, 1);
-      }
-    }), &oversized);
-    gsize size = 0;
-    const auto* input = static_cast<const guchar*>(g_bytes_get_data(bytes, &size));
-    const bool loaded = gdk_pixbuf_loader_write(loader, input, size, nullptr);
-    const bool closed = gdk_pixbuf_loader_close(loader, nullptr);
-    auto* image = loaded && closed && !oversized ? gdk_pixbuf_loader_get_pixbuf(loader) : nullptr;
-    if (image && gdk_pixbuf_get_has_alpha(image) && strcmp(output, "bmp") == 0) {
-      if (auto* bmp = EncodeAlphaBitmap(image)) {
-        g_task_return_pointer(task, bmp, reinterpret_cast<GDestroyNotify>(g_bytes_unref));
-      } else {
-        g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_MESSAGE_TOO_LARGE, "Clipboard image is too large");
-      }
-      return;
-    }
-    gchar* buffer = nullptr;
-    gsize length = 0;
-    const bool saved = image && gdk_pixbuf_save_to_buffer(image, &buffer, &length, output, nullptr, nullptr);
-    if (oversized || length > kMaxContent) {
-      g_free(buffer);
-      g_task_return_new_error(task, G_IO_ERROR, G_IO_ERROR_MESSAGE_TOO_LARGE, "Clipboard image is too large");
-      return;
-    }
-    if (!saved) {
-      g_free(buffer);
-      g_task_return_pointer(task, nullptr, nullptr);
-      return;
-    }
-    g_task_return_pointer(task, g_bytes_new_take(buffer, length),
-                          reinterpret_cast<GDestroyNotify>(g_bytes_unref));
-  });
-}
-
 struct ReadRequest {
   ReadRequest(ClipboardState* state, GtkWindow* window, FlMethodCall* call)
       : state(state), window(GTK_WINDOW(g_object_ref(window))),
         board(GTK_CLIPBOARD(g_object_ref(state->board))),
-        call(FL_METHOD_CALL(g_object_ref(call))), snapshot(fl_value_new_map()) {}
+        call(FL_METHOD_CALL(g_object_ref(call))), snapshot(fl_value_new_map()),
+        representations(fl_value_new_map()) {}
 
   ~ReadRequest() {
     fl_value_unref(snapshot);
+    fl_value_unref(representations);
     g_object_unref(call);
     g_object_unref(board);
     g_object_unref(window);
@@ -249,8 +210,32 @@ struct ReadRequest {
     }
     revision = state->Revision();
     fl_value_set_string_take(snapshot, "revision", fl_value_new_int(revision));
+    auto* expected = Argument(call, "expectedRevision");
+    if (expected && (fl_value_get_type(expected) != FL_VALUE_TYPE_INT || fl_value_get_int(expected) != revision)) {
+      Finish();
+      return;
+    }
     formats = BoolArg(call, "includeTextAndImage");
     files = BoolArg(call, "includeFiles");
+    describeFormats = BoolArg(call, "describeFormats");
+    auto* requested = Argument(call, "requestedFormats");
+    if (requested && fl_value_get_type(requested) != FL_VALUE_TYPE_NULL) {
+      if (fl_value_get_type(requested) != FL_VALUE_TYPE_LIST ||
+          fl_value_get_length(requested) > kMaxFormats) {
+        Finish();
+        return;
+      }
+      requestedFormats.emplace();
+      for (size_t index = 0; index < fl_value_get_length(requested); ++index) {
+        const char* id = ReadString(fl_value_get_list_value(requested, index), 255);
+        if (!id) {
+          Finish();
+          return;
+        }
+        requestedFormats->emplace_back(id);
+      }
+    }
+    rawFormats = BoolArg(call, "rawFormats") || describeFormats || requestedFormats.has_value();
     auto* last = Argument(call, "previousRevision");
     const bool changed = last && fl_value_get_type(last) == FL_VALUE_TYPE_INT &&
                          fl_value_get_int(last) != revision;
@@ -274,9 +259,30 @@ struct ReadRequest {
       Finish(state->owner != 0);
       return;
     }
-    hasText = formats && gtk_targets_include_text(targets, count);
-    hasHtml = formats && HasTarget(targets, count, kHtml);
-    image = formats ? ImageTarget(targets, count) : GDK_NONE;
+    if (formats && rawFormats) {
+      for (int index = 0; index < count; ++index) {
+        g_autofree gchar* target = gdk_atom_name(targets[index]);
+        if (!target) continue;
+        auto name = FormatForTarget(target);
+        if (name.empty() || (IsWayland(window) && name.starts_with("gtk:"))) continue;
+        if (requestedFormats && std::find(requestedFormats->begin(), requestedFormats->end(), name) ==
+                                    requestedFormats->end()) continue;
+        const bool exact = name == target;
+        const auto existing = std::find_if(available.begin(), available.end(), [&name](const auto& item) {
+          return item.name == name;
+        });
+        if (existing == available.end()) {
+          available.push_back({std::move(name), {targets[index]}});
+        } else if (exact) {
+          existing->targets.insert(existing->targets.begin(), targets[index]);
+        } else {
+          existing->targets.push_back(targets[index]);
+        }
+      }
+    } else if (formats) {
+      legacyText = gtk_targets_include_text(targets, count);
+      legacyHtml = HasTarget(targets, count, "text/html");
+    }
     gnomeFiles = HasTarget(targets, count, kGnomeFiles);
     if (gnomeFiles || HasTarget(targets, count, kUris)) {
       if (gnomeFiles && !files) {
@@ -330,15 +336,82 @@ struct ReadRequest {
       return;
     }
     // Browsers may expose a web URL and a separate plain-text representation.
-    ReadFormats();
+    ContinueReadFormats();
   }
 
   void ReadFormats() {
-    if (!hasHtml) {
-      ReadText();
+    if (!rawFormats) {
+      ReadLegacyHtml();
       return;
     }
-    gtk_clipboard_request_contents(board, Target(kHtml), +[](
+    if (available.size() > kMaxFormats) {
+      TooLarge("formats", -1);
+      return;
+    }
+    if (!CanReadRevision(window) || state->Revision() != revision ||
+        nextFormat == available.size()) {
+      if (fl_value_get_length(representations)) {
+        fl_value_set_string(snapshot, describeFormats ? "formatSizes" : "formats", representations);
+      }
+      Finish(failedRead && !fl_value_get_length(representations));
+      return;
+    }
+    gtk_clipboard_request_contents(board, available[nextFormat].targets[nextAlias], +[](
+        GtkClipboard*, GtkSelectionData* selection, gpointer data) {
+      auto* request = static_cast<ReadRequest*>(data);
+      request->ReadRepresentation(selection);
+    }, this);
+  }
+
+  void ContinueReadFormats() {
+    if (!describeFormats) {
+      ReadFormats();
+      return;
+    }
+    // A local GTK owner can respond synchronously. Let GTK release the
+    // completed selection before asking for any other representation.
+    g_idle_add(+[](gpointer data) -> gboolean {
+      static_cast<ReadRequest*>(data)->ReadFormats();
+      return G_SOURCE_REMOVE;
+    }, this);
+  }
+
+  void ReadRepresentation(GtkSelectionData* selection) {
+    const auto length = gtk_selection_data_get_length(selection);
+    const auto* bytes = gtk_selection_data_get_data(selection);
+    const bool failed = length < 0 || (length > 0 && !bytes);
+    if (failed || gtk_selection_data_get_format(selection) != 8) {
+      if (++nextAlias == available[nextFormat].targets.size()) {
+        failedRead |= failed;
+        ++nextFormat;
+        nextAlias = 0;
+      }
+      ContinueReadFormats();
+      return;
+    }
+    const auto* format = available[nextFormat].name.c_str();
+    if (describeFormats) {
+      fl_value_set_string_take(representations, format, fl_value_new_int(length));
+    } else {
+      totalBytes += length;
+      if (totalBytes > kMaxContent) {
+        TooLarge("formats", totalBytes);
+        return;
+      }
+      const auto* buffer = bytes ? bytes : reinterpret_cast<const guchar*>("");
+      fl_value_set_string_take(representations, format, fl_value_new_uint8_list(buffer, length));
+    }
+    ++nextFormat;
+    nextAlias = 0;
+    ContinueReadFormats();
+  }
+
+  void ReadLegacyHtml() {
+    if (!legacyHtml) {
+      ReadLegacyText();
+      return;
+    }
+    gtk_clipboard_request_contents(board, Target("text/html"), +[](
         GtkClipboard*, GtkSelectionData* selection, gpointer data) {
       auto* request = static_cast<ReadRequest*>(data);
       auto length = gtk_selection_data_get_length(selection);
@@ -346,73 +419,30 @@ struct ReadRequest {
       if (bytes && length > 0 && bytes[length - 1] == '\0') --length;
       if (length > 0 && static_cast<size_t>(length) > kMaxContent) {
         request->TooLarge("html", length);
-        return;
-      }
-      if (!bytes || length < 0 || !g_utf8_validate(bytes, length, nullptr)) {
+      } else if (!bytes || length < 0 || !g_utf8_validate(bytes, length, nullptr)) {
         request->Finish(true);
-        return;
+      } else {
+        request->totalBytes = length;
+        fl_value_set_string_take(request->snapshot, "html", fl_value_new_string_sized(bytes, length));
+        request->ReadLegacyText();
       }
-      request->htmlLength = length;
-      fl_value_set_string_take(request->snapshot, "html", fl_value_new_string_sized(bytes, length));
-      request->ReadText();
     }, this);
   }
 
-  void ReadText() {
-    if (!hasText) {
-      ReadImage();
+  void ReadLegacyText() {
+    if (!legacyText) {
+      Finish();
       return;
     }
     gtk_clipboard_request_text(board, +[](GtkClipboard*, const char* text, gpointer data) {
       auto* request = static_cast<ReadRequest*>(data);
-      if (!text) {
-        request->ReadImage();
-        return;
-      }
-      const auto length = strlen(text) + request->htmlLength;
+      const auto length = text ? strlen(text) + request->totalBytes : 0;
       if (length > kMaxContent) {
-        request->TooLarge(request->hasHtml ? "html" : "text", length);
-        return;
+        request->TooLarge(request->legacyHtml ? "html" : "text", length);
+      } else {
+        if (text) fl_value_set_string_take(request->snapshot, "text", fl_value_new_string(text));
+        request->Finish(!text && !request->legacyHtml);
       }
-      fl_value_set_string_take(request->snapshot, "text", fl_value_new_string(text));
-      request->Finish();
-    }, this);
-  }
-
-  void ReadImage() {
-    if (fl_value_get_length(snapshot) > 1 || image == GDK_NONE) {
-      Finish(fl_value_get_length(snapshot) == 1 && (hasText || hasHtml));
-      return;
-    }
-    gtk_clipboard_request_contents(board, image, +[](
-        GtkClipboard*, GtkSelectionData* selection, gpointer data) {
-      auto* request = static_cast<ReadRequest*>(data);
-      const auto length = gtk_selection_data_get_length(selection);
-      if (length > 0 && static_cast<size_t>(length) > kMaxContent) {
-        request->TooLarge("image", length);
-        return;
-      }
-      if (length <= 0 ||
-          request->state->Revision() != request->revision) {
-        request->Finish(true);
-        return;
-      }
-      g_autoptr(GBytes) bytes = g_bytes_new(gtk_selection_data_get_data(selection), length);
-      ConvertImage(bytes, "bmp", +[](GObject*, GAsyncResult* result, gpointer data) {
-        auto* request = static_cast<ReadRequest*>(data);
-        g_autoptr(GError) error = nullptr;
-        g_autoptr(GBytes) bmp = static_cast<GBytes*>(g_task_propagate_pointer(G_TASK(result), &error));
-        if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_MESSAGE_TOO_LARGE)) {
-          request->TooLarge("image", -1);
-          return;
-        }
-        if (bmp) {
-          gsize length = 0;
-          const auto* bytes = static_cast<const uint8_t*>(g_bytes_get_data(bmp, &length));
-          fl_value_set_string_take(request->snapshot, "bmp", fl_value_new_uint8_list(bytes, length));
-        }
-        request->Finish(!bmp);
-      }, request);
     }, this);
   }
 
@@ -450,50 +480,72 @@ struct ReadRequest {
   GtkClipboard* board;
   FlMethodCall* call;
   FlValue* snapshot;
+  FlValue* representations;
   int64_t revision = 0;
-  size_t htmlLength = 0;
+  struct Representation {
+    std::string name;
+    std::vector<GdkAtom> targets;
+  };
+  std::vector<Representation> available;
+  std::optional<std::vector<std::string_view>> requestedFormats;
+  size_t nextFormat = 0;
+  size_t nextAlias = 0;
+  size_t totalBytes = 0;
   bool formats = false;
   bool files = false;
-  bool hasHtml = false;
-  bool hasText = false;
+  bool rawFormats = false;
+  bool describeFormats = false;
+  bool failedRead = false;
+  bool legacyText = false;
+  bool legacyHtml = false;
   bool gnomeFiles = false;
-  GdkAtom image = GDK_NONE;
 };
-
-enum Format : guint { kPlainText, kMarkup, kPng, kBmp, kFileUris, kGnome, kRemote };
 
 struct ClipboardContent {
   ~ClipboardContent() {
-    g_clear_pointer(&bmp, g_bytes_unref);
-    g_clear_pointer(&png, g_bytes_unref);
+    if (formats) fl_value_unref(formats);
   }
 
+  struct Entry {
+    GdkAtom target;
+    const guchar* bytes;
+    size_t length;
+  };
+
+  void Add(const char* target, const guchar* bytes, size_t length) {
+    entries.push_back({gdk_atom_intern(target, FALSE), bytes, length});
+  }
+
+  void Add(const char* target, const std::string& value) {
+    Add(target, reinterpret_cast<const guchar*>(value.data()), value.size());
+  }
+
+  void AddAlias(const char* alias, const Entry& entry) {
+    const auto target = Target(alias);
+    if (std::none_of(entries.begin(), entries.end(), [target](const auto& candidate) {
+          return candidate.target == target;
+        })) {
+      entries.push_back({target, entry.bytes, entry.length});
+    }
+  }
+
+  std::vector<Entry> entries;
+  FlValue* formats = nullptr;
   std::string text;
   std::string html;
   std::string uris;
   std::string gnome;
-  GBytes* bmp = nullptr;
-  GBytes* png = nullptr;
+  bool legacyText = false;
 };
 
-void ServeClipboard(GtkClipboard*, GtkSelectionData* selection, guint format, gpointer data) {
+void ServeClipboard(GtkClipboard*, GtkSelectionData* selection, guint index, gpointer data) {
   const auto& content = *static_cast<ClipboardContent*>(data);
-  if (format == kPlainText) {
+  if (index == content.entries.size()) {
     gtk_selection_data_set_text(selection, content.text.c_str(), content.text.size());
     return;
   }
-  const guchar* bytes = nullptr;
-  gsize length = 0;
-  if (format == kPng || format == kBmp) {
-    bytes = static_cast<const guchar*>(g_bytes_get_data(format == kPng ? content.png : content.bmp, &length));
-  } else {
-    const std::string* value = format == kMarkup ? &content.html :
-                               format == kFileUris ? &content.uris :
-                               format == kGnome ? &content.gnome : nullptr;
-    bytes = reinterpret_cast<const guchar*>(value ? value->data() : "1");
-    length = value ? value->size() : 1;
-  }
-  gtk_selection_data_set(selection, gtk_selection_data_get_target(selection), 8, bytes, length);
+  const auto& entry = content.entries[index];
+  gtk_selection_data_set(selection, entry.target, 8, entry.bytes, entry.length);
 }
 
 struct WriteRequest {
@@ -527,39 +579,73 @@ struct WriteRequest {
         const char* text = ReadString(value);
         if (!text) break;
         content->text = text;
-        Publish(true);
+        content->legacyText = true;
+        Publish();
         return;
       }
       case FL_VALUE_TYPE_MAP: {
+        if (auto* formats = fl_value_lookup_string(value, "formats")) {
+          if (!SetFormats(formats)) break;
+          Publish();
+          return;
+        }
         const char* text = ReadString(fl_value_lookup_string(value, "text"));
-        const char* html = ReadString(fl_value_lookup_string(value, "html"));
-        if (!text || !html || strlen(text) + strlen(html) > kMaxContent) break;
+        auto* markup = fl_value_lookup_string(value, "html");
+        const char* html = ReadString(markup);
+        if (!text || (markup && (!html || strlen(text) + strlen(html) > kMaxContent))) break;
         content->text = text;
-        content->html = html;
-        Publish(true);
+        content->legacyText = true;
+        if (html) {
+          content->html = html;
+          content->Add("text/html", content->html);
+        }
+        Publish();
         return;
       }
       case FL_VALUE_TYPE_LIST:
         if (!SetPaths(value)) break;
-        Publish(false);
+        Publish();
         return;
-      case FL_VALUE_TYPE_UINT8_LIST: {
-        const auto length = fl_value_get_length(value);
-        const auto* bytes = fl_value_get_uint8_list(value);
-        if (length < 54 || length > kMaxContent || bytes[0] != 'B' || bytes[1] != 'M') break;
-        content->bmp = g_bytes_new(bytes, length);
-        ConvertImage(content->bmp, "png", +[](GObject*, GAsyncResult* result, gpointer data) {
-          auto* request = static_cast<WriteRequest*>(data);
-          request->content->png = static_cast<GBytes*>(g_task_propagate_pointer(G_TASK(result), nullptr));
-          if (request->content->png) request->Publish(false);
-          else request->Finish(0);
-        }, this);
-        return;
-      }
       default:
         break;
     }
     Finish(0);
+  }
+
+  bool SetFormats(FlValue* formats) {
+    if (fl_value_get_type(formats) != FL_VALUE_TYPE_MAP || fl_value_get_length(formats) > kMaxFormats) return false;
+    size_t total = 0;
+    std::optional<ClipboardContent::Entry> text;
+    std::optional<ClipboardContent::Entry> rtf;
+    std::optional<ClipboardContent::Entry> bmp;
+    for (size_t index = 0; index < fl_value_get_length(formats); ++index) {
+      const char* name = ReadString(fl_value_get_map_key(formats, index), 255);
+      if (!name) return false;
+      const std::string_view id(name);
+      if (!CanPublishFormat(window, id)) continue;
+      auto* value = fl_value_get_map_value(formats, index);
+      if (fl_value_get_type(value) != FL_VALUE_TYPE_UINT8_LIST) return false;
+      const auto length = fl_value_get_length(value);
+      if (length > kMaxContent - total) return false;
+      total += length;
+      const auto* bytes = fl_value_get_uint8_list(value);
+      content->Add(id.starts_with("gtk:") ? name + 4 : name,
+                   bytes ? bytes : reinterpret_cast<const guchar*>(""), length);
+      if (id == "text/plain;charset=utf-8") text = content->entries.back();
+      if (id == "text/rtf") rtf = content->entries.back();
+      if (id == "image/bmp") bmp = content->entries.back();
+    }
+    if (text) {
+      content->AddAlias("UTF8_STRING", *text);
+      content->AddAlias("text/plain", *text);
+    }
+    if (rtf) content->AddAlias("application/rtf", *rtf);
+    if (bmp) {
+      content->AddAlias("image/x-bmp", *bmp);
+      content->AddAlias("image/x-MS-bmp", *bmp);
+    }
+    content->formats = fl_value_ref(formats);
+    return !content->entries.empty();
   }
 
   bool SetPaths(FlValue* value) {
@@ -575,22 +661,18 @@ struct WriteRequest {
       content->gnome.append("\n").append(uri);
       if (content->uris.size() > kMaxUris || content->gnome.size() > kMaxUris) return false;
     }
+    content->Add(kUris, content->uris);
+    content->Add(kGnomeFiles, content->gnome);
     return true;
   }
 
-  void Publish(bool text) {
+  void Publish() {
     g_autoptr(GtkTargetList) targets = gtk_target_list_new(nullptr, 0);
-    gtk_target_list_add(targets, Target(kOrigin), 0, kRemote);
-    if (text) gtk_target_list_add_text_targets(targets, kPlainText);
-    if (!content->html.empty()) gtk_target_list_add(targets, Target(kHtml), 0, kMarkup);
-    if (content->png) {
-      gtk_target_list_add(targets, Target("image/png"), 0, kPng);
-      gtk_target_list_add(targets, Target("image/bmp"), 0, kBmp);
+    content->Add(kOrigin, reinterpret_cast<const guchar*>("1"), 1);
+    for (size_t index = 0; index < content->entries.size(); ++index) {
+      gtk_target_list_add(targets, content->entries[index].target, 0, index);
     }
-    if (!content->uris.empty()) {
-      gtk_target_list_add(targets, Target(kUris), 0, kFileUris);
-      gtk_target_list_add(targets, Target(kGnomeFiles), 0, kGnome);
-    }
+    if (content->legacyText) gtk_target_list_add_text_targets(targets, content->entries.size());
     if (!CanReadRevision(window)) {
       Finish(0);
       return;
@@ -625,10 +707,31 @@ struct WriteRequest {
   int64_t expected;
   std::unique_ptr<ClipboardContent> content = std::make_unique<ClipboardContent>();
 };
+
+void RespondSupportedFormats(GtkWindow* window, FlMethodCall* call) {
+  g_autoptr(FlValue) supported = fl_value_new_list();
+  auto* formats = Argument(call, "formats");
+  if (formats && fl_value_get_type(formats) == FL_VALUE_TYPE_LIST &&
+      fl_value_get_length(formats) <= kMaxFormats) {
+    std::vector<std::string_view> selected;
+    for (size_t index = 0; index < fl_value_get_length(formats); ++index) {
+      const char* name = ReadString(fl_value_get_list_value(formats, index), 255);
+      if (!name || !CanPublishFormat(window, name) ||
+          std::find(selected.begin(), selected.end(), name) != selected.end()) continue;
+      selected.push_back(name);
+      fl_value_append_take(supported, fl_value_new_string(name));
+    }
+  }
+  fl_method_call_respond_success(call, supported, nullptr);
+}
 }  // namespace
 
 bool HandleSessionClipboard(GtkWindow* window, FlMethodCall* call) {
   const char* method = fl_method_call_get_name(call);
+  if (strcmp(method, "supportedClipboardFormats") == 0) {
+    RespondSupportedFormats(window, call);
+    return true;
+  }
   const bool read = strcmp(method, "readSessionClipboard") == 0;
   if (!read && strcmp(method, "writeSessionClipboard") != 0) return false;
   auto* board = gtk_widget_get_clipboard(GTK_WIDGET(window), GDK_SELECTION_CLIPBOARD);

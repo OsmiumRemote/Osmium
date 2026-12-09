@@ -14,7 +14,7 @@ using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace Osmium.Core.Services;
 
-public static class WindowsClipboardHelper
+public static partial class WindowsClipboardHelper
 {
     private const uint CfDib = 8;
     private const uint CfUnicodeText = 13;
@@ -286,7 +286,7 @@ public static class WindowsClipboardHelper
         }
     }
 
-    private static IntPtr AllocateClipboardData(byte[] data)
+    private static unsafe IntPtr AllocateClipboardData(ReadOnlySpan<byte> data)
     {
         IntPtr hGlobal = GlobalAlloc(GmemMoveable | GmemZeroInit, (UIntPtr)data.Length);
         if (hGlobal == IntPtr.Zero) return IntPtr.Zero;
@@ -301,7 +301,7 @@ public static class WindowsClipboardHelper
         bool copied = false;
         try
         {
-            Marshal.Copy(data, 0, ptr, data.Length);
+            data.CopyTo(new Span<byte>(ptr.ToPointer(), data.Length));
             copied = true;
             return hGlobal;
         }

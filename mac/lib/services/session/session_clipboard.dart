@@ -27,6 +27,7 @@ class SessionClipboard {
        _offerLifetime = offerLifetime,
        _onChanged = onChanged {
     _channel.readClipboardRevision = () => _orderedWrite(_platform.readClipboardRevision);
+    _channel.supportedClipboardFormats = _platform.supportedClipboardFormats;
     _channel.writeClipboard = _writeIncoming;
     _channel.clipboardContentChanged = onChanged;
     _channel.outgoingClipboardFileStatus = (phase, progress) {
@@ -297,6 +298,8 @@ class SessionClipboard {
         manual: watch && _revision == null,
         includeTextAndImage: watch && _channel.canSendClipboard,
         includeFiles: watch && _channel.canAutomaticallySendFile,
+        rawFormats: _channel.peerSupportsRawClipboard,
+        describeFormats: _channel.peerSupportsRawClipboard,
       );
       if (!_active || readGeneration != _generation || snapshot == null) return;
       if (snapshot['unavailable'] == true) {
@@ -357,7 +360,11 @@ class SessionClipboard {
     for (var attempt = 1; attempt <= _maxAttempts && _active; attempt++) {
       Map<Object?, Object?>? snapshot;
       try {
-        snapshot = await _platform.readSessionClipboard(manual: true);
+        snapshot = await _platform.readSessionClipboard(
+          manual: true,
+          rawFormats: _channel.peerSupportsRawClipboard,
+          describeFormats: _channel.peerSupportsRawClipboard,
+        );
       } on Exception {
         // Native clipboard access can briefly fail during a local copy.
       }
@@ -400,11 +407,19 @@ class SessionClipboard {
       return false;
     }
     final revision = snapshot['revision'] as int?;
-    if (revision == null || !(snapshot['text'] is String || snapshot['html'] is String || snapshot['bmp'] is Uint8List)) return false;
+    if (revision == null) return false;
+    final raw = _channel.peerSupportsRawClipboard;
+    if (raw
+        ? snapshot['formatSizes'] is! Map && snapshot['formats'] is! Map
+        : snapshot['text'] is! String && snapshot['html'] is! String) {
+      return false;
+    }
     bool isCurrent() => _active && _channel.canSendClipboard && generation == _generation;
-    final readSource = _clipboardSource(revision, isCurrent);
+    final readSource = raw ? _clipboardSource(revision, isCurrent) : null;
+    Future<bool> ownsClipboard() async =>
+        isCurrent() && await _platform.readClipboardRevision() == revision && isCurrent();
     final sent = await _retrySend(isCurrent,
-        () => _channel.sendClipboardSnapshot(snapshot, isCurrent, readSource: readSource));
+        () => _channel.sendClipboardSnapshot(snapshot, isCurrent, readSource: readSource, ownsClipboard: ownsClipboard));
     if (!sent && isCurrent()) {
       developer.log('Clipboard sync stopped: peer did not confirm delivery', name: 'osmium.clipboard');
     }
@@ -427,10 +442,15 @@ class SessionClipboard {
     return false;
   }
 
-  Future<Map<Object?, Object?>?> Function() _clipboardSource(int revision, bool Function() current) =>
-      () async {
+  Future<Map<Object?, Object?>?> Function(List<String>) _clipboardSource(int revision, bool Function() current) =>
+      (requestedFormats) async {
         if (!current() || await _platform.readClipboardRevision() != revision) return null;
-        final snapshot = await _platform.readSessionClipboard(manual: true);
+        final snapshot = await _platform.readSessionClipboard(
+          manual: true,
+          rawFormats: true,
+          requestedFormats: requestedFormats,
+          expectedRevision: revision,
+        );
         if (!current() || snapshot?['revision'] != revision || snapshot?['retry'] == true ||
             snapshot?['tooLarge'] == true) {
           return null;
@@ -442,6 +462,7 @@ class SessionClipboard {
     _timer?.cancel();
     _timer = null;
     _channel.clipboardContentChanged = null;
+    _channel.supportedClipboardFormats = null;
     _channel.withdrawClipboardContent();
     _channel.cancelContentRequest();
     unawaited(_clipboardFileEvents?.cancel());
