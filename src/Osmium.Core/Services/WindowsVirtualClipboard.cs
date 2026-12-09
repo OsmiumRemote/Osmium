@@ -93,8 +93,7 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
         if ((format.cfFormat == Descriptors || format.cfFormat == RemoteOrigin) &&
             (format.tymed & TYMED.TYMED_HGLOBAL) != 0) return 0;
         if (format.cfFormat == Contents && (format.tymed & TYMED.TYMED_ISTREAM) != 0 &&
-            (format.lindex == -1 && offer.Entries.Any(entry => !entry.IsDirectory) ||
-             (uint)format.lindex < (uint)offer.Entries.Count && !offer.Entries[format.lindex].IsDirectory)) return 0;
+            TryGetFileIndex(format.lindex, out _)) return 0;
         return InvalidFormat;
     }
 
@@ -104,13 +103,7 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
         medium = default;
         if (format.cfFormat == Contents)
         {
-            int index = format.lindex;
-            if (index == -1)
-            {
-                if (offer.Entries.Count != 1 || offer.Entries[0].IsDirectory)
-                    throw new COMException("A clipboard file index is required.", InvalidFormat);
-                index = 0;
-            }
+            TryGetFileIndex(format.lindex, out int index);
             Lazy<ClipboardPasteDownload?> paste;
             lock (_operationGate) paste = _operations > 0 ? _paste : new(JoinOrBegin);
             medium.tymed = TYMED.TYMED_ISTREAM;
@@ -124,6 +117,12 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
             ? WindowsClipboardHelper.AllocateClipboardData(stamp)
             : AllocateDescriptors();
         if (medium.unionmember == IntPtr.Zero) throw new COMException(null, OutOfMemory);
+    }
+
+    private bool TryGetFileIndex(int requested, out int index)
+    {
+        index = requested == -1 && offer.Entries.Count == 1 ? 0 : requested;
+        return (uint)index < (uint)offer.Entries.Count && !offer.Entries[index].IsDirectory;
     }
 
     private IntPtr AllocateDescriptors()
@@ -159,13 +158,21 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
     public IEnumFORMATETC EnumFormatEtc(DATADIR direction)
     {
         if (direction != DATADIR.DATADIR_GET) throw new COMException("Unsupported clipboard direction.", Unsupported);
-        FORMATETC[] formats =
-        [
+        var formats = new List<FORMATETC>(3)
+        {
             new() { cfFormat = Descriptors, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = TYMED.TYMED_HGLOBAL },
-            new() { cfFormat = Contents, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = TYMED.TYMED_ISTREAM },
-            new() { cfFormat = RemoteOrigin, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = TYMED.TYMED_HGLOBAL }
-        ];
-        Marshal.ThrowExceptionForHR(SHCreateStdEnumFmtEtc((uint)formats.Length, formats, out var enumerator));
+            new() { cfFormat = RemoteOrigin, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = -1, tymed = TYMED.TYMED_HGLOBAL },
+        };
+        for (int index = 0; index < offer.Entries.Count; index++)
+        {
+            if (offer.Entries[index].IsDirectory) continue;
+            formats.Insert(1, new FORMATETC
+            {
+                cfFormat = Contents, dwAspect = DVASPECT.DVASPECT_CONTENT, lindex = index, tymed = TYMED.TYMED_ISTREAM
+            });
+            break;
+        }
+        Marshal.ThrowExceptionForHR(SHCreateStdEnumFmtEtc((uint)formats.Count, formats.ToArray(), out var enumerator));
         return enumerator;
     }
 

@@ -11,6 +11,16 @@ public static partial class WindowsClipboardHelper
 {
     private const uint CfBitmap = 2;
     private const uint CfTiff = 6;
+    private const string RegisteredFormat = "win32:registered:";
+    private static readonly HashSet<string> ClipboardControlFormats = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "FileGroupDescriptor", "FileGroupDescriptorW", "FileContents", "FileName", "FileNameW",
+        "Shell IDList Array", "Shell Object Offsets", "FileNameMap", "FileNameMapW",
+        "Preferred DropEffect", "Performed DropEffect", "Logical Performed DropEffect", "Paste Succeeded",
+        "Ole Private Data", "DataObject", "Link Source", "Link Source Descriptor",
+        "UniformResourceLocator", "UniformResourceLocatorW", "ExcludeClipboardContentFromMonitorProcessing",
+        "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard", "Osmium Remote Clipboard",
+    };
     private static readonly UTF8Encoding RawUtf8 = new(false, true);
     private static readonly (string Mime, string Id, string? Name)[] RawAliases =
     [
@@ -28,7 +38,7 @@ public static partial class WindowsClipboardHelper
         if (!TryOpenClipboardWithRetry()) return null;
         try
         {
-            if (GetSequenceNumber() != expectedSequence || HasFileClipboard() || HasRemoteOrigin()) return null;
+            if (GetSequenceNumber() != expectedSequence || HasDropFiles() || HasRemoteOrigin()) return null;
             var available = new List<(uint Native, string Id, string? NativeAlias)>();
             for (uint native = EnumerateRawClipboardFormat(0); native != 0; native = EnumerateRawClipboardFormat(native))
             {
@@ -42,7 +52,7 @@ public static partial class WindowsClipboardHelper
                     CfDib => ClipboardRaw.WinDib,
                     CfDibV5 => ClipboardRaw.WinDibV5,
                     _ when native == CfHtml => ClipboardRaw.WinHtml,
-                    _ => mapped.Mime ?? (name != null && IsSafeRawMime(name) ? name : null),
+                    _ => mapped.Mime ?? RegisteredClipboardId(name),
                 };
                 if (id != null && (includeImages || !ClipboardRaw.IsImage(id)))
                     available.Add((native, id, mapped.Id));
@@ -172,6 +182,18 @@ public static partial class WindowsClipboardHelper
         }
     }
 
+    private static string? RegisteredClipboardId(string? name)
+    {
+        if (name == null) return null;
+        if (IsSafeRawMime(name)) return name;
+        return CanShareRegisteredFormat(name) ? RegisteredFormat + name : null;
+    }
+
+    private static bool CanShareRegisteredFormat(string name) =>
+        !string.IsNullOrWhiteSpace(name) && !name.Any(char.IsControl) && !name.Contains('/') &&
+        !ClipboardControlFormats.Contains(name.Trim()) &&
+        Encoding.UTF8.GetByteCount(name) <= ClipboardRaw.MaxFormatBytes - RegisteredFormat.Length;
+
     private static uint EnumerateRawClipboardFormat(uint previous) => PInvoke.EnumClipboardFormats(previous);
 
     private static unsafe string? GetRawFormatName(uint format)
@@ -198,6 +220,11 @@ public static partial class WindowsClipboardHelper
     {
         foreach (var alias in RawAliases)
             if (alias.Id == id) return alias.Name == null ? CfTiff : RegisterClipboardFormatW(alias.Name);
+        if (id.StartsWith(RegisteredFormat, StringComparison.Ordinal))
+        {
+            string name = id[RegisteredFormat.Length..];
+            return CanShareRegisteredFormat(name) ? RegisterClipboardFormatW(name) : 0;
+        }
         return IsSafeRawMime(id) ? RegisterClipboardFormatW(id) : 0;
     }
 

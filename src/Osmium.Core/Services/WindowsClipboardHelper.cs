@@ -24,7 +24,6 @@ public static partial class WindowsClipboardHelper
     private static readonly SemaphoreSlim ClipboardAccess = new(1, 1);
     private static readonly uint CfRemoteClipboard = RegisterClipboardFormatW("Osmium Remote Clipboard");
     private static readonly uint CfHtml = RegisterClipboardFormatW("HTML Format");
-    private static readonly uint CfFileGroupDescriptor = RegisterClipboardFormatW("FileGroupDescriptorW");
 
     public static string StagingRootDir
     {
@@ -34,9 +33,6 @@ public static partial class WindowsClipboardHelper
     public static uint GetSequenceNumber() => PInvoke.GetClipboardSequenceNumber();
 
     public static bool HasDropFiles() => IsClipboardFormatAvailable(CfHDrop);
-
-    internal static bool HasFileClipboard() => HasDropFiles() ||
-        CfFileGroupDescriptor != 0 && IsClipboardFormatAvailable(CfFileGroupDescriptor);
 
     internal static bool HasRemoteOrigin() => CfRemoteClipboard != 0 && IsClipboardFormatAvailable(CfRemoteClipboard);
 

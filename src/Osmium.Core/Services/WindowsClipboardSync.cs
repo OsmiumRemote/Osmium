@@ -40,7 +40,7 @@ public sealed class WindowsClipboardSync(
             uint sequence = WindowsClipboardHelper.GetSequenceNumber();
             if (_stopped || IsOwnWrite(sequence) || WindowsClipboardHelper.HasRemoteOrigin()) return;
 
-            bool hasFiles = WindowsClipboardHelper.HasFileClipboard();
+            bool hasFiles = WindowsClipboardHelper.HasDropFiles();
             bool sharing = canShare();
             if (!refresh && !(refreshFiles && hasFiles) && _scheduledSequence == sequence &&
                 _scheduledWithSharing == sharing) return;
