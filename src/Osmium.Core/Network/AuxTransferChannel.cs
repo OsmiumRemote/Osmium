@@ -378,7 +378,7 @@ public sealed class AuxTransferChannel : IDisposable
 
     internal Task<bool> StartSendFilesAsync(IReadOnlyList<string> sourcePaths, long maxTotalBytes,
         uint clipboardRequestId, Func<bool>? canStart = null, Func<bool>? keepSending = null,
-        bool directUpload = false, TaskCompletionSource<bool>? completion = null, FileBatchBuildResult? prepared = null)
+        bool directUpload = false)
     {
         if (_disposed || sourcePaths == null || sourcePaths.Count == 0)
             return Task.FromResult(false);
@@ -388,8 +388,7 @@ public sealed class AuxTransferChannel : IDisposable
             if (_disposed) return false;
             try
             {
-                var buildResult = prepared == null ? BuildFileBatch(sourcePaths, maxTotalBytes) :
-                    prepared with { Stream = prepared.Stream?.Fork() };
+                var buildResult = BuildFileBatch(sourcePaths, maxTotalBytes);
                 if (buildResult.RejectReason != AuxTransferRejectReason.None || buildResult.Stream == null)
                 {
                     RaiseProgress(new AuxTransferProgress(
@@ -404,7 +403,7 @@ public sealed class AuxTransferChannel : IDisposable
                     return false;
                 }
 
-                if (_disposed || canStart?.Invoke() == false || buildResult.TotalFileBytes > maxTotalBytes)
+                if (_disposed || canStart?.Invoke() == false)
                 {
                     buildResult.Stream.Dispose();
                     return false;
@@ -417,9 +416,8 @@ public sealed class AuxTransferChannel : IDisposable
                     buildResult.ItemCount,
                     buildResult.SummaryName,
                     clipboardRequestId,
-                    completion: completion,
                     keepSending: keepSending,
-                    directUpload: directUpload, demandPaste: prepared != null);
+                    directUpload: directUpload);
                 return true;
             }
             catch (Exception ex)
@@ -439,6 +437,11 @@ public sealed class AuxTransferChannel : IDisposable
             }
         });
     }
+
+    internal void StartClipboardFileBatch(FileBatchBuildResult batch, FileBatchReadStream reader,
+        uint request, Func<bool> keepSending) =>
+        StartOutgoingStreamTransfer(AuxTransferType.FileBatch, reader, reader.Length, batch.ItemCount,
+            batch.SummaryName, request, keepSending: keepSending);
 
     internal FileBatchBuildResult? PrepareClipboardFileManifest(IReadOnlyList<string> paths, long limit)
     {
@@ -527,7 +530,7 @@ public sealed class AuxTransferChannel : IDisposable
         Func<bool>? keepSending = null,
         bool directUpload = false,
         uint workspaceGrant = 0,
-        Action<long>? workspaceProgress = null, bool demandPaste = false, Action? onSuperseded = null)
+        Action<long>? workspaceProgress = null, Action? onSuperseded = null)
     {
         uint id = AllocateTransferId();
         long totalChunks = GetChunkCount(totalBytes);
@@ -536,7 +539,7 @@ public sealed class AuxTransferChannel : IDisposable
         uint prevIdToCancel = 0;
         lock (_laneLock)
         {
-            if (type == AuxTransferType.FileBatch && !demandPaste)
+            if (type == AuxTransferType.FileBatch && clipboardRequestId == 0)
             {
                 prevIdToCancel = _activeFileOutId;
                 _activeFileOutId = id;

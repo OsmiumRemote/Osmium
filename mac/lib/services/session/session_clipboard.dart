@@ -392,19 +392,8 @@ class SessionClipboard {
     Future<bool> ownsClipboard() async =>
         isCurrent() && await _platform.readClipboardRevision() == revision && isCurrent();
 
-    for (var attempt = 1; attempt <= _maxAttempts && isCurrent(); attempt++) {
-      try {
-        if (await _channel.offerClipboardFiles(paths, isCurrent, ownsClipboard)) return;
-      } on FileSystemException {
-        // The file selection can change before the transfer starts.
-      } on FormatException {
-        break;
-      }
-      if (attempt < _maxAttempts && isCurrent()) {
-        await Future<void>.delayed(Duration(milliseconds: 150 * attempt));
-      }
-    }
-    if (isCurrent()) {
+    final sent = await _retrySend(isCurrent, () => _channel.offerClipboardFiles(paths, isCurrent, ownsClipboard));
+    if (!sent && isCurrent()) {
       _outgoingFileStatus = (phase: 'failed', progress: null);
       _onChanged?.call();
     }
@@ -417,45 +406,33 @@ class SessionClipboard {
       _channel.markClipboardContentUnavailable(type is String ? type : 'text', size is int ? size : -1);
       return false;
     }
-    final text = snapshot['text'];
-    final html = snapshot['html'];
-    final bmp = snapshot['bmp'];
-    final isCurrent = _contentRoute(generation);
-    if (html is! String && text is! String && bmp is! Uint8List) return false;
     final revision = snapshot['revision'] as int?;
-    if (!isCurrent() || revision == null) return false;
+    if (revision == null || !(snapshot['text'] is String || snapshot['html'] is String || snapshot['bmp'] is Uint8List)) return false;
+    bool isCurrent() => _active && _channel.canSendClipboard && generation == _generation;
     final readSource = _clipboardSource(revision, isCurrent);
-
-    Future<bool> send() {
-      if (html is String && _channel.canSendClipboardHtml) {
-        return _channel.sendClipboardHtml(
-          text is String ? text : '',
-          html,
-          isCurrent,
-          readSource: readSource,
-        );
-      }
-      if (text is String) return _channel.sendClipboardText(text, isCurrent, readSource: readSource);
-      if (bmp is Uint8List) return _channel.sendClipboardBmp(bmp, isCurrent, readSource: readSource);
-      return Future.value(false);
+    final sent = await _retrySend(isCurrent,
+        () => _channel.sendClipboardSnapshot(snapshot, isCurrent, readSource: readSource));
+    if (!sent && isCurrent()) {
+      developer.log('Clipboard sync stopped: peer did not confirm delivery', name: 'osmium.clipboard');
     }
+    return sent;
+  }
 
-    for (var attempt = 1; attempt <= _maxAttempts && isCurrent(); attempt++) {
-      final sent = await send();
-      if (sent) return true;
-      if (attempt < _maxAttempts && isCurrent()) {
+  Future<bool> _retrySend(bool Function() current, Future<bool> Function() send) async {
+    for (var attempt = 1; attempt <= _maxAttempts && current(); attempt++) {
+      try {
+        if (await send()) return true;
+      } on FormatException {
+        return false;
+      } on FileSystemException {
+        // Clipboard files can change while the selection is being opened.
+      }
+      if (attempt < _maxAttempts && current()) {
         await Future<void>.delayed(Duration(milliseconds: 150 * attempt));
       }
     }
-    if (isCurrent()) {
-      developer.log('Clipboard sync stopped: peer did not confirm delivery',
-          name: 'osmium.clipboard');
-    }
     return false;
   }
-
-  bool Function() _contentRoute(int generation) =>
-      () => _active && _channel.canSendClipboard && generation == _generation;
 
   Future<Map<Object?, Object?>?> Function() _clipboardSource(int revision, bool Function() current) =>
       () async {

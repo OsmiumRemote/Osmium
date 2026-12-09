@@ -143,26 +143,18 @@ class ClipboardFileManifest {
 }
 
 class ClipboardFileDownload implements AuxWorkspaceFile {
-  ClipboardFileDownload(this.manifest, this.directory, this._publish, {this.onProgress}) {
-    _items = [
-      for (final entry in manifest.entries.entries)
-        if (!entry.value.$2 && entry.value.$1 > 0) (entry.key, entry.value.$1),
-    ];
-    _header = _batchHeader(manifest.bytes);
-  }
+  ClipboardFileDownload(this.manifest, this.directory, this._publish, {this.onProgress});
 
   final ClipboardFileManifest manifest;
   final Directory directory;
   final Future<bool> Function() _publish;
   final void Function(double)? onProgress;
   final _finished = Completer<bool>();
-  late final List<(String, int)> _items;
-  late final Uint8List _header;
+  late final _entries = manifest.entries.entries.iterator;
+  late final _header = _batchHeader(manifest.bytes);
   int? transfer;
   bool _cancelled = false;
   Future<void>? _io;
-  int _headerOffset = 0;
-  int _fileIndex = 0;
   int _remaining = 0;
   int _written = 0;
   RandomAccessFile? _file;
@@ -176,23 +168,37 @@ class ClipboardFileDownload implements AuxWorkspaceFile {
   @override
   Future<void> write(Uint8List bytes) => _io = _write(bytes);
 
-  Future<void> _write(Uint8List bytes) async {
-    var offset = 0;
-    while (offset < bytes.length && _headerOffset < _header.length) {
-      if (bytes[offset++] != _header[_headerOffset++]) {
-        throw const FileSystemException('Clipboard files differ from their offer.');
-      }
-    }
-    while (offset < bytes.length) {
-      if (_cancelled || _fileIndex >= _items.length) throw const FileSystemException('Invalid clipboard file batch');
-      if (_file == null) {
-        final (path, size) = _items[_fileIndex];
-        final file = File('${directory.path}/$path');
+  // Advance past directories and empty files until a file needs payload bytes.
+  Future<void> _openNextFile() async {
+    while (!_cancelled && _entries.moveNext()) {
+      final entry = _entries.current;
+      final path = '${directory.path}/${entry.key}';
+      final (size, isDirectory) = entry.value;
+      if (isDirectory) {
+        await Directory(path).create(recursive: true);
+      } else {
+        final file = File(path);
         await file.parent.create(recursive: true);
         await file.create(exclusive: true);
+        if (size == 0) continue;
         _file = await file.open(mode: FileMode.write);
         _remaining = size;
+        return;
       }
+    }
+  }
+
+  Future<void> _write(Uint8List bytes) async {
+    var offset = 0;
+    while (offset < bytes.length && _written + offset < _header.length) {
+      if (bytes[offset] != _header[_written + offset]) {
+        throw const FileSystemException('Clipboard files differ from their offer.');
+      }
+      offset++;
+    }
+    while (offset < bytes.length) {
+      if (_file == null) await _openNextFile();
+      if (_cancelled || _file == null) throw const FileSystemException('Invalid clipboard file batch');
       final count = (bytes.length - offset).clamp(0, _remaining);
       await _file!.writeFrom(bytes, offset, offset + count);
       offset += count;
@@ -200,7 +206,6 @@ class ClipboardFileDownload implements AuxWorkspaceFile {
       if (_remaining == 0) {
         await _file!.close();
         _file = null;
-        _fileIndex++;
       }
     }
     _written += bytes.length;
@@ -211,19 +216,10 @@ class ClipboardFileDownload implements AuxWorkspaceFile {
   Future<void> commit() => _io = _commit();
 
   Future<void> _commit() async {
-    if (_cancelled || _headerOffset != _header.length || _fileIndex != _items.length) {
+    if (_cancelled || _written != length) {
       throw const FileSystemException('Incomplete clipboard file batch');
     }
-    for (final entry in manifest.entries.entries) {
-      final path = '${directory.path}/${entry.key}';
-      if (entry.value.$2) {
-        await Directory(path).create(recursive: true);
-      } else if (entry.value.$1 == 0) {
-        final file = File(path);
-        await file.parent.create(recursive: true);
-        await file.create(exclusive: true);
-      }
-    }
+    await _openNextFile();
     if (_cancelled) throw const FileSystemException('Clipboard paste was canceled');
     if (!await _publish()) {
       throw const FileSystemException('Could not publish received files');
@@ -247,13 +243,7 @@ class ClipboardFileDownload implements AuxWorkspaceFile {
   }
 }
 
-class _FileSource {
-  const _FileSource(this.path, this.size, this.modified, this.entryIndex);
-  final String path;
-  final int size;
-  final DateTime modified;
-  final int entryIndex;
-}
+typedef _FileSource = ({String path, int size, DateTime modified, int entryIndex});
 
 class _PreparedBatch {
   const _PreparedBatch(this.roots, this.manifest, this.files, this.fileBytes);
@@ -266,14 +256,12 @@ class _PreparedBatch {
 }
 
 class _ClipboardFileSelection {
-  _ClipboardFileSelection(this.revision, this.batch, this.handles, this.ownsClipboard)
-      : sizes = {for (final file in batch.files) file.entryIndex: file.size};
+  _ClipboardFileSelection(this.revision, this.batch, this.ownsClipboard);
 
   final int revision;
   final _PreparedBatch batch;
-  final Map<int, PinnedClipboardFile> handles;
+  final handles = <int, PinnedClipboardFile>{};
   final Future<bool> Function() ownsClipboard;
-  final Map<int, int> sizes;
   int _references = 1;
 
   void retain() => _references++;
@@ -288,92 +276,67 @@ class _ClipboardFileSelection {
 }
 
 class _BatchReader {
-  _BatchReader(this.batch, [this.handles]) : prefix = _batchHeader(batch.manifest);
+  _BatchReader(this.batch, this.handles);
 
   final _PreparedBatch batch;
   final Map<int, PinnedClipboardFile>? handles;
-  final Uint8List prefix;
-  int prefixOffset = 0;
-  int fileIndex = 0;
-  int remaining = 0;
-  RandomAccessFile? input;
-  PinnedClipboardFile? pinned;
-  Uint8List? pinnedBuffer;
-  int pinnedBufferOffset = 0;
+  RandomAccessFile? _input;
+  late final _blocks = _readBlocks().iterator;
+  late bool _hasBlock = _blocks.moveNext();
+  int _offset = 0;
 
-  Uint8List read(int size) {
-    if (prefixOffset == 0 && handles != null) {
-      for (final file in batch.files) {
-        if (file.size == 0) handles![file.entryIndex]!.verify();
-      }
+  Iterable<Uint8List> _readBlocks() sync* {
+    for (final file in batch.files) {
+      if (file.size == 0) handles?[file.entryIndex]?.verify();
     }
-    final bytes = Uint8List(size);
-    final fromPrefix = (prefix.length - prefixOffset).clamp(0, size);
-    bytes.setRange(0, fromPrefix, prefix, prefixOffset);
-    prefixOffset += fromPrefix;
-    var offset = fromPrefix;
-    while (offset < size) {
-      if (input == null && pinned == null) {
-        while (fileIndex < batch.files.length && batch.files[fileIndex].size == 0) {
-          fileIndex++;
-        }
-        if (fileIndex >= batch.files.length) throw const FileSystemException('Invalid clipboard file size');
-        final file = batch.files[fileIndex];
-        if (handles == null) {
-          if (FileSystemEntity.typeSync(file.path, followLinks: false) != FileSystemEntityType.file ||
-              File(file.path).lastModifiedSync() != file.modified) {
-            throw const FileSystemException('Clipboard file changed');
-          }
-          input = File(file.path).openSync();
-          if (input!.lengthSync() != file.size) throw const FileSystemException('Clipboard file changed');
-        } else {
-          pinned = handles![file.entryIndex]!;
-        }
-        remaining = file.size;
-      }
-      final count = (size - offset).clamp(0, remaining);
-      if (pinned != null) {
-        _readPinned(bytes, offset, count);
-      } else if (input!.readIntoSync(bytes, offset, offset + count) != count) {
-        throw const FileSystemException('Clipboard file was truncated');
-      }
-      offset += count;
-      remaining -= count;
-      if (remaining == 0) {
-        final file = batch.files[fileIndex++];
-        pinned?.verify();
-        close();
-        if (handles == null && File(file.path).lastModifiedSync() != file.modified) {
+    yield _batchHeader(batch.manifest);
+    for (final file in batch.files) {
+      if (file.size == 0) continue;
+      final pinned = handles == null ? null : handles![file.entryIndex]!;
+      if (pinned == null) {
+        if (FileSystemEntity.typeSync(file.path, followLinks: false) != FileSystemEntityType.file ||
+            File(file.path).lastModifiedSync() != file.modified) {
           throw const FileSystemException('Clipboard file changed');
         }
+        _input = File(file.path).openSync();
+        if (_input!.lengthSync() != file.size) throw const FileSystemException('Clipboard file changed');
+      }
+      for (var pos = 0; pos < file.size;) {
+        final count = (file.size - pos).clamp(0, 64 * 1024);
+        final block = pinned?.read(pos, count) ?? _input!.readSync(count);
+        if (block.length != count) throw const FileSystemException('Clipboard file was truncated');
+        pos += count;
+        yield block;
+      }
+      if (pinned != null) {
+        pinned.verify();
+      } else {
+        close();
+        if (File(file.path).lastModifiedSync() != file.modified) throw const FileSystemException('Clipboard file changed');
+      }
+    }
+  }
+
+  Uint8List read(int size) {
+    final bytes = Uint8List(size);
+    for (var written = 0; written < size;) {
+      if (!_hasBlock) throw const FileSystemException('Incomplete file batch');
+      final block = _blocks.current;
+      final count = (size - written).clamp(0, block.length - _offset);
+      bytes.setRange(written, written + count, block, _offset);
+      written += count;
+      _offset += count;
+      if (_offset == block.length) {
+        _hasBlock = _blocks.moveNext();
+        _offset = 0;
       }
     }
     return bytes;
   }
 
-  void _readPinned(Uint8List target, int targetOffset, int count) {
-    final fileOffset = batch.files[fileIndex].size - remaining;
-    var copied = 0;
-    while (copied < count) {
-      if (pinnedBuffer == null || pinnedBufferOffset == pinnedBuffer!.length) {
-        // Validate each bounded read with fstat without repeating it for each AUX chunk.
-        pinnedBuffer = pinned!.read(fileOffset + copied, (remaining - copied).clamp(0, 64 * 1024));
-        pinnedBufferOffset = 0;
-      }
-      final buffer = pinnedBuffer!;
-      final available = (count - copied).clamp(0, buffer.length - pinnedBufferOffset);
-      final start = targetOffset + copied;
-      target.setRange(start, start + available, buffer, pinnedBufferOffset);
-      copied += available;
-      pinnedBufferOffset += available;
-    }
-  }
-
   void close() {
-    input?.closeSync();
-    input = null;
-    pinned = null;
-    pinnedBuffer = null;
+    _input?.closeSync();
+    _input = null;
   }
 }
 
@@ -776,47 +739,30 @@ class AuxTransferChannel {
     _sendRaw(_featureConfig!);
   }
 
-  Future<bool> sendClipboardText(String text, bool Function() keepSending,
+  Future<bool> sendClipboardSnapshot(Map<Object?, Object?> snapshot, bool Function() current,
       {Future<Map<Object?, Object?>?> Function()? readSource}) {
-    return _sendClipboard(AuxTransferType.clipboardText, utf8.encode(text), keepSending,
-        load: _clipboardLoader(AuxTransferType.clipboardText, readSource));
-  }
-
-  Future<bool> sendClipboardBmp(Uint8List bmp, bool Function() keepSending,
-      {Future<Map<Object?, Object?>?> Function()? readSource}) {
-    final bytes = encodeClipboardBmp(bmp);
-    return bytes == null
-        ? Future.value(false)
-        : _sendClipboard(AuxTransferType.clipboardImage, bytes, keepSending,
-            load: _clipboardLoader(AuxTransferType.clipboardImage, readSource));
-  }
-
-  Future<bool> sendClipboardHtml(String text, String html, bool Function() keepSending,
-      {Future<Map<Object?, Object?>?> Function()? readSource}) {
-    if (!canSendClipboardHtml) return Future.value(false);
-    final rich = utf8.encode(jsonEncode([text, html]));
-    return _sendClipboard(AuxTransferType.clipboardHtml, rich, keepSending,
-        load: _clipboardLoader(AuxTransferType.clipboardHtml, readSource));
-  }
-
-  Future<Uint8List?> Function()? _clipboardLoader(
-    AuxTransferType type,
-    Future<Map<Object?, Object?>?> Function()? readSource,
-  ) {
-    if (readSource == null) return null;
-    return () async {
-      final snapshot = await readSource();
-      final text = snapshot?['text'];
-      final html = snapshot?['html'];
-      final bmp = snapshot?['bmp'];
+    final type = switch (snapshot) {
+      {'html': String()} when canSendClipboardHtml => AuxTransferType.clipboardHtml,
+      {'text': String()} => AuxTransferType.clipboardText,
+      {'bmp': Uint8List()} => AuxTransferType.clipboardImage,
+      _ => null,
+    };
+    if (type == null) return Future.value(false);
+    Uint8List? encode(Map<Object?, Object?>? value) {
+      final text = value?['text'];
+      final html = value?['html'];
+      final bmp = value?['bmp'];
       return switch (type) {
         AuxTransferType.clipboardText when text is String => utf8.encode(text),
-        AuxTransferType.clipboardHtml when html is String =>
-          utf8.encode(jsonEncode([text is String ? text : '', html])),
+        AuxTransferType.clipboardHtml when html is String => utf8.encode(jsonEncode([text is String ? text : '', html])),
         AuxTransferType.clipboardImage when bmp is Uint8List => encodeClipboardBmp(bmp),
         _ => null,
       };
-    };
+    }
+    final bytes = encode(snapshot);
+    if (bytes == null) return Future.value(false);
+    return _sendClipboard(type, bytes, current,
+        load: readSource == null ? null : () async => encode(await readSource()));
   }
 
   int get _inlineBytes =>
@@ -892,7 +838,7 @@ class AuxTransferChannel {
 
   Future<bool> _sendClipboard(
     AuxTransferType type,
-    List<int> bytes,
+    Uint8List bytes,
     bool Function() current, {
     Future<Uint8List?> Function()? load,
   }) async {
@@ -903,8 +849,7 @@ class AuxTransferChannel {
     }
     if (bytes.length <= _inlineBytes && (_peerSupportsContentOffers || _fitsClipboardLimit(bytes.length))) {
       withdrawClipboardContent();
-      final payload = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
-      return _sendContentBody(type, payload, current);
+      return _sendContentBody(type, bytes, current);
     }
     if (!_peerSupportsContentOffers || load == null) {
       markClipboardContentUnavailable(_contentType(type), bytes.length);
@@ -960,7 +905,7 @@ class AuxTransferChannel {
     if (!canAutomaticallySendFile) return false;
     final batch = await _prepareFiles(paths, current);
     if (batch == null || !current() || !canAutomaticallySendFile) return false;
-    final selection = _ClipboardFileSelection(++_fileOfferRevision, batch, {}, ownsClipboard);
+    final selection = _ClipboardFileSelection(++_fileOfferRevision, batch, ownsClipboard);
     var retained = false;
     try {
       for (var index = 0; index < batch.files.length; index++) {
@@ -1028,7 +973,7 @@ class AuxTransferChannel {
           if (!allowed()) break;
         }
       } else {
-        files.add(_FileSource(path, size, stat!.modified, entries.length - 1));
+        files.add((path: path, size: size, modified: stat!.modified, entryIndex: entries.length - 1));
       }
     }
 
@@ -1045,7 +990,7 @@ class AuxTransferChannel {
     if (manifest.length > _maxFileManifest || total + 4 + manifest.length > limit()) {
       throw const FileSystemException('文件过大');
     }
-    return _PreparedBatch(roots, Uint8List.fromList(manifest), files, total);
+    return _PreparedBatch(roots, manifest, files, total);
   }
 
   Future<bool> _sendPreparedFiles(_PreparedBatch batch, int request, [_ClipboardFileSelection? selection]) {
@@ -1130,59 +1075,54 @@ class AuxTransferChannel {
     return false;
   }
 
-  Future<bool> _sendClipboardRange(int revision, int request, ByteData header) async {
+  bool _sendClipboardRange(int revision, int request, ByteData header) {
+    if (_clipboardRangeResponses >= 8) return false;
+    _clipboardRangeResponses++;
+    Future<void> respond() async {
+      try {
+        Uint8List? bytes;
+        try {
+          bytes = await _readClipboardRange(revision, header);
+        } on FileSystemException {
+          // An empty range response tells the reader its source is unavailable.
+        }
+        await _sendFileControl(_clipboardRangeData, revision, request, bytes);
+      } finally {
+        _clipboardRangeResponses--;
+      }
+    }
+    unawaited(respond());
+    return true;
+  }
+
+  Future<Uint8List?> _readClipboardRange(int revision, ByteData header) async {
     final entry = header.getUint32(9, Endian.little);
     final offset = header.getInt64(13, Endian.little);
     final count = header.getUint32(21, Endian.little);
     final pasteId = header.getUint32(25, Endian.little);
-    if (_clipboardRangeResponses >= 8) return false;
+    if (!canSendFile || pasteId == 0 || offset < 0 || count == 0 || count > _maxClipboardRange) return null;
 
     var paste = _clipboardRangePastes[pasteId];
     final selection = paste?.$1 ?? _findClipboardFiles(revision);
-    Uint8List? bytes;
-    final pasteKey = (revision, pasteId);
-    if (canSendFile && pasteId != 0 && selection?.revision == revision &&
-        !_closedClipboardRangePastes.contains(pasteKey) &&
-        (paste != null || _clipboardRangePastes.length < 16) &&
-        count > 0 && count <= _maxClipboardRange && offset >= 0) {
-      final handle = selection!.handles[entry];
-      final size = selection.sizes[entry];
-      if (handle != null && size != null && offset <= size && count <= size - offset) {
-        final accepted = paste != null || await _canStartClipboardPaste(selection);
-        // Another range for this paste may have opened its lease during the clipboard read.
-        paste = _clipboardRangePastes[pasteId];
-        if (_clipboardRangeResponses >= 8) return false;
-        if (_closedClipboardRangePastes.contains(pasteKey)) return false;
-        if (paste != null && paste.$1 != selection) return false;
-        if (paste == null && (!accepted || !identical(_offeredFiles, selection) ||
-            _clipboardRangePastes.length >= 16)) {
-          return _sendClipboardRangeResponse(revision, request);
-        }
-        try {
-          bytes = handle.read(offset, count);
-          if (paste == null) {
-            selection.retain();
-            if (identical(_offeredFiles, selection)) {
-              outgoingClipboardFileStatus?.call('transferring', 0);
-            }
-          }
-          _clipboardRangePastes[pasteId] = (selection,
-              DateTime.now().millisecondsSinceEpoch + _clipboardPasteIdleMs);
-        } on FileSystemException {
-          // The source no longer has this range.
-        }
-      }
+    if (selection == null || selection.revision != revision) return null;
+    if (paste == null) {
+      final accepted = await _canStartClipboardPaste(selection);
+      // A concurrent read may already have retained the source for this paste.
+      paste = _clipboardRangePastes[pasteId];
+      if (paste == null && (!accepted || !identical(_offeredFiles, selection) ||
+          _clipboardRangePastes.length >= 16)) return null;
     }
-    return _sendClipboardRangeResponse(revision, request, bytes);
-  }
-
-  bool _sendClipboardRangeResponse(int revision, int request, [Uint8List? bytes]) {
-    if (_clipboardRangeResponses >= 8) return false;
-    _clipboardRangeResponses++;
-    unawaited(_sendFileControl(_clipboardRangeData, revision, request, bytes).whenComplete(() {
-      _clipboardRangeResponses--;
-    }));
-    return true;
+    if (!canSendFile || (paste != null && paste.$1 != selection) ||
+        _closedClipboardRangePastes.contains((revision, pasteId))) return null;
+    final file = selection.handles[entry];
+    if (file == null) return null;
+    final bytes = file.read(offset, count);
+    if (paste == null) {
+      selection.retain();
+      outgoingClipboardFileStatus?.call('transferring', 0);
+    }
+    _clipboardRangePastes[pasteId] = (selection, DateTime.now().millisecondsSinceEpoch + _clipboardPasteIdleMs);
+    return bytes;
   }
 
   bool _handleContentControl(Uint8List packet, int transfer) =>

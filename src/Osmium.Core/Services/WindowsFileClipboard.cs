@@ -12,7 +12,7 @@ internal sealed class WindowsFileClipboard : IDisposable
 
     private enum MessageKind : byte { Offer = 1, Withdraw, Request, Unavailable, RangeRequest = 9, RangeData, RangeClose }
 
-    private sealed record Selection(uint Revision, uint Sequence, long ExpiresAt, List<string> Paths,
+    private sealed record Selection(uint Revision, uint Sequence, long ExpiresAt,
         AuxTransferChannel.FileBatchBuildResult Batch);
 
     private sealed class VirtualOffer(uint revision, ClipboardFileOffer files)
@@ -171,7 +171,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                 return true;
             }
             long lifetime = (long)Math.Clamp(_offerLifetime().TotalMilliseconds, 60000, 3600000);
-            _selection = selection = new Selection(revision, readSequence, Environment.TickCount64 + lifetime, paths, batch);
+            _selection = selection = new Selection(revision, readSequence, Environment.TickCount64 + lifetime, batch);
         }
 
         bool SelectionIsCurrent() => keepSending() && CanSendFiles(batch.TotalFileBytes) &&
@@ -242,7 +242,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                 ClearVirtualOffer(revision);
                 break;
             case MessageKind.Request when message.Length == MessageSize && request != 0:
-                _ = ServeFileBatchRequestAsync(revision, request);
+                ServeFileBatchRequest(revision, request);
                 break;
             case MessageKind.RangeRequest when message.Length == RangeRequestSize && request != 0 &&
                 _channel.PeerSupportsClipboardFileRanges:
@@ -506,30 +506,22 @@ internal sealed class WindowsFileClipboard : IDisposable
     private bool IsSelectionValid(Selection selection) =>
         Environment.TickCount64 < selection.ExpiresAt && selection.Sequence == WindowsClipboardHelper.GetSequenceNumber();
 
-    private async Task ServeFileBatchRequestAsync(uint revision, uint request)
+    private void ServeFileBatchRequest(uint revision, uint request)
     {
-        Selection? selection;
-        AuxTransferChannel.FileBatchBuildResult? prepared = null;
+        AuxTransferChannel.FileBatchBuildResult? batch;
+        AuxTransferChannel.FileBatchReadStream? reader;
         lock (_gate)
         {
             if (_batchRequests.Contains(request)) return;
             _batchRequests.Enqueue(request);
             if (_batchRequests.Count > 64) _batchRequests.Dequeue();
-            selection = CanPublish ? CurrentSelection(revision) : null;
-            if (selection?.Batch.Stream is { } stream) prepared = selection.Batch with { Stream = stream.Fork() };
+            batch = CurrentSelection(revision)?.Batch;
+            reader = batch?.Stream?.Fork();
         }
-        try
-        {
-            if (selection == null || prepared == null ||
-                !await _channel.StartSendFilesAsync(selection.Paths, _outgoingLimit(), request,
-                    () => CanSendFiles(prepared.TotalFileBytes), () => CanSendFiles(prepared.TotalFileBytes),
-                    prepared: prepared).ConfigureAwait(false))
-                Send(MessageKind.Unavailable, revision, request);
-        }
-        finally
-        {
-            prepared?.Stream?.Dispose();
-        }
+        if (batch != null && reader != null)
+            _channel.StartClipboardFileBatch(batch, reader, request, () => CanSendFiles(batch.TotalFileBytes));
+        else
+            Send(MessageKind.Unavailable, revision, request);
     }
 
     internal void ReceiveFiles(IReadOnlyList<string> roots, uint? expectedSequence)
