@@ -452,21 +452,12 @@ class RemoteSessionController extends ChangeNotifier {
   StreamSubscription<String>? _sessionEstablishedSub;
   int _clipboardGeneration = 0;
   ClipboardTransferPhase _clipboardStatus = ClipboardTransferPhase.idle;
-  Timer? _clipboardStatusTimer;
 
   ClipboardTransferPhase get clipboardStatus => _clipboardStatus;
 
   void _setClipboardStatus(ClipboardTransferPhase phase) {
     if (_disposed) return;
-    _clipboardStatusTimer?.cancel();
-    _clipboardStatusTimer = null;
     _clipboardStatus = phase;
-    if (phase.isTerminal) {
-      _clipboardStatusTimer = Timer(
-        const Duration(seconds: 4),
-        () => _setClipboardStatus(ClipboardTransferPhase.idle),
-      );
-    }
     notifyListeners();
   }
 
@@ -3274,8 +3265,6 @@ class RemoteSessionController extends ChangeNotifier {
   Future<void> _releaseNative() async {
     _clipboardGeneration++;
     unawaited(platformBridge.cancelPendingClipboardWrite());
-    _clipboardStatusTimer?.cancel();
-    _clipboardStatusTimer = null;
     _clipboardStatus = ClipboardTransferPhase.idle;
     _portMapping?.dispose();
     _portMapping = null;

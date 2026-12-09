@@ -11,6 +11,15 @@ public static partial class WindowsClipboardHelper
     private const uint CfBitmap = 2;
     private const uint CfTiff = 6;
     private static readonly UTF8Encoding RawUtf8 = new(false, true);
+    private static readonly (string Mime, string Id, string? Name)[] RawAliases =
+    [
+        ("image/png", ClipboardRaw.WinPng, "PNG"),
+        ("image/jpeg", ClipboardRaw.WinJpeg, "JFIF"),
+        ("image/gif", ClipboardRaw.WinGif, "GIF"),
+        ("image/tiff", ClipboardRaw.WinTiff, null),
+        ("image/tiff", ClipboardRaw.WinNamedTiff, "TIFF"),
+        ("text/rtf", ClipboardRaw.WinRtf, "Rich Text Format"),
+    ];
 
     internal static unsafe byte[]? ReadRawClipboardPacket(uint expectedSequence, bool includeImages, long limit, out bool oversized)
     {
@@ -24,32 +33,18 @@ public static partial class WindowsClipboardHelper
             {
                 // CF_BITMAP exposes a GDI handle. Both bitmap byte formats can be read from the clipboard.
                 if (native == CfBitmap) continue;
-                string? nativeName = GetRawFormatName(native);
+                string? name = GetRawFormatName(native);
+                var mapped = Array.Find(RawAliases, entry => entry.Name == null ? native == CfTiff : entry.Name == name);
                 string? id = native switch
                 {
                     CfUnicodeText => ClipboardRaw.WinText,
-                    CfTiff => "image/tiff",
                     CfDib => ClipboardRaw.WinDib,
                     CfDibV5 => ClipboardRaw.WinDibV5,
                     _ when native == CfHtml => ClipboardRaw.WinHtml,
-                    _ => nativeName switch
-                    {
-                        "PNG" => "image/png",
-                        "JFIF" => "image/jpeg",
-                        "GIF" => "image/gif",
-                        "TIFF" => "image/tiff",
-                        "Rich Text Format" => "text/rtf",
-                        _ when nativeName != null && IsSafeRawMime(nativeName) => nativeName,
-                        _ => null
-                    }
+                    _ => mapped.Mime ?? (name != null && IsSafeRawMime(name) ? name : null),
                 };
                 if (id != null && (includeImages || !ClipboardRaw.IsImage(id)))
-                {
-                    string? alias = native == CfTiff ? ClipboardRaw.WinTiff :
-                        nativeName != null && id != nativeName && !id.StartsWith("win32:", StringComparison.Ordinal)
-                            ? $"win32:{nativeName}" : null;
-                    available.Add((native, id, alias));
-                }
+                    available.Add((native, id, mapped.Id));
             }
 
             var formats = new List<ClipboardRawFormat>();
@@ -57,13 +52,11 @@ public static partial class WindowsClipboardHelper
             int bodySize = 0;
             bool overLimit = false;
             bool tooManyFormats = false;
-            var originals = available.Select(item => item.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var aliasesWithIndependentBytes = available.GroupBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
-                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var originals = available.ToLookup(item => item.Id, StringComparer.OrdinalIgnoreCase);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (native, id, alias) in available)
             {
-                string nativeId = alias != null && aliasesWithIndependentBytes.Contains(id) ? alias : id;
+                string nativeId = alias != null && originals[id].Skip(1).Any() ? alias : id;
                 if (!seen.Add(nativeId)) continue;
                 IntPtr data = GetClipboardData(native);
                 if (data == IntPtr.Zero) continue;
@@ -197,15 +190,15 @@ public static partial class WindowsClipboardHelper
         ClipboardRaw.WinHtml => CfHtml,
         ClipboardRaw.WinDib => CfDib,
         ClipboardRaw.WinDibV5 => CfDibV5,
-        ClipboardRaw.WinPng => CfPng,
-        ClipboardRaw.WinJpeg => RegisterClipboardFormatW("JFIF"),
-        ClipboardRaw.WinGif => RegisterClipboardFormatW("GIF"),
-        ClipboardRaw.WinTiff => CfTiff,
-        ClipboardRaw.WinNamedTiff => RegisterClipboardFormatW("TIFF"),
-        ClipboardRaw.WinRtf => RegisterClipboardFormatW("Rich Text Format"),
-        _ when IsSafeRawMime(id) => RegisterClipboardFormatW(id),
-        _ => 0
+        _ => ResolveRegisteredRawFormat(id),
     };
+
+    private static uint ResolveRegisteredRawFormat(string id)
+    {
+        foreach (var alias in RawAliases)
+            if (alias.Id == id) return alias.Name == null ? CfTiff : RegisterClipboardFormatW(alias.Name);
+        return IsSafeRawMime(id) ? RegisterClipboardFormatW(id) : 0;
+    }
 
     internal static bool WriteRawClipboard(ClipboardRawBundle bundle, uint expectedSequence, bool includeImages,
         Action<uint> onWritten, out bool duplicate)
@@ -245,7 +238,12 @@ public static partial class WindowsClipboardHelper
             }
             if (writes.Count == 0) return false;
             foreach (var (mime, bytes) in compatibleAliases)
-                if (!PrepareCompatibleAliases(mime, bytes.Span)) return false;
+            foreach (var alias in RawAliases)
+            {
+                if (!string.Equals(mime, alias.Mime, StringComparison.OrdinalIgnoreCase)) continue;
+                uint native = alias.Name == null ? CfTiff : RegisterClipboardFormatW(alias.Name);
+                if (native != 0 && !usedFormats.Contains(native) && !Prepare(native, bytes.Span)) return false;
+            }
             if (!portableText.IsEmpty && !usedFormats.Contains(CfUnicodeText))
             {
                 try
@@ -280,19 +278,6 @@ public static partial class WindowsClipboardHelper
             foreach (var (_, handle) in writes)
                 if (handle != IntPtr.Zero) GlobalFree(handle);
         }
-
-        bool PrepareCompatibleAliases(string mime, ReadOnlySpan<byte> bytes) => mime.ToLowerInvariant() switch
-        {
-            "image/png" => PrepareAlias(CfPng, bytes),
-            "image/jpeg" => PrepareAlias(RegisterClipboardFormatW("JFIF"), bytes),
-            "image/gif" => PrepareAlias(RegisterClipboardFormatW("GIF"), bytes),
-            "image/tiff" => PrepareAlias(CfTiff, bytes) && PrepareAlias(RegisterClipboardFormatW("TIFF"), bytes),
-            "text/rtf" => PrepareAlias(RegisterClipboardFormatW("Rich Text Format"), bytes),
-            _ => true
-        };
-
-        bool PrepareAlias(uint alias, ReadOnlySpan<byte> bytes) =>
-            alias == 0 || usedFormats.Contains(alias) || Prepare(alias, bytes);
 
         bool Prepare(uint format, ReadOnlySpan<byte> bytes)
         {

@@ -25,8 +25,10 @@ internal sealed class WindowsFileClipboard : IDisposable
         public WindowsVirtualClipboard? Clipboard { get; set; }
     }
 
-    private sealed record SourcePaste(uint Revision, string Summary, long TotalBytes, ClipboardFileSource Source)
+    private sealed record SourcePaste(uint Revision, ClipboardFileSource Source)
     {
+        public string Summary => Source.Offer.Summary;
+        public long TotalBytes => Source.Offer.TotalBytes;
         public long LastReadAt { get; set; } = Environment.TickCount64;
         public int PendingRanges { get; set; }
         public bool Closed { get; set; }
@@ -419,7 +421,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                     if (!_sources.TryGetValue(pasteId, out paste) && opensPaste && _channel.HasClipboardPeer &&
                         _sources.Count < MaxConcurrentRanges * 4 && CurrentSelection(revision) is { Source: { } source })
                     {
-                        _sources.Add(pasteId, paste = new SourcePaste(revision, source.Offer.Summary, source.Offer.TotalBytes, source.Retain()));
+                        _sources.Add(pasteId, paste = new SourcePaste(revision, source.Retain()));
                         started = true;
                     }
                     if (paste?.Revision == revision && (opensPaste || paste.Source.ContainsRange(entryIndex, offset, count)))

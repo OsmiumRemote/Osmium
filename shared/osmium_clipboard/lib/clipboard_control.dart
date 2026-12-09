@@ -30,10 +30,6 @@ class ClipboardStamp {
   final Uint8List source;
   final int copyId;
 
-  String get sourceKey =>
-      source.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
-  String get key => '$sourceKey:$copyId';
-
   static bool validSource(Uint8List bytes) =>
       bytes.length == sourceBytes && bytes.any((byte) => byte != 0);
 
@@ -65,6 +61,31 @@ class ClipboardStamp {
     if (!validSource(source) || copiedAt < 0) return null;
     return ClipboardStamp(copiedAt, source, data.getUint64(24, Endian.little));
   }
+}
+
+typedef ClipboardPeer = ({
+  Uint8List source,
+  int features,
+  int capabilities,
+  int limitMiB,
+});
+
+ClipboardPeer? readClipboardPeer(Uint8List packet, int offset, Uint8List? boundSource) {
+  final first = offset + 3;
+  final end = first + ClipboardStamp.sourceBytes;
+  if (packet.length < end || (packet[offset + 2] & 0x08) == 0) return null;
+  final source = Uint8List.sublistView(packet, first, end);
+  if (!ClipboardStamp.validSource(source) ||
+      (boundSource != null && !ClipboardStamp.sameSource(boundSource, source))) {
+    return null;
+  }
+  final limit = packet[offset + 1];
+  return (
+    source: boundSource ?? Uint8List.fromList(source).asUnmodifiableView(),
+    features: packet[offset + 2],
+    capabilities: packet[offset],
+    limitMiB: limit >= 1 && limit <= 64 ? limit : 5,
+  );
 }
 
 enum ClipboardReceipt { synced, cancelled, failed }

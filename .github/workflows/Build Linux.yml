@@ -10,6 +10,7 @@ on:
       - 'mobile/android/app/src/main/cpp/**'
       - 'mobile/third_party/**'
       - 'native/deps/opus/**'
+      - 'native/posix/ClipboardFile.cpp'
       - 'native/osmium-engine/include/**'
       - '.github/workflows/Build Linux.yml'
 

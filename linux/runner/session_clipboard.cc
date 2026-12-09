@@ -29,6 +29,17 @@ constexpr size_t kMaxFormats = 64;
 constexpr size_t kStampSize = 32;
 constexpr size_t kSourceOffset = 8;
 constexpr size_t kSourceSize = 16;
+constexpr struct {
+  const char* format;
+  const char* target;
+  bool readAlias = true;
+} kNativeAliases[] = {
+  {"text/plain;charset=utf-8", "UTF8_STRING"},
+  {"text/plain;charset=utf-8", "text/plain", false},
+  {"text/rtf", "application/rtf"},
+  {"image/bmp", "image/x-bmp"},
+  {"image/bmp", "image/x-MS-bmp"},
+};
 
 bool MimeTokenChar(char value) {
   return g_ascii_isalnum(value) || value == 0x60 || (value && strchr("!#$%&'*+-.^_|~", value));
@@ -68,8 +79,12 @@ std::string CanonicalMime(std::string_view mime) {
       !std::all_of(type.begin() + slash + 1, type.end(), MimeTokenChar)) return {};
   auto name = LowerAscii(type);
   if (IsClipboardTransportType(name)) return {};
-  if (name == "application/rtf") name = "text/rtf";
-  if (name == "image/x-bmp" || name == "image/x-ms-bmp") name = "image/bmp";
+  for (const auto& alias : kNativeAliases) {
+    if (alias.readAlias && g_ascii_strcasecmp(name.c_str(), alias.target) == 0) {
+      name = alias.format;
+      break;
+    }
+  }
   if (separator == std::string_view::npos) return name;
 
   const auto parameters = mime.substr(separator + 1);
@@ -564,13 +579,9 @@ struct WriteRequest {
     if (fl_value_get_type(formats) != FL_VALUE_TYPE_MAP || fl_value_get_length(formats) > kMaxFormats) return false;
     size_t total = 0;
     g_autoptr(FlValue) publishedValues = fl_value_new_list();
-    std::optional<ClipboardContent::Entry> text;
-    std::optional<ClipboardContent::Entry> rtf;
-    std::optional<ClipboardContent::Entry> bmp;
     for (size_t index = 0; index < fl_value_get_length(formats); ++index) {
       const char* name = ReadString(fl_value_get_map_key(formats, index), 255);
       if (!name) return false;
-      const std::string_view id(name);
       const char* target = NativeTargetForFormat(window, name);
       if (!target) continue;
       auto* value = fl_value_get_map_value(formats, index);
@@ -581,18 +592,16 @@ struct WriteRequest {
       const auto* bytes = fl_value_get_uint8_list(value);
       content->Add(target, bytes ? bytes : reinterpret_cast<const guchar*>(""), length);
       fl_value_append(publishedValues, value);
-      if (id == "text/plain;charset=utf-8") text = content->entries.back();
-      if (id == "text/rtf") rtf = content->entries.back();
-      if (id == "image/bmp") bmp = content->entries.back();
     }
-    if (text) {
-      content->AddAlias("UTF8_STRING", *text);
-      content->AddAlias("text/plain", *text);
-    }
-    if (rtf) content->AddAlias("application/rtf", *rtf);
-    if (bmp) {
-      content->AddAlias("image/x-bmp", *bmp);
-      content->AddAlias("image/x-MS-bmp", *bmp);
+    for (const auto& alias : kNativeAliases) {
+      const auto target = Target(alias.format);
+      const auto& entries = content->entries;
+      const auto entry = std::find_if(entries.begin(), entries.end(),
+          [target](const auto& item) { return item.target == target; });
+      if (entry != entries.end()) {
+        const auto original = *entry;
+        content->AddAlias(alias.target, original);
+      }
     }
     if (content->entries.empty()) return false;
     content->publishedValues = g_steal_pointer(&publishedValues);

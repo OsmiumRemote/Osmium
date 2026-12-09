@@ -33,7 +33,7 @@ public sealed class WindowsClipboardSync(
 
     public void Check(bool refresh = false, bool refreshFiles = false)
     {
-        if (_stopped || !isActive() || canWatch?.Invoke() == false) return;
+        if (_stopped || !isActive() || !channel.HasClipboardPeer || canWatch?.Invoke() == false) return;
         lock (_gate)
         {
             uint sequence = WindowsClipboardHelper.GetSequenceNumber();
@@ -68,12 +68,6 @@ public sealed class WindowsClipboardSync(
 
         try
         {
-            for (int attempt = 1; attempt < MaxAttempts && !channel.ClipboardCapabilitiesKnown; attempt++)
-            {
-                if (!IsCurrent()) return;
-                await Task.Delay(100 * attempt).ConfigureAwait(false);
-            }
-
             if (hasFiles)
             {
                 for (int attempt = 1; attempt <= MaxAttempts && IsCurrent(); attempt++)

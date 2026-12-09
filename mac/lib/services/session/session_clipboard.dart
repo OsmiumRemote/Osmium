@@ -35,7 +35,7 @@ class SessionClipboard {
         }
       }));
     };
-    _channel.outgoingClipboardFileStatus = (phase, progress) {
+    _channel.outgoingClipboardFileStatus = (phase) {
       _setStatus(phase, incoming: false, file: true);
     };
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _poll());
@@ -68,6 +68,7 @@ class SessionClipboard {
   int? _lastFileOfferRevision;
   _ClipboardFileOffer? _incomingOffer;
   _ClipboardFileOffer? _publishingOffer;
+  ClipboardFileDownload? _displayedDownload;
   StreamSubscription<Map<Object?, Object?>>? _clipboardFileEvents;
   bool _hasFinderPaste = false;
 
@@ -87,7 +88,7 @@ class SessionClipboard {
 
   void _fileOfferChanged() {
     if (_timer == null) return;
-    if (_channel.latestClipboardDownload == null) {
+    if (_displayedDownload == null) {
       _fileStatus(hasFileOffer ? 'offered' : 'expired');
     } else {
       _onChanged?.call();
@@ -121,10 +122,10 @@ class SessionClipboard {
     var handled = true;
     if (bytes != null) {
       if (!_canReceiveClipboardFiles || stamp == null) return false;
-      if (_hasFinderPaste && expected == null) return false;
       final manifest = ClipboardFileManifest.parse(bytes);
       if (manifest == null) return false;
-      if (previous != null && previous.stamp.key == stamp.key) {
+      if (previous != null && previous.stamp.copyId == stamp.copyId &&
+          previous.stamp.matchesSource(stamp.source)) {
         if (previous.stamp.copiedAt != stamp.copiedAt || !previous.manifest.matches(manifest)) return false;
         final retry = (local: previous.local, remote: remote, manifest: manifest, stamp: stamp);
         _incomingOffer = retry;
@@ -136,7 +137,8 @@ class SessionClipboard {
       final offer = (local: local, remote: remote, manifest: manifest, stamp: stamp);
       if (!_hasFinderPaste) {
         next = offer;
-      } else if (expected != null) {
+      } else {
+        if (expected == null) return false;
         _publishingOffer = offer;
         int? result;
         try {
@@ -152,8 +154,6 @@ class SessionClipboard {
         }
         if (result == 1) next = offer;
         handled = result == 1 || result == 2;
-      } else {
-        handled = false;
       }
     }
     _incomingOffer = next;
@@ -235,28 +235,19 @@ class SessionClipboard {
     Future<bool> Function() publish,
   ) async {
     if (!_canReceiveClipboardFiles) return false;
-    late final ClipboardFileDownload download;
-    download = ClipboardFileDownload(offer.manifest, staging, publish, onProgress: (_) {
-      if (_timer != null && identical(download, _channel.latestClipboardDownload) && !download.cancelledByUser) {
-        _onChanged?.call();
-      }
-    });
-    final result = _channel.requestClipboardFiles(offer.remote, download);
+    final download = ClipboardFileDownload(offer.manifest, staging, publish);
+    _displayedDownload = download;
     _fileStatus('transferring');
     var succeeded = false;
     try {
-      succeeded = await result;
+      succeeded = await _channel.requestClipboardFiles(offer.remote, download);
       return succeeded;
     } finally {
-      _fileStatus(succeeded ? 'synced' : download.cancelledByUser ? 'cancelled' : 'failed');
+      if (identical(_displayedDownload, download)) {
+        _displayedDownload = null;
+        _fileStatus(succeeded ? 'synced' : 'failed');
+      }
     }
-  }
-
-  void cancelFileRequest() {
-    final download = _channel.latestClipboardDownload;
-    if (download == null) return;
-    download.cancelledByUser = true;
-    _channel.cancelClipboardFiles(download);
   }
 
   Future<bool?> _writeIncoming(
@@ -286,6 +277,20 @@ class SessionClipboard {
 
   bool get _active => _timer != null && _canShare();
 
+  void _withdrawSelection() {
+    _channel.withdrawClipboardContent();
+    _channel.withdrawClipboardFiles();
+  }
+
+  Future<Map<Object?, Object?>?> _readSnapshot({required bool watch, bool manual = false}) =>
+      _platform.readSessionClipboard(
+        previousRevision: manual ? null : _revision,
+        manual: manual || (watch && _revision == null),
+        includeTextAndImage: watch,
+        includeFiles: watch && !manual && _channel.canSendClipboardFiles,
+        maxBytes: _channel.clipboardInlineLimit,
+      );
+
   Future<void> _poll() async {
     final offer = _incomingOffer;
     if (!_canReceiveClipboardFiles && offer != null) {
@@ -294,8 +299,7 @@ class SessionClipboard {
       _fileOfferChanged();
     }
     if (!_active || !_channel.canSendClipboard) {
-      _channel.withdrawClipboardContent();
-      _channel.withdrawClipboardFiles();
+      _withdrawSelection();
       _revision = null;
       _observedRevision = null;
       return;
@@ -308,13 +312,7 @@ class SessionClipboard {
     final readGeneration = _generation;
     try {
       final watch = _canWatch();
-      final snapshot = await _platform.readSessionClipboard(
-        previousRevision: _revision,
-        manual: watch && _revision == null,
-        includeTextAndImage: watch && _channel.canSendClipboard,
-        includeFiles: watch && _channel.canSendClipboardFiles,
-        maxBytes: _channel.clipboardInlineLimit,
-      );
+      final snapshot = await _readSnapshot(watch: watch);
       if (!_active || readGeneration != _generation || snapshot == null) return;
       if (snapshot['unavailable'] == true) {
         if (_revision != null) _generation++;
@@ -329,8 +327,7 @@ class SessionClipboard {
         if (_observedRevision == revision) return;
         _observedRevision = revision;
         _generation++;
-        _channel.withdrawClipboardContent();
-        _channel.withdrawClipboardFiles();
+        _withdrawSelection();
         return;
       }
       _observedRevision = revision;
@@ -340,8 +337,7 @@ class SessionClipboard {
           _readRetryRevision = revision;
           _readAttempts = 0;
           _generation++;
-          _channel.withdrawClipboardContent();
-          _channel.withdrawClipboardFiles();
+          _withdrawSelection();
         }
         if (++_readAttempts >= _maxAttempts) {
           _revision = revision;
@@ -353,15 +349,8 @@ class SessionClipboard {
       _readRetryRevision = null;
       _revision = revision;
       final generation = ++_generation;
-      _channel.withdrawClipboardContent();
-      _channel.withdrawClipboardFiles();
-      final paths = (snapshot['paths'] as List?)?.whereType<String>().toList();
-      if (snapshot['tooLarge'] != true && paths != null && paths.isNotEmpty &&
-          _channel.canSendClipboardFiles) {
-        unawaited(_sendFiles(paths, generation, revision));
-      } else {
-        unawaited(_sendContent(snapshot, generation));
-      }
+      _withdrawSelection();
+      unawaited(_sendSnapshot(snapshot, generation, includeFiles: true));
     } on Exception {
       // A copied file can disappear before the transfer starts.
     } finally {
@@ -375,10 +364,7 @@ class SessionClipboard {
     for (var attempt = 1; attempt <= _maxAttempts && _active; attempt++) {
       Map<Object?, Object?>? snapshot;
       try {
-        snapshot = await _platform.readSessionClipboard(
-          manual: true,
-          maxBytes: _channel.clipboardInlineLimit,
-        );
+        snapshot = await _readSnapshot(watch: true, manual: true);
       } on Exception {
         // Native clipboard access can briefly fail during a local copy.
       }
@@ -391,7 +377,7 @@ class SessionClipboard {
         _revision = snapshot['revision'] as int?;
         _observedRevision = _revision;
         _channel.withdrawClipboardContent();
-        return _sendContent(snapshot, generation);
+        return _sendSnapshot(snapshot, generation);
       }
       if (attempt < _maxAttempts) {
         await Future<void>.delayed(Duration(milliseconds: 60 * attempt));
@@ -400,32 +386,33 @@ class SessionClipboard {
     return false;
   }
 
-  Future<void> _sendFiles(List<String> paths, int generation, int revision) async {
+  Future<bool> _sendSnapshot(
+    Map<Object?, Object?> snapshot, int generation, {bool includeFiles = false}
+  ) async {
+    final revision = snapshot['revision'] as int?;
+    if (revision == null) return false;
     final stamp = _channel.clipboardStampFor(revision);
-    if (stamp == null) return;
-    bool isCurrent() =>
-        _active && generation == _generation && _channel.canSendClipboardFiles;
+    if (stamp == null) return false;
+    final oversized = snapshot['tooLarge'] == true;
+    final paths = includeFiles && !oversized
+        ? (snapshot['paths'] as List?)?.whereType<String>().toList() : null;
+    final files = paths != null && paths.isNotEmpty && _channel.canSendClipboardFiles;
+    bool isCurrent() => _active && generation == _generation &&
+        (files ? _channel.canSendClipboardFiles : _channel.canSendClipboard);
     Future<bool> ownsClipboard() async =>
         isCurrent() && await _platform.readClipboardRevision() == revision && isCurrent();
 
+    if (!files) {
+      if (!oversized && snapshot['formats'] is! Map) return false;
+      return _channel.sendClipboardSnapshot(snapshot, stamp, isCurrent, ownsClipboard: ownsClipboard);
+    }
     final sent = await _retrySend(
       isCurrent, () => _channel.offerClipboardFiles(paths, isCurrent, ownsClipboard, stamp),
     );
     if (!sent && isCurrent()) {
       _setStatus('failed', incoming: false, file: true);
     }
-  }
-
-  Future<bool> _sendContent(Map<Object?, Object?> snapshot, int generation) async {
-    final revision = snapshot['revision'] as int?;
-    if (revision == null) return false;
-    final stamp = _channel.clipboardStampFor(revision);
-    if (stamp == null ||
-        (snapshot['tooLarge'] != true && snapshot['formats'] is! Map)) return false;
-    bool isCurrent() => _active && _channel.canSendClipboard && generation == _generation;
-    Future<bool> ownsClipboard() async =>
-        isCurrent() && await _platform.readClipboardRevision() == revision && isCurrent();
-    return _channel.sendClipboardSnapshot(snapshot, stamp, isCurrent, ownsClipboard: ownsClipboard);
+    return sent;
   }
 
   Future<bool> _retrySend(bool Function() current, Future<bool> Function() send) async {

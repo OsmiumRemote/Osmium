@@ -65,7 +65,6 @@ private val fileMimeTypes = setOf(
     "inode/directory",
     "x-special/gnome-copied-files",
 )
-private val legacyStageNames = mapOf(PLAIN to "text.txt", HTML to "text.html", "image/png" to "image.png")
 private val clipboardReader = Executors.newSingleThreadExecutor()
 private val clipboardWriter = Executors.newSingleThreadExecutor()
 private data class PublishedClipboard(val stamp: String, val revision: Long?, val stage: File?) {
@@ -93,27 +92,13 @@ private fun String.concreteMimeType(): String? = takeIf {
 
 private fun representationFile(directory: File, index: Int) = File(directory, "representation-$index")
 
-private fun defaultMimeOrder(types: Set<String>): List<String> = types.sortedBy { it != PLAIN }
-
-private fun <T : Any> Map<String, T>.withPlainFallback(): Map<String, T> {
-    val plain = get(UTF8_PLAIN) ?: return this
-    if (PLAIN in this || size == MAX_FORMATS) return this
-    return linkedMapOf(PLAIN to plain).apply { putAll(this@withPlainFallback) }
-}
-
-private fun storeRepresentations(directory: File, formats: Map<String, ByteArray>) {
-    val types = defaultMimeOrder(formats.keys)
-    types.forEachIndexed { index, type ->
-        representationFile(directory, index).writeBytes(formats.getValue(type))
-    }
-    File(directory, REPRESENTATION_INDEX).writeText(types.joinToString("\n"))
-}
+private fun nativeTypeOrder(types: List<String>): List<String> =
+    if (PLAIN in types) types.sortedBy { it != PLAIN }
+    else if (UTF8_PLAIN in types && types.size < MAX_FORMATS) listOf(PLAIN) + types
+    else types
 
 private fun storedRepresentations(directory: File): Map<String, File> {
     val indexFile = File(directory, REPRESENTATION_INDEX)
-    if (!indexFile.isFile) {
-        return legacyStageNames.mapValues { (_, name) -> File(directory, name) }.filterValues(File::isFile)
-    }
     if (indexFile.length() > MAX_FORMATS * (MAX_MIME_LENGTH + 1)) return emptyMap()
     val types = try {
         indexFile.readLines()
@@ -123,9 +108,12 @@ private fun storedRepresentations(directory: File): Map<String, File> {
     if (types.size !in 1..MAX_FORMATS || types.toSet().size != types.size ||
         types.any { it.concreteMimeType() != it }
     ) return emptyMap()
-    return types.withIndex().associate { (index, type) ->
+    val files = types.withIndex().associate { (index, type) ->
         type to representationFile(directory, index)
-    }.filterValues(File::isFile).withPlainFallback()
+    }.filterValues(File::isFile)
+    return nativeTypeOrder(files.keys.toList()).associateWith {
+        files[it] ?: files.getValue(UTF8_PLAIN)
+    }
 }
 
 internal class SessionClipboard(private val activity: MainActivity) {
@@ -407,19 +395,21 @@ internal class SessionClipboard(private val activity: MainActivity) {
 
     private fun discardStage(directory: File) {
         if (!tokenPattern.matches(directory.name)) return
-        File(directory, REPRESENTATION_INDEX).delete()
-        for (index in 0 until MAX_FORMATS) representationFile(directory, index).delete()
-        for (name in legacyStageNames.values) File(directory, name).delete()
+        directory.listFiles()?.forEach(File::delete)
         directory.delete()
     }
 
     private fun stagedClip(directory: File, formats: Map<String, ByteArray>): ClipData {
-        storeRepresentations(directory, formats)
+        val types = formats.keys.toList()
+        formats.values.forEachIndexed { index, data ->
+            representationFile(directory, index).writeBytes(data)
+        }
+        File(directory, REPRESENTATION_INDEX).writeText(types.joinToString("\n"))
         val uri = Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT)
             .authority("${activity.packageName}.session-clipboard")
             .appendPath(directory.name)
             .build()
-        return ClipData("Osmium", defaultMimeOrder(formats.withPlainFallback().keys).toTypedArray(), ClipData.Item(uri))
+        return ClipData("Osmium", nativeTypeOrder(types).toTypedArray(), ClipData.Item(uri))
     }
 }
 

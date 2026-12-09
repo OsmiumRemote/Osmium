@@ -1018,7 +1018,7 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
   private static let remoteType = NSPasteboard.PasteboardType("com.osmium.clipboard.remote")
   private static let markerType = NSPasteboard.PasteboardType("com.osmium.clipboard.file-offer")
 
-  private struct Entry: Equatable {
+  private struct Entry {
     let size: Int64
     let directory: Bool
   }
@@ -1130,11 +1130,11 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
       var failed = false
       guard let items = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil,
         options: [], errorHandler: { _, _ in failed = true; return false }) else { return false }
-      var checked = Set<String>()
+      var checked = 0
       for case let item as URL in items {
         guard item.path.hasPrefix(root.path + "/") else { return false }
         let path = String(item.path.dropFirst(root.path.count + 1))
-        guard let entry = entries[path], checked.insert(path).inserted else { return false }
+        guard let entry = entries[path] else { return false }
         var info = stat()
         guard lstat(item.path, &info) == 0 else { return false }
         let kind = info.st_mode & S_IFMT
@@ -1143,8 +1143,9 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
         } else {
           guard kind == S_IFREG, info.st_nlink == 1, info.st_size == entry.size else { return false }
         }
+        checked += 1
       }
-      return !failed && checked.count == entries.count
+      return !failed && checked == entries.count
     }
 
     private func restoreProxy() {
@@ -1344,26 +1345,19 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
   private static func manifest(_ items: [[String: Any]]) -> [String: Entry]? {
     guard !items.isEmpty, items.count <= 10_000 else { return nil }
     var entries: [String: Entry] = [:]
-    var explicit = Set<String>()
-    let folder = Entry(size: 0, directory: true)
     for item in items {
       guard let path = item["relativePath"] as? String, let size = item["size"] as? Int64,
             let isDirectory = item["isDirectory"] as? Bool, size >= 0, !isDirectory || size == 0,
-            !path.contains("\\"), !path.utf8.contains(0), explicit.insert(path).inserted else { return nil }
+            !path.contains("\\"), !path.utf8.contains(0) else { return nil }
       let components = path.split(separator: "/", omittingEmptySubsequences: false)
       guard components.count <= 64, components.allSatisfy({
         !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.count <= 255
-      }) else { return nil }
-      let entry = Entry(size: size, directory: isDirectory)
-      guard entries[path] == nil || entries[path] == entry else { return nil }
-      entries[path] = entry
-      var ancestor = ""
-      for name in components.dropLast() {
-        ancestor += (ancestor.isEmpty ? "" : "/") + name
-        guard entries[ancestor] == nil || entries[ancestor] == folder else { return nil }
-        entries[ancestor] = folder
+      }), entries.updateValue(Entry(size: size, directory: isDirectory), forKey: path) == nil else { return nil }
+    }
+    for path in entries.keys {
+      if let slash = path.lastIndex(of: "/"), entries[String(path[..<slash])]?.directory != true {
+        return nil
       }
-      if entries.count > 10_000 { return nil }
     }
     return entries
   }

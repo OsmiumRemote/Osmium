@@ -36,9 +36,7 @@ enum ClipboardTransferPhase {
   succeeded,
   failed,
   tooLarge,
-  disabled;
-
-  bool get isTerminal => this != idle && this != syncing;
+  disabled,
 }
 
 class AuxTransferProgressEvent {
@@ -262,14 +260,12 @@ class AuxTransferChannel {
   int _maxFileMb = 512;
   int _maxClipboardMb = 16;
   int _clipboardInlineMb = 5;
-  int _remoteClipboardInlineMb = 5;
   final Uint8List? _localClipboardSource;
   final Future<void> Function(Uint8List)? _clipboardSourceConnected;
   final Future<void> Function(Uint8List)? _clearSessionClipboard;
   final Future<void> Function()? _cancelPendingClipboardWrite;
-  Uint8List? _peerClipboardSource;
+  ClipboardPeer? _peerClipboard;
   ClipboardSourceLease? _clipboardSourceLease;
-  bool _peerClipboardBound = false;
   int _lastRemoteConfigSeq = -1;
   bool _sharedClipboard = false;
   bool _remoteSharedClipboard = true;
@@ -292,10 +288,10 @@ class AuxTransferChannel {
     onClipboardStateChanged?.call(outgoing, state);
   }
   bool get peerSupportsRawClipboard =>
-      _localClipboardSource != null && _peerClipboardBound;
+      _localClipboardSource != null && _peerClipboard != null;
   bool get clipboardSharingActive => _sharedClipboard && _remoteSharedClipboard;
   int get clipboardLimitBytes =>
-      min(_clipboardInlineMb, _remoteClipboardInlineMb) * _mib;
+      min(_clipboardInlineMb, _peerClipboard?.limitMiB ?? 5) * _mib;
   bool _disposed = false;
 
   final Map<int, _OutgoingTransfer> _outgoing = {};
@@ -745,35 +741,15 @@ class AuxTransferChannel {
   }
 
   void _updatePeerClipboardCapabilities(Uint8List data, int offset) {
-    _remoteClipboardInlineMb =
-        data.length > offset + 1 && data[offset + 1] <= 64
-        ? data[offset + 1]
-        : 5;
-    final sourceOffset = offset + 3;
-    _peerClipboardBound = false;
-    if (data.length < sourceOffset + _clipboardSourceBytes ||
-        (data[offset + 2] & _clipboardRawCapability) == 0) {
-      return;
-    }
-    final advertised = Uint8List.sublistView(
-      data,
-      sourceOffset,
-      sourceOffset + _clipboardSourceBytes,
-    );
-    if (!ClipboardStamp.validSource(advertised)) return;
-    final peerSource = _peerClipboardSource;
-    if (peerSource == null) {
-      final bound = Uint8List.fromList(advertised);
-      _peerClipboardSource = bound;
-      if (_localClipboardSource != null) {
-        final lease = ClipboardSourceLease(bound);
-        _clipboardSourceLease = lease;
-        final connected = _clipboardSourceConnected;
-        if (lease.isFirst && connected != null) unawaited(connected(bound));
-      }
-      _peerClipboardBound = true;
-    } else {
-      _peerClipboardBound = ClipboardStamp.sameSource(peerSource, advertised);
+    final previous = _peerClipboard;
+    final peer = readClipboardPeer(data, offset, previous?.source);
+    if (peer == null) return;
+    _peerClipboard = peer;
+    if (previous == null && _localClipboardSource != null) {
+      final lease = ClipboardSourceLease(peer.source);
+      _clipboardSourceLease = lease;
+      final connected = _clipboardSourceConnected;
+      if (lease.isFirst && connected != null) unawaited(connected(peer.source));
     }
   }
 
@@ -979,7 +955,7 @@ class AuxTransferChannel {
         peerSupportsRawClipboard &&
         identical(_incoming[inc.id], inc);
     final write = writeClipboardContent;
-    final peerSource = _peerClipboardSource;
+    final peerSource = _peerClipboard?.source;
     final content = peerSource != null && bytes.length == inc.totalBytes
         ? ClipboardExchange.decodeRawBody(
             bytes,
@@ -1450,7 +1426,7 @@ class AuxTransferChannel {
     _incoming.clear();
     _recentlyCompleted.clear();
     _clipboard.clear();
-    final source = _peerClipboardSource;
+    final source = _peerClipboard?.source;
     final clear = _clearSessionClipboard;
     if (_clipboardSourceLease?.close() == true && source != null) {
       ClipboardCopyHistory.clear(source);

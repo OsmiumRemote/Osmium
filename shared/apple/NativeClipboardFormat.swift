@@ -63,11 +63,6 @@ enum NativeClipboardFormat {
     return type.identifier
   }
 
-  static func category(_ format: String) -> String {
-    if format == "text/html" || format == "text/rtf" { return "html" }
-    return format.hasPrefix("image/") ? "image" : "text"
-  }
-
   static func canPublish(_ data: Data, as identifier: String) -> Bool {
     // Generic URL types can carry file URLs even when a file-specific type is absent.
     guard UTType(identifier)?.conforms(to: .url) == true else { return true }

@@ -51,30 +51,27 @@ internal sealed class ClipboardSourceLease
     internal ClipboardSourceLease(Guid peer)
     {
         _name = $@"Local\Osmium.Clipboard.{ClipboardSessionIdentity.SourceUuid:N}.{peer:N}";
-        _handle = Locked(() => new EventWaitHandle(false, EventResetMode.ManualReset, _name));
+        Locked(() => _handle = new EventWaitHandle(false, EventResetMode.ManualReset, _name));
     }
 
     // Serialize probes too: a transient handle from one closer must not look
     // like a live peer to a second closer in another process.
-    private T Locked<T>(Func<T> action)
+    private void Locked(Action action)
     {
         using var mutex = new Mutex(false, _name + ".lock");
         try { mutex.WaitOne(); } catch (AbandonedMutexException) { }
-        try { return action(); }
+        try { action(); }
         finally { mutex.ReleaseMutex(); }
     }
 
-    internal bool Close(Action? onLast = null) => Locked(() =>
+    internal void Close(Action onLast) => Locked(() =>
     {
-        if (_handle == null) return false;
+        if (_handle == null) return;
         _handle.Dispose();
         _handle = null;
-        if (!EventWaitHandle.TryOpenExisting(_name, out var remaining))
-        {
-            onLast?.Invoke();
-            return true;
-        }
-        remaining.Dispose();
-        return false;
+        if (EventWaitHandle.TryOpenExisting(_name, out var remaining))
+            remaining.Dispose();
+        else
+            onLast();
     });
 }
