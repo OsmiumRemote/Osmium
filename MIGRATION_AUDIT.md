@@ -24,7 +24,7 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 
 | Upstream C# source | Missing C++ behavior | Status |
 | --- | --- | --- |
-| `Views/LanDevicesPage.xaml.cs`, `Network/Lan/LanRemoteService.cs`, `Network/P2PCoordinator.Lan.cs` | LAN host control, pairing approval, authorization/revocation, LAN media session, connect/probe/forget actions | C++ discovery page and detected/paired/offline list are wired. Hosting, pairing, access approval, media session and remaining actions are not migrated |
+| `Views/LanDevicesPage.xaml.cs`, `Network/Lan/LanRemoteService.cs`, `Network/P2PCoordinator.Lan.cs` | LAN host control, two-sided pairing approval, authorization/revocation, LAN media session, connect/probe/forget actions | `Core/LanRemoteService.cpp` now has the outbound TLS-pinned probe and two-phase pairing operations; `ViewModels/LanDevicesViewModel.cpp` and `UI/Xaml/View/Pages/LanDevicesPage.xaml(.cpp)` expose discovery selection and the outgoing code-confirmation dialog. Host listener and incoming approval, connect/media session, host settings, manual probe UI, and forget/revoke actions are still missing; no end-to-end LAN session is claimed |
 | `Network/Lan/LanNetwork.cs`, `Network/LanDiscovery.cs` | Private-subnet enumeration/address validation, UDP search packets, nonce/source checks and peer parsing | Search flow is ported to `Core/LanNetwork.ixx/.cpp` and `Core/LanDiscovery.ixx/.cpp`, with a C++ MVVM page. UDP responder/rate limiting remains with host enablement |
 | `Network/Lan/LanIdentityStore.cs` | ECDSA identity certificate, DPAPI-protected PFX, bounded trust list and atomic persistence | `Core/LanIdentityStore.ixx/.cpp` added and used by `LanRemoteService` to merge saved peers; TLS/pairing consumers and build verification pending |
 | `Network/Lan/LanProtocol.cs`, `LanPairing.cs` | TLS 1.2/1.3 mutual-auth channel, `osmium-lan/1` ALPN/framing, peer certificate pin checks and pairing-code commitment exchange | `Core/LanProtocol.ixx/.cpp` and `Core/LanPairing.ixx/.cpp` implemented; not yet wired to LAN host/client actions or approval UI, and not build-verified |
@@ -38,12 +38,14 @@ The six C# files retained in the current branch are reference fragments for thes
 
 - The local `master` merge (`b75b5c9`) and remote `feat/cpp` localization commit (`378a19b`) are integrated. No merge-conflict paths remain.
 - Patch whitespace checks passed after the integration.
-- The LAN helper/view-model/page files and their project entries are registered; the project XML parses and the English/Chinese discovery strings are present.
+- The LAN helper/view-model/page files and their project entries are registered; the project XML parses, English/Chinese discovery and outbound pairing strings are present, and the outgoing pairing button is bound to the selected online unpaired peer.
 - The Windows app/updater project item inventory, module dependency graph, XAML event declarations, IDL references and English/Chinese resource key parity were checked statically.
 - These checks establish source and project relationships only; they do not establish runtime behavior equivalence.
 
 ## Build status and next work
 
-The solution-context command `MSBuild Osmium.slnx /t:Osmium_App /p:Configuration=Debug /p:Platform=x64` did not reach the `Osmium.App` C++ compile. SDL and Updater linking failed with `LNK1101: incorrect MSPDB140.DLL version`; the installed Visual Studio instance is marked incomplete. The WDK restore also reported an SDK version fallback. No runtime tests were run.
+Remote refs were fetched before this batch. `origin/master` and `my/master` both remain at `b75b5c9`; local `feat/cpp` and `my/feat/cpp` both remain at `1d5b2f3`, so there were no new remote commits to merge and the master merge is already in history.
 
-Next migration batch: wire the TLS channel and pairing-code exchange into client and host LAN actions, add the two-sided approval UI, then port encrypted media offers and session lifecycle. After LAN is complete, port the terminal/ConPTY flow and low-level keyboard hook, then resume the file-to-file behavior audit and build verification.
+The current solution-level build did not reach any project C++ compilation. The .NET SDK MSBuild first failed to locate `Microsoft.Cpp.Default.props`; supplying the installed VS 18 C++ targets then exposed a task-host `MSB4018`/`TypeLoadException` for `CanonicalTrackedOutputFiles`, with `VCToolsInstallDir` undefined. A previous VS-context attempt also stopped at `LNK1101: incorrect MSPDB140.DLL version`. The installed toolchain is incomplete or mismatched. No runtime tests were run.
+
+The outgoing pairing UI and client-side pairing exchange are now mapped, but they cannot complete against this C++ branch until host listening and incoming pairing approval are migrated. Next: give the LAN service an application-owned lifetime; port `SetHosting`, the pairing window, inbound TLS request handling and incoming approval; then add the native LAN media offer and client/host session lifecycle, followed by host settings, manual probe and device forget/revoke actions. After LAN is complete, port the terminal/ConPTY flow and low-level keyboard hook, then continue the file-to-file behavior audit and build verification.

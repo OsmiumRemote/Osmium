@@ -136,7 +136,7 @@ namespace Osmium::Core
     }
 
     std::wstring ExchangeLanPairingCode(LanChannel& channel, LanIdentity const& identity,
-        bool host, std::stop_token cancellation)
+        bool host, std::stop_token cancellation, LanDeadline deadline)
     {
         auto ownFingerprint = identity.Fingerprint();
         auto peerFingerprint = channel.PeerFingerprint();
@@ -152,15 +152,15 @@ namespace Osmium::Core
             BCRYPT_USE_SYSTEM_PREFERRED_RNG), "BCryptGenRandom(LAN pairing)");
         auto commitment = Commit(host, controller, controlled, nonce);
         ArrayWiper commitmentWiper{commitment};
-        channel.Send(LanMessage::Commitment, std::as_bytes(std::span{commitment}), cancellation);
+        channel.Send(LanMessage::Commitment, std::as_bytes(std::span{commitment}), cancellation, deadline);
 
-        auto peerCommitmentBytes = channel.Expect(LanMessage::Commitment, 32, cancellation);
+        auto peerCommitmentBytes = channel.Expect(LanMessage::Commitment, 32, cancellation, deadline);
         VectorWiper peerCommitmentWiper{peerCommitmentBytes};
         auto peerCommitment = ToArray32(peerCommitmentBytes);
         ArrayWiper peerCommitmentArrayWiper{peerCommitment};
-        channel.Send(LanMessage::Reveal, std::as_bytes(std::span{nonce}), cancellation);
+        channel.Send(LanMessage::Reveal, std::as_bytes(std::span{nonce}), cancellation, deadline);
 
-        auto peerNonceBytes = channel.Expect(LanMessage::Reveal, 32, cancellation);
+        auto peerNonceBytes = channel.Expect(LanMessage::Reveal, 32, cancellation, deadline);
         VectorWiper peerNonceWiper{peerNonceBytes};
         auto peerNonce = ToArray32(peerNonceBytes);
         ArrayWiper peerNonceArrayWiper{peerNonce};

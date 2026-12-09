@@ -7,9 +7,13 @@
 
 import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Xaml;
+import winrt.Microsoft.UI.Xaml.Controls;
+import Osmium.Core.LocalizationService;
 
 namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 {
+    using ::Osmium::Core::LocalizationService;
+
     LanDevicesPage::LanDevicesPage()
     {
         InitializeComponent();
@@ -18,5 +22,32 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     void LanDevicesPage::Refresh_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
         static_cast<void>(m_viewModel.RefreshAsync());
+    }
+
+    winrt::fire_and_forget LanDevicesPage::Pair_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
+    {
+        const auto lifetime = get_strong();
+        try
+        {
+            const auto prompt = co_await m_viewModel.BeginPairingAsync();
+            if (prompt.empty()) co_return;
+
+            Microsoft::UI::Xaml::Controls::ContentDialog dialog;
+            Microsoft::UI::Xaml::Controls::TextBlock content;
+            content.Text(prompt);
+            content.TextWrapping(Microsoft::UI::Xaml::TextWrapping::Wrap);
+            dialog.XamlRoot(XamlRoot());
+            dialog.Title(LocalizationService::GetString(L"Lan_PairTitle"));
+            dialog.Content(content);
+            dialog.PrimaryButtonText(LocalizationService::GetString(L"Lan_MatchingCodes"));
+            dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
+            dialog.DefaultButton(Microsoft::UI::Xaml::Controls::ContentDialogButton::Close);
+            const auto result = co_await dialog.ShowAsync();
+            co_await m_viewModel.CompletePairingAsync(result == Microsoft::UI::Xaml::Controls::ContentDialogResult::Primary);
+        }
+        catch (...)
+        {
+            m_viewModel.CancelRefresh();
+        }
     }
 }

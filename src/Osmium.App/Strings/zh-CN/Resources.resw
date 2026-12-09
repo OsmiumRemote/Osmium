@@ -1310,6 +1310,7 @@
   <data name="Lan_MatchingCodes" xml:space="preserve"><value>配对码一致</value></data>
   <data name="Lan_PairIncomingFmt" xml:space="preserve"><value>{0}（{1}）请求控制这台电脑。确认前，请在两台电脑上核对配对码。&#10;&#10;配对码 {2}</value></data>
   <data name="Lan_PairOutgoingFmt" xml:space="preserve"><value>正在与{0}（{1}）配对。确认前，请在两台电脑上核对配对码。&#10;&#10;配对码 {2}</value></data>
+  <data name="Lan_PairingStarting" xml:space="preserve"><value>正在与设备建立安全连接…</value></data>
   <data name="Lan_AccessPromptFmt" xml:space="preserve"><value>允许已配对的设备{0}（{1}）通过局域网控制本机？</value></data>
   <data name="Lan_ErrorAddress" xml:space="preserve"><value>请输入本机所在局域网内的IPv4地址和有效端口</value></data>
   <data name="Lan_ErrorBusy" xml:space="preserve"><value>当前有会话或配对请求正在处理，请稍后重试</value></data>

@@ -1310,6 +1310,7 @@
   <data name="Lan_MatchingCodes" xml:space="preserve"><value>Codes match</value></data>
   <data name="Lan_PairIncomingFmt" xml:space="preserve"><value>{0} ({1}) is requesting permission to control this PC. Compare the codes on both PCs before approving.&#10;&#10;Pairing code {2}</value></data>
   <data name="Lan_PairOutgoingFmt" xml:space="preserve"><value>Pairing with {0} ({1}). Compare the codes on both PCs before approving.&#10;&#10;Pairing code {2}</value></data>
+  <data name="Lan_PairingStarting" xml:space="preserve"><value>Connecting securely to the device…</value></data>
   <data name="Lan_AccessPromptFmt" xml:space="preserve"><value>Allow the paired device {0} ({1}) to control this PC over the local network?</value></data>
   <data name="Lan_ErrorAddress" xml:space="preserve"><value>Enter an IPv4 address on the local subnet and a valid port</value></data>
   <data name="Lan_ErrorBusy" xml:space="preserve"><value>A session or pairing request is already in progress</value></data>

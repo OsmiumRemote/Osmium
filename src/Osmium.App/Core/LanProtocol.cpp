@@ -64,12 +64,20 @@ namespace Osmium::Core
             return address;
         }
 
-        void WaitSocket(SOCKET socket, short events, std::stop_token cancellation)
+        void WaitSocket(SOCKET socket, short events, std::stop_token cancellation, LanDeadline deadline)
         {
             while (!cancellation.stop_requested())
             {
+                int timeout = 50;
+                if (deadline != LanDeadline::max())
+                {
+                    const auto now = std::chrono::steady_clock::now();
+                    if (now >= deadline) throw LanRemoteException(L"Lan_ErrorTimeout");
+                    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+                    timeout = static_cast<int>(std::clamp<std::int64_t>(remaining, 1, timeout));
+                }
                 WSAPOLLFD descriptor{socket, events, 0};
-                const int result = WSAPoll(&descriptor, 1, 50);
+                const int result = WSAPoll(&descriptor, 1, timeout);
                 if (result > 0)
                 {
                     if (descriptor.revents & (events | POLLERR | POLLHUP | POLLNVAL)) return;
@@ -197,14 +205,14 @@ namespace Osmium::Core
                 ThrowWin32(static_cast<DWORD>(WSAGetLastError()), "bind(LAN TCP)");
         }
 
-        void ConnectSocket(LanEndpoint target, std::stop_token cancellation)
+        void ConnectSocket(LanEndpoint target, std::stop_token cancellation, LanDeadline deadline)
         {
             const auto endpoint = ToSockaddr(target);
             if (::connect(socket.Value, reinterpret_cast<sockaddr const*>(&endpoint), sizeof(endpoint)) == 0) return;
             const int error = WSAGetLastError();
             if (error != WSAEWOULDBLOCK && error != WSAEINPROGRESS && error != WSAEALREADY)
                 ThrowWin32(static_cast<DWORD>(error), "connect(LAN TCP)");
-            WaitSocket(socket.Value, POLLWRNORM, cancellation);
+            WaitSocket(socket.Value, POLLWRNORM, cancellation, deadline);
             int socketError{};
             int length = sizeof(socketError);
             if (getsockopt(socket.Value, SOL_SOCKET, SO_ERROR,
@@ -261,12 +269,12 @@ namespace Osmium::Core
             credentials.Valid = true;
         }
 
-        void SendRaw(std::span<std::byte const> bytes, std::stop_token cancellation)
+        void SendRaw(std::span<std::byte const> bytes, std::stop_token cancellation, LanDeadline deadline)
         {
             std::size_t sent{};
             while (sent < bytes.size())
             {
-                WaitSocket(socket.Value, POLLWRNORM, cancellation);
+                WaitSocket(socket.Value, POLLWRNORM, cancellation, deadline);
                 const int result = ::send(socket.Value, reinterpret_cast<char const*>(bytes.data() + sent),
                     static_cast<int>(std::min<std::size_t>(bytes.size() - sent, INT_MAX)), 0);
                 if (result == SOCKET_ERROR)
@@ -280,12 +288,12 @@ namespace Osmium::Core
             }
         }
 
-        void ReceiveMore(std::vector<std::byte>& destination, std::stop_token cancellation)
+        void ReceiveMore(std::vector<std::byte>& destination, std::stop_token cancellation, LanDeadline deadline)
         {
             std::array<std::byte, 16 * 1024> buffer{};
             for (;;)
             {
-                WaitSocket(socket.Value, POLLRDNORM, cancellation);
+                WaitSocket(socket.Value, POLLRDNORM, cancellation, deadline);
                 const int result = ::recv(socket.Value, reinterpret_cast<char*>(buffer.data()),
                     static_cast<int>(buffer.size()), 0);
                 if (result == SOCKET_ERROR)
@@ -314,14 +322,14 @@ namespace Osmium::Core
             input.clear();
         }
 
-        void Handshake(bool server, std::stop_token cancellation)
+        void Handshake(bool server, std::stop_token cancellation, LanDeadline deadline)
         {
             std::vector<std::byte> incoming;
             const auto alpnBytes = MakeAlpnBuffer();
             SecBuffer alpnBuffer{static_cast<ULONG>(alpnBytes.size()), SECBUFFER_APPLICATION_PROTOCOLS,
                 const_cast<std::byte*>(alpnBytes.data())};
             bool firstClientCall = !server;
-            if (server) ReceiveMore(incoming, cancellation);
+            if (server) ReceiveMore(incoming, cancellation, deadline);
 
             for (;;)
             {
@@ -333,7 +341,7 @@ namespace Osmium::Core
                 }
                 else
                 {
-                    if (incoming.empty()) ReceiveMore(incoming, cancellation);
+                    if (incoming.empty()) ReceiveMore(incoming, cancellation, deadline);
                     inputBuffers[0] = {static_cast<ULONG>(incoming.size()), SECBUFFER_TOKEN, incoming.data()};
                     inputBuffers[1] = {0, SECBUFFER_EMPTY, nullptr};
                     inputDescriptor = {SECBUFFER_VERSION, static_cast<ULONG>(inputBuffers.size()), inputBuffers.data()};
@@ -381,12 +389,12 @@ namespace Osmium::Core
                 if (outputBuffer.pvBuffer && outputBuffer.cbBuffer)
                 {
                     const auto* token = static_cast<std::byte const*>(outputBuffer.pvBuffer);
-                    SendRaw(std::span<std::byte const>(token, outputBuffer.cbBuffer), cancellation);
+                    SendRaw(std::span<std::byte const>(token, outputBuffer.cbBuffer), cancellation, deadline);
                 }
 
                 if (status == SEC_E_INCOMPLETE_MESSAGE)
                 {
-                    ReceiveMore(incoming, cancellation);
+                    ReceiveMore(incoming, cancellation, deadline);
                     continue;
                 }
                 if (status == SEC_I_CONTINUE_NEEDED)
@@ -440,7 +448,8 @@ namespace Osmium::Core
                 throw LanRemoteException(L"Lan_ErrorUnavailable");
         }
 
-        void SendFrame(LanMessage type, std::span<std::byte const> payload, std::stop_token cancellation)
+        void SendFrame(LanMessage type, std::span<std::byte const> payload, std::stop_token cancellation,
+            LanDeadline deadline)
         {
             if (payload.size() > MaxPayload) throw std::invalid_argument("LAN message exceeds the maximum payload");
             std::lock_guard sendLock(sendMutex);
@@ -476,15 +485,16 @@ namespace Osmium::Core
             for (auto const& buffer : buffers)
             {
                 if (buffer.cbBuffer == 0 || buffer.BufferType == SECBUFFER_EMPTY) continue;
-                SendRaw(std::span<std::byte const>(static_cast<std::byte const*>(buffer.pvBuffer), buffer.cbBuffer), cancellation);
+                SendRaw(std::span<std::byte const>(static_cast<std::byte const*>(buffer.pvBuffer), buffer.cbBuffer),
+                    cancellation, deadline);
             }
         }
 
-        bool FillPlain(std::stop_token cancellation)
+        bool FillPlain(std::stop_token cancellation, LanDeadline deadline)
         {
             while (!peerClosed)
             {
-                if (encryptedInput.empty()) ReceiveMore(encryptedInput, cancellation);
+                if (encryptedInput.empty()) ReceiveMore(encryptedInput, cancellation, deadline);
                 std::array<SecBuffer, 4> buffers{{
                     {static_cast<ULONG>(encryptedInput.size()), SECBUFFER_DATA, encryptedInput.data()},
                     {0, SECBUFFER_EMPTY, nullptr},
@@ -499,7 +509,7 @@ namespace Osmium::Core
                 }
                 if (status == SEC_E_INCOMPLETE_MESSAGE)
                 {
-                    ReceiveMore(encryptedInput, cancellation);
+                    ReceiveMore(encryptedInput, cancellation, deadline);
                     continue;
                 }
                 if (status == SEC_I_CONTEXT_EXPIRED)
@@ -527,12 +537,12 @@ namespace Osmium::Core
             return false;
         }
 
-        bool ReadExact(std::span<std::byte> output, std::stop_token cancellation)
+        bool ReadExact(std::span<std::byte> output, std::stop_token cancellation, LanDeadline deadline)
         {
             std::size_t offset{};
             while (offset < output.size())
             {
-                if (plainOffset == plainInput.size() && !FillPlain(cancellation))
+                if (plainOffset == plainInput.size() && !FillPlain(cancellation, deadline))
                 {
                     if (offset == 0) return false;
                     throw std::runtime_error("LAN peer closed in the middle of a message");
@@ -546,10 +556,10 @@ namespace Osmium::Core
         }
 
         void PerformHandshake(bool server, LanIdentity const& identity,
-            std::optional<std::wstring> const& expectedFingerprint, std::stop_token cancellation)
+            std::optional<std::wstring> const& expectedFingerprint, std::stop_token cancellation, LanDeadline deadline)
         {
             InitializeCredentials(identity, server);
-            Handshake(server, cancellation);
+            Handshake(server, cancellation, deadline);
             VerifyPeer(server, expectedFingerprint);
             RefreshEndpoints();
         }
@@ -588,7 +598,7 @@ namespace Osmium::Core
     LanChannel& LanChannel::operator=(LanChannel&&) noexcept = default;
 
     LanChannel LanChannel::Connect(LanEndpoint target, LanIdentity const& identity,
-        std::optional<std::wstring> expectedFingerprint, std::stop_token cancellation)
+        std::optional<std::wstring> expectedFingerprint, std::stop_token cancellation, LanDeadline deadline)
     {
         if (target.Port == 0) throw LanRemoteException(L"Lan_ErrorAddress");
         const auto networks = GetLanNetworkInterfaces();
@@ -613,13 +623,13 @@ namespace Osmium::Core
             reinterpret_cast<char const*>(&noDelay), sizeof(noDelay)) == SOCKET_ERROR)
             ThrowWin32(static_cast<DWORD>(WSAGetLastError()), "setsockopt(TCP_NODELAY)");
         implementation->Bind(selected->Address);
-        implementation->ConnectSocket(target, cancellation);
-        implementation->PerformHandshake(false, identity, expectedFingerprint, cancellation);
+        implementation->ConnectSocket(target, cancellation, deadline);
+        implementation->PerformHandshake(false, identity, expectedFingerprint, cancellation, deadline);
         return LanChannel{std::move(implementation)};
     }
 
     LanChannel LanChannel::Accept(std::uintptr_t socketHandle, LanIdentity const& identity,
-        std::stop_token cancellation)
+        std::stop_token cancellation, LanDeadline deadline)
     {
         const auto acceptedSocket = static_cast<SOCKET>(socketHandle);
         if (acceptedSocket == INVALID_SOCKET) throw LanRemoteException(L"Lan_ErrorUnavailable");
@@ -633,7 +643,7 @@ namespace Osmium::Core
         if (setsockopt(implementation->socket.Value, IPPROTO_TCP, TCP_NODELAY,
             reinterpret_cast<char const*>(&noDelay), sizeof(noDelay)) == SOCKET_ERROR)
             ThrowWin32(static_cast<DWORD>(WSAGetLastError()), "setsockopt(TCP_NODELAY)");
-        implementation->PerformHandshake(true, identity, std::nullopt, cancellation);
+        implementation->PerformHandshake(true, identity, std::nullopt, cancellation, deadline);
         return LanChannel{std::move(implementation)};
     }
 
@@ -655,43 +665,44 @@ namespace Osmium::Core
         return impl_->peerFingerprint;
     }
 
-    void LanChannel::Send(LanMessage type, std::span<std::byte const> payload, std::stop_token cancellation)
+    void LanChannel::Send(LanMessage type, std::span<std::byte const> payload, std::stop_token cancellation,
+        LanDeadline deadline)
     {
         if (!impl_) throw std::logic_error("LAN channel is closed");
-        impl_->SendFrame(type, payload, cancellation);
+        impl_->SendFrame(type, payload, cancellation, deadline);
     }
 
-    void LanChannel::Send(LanMessage type, std::stop_token cancellation)
+    void LanChannel::Send(LanMessage type, std::stop_token cancellation, LanDeadline deadline)
     {
-        Send(type, {}, cancellation);
+        Send(type, {}, cancellation, deadline);
     }
 
-    void LanChannel::Reject(LanRejection reason, std::stop_token cancellation)
+    void LanChannel::Reject(LanRejection reason, std::stop_token cancellation, LanDeadline deadline)
     {
         const std::array payload{static_cast<std::byte>(reason)};
-        Send(LanMessage::Rejected, payload, cancellation);
+        Send(LanMessage::Rejected, payload, cancellation, deadline);
     }
 
-    std::pair<LanMessage, std::vector<std::byte>> LanChannel::Read(std::stop_token cancellation)
+    std::pair<LanMessage, std::vector<std::byte>> LanChannel::Read(std::stop_token cancellation, LanDeadline deadline)
     {
         if (!impl_) throw std::logic_error("LAN channel is closed");
         std::lock_guard receiveLock(impl_->receiveMutex);
         std::array<std::byte, FrameHeaderSize> header{};
-        if (!impl_->ReadExact(header, cancellation)) throw LanRemoteException(L"Lan_ErrorUnavailable");
+        if (!impl_->ReadExact(header, cancellation, deadline)) throw LanRemoteException(L"Lan_ErrorUnavailable");
         const auto type = static_cast<LanMessage>(std::to_integer<std::uint8_t>(header[0]));
         const auto length = (std::to_integer<std::uint8_t>(header[1]) << 8) |
             std::to_integer<std::uint8_t>(header[2]);
         if (length > MaxPayload) throw std::runtime_error("LAN message payload is too large");
         std::vector<std::byte> payload(length);
-        if (!payload.empty() && !impl_->ReadExact(payload, cancellation))
+        if (!payload.empty() && !impl_->ReadExact(payload, cancellation, deadline))
             throw LanRemoteException(L"Lan_ErrorUnavailable");
         return {type, std::move(payload)};
     }
 
     std::vector<std::byte> LanChannel::Expect(LanMessage type, std::optional<std::size_t> length,
-        std::stop_token cancellation)
+        std::stop_token cancellation, LanDeadline deadline)
     {
-        auto [receivedType, payload] = Read(cancellation);
+        auto [receivedType, payload] = Read(cancellation, deadline);
         if (receivedType == LanMessage::Rejected && payload.size() == 1)
         {
             switch (static_cast<LanRejection>(std::to_integer<std::uint8_t>(payload.front())))
@@ -709,11 +720,11 @@ namespace Osmium::Core
         return payload;
     }
 
-    void LanChannel::WaitForClose(std::stop_token cancellation)
+    void LanChannel::WaitForClose(std::stop_token cancellation, LanDeadline deadline)
     {
         if (!impl_) throw std::logic_error("LAN channel is closed");
         std::lock_guard receiveLock(impl_->receiveMutex);
         std::array<std::byte, 1> byte{};
-        if (impl_->ReadExact(byte, cancellation)) throw std::runtime_error("Expected LAN peer to close");
+        if (impl_->ReadExact(byte, cancellation, deadline)) throw std::runtime_error("Expected LAN peer to close");
     }
 }

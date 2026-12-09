@@ -10,10 +10,11 @@
                 <StackPanel Spacing="12">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <Button Content="{x:Bind ViewModel.RefreshLabel, Mode=OneWay}" Click="Refresh_Click" />
+                        <Button Content="{x:Bind ViewModel.PairLabel, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanPair, Mode=OneWay}" Click="Pair_Click" />
                         <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Width="24" Height="24" />
                     </StackPanel>
                     <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" />
-                    <ListView ItemsSource="{x:Bind ViewModel.Devices, Mode=OneWay}" MinHeight="100">
+                    <ListView ItemsSource="{x:Bind ViewModel.Devices, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.SelectedIndex, Mode=TwoWay}" MinHeight="100">
                         <ListView.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding}" TextWrapping="Wrap" />

@@ -6,10 +6,15 @@ namespace Osmium.ViewModels
         LanDevicesViewModel();
         String Title { get; };
         String RefreshLabel { get; };
+        String PairLabel { get; };
         String Status { get; };
         Boolean IsBusy { get; };
+        Boolean CanPair { get; };
+        Int32 SelectedIndex;
         Windows.Foundation.Collections.IObservableVector<String> Devices { get; };
         Windows.Foundation.IAsyncAction RefreshAsync();
+        Windows.Foundation.IAsyncOperation<String> BeginPairingAsync();
+        Windows.Foundation.IAsyncAction CompletePairingAsync(Boolean approved);
         void CancelRefresh();
     }
 }
