@@ -491,8 +491,8 @@
   <data name="Session_NetworkOsdSmall" xml:space="preserve"><value>小</value></data>
   <data name="Session_NetworkOsdMedium" xml:space="preserve"><value>中</value></data>
   <data name="Session_NetworkOsdLarge" xml:space="preserve"><value>大</value></data>
-  <data name="Session_NetworkOsdBitrateFmt" xml:space="preserve"><value>码率{0:F1} Mbps</value></data>
-  <data name="Session_NetworkOsdLossFmt" xml:space="preserve"><value>丢包{0:F1}%</value></data>
+  <data name="Session_NetworkOsdBitrateFmt" xml:space="preserve"><value>码率{0} Mbps</value></data>
+  <data name="Session_NetworkOsdLossFmt" xml:space="preserve"><value>丢包{0}%</value></data>
   <data name="Session_OsdDetailed" xml:space="preserve"><value>详细</value></data>
   <data name="Session_SysControlTitle" xml:space="preserve"><value>系统控制</value></data>
   <data name="Session_ScreenLocked" xml:space="preserve"><value>当前已锁屏</value></data>

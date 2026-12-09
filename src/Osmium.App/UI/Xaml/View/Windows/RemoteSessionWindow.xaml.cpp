@@ -89,6 +89,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     RemoteSessionWindow::RemoteSessionWindow()
     {
         InitializeComponent();
+        InitializeNetworkOsd();
         using Core::LocalizationService;
         const auto showBar = hstring(LocalizationService::GetString(L"Session_FullscreenBarShow"));
         const auto hideBar = hstring(LocalizationService::GetString(L"Session_FullscreenBarHide"));
@@ -156,6 +157,16 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         m_preferredBitrateKbps = preferences.BitrateKbps;
         m_fullscreenBarOnLeft = preferences.FullscreenBarOnLeft;
         UpdateFullscreenBarCorner();
+        m_showNetworkOsd = preferences.ShowNetworkOsd;
+        m_networkOsdSize = preferences.NetworkOverlaySize;
+        try
+        {
+            const auto persisted = Core::SettingsService(Core::ExecutableDirectory()).ReadSettings();
+            m_showNetworkOsd = persisted.ShowNetworkOsd;
+            m_networkOsdSize = persisted.NetworkOverlaySize;
+        }
+        catch (...) {}
+        UpdateNetworkOsdMenu();
         m_viewModel.HostTitle(hstring(m_session->DeviceId()));
         Title(L"Osmium · " + m_viewModel.HostTitle());
         m_viewModel.InputEnabled(!m_session->ViewOnly());
@@ -345,6 +356,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                                                  stats.rttMs, stats.bitrateMbps, stats.packetLossPercent, stats.decodeLatencyMs, stats.droppedFrames,
                                                  seconds / 3600, seconds / 60 % 60, seconds % 60)));
         UpdateAuxFeatures(snapshot);
+        SampleNetworkOsd(stats);
         UpdateMouseCapture();
         ApplyRemoteCursor();
         m_session->Invoke<decltype(&Osmium_ClientPollInput)>("Osmium_ClientPollInput", CanInput() && HasInputFocus() ? 1 : 0);

@@ -180,7 +180,8 @@ namespace Osmium::Core
             else if (value.ValueType() == winrt::Windows::Data::Json::JsonValueType::Number)
             {
                 const auto number = value.GetNumber();
-                if (number >= 0 && number <= 1000) return static_cast<Enum>(static_cast<int>(number));
+                for (auto const& entry : values)
+                    if (number == static_cast<double>(std::to_underlying(entry.second))) return entry.second;
             }
             return fallback;
         }
@@ -352,7 +353,7 @@ namespace Osmium::Core
         READ_STRING(PreferredEncoderGpuId); READ_STRING(PreferredEncoderGpuName);
         READ_STRING(PreferredDecoderGpuId); READ_STRING(PreferredDecoderGpuName);
         READ_BOOL(EnableVsync); READ_BOOL(EnableFramePacing); READ_BOOL(EnableHdr); READ_BOOL(EnableYuv444);
-        READ_BOOL(ShowPerformanceOverlay); READ_INT(ClientScalePercent); READ_BOOL(ShowConnectionWarnings);
+        READ_BOOL(ShowPerformanceOverlay); READ_BOOL(ShowNetworkOsd); READ_INT(ClientScalePercent); READ_BOOL(ShowConnectionWarnings);
         READ_BOOL(ShowConfigurationWarnings); READ_BOOL(MuteHostSpeakers); READ_BOOL(MuteOnFocusLoss);
         READ_STRING(PreferredLocalMicDeviceId); READ_BOOL(AbsoluteMouseMode); READ_BOOL(AbsoluteTouchMode);
         READ_BOOL(SwapMouseButtons); READ_BOOL(ReverseScrollDirection); READ_BOOL(MultiController);
@@ -473,6 +474,8 @@ namespace Osmium::Core
             {{L"Auto", HardwarePreference::Auto}, {L"ForceHardware", HardwarePreference::ForceHardware}, {L"ForceSoftware", HardwarePreference::ForceSoftware}});
         settings.OsdDetailLevel = ReadEnum(json, L"osdDetailLevel", settings.OsdDetailLevel,
             {{L"Compact", OsdDetailLevel::Compact}, {L"Standard", OsdDetailLevel::Standard}, {L"Detailed", OsdDetailLevel::Detailed}});
+        settings.NetworkOverlaySize = ReadEnum(json, L"networkOsdSize", settings.NetworkOverlaySize,
+            {{L"Small", NetworkOsdSize::Small}, {L"Medium", NetworkOsdSize::Medium}, {L"Large", NetworkOsdSize::Large}});
         settings.AudioChannels = ReadEnum(json, L"audioChannels", settings.AudioChannels,
             {{L"Stereo", AudioChannelConfig::Stereo}, {L"Surround51", AudioChannelConfig::Surround51}, {L"Surround71", AudioChannelConfig::Surround71}});
         settings.PreferredMouseMode = ReadEnum(json, L"preferredMouseMode", settings.PreferredMouseMode,
@@ -640,6 +643,18 @@ namespace Osmium::Core
 #undef WIDEN_IMPL
         WriteFileAtomically(dataDirectory_ / L"settings.json", Serialize(json));
         if (!serviceHostMode_) SyncProfileFileToService(dataDirectory_ / L"settings.json", L"settings.json");
+    }
+
+    void SettingsService::SaveNetworkOsd(bool enabled, NetworkOsdSize size) const
+    {
+        using namespace winrt::Windows::Data::Json;
+        const auto path = dataDirectory_ / L"settings.json";
+        auto json = Parse(ReadFile(path));
+        if (!json) json = JsonObject{};
+        json.Insert(L"showNetworkOsd", JsonValue::CreateBooleanValue(enabled));
+        json.Insert(L"networkOsdSize", JsonValue::CreateStringValue(WriteEnum(size,
+            {{L"Small", NetworkOsdSize::Small}, {L"Medium", NetworkOsdSize::Medium}, {L"Large", NetworkOsdSize::Large}})));
+        WriteFileAtomically(path, Serialize(json));
     }
 
     std::optional<OsmiumVirtualDisplayPlacement> SettingsService::GetExtendedDisplayPlacement(std::wstring_view deviceId) const

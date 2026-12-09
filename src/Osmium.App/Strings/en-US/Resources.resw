@@ -491,8 +491,8 @@
   <data name="Session_NetworkOsdSmall" xml:space="preserve"><value>Small</value></data>
   <data name="Session_NetworkOsdMedium" xml:space="preserve"><value>Medium</value></data>
   <data name="Session_NetworkOsdLarge" xml:space="preserve"><value>Large</value></data>
-  <data name="Session_NetworkOsdBitrateFmt" xml:space="preserve"><value>Bitrate {0:F1} Mbps</value></data>
-  <data name="Session_NetworkOsdLossFmt" xml:space="preserve"><value>Loss {0:F1}%</value></data>
+  <data name="Session_NetworkOsdBitrateFmt" xml:space="preserve"><value>Bitrate {0} Mbps</value></data>
+  <data name="Session_NetworkOsdLossFmt" xml:space="preserve"><value>Loss {0}%</value></data>
   <data name="Session_OsdDetailed" xml:space="preserve"><value>Detailed</value></data>
   <data name="Session_SysControlTitle" xml:space="preserve"><value>System Control</value></data>
   <data name="Session_ScreenLocked" xml:space="preserve"><value>Screen Locked</value></data>

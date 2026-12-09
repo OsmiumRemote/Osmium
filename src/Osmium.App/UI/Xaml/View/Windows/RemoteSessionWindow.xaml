@@ -5,7 +5,7 @@
     xmlns:controls="using:Osmium.UI.Xaml.Control">
     <Grid x:Name="Root" RowDefinitions="Auto,*" Background="Black" RequestedTheme="Dark"
           Loaded="Root_Loaded">
-        <Grid Grid.Row="1">
+        <Grid x:Name="VideoStage" Grid.Row="1">
             <SwapChainPanel x:Name="VideoPanel" SizeChanged="Video_SizeChanged" />
             <controls:CursorLockGrid x:Name="InputSurface" Background="Transparent" IsTabStop="True"
                 PointerPressed="Input_PointerPressed" PointerReleased="Input_PointerReleased"
@@ -23,9 +23,30 @@
                 IsHitTestVisible="False" Background="#CC202020" Visibility="{x:Bind ViewModel.HostNoticeVisibility, Mode=OneWay}">
                 <TextBlock Text="{x:Bind ViewModel.HostNotice, Mode=OneWay}" TextWrapping="Wrap" />
             </Border>
-            <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12" Padding="12" CornerRadius="6"
+            <Border x:Name="TransferNotice" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12" Padding="12" CornerRadius="6"
                 Background="#CC202020" IsHitTestVisible="False" Visibility="{x:Bind ViewModel.TransferVisibility, Mode=OneWay}">
                 <TextBlock Text="{x:Bind ViewModel.TransferStatus, Mode=OneWay}" MaxWidth="400" TextWrapping="Wrap" />
+            </Border>
+            <Border x:Name="NetworkOsdBorder" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="0,0,14,12" Padding="9,7" CornerRadius="9" Background="#DE111924"
+                    BorderBrush="#407AB4FF" BorderThickness="1" IsHitTestVisible="False" Visibility="Collapsed">
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="4">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock x:Name="NetworkOsdTitle" Foreground="#FFF1F5F9" FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="NetworkOsdLatency" Grid.Column="1" Foreground="#FF9DCAFF" FontWeight="SemiBold" />
+                    </Grid>
+                    <Grid x:Name="NetworkOsdPlot" Grid.Row="1">
+                        <Path x:Name="NetworkOsdGridLines" Stretch="None" Stroke="#29BCD5F5" StrokeThickness="1" />
+                        <Path x:Name="NetworkOsdArea" Stretch="None" Fill="#407AB4FF" />
+                        <Path x:Name="NetworkOsdLine" Stretch="None" Stroke="#FF85C1FF" StrokeThickness="1.5"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                    </Grid>
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                        <TextBlock x:Name="NetworkOsdBitrate" Foreground="#C9DFE9F7" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="NetworkOsdLoss" Grid.Column="1" Foreground="#C9DFE9F7" />
+                    </Grid>
+                </Grid>
             </Border>
             <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="12" CornerRadius="6"
                 IsHitTestVisible="False" Background="#B0202020" Visibility="{x:Bind ViewModel.StatsVisibility, Mode=OneWay}">
@@ -113,6 +134,15 @@
                                 <ToggleMenuFlyoutItem x:Uid="Xaml_FileTransfer_Title_Text" x:Name="FileTransferItem" IsChecked="{x:Bind ViewModel.FileTransfer, Mode=OneWay}" Click="AuxFeatures_Click" />
                             </MenuFlyoutSubItem>
                             <ToggleMenuFlyoutItem x:Uid="Xaml_Performance_overlay_Text" IsChecked="{x:Bind ViewModel.ShowStats, Mode=TwoWay}" />
+                            <ToggleMenuFlyoutItem x:Name="NetworkOsdToggleItem" Click="NetworkOsdToggle_Click" />
+                            <MenuFlyoutSubItem x:Name="NetworkOsdSizeMenu">
+                                <RadioMenuFlyoutItem x:Name="NetworkOsdSmallItem" GroupName="NetworkOsdSize"
+                                                     Tag="0" Click="NetworkOsdSize_Click" />
+                                <RadioMenuFlyoutItem x:Name="NetworkOsdMediumItem" GroupName="NetworkOsdSize"
+                                                     Tag="1" Click="NetworkOsdSize_Click" />
+                                <RadioMenuFlyoutItem x:Name="NetworkOsdLargeItem" GroupName="NetworkOsdSize"
+                                                     Tag="2" Click="NetworkOsdSize_Click" />
+                            </MenuFlyoutSubItem>
                             <MenuFlyoutItem x:Uid="Xaml_Copy_session_statistics_Text" Click="CopyStats_Click" />
                             <MenuFlyoutSubItem x:Name="FullscreenCornerMenu" Visibility="Collapsed">
                                 <RadioMenuFlyoutItem x:Name="FullscreenLeftItem" Tag="Left" GroupName="FullscreenBarCorner" Click="FullscreenCorner_Click" />

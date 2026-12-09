@@ -12,6 +12,7 @@ import winrt.Osmium.ViewModels;
 import winrt.Osmium.UI.Xaml.Control;
 import Osmium.Core.EmbeddedClientSession;
 import Osmium.Core.OsmiumSettings;
+import Osmium.Core.NativeEngineApi;
 import Osmium.Core.HostSessionStatus;
 import Osmium.Core.SessionMouseCapture;
 import winrt.Microsoft.UI.Input;
@@ -50,6 +51,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void KeyboardMapping_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void VirtualKeyboard_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void SystemAction_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void NetworkOsdToggle_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void NetworkOsdSize_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void CopyStats_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Fullscreen_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void FullscreenReveal_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -73,6 +76,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Start();
         void Stop() noexcept;
         void Tick();
+        void InitializeNetworkOsd();
+        void UpdateNetworkOsdMenu();
+        void LayoutNetworkOsd();
+        void SampleNetworkOsd(::OsmiumClientStats const& stats);
+        void SaveNetworkOsd() noexcept;
+        void DrawNetworkOsd();
         void Resize();
         bool RestoreWindowPlacement(::Osmium::Core::RemoteSessionWindowSize const& placement, bool recenter);
         void CaptureWindowPlacement();
@@ -141,6 +150,15 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         std::uint32_t m_nextVirtualDisplayRequest{}, m_pendingVirtualDisplayRequest{};
         std::chrono::steady_clock::time_point m_virtualDisplayRequestAt{};
         bool m_virtualDisplayDialogOpen{};
+        struct NetworkSample
+        {
+            std::chrono::steady_clock::time_point Time;
+            std::uint32_t Rtt;
+            int Route;
+        };
+        std::deque<NetworkSample> m_networkSamples;
+        bool m_showNetworkOsd{};
+        ::Osmium::Core::NetworkOsdSize m_networkOsdSize{::Osmium::Core::NetworkOsdSize::Medium};
         float m_panX{}, m_panY{};
         winrt::Windows::Foundation::Point m_panLast{};
         bool m_panning{}, m_menuOpen{}, m_restoredDisplay{};

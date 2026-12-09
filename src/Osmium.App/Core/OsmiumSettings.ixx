@@ -17,6 +17,7 @@ export namespace Osmium::Core
     enum class UiWindowDisplayMode { Windowed = 0, Maximized = 1, Fullscreen = 2 };
     enum class RemoteDisplayMode { Fit = 0, Stretch = 1, Original = 2, Fill = 3, Expand = 4, Tile = 5 };
     enum class AppThemePreference { Light = 0, Dark = 1, System = 2 };
+    enum class NetworkOsdSize { Small, Medium, Large };
     enum class OsdDetailLevel { Compact = 0, Standard = 1, Detailed = 2 };
     enum class RemoteMouseMode { ControllerMouse = 0, VirtualMouse = 1, SmartMode = 2 };
     enum class FileTransferDirection { Bidirectional = 0, ControllerToHostOnly = 1, HostToControllerOnly = 2 };
@@ -125,6 +126,8 @@ export namespace Osmium::Core
         bool EnableHdr{};
         bool EnableYuv444{};
         bool ShowPerformanceOverlay{};
+        bool ShowNetworkOsd{};
+        NetworkOsdSize NetworkOverlaySize{NetworkOsdSize::Medium};
         OsdDetailLevel OsdDetailLevel{ OsdDetailLevel::Standard };
         int ClientScalePercent{ 100 };
         bool ShowConnectionWarnings{ true };
