@@ -1,0 +1,11 @@
+import "ViewModels/LanDevicesViewModel.idl";
+
+namespace Osmium.UI.Xaml.View.Pages
+{
+    [default_interface]
+    runtimeclass LanDevicesPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        LanDevicesPage();
+        Osmium.ViewModels.LanDevicesViewModel ViewModel { get; };
+    }
+}

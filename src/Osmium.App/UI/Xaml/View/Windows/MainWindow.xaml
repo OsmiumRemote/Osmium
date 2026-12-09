@@ -59,6 +59,11 @@
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF35A;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem x:Uid="Xaml_Nav_LanDevices_Content" Tag="Lan">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xE774;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Uid="Xaml_Nav_ConnectWorkspace_Content" Tag="RemoteConnect">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xEABB;" />
@@ -104,6 +109,7 @@
             </NavigationView.FooterMenuItems>
             <Grid>
                 <pages:RemoteHomePage x:Name="OverviewPage" Visibility="{x:Bind SectionVisibility('Overview', SelectedSection), Mode=OneWay}" />
+                <pages:LanDevicesPage x:Name="LanDevicesPage" Visibility="{x:Bind SectionVisibility('Lan', SelectedSection), Mode=OneWay}" />
                 <pages:PeerDevicePage x:Name="PeerDetailsPage" Margin="24,12" Visibility="{x:Bind SectionVisibility('PeerDevice', SelectedSection), Mode=OneWay}" />
                 <pages:RemoteConnectPage x:Name="RemoteConnectPage" Visibility="{x:Bind SectionVisibility('RemoteConnect', SelectedSection), Mode=OneWay}" />
                 <pages:QuickLaunchPage x:Name="QuickLaunchPage" Visibility="{x:Bind SectionVisibility('QuickLaunch', SelectedSection), Mode=OneWay}" />

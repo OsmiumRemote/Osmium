@@ -408,6 +408,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
         m_selectedSection = section;
         m_propertyChanged(*this, PropertyChangedEventArgs{ L"SelectedSection" });
+        if (section == L"Lan") static_cast<void>(LanDevicesPage().ViewModel().RefreshAsync());
+        else LanDevicesPage().ViewModel().CancelRefresh();
         if (peer) m_peerDeviceSelected(*this, box_value(peerId));
         if (section == L"Settings") m_settingsOpened(*this, nullptr);
     }

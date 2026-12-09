@@ -2,7 +2,7 @@
 
 Updated: 2026-12-09  
 Branch: `feat/cpp`  
-Local integration commit: `02e7b58`
+Local integration base: `02e7b58`
 
 This is a working coverage ledger for the Windows migration. A mapped implementation means the code path exists in C++; it does not imply end-to-end runtime equivalence has been verified.
 
@@ -16,6 +16,7 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 | `Helpers/Win32CursorHelper.cs`, native cursor-image callbacks | `Core/NativeEngineApi.ixx`, `Core/EmbeddedClientSession.ixx`, `Core/Win32CursorHelper.cpp` | Ported; callback ownership is session-scoped |
 | `Views/RemoteSessionWindow.Immersive.cs` and desktop-pair behavior | `RemoteSessionWindow.Immersive.cpp`, `RemoteSessionWindow.xaml.cpp`, native desktop-pair ABI | Ported; runtime/display-layout verification pending |
 | `DirectRelayRecovery.cs`, relay preference setting | `Core/DirectRelayRecovery.ixx`, `Core/RemoteSessionCoordinator.cpp`, settings and session menu | Ported; per-transport native API used |
+| `OsmiumSettings.AllowLanRemoteControl` / `LanListenPort` | `Core/OsmiumSettings.ixx`, `Core/SettingsService.cpp` | Fields and JSON persistence ported; UI/service consumers pending |
 | `LocalizationService.cs` unpackaged-resource fix (remote commit `378a19b`) | `Core/LocalizationService.cpp/.ixx`, `Osmium.App.vcxproj` | Merged and project item registered |
 | `P2PCoordinator.ExtendedDisplay.cs`, `SignalingClient.Protocol.cs`, extended-display settings and UI | `Core/RemoteSessionCoordinator.cpp`, `Core/SignalingClient.cpp`, `App.ExtendedDisplay.cpp`, `SettingsService.cpp`, home and device-page actions | Main lifecycle is present: invitation/authentication, independent encrypted host transport, up to eight sessions, virtual-display placement, capture and cleanup. Runtime verification pending |
 
@@ -23,8 +24,9 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 
 | Upstream C# source | Missing C++ behavior | Status |
 | --- | --- | --- |
-| `Views/LanDevicesPage.xaml.cs`, `Network/Lan/LanRemoteService.cs`, `Network/P2PCoordinator.Lan.cs` | LAN discovery, hosting, pairing approval, authorization/revocation, LAN media session and page/navigation integration | Not migrated |
-| `Network/Lan/LanDiscovery.cs`, `LanIdentityStore.cs`, `LanMediaOffer.cs`, `LanNetwork.cs`, `LanPairing.cs`, `LanProtocol.cs` | Discovery limits, certificate identity/trust store, pairing and authenticated channel protocol used by LAN service | Not migrated; these helper files are present in local `origin/master` history but absent from the C++ branch |
+| `Views/LanDevicesPage.xaml.cs`, `Network/Lan/LanRemoteService.cs`, `Network/P2PCoordinator.Lan.cs` | LAN host control, pairing approval, authorization/revocation, LAN media session, connect/probe/forget actions | Discovery-only C++ page is wired. Hosting, pairing, access approval, media session and remaining actions are not migrated |
+| `Network/Lan/LanNetwork.cs`, `Network/LanDiscovery.cs` | Private-subnet enumeration/address validation, UDP search packets, nonce/source checks and peer parsing | Search flow is ported to `Core/LanNetwork.ixx/.cpp` and `Core/LanDiscovery.ixx/.cpp`, with a C++ MVVM page. UDP responder/rate limiting remains with host enablement |
+| `Network/Lan/LanIdentityStore.cs`, `LanMediaOffer.cs`, `LanPairing.cs`, `LanProtocol.cs` | Certificate identity/trust store, TLS channel framing, pairing confirmation and encrypted media offer | Not migrated; these helper files are present in local `origin/master` history but absent from the C++ branch |
 | `Network/PortMapping.Terminal.cs`, `Services/WindowsPseudoConsole.cs`, `Views/ShellAssistanceWindow.Terminal.cs` | Terminal commands over the session channel, Windows ConPTY process/pipe lifetime, output/input/resize/cancel and UI | Not migrated. `SshTerminalSession` is the SSH client path and does not replace this host-side ConPTY feature |
 | `Views/RemoteSessionWindow.KeyboardHook.cs`, keyboard-hook integration in `InputAndHooks.cs` / `Keyboard.cs` | Low-level keyboard hook, global shortcut suppression, injected-key de-duplication and hook recovery | Not migrated. Current C++ routed key events do not implement `WH_KEYBOARD_LL` behavior |
 
@@ -34,6 +36,7 @@ The six C# files retained in the current branch are reference fragments for thes
 
 - The local `master` merge (`b75b5c9`) and remote `feat/cpp` localization commit (`378a19b`) are integrated. No merge-conflict paths remain.
 - Patch whitespace checks passed after the integration.
+- The LAN helper/view-model/page files and their project entries are registered; the project XML parses and the English/Chinese discovery strings are present.
 - The Windows app/updater project item inventory, module dependency graph, XAML event declarations, IDL references and English/Chinese resource key parity were checked statically.
 - These checks establish source and project relationships only; they do not establish runtime behavior equivalence.
 
@@ -41,4 +44,4 @@ The six C# files retained in the current branch are reference fragments for thes
 
 The solution-context command `MSBuild Osmium.slnx /t:Osmium_App /p:Configuration=Debug /p:Platform=x64` did not reach the `Osmium.App` C++ compile. SDL and Updater linking failed with `LNK1101: incorrect MSPDB140.DLL version`; the installed Visual Studio instance is marked incomplete. The WDK restore also reported an SDK version fallback. No runtime tests were run.
 
-Next migration batch: port LAN discovery/pairing as a Core service plus a C++ page/ViewModel, then wire its navigation and shared device state. After that, port the terminal/ConPTY flow and low-level keyboard hook, then resume the file-to-file behavior audit and build verification.
+Next migration batch: port the LAN certificate/trust store, TLS framing, pairing confirmation and media-session lifecycle, then finish host settings, access prompts and authorized-device actions on the page. After that, port the terminal/ConPTY flow and low-level keyboard hook, then resume the file-to-file behavior audit and build verification.

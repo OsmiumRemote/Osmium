@@ -1275,6 +1275,11 @@
   <data name="Acc_OpenReleasesBtn" xml:space="preserve"><value>打开下载页</value></data>
   <data name="Nav_PortMapping" xml:space="preserve"><value>端口映射</value></data>
   <data name="Lan_Title" xml:space="preserve"><value>局域网设备</value></data>
+  <data name="Lan_Refresh" xml:space="preserve"><value>扫描局域网</value></data>
+  <data name="Lan_Searching" xml:space="preserve"><value>正在搜索局域网设备…</value></data>
+  <data name="Lan_NoDevices" xml:space="preserve"><value>未发现局域网设备</value></data>
+  <data name="Lan_SearchCountFmt" xml:space="preserve"><value>发现 {0} 台设备</value></data>
+  <data name="Lan_SearchFailed" xml:space="preserve"><value>无法扫描局域网</value></data>
   <data name="Lan_Manage" xml:space="preserve"><value>添加与管理</value></data>
   <data name="Lan_AllowHosting" xml:space="preserve"><value>允许局域网设备控制本机</value></data>
   <data name="Lan_HostEnabled" xml:space="preserve"><value>已开启</value></data>
@@ -1727,6 +1732,8 @@
   <data name="Xaml_Nav_ConnectWorkspace_Content.Content" xml:space="preserve"><value>开始协助</value></data>
   <data name="Xaml_Nav_GamepadMapper_Content.Content" xml:space="preserve"><value>手柄映射</value></data>
   <data name="Xaml_Nav_GamepadMapper_Text.Text" xml:space="preserve"><value>手柄映射</value></data>
+  <data name="Xaml_Nav_LanDevices_Content.Content" xml:space="preserve"><value>局域网设备</value></data>
+  <data name="Xaml_Nav_LanDevices_Text.Text" xml:space="preserve"><value>局域网设备</value></data>
   <data name="Xaml_Nav_PortMapping_Content.Content" xml:space="preserve"><value>端口映射</value></data>
   <data name="Xaml_Nav_PortMapping_Text.Text" xml:space="preserve"><value>端口映射</value></data>
   <data name="Xaml_Nav_QuickLaunch_Content.Content" xml:space="preserve"><value>快速启动</value></data>

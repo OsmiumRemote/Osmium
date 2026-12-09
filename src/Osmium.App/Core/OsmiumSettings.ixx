@@ -66,6 +66,7 @@ export namespace Osmium::Core
     class OsmiumSettings final
     {
     public:
+        static constexpr int DefaultLanPort = 47642;
         static constexpr std::wstring_view FixedSignalingServerUrl = L"wss://api.osmiumremote.org";
         static constexpr int MinStreamFps = 10;
         static constexpr int MaxStreamWidth = 8192;
@@ -90,6 +91,8 @@ export namespace Osmium::Core
         bool BypassLocalProxy{ true };
         bool EnableEncryption{ true };
         bool AllowRemoteControl{ true };
+        bool AllowLanRemoteControl{};
+        int LanListenPort{ DefaultLanPort };
         bool RequireApprovalDialog{};
         RemoteDisplayMode DisplayMode{ RemoteDisplayMode::Fit };
         bool FullscreenBarOnLeft{};

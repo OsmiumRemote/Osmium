@@ -1275,6 +1275,11 @@
   <data name="Acc_OpenReleasesBtn" xml:space="preserve"><value>Open downloads</value></data>
   <data name="Nav_PortMapping" xml:space="preserve"><value>Port Mapping</value></data>
   <data name="Lan_Title" xml:space="preserve"><value>Local network devices</value></data>
+  <data name="Lan_Refresh" xml:space="preserve"><value>Scan local network</value></data>
+  <data name="Lan_Searching" xml:space="preserve"><value>Searching the local network…</value></data>
+  <data name="Lan_NoDevices" xml:space="preserve"><value>No devices found</value></data>
+  <data name="Lan_SearchCountFmt" xml:space="preserve"><value>Found {0} device(s)</value></data>
+  <data name="Lan_SearchFailed" xml:space="preserve"><value>Could not scan the local network</value></data>
   <data name="Lan_Manage" xml:space="preserve"><value>Add and manage</value></data>
   <data name="Lan_AllowHosting" xml:space="preserve"><value>Allow control over the local network</value></data>
   <data name="Lan_HostEnabled" xml:space="preserve"><value>On</value></data>
@@ -1727,6 +1732,8 @@
   <data name="Xaml_Nav_ConnectWorkspace_Content.Content" xml:space="preserve"><value>Start Assist</value></data>
   <data name="Xaml_Nav_GamepadMapper_Content.Content" xml:space="preserve"><value>Gamepad Mapper</value></data>
   <data name="Xaml_Nav_GamepadMapper_Text.Text" xml:space="preserve"><value>Gamepad Mapper</value></data>
+  <data name="Xaml_Nav_LanDevices_Content.Content" xml:space="preserve"><value>LAN devices</value></data>
+  <data name="Xaml_Nav_LanDevices_Text.Text" xml:space="preserve"><value>LAN devices</value></data>
   <data name="Xaml_Nav_PortMapping_Content.Content" xml:space="preserve"><value>Port Mapping</value></data>
   <data name="Xaml_Nav_PortMapping_Text.Text" xml:space="preserve"><value>Port Mapping</value></data>
   <data name="Xaml_Nav_QuickLaunch_Content.Content" xml:space="preserve"><value>Quick Launch</value></data>

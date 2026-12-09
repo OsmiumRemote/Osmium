@@ -91,7 +91,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>advapi32.lib;crypt32.lib;bcrypt.lib;dwmapi.lib;gdi32.lib;version.lib;winhttp.lib;ws2_32.lib;shell32.lib;ole32.lib;uuid.lib;user32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>advapi32.lib;crypt32.lib;bcrypt.lib;dwmapi.lib;gdi32.lib;version.lib;winhttp.lib;ws2_32.lib;iphlpapi.lib;shell32.lib;ole32.lib;uuid.lib;user32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -158,6 +158,10 @@
     <ClCompile Include="Core\ServiceAutoStart.cpp" />
     <ClCompile Include="Core\WakeOnLan.ixx" />
     <ClCompile Include="Core\WakeOnLan.cpp" />
+    <ClCompile Include="Core\LanNetwork.ixx" />
+    <ClCompile Include="Core\LanNetwork.cpp" />
+    <ClCompile Include="Core\LanDiscovery.ixx" />
+    <ClCompile Include="Core\LanDiscovery.cpp" />
     <ClCompile Include="Core\Engine.ixx" />
     <ClCompile Include="Core\EmbeddedClientSession.ixx" />
     <ClCompile Include="Core\HostSessionStatus.ixx" />
@@ -373,6 +377,16 @@
     <ClCompile Include="UI\Xaml\View\Pages\RemoteHomePage.xaml.cpp">
       <DependentUpon>UI\Xaml\View\Pages\RemoteHomePage.xaml</DependentUpon>
     </ClCompile>
+    <Page Include="UI\Xaml\View\Pages\LanDevicesPage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\LanDevicesPage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\LanDevicesPage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\LanDevicesPage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\LanDevicesPage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\LanDevicesPage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\LanDevicesPage.xaml</DependentUpon>
+    </ClCompile>
     <Page Include="UI\Xaml\View\Pages\RemoteConnectPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\RemoteConnectPage.idl">
       <DependentUpon>UI\Xaml\View\Pages\RemoteConnectPage.xaml</DependentUpon>
@@ -488,6 +502,9 @@
     <Midl Include="ViewModels\RemoteHomeViewModel.idl" />
     <ClInclude Include="ViewModels\RemoteHomeViewModel.h" />
     <ClCompile Include="ViewModels\RemoteHomeViewModel.cpp" />
+    <Midl Include="ViewModels\LanDevicesViewModel.idl" />
+    <ClInclude Include="ViewModels\LanDevicesViewModel.h" />
+    <ClCompile Include="ViewModels\LanDevicesViewModel.cpp" />
     <Page Include="UI\Xaml\View\Windows\MainWindow.xaml" />
     <ClInclude Include="UI\Xaml\View\Windows\MainWindow.xaml.h">
       <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>
