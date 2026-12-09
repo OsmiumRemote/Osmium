@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
+using static Osmium.Core.Network.AuxTransferChannel;
 
 namespace Osmium.Core.Services;
 
@@ -119,28 +120,33 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
         }
 
         medium.tymed = TYMED.TYMED_HGLOBAL;
-        if (format.cfFormat == RemoteOrigin)
-        {
-            medium.unionmember = Allocate(stamp.Length, address => Marshal.Copy(stamp, 0, address, stamp.Length));
-            return;
-        }
+        medium.unionmember = format.cfFormat == RemoteOrigin
+            ? WindowsClipboardHelper.AllocateClipboardData(stamp)
+            : AllocateDescriptors();
+        if (medium.unionmember == IntPtr.Zero) throw new COMException(null, OutOfMemory);
+    }
+
+    private IntPtr AllocateDescriptors()
+    {
         int length = Marshal.SizeOf<FileDescriptor>();
-        medium.unionmember = Allocate(checked(4 + length * offer.Entries.Count), address =>
-        {
-            Marshal.WriteInt32(address, offer.Entries.Count);
-            for (int i = 0; i < offer.Entries.Count; i++)
+        return WindowsClipboardHelper.AllocateClipboardData(checked(4 + length * offer.Entries.Count), offer.Entries,
+            static (address, entries) =>
             {
-                var entry = offer.Entries[i];
-                Marshal.StructureToPtr(new FileDescriptor
+                int stride = Marshal.SizeOf<FileDescriptor>();
+                Marshal.WriteInt32(address, entries.Count);
+                for (int i = 0; i < entries.Count; i++)
                 {
-                    Flags = entry.IsDirectory ? 0x80000004 : 0x80004044, // FD_ATTRIBUTES, FD_FILESIZE, FD_UNICODE
-                    Attributes = entry.IsDirectory ? 0x10u : 0x80u,
-                    HighSize = (uint)(entry.Size >> 32),
-                    LowSize = unchecked((uint)entry.Size),
-                    Name = entry.RelPath.Replace('/', Path.DirectorySeparatorChar)
-                }, address + 4 + length * i, false);
-            }
-        });
+                    var entry = entries[i];
+                    Marshal.StructureToPtr(new FileDescriptor
+                    {
+                        Flags = entry.IsDirectory ? 0x80000004 : 0x80004044, // FD_ATTRIBUTES, FD_FILESIZE, FD_UNICODE
+                        Attributes = entry.IsDirectory ? 0x10u : 0x80u,
+                        HighSize = (uint)(entry.Size >> 32),
+                        LowSize = unchecked((uint)entry.Size),
+                        Name = entry.RelPath.Replace('/', Path.DirectorySeparatorChar)
+                    }, address + 4 + stride * i, false);
+                }
+            });
     }
 
     private ClipboardPasteDownload? JoinOrBegin()
@@ -175,25 +181,6 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
     public void DUnadvise(int connection) => throw new COMException(null, Unsupported);
     public int EnumDAdvise(out IEnumSTATDATA? enumerator) { enumerator = null; return Unsupported; }
 
-    private static IntPtr Allocate(int length, Action<IntPtr> write)
-    {
-        IntPtr handle = GlobalAlloc(0x42, (nuint)length);
-        if (handle == IntPtr.Zero) throw new COMException(null, OutOfMemory);
-        IntPtr address = GlobalLock(handle);
-        if (address == IntPtr.Zero)
-        {
-            GlobalFree(handle);
-            throw new COMException(null, OutOfMemory);
-        }
-        bool success = false;
-        try { write(address); success = true; return handle; }
-        finally
-        {
-            GlobalUnlock(handle);
-            if (!success) GlobalFree(handle);
-        }
-    }
-
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct FileDescriptor
     {
@@ -208,11 +195,11 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
     }
 
     [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
-    private sealed class RemoteFileStream(int index, ClipboardFileEntry entry, Lazy<ClipboardPasteDownload?> paste) : IStream
+    private sealed class RemoteFileStream(int index, FileBatchItem entry, Lazy<ClipboardPasteDownload?> paste) : IStream
     {
         private long _position;
         private long _rangeStart;
-        private byte[]? _range;
+        private ReadOnlyMemory<byte> _range;
 
         public void Read(byte[] buffer, int count, IntPtr read)
         {
@@ -226,17 +213,16 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
                 int bytes = 0;
                 while (bytes < requested)
                 {
-                    if (_range == null || _position < _rangeStart ||
-                        _position - _rangeStart >= _range.Length - WindowsFileClipboard.MessageSize)
+                    if (_position < _rangeStart || _position - _rangeStart >= _range.Length)
                     {
                         var download = paste.Value ?? throw new IOException("The clipboard file offer is no longer available.");
                         int length = (int)Math.Min(ClipboardPasteDownload.RangeSize, entry.Size - _position);
                         _range = download.ReadRange(index, _position, length);
                         _rangeStart = _position;
                     }
-                    int offset = (int)(_position - _rangeStart) + WindowsFileClipboard.MessageSize;
+                    int offset = (int)(_position - _rangeStart);
                     int toCopy = Math.Min(requested - bytes, _range.Length - offset);
-                    Buffer.BlockCopy(_range, offset, buffer, bytes, toCopy);
+                    _range.Span.Slice(offset, toCopy).CopyTo(buffer.AsSpan(bytes));
                     _position += toCopy;
                     bytes += toCopy;
                 }
@@ -290,15 +276,10 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
         public void UnlockRegion(long offset, long count, int type) => throw new COMException(null, Unsupported);
     }
 
-    private static short Register(string name) => unchecked((short)RegisterClipboardFormatW(name));
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterClipboardFormatW(string name);
+    private static short Register(string name) => unchecked((short)WindowsClipboardHelper.RegisterClipboardFormatW(name));
     [DllImport("ole32.dll")] private static extern int OleInitialize(IntPtr reserved);
     [DllImport("ole32.dll")] private static extern int OleSetClipboard([MarshalAs(UnmanagedType.Interface)] IDataObject? data);
     [DllImport("ole32.dll")] private static extern int OleIsCurrentClipboard([MarshalAs(UnmanagedType.Interface)] IDataObject data);
     [DllImport("ole32.dll")] private static extern void ReleaseStgMedium(ref STGMEDIUM medium);
     [DllImport("shell32.dll")] private static extern int SHCreateStdEnumFmtEtc(uint count, [In] FORMATETC[] formats, out IEnumFORMATETC enumerator);
-    [DllImport("kernel32.dll")] private static extern IntPtr GlobalAlloc(uint flags, nuint length);
-    [DllImport("kernel32.dll")] private static extern IntPtr GlobalLock(IntPtr handle);
-    [DllImport("kernel32.dll")] private static extern bool GlobalUnlock(IntPtr handle);
-    [DllImport("kernel32.dll")] private static extern IntPtr GlobalFree(IntPtr handle);
 }

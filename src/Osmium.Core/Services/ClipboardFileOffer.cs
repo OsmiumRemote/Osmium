@@ -1,41 +1,27 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using static Osmium.Core.Network.AuxTransferChannel;
 
 namespace Osmium.Core.Services;
 
-internal sealed class ClipboardFileEntry
-{
-    [JsonPropertyName("rel")] public string RelPath { get; init; } = string.Empty;
-    [JsonPropertyName("size")] public long Size { get; init; }
-    [JsonPropertyName("dir")] public bool IsDirectory { get; init; }
-}
-
-internal sealed class ClipboardFileManifest
-{
-    [JsonPropertyName("roots")] public List<string> Roots { get; init; } = [];
-    [JsonPropertyName("items")] public List<ClipboardFileEntry> Items { get; init; } = [];
-}
-
 // Only validated manifests can be presented to Explorer as virtual files.
-internal sealed record ClipboardFileOffer(IReadOnlyList<ClipboardFileEntry> Entries, string Summary, long TotalBytes)
+internal sealed record ClipboardFileOffer(IReadOnlyList<FileBatchItem> Entries, string Summary, long TotalBytes)
 {
     internal const int MaxEntries = 10000;
-    internal const int MaxManifestBytes = 4 * 1024 * 1024;
 
     public static ClipboardFileOffer? Read(ReadOnlySpan<byte> bytes)
     {
-        ClipboardFileManifest? offer;
-        try { offer = JsonSerializer.Deserialize<ClipboardFileManifest>(bytes); }
+        FileBatchManifest? offer;
+        try { offer = JsonSerializer.Deserialize<FileBatchManifest>(bytes); }
         catch (JsonException) { return null; }
 
         return Validate(offer);
     }
 
-    internal static ClipboardFileOffer? Validate(ClipboardFileManifest? offer)
+    internal static ClipboardFileOffer? Validate(FileBatchManifest? offer)
     {
         if (offer is not { Roots.Count: > 0 and <= MaxEntries, Items.Count: > 0 and <= MaxEntries }) return null;
         long totalBytes = 0;
-        var paths = new Dictionary<string, ClipboardFileEntry>(StringComparer.OrdinalIgnoreCase);
+        var paths = new Dictionary<string, FileBatchItem>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in offer.Items)
         {
             if (entry == null || string.IsNullOrEmpty(entry.RelPath) || entry.RelPath.Length >= 260 ||

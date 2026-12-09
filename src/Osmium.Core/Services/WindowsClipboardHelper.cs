@@ -138,9 +138,14 @@ public static partial class WindowsClipboardHelper
         }
     }
 
-    private static unsafe IntPtr AllocateClipboardData(ReadOnlySpan<byte> data)
+    internal static unsafe IntPtr AllocateClipboardData(ReadOnlySpan<byte> data) =>
+        AllocateClipboardData(data.Length, data,
+            static (address, bytes) => bytes.CopyTo(new Span<byte>(address.ToPointer(), bytes.Length)));
+
+    internal static IntPtr AllocateClipboardData<T>(int length, T state, Action<IntPtr, T> write)
+        where T : allows ref struct
     {
-        IntPtr hGlobal = GlobalAlloc(GmemMoveable | GmemZeroInit, (UIntPtr)data.Length);
+        IntPtr hGlobal = GlobalAlloc(GmemMoveable | GmemZeroInit, (UIntPtr)length);
         if (hGlobal == IntPtr.Zero) return IntPtr.Zero;
 
         IntPtr ptr = GlobalLock(hGlobal);
@@ -153,7 +158,7 @@ public static partial class WindowsClipboardHelper
         bool copied = false;
         try
         {
-            data.CopyTo(new Span<byte>(ptr.ToPointer(), data.Length));
+            write(ptr, state);
             copied = true;
             return hGlobal;
         }
@@ -369,7 +374,7 @@ public static partial class WindowsClipboardHelper
 
     private static bool IsClipboardFormatAvailable(uint format) => PInvoke.IsClipboardFormatAvailable(format);
 
-    private static unsafe uint RegisterClipboardFormatW(string lpszFormat)
+    internal static unsafe uint RegisterClipboardFormatW(string lpszFormat)
     {
         fixed (char* pLpszFormat = lpszFormat)
         {

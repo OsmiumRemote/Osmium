@@ -92,7 +92,7 @@ public sealed class AuxTransferChannel : IDisposable
     private const int WorkspaceWindowSize = 1024;
     // The ACK's SACK mask covers BaseSeq+1..BaseSeq+64; chunks past it are resent only once in range.
     private const int SackRange = 64;
-    private const int MaxManifestBytes = 4 * 1024 * 1024;
+    internal const int MaxManifestBytes = 4 * 1024 * 1024;
     private const byte ClipboardFileAckCapability = 16;
     private const byte StandardSackCapability = 8;
     private const byte NativeDemandClipboardCapability = 64;
@@ -165,7 +165,6 @@ public sealed class AuxTransferChannel : IDisposable
         new();
 
     private readonly object _laneLock = new();
-    private uint _activeClipboardOutId;
     private uint _activeFileOutId;
     private uint _activeWallpaperOutId;
     private WindowsFileClipboard? _fileClipboard;
@@ -510,11 +509,6 @@ public sealed class AuxTransferChannel : IDisposable
             {
                 prevIdToCancel = _activeWallpaperOutId;
                 _activeWallpaperOutId = id;
-            }
-            else if (IsClipboardContent(type))
-            {
-                prevIdToCancel = _activeClipboardOutId;
-                _activeClipboardOutId = id;
             }
         }
 
@@ -945,7 +939,7 @@ public sealed class AuxTransferChannel : IDisposable
         {
             AuxTransferType.FileClipboard => _fileClipboard != null && PeerSupportsClipboardFileRanges &&
                 totalBytes >= WindowsFileClipboard.MessageSize &&
-                totalBytes <= WindowsFileClipboard.MessageSize + WindowsFileClipboard.StampLength + ClipboardFileOffer.MaxManifestBytes
+                totalBytes <= WindowsFileClipboard.MessageSize + WindowsFileClipboard.StampLength + MaxManifestBytes
                 ? AuxTransferRejectReason.None
                 : AuxTransferRejectReason.Disabled,
             AuxTransferType.PortMapping => PortPacketReceived != null && totalBytes is >= 5 and <= MaxPortPacketBytes &&
@@ -1426,13 +1420,13 @@ public sealed class AuxTransferChannel : IDisposable
 
         if (inc.TransferType == AuxTransferType.PortMapping)
         {
-            _ = DeliverPortPacketAsync(inc, memBytes!);
+            _ = DeliverPacketAsync(inc, memBytes!);
             return;
         }
 
         if (RequiresClipboardDelivery(inc.TransferType))
         {
-            _ = Task.Run(() => DeliverClipboardAsync(inc, memBytes!));
+            _ = Task.Run(() => DeliverPacketAsync(inc, memBytes!));
             return;
         }
 
@@ -1490,35 +1484,41 @@ public sealed class AuxTransferChannel : IDisposable
     private static bool RequiresClipboardDelivery(AuxTransferType type) =>
         type == AuxTransferType.FileClipboard || IsClipboardContent(type);
 
-    private async Task DeliverClipboardAsync(IncomingTransfer inc, byte[] bytes)
+    private async Task DeliverPacketAsync(IncomingTransfer inc, byte[] packet)
     {
-        if (_disposed || !_incoming.ContainsKey(inc.TransferId)) return;
+        bool clipboard = inc.TransferType != AuxTransferType.PortMapping;
+        if (_disposed || clipboard && !_incoming.ContainsKey(inc.TransferId)) return;
         var result = ClipboardWriteResult.Unavailable;
         try
         {
-            if (inc.TransferType == AuxTransferType.FileClipboard)
+            switch (inc.TransferType)
             {
-                if (_fileClipboard is { } files &&
-                    await files.HandleMessageAsync(bytes, inc.ClipboardSequenceAtStart).ConfigureAwait(false))
-                    result = ClipboardWriteResult.Written;
-            }
-            else
-            {
-                lock (_clipboardWriteLock)
-                {
-                    if (!_disposed && _incoming.ContainsKey(inc.TransferId))
-                        result = inc.TransferId != _latestIncomingClipboard
-                            ? ClipboardWriteResult.Superseded
-                            : _contentClipboard?.WriteContent(bytes, inc.ClipboardSequenceAtStart) ?? ClipboardWriteResult.Unavailable;
-                }
+                case AuxTransferType.PortMapping:
+                    if (PortPacketReceived is { } receive && await receive(packet).ConfigureAwait(false))
+                        result = ClipboardWriteResult.Written;
+                    break;
+                case AuxTransferType.FileClipboard:
+                    if (_fileClipboard is { } files &&
+                        await files.HandleMessageAsync(packet, inc.ClipboardSequenceAtStart).ConfigureAwait(false))
+                        result = ClipboardWriteResult.Written;
+                    break;
+                case AuxTransferType.ClipboardRaw:
+                    lock (_clipboardWriteLock)
+                    {
+                        if (!_disposed && _incoming.ContainsKey(inc.TransferId))
+                            result = inc.TransferId != _latestIncomingClipboard
+                                ? ClipboardWriteResult.Superseded
+                                : _contentClipboard?.WriteContent(packet, inc.ClipboardSequenceAtStart) ?? ClipboardWriteResult.Unavailable;
+                    }
+                    break;
             }
         }
         catch (Exception ex)
         {
-            _log?.Warn($"Aux clipboard delivery failed: {ex.GetType().Name}");
+            _log?.Warn(clipboard ? $"Aux clipboard delivery failed: {ex.GetType().Name}" : $"Port mapping delivery failed: {ex.Message}");
         }
 
-        if (_disposed || !_incoming.ContainsKey(inc.TransferId)) return;
+        if (_disposed || clipboard && !_incoming.ContainsKey(inc.TransferId)) return;
         bool delivered = result is ClipboardWriteResult.Written or ClipboardWriteResult.Superseded;
         if (delivered) AcknowledgeIncoming(inc, result == ClipboardWriteResult.Superseded);
         _incoming.TryRemove(inc.TransferId, out _);
@@ -1526,26 +1526,6 @@ public sealed class AuxTransferChannel : IDisposable
             _contentClipboard?.OnIncomingFinished(result);
         if (!delivered) TransmitTransferCancelPacket(inc.TransferId,
             result == ClipboardWriteResult.TooLarge ? AuxTransferRejectReason.TooLarge : AuxTransferRejectReason.IoError);
-    }
-
-    private async Task DeliverPortPacketAsync(IncomingTransfer inc, byte[] packet)
-    {
-        bool delivered = false;
-        try
-        {
-            var receive = PortPacketReceived;
-            if (!_disposed && receive != null)
-                delivered = await receive(packet).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _log?.Warn($"Port mapping delivery failed: {ex.Message}");
-        }
-
-        if (!_disposed && delivered) AcknowledgeIncoming(inc);
-        _incoming.TryRemove(inc.TransferId, out _);
-        if (!_disposed && !delivered)
-            TransmitTransferCancelPacket(inc.TransferId, AuxTransferRejectReason.IoError);
     }
 
     private void AcknowledgeIncoming(IncomingTransfer inc, bool superseded = false)
@@ -1651,7 +1631,6 @@ public sealed class AuxTransferChannel : IDisposable
     {
         lock (_laneLock)
         {
-            if (_activeClipboardOutId == transferId) _activeClipboardOutId = 0;
             if (_activeFileOutId == transferId) _activeFileOutId = 0;
             if (_activeWallpaperOutId == transferId) _activeWallpaperOutId = 0;
         }
@@ -2101,7 +2080,7 @@ public sealed class AuxTransferChannel : IDisposable
         return new FileBatchBuildResult(stream, topLevelCount, totalFileBytes, summary, AuxTransferRejectReason.None);
     }
 
-    private static string MakeUniqueName(string name, HashSet<string> used)
+    internal static string MakeUniqueName(string name, HashSet<string> used)
     {
         if (used.Add(name)) return name;
         string stem = Path.GetFileNameWithoutExtension(name);
@@ -2500,7 +2479,7 @@ public sealed class AuxTransferChannel : IDisposable
         }
     }
 
-    private sealed class FileBatchManifest
+    internal sealed class FileBatchManifest
     {
         [JsonPropertyName("roots")]
         public List<string> Roots
@@ -2517,7 +2496,7 @@ public sealed class AuxTransferChannel : IDisposable
         } = [];
     }
 
-    private sealed class FileBatchItem
+    internal sealed class FileBatchItem
     {
         [JsonPropertyName("rel")]
         public string RelPath

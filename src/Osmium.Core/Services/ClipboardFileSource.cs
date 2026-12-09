@@ -1,19 +1,19 @@
 using Microsoft.Win32.SafeHandles;
 using System.Text.Json;
+using static Osmium.Core.Network.AuxTransferChannel;
 
 namespace Osmium.Core.Services;
 
 // Owns the captured file identities so new clipboard selections do not affect an accepted paste.
-internal sealed class ClipboardFileSource(ClipboardFileOffer offer, byte[] manifest, SafeFileHandle?[] files) : IDisposable
+internal sealed class ClipboardFileSource(ClipboardFileOffer offer, SafeFileHandle?[] files) : IDisposable
 {
     private int _references = 1;
 
     internal ClipboardFileOffer Offer { get; } = offer;
-    internal byte[] Manifest { get; } = manifest;
 
-    internal static ClipboardFileSource Create(IReadOnlyList<string> paths)
+    internal static ClipboardFileSource Create(IReadOnlyList<string> paths, out byte[] manifestBytes)
     {
-        var manifest = new ClipboardFileManifest();
+        var manifest = new FileBatchManifest();
         var handles = new List<SafeFileHandle?>();
         var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var enumeration = new EnumerationOptions
@@ -30,7 +30,7 @@ internal sealed class ClipboardFileSource(ClipboardFileOffer offer, byte[] manif
             var handle = directory ? null : File.OpenHandle(path, FileMode.Open, FileAccess.Read,
                 FileShare.Read | FileShare.Delete, FileOptions.RandomAccess);
             handles.Add(handle);
-            manifest.Items.Add(new ClipboardFileEntry
+            manifest.Items.Add(new FileBatchItem
             {
                 RelPath = relative,
                 Size = handle == null ? 0 : RandomAccess.GetLength(handle),
@@ -46,14 +46,7 @@ internal sealed class ClipboardFileSource(ClipboardFileOffer offer, byte[] manif
                 string leaf = Path.GetFileName(Path.TrimEndingDirectorySeparator(fullPath));
                 if (string.IsNullOrEmpty(leaf)) throw new IOException("Clipboard file selection has no name.");
                 var attributes = File.GetAttributes(fullPath);
-                string root = leaf;
-                if (!roots.Add(root))
-                {
-                    string stem = Path.GetFileNameWithoutExtension(leaf);
-                    string ext = Path.GetExtension(leaf);
-                    int suffix = 2;
-                    do { root = $"{stem} ({suffix++}){ext}"; } while (!roots.Add(root));
-                }
+                string root = MakeUniqueName(leaf, roots);
                 manifest.Roots.Add(root);
 
                 bool directory = attributes.HasFlag(FileAttributes.Directory);
@@ -74,10 +67,10 @@ internal sealed class ClipboardFileSource(ClipboardFileOffer offer, byte[] manif
             }
 
             var offer = ClipboardFileOffer.Validate(manifest) ?? throw new IOException("Invalid clipboard file selection.");
-            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(manifest);
-            if (bytes.Length > ClipboardFileOffer.MaxManifestBytes)
+            manifestBytes = JsonSerializer.SerializeToUtf8Bytes(manifest);
+            if (manifestBytes.Length > MaxManifestBytes)
                 throw new IOException("The clipboard file selection is too large.");
-            return new ClipboardFileSource(offer, bytes, handles.ToArray());
+            return new ClipboardFileSource(offer, handles.ToArray());
         }
         catch
         {
@@ -98,8 +91,6 @@ internal sealed class ClipboardFileSource(ClipboardFileOffer offer, byte[] manif
 
     internal void ReadRange(int entry, long offset, Span<byte> buffer)
     {
-        if (!ContainsRange(entry, offset, buffer.Length))
-            throw new IOException("The clipboard file range is unavailable.");
         while (!buffer.IsEmpty)
         {
             int read = RandomAccess.Read(files[entry]!, buffer, offset);

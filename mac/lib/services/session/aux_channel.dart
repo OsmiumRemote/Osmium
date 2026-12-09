@@ -659,19 +659,20 @@ class AuxTransferChannel {
 
   Future<void> sendFile(File file) => sendFiles([file.path]);
 
-  Future<void> sendFiles(List<String> paths) async {
-    if (_disposed || !canSendFile || paths.isEmpty) return;
-    int limit() => _isHost && _peerMaxFileBytes < _maxFileBytes
-        ? _peerMaxFileBytes
-        : _maxFileBytes;
+  Future<(Uint8List, List<String>, int)?> _fileManifest(
+    List<String> paths,
+    bool Function() allowed,
+    int Function() limit,
+    Future<int> Function(File file, int index) addFile, {
+    void Function(String path)? onDirectory,
+  }) async {
     final roots = <String>[];
     final names = <String>{};
     final entries = <Map<String, Object>>[];
-    final files = <(File, int)>[];
     var total = 0;
 
     Future<void> add(String path, String relative, int depth) async {
-      if (_disposed || !canSendFile) return;
+      if (!allowed()) return;
       if (entries.length >= 10000 || depth > 32) {
         throw const FileSystemException('文件夹包含的项目过多');
       }
@@ -684,17 +685,16 @@ class AuxTransferChannel {
         throw const FileSystemException('文件名重复');
       }
       final isDir = type == FileSystemEntityType.directory;
-      final size = isDir ? 0 : await File(path).length();
+      final size = isDir ? 0 : await addFile(File(path), entries.length);
+      if (size > limit() - total) throw const FileSystemException('文件过大');
       total += size;
-      if (total > limit()) throw const FileSystemException('文件过大');
       entries.add({'rel': relative, 'size': size, 'dir': isDir});
       if (isDir) {
+        onDirectory?.call(path);
         await for (final file in Directory(path).list(followLinks: false)) {
           await add(file.path, '$relative/${_baseName(file.path)}', depth + 1);
-          if (_disposed || !canSendFile) break;
+          if (!allowed()) break;
         }
-      } else {
-        files.add((File(path), size));
       }
     }
 
@@ -704,10 +704,23 @@ class AuxTransferChannel {
       await add(path, name, 0);
       if (entries.length > before) roots.add(name);
     }
-    if (_disposed || !canSendFile || roots.isEmpty) return;
-    final manifest = utf8.encode(
-      jsonEncode({'roots': roots, 'items': entries}),
-    );
+    if (!allowed() || roots.isEmpty) return null;
+    return (utf8.encode(jsonEncode({'roots': roots, 'items': entries})), roots, total);
+  }
+
+  Future<void> sendFiles(List<String> paths) async {
+    if (_disposed || !canSendFile || paths.isEmpty) return;
+    int limit() => _isHost && _peerMaxFileBytes < _maxFileBytes
+        ? _peerMaxFileBytes
+        : _maxFileBytes;
+    final files = <(File, int)>[];
+    final batch = await _fileManifest(paths, () => !_disposed && canSendFile, limit, (file, _) async {
+      final size = await file.length();
+      files.add((file, size));
+      return size;
+    });
+    if (batch == null) return;
+    final (manifest, roots, total) = batch;
     final header = ByteData(4)..setUint32(0, manifest.length, Endian.little);
     if (4 + manifest.length + total > limit()) {
       throw const FileSystemException('文件过大');
@@ -748,8 +761,15 @@ class AuxTransferChannel {
     final selection = _ClipboardFileSelection(++_fileOfferRevision, ownsClipboard);
     var retained = false;
     try {
-      final manifest = await _prepareClipboardFiles(paths, selection, allowed);
-      if (manifest == null || !allowed() || !await ownsClipboard() || !allowed()) return false;
+      final batch = await _fileManifest(paths, allowed, () => _maxClipboardFileBytes, (file, index) async {
+        final stat = await file.stat();
+        selection.handles[index] = PinnedClipboardFile.open(file.path, stat.size, stat.modified);
+        return stat.size;
+      }, onDirectory: selection.directories.add);
+      if (batch == null) return false;
+      final (manifest, _, _) = batch;
+      if (manifest.length > _maxFileManifest) throw const FileSystemException('文件过大');
+      if (!allowed() || !await ownsClipboard() || !allowed()) return false;
       _offeredFiles?.release();
       _offeredFiles = selection;
       retained = true;
@@ -772,61 +792,6 @@ class AuxTransferChannel {
     _offeredFiles = null;
     outgoingClipboardFileStatus?.call('cancelled');
     unawaited(_sendFileControl(2, ++_fileOfferRevision, 0));
-  }
-
-  Future<Uint8List?> _prepareClipboardFiles(
-    List<String> paths, _ClipboardFileSelection selection, bool Function() allowed,
-  ) async {
-    if (!allowed() || paths.isEmpty) return null;
-    final roots = <String>[];
-    final names = <String>{};
-    final entries = <Map<String, Object>>[];
-    var total = 0;
-
-    Future<void> add(String path, String relative, int depth) async {
-      if (!allowed()) return;
-      if (entries.length >= 10000 || depth > 32) {
-        throw const FileSystemException('文件夹包含的项目过多');
-      }
-      final type = await FileSystemEntity.type(path, followLinks: false);
-      if (type != FileSystemEntityType.directory &&
-          type != FileSystemEntityType.file) {
-        return;
-      }
-      if (!names.add(relative.toLowerCase())) {
-        throw const FileSystemException('文件名重复');
-      }
-      final isDir = type == FileSystemEntityType.directory;
-      final stat = isDir ? null : await File(path).stat();
-      final size = stat?.size ?? 0;
-      if (size > _maxClipboardFileBytes - total) throw const FileSystemException('文件过大');
-      total += size;
-      entries.add({'rel': relative, 'size': size, 'dir': isDir});
-      if (isDir) {
-        selection.directories.add(path);
-        await for (final file in Directory(path).list(followLinks: false)) {
-          await add(file.path, '$relative/${_baseName(file.path)}', depth + 1);
-          if (!allowed()) break;
-        }
-      } else {
-        selection.handles[entries.length - 1] = PinnedClipboardFile.open(path, size, stat!.modified);
-      }
-    }
-
-    for (final path in paths) {
-      final name = _baseName(path);
-      final before = entries.length;
-      await add(path, name, 0);
-      if (entries.length > before) roots.add(name);
-    }
-    if (!allowed() || roots.isEmpty) return null;
-    final manifest = utf8.encode(
-      jsonEncode({'roots': roots, 'items': entries}),
-    );
-    if (manifest.length > _maxFileManifest) {
-      throw const FileSystemException('文件过大');
-    }
-    return manifest;
   }
 
   Future<bool> _sendFileControl(int kind, int revision, int request, [Uint8List? payload]) {
