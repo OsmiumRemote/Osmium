@@ -11,7 +11,6 @@
 #include <array>
 #include <cstring>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -361,7 +360,7 @@ struct ReadRequest {
         const auto length = gtk_selection_data_get_length(selection);
         const auto* bytes = gtk_selection_data_get_data(selection);
         if (bytes && gtk_selection_data_get_format(selection) == 8 &&
-            (ValidStamp(bytes, length) || (length == 1 && bytes[0] == '1'))) {
+            ValidStamp(bytes, length)) {
           request->Finish();
         } else {
           request->ContinueRead();
@@ -489,10 +488,6 @@ struct ClipboardContent {
     entries.push_back({gdk_atom_intern(target, FALSE), bytes, length});
   }
 
-  void Add(const char* target, const std::string& value) {
-    Add(target, reinterpret_cast<const guchar*>(value.data()), value.size());
-  }
-
   void AddAlias(const char* alias, const Entry& entry) {
     const auto target = Target(alias);
     if (std::none_of(entries.begin(), entries.end(), [target](const auto& candidate) {
@@ -505,9 +500,7 @@ struct ClipboardContent {
   std::vector<Entry> entries;
   FlValue* publishedValues = nullptr;
   GdkWindow* nativeOwner = nullptr;
-  std::optional<std::array<uint8_t, kStampSize>> stamp;
-  std::string uris;
-  std::string gnome;
+  std::array<uint8_t, kStampSize> stamp;
 };
 
 void ServeClipboard(GtkClipboard*, GtkSelectionData* selection, guint index, gpointer data) {
@@ -517,7 +510,7 @@ void ServeClipboard(GtkClipboard*, GtkSelectionData* selection, guint index, gpo
 }
 
 struct WriteRequest {
-  WriteRequest(ClipboardState* state, GtkWindow* window, FlMethodCall* call, std::optional<int64_t> expected)
+  WriteRequest(ClipboardState* state, GtkWindow* window, FlMethodCall* call, int64_t expected)
       : state(state), window(GTK_WINDOW(g_object_ref(window))),
         board(GTK_CLIPBOARD(g_object_ref(state->board))),
         call(FL_METHOD_CALL(g_object_ref(call))), expected(expected) {}
@@ -530,24 +523,19 @@ struct WriteRequest {
 
   int Write() {
     if (!CanReadRevision(window)) return 0;
-    if (expected && state->Revision() != *expected) return 2;
+    if (state->Revision() != expected) return 2;
     auto* value = Argument(call, "value");
-    if (!value) return 0;
-    if (fl_value_get_type(value) == FL_VALUE_TYPE_LIST) {
-      return SetPaths(value) ? Publish() : 0;
-    }
-    if (fl_value_get_type(value) != FL_VALUE_TYPE_MAP) return 0;
+    if (!value || fl_value_get_type(value) != FL_VALUE_TYPE_MAP) return 0;
     auto* formats = fl_value_lookup_string(value, "formats");
     const auto* stamp = ReadBytes(Argument(call, "stamp"), kStampSize);
     if (!formats || !ValidStamp(stamp, kStampSize) || !SetFormats(formats)) return 0;
-    memcpy(content->stamp.emplace().data(), stamp, kStampSize);
+    memcpy(content->stamp.data(), stamp, kStampSize);
     return Publish();
   }
 
   bool SetFormats(FlValue* formats) {
     if (fl_value_get_type(formats) != FL_VALUE_TYPE_MAP || fl_value_get_length(formats) > kMaxFormats) return false;
     size_t total = 0;
-    g_autoptr(FlValue) publishedValues = fl_value_new_list();
     for (size_t index = 0; index < fl_value_get_length(formats); ++index) {
       const char* name = ReadString(fl_value_get_map_key(formats, index), 255);
       if (!name) return false;
@@ -560,7 +548,6 @@ struct WriteRequest {
       total += length;
       const auto* bytes = fl_value_get_uint8_list(value);
       content->Add(target, bytes ? bytes : reinterpret_cast<const guchar*>(""), length);
-      fl_value_append(publishedValues, value);
     }
     for (const auto& alias : kNativeAliases) {
       const auto target = Target(alias.format);
@@ -573,40 +560,18 @@ struct WriteRequest {
       }
     }
     if (content->entries.empty()) return false;
-    content->publishedValues = g_steal_pointer(&publishedValues);
-    return true;
-  }
-
-  bool SetPaths(FlValue* value) {
-    const auto length = fl_value_get_length(value);
-    if (!length) return false;
-    content->gnome = "copy";
-    for (size_t index = 0; index < length; ++index) {
-      const char* path = ReadString(fl_value_get_list_value(value, index), kMaxUris);
-      if (!path || !g_path_is_absolute(path)) return false;
-      g_autofree char* uri = g_filename_to_uri(path, nullptr, nullptr);
-      if (!uri) return false;
-      content->uris.append(uri).append("\r\n");
-      content->gnome.append("\n").append(uri);
-      if (content->uris.size() > kMaxUris || content->gnome.size() > kMaxUris) return false;
-    }
-    content->Add(kUris, content->uris);
-    content->Add(kGnomeFiles, content->gnome);
+    content->publishedValues = fl_value_ref(formats);
     return true;
   }
 
   int Publish() {
     g_autoptr(GtkTargetList) targets = gtk_target_list_new(nullptr, 0);
-    if (content->stamp) {
-      content->Add(kOrigin, content->stamp->data(), content->stamp->size());
-    } else {
-      content->Add(kOrigin, reinterpret_cast<const guchar*>("1"), 1);
-    }
+    content->Add(kOrigin, content->stamp.data(), content->stamp.size());
     for (size_t index = 0; index < content->entries.size(); ++index) {
       gtk_target_list_add(targets, content->entries[index].target, 0, index);
     }
     if (!CanReadRevision(window)) return 0;
-    if (expected && state->Revision() != *expected) return 2;
+    if (state->Revision() != expected) return 2;
     gint count = 0;
     auto* table = gtk_target_table_new_from_list(targets, &count);
     g_autoptr(GObject) owner = G_OBJECT(g_object_new(G_TYPE_OBJECT, nullptr));
@@ -619,12 +584,10 @@ struct WriteRequest {
     if (written) {
       // The clipboard clear callback releases our reference to the owner.
       g_steal_pointer(&owner);
-      if (published->stamp) {
-        auto* display = gtk_clipboard_get_display(board);
-        auto* window = gdk_selection_owner_get_for_display(display, GDK_SELECTION_CLIPBOARD);
-        if (window && gdk_window_get_window_type(window) != GDK_WINDOW_FOREIGN) {
-          published->nativeOwner = GDK_WINDOW(g_object_ref(window));
-        }
+      auto* display = gtk_clipboard_get_display(board);
+      auto* ownerWindow = gdk_selection_owner_get_for_display(display, GDK_SELECTION_CLIPBOARD);
+      if (ownerWindow && gdk_window_get_window_type(ownerWindow) != GDK_WINDOW_FOREIGN) {
+        published->nativeOwner = GDK_WINDOW(g_object_ref(ownerWindow));
       }
       state->owner = state->Owner();
       ++state->revision;
@@ -636,7 +599,7 @@ struct WriteRequest {
   GtkWindow* window;
   GtkClipboard* board;
   FlMethodCall* call;
-  std::optional<int64_t> expected;
+  int64_t expected;
   std::unique_ptr<ClipboardContent> content = std::make_unique<ClipboardContent>();
 };
 
@@ -647,8 +610,8 @@ bool ClearSessionClipboard(GtkWindow* window, ClipboardState* state, const uint8
   if (!owner) return false;
   g_autoptr(GObject) heldOwner = G_OBJECT(g_object_ref(owner));
   const auto* content = static_cast<const ClipboardContent*>(g_object_get_data(owner, kContentKey));
-  if (!content || !content->stamp || !content->nativeOwner ||
-      memcmp(content->stamp->data() + kSourceOffset, source, kSourceSize) != 0) return false;
+  if (!content || !content->nativeOwner ||
+      memcmp(content->stamp.data() + kSourceOffset, source, kSourceSize) != 0) return false;
 
   auto* display = gtk_clipboard_get_display(board);
   // Flush compositor cancellation events before checking the Wayland owner.
@@ -705,14 +668,11 @@ bool HandleSessionClipboard(GtkWindow* window, FlMethodCall* call) {
     }, new ReadRequest(state, window, call));
   } else {
     auto* revision = Argument(call, "expectedRevision");
-    auto* value = Argument(call, "value");
-    const bool fileList = value && fl_value_get_type(value) == FL_VALUE_TYPE_LIST;
-    if (revision && fl_value_get_type(revision) == FL_VALUE_TYPE_NULL) revision = nullptr;
-    if ((!revision && !fileList) || (revision && fl_value_get_type(revision) != FL_VALUE_TYPE_INT)) {
+    if (!revision || fl_value_get_type(revision) != FL_VALUE_TYPE_INT) {
       RespondStatus(call, 0);
       return true;
     }
-    const auto expected = revision ? std::optional(fl_value_get_int(revision)) : std::nullopt;
+    const auto expected = fl_value_get_int(revision);
     g_idle_add(+[](gpointer data) -> gboolean {
       std::unique_ptr<WriteRequest> request(static_cast<WriteRequest*>(data));
       RespondStatus(request->call, request->Write());

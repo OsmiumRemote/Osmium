@@ -70,6 +70,19 @@ typedef ClipboardPeer = ({
   int limitMiB,
 });
 
+Uint8List clipboardFeaturePacket(
+  int offset, int capabilities, int limitMiB, int features, Uint8List? source,
+) {
+  final packet = Uint8List(offset + 3 + (source?.length ?? 0));
+  packet[offset] = capabilities;
+  packet[offset + 1] = limitMiB;
+  if (source != null) {
+    packet[offset + 2] = features;
+    packet.setAll(offset + 3, source);
+  }
+  return packet;
+}
+
 ClipboardPeer? readClipboardPeer(Uint8List packet, int offset, Uint8List? boundSource) {
   final first = offset + 3;
   final end = first + ClipboardStamp.sourceBytes;

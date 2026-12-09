@@ -128,16 +128,23 @@ public sealed class WindowsClipboardSync(
             !channel.IsFromClipboardPeer(payload.AsSpan(0, ClipboardRaw.StampBytes)) ||
             ClipboardRaw.ReadPacket(payload) is not { } bundle) return ClipboardWriteResult.Unavailable;
         if (bundle.Body.Length > InlineLimit) return ClipboardWriteResult.TooLarge;
-        if (!WindowsClipboardHelper.WriteRawClipboard(bundle, sequence, imagesEnabled(), RecordRemoteWrite, out bool superseded))
-            return ClipboardWriteResult.Unavailable;
-        return superseded ? ClipboardWriteResult.Superseded : ClipboardWriteResult.Written;
+        return WindowsClipboardHelper.WriteRawClipboard(bundle, sequence, imagesEnabled(), RecordRemoteWrite);
     }
 
     internal void OnIncomingStarted() => Report(false, ClipboardContentState.Downloading);
 
-    internal void OnIncomingFinished(bool written, bool superseded = false) =>
-        Report(false, written ? ClipboardContentState.Completed :
-            superseded ? ClipboardContentState.Cancelled : ClipboardContentState.Unavailable);
+    internal void OnIncomingFinished(ClipboardWriteResult result)
+    {
+        if (result == ClipboardWriteResult.TooLarge)
+            channel.ReportClipboard(new ClipboardUpdate.TooLarge(false));
+        else
+            Report(false, result switch
+            {
+                ClipboardWriteResult.Written => ClipboardContentState.Completed,
+                ClipboardWriteResult.Superseded => ClipboardContentState.Cancelled,
+                _ => ClipboardContentState.Unavailable
+            });
+    }
 
     private void Report(bool outgoing, ClipboardContentState state) =>
         channel.ReportClipboard(new ClipboardUpdate.Content(outgoing, state));

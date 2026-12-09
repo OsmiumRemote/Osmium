@@ -67,13 +67,15 @@ private val fileMimeTypes = setOf(
 )
 private val clipboardReader = Executors.newSingleThreadExecutor()
 private val clipboardWriter = Executors.newSingleThreadExecutor()
-private data class PublishedClipboard(val stamp: String, val revision: Long?, val stage: File?) {
-    fun matches(revision: Long, stamp: String?): Boolean = this.revision == revision && this.stamp == stamp
+private class PublishedClipboard(val stamp: String, val revision: Long?, val stage: File?) {
+    var clearPending = false
+
+    fun matches(description: ClipDescription): Boolean =
+        revision == description.timestamp && stamp == description.remoteStamp()
 }
 
 // Clipboard publication and deferred clearing are both confined to the main thread.
 private var publishedClipboard: PublishedClipboard? = null
-private var pendingClear: PublishedClipboard? = null
 
 private fun clipboardDirectory(context: Context) = File(context.cacheDir, "session-clipboard")
 
@@ -134,7 +136,7 @@ internal class SessionClipboard(private val activity: MainActivity) {
         val source = clipboardSourceArgument(call) ?: return false
         val current = publishedClipboard
         if (current?.revision != null && stampMatchesSource(current.stamp, source)) {
-            pendingClear = current
+            current.clearPending = true
             clearWhenForeground()
         }
         return true
@@ -142,22 +144,20 @@ internal class SessionClipboard(private val activity: MainActivity) {
 
     fun sourceConnected(call: MethodCall): Boolean {
         val source = clipboardSourceArgument(call) ?: return false
-        if (pendingClear?.let { stampMatchesSource(it.stamp, source) } == true) pendingClear = null
+        publishedClipboard?.let {
+            if (stampMatchesSource(it.stamp, source)) it.clearPending = false
+        }
         return true
     }
 
     fun clearWhenForeground() {
         if (closed || !activity.canAccessSessionClipboard()) return
-        val expected = pendingClear ?: return
-        if (publishedClipboard !== expected) {
-            pendingClear = null
-            return
-        }
+        val expected = publishedClipboard?.takeIf { it.clearPending } ?: return
         val manager = clipboard ?: return
         try {
             val current = manager.primaryClipDescription ?: return
-            if (!expected.matches(current.timestamp, current.remoteStamp())) {
-                pendingClear = null
+            if (!expected.matches(current)) {
+                expected.clearPending = false
                 return
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -166,10 +166,9 @@ internal class SessionClipboard(private val activity: MainActivity) {
                 manager.setPrimaryClip(ClipData.newPlainText("Osmium", ""))
             }
             val after = manager.primaryClipDescription
-            if (after != null && expected.matches(after.timestamp, after.remoteStamp())) return
-            pendingClear = null
+            if (after != null && expected.matches(after)) return
             publishedClipboard = null
-            expected.stage?.let { stage -> clipboardWriter.execute { discardStage(stage) } }
+            discardStageAsync(expected.stage)
         } catch (_: RuntimeException) {
             // The system may not have granted clipboard access to this window yet.
         }
@@ -179,8 +178,7 @@ internal class SessionClipboard(private val activity: MainActivity) {
         if (closed || !activity.canAccessSessionClipboard()) return null
         val manager = clipboard ?: return null
         return try {
-            val description = manager.primaryClipDescription
-            if (description == null) 0L else description.timestamp.takeIf { it > 0 }
+            revisionOf(manager.primaryClipDescription)
         } catch (_: RuntimeException) {
             null
         }
@@ -188,45 +186,31 @@ internal class SessionClipboard(private val activity: MainActivity) {
 
     fun read(call: MethodCall, result: MethodChannel.Result) {
         val args = call.arguments as? Map<*, *>
-        val revision = revision()
-        if (revision == null || revision == 0L) {
+        if (closed || !activity.canAccessSessionClipboard()) {
             result.success(null)
             return
         }
 
-        val manager = clipboard
         val clip = try {
-            val description = manager?.primaryClipDescription
-            if (manager == null || description == null || description.timestamp != revision ||
-                description.remoteStamp() != null ||
-                description.mimeTypeCount !in 1..MAX_FORMATS ||
-                (0 until description.mimeTypeCount).any { description.getMimeType(it).isFileMimeType() }
-            ) {
-                null
-            } else {
-                manager.primaryClip
+            clipboard?.let { manager ->
+                val description = manager.primaryClipDescription
+                if (description == null || !description.canReadContent()) null
+                else manager.primaryClip?.takeIf {
+                    it.itemCount == 1 && it.description.timestamp == description.timestamp &&
+                        it.description.canReadContent()
+                }
             }
         } catch (_: RuntimeException) {
             null
         }
-        if (clip == null || clip.itemCount != 1 ||
-            clip.description.timestamp != revision ||
-            clip.description.remoteStamp() != null
-        ) {
+        if (clip == null || clip.getItemAt(0).intent != null) {
             result.success(null)
             return
         }
+        val revision = clip.description.timestamp
         val item = clip.getItemAt(0)
-        if (item.intent != null) {
-            result.success(null)
-            return
-        }
         val limit = byteLimit(args)
         val offered = (0 until clip.description.mimeTypeCount).map(clip.description::getMimeType)
-        if (offered.size !in 1..MAX_FORMATS || offered.any(String::isFileMimeType)) {
-            result.success(null)
-            return
-        }
         val uri = item.uri
         if (uri != null && !canReadUri(uri)) {
             result.success(null)
@@ -317,42 +301,40 @@ internal class SessionClipboard(private val activity: MainActivity) {
             }
 
             activity.runOnUiThread {
-                val manager = clipboard
-                val directory = staged
-                var oldStage: File? = null
-                val written = if (clip != null && manager != null &&
-                    generation == writeGeneration && revision() == expected
-                ) {
-                    try {
-                        val previous = manager.primaryClipDescription?.extras
-                            ?.getString(STAGE_MARKER)?.takeIf(tokenPattern::matches)
-                            ?.let { File(clipboardDirectory(activity), it) }
-                        clip.description.extras = PersistableBundle().apply {
-                            putString(STAMP_MARKER, stamp)
-                            if (directory != null) putString(STAGE_MARKER, directory.name)
-                        }
-                        if (revision() == expected) {
-                            manager.setPrimaryClip(clip)
-                            oldStage = publishedClipboard?.stage ?: previous
-                            pendingClear = null
-                            val installedRevision = try {
-                                manager.primaryClipDescription?.takeIf { it.remoteStamp() == stamp }
-                                    ?.timestamp?.takeIf { it > 0 }
-                            } catch (_: RuntimeException) {
-                                null
-                            }
-                            publishedClipboard = PublishedClipboard(stamp, installedRevision, directory)
-                            true
-                        } else false
-                    } catch (_: RuntimeException) {
-                        false
-                    }
-                } else false
-                val discard = if (written) oldStage else directory
-                if (discard != null) clipboardWriter.execute { discardStage(discard) }
+                val written = clip != null && generation == writeGeneration &&
+                    publish(clip, staged, stamp, expected)
+                if (!written) discardStageAsync(staged)
                 if (writingGeneration == generation) writingGeneration = null
                 result.success(written)
             }
+        }
+    }
+
+    private fun publish(clip: ClipData, stage: File?, stamp: String, expected: Long): Boolean {
+        if (closed || !activity.canAccessSessionClipboard()) return false
+        val manager = clipboard ?: return false
+        return try {
+            clip.description.extras = PersistableBundle().apply {
+                putString(STAMP_MARKER, stamp)
+                if (stage != null) putString(STAGE_MARKER, stage.name)
+            }
+            val previous = manager.primaryClipDescription
+            if (revisionOf(previous) != expected) return false
+            val retired = publishedClipboard?.stage ?: previous?.extras
+                ?.getString(STAGE_MARKER)?.takeIf(tokenPattern::matches)
+                ?.let { File(clipboardDirectory(activity), it) }
+            manager.setPrimaryClip(clip)
+            val installedRevision = try {
+                manager.primaryClipDescription?.takeIf { it.remoteStamp() == stamp }
+                    ?.timestamp?.takeIf { it > 0 }
+            } catch (_: RuntimeException) {
+                null
+            }
+            publishedClipboard = PublishedClipboard(stamp, installedRevision, stage)
+            discardStageAsync(retired)
+            true
+        } catch (_: RuntimeException) {
+            false
         }
     }
 
@@ -393,6 +375,10 @@ internal class SessionClipboard(private val activity: MainActivity) {
         return directory
     }
 
+    private fun discardStageAsync(directory: File?) {
+        if (directory != null) clipboardWriter.execute { discardStage(directory) }
+    }
+
     private fun discardStage(directory: File) {
         if (!tokenPattern.matches(directory.name)) return
         directory.listFiles()?.forEach(File::delete)
@@ -416,8 +402,15 @@ internal class SessionClipboard(private val activity: MainActivity) {
 private fun byteLimit(args: Map<*, *>?): Int =
     (args?.get("maxBytes") as? Number)?.toLong()?.coerceIn(0, MAX_BYTES.toLong())?.toInt() ?: MAX_BYTES
 
+private fun revisionOf(description: ClipDescription?): Long? =
+    if (description == null) 0L else description.timestamp.takeIf { it > 0 }
+
 private fun ClipDescription.remoteStamp(): String? =
     extras?.getString(STAMP_MARKER)
+
+private fun ClipDescription.canReadContent(): Boolean =
+    timestamp > 0 && remoteStamp() == null && mimeTypeCount in 1..MAX_FORMATS &&
+        (0 until mimeTypeCount).none { getMimeType(it).isFileMimeType() }
 
 private fun clipboardSourceArgument(call: MethodCall): ByteArray? =
     ((call.arguments as? Map<*, *>)?.get("sourceUuid") as? ByteArray)

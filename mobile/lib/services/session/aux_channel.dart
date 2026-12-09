@@ -240,7 +240,6 @@ class AuxTransferChannel {
   static const int maxClipboardContentBytes = ClipboardExchange.maxBytes;
   static const int _standardSackCapability = 8;
   static const int _clipboardRawCapability = 0x08;
-  static const int _clipboardSourceBytes = ClipboardStamp.sourceBytes;
   static final List<int> _crc32Table = _buildCrc32Table();
 
   late final bool Function(Uint8List data) _sendRaw;
@@ -340,8 +339,8 @@ class AuxTransferChannel {
     if (wasShared && !sharedClipboard) {
       _disableClipboardSharing();
     }
-    final source = _localClipboardSource;
-    final bd = ByteData(15 + (source == null ? 0 : _clipboardSourceBytes));
+    final packet = _clipboardConfigPacket(12);
+    final bd = ByteData.sublistView(packet);
     bd.setUint8(0, _kindFeatureConfig);
     bd.setUint32(1, _configSeq, Endian.little);
     bd.setUint8(5, sharedClipboard ? 1 : 0);
@@ -351,18 +350,15 @@ class AuxTransferChannel {
     bd.setUint8(7, _directionBidirectional);
     bd.setUint16(8, _maxFileMb, Endian.little);
     bd.setUint16(10, _maxClipboardMb, Endian.little);
-    bd.setUint8(12, _standardSackCapability);
-    bd.setUint8(13, _clipboardInlineMb);
-    final packet = bd.buffer.asUint8List();
-    if (source != null) {
-      packet[14] = _clipboardRawCapability;
-      packet.setAll(15, source);
-    }
     _featureConfigPacket = packet;
     _featureConfigAcked = false;
     _lastConfigSendMs = DateTime.now().millisecondsSinceEpoch;
     _sendRaw(_featureConfigPacket!);
   }
+
+  Uint8List _clipboardConfigPacket(int offset) => clipboardFeaturePacket(
+    offset, _standardSackCapability, _clipboardInlineMb, _clipboardRawCapability, _localClipboardSource,
+  );
 
   Future<bool> sendClipboardSnapshot(
     Map<Object?, Object?> snapshot,
@@ -668,18 +664,11 @@ class AuxTransferChannel {
             }
             _updatePeerClipboardCapabilities(data, 12);
           }
-          final source = _localClipboardSource;
-          final ack = ByteData(9 + (source == null ? 0 : _clipboardSourceBytes))
+          final response = _clipboardConfigPacket(6);
+          ByteData.sublistView(response)
             ..setUint8(0, _kindFeatureConfigAck)
             ..setUint32(1, seq, Endian.little)
-            ..setUint8(5, 1)
-            ..setUint8(6, _standardSackCapability)
-            ..setUint8(7, _clipboardInlineMb);
-          final response = ack.buffer.asUint8List();
-          if (source != null) {
-            response[8] = _clipboardRawCapability;
-            response.setAll(9, source);
-          }
+            ..setUint8(5, 1);
           _sendRaw(response);
         }
         break;

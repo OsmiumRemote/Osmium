@@ -15,7 +15,10 @@ internal sealed class WindowsFileClipboard : IDisposable
 
     private enum MessageKind : byte { Offer = 1, Withdraw, RangeRequest = 9, RangeData, RangeClose }
 
-    private sealed record Selection(uint Revision, uint Sequence, ClipboardFileSource Source);
+    private sealed record Selection(uint Revision, uint Sequence, ClipboardFileSource Source)
+    {
+        public bool Sent { get; set; }
+    }
 
     private sealed class VirtualOffer(uint revision, byte[] stamp, ClipboardFileOffer files)
     {
@@ -104,7 +107,6 @@ internal sealed class WindowsFileClipboard : IDisposable
     private uint _remoteRevision;
     private uint _nextRequest;
     private int _outgoingRanges;
-    private bool _selectionSent;
     private volatile bool _disposed;
 
     internal WindowsFileClipboard(AuxTransferChannel channel, WindowsClipboardSync clipboard,
@@ -129,26 +131,21 @@ internal sealed class WindowsFileClipboard : IDisposable
         uint sequence = WindowsClipboardHelper.GetSequenceNumber();
         lock (_gate)
         {
-            if (_selectionSent && _selection?.Sequence == sequence) return true;
+            if (_selection is { Sent: true } current && current.Sequence == sequence) return true;
         }
 
         if (!WindowsClipboardHelper.TryReadDropFiles(out var paths, out uint readSequence, localOnly: true)) return false;
         Selection selection;
-        uint? retiredRevision = null;
+        (uint Revision, string Summary)? retired;
         uint revision;
         lock (_gate)
         {
             if (!CanPublish || !keepSending() || WindowsClipboardHelper.GetSequenceNumber() != readSequence) return true;
-            if (_selection?.Sequence == readSequence) return _selectionSent;
-            if (_selection is { } retired)
-            {
-                retiredRevision = ++_revision;
-                _channel.RaiseClipboardFileState(true, ClipboardFileState.Unavailable, retired.Source.Offer.Summary);
-            }
-            DisposeSelection();
+            if (_selection is { } current && current.Sequence == readSequence) return current.Sent;
+            retired = RetireSelection();
             revision = ++_revision;
         }
-        if (retiredRevision is uint withdrawn) Send(MessageKind.Withdraw, withdrawn);
+        SendWithdrawal(retired);
 
         ClipboardFileSource source;
         try { source = ClipboardFileSource.Create(paths); }
@@ -183,51 +180,56 @@ internal sealed class WindowsFileClipboard : IDisposable
         source.Manifest.CopyTo(message, MessageSize + StampLength);
         bool sent = await _channel.SendFileClipboardOfferAsync(
             message, SelectionIsCurrent).ConfigureAwait(false);
-        uint? failedOfferWithdrawal = null;
+        (uint Revision, string Summary)? failedOfferWithdrawal = null;
         lock (_gate)
         {
             if (ReferenceEquals(_selection, selection))
             {
-                if (sent) _selectionSent = true;
-                else
+                if (sent)
                 {
-                    DisposeSelection();
-                    failedOfferWithdrawal = ++_revision;
+                    selection.Sent = true;
+                    _channel.RaiseClipboardFileState(true, ClipboardFileState.Available,
+                        source.Offer.Summary, totalBytes: source.Offer.TotalBytes);
                 }
-                _channel.RaiseClipboardFileState(true, sent ? ClipboardFileState.Available : ClipboardFileState.Unavailable,
-                    source.Offer.Summary, totalBytes: source.Offer.TotalBytes);
+                else
+                    failedOfferWithdrawal = RetireSelection();
             }
         }
-        if (failedOfferWithdrawal is uint failed) Send(MessageKind.Withdraw, failed);
+        SendWithdrawal(failedOfferWithdrawal, source.Offer.TotalBytes);
         return sent;
     }
 
     internal void WithdrawSelection(Func<bool>? isCurrent = null)
     {
-        uint revision;
-        string summary;
+        (uint Revision, string Summary)? retired;
         lock (_gate)
         {
             if (_disposed || isCurrent?.Invoke() == false) return;
-            if (_selection == null)
-            {
-                // Invalidate a manifest still being opened for the previous clipboard.
-                ++_revision;
-                return;
-            }
-            summary = _selection.Source.Offer.Summary;
-            DisposeSelection();
-            revision = ++_revision;
+            retired = RetireSelection();
+            // Invalidate a manifest still being opened for the previous clipboard.
+            if (retired == null) ++_revision;
         }
-        Send(MessageKind.Withdraw, revision);
-        _channel.RaiseClipboardFileState(true, ClipboardFileState.Unavailable, summary);
+        SendWithdrawal(retired);
+    }
+
+    private (uint Revision, string Summary)? RetireSelection()
+    {
+        if (_selection is not { } selection) return null;
+        DisposeSelection();
+        return (++_revision, selection.Source.Offer.Summary);
+    }
+
+    private void SendWithdrawal((uint Revision, string Summary)? retired, long totalBytes = 0)
+    {
+        if (retired is not { } offer) return;
+        Send(MessageKind.Withdraw, offer.Revision);
+        _channel.RaiseClipboardFileState(true, ClipboardFileState.Unavailable, offer.Summary, totalBytes: totalBytes);
     }
 
     private void DisposeSelection()
     {
         _selection?.Source.Dispose();
         _selection = null;
-        _selectionSent = false;
     }
 
     internal Task<bool> HandleMessageAsync(byte[] message, uint? expectedSequence)
@@ -550,19 +552,14 @@ internal sealed class WindowsFileClipboard : IDisposable
 
     private void ReapExpired(object? state)
     {
-        uint withdrawn = 0;
-        string? summary = null;
+        (uint Revision, string Summary)? retired = null;
         TargetPaste[] expired;
         lock (_gate)
         {
             if (_disposed) return;
             long now = Environment.TickCount64;
             if (_selection is { } selection && (!CanPublish || !IsSelectionValid(selection)))
-            {
-                summary = selection.Source.Offer.Summary;
-                DisposeSelection();
-                withdrawn = ++_revision;
-            }
+                retired = RetireSelection();
             foreach (var entry in _sources.ToArray())
             {
                 if (CanPublish && (entry.Value.PendingRanges > 0 || now - entry.Value.LastReadAt < PasteIdleMs)) continue;
@@ -570,11 +567,7 @@ internal sealed class WindowsFileClipboard : IDisposable
             }
             expired = _targets.Values.Where(paste => !CanPublish || now - paste.LastReadAt >= PasteIdleMs).ToArray();
         }
-        if (withdrawn != 0)
-        {
-            Send(MessageKind.Withdraw, withdrawn);
-            _channel.RaiseClipboardFileState(true, ClipboardFileState.Unavailable, summary ?? "");
-        }
+        SendWithdrawal(retired);
         foreach (var paste in expired) EndTarget(paste, false, releaseIdle: true);
     }
 

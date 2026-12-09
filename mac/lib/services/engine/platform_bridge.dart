@@ -294,6 +294,7 @@ class PlatformBridge {
     int? expectedRevision,
     Uint8List? stamp,
   }) async {
+    if (Platform.isLinux && value is List<String>) return false;
     final result = await _invoke<int>('writeSessionClipboard', {
       'value': value,
       if (expectedRevision != null) 'expectedRevision': expectedRevision,

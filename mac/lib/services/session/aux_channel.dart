@@ -354,7 +354,6 @@ class AuxTransferChannel {
   ClipboardSourceLease? _clipboardSourceLease;
   static ClipboardStamp? _lastClipboardStamp;
   void Function(Uint8List source)? onClipboardSourceDisconnected;
-  int get _localClipboardFeatures => _localClipboardUuid == null ? 0 : _clipboardFeatures;
   bool get _peerClipboardFileRanges =>
       clipboardPeerReady && (_peerClipboardInfo!.features & _clipboardFileRangesFeature) != 0;
   bool get peerSupportsRawClipboard => _localClipboardUuid != null && _peerClipboardInfo != null;
@@ -423,38 +422,24 @@ class AuxTransferChannel {
     _refreshClipboardConfig();
   }
 
+  Uint8List _clipboardConfigPacket(int offset) => clipboardFeaturePacket(
+    offset, _localClipboardCapabilities, _localInlineMiB, _clipboardFeatures, _localClipboardUuid,
+  );
+
   void _refreshClipboardConfig() {
-    if (_disposed) return;
-    var config = _featureConfig;
-    if (config != null) {
-      final uuid = _localClipboardUuid;
-      if (uuid != null && config.length == 15) {
-        final previous = config;
-        _featureConfig = config = Uint8List(15 + ClipboardStamp.sourceBytes)
-          ..setRange(0, 15, previous)
-          ..setAll(15, uuid);
-      }
-      config[12] = _localClipboardCapabilities;
-      config[13] = _localInlineMiB;
-      config[14] = _localClipboardFeatures;
-      ByteData.sublistView(config).setUint32(1, ++_configSeq, Endian.little);
-      _sendFeatureConfig(DateTime.now().millisecondsSinceEpoch, 500);
-    } else if (_isHost && _lastPeerConfigSeq >= 0) {
-      _sendFeatureConfigAck(_lastPeerConfigSeq);
+    if (_isHost) {
+      if (_lastPeerConfigSeq >= 0) _sendFeatureConfigAck(_lastPeerConfigSeq);
+    } else if (_featureConfig != null) {
+      _publishFeatureConfig();
     }
   }
 
   void _sendFeatureConfigAck(int seq) {
-    final uuid = _localClipboardUuid;
-    final ack = ByteData(9 + (uuid?.length ?? 0))
+    final packet = _clipboardConfigPacket(6);
+    ByteData.sublistView(packet)
       ..setUint8(0, _kindFeatureConfigAck)
       ..setUint32(1, seq, Endian.little)
-      ..setUint8(5, !_isHost || _fileEnabled ? 1 : 0)
-      ..setUint8(6, _localClipboardCapabilities)
-      ..setUint8(7, _localInlineMiB)
-      ..setUint8(8, _localClipboardFeatures);
-    final packet = ack.buffer.asUint8List();
-    if (uuid != null) packet.setAll(9, uuid);
+      ..setUint8(5, !_isHost || _fileEnabled ? 1 : 0);
     _sendRaw(packet);
   }
   final _downloads = <int, _ClipboardFilePaste>{};
@@ -581,21 +566,19 @@ class AuxTransferChannel {
       if (limitChanged) _refreshClipboardConfig();
       return;
     }
-    _configSeq++;
-    final uuid = _localClipboardUuid;
-    final bd = ByteData(15 + (uuid?.length ?? 0));
-    bd.setUint8(0, _kindFeatureConfig);
-    bd.setUint8(12, _localClipboardCapabilities);
-    bd.setUint8(13, _localInlineMiB);
-    bd.setUint8(14, _localClipboardFeatures);
-    bd.setUint32(1, _configSeq, Endian.little);
-    bd.setUint8(5, sharedClipboard ? 1 : 0);
-    bd.setUint8(6, fileTransfer ? 1 : 0);
-    bd.setUint8(7, direction.index);
-    bd.setUint16(8, maxFileMb.clamp(1, 8192), Endian.little);
-    bd.setUint16(10, _localInlineMiB, Endian.little);
-    final packet = bd.buffer.asUint8List();
-    if (uuid != null) packet.setAll(15, uuid);
+    _publishFeatureConfig();
+  }
+
+  void _publishFeatureConfig() {
+    final packet = _clipboardConfigPacket(12);
+    ByteData.sublistView(packet)
+      ..setUint8(0, _kindFeatureConfig)
+      ..setUint32(1, ++_configSeq, Endian.little)
+      ..setUint8(5, _clipboardEnabled ? 1 : 0)
+      ..setUint8(6, _fileEnabled ? 1 : 0)
+      ..setUint8(7, _fileDirection.index)
+      ..setUint16(8, _maxFileBytes ~/ _mebibyte, Endian.little)
+      ..setUint16(10, _localInlineMiB, Endian.little);
     _featureConfig = packet;
     _sendFeatureConfig(DateTime.now().millisecondsSinceEpoch, 500);
   }
@@ -607,15 +590,9 @@ class AuxTransferChannel {
       _expireClipboardRanges();
     }
     if (!canSendClipboard) withdrawClipboardContent();
-    bool allowed(AuxTransferType type, bool filesAllowed) => switch (type) {
-      AuxTransferType.clipboardRaw => canSendClipboard,
-      AuxTransferType.fileBatch => filesAllowed,
-      AuxTransferType.desktopWallpaper => true,
-      AuxTransferType.fileClipboard ||
-      AuxTransferType.portMapping ||
-      AuxTransferType.workspaceControl ||
-      AuxTransferType.workspaceData => true,
-    };
+    bool allowed(AuxTransferType type, bool filesAllowed) =>
+        (!_isClipboard(type) || canSendClipboard) &&
+        (type != AuxTransferType.fileBatch || filesAllowed);
     for (final transfer in _incoming.values.toList()) {
       if (!allowed(transfer.type, _canReceiveFile)) {
         _abortIncoming(transfer.id, notify: true);

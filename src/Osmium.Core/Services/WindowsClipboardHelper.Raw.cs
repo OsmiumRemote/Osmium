@@ -201,21 +201,16 @@ public static partial class WindowsClipboardHelper
         return IsSafeRawMime(id) ? RegisterClipboardFormatW(id) : 0;
     }
 
-    internal static bool WriteRawClipboard(ClipboardRawBundle bundle, uint expectedSequence, bool includeImages,
-        Action<uint> onWritten, out bool superseded)
+    internal static ClipboardWriteResult WriteRawClipboard(ClipboardRawBundle bundle, uint expectedSequence, bool includeImages,
+        Action<uint> onWritten)
     {
-        superseded = false;
-        if (CfRemoteClipboard == 0 || !TryOpenClipboardForWrite(out IntPtr owner)) return false;
+        if (CfRemoteClipboard == 0 || !TryOpenClipboardForWrite(out IntPtr owner)) return ClipboardWriteResult.Unavailable;
         var writes = new List<(uint Format, IntPtr Handle)>();
         var usedFormats = new HashSet<uint>();
         try
         {
-            if (HasSameOrNewerClipboardCopyLocked(bundle.Stamp.Span))
-            {
-                superseded = true;
-                return true;
-            }
-            if (GetSequenceNumber() != expectedSequence) return false;
+            if (GetSequenceNumber() != expectedSequence || HasSameOrNewerClipboardCopyLocked(bundle.Stamp.Span))
+                return ClipboardWriteResult.Superseded;
 
             ReadOnlyMemory<byte> portableText = default;
             ReadOnlyMemory<byte> portableHtml = default;
@@ -229,7 +224,7 @@ public static partial class WindowsClipboardHelper
                     continue;
                 uint format = ResolveRawClipboardFormat(entry.Id);
                 if (format == 0 || usedFormats.Contains(format)) continue;
-                if (!Prepare(format, representation.Span)) return false;
+                if (!Prepare(format, representation.Span)) return ClipboardWriteResult.Unavailable;
 
                 compatibleAliases.Add((entry.Id, representation));
                 if (portableText.IsEmpty && entry.Id is ClipboardRaw.PlainText or "text/plain")
@@ -237,20 +232,20 @@ public static partial class WindowsClipboardHelper
                 if (portableHtml.IsEmpty && entry.Id is ClipboardRaw.Html or "text/html;charset=utf-8")
                     portableHtml = representation;
             }
-            if (writes.Count == 0) return false;
+            if (writes.Count == 0) return ClipboardWriteResult.Unavailable;
             foreach (var (mime, bytes) in compatibleAliases)
             foreach (var alias in RawAliases)
             {
                 if (!string.Equals(mime, alias.Mime, StringComparison.OrdinalIgnoreCase)) continue;
                 uint native = alias.Name == null ? CfTiff : RegisterClipboardFormatW(alias.Name);
-                if (native != 0 && !usedFormats.Contains(native) && !Prepare(native, bytes.Span)) return false;
+                if (native != 0 && !usedFormats.Contains(native) && !Prepare(native, bytes.Span)) return ClipboardWriteResult.Unavailable;
             }
             if (!portableText.IsEmpty && !usedFormats.Contains(CfUnicodeText))
             {
                 try
                 {
                     byte[] unicode = Encoding.Unicode.GetBytes(RawUtf8.GetString(portableText.Span) + "\0");
-                    if (!Prepare(CfUnicodeText, unicode)) return false;
+                    if (!Prepare(CfUnicodeText, unicode)) return ClipboardWriteResult.Unavailable;
                 }
                 catch (DecoderFallbackException)
                 {
@@ -258,19 +253,19 @@ public static partial class WindowsClipboardHelper
                 }
             }
             if (!portableHtml.IsEmpty && CfHtml != 0 && !usedFormats.Contains(CfHtml) &&
-                !Prepare(CfHtml, BuildRawCfHtml(portableHtml.Span))) return false;
-            if (!Prepare(CfRemoteClipboard, bundle.Stamp.Span)) return false;
-            if (!EmptyClipboard()) return false;
+                !Prepare(CfHtml, BuildRawCfHtml(portableHtml.Span))) return ClipboardWriteResult.Unavailable;
+            if (!Prepare(CfRemoteClipboard, bundle.Stamp.Span)) return ClipboardWriteResult.Unavailable;
+            if (!EmptyClipboard()) return ClipboardWriteResult.Unavailable;
             // Install the origin tag before any content so listeners never relay a partial remote write.
-            if (!Set(writes.Count - 1)) return false;
+            if (!Set(writes.Count - 1)) return ClipboardWriteResult.Unavailable;
             for (int index = 0; index < writes.Count - 1; index++)
                 if (!Set(index))
                 {
                     EmptyClipboard();
-                    return false;
+                    return ClipboardWriteResult.Unavailable;
                 }
             onWritten(GetSequenceNumber());
-            return true;
+            return ClipboardWriteResult.Written;
         }
         finally
         {

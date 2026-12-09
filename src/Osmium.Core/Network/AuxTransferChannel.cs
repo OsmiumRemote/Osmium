@@ -1407,7 +1407,7 @@ public sealed class AuxTransferChannel : IDisposable
                 _incoming.TryRemove(inc.TransferId, out _);
             TransmitTransferCancelPacket(inc.TransferId, AuxTransferRejectReason.IoError);
             if (IsClipboardContent(inc.TransferType) && inc.TransferId == Volatile.Read(ref _latestIncomingClipboard))
-                _contentClipboard?.OnIncomingFinished(written: false);
+                _contentClipboard?.OnIncomingFinished(ClipboardWriteResult.Unavailable);
             if (inc.TransferType == AuxTransferType.FileBatch)
             {
                 RaiseProgress(new AuxTransferProgress(
@@ -1493,31 +1493,23 @@ public sealed class AuxTransferChannel : IDisposable
     private async Task DeliverClipboardAsync(IncomingTransfer inc, byte[] bytes)
     {
         if (_disposed || !_incoming.ContainsKey(inc.TransferId)) return;
-        bool written = false;
-        bool superseded = false;
-        bool tooLarge = false;
+        var result = ClipboardWriteResult.Unavailable;
         try
         {
             if (inc.TransferType == AuxTransferType.FileClipboard)
             {
-                if (_fileClipboard is { } files)
-                    written = await files.HandleMessageAsync(bytes, inc.ClipboardSequenceAtStart).ConfigureAwait(false);
+                if (_fileClipboard is { } files &&
+                    await files.HandleMessageAsync(bytes, inc.ClipboardSequenceAtStart).ConfigureAwait(false))
+                    result = ClipboardWriteResult.Written;
             }
-            else lock (_clipboardWriteLock)
+            else
             {
-                if (!_disposed && _incoming.ContainsKey(inc.TransferId))
+                lock (_clipboardWriteLock)
                 {
-                    superseded = inc.TransferId != _latestIncomingClipboard ||
-                        WindowsClipboardHelper.GetSequenceNumber() != inc.ClipboardSequenceAtStart;
-                    if (!superseded && _contentClipboard is { } clipboard)
-                    {
-                        var result = clipboard.WriteContent(bytes, inc.ClipboardSequenceAtStart);
-                        written = result == ClipboardWriteResult.Written;
-                        superseded = result == ClipboardWriteResult.Superseded;
-                        tooLarge = result == ClipboardWriteResult.TooLarge;
-                    }
-                    if (!written && !superseded)
-                        superseded = WindowsClipboardHelper.GetSequenceNumber() != inc.ClipboardSequenceAtStart;
+                    if (!_disposed && _incoming.ContainsKey(inc.TransferId))
+                        result = inc.TransferId != _latestIncomingClipboard
+                            ? ClipboardWriteResult.Superseded
+                            : _contentClipboard?.WriteContent(bytes, inc.ClipboardSequenceAtStart) ?? ClipboardWriteResult.Unavailable;
                 }
             }
         }
@@ -1527,15 +1519,13 @@ public sealed class AuxTransferChannel : IDisposable
         }
 
         if (_disposed || !_incoming.ContainsKey(inc.TransferId)) return;
-        if (written || superseded) AcknowledgeIncoming(inc, superseded);
+        bool delivered = result is ClipboardWriteResult.Written or ClipboardWriteResult.Superseded;
+        if (delivered) AcknowledgeIncoming(inc, result == ClipboardWriteResult.Superseded);
         _incoming.TryRemove(inc.TransferId, out _);
         if (IsClipboardContent(inc.TransferType) && inc.TransferId == Volatile.Read(ref _latestIncomingClipboard))
-        {
-            if (tooLarge) ReportClipboard(new ClipboardUpdate.TooLarge(false));
-            else _contentClipboard?.OnIncomingFinished(written, superseded);
-        }
-        if (!written && !superseded) TransmitTransferCancelPacket(inc.TransferId,
-            tooLarge ? AuxTransferRejectReason.TooLarge : AuxTransferRejectReason.IoError);
+            _contentClipboard?.OnIncomingFinished(result);
+        if (!delivered) TransmitTransferCancelPacket(inc.TransferId,
+            result == ClipboardWriteResult.TooLarge ? AuxTransferRejectReason.TooLarge : AuxTransferRejectReason.IoError);
     }
 
     private async Task DeliverPortPacketAsync(IncomingTransfer inc, byte[] packet)
@@ -1639,7 +1629,7 @@ public sealed class AuxTransferChannel : IDisposable
         }
 
         if (IsClipboardContent(inc.TransferType) && inc.TransferId == Volatile.Read(ref _latestIncomingClipboard))
-            _contentClipboard?.OnIncomingFinished(written: false);
+            _contentClipboard?.OnIncomingFinished(ClipboardWriteResult.Unavailable);
 
         if (wasActive && inc.TransferType == AuxTransferType.FileBatch)
         {
@@ -1697,15 +1687,21 @@ public sealed class AuxTransferChannel : IDisposable
         return mask;
     }
 
+    private byte[] ClipboardFeaturePacket(int offset)
+    {
+        var packet = new byte[offset + 19];
+        Guid source = LocalClipboardSource();
+        source.TryWriteBytes(packet.AsSpan(offset + 3), bigEndian: true, out _);
+        packet[offset] = ClipboardCapabilities;
+        packet[offset + 1] = (byte)(_contentClipboard?.AutoLimitMb ?? 5);
+        packet[offset + 2] = source == Guid.Empty ? (byte)0 : (byte)(1 | (_contentClipboard != null ? WholeClipboardCapability : 0));
+        return packet;
+    }
+
     private void TransmitFeatureConfigPacket(uint seq, AuxFeatureConfig cfg)
     {
-        byte[] buf = new byte[31];
-        Guid source = LocalClipboardSource();
-        source.TryWriteBytes(buf.AsSpan(15), bigEndian: true, out _);
-        buf[13] = (byte)(_contentClipboard?.AutoLimitMb ?? 5);
-        buf[14] = source == Guid.Empty ? (byte)0 : (byte)(1 | (_contentClipboard != null ? WholeClipboardCapability : 0));
+        byte[] buf = ClipboardFeaturePacket(12);
         buf[0] = KindFeatureConfig;
-        buf[12] = ClipboardCapabilities;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(1, 4), seq);
         buf[5] = (byte)(cfg.SharedClipboardEnabled ? 1 : 0);
         buf[6] = (byte)(cfg.FileTransferEnabled ? 1 : 0);
@@ -1717,13 +1713,8 @@ public sealed class AuxTransferChannel : IDisposable
 
     private void TransmitFeatureConfigAckPacket(uint seq, bool hostAllowsFileTransfer)
     {
-        byte[] buf = new byte[25];
-        Guid source = LocalClipboardSource();
-        source.TryWriteBytes(buf.AsSpan(9), bigEndian: true, out _);
-        buf[7] = (byte)(_contentClipboard?.AutoLimitMb ?? 5);
-        buf[8] = source == Guid.Empty ? (byte)0 : (byte)(1 | (_contentClipboard != null ? WholeClipboardCapability : 0));
+        byte[] buf = ClipboardFeaturePacket(6);
         buf[0] = KindFeatureConfigAck;
-        buf[6] = ClipboardCapabilities;
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(1, 4), seq);
         buf[5] = (byte)(hostAllowsFileTransfer ? 1 : 0);
         SafeSendRaw(buf, buf.Length);
