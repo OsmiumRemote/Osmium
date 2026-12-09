@@ -5,6 +5,7 @@ import winrt_base;
 import winrt.Windows.Foundation;
 import winrt.Windows.Foundation.Collections;
 import winrt.Microsoft.UI.Xaml.Data;
+import Osmium.Core.LanRemoteService;
 #include "ViewModels/LanDevicesViewModel.g.h"
 
 namespace winrt::Osmium::ViewModels::implementation
@@ -33,6 +34,7 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring m_refreshLabel;
         hstring m_status;
         std::stop_source m_scan;
+        std::shared_ptr<::Osmium::Core::LanRemoteService> m_service;
         bool m_isBusy{};
         event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };

@@ -91,7 +91,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>advapi32.lib;crypt32.lib;bcrypt.lib;dwmapi.lib;gdi32.lib;version.lib;winhttp.lib;ws2_32.lib;iphlpapi.lib;shell32.lib;ole32.lib;uuid.lib;user32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>advapi32.lib;crypt32.lib;bcrypt.lib;ncrypt.lib;dwmapi.lib;gdi32.lib;version.lib;winhttp.lib;ws2_32.lib;iphlpapi.lib;shell32.lib;ole32.lib;uuid.lib;user32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -162,6 +162,10 @@
     <ClCompile Include="Core\LanNetwork.cpp" />
     <ClCompile Include="Core\LanDiscovery.ixx" />
     <ClCompile Include="Core\LanDiscovery.cpp" />
+    <ClCompile Include="Core\LanIdentityStore.ixx" />
+    <ClCompile Include="Core\LanIdentityStore.cpp" />
+    <ClCompile Include="Core\LanRemoteService.ixx" />
+    <ClCompile Include="Core\LanRemoteService.cpp" />
     <ClCompile Include="Core\Engine.ixx" />
     <ClCompile Include="Core\EmbeddedClientSession.ixx" />
     <ClCompile Include="Core\HostSessionStatus.ixx" />

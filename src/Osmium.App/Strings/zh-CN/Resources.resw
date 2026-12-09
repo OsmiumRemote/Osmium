@@ -1280,6 +1280,8 @@
   <data name="Lan_NoDevices" xml:space="preserve"><value>未发现局域网设备</value></data>
   <data name="Lan_SearchCountFmt" xml:space="preserve"><value>发现 {0} 台设备</value></data>
   <data name="Lan_SearchFailed" xml:space="preserve"><value>无法扫描局域网</value></data>
+  <data name="Lan_Online" xml:space="preserve"><value>在线</value></data>
+  <data name="Lan_Offline" xml:space="preserve"><value>离线</value></data>
   <data name="Lan_Manage" xml:space="preserve"><value>添加与管理</value></data>
   <data name="Lan_AllowHosting" xml:space="preserve"><value>允许局域网设备控制本机</value></data>
   <data name="Lan_HostEnabled" xml:space="preserve"><value>已开启</value></data>

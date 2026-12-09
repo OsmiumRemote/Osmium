@@ -1280,6 +1280,8 @@
   <data name="Lan_NoDevices" xml:space="preserve"><value>No devices found</value></data>
   <data name="Lan_SearchCountFmt" xml:space="preserve"><value>Found {0} device(s)</value></data>
   <data name="Lan_SearchFailed" xml:space="preserve"><value>Could not scan the local network</value></data>
+  <data name="Lan_Online" xml:space="preserve"><value>Online</value></data>
+  <data name="Lan_Offline" xml:space="preserve"><value>Offline</value></data>
   <data name="Lan_Manage" xml:space="preserve"><value>Add and manage</value></data>
   <data name="Lan_AllowHosting" xml:space="preserve"><value>Allow control over the local network</value></data>
   <data name="Lan_HostEnabled" xml:space="preserve"><value>On</value></data>

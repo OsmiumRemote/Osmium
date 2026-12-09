@@ -5,8 +5,10 @@
 #endif
 
 import std;
-import Osmium.Core.LanDiscovery;
+import Osmium.Core.Engine;
 import Osmium.Core.LocalizationService;
+import Osmium.Core.LanRemoteService;
+import Osmium.Core.SettingsService;
 import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Dispatching;
 
@@ -21,6 +23,8 @@ namespace winrt::Osmium::ViewModels::implementation
           m_refreshLabel(hstring(LocalizationService::GetString(L"Lan_Refresh"))),
           m_status(hstring(LocalizationService::GetString(L"Lan_NoDevices")))
     {
+        const SettingsService settings(::Osmium::Core::ExecutableDirectory());
+        m_service = std::make_shared<::Osmium::Core::LanRemoteService>(settings.DataDirectory());
     }
 
     LanDevicesViewModel::~LanDevicesViewModel()
@@ -37,6 +41,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
         m_scan = std::stop_source{};
         const auto cancellation = m_scan.get_token();
+        const auto service = m_service;
         const auto weak = get_weak();
         const hstring searchFailed{LocalizationService::GetString(L"Lan_SearchFailed")};
         m_isBusy = true;
@@ -49,7 +54,7 @@ namespace winrt::Osmium::ViewModels::implementation
         co_await winrt::resume_background();
         try
         {
-            peers = ::Osmium::Core::SearchLanPeers(cancellation);
+            peers = service->RefreshDiscovery(cancellation);
         }
         catch (...)
         {
@@ -75,8 +80,12 @@ namespace winrt::Osmium::ViewModels::implementation
         {
             self->m_devices.Clear();
             for (auto const& peer : peers)
-                self->m_devices.Append(hstring(std::format(L"{}\n{}:{}  {}", peer.Name, peer.Address, peer.Port,
-                    peer.Fingerprint.substr(0, 16))));
+            {
+                const auto paired = LocalizationService::GetString(peer.IsPaired ? L"Lan_Paired" : L"Lan_Unpaired");
+                const auto presence = LocalizationService::GetString(peer.IsOnline ? L"Lan_Online" : L"Lan_Offline");
+                self->m_devices.Append(hstring(std::format(L"{}\n{}:{} · {} · {} · {}", peer.Name, peer.Address,
+                    peer.Port, paired, presence, peer.Fingerprint.substr(0, 16))));
+            }
             if (!failure.empty()) self->SetStatus(hstring(failure));
             else if (peers.empty()) self->SetStatus(hstring(LocalizationService::GetString(L"Lan_NoDevices")));
             else
