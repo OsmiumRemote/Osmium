@@ -119,6 +119,7 @@
     <ClCompile Include="App.Announcements.cpp" />
     <ClCompile Include="App.FileWorkspace.cpp" />
     <ClCompile Include="App.LocalDevice.cpp" />
+    <ClCompile Include="App.ExtendedDisplay.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Core\AppRuntime.ixx" />
     <ClCompile Include="Core\SettingsService.ixx" />

@@ -344,7 +344,7 @@ namespace Osmium::Core
         READ_BOOL(ConservativeNatPunch); READ_BOOL(BypassLocalProxy); READ_BOOL(EnableEncryption);
         READ_BOOL(AllowRemoteControl); READ_BOOL(RequireApprovalDialog); READ_BOOL(FullscreenBarOnLeft);
         READ_INT(ClientOutputVolume); READ_INT(HostDisplayIndex); READ_INT(HostMaxWidth); READ_INT(HostMaxHeight);
-        READ_BOOL(HostLimitVideoRates); READ_INT(HostMaxFps); READ_INT(HostMaxBitrateKbps);
+        READ_BOOL(HostLimitVideoRates); READ_BOOL(HostFixedFrameRate); READ_INT(HostMaxFps); READ_INT(HostMaxBitrateKbps);
         READ_BOOL(HostCaptureAudio); READ_BOOL(HostAllowInputControl); READ_BOOL(HostCaptureCursor);
         READ_BOOL(HostAllowPrivacyScreen); READ_BOOL(HostUsePrivacyWallpaper); READ_BOOL(HostAllowRemoteDriverMgmt);
         READ_BOOL(HostRequireDriverConfirm); READ_INT(SettingsSchemaVersion); READ_INT(TargetWidth); READ_INT(TargetHeight);
@@ -514,7 +514,7 @@ namespace Osmium::Core
         WRITE_BOOL(ConservativeNatPunch); WRITE_BOOL(BypassLocalProxy); WRITE_BOOL(EnableEncryption);
         WRITE_BOOL(AllowRemoteControl); WRITE_BOOL(RequireApprovalDialog); WRITE_BOOL(FullscreenBarOnLeft);
         WRITE_INT(ClientOutputVolume); WRITE_INT(HostDisplayIndex); WRITE_INT(HostMaxWidth); WRITE_INT(HostMaxHeight);
-        WRITE_BOOL(HostLimitVideoRates); WRITE_INT(HostMaxFps); WRITE_INT(HostMaxBitrateKbps);
+        WRITE_BOOL(HostLimitVideoRates); WRITE_BOOL(HostFixedFrameRate); WRITE_INT(HostMaxFps); WRITE_INT(HostMaxBitrateKbps);
         WRITE_BOOL(HostCaptureAudio); WRITE_BOOL(HostAllowInputControl); WRITE_BOOL(HostCaptureCursor);
         WRITE_BOOL(HostAllowPrivacyScreen); WRITE_BOOL(HostUsePrivacyWallpaper); WRITE_BOOL(HostAllowRemoteDriverMgmt);
         WRITE_BOOL(HostRequireDriverConfirm); WRITE_INT(SettingsSchemaVersion); WRITE_INT(TargetWidth); WRITE_INT(TargetHeight);

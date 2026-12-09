@@ -8,6 +8,7 @@ namespace Osmium.UI.Xaml.View.Pages
         void SetActions(Boolean computer, Boolean connect, Boolean disconnect, Boolean blacklist, Int32 cooldownSeconds, String duration);
         void SetManagementActions(Boolean rename, Boolean showWake, Boolean showOnlinePower, Boolean canWake, Boolean canOnlinePower, Boolean profileComplete, Boolean hasMacs);
         void SetRemoteUpdateAction(Boolean visible, Boolean enabled);
+        void SetExtendedDisplayAction(Boolean visible, Boolean enabled, Boolean active, String description);
         void SetStatus(String message);
         event Windows.Foundation.EventHandler<Object> ActionRequested;
     }

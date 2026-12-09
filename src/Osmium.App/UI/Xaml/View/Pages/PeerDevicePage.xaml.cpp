@@ -272,6 +272,25 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     void PeerDevicePage::ActionRequested(event_token const& token) noexcept { m_actionRequested.remove(token); }
 
     void PeerDevicePage::ConnectInteractive_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Connect"); }
+    void PeerDevicePage::SetExtendedDisplayAction(bool visible, bool enabled, bool active, hstring const& description)
+    {
+        m_isExtendedDisplay = active;
+        const auto visibility = visible ? Visibility::Visible : Visibility::Collapsed;
+        ColDockExtDisplay().Width(visible ? GridLength{1, GridUnitType::Star} : GridLength{0, GridUnitType::Pixel});
+        DockExtendedDisplayDivider().Visibility(visibility);
+        DockExtendedDisplay().Visibility(visibility);
+        DockExtendedDisplay().IsEnabled(enabled);
+        DockExtendedDisplayLabel().Text(LocalizationService::GetString(active
+            ? L"ExtDisplay_DisconnectAction" : L"ExtDisplay_UseAsAction"));
+        ExtendedDisplayStatusCard().Visibility(active ? Visibility::Visible : Visibility::Collapsed);
+        ExtendedDisplayStatus().Text(description);
+    }
+
+    void PeerDevicePage::ExtendedDisplay_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        Request(m_isExtendedDisplay ? L"DisconnectExtendedDisplay" : L"InviteExtendedDisplay");
+    }
+
     void PeerDevicePage::ConnectViewOnly_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"ViewOnly"); }
     void PeerDevicePage::DisconnectPeerSession_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Disconnect"); }
     void PeerDevicePage::BlacklistController_Click(IInspectable const&, RoutedEventArgs const&) { Request(L"Blacklist"); }

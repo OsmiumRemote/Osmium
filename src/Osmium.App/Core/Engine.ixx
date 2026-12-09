@@ -437,6 +437,15 @@ export namespace Osmium::Core
             return started ? host : nullptr;
         }
 
+        void* StartExtendedDisplayHost(Transport const& transport, OsmiumHostConfig const& profile,
+            OsmiumClientConfig const& negotiated, OsmiumHostEndedContextCallback onEnded, void* context) const
+        {
+            if (!transport.handle) return nullptr;
+            void* host{};
+            const auto start = Export<decltype(&Osmium_StartHostSessionWithContext)>("Osmium_StartHostSessionWithContext");
+            return start(transport.handle, &profile, &negotiated, nullptr, onEnded, context, &host) == 1 ? host : nullptr;
+        }
+
         void* StartHostSession(Transport const& transport, LocalProfile const& settings,
             OsmiumClientConfig const& negotiatedProfile, bool viewOnly = false) const
         {
@@ -479,6 +488,11 @@ export namespace Osmium::Core
                 return true;
             }
             catch (...) { return false; }
+        }
+
+        void EnableHostFixedFrameRate(void* host) const
+        {
+            Export<decltype(&Osmium_HostSetFixedFrameRate)>("Osmium_HostSetFixedFrameRate")(host, 1);
         }
 
         void StopHostSession(void* host) const noexcept

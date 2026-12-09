@@ -93,6 +93,7 @@ export namespace Osmium::Core
         int HostMaxWidth{};
         int HostMaxHeight{};
         bool HostLimitVideoRates{};
+        bool HostFixedFrameRate{};
         int HostMaxFps{ 120 };
         int HostMaxBitrateKbps{ 60000 };
         VideoCodecPreference HostCodec{ VideoCodecPreference::Auto };

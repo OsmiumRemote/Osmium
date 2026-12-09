@@ -6,6 +6,8 @@
 #include "UI/Xaml/View/Pages/SettingsPage.g.cpp"
 #endif
 
+import Osmium.Core.LocalizationService;
+
 namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 {
     using namespace Microsoft::UI::Xaml;
@@ -14,6 +16,8 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     SettingsPage::SettingsPage()
     {
         InitializeComponent();
+        HostFixedFrameRateRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_FixedFrameRate"));
+        HostFixedFrameRateRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_FixedFrameRateDesc"));
         SettingsNavigation().SelectedItem(SettingsNavigation().MenuItems().GetAt(0));
         m_updateStatusToolTip.Enable(updateStatus_());
         m_logStatusToolTip.Enable(logStatus_());

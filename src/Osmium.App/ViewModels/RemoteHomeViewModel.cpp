@@ -103,6 +103,22 @@ namespace winrt::Osmium::ViewModels::implementation
         if (std::exchange(m_canReconnect, canReconnect) != canReconnect) Notify(L"CanReconnect");
     }
 
+    void RemoteHomeViewModel::UpdateExtendedDisplays(bool supported, bool needsDriver, bool busy, hstring const& status,
+        Windows::Foundation::Collections::IMapView<hstring, hstring> const& displays)
+    {
+        const auto set = [this](auto& field, auto const& next, wchar_t const* name)
+        {
+            if (field == next) return;
+            field = next;
+            Notify(name);
+        };
+        set(m_extendedDisplaySupported, supported, L"ExtendedDisplaySupported");
+        set(m_extendedDisplayNeedsDriver, needsDriver, L"ExtendedDisplayNeedsDriver");
+        set(m_extendedDisplayBusy, busy, L"ExtendedDisplayBusy");
+        set(m_extendedDisplayStatus, status, L"ExtendedDisplayStatus");
+        set(m_extendedDisplays, displays, L"ExtendedDisplays");
+    }
+
     void RemoteHomeViewModel::DismissServicePrompt()
     {
         if (m_servicePromptDismissed) return;

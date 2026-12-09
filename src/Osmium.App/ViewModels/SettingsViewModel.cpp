@@ -195,6 +195,13 @@ namespace winrt::Osmium::ViewModels::implementation
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostMaxFps"});
     }
 
+    void SettingsViewModel::HostFixedFrameRate(bool value)
+    {
+        if (m_hostFixedFrameRate == value) return;
+        m_hostFixedFrameRate = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostFixedFrameRate"});
+    }
+
     void SettingsViewModel::HostMaxBitrate(hstring const& value)
     {
         if (m_hostMaxBitrate == value) return;

@@ -33,6 +33,7 @@ namespace Osmium.ViewModels
         String HostMaxWidth;
         String HostMaxHeight;
         String HostMaxFps;
+        Boolean HostFixedFrameRate;
         String HostMaxBitrate;
         String FixedAccessCode;
         Boolean UseFixedAccessCode;

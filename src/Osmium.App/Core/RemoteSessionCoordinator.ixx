@@ -3,6 +3,7 @@ export module Osmium.Core.RemoteSessionCoordinator;
 import std;
 import winrt.Windows.Data.Json;
 import Osmium.Core.AccountService;
+import Osmium.Core.AccountModels;
 import Osmium.Core.Engine;
 import Osmium.Core.EmbeddedClientSession;
 import Osmium.Core.LoggingService;
@@ -38,6 +39,13 @@ export namespace Osmium::Core
         bool SameAccount{};
     };
 
+    struct ActiveExtendedDisplay final
+    {
+        std::wstring SessionId, DeviceId, DeviceName, OutputName;
+        int DisplayIndex{}, Width{}, Height{}, RefreshRate{}, TransportRoute{};
+        std::chrono::steady_clock::time_point StartedAt;
+    };
+
     class RemoteSessionCoordinator final
     {
     public:
@@ -67,6 +75,12 @@ export namespace Osmium::Core
         int RemainingConnectCooldownMs() const noexcept;
         void StopHostSessionById(std::wstring_view sessionId);
         void StopHostSessions();
+        static bool SupportsExtendedDisplayTarget(AccountDevice const& device);
+        std::vector<AccountDevice> ExtendedDisplayTargets() const;
+        ExtendedDisplayInviteReply InviteExtendedDisplay(std::wstring_view deviceId, std::stop_token cancellation);
+        std::vector<ActiveExtendedDisplay> ActiveExtendedDisplays() const;
+        std::wstring_view LastExtendedDisplayError() const;
+        void DisconnectExtendedDisplay(std::wstring_view sessionId);
         std::optional<AuxFeatureState> ReadAuxFeatures() const;
         bool SendClipboardText(std::wstring_view text);
         bool SendClipboardImage(std::span<std::uint8_t const> dib);
@@ -98,6 +112,15 @@ export namespace Osmium::Core
     private:
         struct PendingSession;
         struct PendingHostSession;
+        struct ExtendedDisplaySession;
+        struct PendingExtendedDisplayInvite
+        {
+            std::wstring Id;
+            std::chrono::steady_clock::time_point Expires;
+        };
+        void StartExtendedDisplay(winrt::Windows::Data::Json::JsonObject const& message);
+        bool HandleExtendedDisplayMessage(std::wstring_view type, winrt::Windows::Data::Json::JsonObject const& message);
+        void RunExtendedDisplay(ExtendedDisplaySession& session, std::stop_token stop);
         void OnMessage(winrt::Windows::Data::Json::JsonObject const& message);
         void HandleChallenge(winrt::Windows::Data::Json::JsonObject const& message);
         void HandleBridgeReady(winrt::Windows::Data::Json::JsonObject const& message);
@@ -123,6 +146,7 @@ export namespace Osmium::Core
         LocalProfile profile_;
         OsmiumSettings appSettings_;
         mutable std::mutex profileMutex_;
+        SettingsService settingsService_;
         std::filesystem::path dataDirectory_;
         LoggingService& logging_;
         DeviceWallpaperStore& wallpapers_;
@@ -130,7 +154,11 @@ export namespace Osmium::Core
         std::map<std::wstring, std::shared_ptr<PendingSession>, std::less<>> sessions_;
         std::map<std::wstring, std::shared_ptr<PendingHostSession>, std::less<>> hostSessions_;
         std::vector<std::jthread> workers_;
+        static constexpr std::size_t MaxExtendedDisplays = 8;
+        std::map<std::wstring, std::unique_ptr<ExtendedDisplaySession>, std::less<>> m_extendedDisplays;
+        std::map<std::wstring, PendingExtendedDisplayInvite, std::less<>> m_extendedDisplayInvites;
         std::wstring lastState_;
+        std::wstring_view m_lastExtendedDisplayError;
         std::function<void(std::wstring const&)> stateHandler_;
         std::function<bool(std::wstring const&)> clientWindowHandler_;
         std::function<void(std::wstring const&)> clientFinishedHandler_;

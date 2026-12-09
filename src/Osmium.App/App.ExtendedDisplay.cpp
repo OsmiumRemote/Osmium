@@ -1,0 +1,239 @@
+module;
+
+#include "XamlWorkaround.h"
+
+module Osmium.App;
+
+import winrt.Windows.Foundation.Collections;
+import winrt.Windows.System;
+import Osmium.Core.AccountModels;
+import Osmium.Core.DeviceIdentity;
+import Osmium.Core.Engine;
+import Osmium.Core.LocalizationService;
+import Osmium.Core.RemoteSessionCoordinator;
+import Osmium.Core.SignalingClient;
+import Osmium.Core.WindowsCompatibility;
+
+namespace winrt::Osmium::implementation
+{
+    using ::Osmium::Core::LocalizationService;
+    using namespace Microsoft::UI::Xaml;
+    using namespace Microsoft::UI::Xaml::Controls;
+
+    namespace
+    {
+        wchar_t const* ExtendedDisplayErrorKey(std::wstring_view code)
+        {
+            if (code == L"DECLINED" || code == L"USER_DECLINED") return L"ExtDisplay_ErrDeclined";
+            if (code == L"TIMEOUT") return L"ExtDisplay_ErrTimeout";
+            if (code == L"DEVICE_OFFLINE" || code == L"TARGET_OFFLINE") return L"ExtDisplay_ErrOffline";
+            if (code == L"DRIVER_UNAVAILABLE" || code == L"VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE") return L"ExtDisplay_ErrDriver";
+            if (code == L"LIMIT_REACHED" || code == L"HOST_BUSY") return L"ExtDisplay_ErrLimit";
+            if (code == L"ACCOUNT_AUTH_REQUIRED" || code == L"FORBIDDEN") return L"ExtDisplay_ErrAccount";
+            if (code == L"VERSION_INCOMPATIBLE") return L"Conn_VersionIncompatible";
+            if (code == L"UNSUPPORTED_TARGET_PLATFORM") return L"ExtDisplay_ErrPlatform";
+            return L"ExtDisplay_ErrConnect";
+        }
+    }
+
+    void App::RefreshExtendedDisplays()
+    {
+        if (!m_overviewViewModel) return;
+        const bool supported = m_engine && ::Osmium::Core::SupportsVirtualDisplay();
+        const auto now = std::chrono::steady_clock::now();
+        if (supported && !m_extendedDisplayBusy && now >= m_extendedDisplayDriverProbeDue)
+        {
+            m_extendedDisplayDriverProbeDue = now + std::chrono::seconds(5);
+            try { m_extendedDisplayDriverReady = m_engine->ReadVirtualDisplayDriverState().Ready; }
+            catch (...) { m_extendedDisplayDriverReady = false; }
+        }
+        std::map<hstring, hstring> rows;
+        if (supported && m_remoteSessions)
+        {
+            for (auto const& display : m_remoteSessions->ActiveExtendedDisplays())
+            {
+                const std::array number{std::to_wstring(display.DisplayIndex + 1)};
+                const std::array values{std::to_wstring(display.Width), std::to_wstring(display.Height),
+                    std::to_wstring(display.RefreshRate),
+                    display.OutputName.empty() ? LocalizationService::Format(L"ExtDisplay_NumberFmt", number) : display.OutputName};
+                const auto detail = LocalizationService::Format(L"ExtDisplay_OutputFmt", values);
+                rows.emplace(hstring(display.SessionId), hstring(display.DeviceName + L"\n" + detail));
+            }
+        }
+        const bool needsDriver = supported && !m_extendedDisplayDriverReady;
+        const std::array count{std::to_wstring(rows.size())};
+        auto status = !rows.empty() ? LocalizationService::Format(L"ExtDisplay_ActiveCountFmt", count) :
+            LocalizationService::GetString(needsDriver ? L"ExtDisplay_DriverMissingHint" : L"ExtDisplay_SubtitleEmpty");
+        if (m_remoteSessions)
+        {
+            const auto error = m_remoteSessions->LastExtendedDisplayError();
+            if (!error.empty()) status += L"\n" + LocalizationService::GetString(ExtendedDisplayErrorKey(error));
+        }
+        if (rows != m_extendedDisplayRows)
+        {
+            m_extendedDisplayRows = rows;
+            m_extendedDisplayRowsView = winrt::single_threaded_map<hstring, hstring>(std::move(rows)).GetView();
+        }
+        m_overviewViewModel.UpdateExtendedDisplays(supported, needsDriver, m_extendedDisplayBusy, status, m_extendedDisplayRowsView);
+    }
+
+    bool App::HandleExtendedDisplayAction(std::wstring_view action)
+    {
+        constexpr std::wstring_view disconnect = L"DisconnectExtendedDisplay:";
+        if (action == L"InviteExtendedDisplay") PickExtendedDisplay();
+        else if (action == L"InstallExtendedDisplayDriver") InstallExtendedDisplayDriver();
+        else if (action == L"ArrangeExtendedDisplays") ArrangeExtendedDisplays();
+        else if (action.starts_with(disconnect))
+        {
+            if (m_remoteSessions) m_remoteSessions->DisconnectExtendedDisplay(action.substr(disconnect.size()));
+            RefreshExtendedDisplays();
+            RefreshPeerActions();
+        }
+        else return false;
+        return true;
+    }
+
+    winrt::fire_and_forget App::PickExtendedDisplay()
+    {
+        auto lifetime = get_strong();
+        if (m_exiting || m_extendedDisplayBusy || !m_remoteSessions) co_return;
+        try
+        {
+            const auto root = m_window.Content().XamlRoot();
+            if (!root) co_return;
+            if (!m_account || !m_account->IsLoggedIn() || m_account->IsLocked() || !m_signaling->IsAccountAuthenticated())
+            {
+                ShowErrorDialog(LocalizationService::GetString(L"ExtDisplay_ErrAccount"));
+                co_return;
+            }
+            auto targets = m_remoteSessions->ExtendedDisplayTargets();
+            ContentDialog dialog;
+            dialog.XamlRoot(root);
+            dialog.Title(box_value(hstring(LocalizationService::GetString(L"ExtDisplay_PickerTitle"))));
+            if (targets.empty())
+            {
+                TextBlock empty;
+                empty.Text(LocalizationService::GetString(L"ExtDisplay_PickerEmpty"));
+                empty.TextWrapping(TextWrapping::Wrap);
+                empty.MaxWidth(380);
+                dialog.Content(empty);
+                dialog.CloseButtonText(LocalizationService::GetString(L"Assist_OkBtn"));
+                co_await dialog.ShowAsync();
+                co_return;
+            }
+            ListView list;
+            list.MaxHeight(260);
+            list.MinWidth(320);
+            for (auto const& device : targets)
+            {
+                TextBlock item;
+                item.Text(device.deviceName + L"\n" + device.osVersion + L" · " +
+                    std::wstring(::Osmium::Core::DeviceIdentity::FormatDeviceId(device.deviceId)));
+                item.TextWrapping(TextWrapping::Wrap);
+                list.Items().Append(item);
+            }
+            list.SelectedIndex(0);
+            dialog.Content(list);
+            dialog.PrimaryButtonText(LocalizationService::GetString(L"ExtDisplay_PickerConfirmBtn"));
+            dialog.CloseButtonText(LocalizationService::GetString(L"Assist_CancelBtn"));
+            dialog.DefaultButton(ContentDialogButton::Primary);
+            if (co_await dialog.ShowAsync() != ContentDialogResult::Primary) co_return;
+            const int index = list.SelectedIndex();
+            if (index >= 0 && static_cast<std::size_t>(index) < targets.size())
+                InviteExtendedDisplay(std::move(targets[static_cast<std::size_t>(index)]));
+        }
+        catch (...) { ShowErrorDialog(LocalizationService::GetString(L"ExtDisplay_ErrConnect")); }
+    }
+
+    winrt::fire_and_forget App::InviteExtendedDisplay(::Osmium::Core::AccountDevice device)
+    {
+        auto lifetime = get_strong();
+        if (m_exiting || m_extendedDisplayBusy || !m_remoteSessions || !m_engine ||
+            !::Osmium::Core::SupportsVirtualDisplay()) co_return;
+        m_extendedDisplayBusy = true;
+        m_extendedDisplayInviteCancellation = std::stop_source{};
+        auto cancellation = m_extendedDisplayInviteCancellation;
+        const winrt::apartment_context ui;
+        try
+        {
+            RefreshExtendedDisplays();
+            RefreshPeerActions();
+            ContentDialog progress;
+            const auto root = m_window.Content().XamlRoot();
+            if (root)
+            {
+                progress.XamlRoot(root);
+                progress.Title(box_value(hstring(LocalizationService::GetString(L"ExtDisplay_InvitingTitle"))));
+                progress.CloseButtonText(LocalizationService::GetString(L"Assist_CancelBtn"));
+                StackPanel body;
+                body.Spacing(12);
+                ProgressRing ring;
+                ring.IsActive(true);
+                ring.HorizontalAlignment(HorizontalAlignment::Left);
+                body.Children().Append(ring);
+                const std::array name{device.deviceName};
+                TextBlock message;
+                message.Text(LocalizationService::Format(L"ExtDisplay_InvitingMsgFmt", name));
+                message.TextWrapping(TextWrapping::Wrap);
+                body.Children().Append(message);
+                progress.Content(body);
+                progress.Closing([cancellation](auto const&, auto const& args) mutable
+                {
+                    if (args.Result() == ContentDialogResult::None) cancellation.request_stop();
+                });
+            }
+            Windows::Foundation::IAsyncOperation<ContentDialogResult> shown{nullptr};
+            if (root) shown = progress.ShowAsync();
+            co_await winrt::resume_background();
+            ::Osmium::Core::ExtendedDisplayInviteReply reply;
+            try { reply = m_remoteSessions->InviteExtendedDisplay(device.deviceId, cancellation.get_token()); }
+            catch (...) { reply.Code = L"TRANSPORT_ERROR"; }
+            co_await ui;
+            const bool cancelled = cancellation.stop_requested();
+            if (shown)
+            {
+                if (shown.Status() == Windows::Foundation::AsyncStatus::Started) progress.Hide();
+                co_await shown;
+            }
+            if (!reply.Accepted && reply.Code != L"CANCELLED" && reply.Code != L"ALREADY_CONNECTED" &&
+                !cancelled && !m_exiting)
+            {
+                const auto reason = reply.Reason.empty() ? std::wstring_view(reply.Code) : std::wstring_view(reply.Reason);
+                ShowErrorDialog(LocalizationService::GetString(ExtendedDisplayErrorKey(reason)));
+            }
+        }
+        catch (...) { if (!m_exiting) ShowErrorDialog(LocalizationService::GetString(L"ExtDisplay_ErrConnect")); }
+        m_extendedDisplayBusy = false;
+        m_extendedDisplayDriverProbeDue = {};
+        RefreshExtendedDisplays();
+        RefreshPeerActions();
+    }
+
+    winrt::fire_and_forget App::InstallExtendedDisplayDriver()
+    {
+        auto lifetime = get_strong();
+        if (m_exiting || m_extendedDisplayBusy || !m_engine) co_return;
+        m_extendedDisplayBusy = true;
+        RefreshExtendedDisplays();
+        const winrt::apartment_context ui;
+        co_await winrt::resume_background();
+        bool ready{};
+        try { ready = m_engine->EnsureVirtualDisplayDriverInstalled(); }
+        catch (...) {}
+        co_await ui;
+        m_extendedDisplayBusy = false;
+        m_extendedDisplayDriverProbeDue = {};
+        RefreshExtendedDisplays();
+        RefreshPeerActions();
+        if (!ready && !m_exiting) ShowErrorDialog(LocalizationService::GetString(L"ExtDisplay_ErrDriver"));
+    }
+
+    winrt::fire_and_forget App::ArrangeExtendedDisplays()
+    {
+        try
+        {
+            co_await winrt::Windows::System::Launcher::LaunchUriAsync(winrt::Windows::Foundation::Uri{L"ms-settings:display"});
+        }
+        catch (...) {}
+    }
+}

@@ -222,6 +222,7 @@ using OsmiumClientStatusJsonCallback = void (*)(const char* statusJson);
 using OsmiumClientCursorShapeCallback = void (*)(std::int32_t shapeId);
 using OsmiumHostStatsCallback = void (*)(const OsmiumHostStats* stats);
 using OsmiumHostEndedCallback = void (*)(std::int32_t reasonCode, const char* reasonMessage);
+using OsmiumHostEndedContextCallback = void (*)(void* context, std::int32_t reasonCode, const char* reasonMessage);
 using OsmiumHostDriverConfirmCallback = std::int32_t (*)(std::int32_t actionType);
 using OsmiumAuxDataCallback = void (*)(const std::uint8_t* data, std::int32_t length);
 using OsmiumRelaySendContextCallback = std::int32_t (*)(void* context, const std::uint8_t* data, std::int32_t length, std::int32_t dropGroupId);
@@ -395,6 +396,15 @@ __declspec(dllimport) std::int32_t Osmium_StartHostSession(
     const OsmiumHostConfig* config,
     const OsmiumClientConfig* negotiatedClientProfile,
     const OsmiumHostCallbacks* callbacks,
+    void** outHostHandle);
+
+__declspec(dllimport) std::int32_t Osmium_StartHostSessionWithContext(
+    void* transport,
+    const OsmiumHostConfig* config,
+    const OsmiumClientConfig* negotiatedClientProfile,
+    const OsmiumHostCallbacks* callbacks,
+    OsmiumHostEndedContextCallback onEnded,
+    void* context,
     void** outHostHandle);
 
 __declspec(dllimport) void Osmium_StopHostSession(void* hostHandle);

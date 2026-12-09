@@ -20,6 +20,8 @@ import Osmium.Core.FileWorkspaceStorage;
 import Osmium.Core.DirectRelayRecovery;
 import Osmium.Core.WindowsWallpaper;
 import Osmium.Core.WindowsCompatibility;
+import Osmium.Core.NativeEngineApi;
+import Osmium.Core.AccountModels;
 
 namespace Osmium::Core
 {
@@ -176,11 +178,30 @@ namespace Osmium::Core
         std::jthread wallpaperSender;
     };
 
+    struct RemoteSessionCoordinator::ExtendedDisplaySession
+    {
+        std::wstring id, clientId, clientName, accountId, secret, clientKey, inviteId;
+        std::optional<ExtendedDisplaySpec> spec;
+        bool relayOnly{};
+        // Signaling carries the two handshake messages independently.
+        winrt::Windows::Data::Json::JsonObject auth{nullptr}, bridge{nullptr};
+        DirectRelayRecovery* relay{}; // borrowed while holding the coordinator mutex
+        std::optional<ActiveExtendedDisplay> active;
+        Engine::Transport transport;
+        bool peerEnded{}; // protected by coordinator mutex
+        std::stop_source cancel;
+        std::condition_variable_any changed;
+        std::atomic_bool nativeEnded{};
+        std::atomic_bool finished{};
+        std::jthread worker;
+    };
+
     RemoteSessionCoordinator::RemoteSessionCoordinator(Engine& engine, SignalingClient& signaling,
                                                        AccountService& account, SettingsService const& settings, LoggingService& logging,
                                                        DeviceWallpaperStore& wallpapers)
         : engine_(engine), signaling_(signaling), account_(account), profile_(settings.ReadLocalProfile()),
-        appSettings_(settings.ReadSettings()), dataDirectory_(settings.DataDirectory()), logging_(logging), wallpapers_(wallpapers)
+        appSettings_(settings.ReadSettings()), settingsService_(settings), dataDirectory_(settings.DataDirectory()),
+        logging_(logging), wallpapers_(wallpapers)
     {
         engine_.SetAuxDataHandler([this](std::span<std::uint8_t const> data)
                                   {
@@ -215,6 +236,8 @@ namespace Osmium::Core
         catch (...)
         {
         }
+        // Join the signaling reader before destroying any state captured by its handlers.
+        signaling_.Stop();
         engine_.SetAuxDataHandler({});
         signaling_.SetRelayFallbackHandler({});
         std::vector<std::jthread> workers;
@@ -233,6 +256,12 @@ namespace Osmium::Core
         }
         engine_.StopClientSession();
         workers.clear();
+        decltype(m_extendedDisplays) displays;
+        {
+            std::lock_guard lock(mutex_);
+            displays.swap(m_extendedDisplays);
+        }
+        displays.clear();
         if (mapping) mapping->Stop();
         if (aux) aux->Stop();
         if (workspace) workspace->Close();
@@ -423,6 +452,9 @@ namespace Osmium::Core
         std::lock_guard lock(mutex_);
         if (m_virtualDisplayAccountId == userId) return;
         m_virtualDisplayAccountId = userId;
+        m_extendedDisplayInvites.clear();
+        for (auto const& [id, display] : m_extendedDisplays)
+            if (display->accountId != userId) display->cancel.request_stop();
         for (auto const& [id, session] : hostSessions_)
         {
             if (!session->virtualDisplayGranted || session->controllerUserId == userId) continue;
@@ -509,6 +541,7 @@ namespace Osmium::Core
             else if (type == L"registered" || (type == L"connect_cooldown" && (reason == L"REGISTERED" || reason == L"CLEARED")))
                 connectCooldownUntil_.store(0);
         }
+        if (HandleExtendedDisplayMessage(type, message)) return;
         if (type == L"incoming_connect") HandleIncomingConnect(message);
         else if (type == L"connect_auth") HandleHostAuth(message);
         else if (type == L"session_end")
@@ -522,6 +555,486 @@ namespace Osmium::Core
         else if (type == L"connect_reject") Cancel(JsonString(message, L"sessionId"));
     }
 
+    bool RemoteSessionCoordinator::SupportsExtendedDisplayTarget(AccountDevice const& device)
+    {
+        auto os = device.osVersion;
+        std::ranges::transform(os, os.begin(), [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+        return !device.IsComputerDevice() || os.find(L"mac") != std::wstring::npos;
+    }
+
+    std::vector<AccountDevice> RemoteSessionCoordinator::ExtendedDisplayTargets() const
+    {
+        if (!signaling_.IsAccountAuthenticated()) return {};
+        auto devices = account_.Devices();
+        const auto localId = [&]
+        {
+            std::lock_guard lock(profileMutex_);
+            return DeviceIdentity::NormalizeDeviceId(profile_.deviceId);
+        }();
+        std::lock_guard lock(mutex_);
+        if (m_virtualDisplayAccountId.empty() || stopping_) return {};
+        std::erase_if(devices, [&](AccountDevice const& device)
+        {
+            const auto id = DeviceIdentity::NormalizeDeviceId(device.deviceId);
+            return id == localId || !device.online || !SupportsExtendedDisplayTarget(device) ||
+                std::ranges::any_of(m_extendedDisplays, [&](auto const& entry)
+                {
+                    return !entry.second->finished && entry.second->clientId == id;
+                });
+        });
+        return devices;
+    }
+
+    ExtendedDisplayInviteReply RemoteSessionCoordinator::InviteExtendedDisplay(
+        std::wstring_view deviceId, std::stop_token cancellation)
+    {
+        const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
+        const auto failure = [&](std::wstring_view code)
+        {
+            ExtendedDisplayInviteReply result;
+            result.TargetDeviceId = target;
+            result.Code = code;
+            return result;
+        };
+        if (target.empty()) return failure(L"INVALID_DEVICE_ID");
+        if (!signaling_.IsAccountAuthenticated()) return failure(L"ACCOUNT_AUTH_REQUIRED");
+        const auto devices = account_.Devices();
+        const auto peer = std::ranges::find_if(devices, [&](AccountDevice const& device)
+        {
+            return DeviceIdentity::NormalizeDeviceId(device.deviceId) == target;
+        });
+        if (peer == devices.end() || !peer->online) return failure(L"DEVICE_OFFLINE");
+        if (!SupportsExtendedDisplayTarget(*peer)) return failure(L"UNSUPPORTED_TARGET_PLATFORM");
+        if (cancellation.stop_requested()) return failure(L"CANCELLED");
+        if (!engine_.EnsureVirtualDisplayDriverInstalled()) return failure(L"DRIVER_UNAVAILABLE");
+
+        std::wstring localName;
+        {
+            std::lock_guard lock(profileMutex_);
+            localName = profile_.deviceName;
+            if (target == DeviceIdentity::NormalizeDeviceId(profile_.deviceId)) return failure(L"INVALID_DEVICE_ID");
+        }
+        const auto inviteId = ToHex(CreateSessionToken());
+        const auto now = std::chrono::steady_clock::now();
+        {
+            std::lock_guard lock(mutex_);
+            if (stopping_) return failure(L"CANCELLED");
+            if (m_virtualDisplayAccountId.empty()) return failure(L"ACCOUNT_AUTH_REQUIRED");
+            std::erase_if(m_extendedDisplayInvites, [&](auto const& item) { return item.second.Expires <= now; });
+            if (m_extendedDisplayInvites.contains(target)) return failure(L"INVITE_BUSY");
+            if (std::ranges::any_of(m_extendedDisplays, [&](auto const& entry)
+                { return !entry.second->finished && entry.second->clientId == target; }))
+                return failure(L"ALREADY_CONNECTED");
+            const auto active = static_cast<std::size_t>(std::ranges::count_if(m_extendedDisplays,
+                [](auto const& entry) { return !entry.second->finished; }));
+            if (active + m_extendedDisplayInvites.size() >= MaxExtendedDisplays) return failure(L"LIMIT_REACHED");
+            m_lastExtendedDisplayError = {};
+            m_extendedDisplayInvites.emplace(target, PendingExtendedDisplayInvite{inviteId, now + std::chrono::seconds(45)});
+        }
+
+        ExtendedDisplayInviteReply result;
+        try
+        {
+            result = signaling_.InviteExtendedDisplay(inviteId, target, localName, cancellation);
+        }
+        catch (...)
+        {
+            result = failure(L"SIGNALING_OFFLINE");
+        }
+        {
+            std::lock_guard lock(mutex_);
+            const auto pending = m_extendedDisplayInvites.find(target);
+            if (pending != m_extendedDisplayInvites.end() && pending->second.Id == inviteId)
+            {
+                if (result.Accepted)
+                    pending->second.Expires = std::chrono::steady_clock::now() + std::chrono::seconds(45);
+                else
+                    m_extendedDisplayInvites.erase(pending);
+            }
+            if (!result.Accepted)
+                for (auto const& [id, session] : m_extendedDisplays)
+                    if (session->clientId == target && session->inviteId == inviteId) session->cancel.request_stop();
+        }
+        return result;
+    }
+
+    std::vector<ActiveExtendedDisplay> RemoteSessionCoordinator::ActiveExtendedDisplays() const
+    {
+        std::vector<ActiveExtendedDisplay> active;
+        std::lock_guard lock(mutex_);
+        for (auto const& [id, session] : m_extendedDisplays)
+            if (session->active && !session->cancel.stop_requested())
+            {
+                active.push_back(*session->active);
+                active.back().TransportRoute = engine_.TransportRoute(session->transport);
+            }
+        std::ranges::sort(active, {}, &ActiveExtendedDisplay::StartedAt);
+        return active;
+    }
+
+    std::wstring_view RemoteSessionCoordinator::LastExtendedDisplayError() const
+    {
+        std::lock_guard lock(mutex_);
+        return m_lastExtendedDisplayError;
+    }
+
+    void RemoteSessionCoordinator::DisconnectExtendedDisplay(std::wstring_view sessionId)
+    {
+        std::lock_guard lock(mutex_);
+        const auto session = m_extendedDisplays.find(sessionId);
+        if (session != m_extendedDisplays.end()) session->second->cancel.request_stop();
+    }
+
+    bool RemoteSessionCoordinator::HandleExtendedDisplayMessage(std::wstring_view type,
+        winrt::Windows::Data::Json::JsonObject const& message)
+    {
+        if (type == L"incoming_connect" && JsonBool(message, L"extendedDisplay", false))
+        {
+            StartExtendedDisplay(message);
+            return true;
+        }
+        if (type != L"connect_auth" && type != L"bridge_ready" && type != L"session_end" && type != L"connect_reject")
+            return false;
+
+        const auto id = JsonString(message, L"sessionId");
+        std::lock_guard lock(mutex_);
+        const auto found = m_extendedDisplays.find(id);
+        if (found == m_extendedDisplays.end()) return false;
+        auto& session = *found->second;
+        if (session.cancel.stop_requested() || session.finished) return true;
+        if (type == L"connect_auth")
+        {
+            if (!session.auth) session.auth = message;
+        }
+        else if (type == L"bridge_ready")
+        {
+            if (!session.bridge) session.bridge = message;
+        }
+        else
+        {
+            if (type == L"session_end" && session.active &&
+                (JsonBool(message, L"peerOffline", false) || JsonString(message, L"reason") == L"PEER_SIGNALING_OFFLINE") &&
+                engine_.TransportRoute(session.transport) != 4)
+                return true;
+            session.peerEnded = true;
+            session.cancel.request_stop();
+        }
+        session.changed.notify_all();
+        return true;
+    }
+
+    void RemoteSessionCoordinator::StartExtendedDisplay(winrt::Windows::Data::Json::JsonObject const& message)
+    {
+        const auto id = JsonString(message, L"sessionId");
+        const auto clientId = JsonString(message, L"clientDeviceId");
+        if (id.empty() || clientId.empty()) return;
+        const auto target = DeviceIdentity::NormalizeDeviceId(clientId);
+        const auto accountId = [&]
+        {
+            std::lock_guard lock(mutex_);
+            return m_virtualDisplayAccountId;
+        }();
+        const auto controllerId = JsonString(message, L"controllerUserId");
+        auto secret = JsonString(message, L"sameAccountAuthSecret");
+        const auto reject = [&](std::wstring_view code, std::wstring_view reason)
+        {
+            signaling_.SendConnectRejected(id, clientId, code, reason);
+        };
+        if (target.empty() || accountId.empty() || !signaling_.IsAccountAuthenticated() ||
+            !JsonBool(message, L"sameAccountVerified", false) ||
+            secret.empty() || (!controllerId.empty() && accountId != controllerId))
+        {
+            reject(L"FORBIDDEN", L"Extended display requires the same logged-in account");
+            return;
+        }
+        if (!JsonBool(message, L"enableEncryption", true))
+        {
+            reject(L"ENCRYPTION_REQUIRED", L"Extended display requires an encrypted transport");
+            return;
+        }
+        if (!SupportsVirtualDisplay())
+        {
+            reject(L"VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE", L"This version of Windows does not support virtual displays");
+            return;
+        }
+
+        auto display = std::make_unique<ExtendedDisplaySession>();
+        display->id = id;
+        display->clientId = target;
+        display->accountId = accountId;
+        display->clientName = JsonString(message, L"controllerDeviceName");
+        if (display->clientName.empty()) display->clientName = JsonString(message, L"clientName");
+        if (display->clientName.empty()) display->clientName = target;
+        display->secret = std::move(secret);
+        display->clientKey = JsonString(message, L"clientPublicKey");
+        display->relayOnly = JsonBool(message, L"relayOnly", false);
+        display->spec = ParseExtendedDisplaySpec(message, L"extendedDisplaySpec");
+        if (display->spec) display->inviteId = display->spec->InviteId;
+        auto& inviteId = display->inviteId;
+        std::ranges::transform(inviteId, inviteId.begin(), [](wchar_t ch) { return static_cast<wchar_t>(std::towupper(ch)); });
+
+        std::wstring_view errorCode, reason;
+        {
+            std::lock_guard lock(mutex_);
+            std::erase_if(m_extendedDisplays, [](auto const& item) { return item.second->finished.load(); });
+            if (m_extendedDisplays.contains(id)) return;
+            const auto pending = m_extendedDisplayInvites.find(target);
+            if (accountId != m_virtualDisplayAccountId)
+            {
+                errorCode = L"FORBIDDEN";
+                reason = L"The host account is no longer authenticated";
+            }
+            else if (stopping_ || m_extendedDisplays.size() >= MaxExtendedDisplays || sessions_.contains(id) || hostSessions_.contains(id) ||
+                std::ranges::any_of(m_extendedDisplays, [&](auto const& item) { return item.second->clientId == target; }))
+            {
+                errorCode = L"HOST_BUSY";
+                reason = L"The requested extended display slot is busy";
+            }
+            else if (!inviteId.empty() && (pending == m_extendedDisplayInvites.end() ||
+                pending->second.Expires <= std::chrono::steady_clock::now() || inviteId != pending->second.Id))
+            {
+                errorCode = L"FORBIDDEN";
+                reason = L"The extended display invitation is missing or expired";
+            }
+            else
+            {
+                auto position = m_extendedDisplays.emplace(id, std::move(display)).first;
+                auto* session = position->second.get();
+                try
+                {
+                    session->worker = std::jthread([this, session](std::stop_token stop) { RunExtendedDisplay(*session, stop); });
+                    if (pending != m_extendedDisplayInvites.end()) m_extendedDisplayInvites.erase(pending);
+                    m_lastExtendedDisplayError = {};
+                }
+                catch (...)
+                {
+                    m_extendedDisplays.erase(position);
+                    errorCode = L"HOST_START_FAILED";
+                    reason = L"Could not start the extended display worker";
+                }
+            }
+        }
+        if (!errorCode.empty()) reject(errorCode, reason);
+    }
+
+    void RemoteSessionCoordinator::RunExtendedDisplay(ExtendedDisplaySession& session, std::stop_token stop)
+    {
+        auto& transport = session.transport;
+        std::unique_ptr<DirectRelayRecovery> relay;
+        std::optional<OsmiumVirtualDisplayInfo> display;
+        std::vector<std::uint8_t> key;
+        void* host{};
+        bool apartment{}, confirmed{};
+        const auto cancelled = session.cancel.get_token();
+        std::stop_callback stopSession(stop, [&session] { session.cancel.request_stop(); });
+        std::wstring_view code = L"TRANSPORT_ERROR", reason = L"Could not establish the extended display transport";
+        try
+        {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+            apartment = true;
+            [&]
+            {
+                if (cancelled.stop_requested()) return;
+                const auto preferences = [&]
+                {
+                    std::lock_guard lock(profileMutex_);
+                    return appSettings_;
+                }();
+                const bool relayOnly = session.relayOnly || preferences.ConnectionMode == RemoteConnectionMode::RelayOnly;
+                if (relayOnly && preferences.ConnectionMode != RemoteConnectionMode::Auto &&
+                    preferences.ConnectionMode != RemoteConnectionMode::RelayOnly)
+                {
+                    code = L"RELAY_DISABLED";
+                    reason = L"Host does not permit relay connections";
+                    return;
+                }
+                code = L"VIRTUAL_DISPLAY_DRIVER_UNAVAILABLE";
+                reason = L"Virtual display driver is unavailable on the host";
+                if (!engine_.EnsureVirtualDisplayDriverInstalled() || cancelled.stop_requested()) return;
+
+                code = L"TRANSPORT_ERROR";
+                reason = L"Could not prepare the extended display transport";
+                const auto token = FromHex(session.id);
+                const auto nonce = CreateSessionToken();
+                const auto clientKey = Base64UrlDecode(winrt::to_string(session.clientKey));
+                EcdhKeyPair keyPair;
+                const auto publicKey = keyPair.PublicKeySubjectPublicKeyInfo();
+                const auto tag = ComputeAccessAuthTag(session.secret, token, nonce, clientKey, publicKey);
+                SecureZeroMemory(session.secret.data(), session.secret.size() * sizeof(wchar_t));
+                session.secret.clear();
+                key = keyPair.DeriveSessionKey(clientKey, token);
+                const auto [stunHost, stunPort] = signaling_.StunEndpoint();
+                transport = engine_.CreateTransport(stunHost, stunPort,
+                    relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
+                if (!transport.handle || !engine_.SetTransportEncryption(transport, true, key)) return;
+
+                relay = std::make_unique<DirectRelayRecovery>(engine_, signaling_, logging_, transport, session.id, token, 2, preferences);
+                std::stop_callback stopRelay(cancelled, [&relay] { relay->Cancel(); });
+                {
+                    std::lock_guard lock(mutex_);
+                    session.relay = relay.get();
+                }
+                signaling_.SendConnectChallenge(session.id, session.clientId, winrt::to_hstring(Base64Encode(publicKey)),
+                    winrt::to_hstring(Base64Encode(nonce)), true, relayOnly);
+
+                winrt::Windows::Data::Json::JsonObject auth{nullptr}, bridge{nullptr};
+                {
+                    std::unique_lock lock(mutex_);
+                    if (session.changed.wait_for(lock, cancelled, std::chrono::seconds(15), [&] { return static_cast<bool>(session.auth); }))
+                        auth = session.auth;
+                }
+                code = L"INVALID_ACCESS_CODE";
+                reason = L"Extended display authentication failed";
+                if (!auth || cancelled.stop_requested()) return;
+                const auto receivedTag = Base64UrlDecode(winrt::to_string(JsonString(auth, L"authTag")));
+                const auto signalingTag = JsonBool(auth, L"boundAuth", false) ? BindSignalingAuthTag(key, tag) : tag;
+                SecureZeroMemory(key.data(), key.size());
+                key.clear();
+                if (!ConstantTimeEquals(receivedTag, signalingTag)) return;
+                using winrt::Windows::Data::Json::JsonArray;
+                signaling_.SendConnectAuthVerified(session.id, session.clientId, AppVersionInfo::Current(),
+                    relayOnly ? JsonArray{} : JsonArray::Parse(transport.candidatesJson));
+
+                code = L"TRANSPORT_ERROR";
+                reason = L"Could not establish the extended display transport";
+                {
+                    std::unique_lock lock(mutex_);
+                    if (session.changed.wait_for(lock, cancelled, std::chrono::seconds(15), [&] { return static_cast<bool>(session.bridge); }))
+                        bridge = session.bridge;
+                }
+                if (!bridge || cancelled.stop_requested()) return;
+                const auto bridgeRoute = JsonString(bridge, L"relayToken");
+                if (!bridgeRoute.empty())
+                {
+                    RelayFallbackRoute route;
+                    route.SessionId = session.id;
+                    route.RelayToken = bridgeRoute;
+                    route.RelayPath = JsonString(bridge, L"relayPath");
+                    relay->Offer(route);
+                }
+                const double delay = bridge.GetNamedNumber(L"punchDelayMs", 0);
+                relay->BridgeHints(std::isfinite(delay) ? static_cast<int>(std::clamp(delay, 0.0, 300.0)) : 0,
+                    JsonBool(bridge, L"samePublicNetwork", false), JsonBool(bridge, L"kcpEnabled", false));
+                const auto candidates = bridge.HasKey(L"candidates")
+                    ? std::wstring(bridge.GetNamedValue(L"candidates").Stringify()) : L"[]";
+                if (!relay->Establish(candidates, relayOnly) || cancelled.stop_requested()) return;
+
+                code = L"INVALID_ACCESS_CODE";
+                reason = L"Extended display tunnel authentication failed";
+                OsmiumClientConfig negotiated{};
+                const std::array<std::uint8_t, 32> noFixedTag{};
+                if (!engine_.WaitClientAuthHost(transport, tag, noFixedTag, false, 15000, negotiated) ||
+                    cancelled.stop_requested()) return;
+
+                const auto dimension = [](int negotiatedValue, int fallback, int maximum)
+                {
+                    return negotiatedValue > 0 ? std::clamp(negotiatedValue, 320, maximum) & ~1 : fallback;
+                };
+                const auto spec = session.spec.value_or(ExtendedDisplaySpec{
+                    dimension(negotiated.targetWidth, 1920, OsmiumSettings::MaxStreamWidth),
+                    dimension(negotiated.targetHeight, 1080, OsmiumSettings::MaxStreamHeight),
+                    negotiated.fps > 0 ? negotiated.fps : 60});
+                const int requestedHz = std::clamp(spec.RefreshRate, 30, OsmiumSettings::MaxStreamFps);
+
+                code = L"VIRTUAL_DISPLAY_PLUG_FAILED";
+                reason = L"Could not create the virtual extended display";
+                display = engine_.PlugVirtualDisplay(spec.Width, spec.Height, requestedHz, spec.PhysicalWidthMm, spec.PhysicalHeightMm);
+                if (!display || !display->deviceName[0] || cancelled.stop_requested()) return;
+                if (const auto placement = settingsService_.GetExtendedDisplayPlacement(session.clientId))
+                    engine_.RestoreVirtualDisplayPlacement(display->slotId, *placement);
+
+                code = L"HOST_START_FAILED";
+                reason = L"Could not start extended display streaming";
+                const auto route = engine_.TransportRoute(transport);
+                const auto preferredGpu = winrt::to_string(preferences.PreferredEncoderGpuId);
+                const int displayHz = display->refreshRate > 0 ? display->refreshRate : requestedHz;
+                OsmiumHostConfig hostConfig{};
+                hostConfig.displayIndex = display->displayIndex;
+                hostConfig.maxWidth = display->width;
+                hostConfig.maxHeight = display->height;
+                hostConfig.maxFps = std::min(requestedHz, displayHz);
+                hostConfig.maxBitrateKbps = preferences.HostLimitVideoRates ? preferences.HostMaxBitrateKbps : 0;
+                hostConfig.relayMaxBitrateKbps = preferences.AdvancedSettingsUnlocked ?
+                    std::clamp(preferences.AdvRelayMaxBitrateKbps, 2000, 60000) : 16000;
+                hostConfig.codecPreference = static_cast<int>(preferences.HostCodec);
+                hostConfig.encoderPreference = static_cast<int>(preferences.HostEncoderMode);
+                hostConfig.allowInputControl = 1;
+                hostConfig.captureCursor = 1;
+                hostConfig.preferredEncoderGpuId = preferredGpu.empty() ? nullptr : preferredGpu.c_str();
+                hostConfig.targetDisplayDeviceName = display->deviceName;
+                hostConfig.isExtendedDisplay = 1;
+                negotiated.targetWidth = display->width;
+                negotiated.targetHeight = display->height;
+                negotiated.fps = hostConfig.maxFps;
+                if (negotiated.bitrateKbps <= 0) negotiated.bitrateKbps = route == 4 ? 12000 : 25000;
+                host = engine_.StartExtendedDisplayHost(transport, hostConfig, negotiated,
+                    [](void* context, std::int32_t, char const*) noexcept
+                    {
+                        auto& session = *static_cast<ExtendedDisplaySession*>(context);
+                        session.nativeEnded = true;
+                        session.cancel.request_stop();
+                    }, &session);
+                if (!host || cancelled.stop_requested()) return;
+                if (preferences.HostFixedFrameRate) engine_.EnableHostFixedFrameRate(host);
+                relay->Start();
+                signaling_.SendSessionConfirm(session.id);
+                confirmed = true;
+                {
+                    std::unique_lock lock(mutex_);
+                    session.active = ActiveExtendedDisplay{session.id, session.clientId, session.clientName,
+                        std::wstring(winrt::to_hstring(display->deviceName)), display->displayIndex, display->width,
+                        display->height, displayHz, route, std::chrono::steady_clock::now()};
+                    session.changed.wait(lock, cancelled, [] { return false; });
+                    session.active.reset();
+                }
+            }();
+        }
+        catch (std::exception const& error)
+        {
+            try { logging_.Warn(std::string("Extended display worker failed: ") + error.what()); } catch (...) {}
+        }
+        catch (...) {}
+
+        bool peerEnded{};
+        {
+            std::lock_guard lock(mutex_);
+            session.relay = nullptr;
+            session.active.reset();
+            peerEnded = session.peerEnded;
+            if (!peerEnded && (!cancelled.stop_requested() || session.nativeEnded))
+                m_lastExtendedDisplayError = confirmed ? L"TRANSPORT_ERROR" : code;
+        }
+        if (confirmed && display)
+        {
+            try
+            {
+                if (const auto placement = engine_.GetVirtualDisplayPlacement(display->slotId))
+                    settingsService_.SaveExtendedDisplayPlacement(session.clientId, *placement);
+            }
+            catch (...) {}
+        }
+        if (!key.empty()) SecureZeroMemory(key.data(), key.size());
+        if (!session.secret.empty()) SecureZeroMemory(session.secret.data(), session.secret.size() * sizeof(wchar_t));
+        engine_.StopHostSession(host);
+        if (relay) relay->Stop();
+        engine_.DestroyTransport(transport);
+        if (display) engine_.UnplugVirtualDisplay(display->slotId);
+
+        if (apartment)
+        {
+            try
+            {
+                if (confirmed && !peerEnded)
+                    signaling_.SendSessionEnd(session.id, session.clientId, L"EXTENDED_DISPLAY_CLOSED", L"host", false);
+                else if (!confirmed && (!cancelled.stop_requested() || session.nativeEnded))
+                    signaling_.SendConnectRejected(session.id, session.clientId, code, reason);
+            }
+            catch (...) {}
+            winrt::uninit_apartment();
+        }
+        session.finished = true;
+    }
+
     void RemoteSessionCoordinator::HandleIncomingConnect(winrt::Windows::Data::Json::JsonObject const& message)
     {
         LocalProfile profile;
@@ -532,13 +1045,6 @@ namespace Osmium::Core
         const auto id = JsonString(message, L"sessionId");
         const auto clientId = JsonString(message, L"clientDeviceId");
         if (id.empty() || clientId.empty()) return;
-        // Extended-display sessions must never fall through to ordinary desktop capture.
-        if (JsonBool(message, L"extendedDisplay", false))
-        {
-            signaling_.SendConnectRejected(id, clientId, L"UNSUPPORTED_FEATURE",
-                L"Wireless extended display sessions are not available in this client yet");
-            return;
-        }
         bool busy{};
         {
             std::lock_guard lock(mutex_); busy = stopping_ || !sessions_.empty() || !hostSessions_.empty();
@@ -723,6 +1229,7 @@ namespace Osmium::Core
                 }
             }
             if (!nativeHost) throw std::runtime_error("Could not start native host session");
+            if (preferences.HostFixedFrameRate) engine_.EnableHostFixedFrameRate(nativeHost);
             session->aux = std::make_shared<AuxTransferChannel>(false, [this, host = session->nativeHost.load()](std::span<std::byte const> bytes)
                                                                 {
                                                                     return engine_.SendHostAuxData(host, std::span<std::uint8_t const>(
@@ -1032,6 +1539,8 @@ namespace Osmium::Core
             std::lock_guard lock(mutex_);
             ids.reserve(hostSessions_.size());
             for (auto const& [id, session] : hostSessions_) ids.push_back(id);
+            m_extendedDisplayInvites.clear();
+            for (auto const& [id, display] : m_extendedDisplays) display->cancel.request_stop();
         }
         for (auto const& id : ids) CloseHostSession(id);
     }
@@ -1259,6 +1768,9 @@ namespace Osmium::Core
             std::lock_guard lock(mutex_);
             if (auto it = sessions_.find(route.SessionId); it != sessions_.end()) relay = it->second->relay;
             else if (auto host = hostSessions_.find(route.SessionId); host != hostSessions_.end()) relay = host->second->relay;
+            else if (auto display = m_extendedDisplays.find(route.SessionId);
+                     display != m_extendedDisplays.end() && display->second->relay)
+                display->second->relay->Offer(route);
         }
         if (relay) relay->Offer(route);
     }

@@ -362,6 +362,14 @@ namespace
         std::string preferredEncoderGpuId;
         std::wstring targetDisplayDeviceName;
         bool isExtendedDisplay = false;
+        OsmiumHostEndedContextCallback onEndedWithContext{};
+        void* endedContext{};
+
+        void NotifyEnded(int32_t code, const char* reason) const
+        {
+            if (onEndedWithContext) onEndedWithContext(endedContext, code, reason);
+            else if (callbacks.onEnded) callbacks.onEnded(code, reason);
+        }
         OsmiumClientConfig clientProfile{};
         OsmiumHostCallbacks callbacks{};
 
@@ -1776,10 +1784,7 @@ namespace
                 std::lock_guard<std::mutex> lock(ctx->cfgMutex);
                 ctx->fatalEndReason = failReason;
             }
-            if (ctx->callbacks.onEnded)
-            {
-                ctx->callbacks.onEnded(-1, failReason.c_str());
-            }
+            ctx->NotifyEnded(-1, failReason.c_str());
         };
 
         std::wstring captureTargetName;
@@ -3487,10 +3492,7 @@ namespace
             int r = ctx->transport->ReceiveEncrypted(plain, 10);
             if (r < 0)
             {
-                if (!ctx->stopFlag.load() && ctx->callbacks.onEnded)
-                {
-                    ctx->callbacks.onEnded(-1, "Transport closed");
-                }
+                if (!ctx->stopFlag.load()) ctx->NotifyEnded(-1, "Transport closed");
                 break;
             }
             const uint64_t nowMs = NowMillis();
@@ -3502,10 +3504,7 @@ namespace
                 {
                     OSM_LOG_WARN("Client keepalive timeout (%llu ms); ending host session", keepaliveTimeoutMs);
                     ctx->stopFlag.store(true);
-                    if (ctx->callbacks.onEnded)
-                    {
-                        ctx->callbacks.onEnded(-2, "Client connection timed out");
-                    }
+                    ctx->NotifyEnded(-2, "Client connection timed out");
                     break;
                 }
                 continue;
@@ -3520,10 +3519,7 @@ namespace
                     r = ctx->transport->ReceiveEncrypted(plain, 0);
                     if (r < 0)
                     {
-                        if (!ctx->stopFlag.load() && ctx->callbacks.onEnded)
-                        {
-                            ctx->callbacks.onEnded(-1, "Transport closed");
-                        }
+                        if (!ctx->stopFlag.load()) ctx->NotifyEnded(-1, "Transport closed");
                         closed = true;
                         break;
                     }
@@ -3873,10 +3869,7 @@ namespace
                 else if (type == proto::AppPacketType::Disconnect)
                 {
                     ctx->stopFlag.store(true);
-                    if (ctx->callbacks.onEnded)
-                    {
-                        ctx->callbacks.onEnded(0, "Peer disconnected");
-                    }
+                    ctx->NotifyEnded(0, "Peer disconnected");
                     closed = true;
                     break;
                 }
@@ -6834,9 +6827,28 @@ OSMIUM_API int32_t Osmium_StartHostSession(
     const OsmiumHostCallbacks* callbacks,
     void** outHostHandle)
 {
-    if (!transport || !config || !outHostHandle) return 0;
+    return Osmium_StartHostSessionWithContext(transport, config, negotiatedClientProfile, callbacks,
+                                             nullptr, nullptr, outHostHandle);
+}
 
-    auto* ctx = new HostSessionContext();
+OSMIUM_API int32_t Osmium_StartHostSessionWithContext(
+    void* transport,
+    const OsmiumHostConfig* config,
+    const OsmiumClientConfig* negotiatedClientProfile,
+    const OsmiumHostCallbacks* callbacks,
+    OsmiumHostEndedContextCallback onEnded,
+    void* context,
+    void** outHostHandle)
+try
+{
+    if (!outHostHandle) return 0;
+    *outHostHandle = nullptr;
+    if (!transport || !config || (onEnded && !context)) return 0;
+
+    auto session = std::make_unique<HostSessionContext>();
+    auto* ctx = session.get();
+    ctx->onEndedWithContext = onEnded;
+    ctx->endedContext = context;
     ctx->transport = static_cast<OsmiumTransport*>(transport);
     ctx->clientSupportsFec.store((ctx->transport->GetPeerCaps() & proto::kPeerCapVideoFec) != 0);
     ctx->config = *config;
@@ -6885,13 +6897,25 @@ OSMIUM_API int32_t Osmium_StartHostSession(
     ctx->sessionLocked = HostSystemAgent::IsSessionLocked();
     ctx->secureDesktopActive = HostSystemAgent::IsInputDesktopSecure();
 
-    ctx->sysActionThread = std::thread(HostSysActionLoop, ctx);
-    ctx->statusThread = std::thread(HostStatusLoop, ctx);
-    ctx->videoThread = std::thread(HostVideoLoop, ctx);
-    ctx->recvThread = std::thread(HostRecvLoop, ctx);
+    try
+    {
+        ctx->sysActionThread = std::thread(HostSysActionLoop, ctx);
+        ctx->statusThread = std::thread(HostStatusLoop, ctx);
+        ctx->videoThread = std::thread(HostVideoLoop, ctx);
+        ctx->recvThread = std::thread(HostRecvLoop, ctx);
+    }
+    catch (...)
+    {
+        Osmium_StopHostSession(session.release());
+        throw;
+    }
 
-    *outHostHandle = ctx;
+    *outHostHandle = session.release();
     return 1;
+}
+catch (...)
+{
+    return 0;
 }
 
 OSMIUM_API int32_t Osmium_AttachHostAudioTransport(void* hostHandle, void* audioTransport)

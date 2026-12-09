@@ -233,6 +233,7 @@ namespace winrt::Osmium::implementation
                     (self->m_remoteSessions && self->m_remoteSessions->IsHostStreaming()) || ::Osmium::Core::IsServiceHostStreaming());
                 self->RefreshHomeActions();
                 self->RefreshHomeHostPresentation();
+                self->RefreshExtendedDisplays();
                 self->RefreshQuickLaunchPageState();
                 self->RefreshPeerActions();
                 self->ShowNextAnnouncement();
@@ -1509,6 +1510,7 @@ namespace winrt::Osmium::implementation
         if (m_uiStateTimer) m_uiStateTimer.Stop();
         CloseAnnouncementWindow();
         CancelQuickLaunch(L"Application exiting.");
+        m_extendedDisplayInviteCancellation.request_stop();
         m_qrWorker.request_stop();
         if (m_qrWorker.joinable()) m_qrWorker.join();
         m_qrWorker.request_stop();
@@ -2113,6 +2115,7 @@ namespace winrt::Osmium::implementation
             m_window.PeerDetails().SetActions(false, false, false, false, 0, L"");
             m_window.PeerDetails().SetManagementActions(false, false, false, false, false, false, false);
             m_window.PeerDetails().SetRemoteUpdateAction(false, false);
+            m_window.PeerDetails().SetExtendedDisplayAction(false, false, false, L"");
             return;
         }
         const bool authorized = m_account->IsLoggedIn() && !m_account->IsLocked();
@@ -2131,6 +2134,24 @@ namespace winrt::Osmium::implementation
                 std::format(L"{:02}:{:02}", seconds / 60, seconds % 60);
         }
         auto page = m_window.PeerDetails();
+        const auto displays = m_remoteSessions ? m_remoteSessions->ActiveExtendedDisplays() :
+            std::vector<::Osmium::Core::ActiveExtendedDisplay>{};
+        const auto active = std::ranges::find(displays, device->deviceId, &::Osmium::Core::ActiveExtendedDisplay::DeviceId);
+        const bool extendedDisplayActive = active != displays.end();
+        std::wstring displayStatus;
+        if (extendedDisplayActive)
+        {
+            using ::Osmium::Core::LocalizationService;
+            const std::array dimensions{std::to_wstring(active->Width), std::to_wstring(active->Height),
+                std::to_wstring(active->RefreshRate)};
+            const std::array output{active->OutputName};
+            displayStatus = LocalizationService::Format(L"ExtDisplay_ActiveBannerTitleFmt", dimensions) + L"\n" +
+                LocalizationService::Format(L"ExtDisplay_ActiveBannerDescFmt", output);
+        }
+        const bool extendedDisplayVisible = m_engine && ::Osmium::Core::SupportsVirtualDisplay() &&
+            ::Osmium::Core::RemoteSessionCoordinator::SupportsExtendedDisplayTarget(*device);
+        page.SetExtendedDisplayAction(extendedDisplayVisible, extendedDisplayActive ||
+            (authorized && device->online && m_remoteSessions && !m_extendedDisplayBusy), extendedDisplayActive, displayStatus);
         page.SetActions(computer, connect, disconnect, blacklist, cooldown, duration);
         page.SetRemoteUpdateAction(authorized && device->online && device->supportsRemoteUpdate,
             !m_peerRemoteUpdateBusy && !m_peerManagementBusy);
@@ -2157,6 +2178,15 @@ namespace winrt::Osmium::implementation
         else if (action == L"FileTransfer" && device->IsComputerDevice()) OpenPeerFileWorkspace(device->deviceId, device->deviceName);
         else if (action == L"Rename" || action == L"Wake" || action == L"Restart" || action == L"Shutdown") RunPeerManagement(action);
         else if (action == L"RemoteUpdate") RequestPeerRemoteUpdate();
+        else if (action == L"InviteExtendedDisplay") InviteExtendedDisplay(*device);
+        else if (action == L"DisconnectExtendedDisplay" && m_remoteSessions)
+        {
+            const auto displays = m_remoteSessions->ActiveExtendedDisplays();
+            const auto active = std::ranges::find(displays, device->deviceId, &::Osmium::Core::ActiveExtendedDisplay::DeviceId);
+            if (active != displays.end()) m_remoteSessions->DisconnectExtendedDisplay(active->SessionId);
+            RefreshExtendedDisplays();
+            RefreshPeerActions();
+        }
         else if (action == L"Connect" || action == L"ViewOnly")
         {
             RefreshConnectCooldown();
@@ -4471,6 +4501,7 @@ namespace winrt::Osmium::implementation
                 };
             m_settingsModel.HostMaxWidth = std::clamp(readNumber(m_settingsViewModel.HostMaxWidth(), m_settingsModel.HostMaxWidth), 0, 8192);
             m_settingsModel.HostMaxHeight = std::clamp(readNumber(m_settingsViewModel.HostMaxHeight(), m_settingsModel.HostMaxHeight), 0, 4320);
+            m_settingsModel.HostFixedFrameRate = m_settingsViewModel.HostFixedFrameRate();
             m_settingsModel.HostMaxFps = std::clamp(readNumber(m_settingsViewModel.HostMaxFps(), m_settingsModel.HostMaxFps), 10, 460);
             m_settingsModel.HostMaxBitrateKbps = std::clamp(readNumber(m_settingsViewModel.HostMaxBitrate(), m_settingsModel.HostMaxBitrateKbps), 1000, 500000);
             settings.SaveSettings(m_settingsModel);
@@ -4752,6 +4783,7 @@ namespace winrt::Osmium::implementation
             m_settingsViewModel.HostMaxWidth(std::to_wstring(m_settingsModel.HostMaxWidth));
             m_settingsViewModel.HostMaxHeight(std::to_wstring(m_settingsModel.HostMaxHeight));
             m_settingsViewModel.HostMaxFps(std::to_wstring(m_settingsModel.HostMaxFps));
+            m_settingsViewModel.HostFixedFrameRate(m_settingsModel.HostFixedFrameRate);
             m_settingsViewModel.HostMaxBitrate(std::to_wstring(m_settingsModel.HostMaxBitrateKbps));
             m_settingsViewModel.FixedAccessCode(profile.fixedAccessCode);
             m_settingsViewModel.UseFixedAccessCode(profile.useFixedAccessCode);

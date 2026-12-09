@@ -6,6 +6,7 @@
 export module Osmium.App;
 
 import winrt.Windows.Data.Json;
+import winrt.Windows.Foundation.Collections;
 import winrt.Microsoft.Windows.AppLifecycle;
 import Osmium.Core.Engine;
 import Osmium.Core.AccountService;
@@ -142,6 +143,12 @@ export namespace winrt::Osmium::implementation
                                                            std::shared_ptr<std::promise<bool>> result);
         winrt::fire_and_forget ShowPortMappingApproval(std::wstring address, int port,
                                                        std::shared_ptr<std::promise<bool>> result);
+        void RefreshExtendedDisplays();
+        bool HandleExtendedDisplayAction(std::wstring_view action);
+        winrt::fire_and_forget PickExtendedDisplay();
+        winrt::fire_and_forget InviteExtendedDisplay(::Osmium::Core::AccountDevice device);
+        winrt::fire_and_forget InstallExtendedDisplayDriver();
+        winrt::fire_and_forget ArrangeExtendedDisplays();
         void ShowErrorDialog(winrt::hstring const& message);
         void ShowErrorDialog(wchar_t const* message);
         void ShowErrorDialog(std::wstring message);
@@ -251,6 +258,11 @@ export namespace winrt::Osmium::implementation
         winrt::Osmium::UI::Xaml::View::Windows::MainWindow m_window{ nullptr };
         winrt::Microsoft::Windows::AppLifecycle::AppInstance::Activated_revoker m_activationRevoker;
         winrt::Osmium::ViewModels::RemoteHomeViewModel m_overviewViewModel{ nullptr };
+        std::map<hstring, hstring> m_extendedDisplayRows;
+        winrt::Windows::Foundation::Collections::IMapView<hstring, hstring> m_extendedDisplayRowsView{nullptr};
+        std::stop_source m_extendedDisplayInviteCancellation;
+        std::chrono::steady_clock::time_point m_extendedDisplayDriverProbeDue{};
+        bool m_extendedDisplayBusy{}, m_extendedDisplayDriverReady{};
         winrt::Osmium::ViewModels::AccountViewModel m_accountViewModel{ nullptr };
         winrt::Osmium::ViewModels::SettingsViewModel m_settingsViewModel{ nullptr };
         winrt::Osmium::ViewModels::FileTransferViewModel m_fileTransferViewModel{ nullptr };

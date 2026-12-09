@@ -20,8 +20,10 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         void SetActions(bool computer, bool connect, bool disconnect, bool blacklist, int32_t cooldownSeconds, hstring const& duration);
         void SetManagementActions(bool rename, bool showWake, bool showOnlinePower, bool canWake, bool canOnlinePower, bool profileComplete, bool hasMacs);
         void SetRemoteUpdateAction(bool visible, bool enabled);
+        void SetExtendedDisplayAction(bool visible, bool enabled, bool active, hstring const& description);
         void SetStatus(hstring const& message);
         void RemoteUpdate_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void ExtendedDisplay_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void RenamePeerDevice_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void PowerWake_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void PowerRestart_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -50,6 +52,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         hstring m_deviceId, m_wallpaperPath;
         std::wstring m_wallpaperIdentity;
         uint64_t m_wallpaperRevision{};
+        bool m_isExtendedDisplay{};
         bool m_online{}, m_streaming{}, m_wallpaperDark{}, m_wallpaperOffline{}, m_wallpaperBlur{}, m_wallpaperPending{};
         Microsoft::UI::Composition::CompositionRoundedRectangleGeometry m_heroClip{nullptr};
         ::Osmium::UI::Shell::HeroCardShadowController m_shadow;

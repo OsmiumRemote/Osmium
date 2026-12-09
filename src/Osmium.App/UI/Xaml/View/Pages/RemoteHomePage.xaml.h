@@ -28,6 +28,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 
     private:
         void UpdateHeroShadow();
+        void RefreshExtendedDisplays(bool rebuildRows);
         void RefreshHeroWallpaper();
         winrt::fire_and_forget LoadHeroWallpaper(bool dark, bool offline, bool hosting, uint64_t revision);
         ::Osmium::UI::Shell::HeroCardShadowController m_heroShadow;

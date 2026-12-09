@@ -65,6 +65,8 @@ namespace winrt::Osmium::ViewModels::implementation
         void HostMaxHeight(hstring const& value);
         hstring HostMaxFps() const { return m_hostMaxFps; }
         void HostMaxFps(hstring const& value);
+        bool HostFixedFrameRate() const { return m_hostFixedFrameRate; }
+        void HostFixedFrameRate(bool value);
         hstring HostMaxBitrate() const { return m_hostMaxBitrate; }
         void HostMaxBitrate(hstring const& value);
         hstring FixedAccessCode() const { return m_fixedAccessCode; }
@@ -147,6 +149,7 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring m_hostMaxWidth{};
         hstring m_hostMaxHeight{};
         hstring m_hostMaxFps{};
+        bool m_hostFixedFrameRate{};
         hstring m_hostMaxBitrate{};
         hstring m_fixedAccessCode{};
         bool m_useFixedAccessCode{};

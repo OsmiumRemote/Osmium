@@ -30,6 +30,13 @@ namespace Osmium.ViewModels
         Boolean CanReconnect { get; };
         void UpdateHomeActions(Boolean serviceReady, Boolean serviceBusy, Boolean hasAccount, Boolean canRename, Boolean requiresApproval, Boolean canReconnect);
         void DismissServicePrompt();
+        Boolean ExtendedDisplaySupported { get; };
+        Boolean ExtendedDisplayNeedsDriver { get; };
+        Boolean ExtendedDisplayBusy { get; };
+        String ExtendedDisplayStatus { get; };
+        Windows.Foundation.Collections.IMapView<String, String> ExtendedDisplays { get; };
+        void UpdateExtendedDisplays(Boolean supported, Boolean needsDriver, Boolean busy, String status,
+            Windows.Foundation.Collections.IMapView<String, String> displays);
         Int32 VerificationMethod { get; };
         String Status;
         Boolean HasDeviceId;

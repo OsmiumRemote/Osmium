@@ -224,6 +224,7 @@ typedef void (*OsmiumClientStatusJsonCallback)(const char* statusJson);
 typedef void (*OsmiumClientCursorShapeCallback)(int32_t shapeId);
 typedef void (*OsmiumHostStatsCallback)(const OsmiumHostStats* stats);
 typedef void (*OsmiumHostEndedCallback)(int32_t reasonCode, const char* reasonMessage);
+typedef void (*OsmiumHostEndedContextCallback)(void* context, int32_t reasonCode, const char* reasonMessage);
 typedef int32_t (*OsmiumHostDriverConfirmCallback)(int32_t actionType);
 typedef void (*OsmiumAuxDataCallback)(const uint8_t* data, int32_t length);
 typedef int32_t (*OsmiumRelaySendCallback)(const uint8_t* data, int32_t length, int32_t isDroppable);
@@ -417,6 +418,16 @@ OSMIUM_API int32_t Osmium_StartHostSession(
     const OsmiumHostConfig* config,
     const OsmiumClientConfig* negotiatedClientProfile,
     const OsmiumHostCallbacks* callbacks,
+    void** outHostHandle);
+
+// The context must remain valid until Osmium_StopHostSession returns.
+OSMIUM_API int32_t Osmium_StartHostSessionWithContext(
+    void* transport,
+    const OsmiumHostConfig* config,
+    const OsmiumClientConfig* negotiatedClientProfile,
+    const OsmiumHostCallbacks* callbacks,
+    OsmiumHostEndedContextCallback onEnded,
+    void* context,
     void** outHostHandle);
 
 OSMIUM_API void Osmium_StopHostSession(void* hostHandle);

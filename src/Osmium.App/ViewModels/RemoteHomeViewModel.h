@@ -2,6 +2,7 @@
 
 import winrt_base;
 import winrt.Windows.Foundation;
+import winrt.Windows.Foundation.Collections;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Data;
 #include "ViewModels/RemoteHomeViewModel.g.h"
@@ -42,6 +43,13 @@ namespace winrt::Osmium::ViewModels::implementation
         bool CanReconnect() const noexcept { return m_canReconnect; }
         void UpdateHomeActions(bool serviceReady, bool serviceBusy, bool hasAccount, bool canRename, bool requiresApproval, bool canReconnect);
         void DismissServicePrompt();
+        bool ExtendedDisplaySupported() const noexcept { return m_extendedDisplaySupported; }
+        bool ExtendedDisplayNeedsDriver() const noexcept { return m_extendedDisplayNeedsDriver; }
+        bool ExtendedDisplayBusy() const noexcept { return m_extendedDisplayBusy; }
+        hstring ExtendedDisplayStatus() const { return m_extendedDisplayStatus; }
+        Windows::Foundation::Collections::IMapView<hstring, hstring> ExtendedDisplays() const { return m_extendedDisplays; }
+        void UpdateExtendedDisplays(bool supported, bool needsDriver, bool busy, hstring const& status,
+            Windows::Foundation::Collections::IMapView<hstring, hstring> const& displays);
         int32_t VerificationMethod() const noexcept { return m_verificationMethod; }
         hstring Status() const { return m_status; }
         void Status(hstring const& value);
@@ -79,6 +87,9 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_serviceKnown{}, m_serviceReady{}, m_serviceBusy{}, m_servicePromptDismissed{};
         bool m_hasAccount{}, m_canRenameDevice{}, m_requiresApproval{}, m_canReconnect{};
         int32_t m_verificationMethod{};
+        bool m_extendedDisplaySupported{}, m_extendedDisplayNeedsDriver{}, m_extendedDisplayBusy{};
+        hstring m_extendedDisplayStatus;
+        Windows::Foundation::Collections::IMapView<hstring, hstring> m_extendedDisplays{nullptr};
         event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> m_actionRequested;
         event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };

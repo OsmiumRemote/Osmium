@@ -25,7 +25,7 @@ namespace winrt::Osmium::implementation
 
     void App::HandleLocalDeviceAction(hstring const& action)
     {
-        if (m_exiting) return;
+        if (m_exiting || HandleExtendedDisplayAction(action)) return;
         if (action == L"RenameLocalAccount") { RenameLocalAccountDevice(); return; }
         if (action == L"ReconnectLocal") { ReconnectLocalDevice(); return; }
         if (action == L"InstallService") { RunServiceInstaller(true); return; }

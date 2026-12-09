@@ -150,6 +150,10 @@
                     </Border>
                 </StackPanel>
                 <StackPanel x:Name="VideoPanel" Spacing="10" Padding="0,4,4,12" Visibility="Collapsed">
+                    <controls:SettingsRowCard x:Name="HostFixedFrameRateRow">
+                        <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
+                                      IsOn="{x:Bind ViewModel.HostFixedFrameRate, Mode=TwoWay}" />
+                    </controls:SettingsRowCard>
                     <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
                         <StackPanel Spacing="10">
                             <controls:VerticallyAlignedTextBox x:Uid="Xaml_Maximum_host_width_Header" Text="{x:Bind ViewModel.HostMaxWidth, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />

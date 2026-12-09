@@ -89,7 +89,7 @@ namespace Osmium::Core
             coordinator.UpdateSessionVirtualDisplayAccount(account.IsLoggedIn() && !account.IsLocked() ? account.UserId() : std::wstring{});
             RemotePowerService power(settings.ReadSettings(), account, logging,
                 [&coordinator] { coordinator.StopHostSessions(); });
-            signaling.SetMessageHandler([&power](winrt::Windows::Data::Json::JsonObject const& message)
+            signaling.AddMessageHandler([&power](winrt::Windows::Data::Json::JsonObject const& message)
                 { DispatchPowerMessage(message, power); });
             signaling.Start(settings, account.CurrentLtoken());
 
@@ -97,7 +97,7 @@ namespace Osmium::Core
             while (!IsNativeEventSignaled(stopEvent.value) && !IsNativeEventSignaled(forceYieldEvent.value))
             {
                 coordinator.UpdateSessionVirtualDisplayAccount(account.IsLoggedIn() && !account.IsLocked() ? account.UserId() : std::wstring{});
-                const bool streaming = coordinator.IsHostStreaming();
+                const bool streaming = coordinator.IsHostStreaming() || !coordinator.ActiveExtendedDisplays().empty();
                 if (streaming != wasStreaming)
                 {
                     SetNativeEventState(streamingEvent.value, streaming);
