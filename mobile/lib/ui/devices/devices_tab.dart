@@ -243,8 +243,8 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
       color: OsmiumColors.pageBg(isDark),
       child: Padding(
         padding: EdgeInsets.only(bottom: keyboardInset),
-        child: RefreshIndicator(
-          color: OsmiumColors.brand(isDark),
+        child: MobilePullToRefresh(
+          topInset: topPad,
           onRefresh: () async {
             if (app.isLoggedIn) {
               await Future.wait([
@@ -259,9 +259,7 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
               return ListView(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
+                physics: MobilePullToRefresh.physics,
                 padding: EdgeInsets.fromLTRB(
                   hPad,
                   topPad + 8,

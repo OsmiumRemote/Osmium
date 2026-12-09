@@ -199,7 +199,7 @@ class SessionQuickTile extends StatelessWidget {
     final fg = off
         ? Colors.white.withValues(alpha: 0.34)
         : active
-        ? Colors.white
+        ? OsmiumColors.onBrand
         : danger
         ? Colors.white.withValues(alpha: 0.92)
         : Colors.white.withValues(alpha: 0.92);
@@ -429,7 +429,7 @@ class SessionSegmented extends StatelessWidget {
 
   Widget _segmentLabel(int i) {
     final on = i == selected;
-    final color = on ? Colors.white : Colors.white.withValues(alpha: 0.64);
+    final color = on ? OsmiumColors.onBrand : Colors.white.withValues(alpha: 0.64);
     final text = Text(
       labels[i],
       maxLines: 1,

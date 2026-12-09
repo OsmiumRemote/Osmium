@@ -157,8 +157,8 @@ class _MeTabState extends ConsumerState<MeTab> {
 
     return Container(
       color: OsmiumColors.pageBg(isDark),
-      child: RefreshIndicator(
-        color: OsmiumColors.brand(isDark),
+      child: MobilePullToRefresh(
+        topInset: topPad,
         onRefresh: () async {
           if (app.isLoggedIn) {
             await app.refreshAccountProfile();
@@ -168,9 +168,7 @@ class _MeTabState extends ConsumerState<MeTab> {
           builder: (context, constraints) {
             final hPad = responsiveHorizontalPadding(constraints.maxWidth);
             return ListView(
-              physics: const AlwaysScrollableScrollPhysics(
-                parent: BouncingScrollPhysics(),
-              ),
+              physics: MobilePullToRefresh.physics,
               padding: EdgeInsets.fromLTRB(
                 hPad,
                 topPad + 16,
@@ -378,12 +376,12 @@ class _DefaultAvatarSilhouette extends StatelessWidget {
 class _AvatarSilhouettePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final white = Paint()..color = Colors.white;
+    final silhouette = Paint()..color = OsmiumColors.onBrand;
     // Head
     canvas.drawCircle(
       Offset(size.width * 0.5, size.height * 0.42),
       size.width * 0.21,
-      white,
+      silhouette,
     );
     // Shoulders arc clipped by parent circle
     canvas.drawOval(
@@ -392,7 +390,7 @@ class _AvatarSilhouettePainter extends CustomPainter {
         width: size.width * 0.86,
         height: size.height * 0.56,
       ),
-      white,
+      silhouette,
     );
   }
 

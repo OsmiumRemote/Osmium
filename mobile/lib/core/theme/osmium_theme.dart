@@ -3,20 +3,18 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 
-/// Clean crisp light/dark palette modeled directly on the mobile reference design:
-/// cool ice-gray page canvas (#F4F6FA), pure white rounded cards (#FFFFFF),
-/// vibrant cobalt-blue primary accent (#2E7CF6), and high-contrast charcoal
-/// in-session controls docked beside a solid pure-black rail.
 class OsmiumColors {
   OsmiumColors._();
 
-  static const Color brandLight = Color(0xFF2E7CF6);
-  static const Color brandDark = Color(0xFF3B82F6);
-  static const Color brandSoftDisabledLight = Color(0xFFB5D1FA);
-  static const Color brandSoftDisabledDark = Color(0xFF233A63);
+  static const Color brandLight = Color(0xFF3FDEB8);
+  static const Color brandDark = brandLight;
+  static const Color onBrand = Color(0xFF092C23);
+  static const Color brandTextLight = Color(0xFF116A56);
+  static const Color brandSoftDisabledLight = Color(0xFFBEE8DC);
+  static const Color brandSoftDisabledDark = Color(0xFF24453C);
 
   /// Accent for text, strokes and fills on the always-dark session HUD.
-  static const Color accentOnGlass = Color(0xFF3B82F6);
+  static const Color accentOnGlass = brandDark;
 
   // Page & card surfaces
   static const Color pageBgLight = Color(0xFFF4F6FA);
@@ -133,8 +131,8 @@ class OsmiumColors {
   static const Color virtualMouseStroke = Color(0xFF7B8392);
   static const Color virtualMouseWheelBg = Color(0xFFF6F9FE);
 
-  static const Color profileCircleLight = Color(0xFF3682FF);
-  static const Color profileCircleDark = Color(0xFF2E7CF6);
+  static const Color profileCircleLight = brandLight;
+  static const Color profileCircleDark = brandDark;
 
   static Color pageBg(bool isDark) => isDark ? pageBgDark : pageBgLight;
   static Color cardBg(bool isDark) => isDark ? cardBgDark : cardBgLight;
@@ -147,7 +145,7 @@ class OsmiumColors {
   static Color navBarBg(bool isDark) => isDark ? navBarBgDark : navBarBgLight;
   static Color navBarBorder(bool isDark) =>
       isDark ? navBarBorderDark : navBarBorderLight;
-  static Color brand(bool isDark) => isDark ? brandDark : brandLight;
+  static Color brand(bool isDark) => isDark ? brandDark : brandTextLight;
   static Color brandSoftDisabled(bool isDark) =>
       isDark ? brandSoftDisabledDark : brandSoftDisabledLight;
   static Color textPrimary(bool isDark) =>
@@ -230,7 +228,14 @@ class OsmiumTheme {
 
   static MiuixColors lightColors() => lightColorScheme().copy(
     primary: OsmiumColors.brandLight,
-    onPrimary: Colors.white,
+    onPrimary: OsmiumColors.onBrand,
+    primaryVariant: const Color(0xFF2AC8A3),
+    onPrimaryVariant: OsmiumColors.onBrand,
+    primaryContainer: const Color(0xFFD6F7EE),
+    onPrimaryContainer: OsmiumColors.brandTextLight,
+    disabledPrimary: OsmiumColors.brandSoftDisabledLight,
+    disabledPrimaryButton: OsmiumColors.brandSoftDisabledLight,
+    disabledPrimarySlider: OsmiumColors.brandSoftDisabledLight,
     background: OsmiumColors.pageBgLight,
     surface: OsmiumColors.pageBgLight,
     surfaceContainer: OsmiumColors.cardBgLight,
@@ -241,7 +246,14 @@ class OsmiumTheme {
 
   static MiuixColors darkColors() => darkColorScheme().copy(
     primary: OsmiumColors.brandDark,
-    onPrimary: Colors.white,
+    onPrimary: OsmiumColors.onBrand,
+    primaryVariant: const Color(0xFF2AC8A3),
+    onPrimaryVariant: OsmiumColors.onBrand,
+    primaryContainer: const Color(0xFF173E33),
+    onPrimaryContainer: OsmiumColors.brandDark,
+    disabledPrimary: OsmiumColors.brandSoftDisabledDark,
+    disabledPrimaryButton: OsmiumColors.brandSoftDisabledDark,
+    disabledPrimarySlider: OsmiumColors.brandSoftDisabledDark,
     background: OsmiumColors.pageBgDark,
     surface: OsmiumColors.pageBgDark,
     surfaceContainer: OsmiumColors.cardBgDark,

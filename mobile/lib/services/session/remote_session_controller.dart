@@ -30,6 +30,9 @@ import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 
 /// How long "punch only" / "direct only" keep their promise before behaving like Auto.
 const Duration strictModeGrace = Duration(seconds: 2);
+const _videoRecoveryLossMs = 2000;
+const _verifiedIpv4StandbyGraceMs = 750;
+const _videoRelayRetryMs = 4000;
 
 enum SessionPhase {
   idle,
@@ -1573,6 +1576,7 @@ class RemoteSessionController extends ChangeNotifier {
     notifyListeners();
     var switched = false;
     StreamSubscription<RelayFallbackEvent>? subscription;
+    Timer? standbyRetry;
     try {
       final state = engine.setTransportRelayPreference(
         transport,
@@ -1583,7 +1587,7 @@ class RemoteSessionController extends ChangeNotifier {
       if (enabled && !switched && (state == 1 || _relayWs != null)) {
         if (!automatic) _emitToast(OsmiumI18n.current.sessionRelaySwitching);
         final hasRelayStandby = _videoCommunityRelay != null || _relayWs != null;
-        if (hasRelayStandby) {
+        if (hasRelayStandby && !automatic) {
           for (var attempt = 0; attempt < 12 && !recoveryObsolete() && !switched; ++attempt) {
             await Future<void>.delayed(const Duration(milliseconds: 250));
             if (!recoveryObsolete()) {
@@ -1596,8 +1600,24 @@ class RemoteSessionController extends ChangeNotifier {
           }
         }
         if ((!hasRelayStandby || automatic) && !switched && !recoveryObsolete()) {
-          final ready = await signaling.ensureConnectedAndResponsive(timeout: const Duration(seconds: 5));
-          if (!ready || recoveryObsolete()) return;
+          final stopRelayRequest = Completer<void>();
+          if (hasRelayStandby) {
+            standbyRetry = Timer.periodic(const Duration(milliseconds: 250), (timer) {
+              final obsolete = recoveryObsolete();
+              if (!obsolete) {
+                switched = engine.setTransportRelayPreference(transport, true, automaticFallback: true) == 4;
+              }
+              if (obsolete || switched) {
+                timer.cancel();
+                stopRelayRequest.complete();
+              }
+            });
+          }
+          final ready = await Future.any<bool>([
+            signaling.ensureConnectedAndResponsive(timeout: const Duration(seconds: 5)),
+            if (standbyRetry != null) stopRelayRequest.future.then((_) => false),
+          ]);
+          if (!ready || switched || recoveryObsolete()) return;
           final offer = Completer<RelayFallbackEvent>();
           subscription = signaling.relayFallbackStream.listen((route) {
             if (route.sessionId.toUpperCase() == sid && route.channel == 'video' && !offer.isCompleted) {
@@ -1605,11 +1625,16 @@ class RemoteSessionController extends ChangeNotifier {
             }
           });
           final pendingRoute = signaling.waitForRelayAllocation(
-            offer.future, sessionId: sid, channel: 'video', cancelled: recoveryObsolete,
+            offer.future, sessionId: sid, channel: 'video', cancelled: () => switched || recoveryObsolete(),
           );
           signaling.sendRelayFallback(sessionId: sid);
-          final route = await pendingRoute;
-          if (!recoveryObsolete() && !route.unavailable && route.routeId.isNotEmpty && route.relayToken.isNotEmpty) {
+          final route = await Future.any<RelayFallbackEvent?>([
+            pendingRoute,
+            if (standbyRetry != null) stopRelayRequest.future.then((_) => null),
+          ]);
+          standbyRetry?.cancel();
+          if (route != null && !switched && !recoveryObsolete() &&
+              !route.unavailable && route.routeId.isNotEmpty && route.relayToken.isNotEmpty) {
             switched = await _openCommunityVideoRelay(
               route,
               token,
@@ -1621,8 +1646,11 @@ class RemoteSessionController extends ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('[OsmiumRelay] Live switch failed: ${e.runtimeType}');
+      if (!switched && !recoveryObsolete()) {
+        debugPrint('[OsmiumRelay] Live switch failed: ${e.runtimeType}');
+      }
     } finally {
+      standbyRetry?.cancel();
       if (subscription != null) unawaited(subscription.cancel());
       if (!aborted()) {
         if (enabled && !switched) {
@@ -2193,17 +2221,16 @@ class RemoteSessionController extends ChangeNotifier {
     final networkClock = Stopwatch()..start();
     int? networkChangeSince;
     int? severeLossSince;
-    int? ipv4SwitchRequestedAt;
-    int? ipv4RecoveryProbeRound;
+    int? relayRecoverySince;
+    var ipv4SwitchRequested = false;
     var nextRelayRecoveryAt = 0;
     var lastNetworkSampleAt = 0;
     var lastNetworkRoute = 0;
 
     void cancelIpv4SwitchRequest() {
-      if (ipv4SwitchRequestedAt == null) return;
+      if (!ipv4SwitchRequested) return;
       engine.requestIpv4StandbySwitch(_transportHandle, false);
-      ipv4SwitchRequestedAt = null;
-      ipv4RecoveryProbeRound = null;
+      ipv4SwitchRequested = false;
     }
 
     _statsTimer = Timer.periodic(const Duration(milliseconds: 300), (_) {
@@ -2262,35 +2289,29 @@ class RemoteSessionController extends ChangeNotifier {
         }
         if (standby.severeLoss) severeLossSince ??= now;
         final started = severeLossSince;
-        final holdMs = next.transportRoute == 2 ? 8000 : 10000;
-        final sustainedLoss = started != null && now - started >= holdMs;
+        final sustainedLoss = started != null && now - started >= _videoRecoveryLossMs;
         final recoveryReason = switch ((standby.trafficSilent, sustainedLoss)) {
           (true, _) => 'direct_transport_silent',
           (false, true) => 'sustained_direct_packet_loss',
           _ => null,
         };
-        if (routeChanged || missedStats || recoveryReason == null || !standby.canProbeIpv4) {
+        if (routeChanged || missedStats || recoveryReason == null) {
+          relayRecoverySince = null;
           cancelIpv4SwitchRequest();
         }
 
         if (recoveryReason != null && now >= nextRelayRecoveryAt && !_relaySwitchPending) {
-          var waitingForIpv4 = false;
+          final recoveryStartedAt = relayRecoverySince ??= now;
           final route = next.transportRoute;
-          if (route == 2 && standby.canProbeIpv4) {
-            if (ipv4SwitchRequestedAt == null) {
-              ipv4SwitchRequestedAt = now;
-              engine.requestIpv4StandbySwitch(_transportHandle, true);
-              _sessionDebugLog?.record('video_ipv4_recovery_started', {
-                'reason': recoveryReason,
-                'probeRound': standby.probeRound,
-              });
-            }
-            if (standby.probeRound != 0) ipv4RecoveryProbeRound ??= standby.probeRound;
-            final probeRound = ipv4RecoveryProbeRound;
-            final elapsed = now - ipv4SwitchRequestedAt!;
-            waitingForIpv4 = probeRound == null
-                ? elapsed < 2000
-                : standby.probeRound == probeRound && elapsed < 12500;
+          final waitingForIpv4 = route == 2 && standby.ipv4StandbyVerified &&
+              now - recoveryStartedAt < _verifiedIpv4StandbyGraceMs;
+          if (waitingForIpv4 && !ipv4SwitchRequested) {
+            ipv4SwitchRequested = true;
+            engine.requestIpv4StandbySwitch(_transportHandle, true);
+            _sessionDebugLog?.record('video_ipv4_recovery_started', {
+              'reason': recoveryReason,
+              'probeRound': standby.probeRound,
+            });
           }
 
           if (!waitingForIpv4) {
@@ -2301,16 +2322,16 @@ class RemoteSessionController extends ChangeNotifier {
                 recovery: (
                   reason: recoveryReason,
                   stillNeeded: () {
-                    if (_stats.transportRoute != route || !_canRecoverDirectVideo(_stats)) return false;
+                    if (engine.getTransportRoute(_transportHandle) != route || !_canRecoverDirectVideo(_stats)) return false;
                     final status = engine.getDirectStandbyStatus(_transportHandle);
                     if (status.trafficSilent) return true;
                     final lossSince = severeLossSince;
                     return status.severeLoss && lossSince != null &&
-                        networkClock.elapsedMilliseconds - lossSince >= holdMs;
+                        networkClock.elapsedMilliseconds - lossSince >= _videoRecoveryLossMs;
                   },
                 ),
               ).whenComplete(() {
-                nextRelayRecoveryAt = networkClock.elapsedMilliseconds + 10000;
+                nextRelayRecoveryAt = networkClock.elapsedMilliseconds + _videoRelayRetryMs;
               }),
             );
           }

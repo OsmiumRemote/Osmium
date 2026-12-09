@@ -12,8 +12,9 @@ import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/services/account/account_service.dart';
 import 'package:osmium_mobile/services/storage/touch_layout_store.dart';
+import 'package:osmium_mobile/ui/layouts/layout_details_page.dart';
 import 'package:osmium_mobile/ui/layouts/layout_game_dialog.dart';
-import 'package:osmium_mobile/ui/layouts/layout_submission_dialog.dart';
+import 'package:osmium_mobile/ui/layouts/layout_submission_form.dart';
 import 'package:osmium_mobile/ui/layouts/touch_layout_workspace_page.dart';
 import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 import 'package:osmium_mobile/ui/shared/osmium_ui_kit.dart';
@@ -43,6 +44,7 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
   final _items = <LayoutExchangeItem>[];
   final _history = <String?>[];
   LayoutGameChoice? _game;
+  bool _favoritesOnly = false;
   String _search = '';
   String? _cursor;
   String? _next;
@@ -170,6 +172,7 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
       cursor: cursor,
       search: view == LayoutExchangeView.market ? _search : null,
       game: view == LayoutExchangeView.market ? _game?.id : null,
+      favoritesOnly: view == LayoutExchangeView.market && _favoritesOnly,
     );
     if (!mounted || generation != _generation) return;
     setState(() {
@@ -181,7 +184,11 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
       }
       _items
         ..clear()
-        ..addAll(data.items);
+        ..addAll(
+          view == LayoutExchangeView.market && _favoritesOnly
+              ? data.items.where((item) => item.engagement.favorite)
+              : data.items,
+        );
       _rememberPage(direction, cursor, data.next);
     });
   }
@@ -209,110 +216,70 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
     _searchMarket();
   }
 
+  void _toggleFavorites() {
+    if (_action) return;
+    setState(() {
+      _favoritesOnly = !_favoritesOnly;
+      _resetPage();
+    });
+    _load();
+  }
+
   Future<void> _submit(
     TouchLayoutPreset preset, {
     required bool market,
-    String? source,
   }) async {
     final scope = widget.scope;
     if (scope == null) return;
     setState(() => _action = true);
     try {
-      final message = await showMiuixModalDialog<String>(
-        context: context,
-        title: market
-            ? context.l10n.layoutExchangePublish
-            : context.l10n.layoutExchangeShare,
-        contentBuilder: (_) => LayoutSubmissionDialog(
-          account: widget.account,
-          scope: scope,
-          preset: preset,
-          market: market,
-          source: source ?? (preset.builtIn ? null : preset.id),
-        ),
+      final form = LayoutSubmissionForm(
+        account: widget.account,
+        scope: scope,
+        preset: preset,
+        market: market,
+        source: preset.builtIn ? null : preset.id,
       );
+      final message = market
+          ? await Navigator.of(context).push<String>(
+              MaterialPageRoute(builder: (_) => form),
+            )
+          : await showMiuixModalDialog<String>(
+              context: context,
+              title: context.l10n.layoutExchangeShare,
+              contentBuilder: (_) => form,
+            );
       if (mounted && message != null) setState(() => _notice = message);
     } finally {
       if (mounted) setState(() => _action = false);
     }
   }
 
-  Future<void> _openItem(LayoutExchangeView view, String id) async {
+  Future<void> _openItem(LayoutExchangeView view, LayoutExchangeItem item) async {
     final scope = widget.scope;
     if (scope == null || _loading || _action) return;
     setState(() => _action = true);
     try {
-      final result = await widget.account.fetchLayoutExchangeItem(
-        scope,
-        view,
-        id,
+      var changed = false;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => LayoutDetailsPage(
+            account: widget.account,
+            scope: scope,
+            view: view,
+            summary: item,
+            onChanged: () => changed = true,
+            onEditCopy: (preset) => _openWorkspace(preset, copy: true),
+          ),
+        ),
       );
-      if (!mounted) return;
-      final item = result.data;
-      if (item == null || item.layout == null) {
-        setState(() => _notice = layoutExchangeError(context, result));
-        return;
+      if (mounted && changed) {
+        _resetPage();
+        await _load();
       }
-      final choice = await showMiuixModalDialog<_PreviewAction>(
-        context: context,
-        title: item.name,
-        contentBuilder: (context) =>
-            _LayoutPreviewDialog(view: view, item: item),
-      );
-      if (choice == null || !mounted) return;
-      if (choice == _PreviewAction.delete) {
-        await _deletePublication(scope, item);
-        return;
-      }
-      if (choice == _PreviewAction.editCopy) {
-        await _openWorkspace(item.layout, copy: true);
-        return;
-      }
-      if (choice == _PreviewAction.share) {
-        await _submit(item.layout!, market: false, source: 'market-$id');
-        return;
-      }
-      final saved = await widget.account.importExchangedLayout(
-        scope,
-        view,
-        id,
-      );
-      if (!mounted) return;
-      setState(() {
-        if (saved.data != null && view == LayoutExchangeView.inbox) {
-          _items.removeWhere((entry) => entry.id == id);
-        }
-        _notice = saved.data == null
-            ? layoutExchangeError(context, saved)
-            : context.l10n.layoutExchangeImported;
-      });
     } finally {
       if (mounted) setState(() => _action = false);
     }
-  }
-
-  Future<void> _deletePublication(
-    AccountRequestScope scope,
-    LayoutExchangeItem item,
-  ) async {
-    final l10n = context.l10n;
-    final confirmed = await showMiuixConfirmDialog(
-      context: context,
-      title: l10n.layoutExchangeDeleteConfirm,
-      message: item.name,
-      confirmLabel: l10n.actionDelete,
-      destructive: true,
-    );
-    if (!confirmed || !mounted) return;
-    final result = await widget.account.deletePublishedLayout(scope, item.id);
-    if (!mounted) return;
-    if (!result.ok) {
-      setState(() => _notice = layoutExchangeError(context, result));
-      return;
-    }
-    _resetPage();
-    await _load();
-    if (mounted) showMiuixToast(context, l10n.layoutExchangeDeleted);
   }
 
   TouchLayoutPreset? _cloudPreset(String id) =>
@@ -446,6 +413,42 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
     }
     await _store.save(presets, local.activeId, enabled: local.enabled, gameMode: local.gameMode);
     return null;
+  }
+
+  Future<void> _renameSavedPreset(TouchLayoutPreset preset) async {
+    if (preset.builtIn || _action) return;
+    final l10n = context.l10n;
+    setState(() => _action = true);
+    try {
+      final name = await showMiuixInputDialog(
+        context: context,
+        title: l10n.rename,
+        initialValue: preset.name,
+        confirmLabel: l10n.actionApply,
+        validator: (name) =>
+            name.isEmpty || name.length > TouchLayoutPreset.maxNameLength
+            ? l10n.touchEditorNameLength(TouchLayoutPreset.maxNameLength)
+            : null,
+      );
+      if (!mounted || name == null || name == preset.name) return;
+      final original = _cloudPreset(preset.id);
+      final updated = (original ?? preset).copyWith(name: name);
+      if (utf8.encode(jsonEncode(updated.toJson())).length >
+          TouchLayoutPreset.maxBytes) {
+        showMiuixToast(context, l10n.touchLayoutTooLarge);
+        return;
+      }
+      final error = original == null
+          ? await _saveLocalPreset(updated, l10n)
+          : await _changeCloudPreset(original, _cloudRevision, updated, l10n);
+      if (!mounted) return;
+      if (error == null) await _load();
+      if (mounted) showMiuixToast(context, error ?? l10n.touchLayoutSaved);
+    } catch (_) {
+      if (mounted) showMiuixToast(context, l10n.touchLayoutsSaveFailed);
+    } finally {
+      if (mounted) setState(() => _action = false);
+    }
   }
 
   Future<String?> _changeCloudPreset(
@@ -629,6 +632,12 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
                 onTap: () => Navigator.of(ctx).pop(_PresetAction.edit),
               ),
               const MobileDivider(indent: 52),
+              MobileListTile(
+                icon: Icons.drive_file_rename_outline,
+                title: l10n.rename,
+                onTap: () => Navigator.of(ctx).pop(_PresetAction.rename),
+              ),
+              const MobileDivider(indent: 52),
             ],
             MobileListTile(
               icon: Icons.copy_outlined,
@@ -681,6 +690,8 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
         await _openWorkspace(preset);
       case _PresetAction.editCopy:
         await _openWorkspace(preset, copy: true);
+      case _PresetAction.rename:
+        await _renameSavedPreset(preset);
       case _PresetAction.changeCloudMembership:
         await _setPresetOnCloud(preset, onCloud: !onCloud);
       case _PresetAction.delete:
@@ -804,6 +815,19 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
                 ],
               ),
             ),
+          if (view == LayoutExchangeView.market)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: MobilePillButton(
+                  label: l10n.layoutExchangeFavoritesOnly,
+                  active: _favoritesOnly,
+                  icon: _favoritesOnly ? Icons.bookmark : Icons.bookmark_outline,
+                  onTap: _toggleFavorites,
+                ),
+              ),
+            ),
           if (_loading || _action)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16),
@@ -829,8 +853,7 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
               ),
             ),
           Expanded(
-            child: RefreshIndicator(
-              color: OsmiumColors.brand(isDark),
+            child: MobilePullToRefresh(
               onRefresh: () async {
                 if (!_action) await _load();
               },
@@ -841,9 +864,7 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
                   16,
                   MediaQuery.paddingOf(context).bottom + 24,
                 ),
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
+                physics: MobilePullToRefresh.physics,
                 children: [
                   if (view == null) ...[
                     MobileCard(
@@ -941,6 +962,11 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
                           for (var i = 0; i < _items.length; i++) ...[
                             if (i > 0) const MobileDivider(indent: 52),
                             MobileListTile(
+                              leading: view == LayoutExchangeView.market
+                                  ? LayoutPublisherAvatar(
+                                      publisher: _items[i].publisher,
+                                    )
+                                  : null,
                               icon: view == LayoutExchangeView.inbox
                                   ? Icons.mail_outline_rounded
                                   : Icons.keyboard_outlined,
@@ -951,17 +977,19 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
                                         : l10n.layoutExchangeRejected)
                                   : view == LayoutExchangeView.market
                                   ? [
+                                      _items[i].publisher?.username ??
+                                          l10n.osmiumUser,
                                       _items[i].game,
                                       l10n.layoutExchangeEngagement(
                                         _items[i].uses,
                                         _items[i].shares,
                                       ),
-                                    ].whereType<String>().join(' | ')
+                                    ].whereType<String>().join(' - ')
                                   : (_items[i].description.isEmpty
                                         ? null
                                         : _items[i].description),
                               enabled: !_action && !_loading,
-                              onTap: () => _openItem(view, _items[i].id),
+                              onTap: () => _openItem(view, _items[i]),
                             ),
                           ],
                         ],
@@ -1002,141 +1030,12 @@ class _TouchLayoutExchangePageState extends State<TouchLayoutExchangePage> {
   }
 }
 
-enum _PresetAction { edit, editCopy, changeCloudMembership, share, publish, delete }
-
-enum _PreviewAction { import, share, editCopy, delete }
-
-class _LayoutPreviewDialog extends StatelessWidget {
-  const _LayoutPreviewDialog({required this.view, required this.item});
-
-  final LayoutExchangeView view;
-  final LayoutExchangeItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final icon = item.icon;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: [
-        if (icon != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Image.memory(base64Decode(icon), width: 48, height: 48),
-          ),
-        if (item.game case final game?) Text(game),
-        if (view != LayoutExchangeView.inbox)
-          SelectableText(l10n.layoutExchangeIdentifier(item.id)),
-        if (item.description.isNotEmpty) Text(item.description),
-        AspectRatio(
-          aspectRatio: 16 / 9,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: CustomPaint(painter: _LayoutPreview(item.layout!.buttons)),
-          ),
-        ),
-        if (view == LayoutExchangeView.inbox)
-          Text(l10n.layoutExchangeAcceptPrompt),
-        if (view == LayoutExchangeView.market)
-          MiuixTextButton(
-            l10n.touchEditorCopyAndEdit,
-            onPressed: () => Navigator.pop(context, _PreviewAction.editCopy),
-          ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: MiuixTextButton(
-                l10n.actionCancel,
-                onPressed: () => Navigator.pop(context),
-              ),
-            ),
-            if (view == LayoutExchangeView.market) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: MiuixTextButton(
-                  l10n.layoutExchangeShare,
-                  onPressed: () =>
-                      Navigator.pop(context, _PreviewAction.share),
-                ),
-              ),
-            ],
-            if (view != LayoutExchangeView.mine) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: MiuixTextButton(
-                  view == LayoutExchangeView.inbox
-                      ? l10n.layoutExchangeAccept
-                      : l10n.layoutExchangeAdd,
-                  onPressed: () =>
-                      Navigator.pop(context, _PreviewAction.import),
-                  colors: MiuixButtonDefaults.buttonColorsPrimary(context),
-                ),
-              ),
-            ],
-            if (view == LayoutExchangeView.mine) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: MiuixTextButton(
-                  l10n.layoutExchangeDelete,
-                  onPressed: () => Navigator.pop(context, _PreviewAction.delete),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _LayoutPreview extends CustomPainter {
-  const _LayoutPreview(this.buttons);
-
-  final List<TouchButtonSpec> buttons;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xff202833),
-    );
-    for (final button in buttons) {
-      final radius = size.shortestSide * button.size / 2;
-      final center = Offset(
-        (button.x * size.width).clamp(radius, size.width - radius).toDouble(),
-        (button.y * size.height).clamp(radius, size.height - radius).toDouble(),
-      );
-      canvas.drawCircle(
-        center,
-        radius,
-        Paint()
-          ..color = const Color(0xff527eac).withValues(alpha: button.opacity),
-      );
-      final label = button.label.isNotEmpty ? button.label : button.keyLabel;
-      final painter = TextPainter(
-        text: TextSpan(
-          text: label,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: (radius * 0.6).clamp(7, 15).toDouble(),
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-        ellipsis: '…',
-      )..layout(maxWidth: radius * 1.7);
-      painter.paint(
-        canvas,
-        center - Offset(painter.width / 2, painter.height / 2),
-      );
-      painter.dispose();
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LayoutPreview oldDelegate) =>
-      oldDelegate.buttons != buttons;
+enum _PresetAction {
+  edit,
+  editCopy,
+  rename,
+  changeCloudMembership,
+  share,
+  publish,
+  delete,
 }

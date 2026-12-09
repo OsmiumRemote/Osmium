@@ -2713,6 +2713,22 @@ abstract class AppLocalizations {
   /// **'About'**
   String get about;
 
+  String get aboutGithubRepository;
+
+  String get aboutGithubContributors;
+
+  String get aboutViewContributors;
+
+  String get aboutVersion;
+
+  String get aboutBuildHash;
+
+  String get aboutBuildInfoUnavailable;
+
+  String get aboutOpenSourceLicenses;
+
+  String get aboutLinkFailed;
+
   /// No description provided for @checkForUpdates.
   ///
   /// In en, this message translates to:
@@ -4532,6 +4548,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Key layouts'**
   String get layoutExchangeTitle;
+
+  String get layoutExchangeDetails;
+
+  String get layoutExchangePublisher;
+
+  String get layoutExchangeComponents;
+
+  String get layoutExchangeLike;
+
+  String get layoutExchangeUnlike;
+
+  String get layoutExchangeFavorite;
+
+  String get layoutExchangeUnfavorite;
+
+  String get layoutExchangeFavoritesOnly;
+
+  String get layoutExchangeUpdate;
+
+  String get layoutExchangeUpdated;
+
+  String get layoutExchangeUpdateRejected;
+
+  String get layoutExchangeTemplateEmpty;
 
   /// No description provided for @layoutExchangeInbox.
   ///

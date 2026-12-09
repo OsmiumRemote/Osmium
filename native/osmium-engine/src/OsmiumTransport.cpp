@@ -4492,44 +4492,26 @@ namespace osmium
         }
 
         const auto lastRx = m_LastAuthRxMs.load(std::memory_order_relaxed);
-        const bool silent = relaypath::DirectUnreachable(now, lastRx);
+        const bool silent = relaypath::DirectUnreachable(now, lastRx, relaypath::kVideoRecoverySilenceMs);
         if (!HasSevereDirectLoss(now, onIpv6)) monitor.lossSince = 0;
         else if (monitor.lossSince == 0) monitor.lossSince = now;
         const bool sustainedLoss = monitor.lossSince != 0 &&
-            now - monitor.lossSince >= (onIpv6 ? relaypath::kIpv6VideoLossMs : relaypath::kDirectVideoLossMs);
+            now - monitor.lossSince >= relaypath::kVideoRecoveryLossMs;
         const bool needRecovery = silent || sustainedLoss;
+        if (!needRecovery) monitor.recoverySince = 0;
+        else if (monitor.recoverySince == 0) monitor.recoverySince = now;
 
         bool waitingForIpv4 = false;
         {
             std::lock_guard<std::mutex> lock(m_UpgradeMutex);
-            const bool canProbeIpv4 = onIpv6 && needRecovery && !m_RelayPreferred && UsesPersistentRoutes() &&
-                (GetPeerCaps() & proto::kPeerCapAdaptiveRoute) != 0 && m_UpgradeEnabled && !m_UpgradeStop && !m_UpgradeDeclined;
-            if (canProbeIpv4)
-            {
-                if (monitor.ipv4RequestedAt == 0)
-                {
-                    monitor.ipv4RequestedAt = now;
-                    m_Ipv4StandbySwitchRequested.store(true, std::memory_order_relaxed);
-                    m_Ipv4StandbyProbeUrgent = !m_ActiveUpgradeProbe;
-                    m_UpgradeCv.notify_all();
-                }
-                const auto activeRound = m_ActiveUpgradeProbe && !m_ActiveUpgradeProbe->m_ProbeCancelled.load()
-                    ? m_ActiveIpv4ProbeRound : 0;
-                if (monitor.ipv4ProbeRound == 0) monitor.ipv4ProbeRound = static_cast<uint16_t>(activeRound);
-                const uint64_t elapsed = now - monitor.ipv4RequestedAt;
-                waitingForIpv4 = monitor.ipv4ProbeRound == 0 ? elapsed < 2000ULL :
-                    activeRound == monitor.ipv4ProbeRound && elapsed < 12500ULL;
-            }
-            else
-            {
-                monitor.ipv4RequestedAt = 0;
-                monitor.ipv4ProbeRound = 0;
-            }
-            if (!waitingForIpv4)
-            {
-                m_Ipv4StandbySwitchRequested.store(false, std::memory_order_relaxed);
-                m_Ipv4StandbyProbeUrgent = false;
-            }
+            const auto standbyRx = m_DirectStandbyRxMs.load(std::memory_order_relaxed);
+            waitingForIpv4 = onIpv6 && needRecovery && !m_RelayPreferred && UsesPersistentRoutes() &&
+                (GetPeerCaps() & proto::kPeerCapAdaptiveRoute) != 0 &&
+                m_UpgradeEnabled && !m_UpgradeStop && !m_UpgradeDeclined && m_ActiveIpv4ProbeRound != 0 &&
+                m_ActiveUpgradeProbe && !m_ActiveUpgradeProbe->m_ProbeCancelled.load() &&
+                relaypath::StandbyFresh(now, standbyRx) &&
+                now - monitor.recoverySince < relaypath::kVerifiedIpv4StandbyGraceMs;
+            m_Ipv4StandbySwitchRequested.store(waitingForIpv4, std::memory_order_relaxed);
             if (m_RelayPreferred)
             {
                 m_VideoRelayRecoveryRoute.store(0, std::memory_order_release);
@@ -4561,7 +4543,7 @@ namespace osmium
             const int32_t requestedRoute = m_VideoRelayRecoveryRoute.load(std::memory_order_acquire);
             if (requestedRoute == 0 || requestedRoute != GetTransportRoute()) return 1;
             const bool confirmed = m_VideoRelayRecoveryForSilence.load(std::memory_order_relaxed)
-                ? relaypath::DirectUnreachable(now, lastRx)
+                ? relaypath::DirectUnreachable(now, lastRx, relaypath::kVideoRecoverySilenceMs)
                 : HasSevereDirectLoss(now, requestedRoute == static_cast<int32_t>(TransportRoute::PublicIPv6));
             return confirmed ? 2 : 1;
         }
@@ -4921,8 +4903,6 @@ namespace osmium
                 };
                 m_UpgradeCv.wait_for(lock, std::chrono::milliseconds(waitMs), [&]
                 {
-                    if (ipv4Standby && fromRoute == static_cast<int32_t>(TransportRoute::PublicIPv6) &&
-                        m_Ipv4StandbyProbeUrgent) return true;
                     return stopped() || (!fromRelay && firstOnRoute &&
                         m_DirectBadSince.load(std::memory_order_acquire) != 0);
                 });
@@ -4933,7 +4913,6 @@ namespace osmium
                     if (!persistent || m_UpgradeStop || m_UpgradeDeclined || m_Closed.load()) break;
                     continue;
                 }
-                m_Ipv4StandbyProbeUrgent = false;
                 previousRoute = fromRoute;
                 roundId = relaypath::NextProbeRound(roundId);
                 if (failures < 4) ++failures;

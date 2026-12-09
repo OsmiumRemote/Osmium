@@ -297,7 +297,7 @@ class OsmiumEngine {
     _bindings?.setAutomaticRelayFallback?.call(transport, enabled ? 1 : 0);
   }
 
-  ({int probeRound, bool trafficSilent, bool canProbeIpv4, bool severeLoss}) getDirectStandbyStatus(
+  ({int probeRound, bool trafficSilent, bool ipv4StandbyVerified, bool severeLoss}) getDirectStandbyStatus(
     Pointer<Void>? transport,
   ) {
     final status = transport == null || transport == nullptr
@@ -306,7 +306,7 @@ class OsmiumEngine {
     return (
       probeRound: status & 0xffff,
       trafficSilent: status & (1 << 16) != 0,
-      canProbeIpv4: status & (1 << 17) != 0,
+      ipv4StandbyVerified: status & (1 << 19) != 0,
       severeLoss: status & (1 << 18) != 0,
     );
   }

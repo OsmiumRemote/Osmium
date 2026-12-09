@@ -4,7 +4,7 @@ import 'package:flutter_miuix/miuix.dart';
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 import 'package:osmium_mobile/core/models/layout_exchange.dart';
 import 'package:osmium_mobile/services/account/account_service.dart';
-import 'package:osmium_mobile/ui/layouts/layout_submission_dialog.dart';
+import 'package:osmium_mobile/ui/layouts/layout_submission_form.dart';
 
 class LayoutGameDialog extends StatefulWidget {
   const LayoutGameDialog({

@@ -213,6 +213,22 @@ class PlatformBridge {
     return _methodChannel.invokeMethod<int>('getAppVersionCode');
   }
 
+  Future<({String version, String gitCommitHash})?> getAppBuildInfo() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      final info = await _methodChannel.invokeMapMethod<String, String>(
+        'getAppBuildInfo',
+      );
+      final version = info?['version'];
+      if (version == null || version.isEmpty) return null;
+      return (version: version, gitCommitHash: info?['gitCommitHash'] ?? '');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   Future<int?> getAndroidSdkInt() async {
     if (!Platform.isAndroid) return null;
     try {

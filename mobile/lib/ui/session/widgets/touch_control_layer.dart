@@ -2096,7 +2096,7 @@ class _FloatingVirtualMouseState extends State<_FloatingVirtualMouse> {
                                     height: 2,
                                     decoration: BoxDecoration(
                                       color: widget.dragging
-                                          ? Colors.white
+                                          ? OsmiumColors.onBrand
                                           : stroke,
                                       borderRadius: BorderRadius.circular(1),
                                     ),
@@ -2107,7 +2107,7 @@ class _FloatingVirtualMouseState extends State<_FloatingVirtualMouse> {
                                     height: 2,
                                     decoration: BoxDecoration(
                                       color: widget.dragging
-                                          ? Colors.white
+                                          ? OsmiumColors.onBrand
                                           : stroke,
                                       borderRadius: BorderRadius.circular(1),
                                     ),

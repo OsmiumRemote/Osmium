@@ -405,8 +405,7 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
                 ),
               ),
               Expanded(
-                child: RefreshIndicator(
-                  color: OsmiumColors.brand(isDark),
+                child: MobilePullToRefresh(
                   onRefresh: () async {
                     await Future.wait([
                       app.refreshAccountDevices(),
@@ -419,9 +418,7 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
                         constraints.maxWidth,
                       );
                       return ListView(
-                        physics: const AlwaysScrollableScrollPhysics(
-                          parent: BouncingScrollPhysics(),
-                        ),
+                        physics: MobilePullToRefresh.physics,
                         padding: EdgeInsets.fromLTRB(
                           hPad,
                           10,

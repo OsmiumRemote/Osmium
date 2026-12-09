@@ -146,8 +146,8 @@ class _QuickLaunchTabState extends ConsumerState<QuickLaunchTab> {
       color: OsmiumColors.pageBg(isDark),
       child: Stack(
         children: [
-          RefreshIndicator(
-            color: OsmiumColors.brand(isDark),
+          MobilePullToRefresh(
+            topInset: topPad,
             onRefresh: () async {
               if (app.isLoggedIn) {
                 await Future.wait([
@@ -160,9 +160,7 @@ class _QuickLaunchTabState extends ConsumerState<QuickLaunchTab> {
               builder: (context, constraints) {
                 final hPad = responsiveHorizontalPadding(constraints.maxWidth);
                 return CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(
-                    parent: BouncingScrollPhysics(),
-                  ),
+                  physics: MobilePullToRefresh.physics,
                   slivers: [
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(

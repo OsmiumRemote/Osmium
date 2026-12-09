@@ -22,12 +22,19 @@ namespace osmium::relaypath
     constexpr uint64_t kIdleDirectKeepaliveMs = 1000;
     constexpr uint64_t kDirectUnreachableMs = 5500;
     constexpr uint64_t kDirectVideoLossMs = 10000;
-    constexpr uint64_t kIpv6VideoLossMs = 8000;
+    constexpr uint64_t kVideoRecoverySilenceMs = 2500;
+    constexpr uint64_t kVideoRecoveryLossMs = 2000;
+    constexpr uint64_t kVerifiedIpv4StandbyGraceMs = 750;
     constexpr unsigned kMaxRelayCycles = 6;
 
-    inline bool DirectUnreachable(uint64_t now, uint64_t lastRx)
+    inline bool DirectUnreachable(uint64_t now, uint64_t lastRx, uint64_t timeoutMs = kDirectUnreachableMs)
     {
-        return lastRx != 0 && now >= lastRx && now - lastRx >= kDirectUnreachableMs;
+        return lastRx != 0 && now >= lastRx && now - lastRx >= timeoutMs;
+    }
+
+    inline bool StandbyFresh(uint64_t now, uint64_t lastRx)
+    {
+        return lastRx != 0 && now >= lastRx && now - lastRx < kStandbyFreshMs;
     }
 
     inline bool HasFreshLossSample(uint64_t now, uint64_t lastSample, uint64_t receivedSamples,
@@ -206,8 +213,7 @@ namespace osmium::relaypath
             if (lossX100 < 1500 || !videoStalled) badSince = 0;
             else if (badSince == 0 || badSince < promotedAt) badSince = now;
             const bool poor = badSince != 0 && now >= badSince && now - badSince >= kDirectVideoLossMs;
-            const bool standbyReady = relayRx != 0 && now >= relayRx && now - relayRx < kStandbyFreshMs;
-            return standbyReady && (silent || poor);
+            return StandbyFresh(now, relayRx) && (silent || poor);
         }
 
         uint64_t badSince = 0;

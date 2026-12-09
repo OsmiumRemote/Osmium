@@ -1467,6 +1467,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get about => '关于';
 
   @override
+  String get aboutGithubRepository => 'GitHub开源地址';
+
+  @override
+  String get aboutGithubContributors => 'GitHub贡献者';
+
+  @override
+  String get aboutViewContributors => '在GitHub查看完整名单';
+
+  @override
+  String get aboutVersion => '软件版本号';
+
+  @override
+  String get aboutBuildHash => '编译Git哈希';
+
+  @override
+  String get aboutBuildInfoUnavailable => '不可用';
+
+  @override
+  String get aboutOpenSourceLicenses => '开源许可';
+
+  @override
+  String get aboutLinkFailed => '无法打开链接';
+
+  @override
   String get checkForUpdates => '检查更新';
 
   @override
@@ -2515,6 +2539,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get layoutExchangeTitle => '键位模板';
+
+  @override
+  String get layoutExchangeDetails => '模板详情';
+
+  @override
+  String get layoutExchangePublisher => '发布者';
+
+  @override
+  String get layoutExchangeComponents => '模板组件';
+
+  @override
+  String get layoutExchangeLike => '点赞';
+
+  @override
+  String get layoutExchangeUnlike => '取消点赞';
+
+  @override
+  String get layoutExchangeFavorite => '收藏';
+
+  @override
+  String get layoutExchangeUnfavorite => '取消收藏';
+
+  @override
+  String get layoutExchangeFavoritesOnly => '只看收藏';
+
+  @override
+  String get layoutExchangeUpdate => '更新模板';
+
+  @override
+  String get layoutExchangeUpdated => '模板已更新。';
+
+  @override
+  String get layoutExchangeUpdateRejected => '更新未通过敏感词审核，原版本已保留。';
+
+  @override
+  String get layoutExchangeTemplateEmpty => '请至少添加一个模板按键。';
 
   @override
   String get layoutExchangeInbox => '收件箱';

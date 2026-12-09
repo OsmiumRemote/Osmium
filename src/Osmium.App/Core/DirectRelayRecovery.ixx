@@ -215,10 +215,11 @@ export namespace Osmium::Core
                 else if (!relay_ && (role_ == 2 || (nativeState == 2 && automaticFallback_->load(std::memory_order_acquire))))
                 {
                     if (auto route = TakeOffer()) ConnectOffer(*route);
-                    if (!relay_ && role_ == 1 && automaticFallback_->load(std::memory_order_acquire) && nativeState == 2 && now >= nextRequest)
+                    if (!relay_ && role_ == 1 && automaticFallback_->load(std::memory_order_acquire) &&
+                        nativeState == 2 && signaling_.IsConnected() && now >= nextRequest)
                     {
                         signaling_.SendRelayFallback(sessionId_, L"video");
-                        nextRequest = now + std::chrono::seconds(6);
+                        nextRequest = now + std::chrono::seconds(4);
                     }
                 }
                 else if (relay_)
