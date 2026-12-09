@@ -431,18 +431,17 @@ internal sealed class WindowsFileClipboard : IDisposable
             }
         }
 
-        bool success = false;
-        byte[] response = Encode(MessageKind.RangeData, revision, request);
+        byte[] response;
         try
         {
+            response = Encode(MessageKind.RangeData, revision, request,
+                extraBytes: reader == null ? 0 : opensPaste ? 1 : count);
             if (reader != null)
             {
                 if (started)
                     _channel.RaiseClipboardFileState(true, ClipboardFileState.Downloading, paste!.Summary, totalBytes: paste.TotalBytes);
-                Array.Resize(ref response, MessageSize + (opensPaste ? 1 : count));
                 if (opensPaste) response[MessageSize] = PasteGranted;
                 else await Task.Run(() => reader.ReadRange(entryIndex, offset, response.AsSpan(MessageSize))).ConfigureAwait(false);
-                success = true;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -451,11 +450,12 @@ internal sealed class WindowsFileClipboard : IDisposable
             response = Encode(MessageKind.RangeData, revision, request);
         }
 
+        bool hasPayload = response.Length > MessageSize;
         bool sent = false;
         try
         {
             sent = await _channel.SendFileClipboardOfferAsync(
-                response, () => !success || CanPublish).ConfigureAwait(false);
+                response, () => !hasPayload || CanPublish).ConfigureAwait(false);
         }
         finally
         {
@@ -469,7 +469,7 @@ internal sealed class WindowsFileClipboard : IDisposable
                     paste.LastReadAt = Environment.TickCount64;
                     if (_sources.TryGetValue(pasteId, out var current) && ReferenceEquals(current, paste))
                     {
-                        if (!success || !sent)
+                        if (!hasPayload || !sent)
                         {
                             if (!paste.Closed && !paste.ReportedTransfer)
                                 _channel.RaiseClipboardFileState(true, ClipboardFileState.Failed,

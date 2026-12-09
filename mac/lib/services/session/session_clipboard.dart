@@ -68,11 +68,7 @@ class SessionClipboard {
 
   bool get hasFileOffer => _incomingOffer != null && _canReceiveClipboardFiles;
   Object? get pendingFileOfferToken => Platform.isLinux && hasFileOffer ? _incomingOffer : null;
-  ({String firstName, int count})? get pendingFileOfferSummary {
-    final roots = _incomingOffer?.manifest.roots;
-    if (!hasFileOffer || roots == null || roots.isEmpty) return null;
-    return (firstName: roots.first, count: roots.length);
-  }
+  String? get pendingFileOfferName => hasFileOffer ? _incomingOffer!.manifest.roots.first : null;
 
   bool get _canReceiveClipboardFiles => _active && _channel.canReceiveClipboardFiles;
 
@@ -260,8 +256,7 @@ class SessionClipboard {
   int? _observedRevision;
   bool _polling = false;
   int _generation = 0;
-  int? _readRetryRevision;
-  int _readAttempts = 0;
+  ({int revision, int attempts})? _readRetry;
   static const _maxAttempts = 3;
 
   bool get _active => _timer != null && _canShare();
@@ -322,20 +317,22 @@ class SessionClipboard {
       _observedRevision = revision;
       if (revision == _revision) return;
       if (snapshot['retry'] == true) {
-        if (revision != _readRetryRevision) {
-          _readRetryRevision = revision;
-          _readAttempts = 0;
+        final previous = _readRetry;
+        final attempts = previous != null && previous.revision == revision
+            ? previous.attempts + 1 : 1;
+        _readRetry = (revision: revision, attempts: attempts);
+        if (attempts == 1) {
           _generation++;
           _withdrawSelection();
         }
-        if (++_readAttempts >= _maxAttempts) {
+        if (attempts >= _maxAttempts) {
           _revision = revision;
           developer.log('Clipboard sync stopped: could not read the selected format',
               name: 'osmium.clipboard');
         }
         return;
       }
-      _readRetryRevision = null;
+      _readRetry = null;
       _revision = revision;
       final generation = ++_generation;
       _withdrawSelection();

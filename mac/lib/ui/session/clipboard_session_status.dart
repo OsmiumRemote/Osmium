@@ -80,13 +80,13 @@ class _ClipboardSessionStatusState extends State<ClipboardSessionStatus> {
   String _label() {
     final status = widget.clipboard.status;
     final peer = widget.isHost ? '控制端' : '被控端';
-    final summary = widget.clipboard.pendingFileOfferSummary;
+    final fileName = widget.clipboard.pendingFileOfferName;
     if (widget.paused) return '剪贴板同步已暂停';
     return switch (status) {
       (phase: 'tooLarge', incoming: _, file: _) => '剪贴板过大，无法粘贴',
       (phase: 'transferring', incoming: _, file: _) => '正在同步剪贴板',
-      (phase: 'offered', incoming: true, file: true) when summary != null =>
-        '文件：${summary.firstName.replaceAll(_nameControls, ' ')} 已准备好粘贴',
+      (phase: 'offered', incoming: true, file: true) when fileName != null =>
+        '文件：${fileName.replaceAll(_nameControls, ' ')} 已准备好粘贴',
       (phase: 'offered', incoming: true, file: true) => '文件已准备好粘贴',
       (phase: 'synced', incoming: true, file: _) => '剪贴板已从${peer}同步',
       (phase: 'synced', incoming: false, file: _) => '剪贴板已同步至$peer',

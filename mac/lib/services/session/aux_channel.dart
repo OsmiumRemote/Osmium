@@ -86,6 +86,7 @@ class ClipboardFileManifest {
       final items = (json['items'] as List).cast<Map<String, dynamic>>();
       if (items.isEmpty || items.length > 10000) return null;
       final entries = <String, (int, bool)>{};
+      final names = <String>{};
       var length = 0;
       for (final item in items) {
         final name = item['rel'] as String;
@@ -93,7 +94,7 @@ class ClipboardFileManifest {
         final path = AuxTransferChannel._safeRelativePath(name);
         final size = item['size'] as int;
         final directory = item['dir'] == true;
-        if (size < 0 || directory && size != 0 || entries.containsKey(path) ||
+        if (size < 0 || directory && size != 0 || !names.add(path.toLowerCase()) ||
             size > _maxClipboardFileBytes - length) {
           return null;
         }
@@ -101,8 +102,7 @@ class ClipboardFileManifest {
         length += size;
       }
       final rootSet = roots.toSet();
-      if (rootSet.length != roots.length ||
-          entries.keys.map((path) => path.toLowerCase()).toSet().length != entries.length) return null;
+      if (rootSet.length != roots.length) return null;
       for (final path in entries.keys) {
         final slash = path.lastIndexOf('/');
         if (slash < 0 ? !rootSet.remove(path) : entries[path.substring(0, slash)]?.$2 != true) return null;
@@ -175,6 +175,13 @@ class ClipboardFileDownload {
     }
     return allowed() && await _publish();
   }
+}
+
+class _ClipboardFilePaste {
+  _ClipboardFilePaste(this.revision);
+
+  final int revision;
+  ({int request, int length, Completer<Uint8List?> reply})? pending;
 }
 
 class _ClipboardFileSelection {
@@ -450,13 +457,7 @@ class AuxTransferChannel {
     if (uuid != null) packet.setAll(9, uuid);
     _sendRaw(packet);
   }
-  final _downloads = <int, int>{};
-  final _pendingClipboardRanges = <int, ({
-    int revision,
-    int pasteId,
-    int length,
-    Completer<Uint8List?> result,
-  })>{};
+  final _downloads = <int, _ClipboardFilePaste>{};
   int _nextClipboardRequest = 0;
   void Function(String phase)? outgoingClipboardFileStatus;
 
@@ -469,15 +470,33 @@ class AuxTransferChannel {
   Future<bool> requestClipboardFiles(int revision, ClipboardFileDownload download) async {
     if (!canReceiveClipboardFiles || _downloads.length >= 4) return false;
     final pasteId = _nextFileRequest();
-    _downloads[pasteId] = revision;
+    final paste = _downloads[pasteId] = _ClipboardFilePaste(revision);
     bool allowed() => canReceiveClipboardFiles && _downloads.containsKey(pasteId);
+
+    Future<Uint8List?> read(int index, int offset, int count) async {
+      final request = _nextFileRequest();
+      final reply = Completer<Uint8List?>();
+      paste.pending = (request: request, length: count == 0 ? 1 : count, reply: reply);
+      final payload = ByteData(20)
+        ..setUint32(0, index, Endian.little)
+        ..setInt64(4, offset, Endian.little)
+        ..setUint32(12, count, Endian.little)
+        ..setUint32(16, pasteId, Endian.little);
+      unawaited(_sendFileControl(
+        _clipboardRangeRequest, revision, request, payload.buffer.asUint8List(),
+      ).then((sent) {
+        if (!sent && !reply.isCompleted) reply.complete(null);
+      }));
+      try {
+        return await reply.future.timeout(const Duration(seconds: 30), onTimeout: () => null);
+      } finally {
+        paste.pending = null;
+      }
+    }
+
     try {
-      final grant = await _requestClipboardRange(revision, pasteId, _clipboardLeaseEntry, 0, 0);
-      if (grant == null || grant.single != 1 || !allowed()) return false;
-      return await download._receive(
-        (index, offset, count) => _requestClipboardRange(revision, pasteId, index, offset, count),
-        allowed,
-      );
+      final grant = await read(_clipboardLeaseEntry, 0, 0);
+      return grant?.single == 1 && allowed() && await download._receive(read, allowed);
     } on FileSystemException {
       return false;
     } finally {
@@ -485,44 +504,18 @@ class AuxTransferChannel {
     }
   }
 
-  Future<Uint8List?> _requestClipboardRange(
-    int revision, int pasteId, int index, int offset, int count,
-  ) async {
-    final request = _nextFileRequest();
-    final result = Completer<Uint8List?>();
-    _pendingClipboardRanges[request] = (
-      revision: revision, pasteId: pasteId, length: count == 0 ? 1 : count, result: result,
-    );
-    final payload = ByteData(20)
-      ..setUint32(0, index, Endian.little)
-      ..setInt64(4, offset, Endian.little)
-      ..setUint32(12, count, Endian.little)
-      ..setUint32(16, pasteId, Endian.little);
-    unawaited(_sendFileControl(
-      _clipboardRangeRequest, revision, request, payload.buffer.asUint8List(),
-    ).then((sent) {
-      if (!sent && !result.isCompleted) result.complete(null);
-    }));
-    try {
-      return await result.future.timeout(const Duration(seconds: 30), onTimeout: () => null);
-    } finally {
-      _pendingClipboardRanges.remove(request);
-    }
-  }
   void cancelAllClipboardDownloads() {
-    for (final pending in _pendingClipboardRanges.values) {
-      if (!pending.result.isCompleted) pending.result.complete(null);
-    }
     for (final pasteId in _downloads.keys.toList()) {
       _closeClipboardDownload(pasteId);
     }
   }
 
   void _closeClipboardDownload(int pasteId) {
-    final revision = _downloads.remove(pasteId);
-    if (revision != null) {
-      unawaited(_sendFileControl(_clipboardRangeClose, revision, pasteId));
-    }
+    final paste = _downloads.remove(pasteId);
+    if (paste == null) return;
+    final reply = paste.pending?.reply;
+    if (reply != null && !reply.isCompleted) reply.complete(null);
+    unawaited(_sendFileControl(_clipboardRangeClose, paste.revision, pasteId));
   }
 
   _ClipboardFileSelection? _offeredFiles;
@@ -531,18 +524,9 @@ class AuxTransferChannel {
   final _closedClipboardRangePastes = <(int, int)>{};
   int _clipboardRangeResponses = 0;
 
-  _ClipboardFileSelection? _findClipboardFiles(int revision) =>
-      _offeredFiles?.revision == revision ? _offeredFiles : null;
-
-  Future<bool> _canStartClipboardPaste(_ClipboardFileSelection selection) async =>
-      identical(_offeredFiles, selection) &&
-      await selection.ownsClipboard() &&
-      canSendClipboardFiles &&
-      identical(_offeredFiles, selection);
-
-  void _expireClipboardRanges(int now) {
+  void _expireClipboardRanges([int? now]) {
     _clipboardRangePastes.removeWhere((_, paste) {
-      if (paste.$2 > now) return false;
+      if (now != null && paste.$2 > now) return false;
       paste.$1.release();
       return true;
     });
@@ -620,10 +604,7 @@ class AuxTransferChannel {
     if (!canReceiveClipboardFiles) cancelAllClipboardDownloads();
     if (!canSendClipboardFiles) {
       withdrawClipboardFiles();
-      for (final paste in _clipboardRangePastes.values) {
-        paste.$1.release();
-      }
-      _clipboardRangePastes.clear();
+      _expireClipboardRanges();
     }
     if (!canSendClipboard) withdrawClipboardContent();
     bool allowed(AuxTransferType type, bool filesAllowed) => switch (type) {
@@ -889,11 +870,14 @@ class AuxTransferChannel {
       return _sendClipboardRange(revision, request, header);
     }
     if (kind == _clipboardRangeData && request != 0) {
-      final pending = _pendingClipboardRanges[request];
-      if (pending != null && pending.revision == revision && !pending.result.isCompleted) {
-        final length = packet.length - _fileControlHeader;
-        pending.result.complete(length == pending.length
-            ? Uint8List.sublistView(packet, _fileControlHeader) : null);
+      for (final paste in _downloads.values) {
+        final pending = paste.pending;
+        if (paste.revision != revision || pending == null || pending.request != request) continue;
+        if (!pending.reply.isCompleted) {
+          pending.reply.complete(packet.length - _fileControlHeader == pending.length
+              ? Uint8List.sublistView(packet, _fileControlHeader) : null);
+        }
+        break;
       }
       return true;
     }
@@ -949,44 +933,37 @@ class AuxTransferChannel {
     final count = header.getUint32(21, Endian.little);
     final pasteId = header.getUint32(25, Endian.little);
     final opening = entry == _clipboardLeaseEntry && offset == 0 && count == 0;
-    if (!canSendClipboardFiles || pasteId == 0 ||
-        (!opening && (offset < 0 || count == 0 || count > _maxClipboardRange))) {
-      return null;
-    }
+    final key = (revision, pasteId);
+    bool available() => canSendClipboardFiles && !_closedClipboardRangePastes.contains(key);
+    if (pasteId == 0 || !available() ||
+        (!opening && (offset < 0 || count == 0 || count > _maxClipboardRange))) return null;
 
-    var paste = _clipboardRangePastes[pasteId];
-    final selection = paste?.$1 ?? (opening ? _findClipboardFiles(revision) : null);
-    if (selection == null || selection.revision != revision) return null;
-    if (paste == null) {
-      final accepted = await _canStartClipboardPaste(selection);
-      // A concurrent read may already have retained the source for this paste.
-      paste = _clipboardRangePastes[pasteId];
-      if (paste == null && (!accepted || !identical(_offeredFiles, selection) ||
-          _clipboardRangePastes.length >= 16)) return null;
-    }
-    if (!canSendClipboardFiles || (paste != null && paste.$1 != selection) ||
-        _closedClipboardRangePastes.contains((revision, pasteId))) {
-      return null;
-    }
-    Uint8List? bytes;
-    if (paste == null) {
-      if (selection.directories.any((path) =>
-          FileSystemEntity.typeSync(path, followLinks: false) != FileSystemEntityType.directory)) {
-        return null;
+    var selection = _clipboardRangePastes[pasteId]?.$1;
+    var started = false;
+    if (selection == null) {
+      final offer = _offeredFiles;
+      if (!opening || offer == null || offer.revision != revision) return null;
+      final ownsClipboard = await offer.ownsClipboard();
+      if (!available()) return null;
+      selection = _clipboardRangePastes[pasteId]?.$1;
+      if (selection == null) {
+        if (!ownsClipboard || !identical(_offeredFiles, offer) ||
+            _clipboardRangePastes.length >= 16) return null;
+        if (offer.directories.any((path) =>
+            FileSystemEntity.typeSync(path, followLinks: false) != FileSystemEntityType.directory)) return null;
+        for (final file in offer.handles.values) {
+          file.verify();
+        }
+        offer.retain();
+        selection = offer;
+        started = true;
       }
-      for (final file in selection.handles.values) {
-        file.verify();
-      }
-      selection.retain();
-      outgoingClipboardFileStatus?.call('transferring');
     }
-    if (opening) {
-      bytes = Uint8List.fromList([1]);
-    } else {
-      bytes = selection.handles[entry]?.read(offset, count);
-    }
+    if (selection.revision != revision) return null;
+    final bytes = opening ? Uint8List.fromList([1]) : selection.handles[entry]?.read(offset, count);
     if (bytes == null) return null;
     _clipboardRangePastes[pasteId] = (selection, DateTime.now().millisecondsSinceEpoch + _clipboardPasteIdleMs);
+    if (started) outgoingClipboardFileStatus?.call('transferring');
     return bytes;
   }
 
@@ -1975,10 +1952,7 @@ class AuxTransferChannel {
     outgoingClipboardFileStatus = null;
     _offeredFiles?.release();
     _offeredFiles = null;
-    for (final paste in _clipboardRangePastes.values) {
-      paste.$1.release();
-    }
-    _clipboardRangePastes.clear();
+    _expireClipboardRanges();
     cancelAllClipboardDownloads();
     _filesReceivedCtrl.close();
     _desktopWallpaperCtrl.close();

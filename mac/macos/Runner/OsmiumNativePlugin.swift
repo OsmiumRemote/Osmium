@@ -1066,6 +1066,7 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
   }
 
   private final class Paste {
+    var claimed = false
     let destination: Directory
     let stage: Directory
     let payload: Directory
@@ -1169,7 +1170,6 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
   private var offer: Offer?
   private var handled = Set<Identity>()
   private var pastes: [String: Paste] = [:]
-  private var unclaimedPastes = Set<String>()
 
   init(board: NSPasteboard = .general, root: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)) {
     self.board = board
@@ -1273,7 +1273,6 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
       result(false)
       return
     }
-    unclaimedPastes.remove(id)
     DispatchQueue.global(qos: .userInitiated).async {
       let published = paste.finish(success: success)
       DispatchQueue.main.async { result(published) }
@@ -1281,8 +1280,9 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
   }
 
   func claim(_ args: [String: Any]) -> Bool {
-    guard let id = args["requestID"] as? String, pastes[id] != nil else { return false }
-    return unclaimedPastes.remove(id) != nil
+    guard let id = args["requestID"] as? String, let paste = pastes[id], !paste.claimed else { return false }
+    paste.claimed = true
+    return true
   }
 
   private static func moveRoots(_ roots: [String], from payload: Directory, to destination: Directory)
@@ -1329,11 +1329,10 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
     guard let paste = Paste(destination: destination, url: parent, name: name, identity: identity, id: id,
       entries: offer.entries) else { return }
     pastes[id] = paste
-    unclaimedPastes.insert(id)
     sink(["type": "clipboardFilePaste", "offerRevision": offer.revision, "requestID": id,
       "stagingRoot": paste.stagingRoot.path])
     DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
-      guard let self, self.unclaimedPastes.contains(id) else { return }
+      guard let self, self.pastes[id]?.claimed == false else { return }
       self.complete(["requestID": id, "success": false]) { _ in }
     }
   }

@@ -528,37 +528,20 @@ struct WriteRequest {
     g_object_unref(window);
   }
 
-  void Start() {
-    if (!CanReadRevision(window)) {
-      Finish(0);
-      return;
-    }
-    if (expected && state->Revision() != *expected) {
-      Finish(2);
-      return;
-    }
+  int Write() {
+    if (!CanReadRevision(window)) return 0;
+    if (expected && state->Revision() != *expected) return 2;
     auto* value = Argument(call, "value");
-    if (!value) {
-      Finish(0);
-      return;
+    if (!value) return 0;
+    if (fl_value_get_type(value) == FL_VALUE_TYPE_LIST) {
+      return SetPaths(value) ? Publish() : 0;
     }
-    switch (fl_value_get_type(value)) {
-      case FL_VALUE_TYPE_MAP: {
-        auto* formats = fl_value_lookup_string(value, "formats");
-        const auto* stamp = ReadBytes(Argument(call, "stamp"), kStampSize);
-        if (!formats || !ValidStamp(stamp, kStampSize) || !SetFormats(formats)) break;
-        memcpy(content->stamp.emplace().data(), stamp, kStampSize);
-        Publish();
-        return;
-      }
-      case FL_VALUE_TYPE_LIST:
-        if (!SetPaths(value)) break;
-        Publish();
-        return;
-      default:
-        break;
-    }
-    Finish(0);
+    if (fl_value_get_type(value) != FL_VALUE_TYPE_MAP) return 0;
+    auto* formats = fl_value_lookup_string(value, "formats");
+    const auto* stamp = ReadBytes(Argument(call, "stamp"), kStampSize);
+    if (!formats || !ValidStamp(stamp, kStampSize) || !SetFormats(formats)) return 0;
+    memcpy(content->stamp.emplace().data(), stamp, kStampSize);
+    return Publish();
   }
 
   bool SetFormats(FlValue* formats) {
@@ -612,7 +595,7 @@ struct WriteRequest {
     return true;
   }
 
-  void Publish() {
+  int Publish() {
     g_autoptr(GtkTargetList) targets = gtk_target_list_new(nullptr, 0);
     if (content->stamp) {
       content->Add(kOrigin, content->stamp->data(), content->stamp->size());
@@ -622,14 +605,8 @@ struct WriteRequest {
     for (size_t index = 0; index < content->entries.size(); ++index) {
       gtk_target_list_add(targets, content->entries[index].target, 0, index);
     }
-    if (!CanReadRevision(window)) {
-      Finish(0);
-      return;
-    }
-    if (expected && state->Revision() != *expected) {
-      Finish(2);
-      return;
-    }
+    if (!CanReadRevision(window)) return 0;
+    if (expected && state->Revision() != *expected) return 2;
     gint count = 0;
     auto* table = gtk_target_table_new_from_list(targets, &count);
     g_autoptr(GObject) owner = G_OBJECT(g_object_new(G_TYPE_OBJECT, nullptr));
@@ -652,12 +629,7 @@ struct WriteRequest {
       state->owner = state->Owner();
       ++state->revision;
     }
-    Finish(written ? 1 : 0);
-  }
-
-  void Finish(int result) {
-    std::unique_ptr<WriteRequest> done(this);
-    RespondStatus(call, result);
+    return written ? 1 : 0;
   }
 
   ClipboardState* state;
@@ -742,7 +714,8 @@ bool HandleSessionClipboard(GtkWindow* window, FlMethodCall* call) {
     }
     const auto expected = revision ? std::optional(fl_value_get_int(revision)) : std::nullopt;
     g_idle_add(+[](gpointer data) -> gboolean {
-      static_cast<WriteRequest*>(data)->Start();
+      std::unique_ptr<WriteRequest> request(static_cast<WriteRequest*>(data));
+      RespondStatus(request->call, request->Write());
       return G_SOURCE_REMOVE;
     }, new WriteRequest(state, window, call, expected));
   }
