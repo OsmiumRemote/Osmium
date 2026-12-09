@@ -3,6 +3,8 @@ module;
 #include <windows.h>
 #include <winhttp.h>
 
+#undef GetObject
+
 module Osmium.Core.SignalingClient;
 
 import std;

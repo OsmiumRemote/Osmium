@@ -352,7 +352,7 @@ namespace
     {
         void OnLaunched(winrt::Microsoft::UI::Xaml::LaunchActivatedEventArgs const&)
         {
-            Osmium::Core::LocalizationService::Initialize(L"auto");
+            Osmium::Core::LocalizationService::InitializeUiLanguage(L"auto");
             const auto root = std::filesystem::path(ExecutableDirectory());
             const bool startup = std::ranges::find(Arguments, L"--startup") != Arguments.end();
             const bool directLaunch = Arguments.empty() || (!Arguments.empty() && Arguments[0] == L"--launch");
