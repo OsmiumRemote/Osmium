@@ -279,7 +279,7 @@ struct ReadRequest {
       }, this);
       return;
     }
-    ReadFormats();
+    ContinueReadFormats();
   }
 
   void ReadPaths(GtkSelectionData* selection) {
@@ -347,12 +347,8 @@ struct ReadRequest {
   }
 
   void ContinueReadFormats() {
-    if (!describeFormats) {
-      ReadFormats();
-      return;
-    }
-    // A local GTK owner can respond synchronously. Let GTK release the
-    // completed selection before asking for any other representation.
+    // GTK clears the X11 selection property after the callback returns.
+    // Let it finish before the next request can start an incremental read.
     g_idle_add(+[](gpointer data) -> gboolean {
       static_cast<ReadRequest*>(data)->ReadFormats();
       return G_SOURCE_REMOVE;
