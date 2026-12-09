@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 import std;
 import winrt_base;
@@ -17,41 +17,116 @@ namespace winrt::Osmium::ViewModels::implementation
         ~LanDevicesViewModel();
         void SetService(std::shared_ptr<::Osmium::Core::LanRemoteService> service);
 
-        hstring Title() const { return m_title; }
-        hstring RefreshLabel() const { return m_refreshLabel; }
-        hstring PairLabel() const { return m_pairLabel; }
-        hstring AllowHostingLabel() const { return m_allowHostingLabel; }
-        hstring HostEnabledLabel() const { return m_hostEnabledLabel; }
-        hstring HostDisabledLabel() const { return m_hostDisabledLabel; }
-        hstring ListenPortLabel() const { return m_listenPortLabel; }
-        hstring ApplyPortLabel() const { return m_applyPortLabel; }
-        hstring OpenPairingLabel() const { return m_openPairingLabel; }
-        hstring PairingStatus() const { return m_pairingStatus; }
-        hstring Feedback() const { return m_feedback; }
-        hstring ManualTitle() const { return m_manualTitle; }
-        hstring AddressLabel() const { return m_addressLabel; }
-        hstring PortLabel() const { return m_portLabel; }
-        hstring ProbeLabel() const { return m_probeLabel; }
-        hstring AddressText() const { return m_addressText; }
+        hstring Title() const
+        {
+            return m_title;
+        }
+        hstring RefreshLabel() const
+        {
+            return m_refreshLabel;
+        }
+        hstring PairLabel() const
+        {
+            return m_pairLabel;
+        }
+        hstring ConnectLabel() const
+        {
+            return m_connectLabel;
+        }
+        hstring AllowHostingLabel() const
+        {
+            return m_allowHostingLabel;
+        }
+        hstring HostEnabledLabel() const
+        {
+            return m_hostEnabledLabel;
+        }
+        hstring HostDisabledLabel() const
+        {
+            return m_hostDisabledLabel;
+        }
+        hstring ListenPortLabel() const
+        {
+            return m_listenPortLabel;
+        }
+        hstring ApplyPortLabel() const
+        {
+            return m_applyPortLabel;
+        }
+        hstring OpenPairingLabel() const
+        {
+            return m_openPairingLabel;
+        }
+        hstring PairingStatus() const
+        {
+            return m_pairingStatus;
+        }
+        hstring Feedback() const
+        {
+            return m_feedback;
+        }
+        hstring ManualTitle() const
+        {
+            return m_manualTitle;
+        }
+        hstring AddressLabel() const
+        {
+            return m_addressLabel;
+        }
+        hstring PortLabel() const
+        {
+            return m_portLabel;
+        }
+        hstring ProbeLabel() const
+        {
+            return m_probeLabel;
+        }
+        hstring AddressText() const
+        {
+            return m_addressText;
+        }
         void AddressText(hstring value);
-        hstring PortText() const { return m_portText; }
+        hstring PortText() const
+        {
+            return m_portText;
+        }
         void PortText(hstring value);
-        hstring ListenPortText() const { return m_listenPortText; }
+        hstring ListenPortText() const
+        {
+            return m_listenPortText;
+        }
         void ListenPortText(hstring value);
-        hstring Status() const { return m_status; }
-        bool IsBusy() const noexcept { return m_isBusy || m_isPairing; }
-        bool IsHosting() const noexcept { return m_isHosting; }
+        hstring Status() const
+        {
+            return m_status;
+        }
+        bool IsBusy() const noexcept
+        {
+            return m_isBusy || m_isPairing;
+        }
+        bool IsHosting() const noexcept
+        {
+            return m_isHosting;
+        }
         void IsHosting(bool value);
         bool CanOpenPairing() const noexcept
         {
             return m_isHosting && m_remoteControlAllowed && !m_hostPipelineBusy && !m_acceptingNewPairs && !m_pairingBusy;
         }
         bool CanPair() const noexcept;
-        std::int32_t SelectedIndex() const noexcept { return m_selectedIndex; }
+        bool CanConnect() const noexcept;
+        std::int32_t SelectedIndex() const noexcept
+        {
+            return m_selectedIndex;
+        }
         void SelectedIndex(std::int32_t value);
-        Windows::Foundation::Collections::IObservableVector<hstring> Devices() const { return m_devices; }
+        Windows::Foundation::Collections::IObservableVector<hstring> Devices() const
+        {
+            return m_devices;
+        }
         Windows::Foundation::IAsyncAction RefreshAsync();
         Windows::Foundation::IAsyncAction ProbeAsync();
+        Windows::Foundation::IAsyncAction ConnectAsync();
         void ApplyLanPort();
         Windows::Foundation::IAsyncOperation<hstring> BeginPairingAsync();
         Windows::Foundation::IAsyncAction CompletePairingAsync(bool approved);
@@ -72,6 +147,7 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring m_title;
         hstring m_refreshLabel;
         hstring m_pairLabel;
+        hstring m_connectLabel;
         hstring m_allowHostingLabel;
         hstring m_hostEnabledLabel;
         hstring m_hostDisabledLabel;
@@ -91,8 +167,9 @@ namespace winrt::Osmium::ViewModels::implementation
         std::vector<::Osmium::Core::LanPeer> m_peers;
         std::stop_source m_scan;
         std::shared_ptr<::Osmium::Core::LanRemoteService> m_service; // retained by background discovery and pairing work
-        Microsoft::UI::Dispatching::DispatcherQueueTimer m_hostingTimer{nullptr};
-        std::int32_t m_selectedIndex{-1};
+        Microsoft::UI::Dispatching::DispatcherQueueTimer m_hostingTimer{ nullptr };
+        std::int32_t m_selectedIndex{ -1 };
+        std::uint32_t m_connectCount{};
         bool m_isBusy{}, m_isPairing{}, m_pairingPending{}, m_isHosting{};
         bool m_remoteControlAllowed{}, m_hostPipelineBusy{}, m_acceptingNewPairs{}, m_pairingBusy{};
         event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
@@ -101,5 +178,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
 namespace winrt::Osmium::ViewModels::factory_implementation
 {
-    struct LanDevicesViewModel : LanDevicesViewModelT<LanDevicesViewModel, implementation::LanDevicesViewModel> {};
+    struct LanDevicesViewModel : LanDevicesViewModelT<LanDevicesViewModel, implementation::LanDevicesViewModel>
+    {
+    };
 }

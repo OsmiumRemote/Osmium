@@ -1,4 +1,4 @@
-module;
+﻿module;
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
@@ -29,7 +29,10 @@ namespace Osmium::Core
                 const int result = WSAStartup(MAKEWORD(2, 2), &data);
                 if (result != 0) throw std::system_error(result, std::system_category(), "WSAStartup(LAN host)");
             }
-            ~WinsockSession() { WSACleanup(); }
+            ~WinsockSession()
+            {
+                WSACleanup();
+            }
             WinsockSession(WinsockSession const&) = delete;
             WinsockSession& operator=(WinsockSession const&) = delete;
         };
@@ -37,11 +40,18 @@ namespace Osmium::Core
         class UniqueSocket final
         {
         public:
-            explicit UniqueSocket(SOCKET value = INVALID_SOCKET) noexcept : value_(value) { }
-            ~UniqueSocket() { Reset(); }
+            explicit UniqueSocket(SOCKET value = INVALID_SOCKET) noexcept : value_(value)
+            {
+            }
+            ~UniqueSocket()
+            {
+                Reset();
+            }
             UniqueSocket(UniqueSocket const&) = delete;
             UniqueSocket& operator=(UniqueSocket const&) = delete;
-            UniqueSocket(UniqueSocket&& other) noexcept : value_(std::exchange(other.value_, INVALID_SOCKET)) { }
+            UniqueSocket(UniqueSocket&& other) noexcept : value_(std::exchange(other.value_, INVALID_SOCKET))
+            {
+            }
             UniqueSocket& operator=(UniqueSocket&& other) noexcept
             {
                 if (this != &other)
@@ -51,8 +61,14 @@ namespace Osmium::Core
                 }
                 return *this;
             }
-            SOCKET Get() const noexcept { return value_; }
-            SOCKET Release() noexcept { return std::exchange(value_, INVALID_SOCKET); }
+            SOCKET Get() const noexcept
+            {
+                return value_;
+            }
+            SOCKET Release() noexcept
+            {
+                return std::exchange(value_, INVALID_SOCKET);
+            }
             void Reset() noexcept
             {
                 if (value_ != INVALID_SOCKET) closesocket(std::exchange(value_, INVALID_SOCKET));
@@ -69,8 +85,8 @@ namespace Osmium::Core
         LanIPv4Address AddressFromSocket(sockaddr_in const& endpoint) noexcept
         {
             const auto number = ntohl(endpoint.sin_addr.s_addr);
-            return {static_cast<std::uint8_t>(number >> 24), static_cast<std::uint8_t>(number >> 16),
-                static_cast<std::uint8_t>(number >> 8), static_cast<std::uint8_t>(number)};
+            return { static_cast<std::uint8_t>(number >> 24), static_cast<std::uint8_t>(number >> 16),
+                static_cast<std::uint8_t>(number >> 8), static_cast<std::uint8_t>(number) };
         }
 
         class LanRequestLimit final
@@ -104,7 +120,7 @@ namespace Osmium::Core
         std::wstring FormatAddress(LanIPv4Address const& address)
         {
             return std::format(L"{}.{}.{}.{}", static_cast<unsigned>(address[0]),
-                static_cast<unsigned>(address[1]), static_cast<unsigned>(address[2]), static_cast<unsigned>(address[3]));
+                               static_cast<unsigned>(address[1]), static_cast<unsigned>(address[2]), static_cast<unsigned>(address[3]));
         }
     }
 
@@ -148,22 +164,25 @@ namespace Osmium::Core
 
             HostListener(std::uint16_t port, std::wstring fingerprint, LoggingService& logging)
                 : Tcp(CreateTcpListener(port)), Discovery(CreateDiscoverySocket()), Port(port),
-                  Fingerprint(std::move(fingerprint)), Log(logging)
+                Fingerprint(std::move(fingerprint)), Log(logging)
             {
             }
 
-            ~HostListener() { Stop(); }
+            ~HostListener()
+            {
+                Stop();
+            }
             HostListener(HostListener const&) = delete;
             HostListener& operator=(HostListener const&) = delete;
 
             static UniqueSocket CreateTcpListener(std::uint16_t port)
             {
-                UniqueSocket socket{::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)};
+                UniqueSocket socket{ ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP) };
                 if (socket.Get() == INVALID_SOCKET) ThrowSocketError("socket(LAN listener)");
 
                 const BOOL exclusive = TRUE;
                 if (setsockopt(socket.Get(), SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
-                    reinterpret_cast<char const*>(&exclusive), sizeof(exclusive)) == SOCKET_ERROR)
+                               reinterpret_cast<char const*>(&exclusive), sizeof(exclusive)) == SOCKET_ERROR)
                     ThrowSocketError("setsockopt(LAN listener)");
                 u_long nonBlocking = 1;
                 if (ioctlsocket(socket.Get(), FIONBIO, &nonBlocking) == SOCKET_ERROR)
@@ -181,11 +200,11 @@ namespace Osmium::Core
 
             static UniqueSocket CreateDiscoverySocket() noexcept
             {
-                UniqueSocket socket{::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)};
+                UniqueSocket socket{ ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP) };
                 if (socket.Get() == INVALID_SOCKET) return {};
                 const BOOL exclusive = TRUE;
                 if (setsockopt(socket.Get(), SOL_SOCKET, SO_EXCLUSIVEADDRUSE,
-                    reinterpret_cast<char const*>(&exclusive), sizeof(exclusive)) == SOCKET_ERROR) return {};
+                               reinterpret_cast<char const*>(&exclusive), sizeof(exclusive)) == SOCKET_ERROR) return {};
                 u_long nonBlocking = 1;
                 if (ioctlsocket(socket.Get(), FIONBIO, &nonBlocking) == SOCKET_ERROR) return {};
 
@@ -203,26 +222,44 @@ namespace Osmium::Core
                 if (Discovery.Get() == INVALID_SOCKET) Discovery = CreateDiscoverySocket();
                 if (Discovery.Get() == INVALID_SOCKET)
                 {
-                    try { Log.Warn("Could not bind LAN discovery UDP socket"); }
-                    catch (...) { }
-                }
-                UpdateDiscoveryResponder(owner.sessions.EffectiveAllowRemoteControl(), owner.CurrentLocalName());
-                AcceptWorker = std::jthread([&owner, this](std::stop_token stop)
-                {
-                    try { owner.AcceptLoop(*this, stop); }
-                    catch (std::exception const& error)
+                    try
                     {
-                        if (!stop.stop_requested())
-                            try { owner.logging.Warn(std::string("LAN listener failed: ") + error.what()); }
-                            catch (...) { }
+                        Log.Warn("Could not bind LAN discovery UDP socket");
                     }
                     catch (...)
                     {
-                        if (!stop.stop_requested())
-                            try { owner.logging.Warn("LAN listener stopped after an unknown error"); }
-                            catch (...) { }
                     }
-                });
+                }
+                UpdateDiscoveryResponder(owner.sessions.EffectiveAllowRemoteControl(), owner.CurrentLocalName());
+                AcceptWorker = std::jthread([&owner, this](std::stop_token stop)
+                                            {
+                                                try
+                                                {
+                                                    owner.AcceptLoop(*this, stop);
+                                                }
+                                                catch (std::exception const& error)
+                                                {
+                                                    if (!stop.stop_requested())
+                                                        try
+                                                        {
+                                                            owner.logging.Warn(std::string("LAN listener failed: ") + error.what());
+                                                        }
+                                                        catch (...)
+                                                        {
+                                                        }
+                                                }
+                                                catch (...)
+                                                {
+                                                    if (!stop.stop_requested())
+                                                        try
+                                                        {
+                                                            owner.logging.Warn("LAN listener stopped after an unknown error");
+                                                        }
+                                                        catch (...)
+                                                        {
+                                                        }
+                                                }
+                                            });
             }
 
             void UpdateDiscoveryResponder(bool enabled, std::wstring localName)
@@ -240,22 +277,35 @@ namespace Osmium::Core
                 auto fingerprint = Fingerprint;
                 auto* log = &Log;
                 DiscoveryWorker = std::jthread([socketHandle, port, fingerprint = std::move(fingerprint),
-                    localName = std::move(localName), log](std::stop_token stop) mutable
-                {
-                    try { RunLanDiscoveryResponder(socketHandle, port, std::move(fingerprint), std::move(localName), stop); }
-                    catch (std::exception const& error)
-                    {
-                        if (!stop.stop_requested())
-                            try { log->Warn(std::string("LAN discovery responder failed: ") + error.what()); }
-                            catch (...) { }
-                    }
-                    catch (...)
-                    {
-                        if (!stop.stop_requested())
-                            try { log->Warn("LAN discovery responder stopped after an unknown error"); }
-                            catch (...) { }
-                    }
-                });
+                                               localName = std::move(localName), log](std::stop_token stop) mutable
+                                               {
+                                                   try
+                                                   {
+                                                       RunLanDiscoveryResponder(socketHandle, port, std::move(fingerprint), std::move(localName), stop);
+                                                   }
+                                                   catch (std::exception const& error)
+                                                   {
+                                                       if (!stop.stop_requested())
+                                                           try
+                                                           {
+                                                               log->Warn(std::string("LAN discovery responder failed: ") + error.what());
+                                                           }
+                                                           catch (...)
+                                                           {
+                                                           }
+                                                   }
+                                                   catch (...)
+                                                   {
+                                                       if (!stop.stop_requested())
+                                                           try
+                                                           {
+                                                               log->Warn("LAN discovery responder stopped after an unknown error");
+                                                           }
+                                                           catch (...)
+                                                           {
+                                                           }
+                                                   }
+                                               });
             }
 
             void Stop() noexcept
@@ -280,10 +330,10 @@ namespace Osmium::Core
         };
 
         Impl(std::filesystem::path executableDirectory, std::filesystem::path dataDirectory,
-            RemoteSessionCoordinator& sessionCoordinator, LoggingService& log, std::wstring deviceName)
+             RemoteSessionCoordinator& sessionCoordinator, LoggingService& log, std::wstring deviceName)
             : settings(executableDirectory, dataDirectory, false), sessions(sessionCoordinator), logging(log),
-              hostingSettings(settings.ReadSettings()),
-              identities(settings.DataDirectory()), localName(SanitizeLanName(deviceName))
+            hostingSettings(settings.ReadSettings()),
+            identities(settings.DataDirectory()), localName(SanitizeLanName(deviceName))
         {
         }
 
@@ -300,8 +350,13 @@ namespace Osmium::Core
                 shuttingDown = true;
                 shutdownStop.request_stop();
             }
-            try { CompleteIncomingPairing(false); }
-            catch (...) { }
+            try
+            {
+                CompleteIncomingPairing(false);
+            }
+            catch (...)
+            {
+            }
             CancelPairing();
             StopHosting();
         }
@@ -324,7 +379,10 @@ namespace Osmium::Core
         std::vector<LanPeer> RefreshDiscovery(std::stop_token cancellation)
         {
             std::stop_source operationSource;
-            auto propagateStop = [&operationSource] { operationSource.request_stop(); };
+            auto propagateStop = [&operationSource]
+                {
+                    operationSource.request_stop();
+                };
             std::stop_callback callerStop(cancellation, propagateStop);
             std::stop_callback shutdownCallback(shutdownStop.get_token(), propagateStop);
             auto peers = SearchLanPeers(operationSource.get_token());
@@ -337,7 +395,7 @@ namespace Osmium::Core
             {
                 if (!detected.contains(peer.Fingerprint) && detected.size() == MaxDiscoveredPeers) continue;
                 auto fingerprint = peer.Fingerprint;
-                detected.insert_or_assign(std::move(fingerprint), DetectedPeer{std::move(peer), now});
+                detected.insert_or_assign(std::move(fingerprint), DetectedPeer{ std::move(peer), now });
             }
             return BuildDevices(paired, now);
         }
@@ -367,13 +425,16 @@ namespace Osmium::Core
             LanIPv4Address parsed{};
             if (port == 0 || !TryParseLanAddress(address, parsed)) throw LanRemoteException(L"Lan_ErrorAddress");
             std::stop_source operationSource;
-            auto propagateStop = [&operationSource] { operationSource.request_stop(); };
+            auto propagateStop = [&operationSource]
+                {
+                    operationSource.request_stop();
+                };
             std::stop_callback callerStop(cancellation, propagateStop);
             std::stop_callback shutdownCallback(shutdownStop.get_token(), propagateStop);
             const auto operation = operationSource.get_token();
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
             const auto& identity = identities.GetIdentity();
-            auto channel = LanChannel::Connect({parsed, port}, identity, std::nullopt, operation, deadline);
+            auto channel = LanChannel::Connect({ parsed, port }, identity, std::nullopt, operation, deadline);
             channel.Send(LanMessage::Probe, operation, deadline);
             auto nameBytes = channel.Expect(LanMessage::DeviceName, std::nullopt, operation, deadline);
             auto name = DecodeLanName(nameBytes);
@@ -381,8 +442,8 @@ namespace Osmium::Core
             const auto fingerprint = channel.PeerFingerprint();
             const auto saved = identities.Find(fingerprint, false);
             const auto remote = channel.Remote();
-            LanPeer peer{fingerprint, saved ? saved->Name : std::move(*name), FormatAddress(remote.Address),
-                remote.Port, saved.has_value(), true};
+            LanPeer peer{ fingerprint, saved ? saved->Name : std::move(*name), FormatAddress(remote.Address),
+                remote.Port, saved.has_value(), true };
             RememberDetected(peer);
             return peer;
         }
@@ -402,7 +463,10 @@ namespace Osmium::Core
             }
 
             std::stop_source combinedSource;
-            auto propagateStop = [&combinedSource] { combinedSource.request_stop(); };
+            auto propagateStop = [&combinedSource]
+                {
+                    combinedSource.request_stop();
+                };
             std::stop_callback callerStop(cancellation, propagateStop);
             std::stop_callback serviceStop(serviceCancellation, propagateStop);
             std::stop_callback shutdownCallback(shutdownStop.get_token(), propagateStop);
@@ -414,7 +478,7 @@ namespace Osmium::Core
                 LanIPv4Address parsed{};
                 if (peer.Port == 0 || !TryParseLanAddress(peer.Address, parsed)) throw LanRemoteException(L"Lan_ErrorAddress");
                 const auto& identity = identities.GetIdentity();
-                auto channel = LanChannel::Connect({parsed, peer.Port}, identity, peer.Fingerprint, operation, deadline);
+                auto channel = LanChannel::Connect({ parsed, peer.Port }, identity, peer.Fingerprint, operation, deadline);
                 auto localNameBytes = EncodeLanName(deviceName);
                 channel.Send(LanMessage::Pair, localNameBytes, operation, deadline);
                 auto hostNameBytes = channel.Expect(LanMessage::DeviceName, std::nullopt, operation, deadline);
@@ -422,10 +486,10 @@ namespace Osmium::Core
                 if (!hostName) throw std::invalid_argument("LAN host name is invalid");
                 auto code = ExchangeLanPairingCode(channel, identity, false, operation, deadline);
                 const auto remote = channel.Remote();
-                LanPairingPrompt prompt{*hostName, FormatAddress(remote.Address) + L":" +
-                    std::to_wstring(remote.Port), code, false};
-                PendingPairing pending{std::move(channel), std::move(peer), std::move(*hostName),
-                    std::chrono::steady_clock::now() + std::chrono::seconds(90)};
+                LanPairingPrompt prompt{ *hostName, FormatAddress(remote.Address) + L":" +
+                    std::to_wstring(remote.Port), code, false };
+                PendingPairing pending{ std::move(channel), std::move(peer), std::move(*hostName),
+                    std::chrono::steady_clock::now() + std::chrono::seconds(90) };
                 {
                     std::lock_guard lock(gate);
                     if (operation.stop_requested()) throw std::system_error(
@@ -467,10 +531,13 @@ namespace Osmium::Core
                     Owner.pairingActive = false;
                     Owner.pairingStop = std::stop_source{};
                 }
-            } reset{*this};
+            } reset{ *this };
 
             std::stop_source combinedSource;
-            auto propagateStop = [&combinedSource] { combinedSource.request_stop(); };
+            auto propagateStop = [&combinedSource]
+                {
+                    combinedSource.request_stop();
+                };
             std::stop_callback callerStop(cancellation, propagateStop);
             std::stop_callback serviceStop(serviceCancellation, propagateStop);
             std::stop_callback shutdownCallback(shutdownStop.get_token(), propagateStop);
@@ -493,7 +560,7 @@ namespace Osmium::Core
             state.Channel.Expect(LanMessage::PairApproved, 0, operation, state.Expires);
             state.Channel.Expect(LanMessage::PairSaved, 0, operation, state.Expires);
 
-            LanTrust trust{state.Peer.Fingerprint, state.HostName, false, state.Peer.Address, state.Peer.Port};
+            LanTrust trust{ state.Peer.Fingerprint, state.HostName, false, state.Peer.Address, state.Peer.Port };
             if (!identities.TrySave(std::move(trust))) throw LanRemoteException(L"Lan_ErrorTrustFull");
             auto paired = state.Peer;
             paired.Name = state.HostName;
@@ -501,6 +568,49 @@ namespace Osmium::Core
             paired.IsOnline = true;
             RememberDetected(paired);
             return paired;
+        }
+
+        void Connect(LanPeer peer, std::stop_token cancellation)
+        {
+            const auto trust = identities.Find(peer.Fingerprint, false);
+            if (!trust) throw LanRemoteException(L"Lan_ErrorNotPaired");
+            LanIPv4Address targetAddress{};
+            if (peer.Port == 0 || !TryParseLanAddress(peer.Address, targetAddress))
+                throw LanRemoteException(L"Lan_ErrorAddress");
+
+            std::optional<LanEndpoint> savedEndpoint;
+            LanIPv4Address savedAddress{};
+            if (trust->Port != 0 && TryParseLanAddress(trust->Address, savedAddress))
+                savedEndpoint = LanEndpoint{ savedAddress, trust->Port };
+
+            std::stop_source operationSource;
+            auto propagateStop = [&operationSource]
+                {
+                    operationSource.request_stop();
+                };
+            std::stop_callback callerStop(cancellation, propagateStop);
+            std::stop_callback shutdownCallback(shutdownStop.get_token(), propagateStop);
+            const auto operation = operationSource.get_token();
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+            const auto& identity = identities.GetIdentity();
+            std::optional<LanChannel> channel;
+            try
+            {
+                channel.emplace(LanChannel::Connect({ targetAddress, peer.Port },
+                                                    identity, trust->Fingerprint, operation, deadline));
+            }
+            catch (...)
+            {
+                if (!savedEndpoint || (savedEndpoint->Address == targetAddress && savedEndpoint->Port == peer.Port) ||
+                    operation.stop_requested()) throw;
+                channel.emplace(LanChannel::Connect(*savedEndpoint, identity, trust->Fingerprint, operation, deadline));
+            }
+
+            const auto remote = channel->Remote();
+            const auto remoteAddress = FormatAddress(remote.Address);
+            if (remoteAddress != trust->Address || remote.Port != trust->Port)
+                static_cast<void>(identities.UpdateHostAddress(trust->Fingerprint, remoteAddress, remote.Port));
+            sessions.RunLanController(std::move(*channel), identities, trust->Name, operation);
         }
 
         void CancelPairing() noexcept
@@ -523,21 +633,21 @@ namespace Osmium::Core
             {
                 std::lock_guard lock(gate);
                 if (shuttingDown)
-                    return {host != nullptr, hostingSettings.AllowLanRemoteControl, false, false, true, true,
-                        host ? host->Port : static_cast<std::uint16_t>(std::clamp(hostingSettings.LanListenPort, 0, 65535))};
+                    return { host != nullptr, hostingSettings.AllowLanRemoteControl, false, false, true, true,
+                        host ? host->Port : static_cast<std::uint16_t>(std::clamp(hostingSettings.LanListenPort, 0, 65535)) };
             }
             const bool remoteControlAllowed = sessions.EffectiveAllowRemoteControl();
             const bool hostPipelineBusy = sessions.HasActiveHostPipeline();
             std::lock_guard lock(gate);
             if (shuttingDown)
-                return {host != nullptr, hostingSettings.AllowLanRemoteControl, false, false, true, true,
-                    host ? host->Port : static_cast<std::uint16_t>(std::clamp(hostingSettings.LanListenPort, 0, 65535))};
-            return {host != nullptr, hostingSettings.AllowLanRemoteControl,
+                return { host != nullptr, hostingSettings.AllowLanRemoteControl, false, false, true, true,
+                    host ? host->Port : static_cast<std::uint16_t>(std::clamp(hostingSettings.LanListenPort, 0, 65535)) };
+            return { host != nullptr, hostingSettings.AllowLanRemoteControl,
                 host && std::chrono::steady_clock::now() < pairingUntil,
                 remoteControlAllowed,
                 hostPipelineBusy,
                 pairingActive || pendingPairing.has_value() || incomingPairing != nullptr,
-                host ? host->Port : static_cast<std::uint16_t>(std::clamp(hostingSettings.LanListenPort, 0, 65535))};
+                host ? host->Port : static_cast<std::uint16_t>(std::clamp(hostingSettings.LanListenPort, 0, 65535)) };
         }
 
         bool OpenPairingWindow()
@@ -603,8 +713,13 @@ namespace Osmium::Core
             }
             catch (...)
             {
-                try { ReplaceHosting(previous.IsHosting, rollbackPort); }
-                catch (...) { }
+                try
+                {
+                    ReplaceHosting(previous.IsHosting, rollbackPort);
+                }
+                catch (...)
+                {
+                }
                 throw LanRemoteException(L"Lan_ErrorListen");
             }
 
@@ -619,8 +734,13 @@ namespace Osmium::Core
             }
             catch (...)
             {
-                try { ReplaceHosting(previous.IsHosting, rollbackPort); }
-                catch (...) { }
+                try
+                {
+                    ReplaceHosting(previous.IsHosting, rollbackPort);
+                }
+                catch (...)
+                {
+                }
                 throw LanRemoteException(L"Lan_ErrorStorage");
             }
         }
@@ -679,19 +799,19 @@ namespace Osmium::Core
             auto nextRefresh = std::chrono::steady_clock::time_point{};
 
             const auto reapCompleted = [&]
-            {
-                std::erase_if(connections, [](auto& connection)
                 {
-                    if (!connection->Completed.load(std::memory_order_acquire)) return false;
-                    if (connection->Worker.joinable()) connection->Worker.join();
-                    return true;
-                });
-            };
+                    std::erase_if(connections, [](auto& connection)
+                                  {
+                                      if (!connection->Completed.load(std::memory_order_acquire)) return false;
+                                      if (connection->Worker.joinable()) connection->Worker.join();
+                                      return true;
+                                  });
+                };
 
             while (!cancellation.stop_requested())
             {
                 reapCompleted();
-                WSAPOLLFD descriptor{listener.Tcp.Get(), POLLRDNORM, 0};
+                WSAPOLLFD descriptor{ listener.Tcp.Get(), POLLRDNORM, 0 };
                 const int ready = WSAPoll(&descriptor, 1, 50);
                 if (ready == SOCKET_ERROR)
                 {
@@ -704,7 +824,7 @@ namespace Osmium::Core
 
                 sockaddr_in peerEndpoint{};
                 int peerLength = sizeof(peerEndpoint);
-                UniqueSocket accepted{accept(listener.Tcp.Get(), reinterpret_cast<sockaddr*>(&peerEndpoint), &peerLength)};
+                UniqueSocket accepted{ accept(listener.Tcp.Get(), reinterpret_cast<sockaddr*>(&peerEndpoint), &peerLength) };
                 if (accepted.Get() == INVALID_SOCKET)
                 {
                     const int error = WSAGetLastError();
@@ -728,11 +848,17 @@ namespace Osmium::Core
                 const auto peerAddress = AddressFromSocket(peerEndpoint);
                 const auto localAddress = AddressFromSocket(localEndpoint);
                 const bool localInterface = std::ranges::any_of(networks, [&](LanNetworkInterface const& network)
-                    { return network.Address == localAddress; });
+                                                                {
+                                                                    return network.Address == localAddress;
+                                                                });
                 const bool sameSubnet = std::ranges::any_of(networks, [&](LanNetworkInterface const& network)
-                    { return network.Reaches(peerAddress); });
+                                                            {
+                                                                return network.Reaches(peerAddress);
+                                                            });
                 const bool localPeer = std::ranges::any_of(networks, [&](LanNetworkInterface const& network)
-                    { return network.Address == peerAddress; });
+                                                           {
+                                                               return network.Address == peerAddress;
+                                                           });
                 if (!sessions.EffectiveAllowRemoteControl() || !localInterface || !sameSubnet || localPeer ||
                     connections.size() >= MaxInboundConnections ||
                     !requestLimit.TryAccept(peerAddress)) continue;
@@ -740,21 +866,34 @@ namespace Osmium::Core
                 auto connection = std::make_unique<HostListener::ConnectionTask>();
                 auto* state = connection.get();
                 connection->Worker = std::jthread([this, state, accepted = std::move(accepted), cancellation](std::stop_token workerStop) mutable
-                {
-                    std::stop_source operation;
-                    auto propagateStop = [&operation] { operation.request_stop(); };
-                    std::stop_callback hostStop(cancellation, propagateStop);
-                    std::stop_callback localStop(workerStop, propagateStop);
-                    try { HandleClient(accepted.Release(), operation.get_token()); }
-                    catch (std::exception const& error)
-                    {
-                        if (!operation.stop_requested())
-                            try { logging.Warn(std::string("LAN client request failed: ") + error.what()); }
-                            catch (...) { }
-                    }
-                    catch (...) { }
-                    state->Completed.store(true, std::memory_order_release);
-                });
+                                                  {
+                                                      std::stop_source operation;
+                                                      auto propagateStop = [&operation]
+                                                          {
+                                                              operation.request_stop();
+                                                          };
+                                                      std::stop_callback hostStop(cancellation, propagateStop);
+                                                      std::stop_callback localStop(workerStop, propagateStop);
+                                                      try
+                                                      {
+                                                          HandleClient(accepted.Release(), operation.get_token());
+                                                      }
+                                                      catch (std::exception const& error)
+                                                      {
+                                                          if (!operation.stop_requested())
+                                                              try
+                                                              {
+                                                                  logging.Warn(std::string("LAN client request failed: ") + error.what());
+                                                              }
+                                                              catch (...)
+                                                              {
+                                                              }
+                                                      }
+                                                      catch (...)
+                                                      {
+                                                      }
+                                                      state->Completed.store(true, std::memory_order_release);
+                                                  });
                 connections.push_back(std::move(connection));
             }
 
@@ -790,17 +929,22 @@ namespace Osmium::Core
                 HandleIncomingPairing(std::move(channel), payload, cancellation, deadline);
                 return;
             }
-            if (type == LanMessage::Connect && payload.size() == 2 &&
-                !identities.Find(channel.PeerFingerprint(), true))
+            if (type == LanMessage::Connect && payload.size() == 2)
             {
-                channel.Reject(LanRejection::NotPaired, cancellation, deadline);
+                const auto trust = identities.Find(channel.PeerFingerprint(), true);
+                if (!trust)
+                {
+                    channel.Reject(LanRejection::NotPaired, cancellation, deadline);
+                    return;
+                }
+                sessions.RunLanHost(std::move(channel), std::move(payload), identities, trust->Name, cancellation);
                 return;
             }
             channel.Reject(LanRejection::Unavailable, cancellation, deadline);
         }
 
         void HandleIncomingPairing(LanChannel channel, std::span<std::byte const> nameBytes,
-            std::stop_token cancellation, LanDeadline handshakeDeadline)
+                                   std::stop_token cancellation, LanDeadline handshakeDeadline)
         {
             const auto peerName = DecodeLanName(nameBytes);
             if (!peerName)
@@ -850,7 +994,7 @@ namespace Osmium::Core
                     if (Owner.incomingPairing == Pending) Owner.incomingPairing.reset();
                     Owner.pairingActive = false;
                 }
-            } reset{*this, pending};
+            } reset{ *this, pending };
 
             const auto fingerprint = channel.PeerFingerprint();
             if (!identities.HasCapacity(fingerprint, true))
@@ -865,22 +1009,25 @@ namespace Osmium::Core
             const auto code = ExchangeLanPairingCode(channel, identity, true, cancellation, handshakeDeadline);
             const auto remote = channel.Remote();
             pending = std::make_shared<IncomingPairing>();
-            pending->Prompt = {*peerName, FormatAddress(remote.Address), code, true};
+            pending->Prompt = { *peerName, FormatAddress(remote.Address), code, true };
             {
                 std::lock_guard lock(gate);
                 incomingPairing = pending;
             }
 
             const auto approvalDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(90);
-            std::stop_callback cancellationWake(cancellation, [pending] { pending->Changed.notify_all(); });
+            std::stop_callback cancellationWake(cancellation, [pending]
+                                                {
+                                                    pending->Changed.notify_all();
+                                                });
             bool approved{};
             bool decided{};
             {
                 std::unique_lock lock(pending->Gate);
                 pending->Changed.wait_until(lock, approvalDeadline, [&]
-                {
-                    return pending->Decision.has_value() || cancellation.stop_requested();
-                });
+                                            {
+                                                return pending->Decision.has_value() || cancellation.stop_requested();
+                                            });
                 decided = pending->Decision.has_value();
                 approved = pending->Decision.value_or(false);
             }
@@ -899,7 +1046,7 @@ namespace Osmium::Core
 
             channel.Send(LanMessage::PairApproved, cancellation, approvalDeadline);
             channel.Expect(LanMessage::PairApproved, 0, cancellation, approvalDeadline);
-            LanTrust trust{fingerprint, *peerName, true, FormatAddress(remote.Address), remote.Port};
+            LanTrust trust{ fingerprint, *peerName, true, FormatAddress(remote.Address), remote.Port };
             if (!identities.TrySave(std::move(trust)))
             {
                 channel.Reject(LanRejection::TrustListFull, cancellation, approvalDeadline);
@@ -917,9 +1064,9 @@ namespace Osmium::Core
         void Prune(std::chrono::steady_clock::time_point now)
         {
             std::erase_if(detected, [&](auto const& entry)
-            {
-                return now - entry.second.SeenAt >= DiscoveryLifetime;
-            });
+                          {
+                              return now - entry.second.SeenAt >= DiscoveryLifetime;
+                          });
         }
 
         void RememberDetected(LanPeer peer)
@@ -931,15 +1078,18 @@ namespace Osmium::Core
             if (found == detected.end() && detected.size() == MaxDiscoveredPeers)
             {
                 const auto oldest = std::ranges::min_element(detected, {},
-                    [](auto const& entry) { return entry.second.SeenAt; });
+                                                             [](auto const& entry)
+                                                             {
+                                                                 return entry.second.SeenAt;
+                                                             });
                 if (oldest != detected.end()) detected.erase(oldest);
             }
             const auto fingerprint = peer.Fingerprint;
-            detected.insert_or_assign(fingerprint, DetectedPeer{std::move(peer), now});
+            detected.insert_or_assign(fingerprint, DetectedPeer{ std::move(peer), now });
         }
 
         std::vector<LanPeer> BuildDevices(std::span<LanTrust const> paired,
-            std::chrono::steady_clock::time_point now) const
+                                          std::chrono::steady_clock::time_point now) const
         {
             std::vector<LanPeer> devices;
             devices.reserve(std::min(MaxDiscoveredPeers, paired.size() + detected.size()));
@@ -963,12 +1113,17 @@ namespace Osmium::Core
             online.reserve(detected.size());
             for (auto const& [fingerprint, peer] : detected)
                 if (now - peer.SeenAt < DiscoveryLifetime) online.push_back(&peer);
-            std::ranges::sort(online, {}, [](DetectedPeer const* peer) -> std::wstring_view { return peer->Peer.Name; });
+            std::ranges::sort(online, {}, [](DetectedPeer const* peer) -> std::wstring_view
+                              {
+                                  return peer->Peer.Name;
+                              });
             for (auto const* peer : online)
             {
                 if (devices.size() >= MaxDiscoveredPeers) break;
                 if (std::ranges::any_of(paired, [&](LanTrust const& trust)
-                    { return trust.Fingerprint == peer->Peer.Fingerprint; })) continue;
+                                        {
+                                            return trust.Fingerprint == peer->Peer.Fingerprint;
+                                        })) continue;
                 devices.push_back(peer->Peer);
             }
             return devices;
@@ -1006,9 +1161,9 @@ namespace Osmium::Core
     };
 
     LanRemoteService::LanRemoteService(std::filesystem::path executableDirectory, std::filesystem::path dataDirectory,
-        RemoteSessionCoordinator& sessions, LoggingService& logging, std::wstring localDeviceName)
+                                       RemoteSessionCoordinator& sessions, LoggingService& logging, std::wstring localDeviceName)
         : impl_(std::make_unique<Impl>(std::move(executableDirectory), std::move(dataDirectory), sessions, logging,
-            std::move(localDeviceName)))
+                                       std::move(localDeviceName)))
     {
     }
 
@@ -1077,6 +1232,11 @@ namespace Osmium::Core
     LanPeer LanRemoteService::CompletePairing(bool approved, std::stop_token cancellation)
     {
         return impl_->CompletePairing(approved, cancellation);
+    }
+
+    void LanRemoteService::Connect(LanPeer peer, std::stop_token cancellation)
+    {
+        impl_->Connect(std::move(peer), cancellation);
     }
 
     void LanRemoteService::CancelPairing() noexcept

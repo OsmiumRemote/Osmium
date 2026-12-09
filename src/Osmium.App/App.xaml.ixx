@@ -147,6 +147,9 @@ export namespace winrt::Osmium::implementation
         void CloseAnnouncementWindow() noexcept;
         void PollLanPairingPrompt();
         winrt::fire_and_forget ShowLanPairingPrompt(::Osmium::Core::LanPairingPrompt prompt);
+        winrt::fire_and_forget ShowLanAccessApproval(std::wstring peerName, std::wstring peerAddress,
+                                                     ::Osmium::Core::LanDeadline deadline, std::stop_token cancellation,
+                                                     std::shared_ptr<std::promise<bool>> result);
         winrt::fire_and_forget ShowIncomingSessionApproval(std::wstring deviceName, std::wstring deviceId,
                                                            std::shared_ptr<std::promise<bool>> result);
         winrt::fire_and_forget ShowPortMappingApproval(std::wstring address, int port,
@@ -263,6 +266,7 @@ export namespace winrt::Osmium::implementation
         std::shared_ptr<::Osmium::Core::LanRemoteService> m_lanRemote; // shared with the LAN view model and its async operations
         bool m_lanPairingPromptVisible{};
         winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow m_remoteSessionWindow{ nullptr };
+        std::map<std::wstring, winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow, std::less<>> m_lanSessionWindows;
         std::unique_ptr<::Osmium::Core::FileWorkspaceQueue> m_fileWorkspaceQueue;
         std::unique_ptr<::Osmium::Core::RemotePowerService> m_remotePower;
         std::unique_ptr<::Osmium::Core::TaskbarFlashController> m_taskbarFlash;
@@ -274,7 +278,7 @@ export namespace winrt::Osmium::implementation
         winrt::Microsoft::Windows::AppLifecycle::AppInstance::Activated_revoker m_activationRevoker;
         winrt::Osmium::ViewModels::RemoteHomeViewModel m_overviewViewModel{ nullptr };
         std::map<hstring, hstring> m_extendedDisplayRows;
-        winrt::Windows::Foundation::Collections::IMapView<hstring, hstring> m_extendedDisplayRowsView{nullptr};
+        winrt::Windows::Foundation::Collections::IMapView<hstring, hstring> m_extendedDisplayRowsView{ nullptr };
         std::stop_source m_extendedDisplayInviteCancellation;
         std::chrono::steady_clock::time_point m_extendedDisplayDriverProbeDue{};
         bool m_extendedDisplayBusy{}, m_extendedDisplayDriverReady{};

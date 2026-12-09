@@ -11,6 +11,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <Button Content="{x:Bind ViewModel.RefreshLabel, Mode=OneWay}" Click="Refresh_Click" />
                         <Button Content="{x:Bind ViewModel.PairLabel, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanPair, Mode=OneWay}" Click="Pair_Click" />
+                        <Button Content="{x:Bind ViewModel.ConnectLabel, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanConnect, Mode=OneWay}" Click="Connect_Click" />
                         <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Width="24" Height="24" />
                     </StackPanel>
                     <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" />

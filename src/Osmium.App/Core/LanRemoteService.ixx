@@ -1,4 +1,4 @@
-export module Osmium.Core.LanRemoteService;
+﻿export module Osmium.Core.LanRemoteService;
 
 import std;
 export import Osmium.Core.LanDiscovery;
@@ -30,7 +30,7 @@ export namespace Osmium::Core
     {
     public:
         LanRemoteService(std::filesystem::path executableDirectory, std::filesystem::path dataDirectory,
-            RemoteSessionCoordinator& sessions, LoggingService& logging, std::wstring localDeviceName);
+                         RemoteSessionCoordinator& sessions, LoggingService& logging, std::wstring localDeviceName);
         ~LanRemoteService();
         LanRemoteService(LanRemoteService const&) = delete;
         LanRemoteService& operator=(LanRemoteService const&) = delete;
@@ -48,6 +48,7 @@ export namespace Osmium::Core
         LanPeer Probe(std::wstring address, std::uint16_t port, std::stop_token cancellation);
         LanPairingPrompt BeginPairing(LanPeer peer, std::stop_token cancellation);
         LanPeer CompletePairing(bool approved, std::stop_token cancellation);
+        void Connect(LanPeer peer, std::stop_token cancellation);
         void CancelPairing() noexcept;
 
     private:

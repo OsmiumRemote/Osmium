@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 import winrt.Osmium.ViewModels;
 import winrt.Windows.Foundation;
@@ -11,8 +11,12 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     struct LanDevicesPage : LanDevicesPageT<LanDevicesPage>
     {
         LanDevicesPage();
-        winrt::Osmium::ViewModels::LanDevicesViewModel ViewModel() const { return m_viewModel; }
+        winrt::Osmium::ViewModels::LanDevicesViewModel ViewModel() const
+        {
+            return m_viewModel;
+        }
         void Refresh_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void Connect_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void ApplyPort_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void OpenPairing_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Probe_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -25,5 +29,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 
 namespace winrt::Osmium::UI::Xaml::View::Pages::factory_implementation
 {
-    struct LanDevicesPage : LanDevicesPageT<LanDevicesPage, implementation::LanDevicesPage> {};
+    struct LanDevicesPage : LanDevicesPageT<LanDevicesPage, implementation::LanDevicesPage>
+    {
+    };
 }

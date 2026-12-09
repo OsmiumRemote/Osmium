@@ -1,4 +1,4 @@
-#include "XamlWorkaround.h"
+﻿#include "XamlWorkaround.h"
 #include "UI/Xaml/View/Windows/MainWindow.xaml.h"
 #include "ViewModels/LanDevicesViewModel.h"
 #include "Generated Files/UI/Xaml/View/Windows/MainWindow.xaml.g.hpp"
@@ -30,9 +30,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         InitializeComponent();
         LaunchSplashAtlasImage().ImageFailed([weak = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weak.get()) self->DismissLaunchAnimation();
-        });
+                                             {
+                                                 if (auto self = weak.get()) self->DismissLaunchAnimation();
+                                             });
         AccountPage().SetDeviceListModel(RemoteConnectPage().ViewModel());
 
         try
@@ -105,6 +105,76 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
     }
 
+    winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmLanAccessAsync(hstring const& message,
+                                                                                        std::stop_token cancellation, std::chrono::steady_clock::time_point deadline)
+    {
+        auto lifetime = get_strong();
+        if (cancellation.stop_requested() || std::chrono::steady_clock::now() >= deadline) co_return false;
+        AppWindow().Show();
+        Activate();
+        auto dialog = co_await PrepareDialogAsync(L"approvalDialog", message);
+        if (!dialog || cancellation.stop_requested() || std::chrono::steady_clock::now() >= deadline) co_return false;
+
+        auto dispatcher = DispatcherQueue();
+        if (!dispatcher) co_return false;
+        auto timeout = dispatcher.CreateTimer();
+        auto interval = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (interval <= std::chrono::milliseconds::zero()) co_return false;
+        timeout.Interval(interval);
+        timeout.IsRepeating(false);
+        timeout.Tick([dialog](auto const&, auto const&)
+                     {
+                         try
+                         {
+                             dialog.Hide();
+                         }
+                         catch (...)
+                         {
+                         }
+                     });
+        timeout.Start();
+
+        auto operation = dialog.ShowAsync();
+        std::stop_callback cancel(cancellation, [dispatcher, dialog]
+                                  {
+                                      dispatcher.TryEnqueue([dialog]
+                                                            {
+                                                                try
+                                                                {
+                                                                    dialog.Hide();
+                                                                }
+                                                                catch (...)
+                                                                {
+                                                                }
+                                                            });
+                                  });
+        if (cancellation.stop_requested())
+            dispatcher.TryEnqueue([dialog]
+                                  {
+                                      try
+                                      {
+                                          dialog.Hide();
+                                      }
+                                      catch (...)
+                                      {
+                                      }
+                                  });
+
+        winrt::Microsoft::UI::Xaml::Controls::ContentDialogResult result{};
+        try
+        {
+            result = co_await operation;
+        }
+        catch (...)
+        {
+            timeout.Stop();
+            co_return false;
+        }
+        timeout.Stop();
+        co_return result == ContentDialogResult::Primary && !cancellation.stop_requested() &&
+            std::chrono::steady_clock::now() < deadline;
+    }
+
     winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmPortMappingAsync(hstring const& message)
     {
         auto lifetime = get_strong();
@@ -132,7 +202,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         try
         {
             LaunchSplashAtlasImage().Source(Media::Imaging::BitmapImage{
-                winrt::Windows::Foundation::Uri{L"ms-appx:///Assets/launch/osmium-launch-atlas.png"}});
+                winrt::Windows::Foundation::Uri{ L"ms-appx:///Assets/launch/osmium-launch-atlas.png" } });
             LaunchSplashHost().Opacity(1);
             LaunchSplashHost().Visibility(Visibility::Visible);
             LaunchSplashOffset().X(0);
@@ -144,13 +214,19 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                 m_launchSplashTimer = DispatcherQueue().CreateTimer();
                 m_launchSplashTimer.Interval(std::chrono::milliseconds(8));
                 m_launchSplashTimer.Tick([weak = get_weak()](auto const&, auto const&)
-                {
-                    if (auto self = weak.get())
-                    {
-                        try { self->AdvanceLaunchAnimation(); }
-                        catch (...) { self->DismissLaunchAnimation(); }
-                    }
-                });
+                                         {
+                                             if (auto self = weak.get())
+                                             {
+                                                 try
+                                                 {
+                                                     self->AdvanceLaunchAnimation();
+                                                 }
+                                                 catch (...)
+                                                 {
+                                                     self->DismissLaunchAnimation();
+                                                 }
+                                             }
+                                         });
             }
             m_launchSplashTimer.Start();
             AdvanceLaunchAnimation();
@@ -181,7 +257,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
         const auto fadeElapsed = elapsed - playback;
         const double opacity = std::clamp(1.0 -
-            std::chrono::duration<double>(fadeElapsed).count() / std::chrono::duration<double>(fade).count(), 0.0, 1.0);
+                                          std::chrono::duration<double>(fadeElapsed).count() / std::chrono::duration<double>(fade).count(), 0.0, 1.0);
         LaunchSplashHost().Opacity(opacity);
         if (fadeElapsed >= fade) DismissLaunchAnimation();
     }
@@ -198,7 +274,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             }
             LaunchSplashAtlasImage().Source(nullptr);
         }
-        catch (...) {}
+        catch (...)
+        {
+        }
     }
 
     void MainWindow::InitializeChrome()
@@ -371,7 +449,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             {
                 NavigationViewItem item;
                 item.Tag(box_value(hstring(L"PeerDevice:") + id));
-                item.Icon(SymbolIcon{Symbol::Contact});
+                item.Icon(SymbolIcon{ Symbol::Contact });
                 item.Content(box_value(device.Name()));
                 item.Opacity(device.Online() ? 1.0 : 0.55);
                 items.InsertAt(static_cast<uint32_t>(m_peerItems.size() + 1), item);
@@ -385,7 +463,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
         for (auto it = m_peerItems.begin(); it != m_peerItems.end();)
         {
-            if (ids.contains(it->first)) { ++it; continue; }
+            if (ids.contains(it->first))
+            {
+                ++it; continue;
+            }
             if (m_selectedPeerDeviceId == it->first) NavigateTo(L"Overview");
             uint32_t index{};
             if (items.IndexOf(it->second, index)) items.RemoveAt(index);
@@ -418,9 +499,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             {
                 m_gamepadPage = winrt::Osmium::UI::Xaml::View::Pages::GamepadMapperPage{};
                 m_gamepadPage.ViewModel().BehaviorChanged([weak = get_weak()](auto const&, auto const&)
-                                                         {
-                                                             if (auto self = weak.get()) self->m_gamepadSettingsChanged(*self, nullptr);
-                                                         });
+                                                          {
+                                                              if (auto self = weak.get()) self->m_gamepadSettingsChanged(*self, nullptr);
+                                                          });
             }
             PageFrame().Content(m_gamepadPage);
         }

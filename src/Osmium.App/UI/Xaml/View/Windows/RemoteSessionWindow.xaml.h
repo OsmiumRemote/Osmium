@@ -219,6 +219,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool m_loaded{};
         bool m_started{};
         bool m_closed{};
+        bool m_isLan{};
         bool m_focused{ true };
         bool m_fullscreen{};
         bool m_trackingWindowPlacement{};

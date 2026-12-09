@@ -170,6 +170,8 @@
     <ClCompile Include="Core\LanProtocol.cpp" />
     <ClCompile Include="Core\LanPairing.ixx" />
     <ClCompile Include="Core\LanPairing.cpp" />
+    <ClCompile Include="Core\LanMediaOffer.ixx" />
+    <ClCompile Include="Core\LanMediaOffer.cpp" />
     <ClCompile Include="Core\LanRemoteService.ixx" />
     <ClCompile Include="Core\LanRemoteService.cpp" />
     <ClCompile Include="Core\Engine.ixx" />

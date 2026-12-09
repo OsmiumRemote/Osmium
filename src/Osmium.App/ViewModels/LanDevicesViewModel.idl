@@ -1,36 +1,39 @@
-namespace Osmium.ViewModels
+﻿namespace Osmium.ViewModels
 {
     [default_interface]
     runtimeclass LanDevicesViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         LanDevicesViewModel();
-        String Title { get; };
-        String RefreshLabel { get; };
-        String PairLabel { get; };
-        String AllowHostingLabel { get; };
-        String HostEnabledLabel { get; };
-        String HostDisabledLabel { get; };
-        String ListenPortLabel { get; };
-        String ApplyPortLabel { get; };
-        String OpenPairingLabel { get; };
-        String PairingStatus { get; };
-        String Feedback { get; };
-        String ManualTitle { get; };
-        String AddressLabel { get; };
-        String PortLabel { get; };
-        String ProbeLabel { get; };
-        String AddressText { get; set; };
-        String PortText { get; set; };
-        String ListenPortText { get; set; };
-        String Status { get; };
-        Boolean IsBusy { get; };
+        String Title{ get; };
+        String RefreshLabel{ get; };
+        String PairLabel{ get; };
+        String ConnectLabel{ get; };
+        String AllowHostingLabel{ get; };
+        String HostEnabledLabel{ get; };
+        String HostDisabledLabel{ get; };
+        String ListenPortLabel{ get; };
+        String ApplyPortLabel{ get; };
+        String OpenPairingLabel{ get; };
+        String PairingStatus{ get; };
+        String Feedback{ get; };
+        String ManualTitle{ get; };
+        String AddressLabel{ get; };
+        String PortLabel{ get; };
+        String ProbeLabel{ get; };
+        String AddressText{ get; set; };
+        String PortText{ get; set; };
+        String ListenPortText{ get; set; };
+        String Status{ get; };
+        Boolean IsBusy{ get; };
         Boolean IsHosting;
-        Boolean CanOpenPairing { get; };
-        Boolean CanPair { get; };
+        Boolean CanOpenPairing{ get; };
+        Boolean CanPair{ get; };
+        Boolean CanConnect{ get; };
         Int32 SelectedIndex;
-        Windows.Foundation.Collections.IObservableVector<String> Devices { get; };
+        Windows.Foundation.Collections.IObservableVector<String> Devices{ get; };
         Windows.Foundation.IAsyncAction RefreshAsync();
         Windows.Foundation.IAsyncAction ProbeAsync();
+        Windows.Foundation.IAsyncAction ConnectAsync();
         void ApplyLanPort();
         Windows.Foundation.IAsyncOperation<String> BeginPairingAsync();
         Windows.Foundation.IAsyncAction CompletePairingAsync(Boolean approved);

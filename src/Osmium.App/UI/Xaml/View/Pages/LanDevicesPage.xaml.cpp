@@ -1,4 +1,4 @@
-#include "XamlWorkaround.h"
+﻿#include "XamlWorkaround.h"
 #include "UI/Xaml/View/Pages/LanDevicesPage.xaml.h"
 #include "Generated Files/UI/Xaml/View/Pages/LanDevicesPage.xaml.g.hpp"
 #if __has_include("UI/Xaml/View/Pages/LanDevicesPage.g.cpp")
@@ -22,6 +22,11 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     void LanDevicesPage::Refresh_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
     {
         static_cast<void>(m_viewModel.RefreshAsync());
+    }
+
+    void LanDevicesPage::Connect_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)
+    {
+        static_cast<void>(m_viewModel.ConnectAsync());
     }
 
     void LanDevicesPage::ApplyPort_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&)

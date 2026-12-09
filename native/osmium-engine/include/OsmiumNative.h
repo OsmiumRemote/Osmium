@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <stdint.h>
 
@@ -228,6 +228,7 @@ typedef struct OsmiumClientConfig
 } OsmiumClientConfig;
 
 typedef void (*OsmiumLogCallback)(const char* message);
+typedef void (*OsmiumLogContextCallback)(void* context, const char* message);
 typedef void (*OsmiumClientStartedCallback)(int32_t width, int32_t height, const char* codecName,
                                             const char* decoderName);
 typedef void (*OsmiumClientStatsCallback)(const OsmiumClientStats* stats);
@@ -235,14 +236,23 @@ typedef void (*OsmiumClientEndedCallback)(int32_t reasonCode, const char* reason
 typedef void (*OsmiumClientStatusJsonCallback)(const char* statusJson);
 typedef void (*OsmiumClientCursorShapeCallback)(int32_t shapeId);
 typedef void (*OsmiumClientCursorImageCallback)(int32_t shapeId, int32_t width, int32_t height, int32_t hotX,
-                                               int32_t hotY, int32_t hasColor, const uint8_t* pixels, int32_t length);
+                                                int32_t hotY, int32_t hasColor, const uint8_t* pixels, int32_t length);
+typedef void (*OsmiumClientStartedContextCallback)(void* context, int32_t width, int32_t height,
+                                                   const char* codecName, const char* decoderName);
+typedef void (*OsmiumClientStatsContextCallback)(void* context, const OsmiumClientStats* stats);
+typedef void (*OsmiumClientEndedContextCallback)(void* context, int32_t reasonCode, const char* reasonMessage);
+typedef void (*OsmiumClientStatusJsonContextCallback)(void* context, const char* statusJson);
+typedef void (*OsmiumClientCursorShapeContextCallback)(void* context, int32_t shapeId);
+typedef void (*OsmiumClientCursorImageContextCallback)(void* context, int32_t shapeId, int32_t width, int32_t height,
+                                                       int32_t hotX, int32_t hotY, int32_t hasColor, const uint8_t* pixels, int32_t length);
+typedef void (*OsmiumAuxDataContextCallback)(void* context, const uint8_t* data, int32_t length);
 typedef void (*OsmiumHostStatsCallback)(const OsmiumHostStats* stats);
 typedef void (*OsmiumHostEndedCallback)(int32_t reasonCode, const char* reasonMessage);
 typedef void (*OsmiumHostEndedContextCallback)(void* context, int32_t reasonCode, const char* reasonMessage);
-typedef int32_t (*OsmiumHostDriverConfirmCallback)(int32_t actionType);
+typedef int32_t(*OsmiumHostDriverConfirmCallback)(int32_t actionType);
 typedef void (*OsmiumAuxDataCallback)(const uint8_t* data, int32_t length);
-typedef int32_t (*OsmiumRelaySendCallback)(const uint8_t* data, int32_t length, int32_t isDroppable);
-typedef int32_t (*OsmiumRelaySendContextCallback)(void* context, const uint8_t* data, int32_t length, int32_t dropGroupId);
+typedef int32_t(*OsmiumRelaySendCallback)(const uint8_t* data, int32_t length, int32_t isDroppable);
+typedef int32_t(*OsmiumRelaySendContextCallback)(void* context, const uint8_t* data, int32_t length, int32_t dropGroupId);
 
 typedef struct OsmiumClientCallbacks
 {
@@ -253,6 +263,20 @@ typedef struct OsmiumClientCallbacks
     OsmiumClientStatusJsonCallback onStatusJson;
     OsmiumAuxDataCallback onAuxData;
 } OsmiumClientCallbacks;
+
+// The context must remain valid until Osmium_StopClientEmbedded returns.
+typedef struct OsmiumClientContextCallbacks
+{
+    void* context;
+    OsmiumClientStartedContextCallback onStarted;
+    OsmiumClientStatsContextCallback onStatsUpdated;
+    OsmiumClientEndedContextCallback onEnded;
+    OsmiumLogContextCallback onLog;
+    OsmiumClientStatusJsonContextCallback onStatusJson;
+    OsmiumAuxDataContextCallback onAuxData;
+    OsmiumClientCursorShapeContextCallback onCursorShape;
+    OsmiumClientCursorImageContextCallback onCursorImage;
+} OsmiumClientContextCallbacks;
 
 typedef struct OsmiumHostCallbacks
 {
@@ -463,6 +487,16 @@ OSMIUM_API int32_t Osmium_StartClientEmbedded(
     const OsmiumClientCallbacks* callbacks,
     void** outClientHandle);
 
+OSMIUM_API int32_t Osmium_StartClientEmbeddedWithContext(
+    void* transport,
+    void* swapChainPanelIUnknown,
+    int32_t initialWidth,
+    int32_t initialHeight,
+    float dpiScale,
+    const OsmiumClientConfig* config,
+    const OsmiumClientContextCallbacks* callbacks,
+    void** outClientHandle);
+
 OSMIUM_API void Osmium_StopClientEmbedded(void* clientHandle);
 OSMIUM_API int32_t Osmium_AttachClientAudioTransport(void* clientHandle, void* audioTransport);
 OSMIUM_API void Osmium_ClientResize(void* clientHandle, int32_t width, int32_t height, float dpiScale);
@@ -478,13 +512,13 @@ OSMIUM_API void Osmium_ClientSetViewRotation(void* clientHandle, int32_t quarter
 OSMIUM_API void Osmium_ClientSwitchDisplay(void* clientHandle, int32_t displayIndex);
 OSMIUM_API void Osmium_ClientRequestDesktopPair(void* clientHandle, uint32_t requestId, int32_t enabled);
 OSMIUM_API void Osmium_ClientSetDesktopPairViews(void* clientHandle, int32_t enabled,
-                                               const OsmiumDesktopPairView* first, const OsmiumDesktopPairView* second);
+                                                 const OsmiumDesktopPairView* first, const OsmiumDesktopPairView* second);
 OSMIUM_API int32_t Osmium_ClientIsDesktopPairDisplayed(void* clientHandle);
 OSMIUM_API void Osmium_ClientSetSessionVirtualDisplay(
     void* clientHandle, uint32_t requestId, int32_t width, int32_t height, int32_t refreshRate);
 OSMIUM_API void Osmium_HostSetSessionVirtualDisplayPermission(void* hostHandle, int32_t allowed);
 OSMIUM_API void Osmium_ClientSetHostDisplaySetting(void* clientHandle, uint32_t displayToken,
-                                                  int32_t displayIndex, int32_t setting, int32_t value);
+                                                   int32_t displayIndex, int32_t setting, int32_t value);
 OSMIUM_API void Osmium_ClientUpdateVideoParams(
     void* clientHandle,
     int32_t targetWidth,

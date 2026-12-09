@@ -1,4 +1,4 @@
-<Window x:Uid="Xaml_Osmium_Remote_Title"
+﻿<Window x:Uid="Xaml_Osmium_Remote_Title"
     x:Class="Osmium.UI.Xaml.View.Windows.RemoteSessionWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -127,11 +127,11 @@
                             <MenuFlyoutSubItem x:Uid="Xaml_Tools_Text" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
                                 <MenuFlyoutItem x:Uid="Xaml_Session_CtrlAltDel_Text" Tag="1" Click="SystemAction_Click" />
                                 <MenuFlyoutItem x:Uid="Xaml_Session_TaskManagerBtn_Text" Tag="2" Click="SystemAction_Click" />
-                                <MenuFlyoutItem x:Uid="Xaml_Install_host_drivers_Text" Tag="4" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
-                                <MenuFlyoutItem x:Uid="Xaml_Uninstall_host_drivers_Text" Tag="5" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
+                                <MenuFlyoutItem x:Uid="Xaml_Install_host_drivers_Text" x:Name="InstallHostDriversItem" Tag="4" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
+                                <MenuFlyoutItem x:Uid="Xaml_Uninstall_host_drivers_Text" x:Name="UninstallHostDriversItem" Tag="5" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
                                 <ToggleMenuFlyoutItem x:Uid="Xaml_Privacy_screen_Text" IsEnabled="{x:Bind ViewModel.HostPrivacyAllowed, Mode=OneWay}" IsChecked="{x:Bind ViewModel.HostPrivacyActive, Mode=OneWay}" Click="PrivacyScreen_Click" />
                             </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem x:Uid="Xaml_Clipboard_and_files_Text">
+                            <MenuFlyoutSubItem x:Uid="Xaml_Clipboard_and_files_Text" x:Name="ClipboardFilesMenu">
                                 <ToggleMenuFlyoutItem x:Uid="Xaml_Shared_clipboard_Text" x:Name="SharedClipboardItem" IsChecked="{x:Bind ViewModel.SharedClipboard, Mode=OneWay}" Click="AuxFeatures_Click" />
                                 <ToggleMenuFlyoutItem x:Uid="Xaml_FileTransfer_Title_Text" x:Name="FileTransferItem" IsChecked="{x:Bind ViewModel.FileTransfer, Mode=OneWay}" Click="AuxFeatures_Click" />
                             </MenuFlyoutSubItem>

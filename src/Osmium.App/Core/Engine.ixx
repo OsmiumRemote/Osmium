@@ -1,4 +1,4 @@
-module;
+﻿module;
 
 #include <windows.h>
 
@@ -32,7 +32,7 @@ export namespace Osmium::Core
         struct Transport
         {
             void* handle{};
-            std::wstring candidatesJson{L"[]"};
+            std::wstring candidatesJson{ L"[]" };
         };
 
         struct VirtualDisplayDriverState final
@@ -43,30 +43,30 @@ export namespace Osmium::Core
 
         struct ClientProfile
         {
-            std::string windowTitle{"Osmium Remote"};
-            int targetWidth{1920};
-            int targetHeight{1080};
-            int fps{60};
-            int bitrateKbps{8000};
-            int windowMode{2};
+            std::string windowTitle{ "Osmium Remote" };
+            int targetWidth{ 1920 };
+            int targetHeight{ 1080 };
+            int fps{ 60 };
+            int bitrateKbps{ 8000 };
+            int windowMode{ 2 };
             int codecPreference{};
             int decoderPreference{};
-            int captureSysKeysMode{1};
-            bool enableVsync{true};
+            int captureSysKeysMode{ 1 };
+            bool enableVsync{ true };
             bool enableHdr{};
             bool enableYuv444{};
-            bool showPerformanceOverlay{true};
-            bool absoluteMouseMode{true};
-            int mouseMode{2};
-            bool absoluteTouchMode{true};
+            bool showPerformanceOverlay{ true };
+            bool absoluteMouseMode{ true };
+            int mouseMode{ 2 };
+            bool absoluteTouchMode{ true };
             bool swapMouseButtons{};
             bool reverseScrollDirection{};
-            bool multiController{true};
+            bool multiController{ true };
             bool swapFaceButtons{};
-            bool gamepadMouse{true};
+            bool gamepadMouse{ true };
             bool backgroundGamepad{};
-            bool keepAwake{true};
-            bool muteOnFocusLoss{true};
+            bool keepAwake{ true };
+            bool muteOnFocusLoss{ true };
             bool enableVirtualSpeaker{};
             bool enableVirtualMic{};
             std::string localMicDeviceId;
@@ -77,7 +77,7 @@ export namespace Osmium::Core
         {
             const auto root = ExecutableDirectory();
             module_ = LoadLibraryExW((root / L"OsmiumEngine.dll").c_str(), nullptr,
-                LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+                                     LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
             if (!module_) winrt::throw_last_error();
             try
             {
@@ -113,20 +113,23 @@ export namespace Osmium::Core
         }
 
         // The application owns the engine on the UI thread; pages borrow it only during UI work.
-        static Engine* Current() noexcept { return active_.load(std::memory_order_acquire); }
+        static Engine* Current() noexcept
+        {
+            return active_.load(std::memory_order_acquire);
+        }
 
         std::vector<OsmiumAudioDeviceInfo> EnumerateMicrophones() const
         {
             std::array<OsmiumAudioDeviceInfo, 32> devices{};
             const auto count = std::clamp(microphones_(devices.data(), static_cast<int>(devices.size())), 0, static_cast<int>(devices.size()));
-            return {devices.begin(), devices.begin() + count};
+            return { devices.begin(), devices.begin() + count };
         }
 
         std::vector<OsmiumGamepadInfo> EnumerateGamepads() const
         {
             std::array<OsmiumGamepadInfo, 32> devices{};
             const auto count = std::clamp(gamepads_(devices.data(), static_cast<int>(devices.size())), 0, static_cast<int>(devices.size()));
-            return {devices.begin(), devices.begin() + count};
+            return { devices.begin(), devices.begin() + count };
         }
 
         bool PollGamepadState(int joystickIndex, OsmiumGamepadLiveState& state) const
@@ -140,7 +143,10 @@ export namespace Osmium::Core
             return Export<decltype(&Osmium_AddGamepadMapping)>("Osmium_AddGamepadMapping")(utf8.c_str()) != 0;
         }
 
-        void SetAuxDataHandler(AuxDataHandler handler) { std::scoped_lock lock(auxMutex_); auxDataHandler_ = std::move(handler); }
+        void SetAuxDataHandler(AuxDataHandler handler)
+        {
+            std::scoped_lock lock(auxMutex_); auxDataHandler_ = std::move(handler);
+        }
 
         int TransportRoute(Transport const& transport) const
         {
@@ -148,7 +154,7 @@ export namespace Osmium::Core
         }
 
         void ConfigureRelayUpgrade(Transport const& transport, bool enabled, std::wstring_view stunHost,
-            std::uint16_t stunPort, int initialDelayMs, int intervalMs) const
+                                   std::uint16_t stunPort, int initialDelayMs, int intervalMs) const
         {
             if (!transport.handle) return;
             const auto host = winrt::to_string(stunHost);
@@ -174,7 +180,7 @@ export namespace Osmium::Core
                 Export<decltype(&Osmium_SetTransportKcpEnabled)>("Osmium_SetTransportKcpEnabled")(transport.handle, enabled ? 1 : 0);
         }
         bool EnableTransportRelay(Transport const& transport, std::span<std::uint8_t const, 16> sessionToken,
-            std::int32_t localRole, std::wstring_view endpointLabel, OsmiumRelaySendContextCallback send, void* context) const
+                                  std::int32_t localRole, std::wstring_view endpointLabel, OsmiumRelaySendContextCallback send, void* context) const
         {
             const auto label = winrt::to_string(winrt::hstring(endpointLabel));
             return transport.handle && Export<decltype(&Osmium_EnableTransportRelayWithContext)>("Osmium_EnableTransportRelayWithContext")(
@@ -284,7 +290,7 @@ export namespace Osmium::Core
             std::int32_t installed{}, ready{}, active{};
             if (!virtualDisplayStatus_(&installed, &ready, &active)) return {};
             const bool supported = SupportsVirtualDisplay();
-            return {installed != 0, supported && ready != 0, supported ? std::max(0, active) : 0};
+            return { installed != 0, supported && ready != 0, supported ? std::max(0, active) : 0 };
         }
 
         bool EnsureVirtualDisplayDriverInstalled()
@@ -296,7 +302,7 @@ export namespace Osmium::Core
         }
 
         std::optional<OsmiumVirtualDisplayInfo> PlugVirtualDisplay(int width, int height, int refreshRate,
-            int physicalWidthMm, int physicalHeightMm) const
+                                                                   int physicalWidthMm, int physicalHeightMm) const
         {
             OsmiumVirtualDisplayInfo info{};
             if (!Export<decltype(&Osmium_PlugVirtualDisplay)>("Osmium_PlugVirtualDisplay")(
@@ -306,8 +312,14 @@ export namespace Osmium::Core
 
         bool UnplugVirtualDisplay(std::uint32_t slotId) const noexcept
         {
-            try { return Export<decltype(&Osmium_UnplugVirtualDisplay)>("Osmium_UnplugVirtualDisplay")(slotId) != 0; }
-            catch (...) { return false; }
+            try
+            {
+                return Export<decltype(&Osmium_UnplugVirtualDisplay)>("Osmium_UnplugVirtualDisplay")(slotId) != 0;
+            }
+            catch (...)
+            {
+                return false;
+            }
         }
 
         std::optional<OsmiumVirtualDisplayPlacement> GetVirtualDisplayPlacement(std::uint32_t slotId) const
@@ -342,7 +354,7 @@ export namespace Osmium::Core
         }
 
         Transport CreateTransport(std::wstring_view stunHost = {}, std::uint16_t stunPort = 0,
-            bool interfaceOnly = false) const
+                                  bool interfaceOnly = false) const
         {
             std::array<char, 8192> candidates{};
             void* handle = nullptr;
@@ -357,23 +369,45 @@ export namespace Osmium::Core
                     host.c_str(), stunPort, &handle, candidates.data(), static_cast<int>(candidates.size()));
             }
             if (!created || !handle) return {};
-            return {handle, std::wstring(winrt::to_hstring(std::string_view(candidates.data())))};
+            return { handle, std::wstring(winrt::to_hstring(std::string_view(candidates.data()))) };
+        }
+
+        Transport CreateLanTransport(std::uint32_t localAddress, std::uint16_t& localPort) const
+        {
+            localPort = 0;
+            void* handle{};
+            const auto create = Export<decltype(&Osmium_CreateLanTransport)>("Osmium_CreateLanTransport");
+            if (!create(localAddress, &handle, &localPort) || !handle || localPort == 0)
+            {
+                if (handle) DestroyTransport(Transport{ handle, L"[]" });
+                localPort = 0;
+                return {};
+            }
+            return { handle, L"[]" };
+        }
+
+        bool ConnectLanTransport(Transport const& transport, std::uint32_t peerAddress, std::uint16_t peerPort,
+                                 int localRole, std::span<std::uint8_t const, 32> key) const
+        {
+            if (!transport.handle || peerPort == 0 || (localRole != 1 && localRole != 2)) return false;
+            return Export<decltype(&Osmium_ConnectLanTransport)>("Osmium_ConnectLanTransport")(
+                transport.handle, peerAddress, peerPort, localRole, key.data()) != 0;
         }
 
         bool ConnectPeer(Transport const& transport, std::span<std::uint8_t const> sessionToken,
-            int role, std::wstring_view candidatesJson, int timeoutMs) const
+                         int role, std::wstring_view candidatesJson, int timeoutMs) const
         {
             if (!transport.handle || sessionToken.size() != 16) return false;
             const auto candidates = winrt::to_string(candidatesJson);
             int route = 0;
             std::array<char, 1024> endpoint{};
             return Export<decltype(&Osmium_ConnectPeerP2P)>("Osmium_ConnectPeerP2P")(transport.handle,
-                sessionToken.data(), role, candidates.c_str(), timeoutMs, &route, endpoint.data(),
-                static_cast<int>(endpoint.size())) != 0;
+                                                                                     sessionToken.data(), role, candidates.c_str(), timeoutMs, &route, endpoint.data(),
+                                                                                     static_cast<int>(endpoint.size())) != 0;
         }
 
         bool SetTransportEncryption(Transport const& transport, bool enabled,
-            std::span<std::uint8_t const> key = {}) const
+                                    std::span<std::uint8_t const> key = {}) const
         {
             if (!transport.handle) return false;
             auto set = Export<decltype(&Osmium_SetTransportEncryption)>("Osmium_SetTransportEncryption");
@@ -385,7 +419,7 @@ export namespace Osmium::Core
         }
 
         bool AuthenticateClient(Transport const& transport, std::span<std::uint8_t const> authTag,
-            ClientProfile const& profile, int timeoutMs) const
+                                ClientProfile const& profile, int timeoutMs) const
         {
             if (!transport.handle || authTag.size() != 32) return false;
             const auto config = NativeClientConfig(profile);
@@ -404,13 +438,12 @@ export namespace Osmium::Core
         }
 
         void* StartClientEmbedded(Transport const& transport, void* panel, int width, int height, float scale,
-            ClientProfile const& profile, OsmiumClientCallbacks callbacks) const
+                                  ClientProfile const& profile, OsmiumClientContextCallbacks callbacks) const
         {
             if (!transport.handle || !panel) return nullptr;
             const auto config = NativeClientConfig(profile);
-            callbacks.onAuxData = &AuxDataCallback;
             void* handle{};
-            const auto started = Export<decltype(&Osmium_StartClientEmbedded)>("Osmium_StartClientEmbedded")(
+            const auto started = Export<decltype(&Osmium_StartClientEmbeddedWithContext)>("Osmium_StartClientEmbeddedWithContext")(
                 transport.handle, panel, width, height, scale, &config, &callbacks, &handle);
             return started ? handle : nullptr;
         }
@@ -422,8 +455,8 @@ export namespace Osmium::Core
         }
 
         bool WaitClientAuthHost(Transport const& transport, std::span<std::uint8_t const> temporaryTag,
-            std::span<std::uint8_t const> fixedTag, bool hasFixedCode, int timeoutMs,
-            OsmiumClientConfig& negotiatedProfile) const
+                                std::span<std::uint8_t const> fixedTag, bool hasFixedCode, int timeoutMs,
+                                OsmiumClientConfig& negotiatedProfile) const
         {
             if (!transport.handle || temporaryTag.size() != 32 || fixedTag.size() != 32) return false;
             return Export<decltype(&Osmium_WaitClientAuthHost)>("Osmium_WaitClientAuthHost")(
@@ -432,7 +465,7 @@ export namespace Osmium::Core
         }
 
         void* StartHostSession(Transport const& transport, OsmiumHostConfig const& hostProfile,
-            OsmiumClientConfig const& negotiatedProfile) const
+                               OsmiumClientConfig const& negotiatedProfile) const
         {
             if (!transport.handle) return nullptr;
             void* host = nullptr;
@@ -444,7 +477,13 @@ export namespace Osmium::Core
         }
 
         void* StartExtendedDisplayHost(Transport const& transport, OsmiumHostConfig const& profile,
-            OsmiumClientConfig const& negotiated, OsmiumHostEndedContextCallback onEnded, void* context) const
+                                       OsmiumClientConfig const& negotiated, OsmiumHostEndedContextCallback onEnded, void* context) const
+        {
+            return StartHostSessionWithContext(transport, profile, negotiated, onEnded, context);
+        }
+
+        void* StartHostSessionWithContext(Transport const& transport, OsmiumHostConfig const& profile,
+                                          OsmiumClientConfig const& negotiated, OsmiumHostEndedContextCallback onEnded, void* context) const
         {
             if (!transport.handle) return nullptr;
             void* host{};
@@ -453,30 +492,11 @@ export namespace Osmium::Core
         }
 
         void* StartHostSession(Transport const& transport, LocalProfile const& settings,
-            OsmiumSettings const& preferences, OsmiumClientConfig const& negotiatedProfile, bool viewOnly, bool webClient) const
+                               OsmiumSettings const& preferences, OsmiumClientConfig const& negotiatedProfile, bool viewOnly, bool webClient) const
         {
-            auto preferredGpu = std::wstring_view(preferences.PreferredEncoderGpuId);
-            const auto first = preferredGpu.find_first_not_of(L" \t\r\n");
-            preferredGpu = first == std::wstring_view::npos ? std::wstring_view{} :
-                preferredGpu.substr(first, preferredGpu.find_last_not_of(L" \t\r\n") - first + 1);
-            const auto gpuId = winrt::to_string(preferredGpu);
             OsmiumHostConfig config{};
-            config.displayIndex = settings.hostDisplayIndex;
-            config.maxWidth = settings.hostMaxWidth;
-            config.maxHeight = settings.hostMaxHeight;
-            config.maxFps = settings.hostLimitVideoRates ? settings.hostMaxFps : 0;
-            config.maxBitrateKbps = settings.hostLimitVideoRates ? settings.hostMaxBitrateKbps : 0;
-            config.relayMaxBitrateKbps = preferences.EffectiveRelayMaxBitrateKbps();
-            config.codecPreference = static_cast<int>(preferences.HostCodec);
-            config.encoderPreference = static_cast<int>(preferences.HostEncoderMode);
-            config.captureAudio = settings.hostCaptureAudio ?
-                (webClient ? OSMIUM_HOST_AUDIO_MIXED : OSMIUM_HOST_AUDIO_MUSIC) : OSMIUM_HOST_AUDIO_DISABLED;
-            config.preferredEncoderGpuId = gpuId.empty() ? nullptr : gpuId.c_str();
-            config.allowInputControl = settings.hostAllowInputControl && !viewOnly ? 1 : 0;
-            config.captureCursor = settings.hostCaptureCursor ? 1 : 0;
-            config.allowRemoteDriverMgmt = settings.hostAllowRemoteDriverMgmt && !viewOnly ? 1 : 0;
-            config.requireLocalDriverConfirm = settings.hostRequireDriverConfirm ? 1 : 0;
-            config.wakeDisplayOnConnect = preferences.HostWakeDisplayOnConnect ? 1 : 0;
+            std::string gpuId;
+            BuildHostConfig(config, gpuId, settings, preferences, viewOnly, webClient, false);
             void* host = StartHostSession(transport, config, negotiatedProfile);
             if (!host) return nullptr;
             Export<decltype(&Osmium_HostSetVirtualKeyboardPermission)>("Osmium_HostSetVirtualKeyboardPermission")(
@@ -484,8 +504,22 @@ export namespace Osmium::Core
             return host;
         }
 
+        void* StartLanHostSession(Transport const& transport, LocalProfile const& settings,
+                                  OsmiumSettings const& preferences, OsmiumClientConfig const& negotiatedProfile,
+                                  OsmiumHostEndedContextCallback onEnded, void* context) const
+        {
+            OsmiumHostConfig config{};
+            std::string gpuId;
+            BuildHostConfig(config, gpuId, settings, preferences, false, false, true);
+            void* host = StartHostSessionWithContext(transport, config, negotiatedProfile, onEnded, context);
+            if (!host) return nullptr;
+            Export<decltype(&Osmium_HostSetVirtualKeyboardPermission)>("Osmium_HostSetVirtualKeyboardPermission")(
+                host, settings.hostAllowVirtualKeyboard ? 1 : 0);
+            return host;
+        }
+
         void SetHostPrivacyScreen(void* host, LocalProfile const& settings,
-            std::filesystem::path const& dataDirectory) const
+                                  std::filesystem::path const& dataDirectory) const
         {
             if (!host || !settings.hostAllowPrivacyScreen) return;
             std::wstring wallpaper;
@@ -503,7 +537,10 @@ export namespace Osmium::Core
                 Export<decltype(&Osmium_HostSetSessionVirtualDisplayPermission)>("Osmium_HostSetSessionVirtualDisplayPermission")(host, allowed ? 1 : 0);
                 return true;
             }
-            catch (...) { return false; }
+            catch (...)
+            {
+                return false;
+            }
         }
 
         void EnableHostFixedFrameRate(void* host) const
@@ -538,6 +575,32 @@ export namespace Osmium::Core
         }
 
     private:
+        void BuildHostConfig(OsmiumHostConfig& config, std::string& gpuId, LocalProfile const& settings,
+                             OsmiumSettings const& preferences, bool viewOnly, bool webClient, bool lan) const
+        {
+            auto preferredGpu = std::wstring_view(preferences.PreferredEncoderGpuId);
+            const auto first = preferredGpu.find_first_not_of(L" \t\r\n");
+            preferredGpu = first == std::wstring_view::npos ? std::wstring_view{} :
+                preferredGpu.substr(first, preferredGpu.find_last_not_of(L" \t\r\n") - first + 1);
+            gpuId = winrt::to_string(preferredGpu);
+            config.displayIndex = settings.hostDisplayIndex;
+            config.maxWidth = settings.hostMaxWidth;
+            config.maxHeight = settings.hostMaxHeight;
+            config.maxFps = settings.hostLimitVideoRates ? settings.hostMaxFps : 0;
+            config.maxBitrateKbps = settings.hostLimitVideoRates ? settings.hostMaxBitrateKbps : 0;
+            config.relayMaxBitrateKbps = preferences.EffectiveRelayMaxBitrateKbps();
+            config.codecPreference = static_cast<int>(preferences.HostCodec);
+            config.encoderPreference = static_cast<int>(preferences.HostEncoderMode);
+            config.captureAudio = settings.hostCaptureAudio ?
+                (webClient ? OSMIUM_HOST_AUDIO_MIXED : OSMIUM_HOST_AUDIO_MUSIC) : OSMIUM_HOST_AUDIO_DISABLED;
+            config.preferredEncoderGpuId = gpuId.empty() ? nullptr : gpuId.c_str();
+            config.allowInputControl = settings.hostAllowInputControl && !viewOnly ? 1 : 0;
+            config.captureCursor = settings.hostCaptureCursor ? 1 : 0;
+            config.allowRemoteDriverMgmt = !lan && settings.hostAllowRemoteDriverMgmt && !viewOnly ? 1 : 0;
+            config.requireLocalDriverConfirm = settings.hostRequireDriverConfirm ? 1 : 0;
+            config.wakeDisplayOnConnect = preferences.HostWakeDisplayOnConnect ? 1 : 0;
+        }
+
         static void AuxDataCallback(std::uint8_t const* data, std::int32_t length) noexcept
         {
             auto* self = active_.load(std::memory_order_acquire);
@@ -545,10 +608,14 @@ export namespace Osmium::Core
             try
             {
                 AuxDataHandler handler;
-                { std::scoped_lock lock(self->auxMutex_); handler = self->auxDataHandler_; }
+                {
+                    std::scoped_lock lock(self->auxMutex_); handler = self->auxDataHandler_;
+                }
                 if (handler) handler(std::span<std::uint8_t const>(data, static_cast<std::size_t>(length)));
             }
-            catch (...) { }
+            catch (...)
+            {
+            }
         }
 
         static OsmiumClientConfig NativeClientConfig(ClientProfile const& profile)
@@ -590,11 +657,11 @@ export namespace Osmium::Core
             const auto end = std::find(value, value + capacity, '\0');
             if (end == value) return {};
             const auto length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value,
-                static_cast<int>(end - value), nullptr, 0);
+                                                    static_cast<int>(end - value), nullptr, 0);
             if (!length) return std::wstring(value, value + (end - value));
             std::wstring result(static_cast<std::size_t>(length), L'\0');
             MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value, static_cast<int>(end - value),
-                result.data(), length);
+                                result.data(), length);
             return result;
         }
 

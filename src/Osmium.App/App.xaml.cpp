@@ -115,61 +115,61 @@ namespace winrt::Osmium::implementation
                                             });
         m_accountViewModel = m_window.AccountViewModel();
         m_accountViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
-                                          {
-                                              if (auto self = weak.get()) self->HandleAccountAction(winrt::unbox_value<winrt::hstring>(args));
-                                          });
+                                           {
+                                               if (auto self = weak.get()) self->HandleAccountAction(winrt::unbox_value<winrt::hstring>(args));
+                                           });
         m_settingsViewModel = m_window.SettingsViewModel();
         m_settingsViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
-                                           {
-                                               if (auto self = weak.get()) self->HandleSettingsAction(winrt::unbox_value<winrt::hstring>(args));
-                                           });
+                                            {
+                                                if (auto self = weak.get()) self->HandleSettingsAction(winrt::unbox_value<winrt::hstring>(args));
+                                            });
         m_settingsViewModel.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
-        {
-            const auto name = args.PropertyName();
-            if (name == L"ShowSameAccountDevicesInSidebar" || name == L"ShowLocalDeviceInSidebar")
-                if (auto self = weak.get()) self->SaveSidebarPreference(name);
-        });
+                                            {
+                                                const auto name = args.PropertyName();
+                                                if (name == L"ShowSameAccountDevicesInSidebar" || name == L"ShowLocalDeviceInSidebar")
+                                                    if (auto self = weak.get()) self->SaveSidebarPreference(name);
+                                            });
         m_fileTransferViewModel = m_window.FileTransferViewModel();
         m_fileTransferViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
-                                               {
-                                                   if (auto self = weak.get()) self->HandleFileTransferAction(winrt::unbox_value<winrt::hstring>(args));
-                                               });
+                                                {
+                                                    if (auto self = weak.get()) self->HandleFileTransferAction(winrt::unbox_value<winrt::hstring>(args));
+                                                });
         m_fileTransferViewModel.PropertyChanged([weak = get_weak()](auto const&, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
-        {
-            if (args.PropertyName() == L"ParallelismIndex")
-                if (auto self = weak.get()) self->SaveFileTransferParallelism();
-        });
+                                                {
+                                                    if (args.PropertyName() == L"ParallelismIndex")
+                                                        if (auto self = weak.get()) self->SaveFileTransferParallelism();
+                                                });
         m_touchLayoutsViewModel = m_window.TouchLayoutsViewModel();
         m_touchLayoutsViewModel.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
-                                               {
-                                                   if (args.PropertyName() == L"TouchLayoutModeIndex")
-                                                       if (auto self = weak.get()) self->LoadTouchLayouts(true);
-                                               });
+                                                {
+                                                    if (args.PropertyName() == L"TouchLayoutModeIndex")
+                                                        if (auto self = weak.get()) self->LoadTouchLayouts(true);
+                                                });
         m_touchLayoutsViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
-                                               {
-                                                   if (auto self = weak.get()) self->HandleTouchLayoutsAction(winrt::unbox_value<winrt::hstring>(args));
-                                               });
+                                                {
+                                                    if (auto self = weak.get()) self->HandleTouchLayoutsAction(winrt::unbox_value<winrt::hstring>(args));
+                                                });
         m_portMappingViewModel = m_window.PortMappingViewModel();
         m_remoteConnectViewModel = m_window.RemoteConnectViewModel();
         m_remoteConnectViewModel.LocalDevice(m_overviewViewModel);
         m_window.PeerDeviceSelected([weak = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weak.get()) self->RefreshPeerDetails();
-        });
+                                    {
+                                        if (auto self = weak.get()) self->RefreshPeerDetails();
+                                    });
         m_window.PeerDetails().ActionRequested([weak = get_weak()](auto const&, auto const& args)
-        {
-            if (auto self = weak.get()) self->HandlePeerAction(winrt::unbox_value<hstring>(args));
-        });
+                                               {
+                                                   if (auto self = weak.get()) self->HandlePeerAction(winrt::unbox_value<hstring>(args));
+                                               });
         m_quickLaunchViewModel = m_window.QuickLaunchViewModel();
         m_quickLaunchViewModel.PropertyChanged([weak = get_weak()](auto const&, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
-        {
-            if (args.PropertyName() == L"AllowLocalQuickLaunch")
-                if (auto self = weak.get()) self->SaveQuickLaunchHostPolicy();
-        });
+                                               {
+                                                   if (args.PropertyName() == L"AllowLocalQuickLaunch")
+                                                       if (auto self = weak.get()) self->SaveQuickLaunchHostPolicy();
+                                               });
         m_quickLaunchViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
-                                              {
-                                                  if (auto self = weak.get()) self->HandleQuickLaunchAction(winrt::unbox_value<winrt::hstring>(args));
-                                              });
+                                               {
+                                                   if (auto self = weak.get()) self->HandleQuickLaunchAction(winrt::unbox_value<winrt::hstring>(args));
+                                               });
 
 
     }
@@ -186,9 +186,9 @@ namespace winrt::Osmium::implementation
                 winrt::auto_revoke, [weak = get_weak(), dispatcher](auto const&, auto const&)
                 {
                     dispatcher.TryEnqueue([weak]
-                    {
-                        if (auto app = weak.get()) app->ShowMainWindow();
-                    });
+                                          {
+                                              if (auto app = weak.get()) app->ShowMainWindow();
+                                          });
                 });
         }
         catch (winrt::hresult_error const&)
@@ -198,21 +198,21 @@ namespace winrt::Osmium::implementation
         m_window.Title(std::wstring(::Osmium::AppRuntime::ProductName) + L" · v" + ::Osmium::Core::AppVersionInfo::Current());
         BindViewModels();
         m_window.SettingsOpened([weak = get_weak()](auto const&, auto const&)
-                               {
-                                   if (auto self = weak.get()) self->OnSettingsOpened();
-                               });
+                                {
+                                    if (auto self = weak.get()) self->OnSettingsOpened();
+                                });
         m_window.GamepadSettingsChanged([weak = get_weak()](auto const&, auto const&)
-                                       {
-                                           if (auto self = weak.get())
-                                           {
-                                               const auto settings = ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).ReadSettings();
-                                               self->m_settingsModel.MultiController = settings.MultiController;
-                                               self->m_settingsModel.SwapFaceButtons = settings.SwapFaceButtons;
-                                               self->m_settingsModel.GamepadMouse = settings.GamepadMouse;
-                                               self->m_settingsModel.BackgroundGamepad = settings.BackgroundGamepad;
-                                               if (self->m_remoteSessions) self->m_remoteSessions->UpdateSettings(self->m_settingsModel);
-                                           }
-                                       });
+                                        {
+                                            if (auto self = weak.get())
+                                            {
+                                                const auto settings = ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).ReadSettings();
+                                                self->m_settingsModel.MultiController = settings.MultiController;
+                                                self->m_settingsModel.SwapFaceButtons = settings.SwapFaceButtons;
+                                                self->m_settingsModel.GamepadMouse = settings.GamepadMouse;
+                                                self->m_settingsModel.BackgroundGamepad = settings.BackgroundGamepad;
+                                                if (self->m_remoteSessions) self->m_remoteSessions->UpdateSettings(self->m_settingsModel);
+                                            }
+                                        });
         m_captchaPresenter = std::make_unique<::Osmium::UI::Xaml::View::Windows::AccountChallengePresenter>(
             m_window);
         m_lastClipboardSequence = ::Osmium::Core::ClipboardService::SequenceNumber();
@@ -220,114 +220,114 @@ namespace winrt::Osmium::implementation
         m_clipboardSyncTimer.Interval(std::chrono::milliseconds(500));
         m_clipboardSyncTimer.IsRepeating(true);
         m_clipboardSyncTimer.Tick([weak = get_weak()](auto&&, auto&&)
-                                 {
-                                     if (auto self = weak.get()) self->SynchronizeClipboard();
-                                 });
+                                  {
+                                      if (auto self = weak.get()) self->SynchronizeClipboard();
+                                  });
         m_clipboardSyncTimer.Start();
         m_uiStateTimer = m_window.DispatcherQueue().CreateTimer();
         m_uiStateTimer.Interval(std::chrono::milliseconds(500));
         m_uiStateTimer.IsRepeating(true);
         m_uiStateTimer.Tick([weak = get_weak()](auto const&, auto const&)
-        {
-            if (auto self = weak.get())
-            {
-                self->RefreshConnectCooldown();
-                self->RefreshFileWorkspaceQueue();
-                self->RefreshPortMappings();
-                self->m_overviewViewModel.UpdateHostState(self->m_signaling && self->m_signaling->IsConnected(),
-                    (self->m_remoteSessions && self->m_remoteSessions->IsHostStreaming()) || ::Osmium::Core::IsServiceHostStreaming());
-                self->RefreshHomeActions();
-                self->RefreshHomeHostPresentation();
-                self->RefreshExtendedDisplays();
-                self->RefreshQuickLaunchPageState();
-                self->RefreshPeerActions();
-                self->PollLanPairingPrompt();
-                self->ShowNextAnnouncement();
-                if (self->m_pendingQuickLaunch && std::chrono::steady_clock::now() >= self->m_pendingQuickLaunch->Deadline)
-                    self->CancelQuickLaunch(L"Quick-launch request timed out.");
-            }
-        });
+                            {
+                                if (auto self = weak.get())
+                                {
+                                    self->RefreshConnectCooldown();
+                                    self->RefreshFileWorkspaceQueue();
+                                    self->RefreshPortMappings();
+                                    self->m_overviewViewModel.UpdateHostState(self->m_signaling && self->m_signaling->IsConnected(),
+                                                                              (self->m_remoteSessions && self->m_remoteSessions->IsHostStreaming()) || ::Osmium::Core::IsServiceHostStreaming());
+                                    self->RefreshHomeActions();
+                                    self->RefreshHomeHostPresentation();
+                                    self->RefreshExtendedDisplays();
+                                    self->RefreshQuickLaunchPageState();
+                                    self->RefreshPeerActions();
+                                    self->PollLanPairingPrompt();
+                                    self->ShowNextAnnouncement();
+                                    if (self->m_pendingQuickLaunch && std::chrono::steady_clock::now() >= self->m_pendingQuickLaunch->Deadline)
+                                        self->CancelQuickLaunch(L"Quick-launch request timed out.");
+                                }
+                            });
         m_uiStateTimer.Start();
         m_portMappingViewModel.ActionRequested([weak = get_weak()](auto const&, hstring const& action)
-        {
-            if (auto self = weak.get()) self->HandlePortMappingAction(action);
-        });
+                                               {
+                                                   if (auto self = weak.get()) self->HandlePortMappingAction(action);
+                                               });
         m_portMappingViewModel.PropertyChanged([weak = get_weak()](auto const&, auto const& args)
-        {
-            if (args.PropertyName() != L"TargetDeviceId") return;
-            if (auto self = weak.get(); self && !self->m_portMappingRefreshing)
-            {
-                self->m_portMappingViewModel.Status(L"");
-                self->RefreshPortMappings();
-            }
-        });
+                                               {
+                                                   if (args.PropertyName() != L"TargetDeviceId") return;
+                                                   if (auto self = weak.get(); self && !self->m_portMappingRefreshing)
+                                                   {
+                                                       self->m_portMappingViewModel.Status(L"");
+                                                       self->RefreshPortMappings();
+                                                   }
+                                               });
 
         m_remoteConnectViewModel.PropertyChanged([weak = get_weak()](auto const&, winrt::Microsoft::UI::Xaml::Data::PropertyChangedEventArgs const& args)
-                                                {
-                                                    if (args.PropertyName() != L"SelectedDeviceId") return;
-                                                    if (auto self = weak.get())
-                                                    {
-                                                        self->m_selectedAccountDevice = self->m_remoteConnectViewModel.SelectedDeviceId();
-                                                    }
-                                                });
+                                                 {
+                                                     if (args.PropertyName() != L"SelectedDeviceId") return;
+                                                     if (auto self = weak.get())
+                                                     {
+                                                         self->m_selectedAccountDevice = self->m_remoteConnectViewModel.SelectedDeviceId();
+                                                     }
+                                                 });
         m_remoteConnectViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& argument)
-                                                {
-                                                    auto self = weak.get();
-                                                    if (!self) return;
-                                                    const auto action = winrt::unbox_value<winrt::hstring>(argument);
-                                                    if (action == L"Connect") self->ConnectSelectedDevice();
-                                                    else if (action == L"SignIn") self->m_window.NavigateTo(L"Account");
-                                                    else if (action == L"Cancel") self->CancelClientConnect();
-                                                    else if (action == L"Refresh") self->RefreshAccountDevices();
-                                                    else if (action == L"DeviceDetails")
-                                                    {
-                                                        if (const auto selected = self->m_remoteConnectViewModel.SelectedAccountDevice())
-                                                        {
-                                                            const auto id = selected.DeviceId();
-                                                            if (id == self->m_deviceId) self->m_window.NavigateTo(L"Overview");
-                                                            else if (!id.empty()) self->m_window.NavigateTo(hstring(L"PeerDevice:") + id);
-                                                        }
-                                                    }
-                                                    else if (action == L"Shell") self->OpenShellAssistance();
-                                                    else if (action == L"Rename") self->RenameAccountDevice();
-                                                    else if (action == L"Remove") self->RemoveAccountDevice();
-                                                    else if (action == L"Wake") self->SendRemotePower(L"wake");
-                                                    else if (action == L"Shutdown") self->SendRemotePower(L"shutdown");
-                                                    else if (action == L"Restart") self->SendRemotePower(L"restart");
-                                                    else if (action == L"RenameRecent" || action == L"ClearRecent") self->ModifyRecentSessions(action);
-                                                });
+                                                 {
+                                                     auto self = weak.get();
+                                                     if (!self) return;
+                                                     const auto action = winrt::unbox_value<winrt::hstring>(argument);
+                                                     if (action == L"Connect") self->ConnectSelectedDevice();
+                                                     else if (action == L"SignIn") self->m_window.NavigateTo(L"Account");
+                                                     else if (action == L"Cancel") self->CancelClientConnect();
+                                                     else if (action == L"Refresh") self->RefreshAccountDevices();
+                                                     else if (action == L"DeviceDetails")
+                                                     {
+                                                         if (const auto selected = self->m_remoteConnectViewModel.SelectedAccountDevice())
+                                                         {
+                                                             const auto id = selected.DeviceId();
+                                                             if (id == self->m_deviceId) self->m_window.NavigateTo(L"Overview");
+                                                             else if (!id.empty()) self->m_window.NavigateTo(hstring(L"PeerDevice:") + id);
+                                                         }
+                                                     }
+                                                     else if (action == L"Shell") self->OpenShellAssistance();
+                                                     else if (action == L"Rename") self->RenameAccountDevice();
+                                                     else if (action == L"Remove") self->RemoveAccountDevice();
+                                                     else if (action == L"Wake") self->SendRemotePower(L"wake");
+                                                     else if (action == L"Shutdown") self->SendRemotePower(L"shutdown");
+                                                     else if (action == L"Restart") self->SendRemotePower(L"restart");
+                                                     else if (action == L"RenameRecent" || action == L"ClearRecent") self->ModifyRecentSessions(action);
+                                                 });
         m_remoteConnectViewModel.RecentRemovalRequested([weak = get_weak()](auto const&, hstring const& deviceId)
-        {
-            if (auto self = weak.get()) self->ModifyRecentSessions(L"RemoveRecent", deviceId);
-        });
+                                                        {
+                                                            if (auto self = weak.get()) self->ModifyRecentSessions(L"RemoveRecent", deviceId);
+                                                        });
         m_window.AppWindow().Closing([weak = get_weak()](auto&&,
-                                                        winrt::Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args)
-                                    {
-                                        if (auto app = weak.get())
-                                        {
-                                            if (app->m_exiting) return;
-                                            if (app->m_settingsModel.CloseToTray && app->m_trayIcon)
-                                            {
-                                                args.Cancel(true);
-                                                app->m_window.AppWindow().Hide();
-                                                return;
-                                            }
-                                            args.Cancel(true);
-                                            app->RequestExit();
-                                        }
-                                    });
+                                                         winrt::Microsoft::UI::Windowing::AppWindowClosingEventArgs const& args)
+                                     {
+                                         if (auto app = weak.get())
+                                         {
+                                             if (app->m_exiting) return;
+                                             if (app->m_settingsModel.CloseToTray && app->m_trayIcon)
+                                             {
+                                                 args.Cancel(true);
+                                                 app->m_window.AppWindow().Hide();
+                                                 return;
+                                             }
+                                             args.Cancel(true);
+                                             app->RequestExit();
+                                         }
+                                     });
         m_window.AppWindow().Changed([weak = get_weak()](auto const& sender, auto const&)
-                                    {
-                                        if (auto app = weak.get(); app && app->m_settingsModel.HideToTrayOnMinimize && app->m_trayIcon)
-                                        {
-                                            if (sender.IsVisible())
-                                            {
-                                                if (auto presenter = sender.Presenter().template try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>();
-                                                    presenter && presenter.State() == winrt::Microsoft::UI::Windowing::OverlappedPresenterState::Minimized)
-                                                    sender.Hide();
-                                            }
-                                        }
-                                    });
+                                     {
+                                         if (auto app = weak.get(); app && app->m_settingsModel.HideToTrayOnMinimize && app->m_trayIcon)
+                                         {
+                                             if (sender.IsVisible())
+                                             {
+                                                 if (auto presenter = sender.Presenter().template try_as<winrt::Microsoft::UI::Windowing::OverlappedPresenter>();
+                                                     presenter && presenter.State() == winrt::Microsoft::UI::Windowing::OverlappedPresenterState::Minimized)
+                                                     sender.Hide();
+                                             }
+                                         }
+                                     });
         using winrt::Osmium::UI::Shell::NotifyIconXamlHostWindow;
         using TrayHost = winrt::Osmium::UI::Shell::implementation::NotifyIconXamlHostWindow;
         winrt::Osmium::UI::Shell::implementation::TrayActions trayActions;
@@ -352,7 +352,7 @@ namespace winrt::Osmium::implementation
                 if (auto app = weak.get())
                 {
                     if (app->m_remoteSessions) app->m_remoteSessions->StopHostSessions();
-                    if (app->m_engine) app->m_engine->StopClientSession();
+                    if (app->m_remoteSessions) app->m_remoteSessions->StopClientSessions();
                 }
             };
         trayActions.Exit = [weak = get_weak()]
@@ -395,16 +395,16 @@ namespace winrt::Osmium::implementation
         m_window.InitializeChrome();
         m_taskbarFlash = std::make_unique<::Osmium::Core::TaskbarFlashController>(reinterpret_cast<std::uintptr_t>(windowHandle));
         m_window.Activated([weak = get_weak(), windowHandle](auto const&, winrt::Microsoft::UI::Xaml::WindowActivatedEventArgs const& args)
-                          {
-                              if (auto app = weak.get(); app && app->m_taskbarFlash)
-                                  app->m_taskbarFlash->NotifyWindowActivated(reinterpret_cast<std::uintptr_t>(windowHandle),
-                                                                            args.WindowActivationState() == winrt::Microsoft::UI::Xaml::WindowActivationState::PointerActivated);
-                          });
+                           {
+                               if (auto app = weak.get(); app && app->m_taskbarFlash)
+                                   app->m_taskbarFlash->NotifyWindowActivated(reinterpret_cast<std::uintptr_t>(windowHandle),
+                                                                              args.WindowActivationState() == winrt::Microsoft::UI::Xaml::WindowActivationState::PointerActivated);
+                           });
         m_window.UserInteraction([weak = get_weak(), windowHandle](auto&&, auto&&)
-                                {
-                                    if (auto app = weak.get(); app && app->m_taskbarFlash)
-                                        app->m_taskbarFlash->Clear(reinterpret_cast<std::uintptr_t>(windowHandle));
-                                });
+                                 {
+                                     if (auto app = weak.get(); app && app->m_taskbarFlash)
+                                         app->m_taskbarFlash->Clear(reinterpret_cast<std::uintptr_t>(windowHandle));
+                                 });
     }
 
     ::Osmium::Core::AccountApiResult App::ResolveCaptcha(::Osmium::Core::AccountApiResult result, bool applyLoginSession)
@@ -470,7 +470,13 @@ namespace winrt::Osmium::implementation
     {
         if (!m_portMappingViewModel || m_portMappingRefreshing || m_exiting) return;
         m_portMappingRefreshing = true;
-        struct ResetFlag { bool& Flag; ~ResetFlag() { Flag = false; } } reset{m_portMappingRefreshing};
+        struct ResetFlag
+        {
+            bool& Flag; ~ResetFlag()
+            {
+                Flag = false;
+            }
+        } reset{ m_portMappingRefreshing };
         using ::Osmium::Core::DeviceIdentity;
         using ::Osmium::Core::LocalizationService;
         using winrt::Osmium::ViewModels::RemoteDeviceEntry;
@@ -494,7 +500,10 @@ namespace winrt::Osmium::implementation
         std::vector<RemoteDeviceEntry> nextDevices;
         for (auto const& [id, name] : names)
             nextDevices.emplace_back(hstring(id), hstring(name), hstring(name), id == connected);
-        std::ranges::sort(nextDevices, [](auto const& left, auto const& right) { return left.Name() < right.Name(); });
+        std::ranges::sort(nextDevices, [](auto const& left, auto const& right)
+                          {
+                              return left.Name() < right.Name();
+                          });
         const auto previousDevice = vm.TargetDeviceId();
         bool deviceChanged = devices.Size() != nextDevices.size();
         for (uint32_t i = 0; !deviceChanged && i < devices.Size(); ++i)
@@ -508,25 +517,31 @@ namespace winrt::Osmium::implementation
         {
             devices.ReplaceAll(nextDevices);
             const auto desired = previousDevice.empty() ? hstring(connected) : previousDevice;
-            const auto found = std::ranges::find_if(nextDevices, [&](auto const& device) { return device.DeviceId() == desired; });
-            vm.SelectedDevice(found != nextDevices.end() ? *found : nextDevices.empty() ? RemoteDeviceEntry{nullptr} : nextDevices.front());
+            const auto found = std::ranges::find_if(nextDevices, [&](auto const& device)
+                                                    {
+                                                        return device.DeviceId() == desired;
+                                                    });
+            vm.SelectedDevice(found != nextDevices.end() ? *found : nextDevices.empty() ? RemoteDeviceEntry{ nullptr } : nextDevices.front());
         }
         const auto target = std::wstring(vm.TargetDeviceId());
         const bool ready = !connected.empty() && connected == target;
         const auto route = ready ? m_remoteSessions->PortMappingRoute() : 0;
         vm.UpdateConnection(ready, LocalizationService::GetString(!ready ? L"PortMapping_ConnectFirst" :
-            route == 4 ? L"PortMapping_ConnectedRelay" : route >= 1 && route <= 3 ? L"PortMapping_ConnectedDirect" : L"PortMapping_ConnectFirst"));
+                                                                  route == 4 ? L"PortMapping_ConnectedRelay" : route >= 1 && route <= 3 ? L"PortMapping_ConnectedDirect" : L"PortMapping_ConnectFirst"));
         std::vector<PortMappingEntry> nextRules;
         for (auto const& rule : m_settingsModel.PortMappingRules)
         {
             if (target.empty() || DeviceIdentity::NormalizeDeviceId(rule.DeviceId) != target) continue;
-            const bool pending = std::ranges::any_of(m_pendingPortMappings, [&](auto const& job) { return job.first == rule.Id; }) ||
+            const bool pending = std::ranges::any_of(m_pendingPortMappings, [&](auto const& job)
+                                                     {
+                                                         return job.first == rule.Id;
+                                                     }) ||
                 (ready && m_remoteSessions->IsPortMappingPending(rule));
-            const bool active = ready && m_remoteSessions->IsPortMappingActive(rule);
-            const auto address = rule.TargetAddress.find(L':') != std::wstring::npos ? L"[" + rule.TargetAddress + L"]" : rule.TargetAddress;
-            auto display = rule.Name + L"  127.0.0.1:" + std::to_wstring(rule.LocalPort) + L" → " + address + L":" + std::to_wstring(rule.TargetPort);
-            auto status = LocalizationService::GetString(pending ? L"PortMapping_AwaitingApproval" : active ? L"PortMapping_Active" : L"PortMapping_Off");
-            nextRules.emplace_back(rule.Id, hstring(display), hstring(status), active, pending);
+                                                     const bool active = ready && m_remoteSessions->IsPortMappingActive(rule);
+                                                     const auto address = rule.TargetAddress.find(L':') != std::wstring::npos ? L"[" + rule.TargetAddress + L"]" : rule.TargetAddress;
+                                                     auto display = rule.Name + L"  127.0.0.1:" + std::to_wstring(rule.LocalPort) + L" → " + address + L":" + std::to_wstring(rule.TargetPort);
+                                                     auto status = LocalizationService::GetString(pending ? L"PortMapping_AwaitingApproval" : active ? L"PortMapping_Active" : L"PortMapping_Off");
+                                                     nextRules.emplace_back(rule.Id, hstring(display), hstring(status), active, pending);
         }
         auto rules = vm.Mappings();
         bool changed = rules.Size() != nextRules.size();
@@ -540,8 +555,11 @@ namespace winrt::Osmium::implementation
         if (changed)
         {
             rules.ReplaceAll(nextRules);
-            const auto found = std::ranges::find_if(nextRules, [&](auto const& entry) { return previousRule && entry.Id() == previousRule.Id(); });
-            vm.SelectedMapping(found != nextRules.end() ? *found : PortMappingEntry{nullptr});
+            const auto found = std::ranges::find_if(nextRules, [&](auto const& entry)
+                                                    {
+                                                        return previousRule && entry.Id() == previousRule.Id();
+                                                    });
+            vm.SelectedMapping(found != nextRules.end() ? *found : PortMappingEntry{ nullptr });
         }
     }
 
@@ -587,12 +605,18 @@ namespace winrt::Osmium::implementation
         if (!selected) return;
         const auto id = selected.Id();
         auto& rules = m_settingsModel.PortMappingRules;
-        const auto found = std::ranges::find_if(rules, [&](auto const& rule) { return rule.Id == id; });
+        const auto found = std::ranges::find_if(rules, [&](auto const& rule)
+                                                {
+                                                    return rule.Id == id;
+                                                });
         if (found == rules.end()) return;
         if (action == L"Enable") StartSavedPortMapping(*found);
         else if (action == L"Disable")
         {
-            if (auto job = std::ranges::find_if(m_pendingPortMappings, [&](auto const& entry) { return entry.first == id; }); job != m_pendingPortMappings.end())
+            if (auto job = std::ranges::find_if(m_pendingPortMappings, [&](auto const& entry)
+                                                {
+                                                    return entry.first == id;
+                                                }); job != m_pendingPortMappings.end())
                 job->second.request_stop();
             else if (m_remoteSessions) m_remoteSessions->StopPortMapping(id);
             m_portMappingViewModel.Status(L"");
@@ -600,7 +624,10 @@ namespace winrt::Osmium::implementation
         else if (action == L"Delete" && !selected.Pending())
         {
             auto next = rules;
-            std::erase_if(next, [&](auto const& rule) { return rule.Id == id; });
+            std::erase_if(next, [&](auto const& rule)
+                          {
+                              return rule.Id == id;
+                          });
             if (SavePortMappingRules(std::move(next)) && m_remoteSessions) m_remoteSessions->StopPortMapping(id);
         }
         RefreshPortMappings();
@@ -622,7 +649,10 @@ namespace winrt::Osmium::implementation
         if (edit)
         {
             if (!selected || selected.Pending()) co_return;
-            const auto found = std::ranges::find_if(m_settingsModel.PortMappingRules, [&](auto const& item) { return item.Id == selected.Id(); });
+            const auto found = std::ranges::find_if(m_settingsModel.PortMappingRules, [&](auto const& item)
+                                                    {
+                                                        return item.Id == selected.Id();
+                                                    });
             if (found == m_settingsModel.PortMappingRules.end()) co_return;
             rule = *found;
         }
@@ -633,7 +663,13 @@ namespace winrt::Osmium::implementation
             rule.Id = id;
         }
         m_portMappingEditing = true;
-        struct ResetFlag { bool& Flag; ~ResetFlag() { Flag = false; } } reset{m_portMappingEditing};
+        struct ResetFlag
+        {
+            bool& Flag; ~ResetFlag()
+            {
+                Flag = false;
+            }
+        } reset{ m_portMappingEditing };
         try
         {
             const auto root = m_window.Content().as<FrameworkElement>().XamlRoot();
@@ -668,41 +704,44 @@ namespace winrt::Osmium::implementation
             dialog.DefaultButton(ContentDialogButton::Primary);
             auto saved = std::make_shared<std::optional<PortMappingRule>>();
             dialog.PrimaryButtonClick([rule, name, local, address, port, message, saved](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
-            {
-                const auto trim = [](std::wstring_view value)
-                {
-                    const auto first = value.find_first_not_of(L" \t\r\n");
-                    return first == std::wstring_view::npos ? std::wstring{} : std::wstring(value.substr(first, value.find_last_not_of(L" \t\r\n") - first + 1));
-                };
-                const auto parsePort = [&](std::wstring_view value) -> int
-                {
-                    int result{};
-                    for (const auto ch : trim(value))
-                    {
-                        if (ch < L'0' || ch > L'9') return 0;
-                        result = result * 10 + ch - L'0';
-                        if (result > 65535) return 0;
-                    }
-                    return result;
-                };
-                auto candidate = rule;
-                candidate.Name = trim(name.Text());
-                candidate.LocalPort = parsePort(local.Text());
-                candidate.TargetAddress = trim(address.Text());
-                candidate.TargetPort = parsePort(port.Text());
-                if (candidate.Name.empty() || !candidate.LocalPort || !candidate.TargetPort || !::Osmium::Core::IsValidPortMappingAddress(candidate.TargetAddress))
-                {
-                    args.Cancel(true);
-                    message.Text(LocalizationService::GetString(L"PortMapping_InvalidRule"));
-                    return;
-                }
-                *saved = std::move(candidate);
-            });
+                                      {
+                                          const auto trim = [](std::wstring_view value)
+                                              {
+                                                  const auto first = value.find_first_not_of(L" \t\r\n");
+                                                  return first == std::wstring_view::npos ? std::wstring{} : std::wstring(value.substr(first, value.find_last_not_of(L" \t\r\n") - first + 1));
+                                              };
+                                          const auto parsePort = [&](std::wstring_view value) -> int
+                                              {
+                                                  int result{};
+                                                  for (const auto ch : trim(value))
+                                                  {
+                                                      if (ch < L'0' || ch > L'9') return 0;
+                                                      result = result * 10 + ch - L'0';
+                                                      if (result > 65535) return 0;
+                                                  }
+                                                  return result;
+                                              };
+                                          auto candidate = rule;
+                                          candidate.Name = trim(name.Text());
+                                          candidate.LocalPort = parsePort(local.Text());
+                                          candidate.TargetAddress = trim(address.Text());
+                                          candidate.TargetPort = parsePort(port.Text());
+                                          if (candidate.Name.empty() || !candidate.LocalPort || !candidate.TargetPort || !::Osmium::Core::IsValidPortMappingAddress(candidate.TargetAddress))
+                                          {
+                                              args.Cancel(true);
+                                              message.Text(LocalizationService::GetString(L"PortMapping_InvalidRule"));
+                                              return;
+                                          }
+                                          *saved = std::move(candidate);
+                                      });
             if (co_await dialog.ShowAsync() != ContentDialogResult::Primary || !*saved || m_exiting) co_return;
             auto next = m_settingsModel.PortMappingRules;
             if (edit)
             {
-                const auto found = std::ranges::find_if(next, [&](auto const& item) { return item.Id == rule.Id; });
+                const auto found = std::ranges::find_if(next, [&](auto const& item)
+                                                        {
+                                                            return item.Id == rule.Id;
+                                                        });
                 if (found == next.end()) co_return;
                 *found = **saved;
             }
@@ -730,37 +769,49 @@ namespace winrt::Osmium::implementation
             m_portMappingViewModel.Status(::Osmium::Core::LocalizationService::GetString(L"PortMapping_ConnectFirst"));
             return;
         }
-        if (m_remoteSessions->IsPortMappingActive(rule) || std::ranges::any_of(m_pendingPortMappings, [&](auto const& job) { return job.first == rule.Id; })) return;
+        if (m_remoteSessions->IsPortMappingActive(rule) || std::ranges::any_of(m_pendingPortMappings, [&](auto const& job)
+                                                                               {
+                                                                                   return job.first == rule.Id;
+                                                                               })) return;
         std::stop_source cancellation;
         m_pendingPortMappings.emplace_back(rule.Id, cancellation);
         m_portMappingViewModel.Status(L"");
         const auto dispatcher = m_window.DispatcherQueue();
         auto* coordinator = m_remoteSessions.get();
         m_portMappingWorkers.emplace_back([weak = get_weak(), dispatcher, coordinator, rule = std::move(rule), cancellation](std::stop_token stop) mutable
-        {
-            std::stop_callback onStop(stop, [&] { cancellation.request_stop(); });
-            auto error = PortMappingError::MappingClosed;
-            try
-            {
-                if (!cancellation.stop_requested()) error = coordinator->StartPortMapping(rule, nullptr, cancellation.get_token());
-                if (cancellation.stop_requested() && error == PortMappingError::None)
-                {
-                    coordinator->StopPortMapping(rule.Id);
-                    error = PortMappingError::MappingClosed;
-                }
-            }
-            catch (...) { error = PortMappingError::MappingUnavailable; }
-            dispatcher.TryEnqueue([weak, id = rule.Id, deviceId = rule.DeviceId, error, cancellation]
-            {
-                if (auto self = weak.get(); self && !self->m_exiting)
-                {
-                    std::erase_if(self->m_pendingPortMappings, [&](auto const& job) { return job.first == id; });
-                    if (!cancellation.stop_requested() && ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(deviceId) == self->m_portMappingViewModel.TargetDeviceId())
-                        self->m_portMappingViewModel.Status(::Osmium::Core::PortMappingErrorMessage(error));
-                    self->RefreshPortMappings();
-                }
-            });
-        });
+                                          {
+                                              std::stop_callback onStop(stop, [&]
+                                                                        {
+                                                                            cancellation.request_stop();
+                                                                        });
+                                              auto error = PortMappingError::MappingClosed;
+                                              try
+                                              {
+                                                  if (!cancellation.stop_requested()) error = coordinator->StartPortMapping(rule, nullptr, cancellation.get_token());
+                                                  if (cancellation.stop_requested() && error == PortMappingError::None)
+                                                  {
+                                                      coordinator->StopPortMapping(rule.Id);
+                                                      error = PortMappingError::MappingClosed;
+                                                  }
+                                              }
+                                              catch (...)
+                                              {
+                                                  error = PortMappingError::MappingUnavailable;
+                                              }
+                                              dispatcher.TryEnqueue([weak, id = rule.Id, deviceId = rule.DeviceId, error, cancellation]
+                                                                    {
+                                                                        if (auto self = weak.get(); self && !self->m_exiting)
+                                                                        {
+                                                                            std::erase_if(self->m_pendingPortMappings, [&](auto const& job)
+                                                                                          {
+                                                                                              return job.first == id;
+                                                                                          });
+                                                                            if (!cancellation.stop_requested() && ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(deviceId) == self->m_portMappingViewModel.TargetDeviceId())
+                                                                                self->m_portMappingViewModel.Status(::Osmium::Core::PortMappingErrorMessage(error));
+                                                                            self->RefreshPortMappings();
+                                                                        }
+                                                                    });
+                                          });
         RefreshPortMappings();
     }
 
@@ -787,40 +838,40 @@ namespace winrt::Osmium::implementation
         m_portMappingViewModel.Status(L"Requesting an SSH tunnel…");
         const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         m_portMappingWorkers.emplace_back([weak = get_weak(), dispatcher, rule](std::stop_token stop)
-                                         {
-                                             auto strong = weak.get();
-                                             if (!strong || !strong->m_remoteSessions) return;
-                                             auto* app = strong.get();
-                                             strong = nullptr;
-                                             std::uint16_t localPort{};
-                                             const auto error = app->m_remoteSessions->StartPortMapping(rule, &localPort, stop);
-                                             if (!dispatcher) return;
-                                             dispatcher.TryEnqueue([weak, ruleId = rule.Id, deviceId = rule.DeviceId, localPort, error]
-                                                                   {
-                                                                       auto self = weak.get();
-                                                                       if (!self) return;
-                                                                       if (error != ::Osmium::Core::PortMappingError::None)
-                                                                       {
-                                                                           self->m_portMappingViewModel.Status(::Osmium::Core::PortMappingErrorMessage(error));
-                                                                           return;
-                                                                       }
-                                                                       winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow window;
-                                                                       window.SetTunnel(localPort, winrt::hstring(deviceId));
-                                                                       window.Closed([weak, ruleId](auto&&, auto&&)
-                                                                                     {
-                                                                                         if (auto app = weak.get())
-                                                                                         {
-                                                                                             if (app->m_remoteSessions) app->m_remoteSessions->StopPortMapping(ruleId);
-                                                                                             std::erase_if(app->m_shellWindows, [ruleId](auto const& entry)
-                                                                                                           {
-                                                                                                               return entry.first == ruleId;
-                                                                                                           });
-                                                                                         }
-                                                                                     });
-                                                                       self->m_shellWindows.emplace_back(ruleId, window);
-                                                                       window.Activate();
-                                                                   });
-                                         });
+                                          {
+                                              auto strong = weak.get();
+                                              if (!strong || !strong->m_remoteSessions) return;
+                                              auto* app = strong.get();
+                                              strong = nullptr;
+                                              std::uint16_t localPort{};
+                                              const auto error = app->m_remoteSessions->StartPortMapping(rule, &localPort, stop);
+                                              if (!dispatcher) return;
+                                              dispatcher.TryEnqueue([weak, ruleId = rule.Id, deviceId = rule.DeviceId, localPort, error]
+                                                                    {
+                                                                        auto self = weak.get();
+                                                                        if (!self) return;
+                                                                        if (error != ::Osmium::Core::PortMappingError::None)
+                                                                        {
+                                                                            self->m_portMappingViewModel.Status(::Osmium::Core::PortMappingErrorMessage(error));
+                                                                            return;
+                                                                        }
+                                                                        winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow window;
+                                                                        window.SetTunnel(localPort, winrt::hstring(deviceId));
+                                                                        window.Closed([weak, ruleId](auto&&, auto&&)
+                                                                                      {
+                                                                                          if (auto app = weak.get())
+                                                                                          {
+                                                                                              if (app->m_remoteSessions) app->m_remoteSessions->StopPortMapping(ruleId);
+                                                                                              std::erase_if(app->m_shellWindows, [ruleId](auto const& entry)
+                                                                                                            {
+                                                                                                                return entry.first == ruleId;
+                                                                                                            });
+                                                                                          }
+                                                                                      });
+                                                                        self->m_shellWindows.emplace_back(ruleId, window);
+                                                                        window.Activate();
+                                                                    });
+                                          });
     }
 
     std::wstring App::QuickLaunchTarget() const
@@ -1160,7 +1211,10 @@ namespace winrt::Osmium::implementation
 
     void App::HandleQuickLaunchAction(winrt::hstring const& action)
     {
-        if (action == L"SignIn") { m_window.NavigateTo(L"Account"); return; }
+        if (action == L"SignIn")
+        {
+            m_window.NavigateTo(L"Account"); return;
+        }
         if (action == L"Cancel")
         {
             CancelQuickLaunch(L"Request canceled."); return;
@@ -1323,7 +1377,7 @@ namespace winrt::Osmium::implementation
         m_remoteConnectViewModel.CanInitiateRemote(canInitiate);
         if (m_remoteSessions)
             m_remoteSessions->UpdateSessionVirtualDisplayAccount(m_account && m_account->IsLoggedIn() &&
-                !m_account->IsLocked() && !m_quickLaunchSigningOut ? m_account->UserId() : std::wstring{});
+                                                                 !m_account->IsLocked() && !m_quickLaunchSigningOut ? m_account->UserId() : std::wstring{});
         const auto remainingMs = canInitiate && m_remoteSessions ? m_remoteSessions->RemainingConnectCooldownMs() : 0;
         const auto seconds = static_cast<int32_t>((static_cast<std::int64_t>(remainingMs) + 999) / 1000);
         if (!refreshLabel && m_remoteConnectViewModel.ConnectCooldownSeconds() == seconds) return;
@@ -1357,7 +1411,7 @@ namespace winrt::Osmium::implementation
             m_remoteConnectViewModel.Status(L"Enter a valid device ID.");
             return;
         }
-        if (m_remoteSessionWindow) return;
+        if (m_remoteSessionWindow || !m_lanSessionWindows.empty()) return;
         const std::wstring targetName(::Osmium::Core::DeviceIdentity::FormatDeviceId(target));
         const std::wstring code(m_remoteConnectViewModel.AccessCode());
         const bool viewOnly = m_remoteConnectViewModel.ViewOnly(), relayOnly = m_remoteConnectViewModel.RelayOnly();
@@ -1371,14 +1425,14 @@ namespace winrt::Osmium::implementation
         connectionWindow.BeginConnection(hstring(targetName));
         m_remoteSessionWindow = connectionWindow;
         connectionWindow.Closed([weak = get_weak()](auto const& sender, auto const&)
-        {
-            if (auto app = weak.get(); app && app->m_remoteSessionWindow == sender)
-            {
-                app->m_remoteSessionWindow = nullptr;
-                const bool pending = std::exchange(app->m_remoteConnectionWindowPending, false);
-                if (pending) app->CancelClientConnect();
-            }
-        });
+                                {
+                                    if (auto app = weak.get(); app && app->m_remoteSessionWindow == sender)
+                                    {
+                                        app->m_remoteSessionWindow = nullptr;
+                                        const bool pending = std::exchange(app->m_remoteConnectionWindowPending, false);
+                                        if (pending) app->CancelClientConnect();
+                                    }
+                                });
         if (m_bossKeyHidden)
         {
             connectionWindow.SetBossKeyHidden(true);
@@ -1389,41 +1443,41 @@ namespace winrt::Osmium::implementation
         else connectionWindow.Activate();
         if (m_connectWorker.joinable()) m_connectWorker.join();
         m_connectWorker = std::jthread([weak = get_weak(), dispatcher, target, code, viewOnly, relayOnly](std::stop_token stop)
-                                      {
-                                          ::Osmium::Core::RemoteConnectResult result;
-                                          try
-                                          {
-                                              winrt::init_apartment(winrt::apartment_type::multi_threaded);
-                                              if (auto app = weak.get(); app && !stop.stop_requested())
-                                              {
-                                                  result = app->m_remoteSessions->Connect(target, code, viewOnly, relayOnly);
-                                                  if (stop.stop_requested() && result.accepted) app->m_remoteSessions->Cancel(result.sessionId);
-                                              }
-                                              winrt::uninit_apartment();
-                                          }
-                                          catch (...)
-                                          {
-                                              result.message = L"Could not start the remote connection.";
-                                          }
-                                          dispatcher.TryEnqueue([weak, result = std::move(result)]
-                                                                {
-                                                                    auto app = weak.get();
-                                                                    if (!app || app->m_exiting) return;
-                                                                    app->m_activeConnectSessionId = result.sessionId;
-                                                                    if (!result.accepted || !app->m_remoteSessions->HasClientSession(result.sessionId))
-                                                                    {
-                                                                        app->m_activeConnectSessionId.clear();
-                                                                        app->m_remoteConnectViewModel.IsConnecting(false);
-                                                                        const auto failure = result.accepted ? app->m_remoteSessions->LastState() : result.message;
-                                                                        app->m_remoteConnectViewModel.Status(failure);
-                                                                        if (app->m_remoteConnectionWindowPending && app->m_remoteSessionWindow)
-                                                                            app->m_remoteSessionWindow.ShowConnectionFailure(hstring(failure));
-                                                                        return;
-                                                                    }
-                                                                    if (app->m_connectCancelRequested) app->m_remoteSessions->Cancel(result.sessionId);
-                                                                    else app->m_remoteConnectViewModel.Status(app->m_remoteSessions->LastState());
-                                                                });
-                                      });
+                                       {
+                                           ::Osmium::Core::RemoteConnectResult result;
+                                           try
+                                           {
+                                               winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                                               if (auto app = weak.get(); app && !stop.stop_requested())
+                                               {
+                                                   result = app->m_remoteSessions->Connect(target, code, viewOnly, relayOnly);
+                                                   if (stop.stop_requested() && result.accepted) app->m_remoteSessions->Cancel(result.sessionId);
+                                               }
+                                               winrt::uninit_apartment();
+                                           }
+                                           catch (...)
+                                           {
+                                               result.message = L"Could not start the remote connection.";
+                                           }
+                                           dispatcher.TryEnqueue([weak, result = std::move(result)]
+                                                                 {
+                                                                     auto app = weak.get();
+                                                                     if (!app || app->m_exiting) return;
+                                                                     app->m_activeConnectSessionId = result.sessionId;
+                                                                     if (!result.accepted || !app->m_remoteSessions->HasClientSession(result.sessionId))
+                                                                     {
+                                                                         app->m_activeConnectSessionId.clear();
+                                                                         app->m_remoteConnectViewModel.IsConnecting(false);
+                                                                         const auto failure = result.accepted ? app->m_remoteSessions->LastState() : result.message;
+                                                                         app->m_remoteConnectViewModel.Status(failure);
+                                                                         if (app->m_remoteConnectionWindowPending && app->m_remoteSessionWindow)
+                                                                             app->m_remoteSessionWindow.ShowConnectionFailure(hstring(failure));
+                                                                         return;
+                                                                     }
+                                                                     if (app->m_connectCancelRequested) app->m_remoteSessions->Cancel(result.sessionId);
+                                                                     else app->m_remoteConnectViewModel.Status(app->m_remoteSessions->LastState());
+                                                                 });
+                                       });
     }
 
     void App::CancelClientConnect()
@@ -1487,7 +1541,10 @@ namespace winrt::Osmium::implementation
             if (action == L"ClearRecent") sessions.clear();
             else if (action == L"RemoveRecent")
             {
-                if (std::erase_if(sessions, [&](auto const& entry) { return entry.DeviceId == std::wstring_view(deviceId); }) == 0) return;
+                if (std::erase_if(sessions, [&](auto const& entry)
+                                  {
+                                      return entry.DeviceId == std::wstring_view(deviceId);
+                                  }) == 0) return;
             }
             else
             {
@@ -1527,17 +1584,31 @@ namespace winrt::Osmium::implementation
 
     void App::CloseRemoteSessionWindow() noexcept
     {
-        if (m_remoteSessionWindow)
+        const auto primary = m_remoteSessionWindow;
+        m_remoteSessionWindow = nullptr;
+        std::vector<winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow> secondary;
+        secondary.reserve(m_lanSessionWindows.size());
+        for (auto const& entry : m_lanSessionWindows)
+            if (entry.second != primary) secondary.push_back(entry.second);
+        m_lanSessionWindows.clear();
+        for (auto const& window : secondary)
         {
             try
             {
-                m_remoteSessionWindow.Close();
+                window.Close();
             }
             catch (...)
             {
             }
-            m_remoteSessionWindow = nullptr;
         }
+        if (primary)
+            try
+            {
+                primary.Close();
+            }
+            catch (...)
+            {
+            }
     }
 
     void App::RequestExit()
@@ -1570,7 +1641,6 @@ namespace winrt::Osmium::implementation
         if (m_quickLaunchHost) m_quickLaunchHost->Stop();
         if (m_signaling) m_signaling->Stop();
         if (m_remoteSessions) m_remoteSessions->StopHostSessions();
-        if (m_engine) m_engine->StopClientSession();
         try
         {
             m_window.Close();
@@ -1642,7 +1712,7 @@ namespace winrt::Osmium::implementation
                                                                       const bool active = ::Osmium::Core::IsServiceAutoStartEnabled();
                                                                       app->m_settingsViewModel.ServiceAutoStart(active);
                                                                       app->m_accountViewModel.AccountStatus(success ? L"Background host setting updated" :
-                                                                                                           L"Could not update the background host setting");
+                                                                                                            L"Could not update the background host setting");
                                                                   }
                                                               });
                     }).detach();
@@ -1667,129 +1737,129 @@ namespace winrt::Osmium::implementation
         m_accountViewModel.QrStatus(L"Creating a sign-in QR code…");
         const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         m_qrWorker = std::jthread([weak = get_weak(), dispatcher](std::stop_token stopToken)
-                                 {
-                                     auto app = weak.get();
-                                     if (!app) return;
-                                     try
-                                     {
-                                         const auto created = app->m_account->CreateQrLogin();
-                                         if (stopToken.stop_requested()) return;
-                                         if (!created.ok || !created.data || created.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
-                                         {
-                                             if (dispatcher) dispatcher.TryEnqueue([weak, code = created.code]
-                                                                                   {
-                                                                                       if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"Could not create QR sign-in session (" + std::to_wstring(code) + L")");
-                                                                                   });
-                                             return;
-                                         }
-                                         const auto session = created.data.GetObject();
-                                         const auto qrUrl = session.GetNamedString(L"qr_url", L"");
-                                         const auto pollUrl = session.GetNamedString(L"poll_url", L"");
-                                         const auto qrId = session.GetNamedString(L"qr_id", L"");
-                                         const auto pollSecret = session.GetNamedString(L"poll_secret", L"");
-                                         const int pollInterval = session.HasKey(L"poll_interval_ms")
-                                             ? static_cast<int>(session.GetNamedNumber(L"poll_interval_ms")) : 1500;
-                                         const int expiresIn = session.HasKey(L"expires_in")
-                                             ? static_cast<int>(session.GetNamedNumber(L"expires_in")) : 180;
-                                         if (qrUrl.empty() || pollUrl.empty() || qrId.empty() || pollSecret.empty())
-                                         {
-                                             if (dispatcher) dispatcher.TryEnqueue([weak]
-                                                                                   {
-                                                                                       if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"The QR sign-in response was incomplete.");
-                                                                                   });
-                                             return;
-                                         }
-                                         if (dispatcher) dispatcher.TryEnqueue([weak, qrUrl, qrId, pollSecret]
-                                                                               {
-                                                                                   if (auto target = weak.get())
-                                                                                   {
-                                                                                       target->m_qrId = qrId;
-                                                                                       target->m_qrPollSecret = pollSecret;
-                                                                                       target->m_accountViewModel.QrImageSource(::Osmium::Core::CreateQrCodeBitmap(qrUrl, 416));
-                                                                                       target->m_accountViewModel.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
-                                                                                       target->m_accountViewModel.QrStatus(L"Scan this code with your phone to sign in.");
-                                                                                   }
-                                                                               });
-                                         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(std::clamp(expiresIn, 15, 600));
-                                         const auto interval = std::chrono::milliseconds(std::clamp(pollInterval, 1000, 4000));
-                                         int networkErrors = 0;
-                                         while (!stopToken.stop_requested() && std::chrono::steady_clock::now() < deadline)
-                                         {
-                                             for (auto elapsed = std::chrono::milliseconds(0); elapsed < interval && !stopToken.stop_requested();
-                                                  elapsed += std::chrono::milliseconds(100)) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                                             if (stopToken.stop_requested()) return;
-                                             const auto status = app->m_account->PollQrLoginStatus(pollUrl, pollSecret);
-                                             if (status.code == ::Osmium::Core::OsmiumErrorCode::NetworkError)
-                                             {
-                                                 if (++networkErrors >= 6)
-                                                 {
-                                                     if (dispatcher) dispatcher.TryEnqueue([weak]
-                                                                                           {
-                                                                                               if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"QR sign-in expired after repeated network errors.");
-                                                                                           });
-                                                     return;
-                                                 }
-                                                 continue;
-                                             }
-                                             networkErrors = 0;
-                                             if (!status.ok || !status.data || status.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
-                                             {
-                                                 if (dispatcher) dispatcher.TryEnqueue([weak, code = status.code]
-                                                                                       {
-                                                                                           if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"QR sign-in expired (" + std::to_wstring(code) + L")");
-                                                                                       });
-                                                 return;
-                                             }
-                                             const auto data = status.data.GetObject();
-                                             const auto state = data.GetNamedString(L"state", L"");
-                                             if (state == L"scanned" || state == L"awaiting_confirm")
-                                             {
-                                                 const auto message = state == L"scanned" ? L"QR scanned; waiting for confirmation…" : L"Confirm sign-in on your phone…";
-                                                 if (dispatcher) dispatcher.TryEnqueue([weak, message]
-                                                                                       {
-                                                                                           if (auto target = weak.get()) target->m_accountViewModel.QrStatus(message);
-                                                                                       });
-                                             }
-                                             else if (state == L"confirmed")
-                                             {
-                                                 const bool applied = app->m_account->ApplyQrLoginSession(data);
-                                                 if (dispatcher) dispatcher.TryEnqueue([weak, applied]
-                                                                                       {
-                                                                                           if (auto target = weak.get())
-                                                                                           {
-                                                                                               target->m_accountViewModel.QrStatus(applied ? L"QR sign-in succeeded." : L"QR sign-in returned an invalid session.");
-                                                                                               target->m_accountViewModel.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
-                                                                                               target->m_qrId.clear(); target->m_qrPollSecret.clear();
-                                                                                               if (applied)
-                                                                                               {
-                                                                                                   target->OnAccountAuthenticated();
-                                                                                               }
-                                                                                           }
-                                                                                       });
-                                                 return;
-                                             }
-                                             else if (state == L"cancelled" || state == L"expired")
-                                             {
-                                                 if (dispatcher) dispatcher.TryEnqueue([weak]
-                                                                                       {
-                                                                                           if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"QR sign-in was cancelled or expired.");
-                                                                                       });
-                                                 return;
-                                             }
-                                         }
-                                         if (!stopToken.stop_requested() && dispatcher) dispatcher.TryEnqueue([weak]
-                                                                                                              {
-                                                                                                                  if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"QR sign-in expired.");
-                                                                                                              });
-                                     }
-                                     catch (std::exception const& error)
-                                     {
-                                         if (dispatcher) dispatcher.TryEnqueue([weak, message = std::string(error.what())]
-                                                                               {
-                                                                                   if (auto target = weak.get()) target->m_accountViewModel.QrStatus(winrt::to_hstring(message));
-                                                                               });
-                                     }
-                                 });
+                                  {
+                                      auto app = weak.get();
+                                      if (!app) return;
+                                      try
+                                      {
+                                          const auto created = app->m_account->CreateQrLogin();
+                                          if (stopToken.stop_requested()) return;
+                                          if (!created.ok || !created.data || created.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+                                          {
+                                              if (dispatcher) dispatcher.TryEnqueue([weak, code = created.code]
+                                                                                    {
+                                                                                        if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"Could not create QR sign-in session (" + std::to_wstring(code) + L")");
+                                                                                    });
+                                              return;
+                                          }
+                                          const auto session = created.data.GetObject();
+                                          const auto qrUrl = session.GetNamedString(L"qr_url", L"");
+                                          const auto pollUrl = session.GetNamedString(L"poll_url", L"");
+                                          const auto qrId = session.GetNamedString(L"qr_id", L"");
+                                          const auto pollSecret = session.GetNamedString(L"poll_secret", L"");
+                                          const int pollInterval = session.HasKey(L"poll_interval_ms")
+                                              ? static_cast<int>(session.GetNamedNumber(L"poll_interval_ms")) : 1500;
+                                          const int expiresIn = session.HasKey(L"expires_in")
+                                              ? static_cast<int>(session.GetNamedNumber(L"expires_in")) : 180;
+                                          if (qrUrl.empty() || pollUrl.empty() || qrId.empty() || pollSecret.empty())
+                                          {
+                                              if (dispatcher) dispatcher.TryEnqueue([weak]
+                                                                                    {
+                                                                                        if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"The QR sign-in response was incomplete.");
+                                                                                    });
+                                              return;
+                                          }
+                                          if (dispatcher) dispatcher.TryEnqueue([weak, qrUrl, qrId, pollSecret]
+                                                                                {
+                                                                                    if (auto target = weak.get())
+                                                                                    {
+                                                                                        target->m_qrId = qrId;
+                                                                                        target->m_qrPollSecret = pollSecret;
+                                                                                        target->m_accountViewModel.QrImageSource(::Osmium::Core::CreateQrCodeBitmap(qrUrl, 416));
+                                                                                        target->m_accountViewModel.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Visible);
+                                                                                        target->m_accountViewModel.QrStatus(L"Scan this code with your phone to sign in.");
+                                                                                    }
+                                                                                });
+                                          const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(std::clamp(expiresIn, 15, 600));
+                                          const auto interval = std::chrono::milliseconds(std::clamp(pollInterval, 1000, 4000));
+                                          int networkErrors = 0;
+                                          while (!stopToken.stop_requested() && std::chrono::steady_clock::now() < deadline)
+                                          {
+                                              for (auto elapsed = std::chrono::milliseconds(0); elapsed < interval && !stopToken.stop_requested();
+                                                   elapsed += std::chrono::milliseconds(100)) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                                              if (stopToken.stop_requested()) return;
+                                              const auto status = app->m_account->PollQrLoginStatus(pollUrl, pollSecret);
+                                              if (status.code == ::Osmium::Core::OsmiumErrorCode::NetworkError)
+                                              {
+                                                  if (++networkErrors >= 6)
+                                                  {
+                                                      if (dispatcher) dispatcher.TryEnqueue([weak]
+                                                                                            {
+                                                                                                if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"QR sign-in expired after repeated network errors.");
+                                                                                            });
+                                                      return;
+                                                  }
+                                                  continue;
+                                              }
+                                              networkErrors = 0;
+                                              if (!status.ok || !status.data || status.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+                                              {
+                                                  if (dispatcher) dispatcher.TryEnqueue([weak, code = status.code]
+                                                                                        {
+                                                                                            if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"QR sign-in expired (" + std::to_wstring(code) + L")");
+                                                                                        });
+                                                  return;
+                                              }
+                                              const auto data = status.data.GetObject();
+                                              const auto state = data.GetNamedString(L"state", L"");
+                                              if (state == L"scanned" || state == L"awaiting_confirm")
+                                              {
+                                                  const auto message = state == L"scanned" ? L"QR scanned; waiting for confirmation…" : L"Confirm sign-in on your phone…";
+                                                  if (dispatcher) dispatcher.TryEnqueue([weak, message]
+                                                                                        {
+                                                                                            if (auto target = weak.get()) target->m_accountViewModel.QrStatus(message);
+                                                                                        });
+                                              }
+                                              else if (state == L"confirmed")
+                                              {
+                                                  const bool applied = app->m_account->ApplyQrLoginSession(data);
+                                                  if (dispatcher) dispatcher.TryEnqueue([weak, applied]
+                                                                                        {
+                                                                                            if (auto target = weak.get())
+                                                                                            {
+                                                                                                target->m_accountViewModel.QrStatus(applied ? L"QR sign-in succeeded." : L"QR sign-in returned an invalid session.");
+                                                                                                target->m_accountViewModel.QrImageVisibility(winrt::Microsoft::UI::Xaml::Visibility::Collapsed);
+                                                                                                target->m_qrId.clear(); target->m_qrPollSecret.clear();
+                                                                                                if (applied)
+                                                                                                {
+                                                                                                    target->OnAccountAuthenticated();
+                                                                                                }
+                                                                                            }
+                                                                                        });
+                                                  return;
+                                              }
+                                              else if (state == L"cancelled" || state == L"expired")
+                                              {
+                                                  if (dispatcher) dispatcher.TryEnqueue([weak]
+                                                                                        {
+                                                                                            if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"QR sign-in was cancelled or expired.");
+                                                                                        });
+                                                  return;
+                                              }
+                                          }
+                                          if (!stopToken.stop_requested() && dispatcher) dispatcher.TryEnqueue([weak]
+                                                                                                               {
+                                                                                                                   if (auto target = weak.get()) target->m_accountViewModel.QrStatus(L"QR sign-in expired.");
+                                                                                                               });
+                                      }
+                                      catch (std::exception const& error)
+                                      {
+                                          if (dispatcher) dispatcher.TryEnqueue([weak, message = std::string(error.what())]
+                                                                                {
+                                                                                    if (auto target = weak.get()) target->m_accountViewModel.QrStatus(winrt::to_hstring(message));
+                                                                                });
+                                      }
+                                  });
     }
 
     void App::CancelQrLogin()
@@ -1823,21 +1893,21 @@ namespace winrt::Osmium::implementation
         const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         m_settingsViewModel.SystemServiceStatus(LocalizationService::GetString(install ? L"Home_ServiceInstalling" : L"Home_ServiceRemoving"));
         std::thread([weak = get_weak(), dispatcher, install]
-        {
-            const bool success = ::Osmium::Core::RunElevatedCommand(install ? L"--install-service" : L"--uninstall-service");
-            if (dispatcher) dispatcher.TryEnqueue([weak, install, success]
-            {
-                if (auto app = weak.get(); app && !app->m_exiting)
-                {
-                    app->m_serviceInstallerBusy = false;
-                    app->m_homeNextServiceCheck = {};
-                    app->RefreshHomeActions();
-                    app->m_settingsViewModel.SystemServiceStatus(LocalizationService::GetString(!success ? L"Home_ServiceFailed" :
-                        app->m_homeServiceReady ? L"Home_ServiceRunning" : install ? L"Home_ServiceInstalled" : L"Home_ServiceRemoved"));
-                    if (!success) app->ShowErrorDialog(LocalizationService::GetString(L"Home_ServiceFailed"));
-                }
-            });
-        }).detach();
+                    {
+                        const bool success = ::Osmium::Core::RunElevatedCommand(install ? L"--install-service" : L"--uninstall-service");
+                        if (dispatcher) dispatcher.TryEnqueue([weak, install, success]
+                                                              {
+                                                                  if (auto app = weak.get(); app && !app->m_exiting)
+                                                                  {
+                                                                      app->m_serviceInstallerBusy = false;
+                                                                      app->m_homeNextServiceCheck = {};
+                                                                      app->RefreshHomeActions();
+                                                                      app->m_settingsViewModel.SystemServiceStatus(LocalizationService::GetString(!success ? L"Home_ServiceFailed" :
+                                                                                                                                                  app->m_homeServiceReady ? L"Home_ServiceRunning" : install ? L"Home_ServiceInstalled" : L"Home_ServiceRemoved"));
+                                                                      if (!success) app->ShowErrorDialog(LocalizationService::GetString(L"Home_ServiceFailed"));
+                                                                  }
+                                                              });
+                    }).detach();
     }
 
     void App::HandleRemotePowerMessage(winrt::Windows::Data::Json::JsonObject const& message)
@@ -1932,7 +2002,10 @@ namespace winrt::Osmium::implementation
         auto prompt = m_lanRemote->TakeIncomingPairingPrompt();
         if (!prompt) return;
         m_lanPairingPromptVisible = true;
-        try { ShowLanPairingPrompt(std::move(*prompt)); }
+        try
+        {
+            ShowLanPairingPrompt(std::move(*prompt));
+        }
         catch (...)
         {
             m_lanRemote->CompleteIncomingPairing(false);
@@ -1946,7 +2019,7 @@ namespace winrt::Osmium::implementation
         bool approved{};
         try
         {
-            const std::array arguments{prompt.PeerName, prompt.PeerAddress, prompt.Code};
+            const std::array arguments{ prompt.PeerName, prompt.PeerAddress, prompt.Code };
             const auto message = ::Osmium::Core::LocalizationService::Format(L"Lan_PairIncomingFmt", arguments);
             approved = co_await self->m_window.ConfirmLanPairingAsync(hstring(message));
         }
@@ -1957,8 +2030,46 @@ namespace winrt::Osmium::implementation
         {
             if (self->m_lanRemote) self->m_lanRemote->CompleteIncomingPairing(approved);
         }
-        catch (...) { }
+        catch (...)
+        {
+        }
         self->m_lanPairingPromptVisible = false;
+    }
+
+    winrt::fire_and_forget App::ShowLanAccessApproval(std::wstring peerName, std::wstring peerAddress,
+                                                      ::Osmium::Core::LanDeadline deadline, std::stop_token cancellation,
+                                                      std::shared_ptr<std::promise<bool>> result)
+    {
+        if (cancellation.stop_requested() || std::chrono::steady_clock::now() >= deadline)
+        {
+            try
+            {
+                result->set_value(false);
+            }
+            catch (...)
+            {
+            }
+            co_return;
+        }
+        auto self = get_strong();
+        bool approved{};
+        try
+        {
+            const std::array arguments{ peerName, peerAddress };
+            const auto message = ::Osmium::Core::LocalizationService::Format(L"Lan_AccessPromptFmt", arguments);
+            auto* window = winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::MainWindow>(self->m_window);
+            approved = co_await window->ConfirmLanAccessAsync(hstring(message), cancellation, deadline);
+        }
+        catch (...)
+        {
+        }
+        try
+        {
+            result->set_value(approved);
+        }
+        catch (...)
+        {
+        }
     }
 
     winrt::fire_and_forget App::ShowPortMappingApproval(std::wstring address, int port,
@@ -2147,7 +2258,10 @@ namespace winrt::Osmium::implementation
         const auto id = m_window.SelectedPeerDeviceId();
         if (id.empty() || id == m_deviceId) return std::nullopt;
         const auto devices = m_account->Devices();
-        const auto found = std::ranges::find_if(devices, [&](auto const& device) { return device.deviceId == std::wstring_view(id); });
+        const auto found = std::ranges::find_if(devices, [&](auto const& device)
+                                                {
+                                                    return device.deviceId == std::wstring_view(id);
+                                                });
         if (found == devices.end()) return std::nullopt;
         return *found;
     }
@@ -2160,17 +2274,19 @@ namespace winrt::Osmium::implementation
         const std::wstring controller = device->controllerUserId == m_account->UserId() && !device->controllerDeviceName.empty() ?
             device->controllerDeviceName : !device->controllerUserName.empty() ? device->controllerUserName :
             !device->controllerDeviceName.empty() ? device->controllerDeviceName : LocalizationService::GetString(L"Acc_DefaultUser");
-        const std::array sessionArgs{controller, device->hostDisplayName.empty() ? device->deviceName : device->hostDisplayName};
+        const std::array sessionArgs{ controller, device->hostDisplayName.empty() ? device->deviceName : device->hostDisplayName };
         const auto sessionTitle = LocalizationService::Format(L"Session_WhoControllingWhomFmt", sessionArgs);
         std::wstring lastActive = L"-";
         if (device->lastActiveAt > 0)
         {
             try
             {
-                const auto time = std::chrono::sys_time<std::chrono::milliseconds>{std::chrono::milliseconds{device->lastActiveAt}};
+                const auto time = std::chrono::sys_time<std::chrono::milliseconds>{ std::chrono::milliseconds{ device->lastActiveAt } };
                 lastActive = std::format(L"{:%Y-%m-%d %H:%M:%S}", std::chrono::floor<std::chrono::seconds>(std::chrono::current_zone()->to_local(time)));
             }
-            catch (...) {}
+            catch (...)
+            {
+            }
         }
         std::wstring wallpaperPath;
         try
@@ -2178,10 +2294,12 @@ namespace winrt::Osmium::implementation
             EnsureWallpaperStore();
             wallpaperPath = m_wallpapers->GetWallpaperPath(device->deviceId).native();
         }
-        catch (...) {}
+        catch (...)
+        {
+        }
         m_window.PeerDetails().SetDevice(::Osmium::Core::DeviceIdentity::FormatDeviceId(device->deviceId), device->deviceName, device->osVersion,
-            device->lastIp, lastActive, device->online, device->isBeingControlled, sessionTitle,
-            ::Osmium::Core::DeviceIdentity::FormatDeviceId(device->controllerDeviceId), wallpaperPath);
+                                         device->lastIp, lastActive, device->online, device->isBeingControlled, sessionTitle,
+                                         ::Osmium::Core::DeviceIdentity::FormatDeviceId(device->controllerDeviceId), wallpaperPath);
         RefreshPeerActions();
     }
 
@@ -2221,26 +2339,26 @@ namespace winrt::Osmium::implementation
         if (extendedDisplayActive)
         {
             using ::Osmium::Core::LocalizationService;
-            const std::array dimensions{std::to_wstring(active->Width), std::to_wstring(active->Height),
-                std::to_wstring(active->RefreshRate)};
-            const std::array output{active->OutputName};
+            const std::array dimensions{ std::to_wstring(active->Width), std::to_wstring(active->Height),
+                std::to_wstring(active->RefreshRate) };
+            const std::array output{ active->OutputName };
             displayStatus = LocalizationService::Format(L"ExtDisplay_ActiveBannerTitleFmt", dimensions) + L"\n" +
                 LocalizationService::Format(L"ExtDisplay_ActiveBannerDescFmt", output);
         }
         const bool extendedDisplayVisible = m_engine && ::Osmium::Core::SupportsVirtualDisplay() &&
             ::Osmium::Core::RemoteSessionCoordinator::SupportsExtendedDisplayTarget(*device);
         page.SetExtendedDisplayAction(extendedDisplayVisible, extendedDisplayActive ||
-            (authorized && device->online && m_remoteSessions && !m_extendedDisplayBusy), extendedDisplayActive, displayStatus);
+                                      (authorized && device->online && m_remoteSessions && !m_extendedDisplayBusy), extendedDisplayActive, displayStatus);
         page.SetActions(computer, connect, disconnect, blacklist, cooldown, duration);
         page.SetRemoteUpdateAction(authorized && device->online && device->supportsRemoteUpdate,
-            !m_peerRemoteUpdateBusy && !m_peerManagementBusy);
+                                   !m_peerRemoteUpdateBusy && !m_peerManagementBusy);
         const bool canManage = authorized && !m_peerRemoteUpdateBusy && !m_peerManagementBusy && (!m_remoteSessions || !m_remoteSessions->IsHostStreaming());
         const bool power = computer && device->allowRemotePower;
         const bool profileComplete = m_account->IsProfileComplete();
         const bool canPower = power && canManage && profileComplete;
         const bool hasMacs = !device->wolMacs.empty();
         page.SetManagementActions(canManage, power && !device->online, power && device->online,
-            canPower && !device->online && hasMacs, canPower && device->online, profileComplete, hasMacs);
+                                  canPower && !device->online && hasMacs, canPower && device->online, profileComplete, hasMacs);
     }
 
     void App::HandlePeerAction(hstring const& action)
@@ -2299,12 +2417,12 @@ namespace winrt::Osmium::implementation
         bool ok = false;
         int code = ::Osmium::Core::OsmiumErrorCode::AccountAuthRequired;
         const auto current = [&]
-        {
-            return !m_exiting && !m_quickLaunchSigningOut && m_account && m_account->IsLoggedIn() &&
-                !m_account->IsLocked() && m_account->UserId() == userId &&
-                (!m_remoteSessions || !m_remoteSessions->HasActiveSessions()) && !::Osmium::Core::IsServiceHostStreaming() &&
-                (local ? m_deviceId == deviceId : m_window.SelectedPeerDeviceId() == deviceId);
-        };
+            {
+                return !m_exiting && !m_quickLaunchSigningOut && m_account && m_account->IsLoggedIn() &&
+                    !m_account->IsLocked() && m_account->UserId() == userId &&
+                    (!m_remoteSessions || !m_remoteSessions->HasActiveSessions()) && !::Osmium::Core::IsServiceHostStreaming() &&
+                    (local ? m_deviceId == deviceId : m_window.SelectedPeerDeviceId() == deviceId);
+            };
         if (current())
         {
             co_await winrt::resume_background();
@@ -2315,7 +2433,10 @@ namespace winrt::Osmium::implementation
                 ok = result.ok;
                 code = result.code;
             }
-            catch (...) { code = ::Osmium::Core::OsmiumErrorCode::NetworkError; }
+            catch (...)
+            {
+                code = ::Osmium::Core::OsmiumErrorCode::NetworkError;
+            }
             co_await uiThread;
         }
         try
@@ -2328,7 +2449,9 @@ namespace winrt::Osmium::implementation
                 errorText.Visibility(Microsoft::UI::Xaml::Visibility::Visible);
             }
         }
-        catch (...) {}
+        catch (...)
+        {
+        }
         deferral.Complete();
     }
 
@@ -2348,33 +2471,36 @@ namespace winrt::Osmium::implementation
         const bool rename = action == L"Rename";
         const bool wake = action == L"Wake";
         if (!rename && (!device->IsComputerDevice() || !device->allowRemotePower || !m_account->IsProfileComplete() ||
-            (wake ? device->online || device->wolMacs.empty() : !device->online))) co_return;
+                        (wake ? device->online || device->wolMacs.empty() : !device->online))) co_return;
 
         m_peerManagementBusy = true;
         struct ResetBusy
         {
             bool& busy;
-            ~ResetBusy() { busy = false; }
-        } resetBusy{m_peerManagementBusy};
+            ~ResetBusy()
+            {
+                busy = false;
+            }
+        } resetBusy{ m_peerManagementBusy };
 
         const auto id = hstring(device->deviceId);
         const auto name = device->deviceName.empty() ? ::Osmium::Core::DeviceIdentity::FormatDeviceId(device->deviceId) : device->deviceName;
         const winrt::apartment_context uiThread;
         auto showMessage = [root, page](std::wstring_view title, std::wstring_view message) -> ContentDialog
-        {
-            TextBlock body;
-            body.Text(message);
-            body.TextWrapping(TextWrapping::Wrap);
-            body.MaxWidth(420);
-            ContentDialog dialog;
-            dialog.XamlRoot(root);
-            dialog.RequestedTheme(page.ActualTheme());
-            dialog.Title(box_value(hstring{ title }));
-            dialog.Content(body);
-            dialog.CloseButtonText(LocalizationService::GetString(L"Assist_OkBtn"));
-            dialog.DefaultButton(ContentDialogButton::Close);
-            return dialog;
-        };
+            {
+                TextBlock body;
+                body.Text(message);
+                body.TextWrapping(TextWrapping::Wrap);
+                body.MaxWidth(420);
+                ContentDialog dialog;
+                dialog.XamlRoot(root);
+                dialog.RequestedTheme(page.ActualTheme());
+                dialog.Title(box_value(hstring{ title }));
+                dialog.Content(body);
+                dialog.CloseButtonText(LocalizationService::GetString(L"Assist_OkBtn"));
+                dialog.DefaultButton(ContentDialogButton::Close);
+                return dialog;
+            };
 
         try
         {
@@ -2387,9 +2513,9 @@ namespace winrt::Osmium::implementation
                 nameBox.PlaceholderText(originalName);
                 nameBox.Text(device->customName);
                 nameBox.MaxLength(24);
-                nameBox.CornerRadius(CornerRadius{6, 6, 6, 6});
+                nameBox.CornerRadius(CornerRadius{ 6, 6, 6, 6 });
                 TextBlock hint;
-                const std::array hintArgs{originalName};
+                const std::array hintArgs{ originalName };
                 hint.Text(LocalizationService::Format(L"Set_DeviceRenameHintFmt", hintArgs));
                 hint.TextWrapping(TextWrapping::Wrap);
                 TextBlock error;
@@ -2413,15 +2539,15 @@ namespace winrt::Osmium::implementation
                 dialog.DefaultButton(ContentDialogButton::Primary);
                 const auto renameUser = m_account->UserId();
                 dialog.PrimaryButtonClick([weak = get_weak(), id, nameBox, error, renameUser](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
-                {
-                    if (auto app = weak.get()) app->SubmitDeviceRename(id, nameBox.Text(), renameUser, false, args, error);
-                    else args.Cancel(true);
-                });
+                                          {
+                                              if (auto app = weak.get()) app->SubmitDeviceRename(id, nameBox.Text(), renameUser, false, args, error);
+                                              else args.Cancel(true);
+                                          });
                 dialog.SecondaryButtonClick([weak = get_weak(), id, error, renameUser](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
-                {
-                    if (auto app = weak.get()) app->SubmitDeviceRename(id, L"", renameUser, false, args, error);
-                    else args.Cancel(true);
-                });
+                                            {
+                                                if (auto app = weak.get()) app->SubmitDeviceRename(id, L"", renameUser, false, args, error);
+                                                else args.Cancel(true);
+                                            });
                 const auto result = co_await dialog.ShowAsync();
                 if (result != ContentDialogResult::None && !m_exiting) RefreshAccountDevices();
                 co_return;
@@ -2430,7 +2556,7 @@ namespace winrt::Osmium::implementation
             const bool restart = action == L"Restart";
             if (!wake)
             {
-                const std::array args{name};
+                const std::array args{ name };
                 auto confirmation = showMessage(
                     LocalizationService::GetString(restart ? L"Power_ConfirmRestartTitle" : L"Power_ConfirmShutdownTitle"),
                     LocalizationService::Format(restart ? L"Power_ConfirmRestartBodyFmt" : L"Power_ConfirmShutdownBodyFmt", args));
@@ -2452,7 +2578,9 @@ namespace winrt::Osmium::implementation
                 const WorkerApartment apartment;
                 result = m_account->SendRemotePower(id, wake ? L"wake" : restart ? L"restart" : L"shutdown");
             }
-            catch (...) {}
+            catch (...)
+            {
+            }
             co_await uiThread;
             if (m_exiting) co_return;
             std::wstring message;
@@ -2461,35 +2589,35 @@ namespace winrt::Osmium::implementation
                 using Error = ::Osmium::Core::OsmiumErrorCode;
                 switch (result.errorCode)
                 {
-                case Error::DeviceOffline: message = LocalizationService::GetString(L"Power_ErrDeviceOffline"); break;
-                case Error::SelfConnect: message = LocalizationService::GetString(L"Power_ErrSelfTarget"); break;
-                case Error::PowerDisabled: message = LocalizationService::GetString(L"Power_ErrDisabled"); break;
-                case Error::PowerUnsupported: message = LocalizationService::GetString(L"Power_ErrUnsupported"); break;
-                case Error::PowerCooldown: message = LocalizationService::GetString(L"Power_ErrCooldown"); break;
-                default: message = AccountError(result.errorCode, LocalizationService::GetString(L"Power_DockLabel") + L": "); break;
+                    case Error::DeviceOffline: message = LocalizationService::GetString(L"Power_ErrDeviceOffline"); break;
+                    case Error::SelfConnect: message = LocalizationService::GetString(L"Power_ErrSelfTarget"); break;
+                    case Error::PowerDisabled: message = LocalizationService::GetString(L"Power_ErrDisabled"); break;
+                    case Error::PowerUnsupported: message = LocalizationService::GetString(L"Power_ErrUnsupported"); break;
+                    case Error::PowerCooldown: message = LocalizationService::GetString(L"Power_ErrCooldown"); break;
+                    default: message = AccountError(result.errorCode, LocalizationService::GetString(L"Power_DockLabel") + L": "); break;
                 }
             }
             else if (wake)
             {
                 if (result.alreadyOnline)
                 {
-                    const std::array args{name};
+                    const std::array args{ name };
                     message = LocalizationService::Format(L"Power_WakeAlreadyOnlineFmt", args);
                 }
                 else if (result.relayedCount > 0)
                 {
-                    const std::array args{name, std::to_wstring(result.relayedCount)};
+                    const std::array args{ name, std::to_wstring(result.relayedCount) };
                     message = LocalizationService::Format(L"Power_WakeSentWithRelayFmt", args);
                 }
                 else
                 {
-                    const std::array args{name};
+                    const std::array args{ name };
                     message = LocalizationService::Format(L"Power_WakeSentLanOnlyFmt", args);
                 }
             }
             else
             {
-                const std::array args{name, std::to_wstring(std::max(1, result.delaySeconds))};
+                const std::array args{ name, std::to_wstring(std::max(1, result.delaySeconds)) };
                 message = LocalizationService::Format(restart ? L"Power_RestartSentFmt" : L"Power_ShutdownSentFmt", args);
             }
             auto resultDialog = showMessage(LocalizationService::GetString(L"Power_DockLabel"), message);
@@ -2530,34 +2658,37 @@ namespace winrt::Osmium::implementation
         struct ResetBusy
         {
             bool& busy;
-            ~ResetBusy() { busy = false; }
-        } resetBusy{m_peerRemoteUpdateBusy};
+            ~ResetBusy()
+            {
+                busy = false;
+            }
+        } resetBusy{ m_peerRemoteUpdateBusy };
 
         const auto isCurrent = [&]
-        {
-            return !m_exiting && !m_quickLaunchSigningOut && m_account->IsLoggedIn() && !m_account->IsLocked() &&
-                m_account->UserId() == userId && m_window.SelectedPeerDeviceId() == id && page.XamlRoot() == root;
-        };
+            {
+                return !m_exiting && !m_quickLaunchSigningOut && m_account->IsLoggedIn() && !m_account->IsLocked() &&
+                    m_account->UserId() == userId && m_window.SelectedPeerDeviceId() == id && page.XamlRoot() == root;
+            };
         const auto createDialog = [&](std::wstring_view message)
-        {
-            TextBlock body;
-            body.Text(message);
-            body.TextWrapping(TextWrapping::Wrap);
-            body.MaxWidth(400);
-            ContentDialog dialog;
-            dialog.XamlRoot(root);
-            dialog.RequestedTheme(page.ActualTheme());
-            dialog.Title(box_value(hstring(LocalizationService::GetString(L"Peer_RemoteUpdate"))));
-            dialog.Content(body);
-            dialog.CloseButtonText(LocalizationService::GetString(L"Assist_OkBtn"));
-            dialog.DefaultButton(ContentDialogButton::Close);
-            return dialog;
-        };
+            {
+                TextBlock body;
+                body.Text(message);
+                body.TextWrapping(TextWrapping::Wrap);
+                body.MaxWidth(400);
+                ContentDialog dialog;
+                dialog.XamlRoot(root);
+                dialog.RequestedTheme(page.ActualTheme());
+                dialog.Title(box_value(hstring(LocalizationService::GetString(L"Peer_RemoteUpdate"))));
+                dialog.Content(body);
+                dialog.CloseButtonText(LocalizationService::GetString(L"Assist_OkBtn"));
+                dialog.DefaultButton(ContentDialogButton::Close);
+                return dialog;
+            };
 
         try
         {
             RefreshPeerActions();
-            const std::array args{device->deviceName};
+            const std::array args{ device->deviceName };
             auto confirm = createDialog(LocalizationService::Format(L"Peer_RemoteUpdateConfirm", args));
             confirm.PrimaryButtonText(LocalizationService::GetString(L"Peer_RemoteUpdate"));
             confirm.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
@@ -2577,7 +2708,9 @@ namespace winrt::Osmium::implementation
                 if (result.ok && result.data && result.data.ValueType() == Windows::Data::Json::JsonValueType::Object)
                     status = result.data.GetObject().GetNamedString(L"status", L"");
             }
-            catch (...) {}
+            catch (...)
+            {
+            }
             co_await uiThread;
             if (!isCurrent()) co_return;
 
@@ -2679,7 +2812,7 @@ namespace winrt::Osmium::implementation
                                                                   if (auto app = weak.get())
                                                                   {
                                                                       app->m_accountViewModel.AccountStatus(ok ? L"Account profile updated" :
-                                                                                                           L"Profile update failed (" + std::to_wstring(code) + L")");
+                                                                                                            L"Profile update failed (" + std::to_wstring(code) + L")");
                                                                       if (ok) app->m_accountViewModel.AccountUsername(app->m_account->Username());
                                                                   }
                                                               });
@@ -2714,8 +2847,8 @@ namespace winrt::Osmium::implementation
                                                               {
                                                                   if (auto app = weak.get())
                                                                       app->m_accountViewModel.AccountStatus(result.ok ? L"Power request accepted · local WoL packets " +
-                                                                                                           std::to_wstring(result.localPacketsSent) : L"Power request failed (" +
-                                                                                                           std::to_wstring(result.errorCode) + L")");
+                                                                                                            std::to_wstring(result.localPacketsSent) : L"Power request failed (" +
+                                                                                                            std::to_wstring(result.errorCode) + L")");
                                                               });
                     }).detach();
     }
@@ -2727,7 +2860,7 @@ namespace winrt::Osmium::implementation
         const bool signedIn = m_account && m_account->IsLoggedIn() && !m_account->IsLocked() && !m_quickLaunchSigningOut;
         const bool busy = (m_remoteSessions && m_remoteSessions->HasActiveSessions()) || ::Osmium::Core::IsServiceHostStreaming();
         m_quickLaunchViewModel.UpdatePageState(signedIn, m_quickLaunchAppsLoading || m_quickLaunchDeleting,
-            m_settingsModel.HostAllowQuickLaunch, m_identityInitialized && !busy);
+                                               m_settingsModel.HostAllowQuickLaunch, m_identityInitialized && !busy);
         m_quickLaunchPageSyncing = false;
     }
 
@@ -2757,10 +2890,13 @@ namespace winrt::Osmium::implementation
                 const auto profile = service.ReadLocalProfile();
                 const auto power = ::Osmium::Core::CollectLocalPowerProfile(profile.hostAllowRemotePower);
                 m_signaling->UpdateStatus(localProfile.allowRemoteControl, power.allowRemotePower, localProfile.hostAllowQuickLaunch,
-                    profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
+                                          profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
             }
         }
-        catch (...) { ShowErrorDialog(::Osmium::Core::LocalizationService::GetString(L"QL_ErrGeneric")); }
+        catch (...)
+        {
+            ShowErrorDialog(::Osmium::Core::LocalizationService::GetString(L"QL_ErrGeneric"));
+        }
         RefreshQuickLaunchPageState();
     }
 
@@ -2783,69 +2919,74 @@ namespace winrt::Osmium::implementation
         m_quickLaunchViewModel.SavedStatus(LocalizationService::GetString(L"QL_Loading"));
         const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         std::thread([weak = get_weak(), dispatcher, user, revision]
-        {
-            std::vector<::Osmium::Core::QuickLaunchAppDto> apps;
-            bool ok{};
-            int code{::Osmium::Core::OsmiumErrorCode::NetworkError};
-            if (auto app = weak.get())
-            {
-                try
-                {
-                    const WorkerApartment apartment;
-                    const auto result = app->m_account->GetQuickLaunchApps();
-                    code = result.code;
-                    if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
                     {
-                        const auto data = result.data.GetObject();
-                        if (data.HasKey(L"apps")) for (auto const& value : data.GetNamedArray(L"apps"))
+                        std::vector<::Osmium::Core::QuickLaunchAppDto> apps;
+                        bool ok{};
+                        int code{ ::Osmium::Core::OsmiumErrorCode::NetworkError };
+                        if (auto app = weak.get())
                         {
-                            if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
-                            const auto item = value.GetObject();
-                            ::Osmium::Core::QuickLaunchAppDto entry;
-                            entry.Id = item.GetNamedString(L"id", L"");
-                            entry.DeviceId = item.GetNamedString(L"device_id", L"");
-                            entry.DeviceName = item.GetNamedString(L"device_name", L"");
-                            entry.Name = item.GetNamedString(L"name", L"");
-                            entry.ExePath = item.GetNamedString(L"exe_path", L"");
-                            if (!entry.Id.empty() && !entry.DeviceId.empty()) apps.push_back(std::move(entry));
+                            try
+                            {
+                                const WorkerApartment apartment;
+                                const auto result = app->m_account->GetQuickLaunchApps();
+                                code = result.code;
+                                if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
+                                {
+                                    const auto data = result.data.GetObject();
+                                    if (data.HasKey(L"apps")) for (auto const& value : data.GetNamedArray(L"apps"))
+                                    {
+                                        if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
+                                        const auto item = value.GetObject();
+                                        ::Osmium::Core::QuickLaunchAppDto entry;
+                                        entry.Id = item.GetNamedString(L"id", L"");
+                                        entry.DeviceId = item.GetNamedString(L"device_id", L"");
+                                        entry.DeviceName = item.GetNamedString(L"device_name", L"");
+                                        entry.Name = item.GetNamedString(L"name", L"");
+                                        entry.ExePath = item.GetNamedString(L"exe_path", L"");
+                                        if (!entry.Id.empty() && !entry.DeviceId.empty()) apps.push_back(std::move(entry));
+                                    }
+                                    ok = true;
+                                }
+                            }
+                            catch (...)
+                            {
+                            }
                         }
-                        ok = true;
-                    }
-                }
-                catch (...) {}
-            }
-            if (dispatcher) dispatcher.TryEnqueue([weak, apps = std::move(apps), user, revision, code, ok]
-            {
-                if (auto app = weak.get(); app && !app->m_exiting && revision == app->m_quickLaunchAppsRevision)
-                {
-                    app->m_quickLaunchAppsLoading = false;
-                    if (!app->m_account->IsLoggedIn() || app->m_account->IsLocked() || app->m_quickLaunchSigningOut || app->m_account->UserId() != user)
-                    {
-                        app->m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>().GetView());
-                    }
-                    else if (ok)
-                    {
-                        std::vector<QuickLaunchEntry> entries;
-                        const auto devices = app->m_account->Devices();
-                        for (auto const& entry : apps)
-                        {
-                            const auto deviceId = ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(entry.DeviceId);
-                            auto label = entry.DeviceName.empty() ? deviceId : entry.DeviceName;
-                            const auto device = std::ranges::find_if(devices, [&](auto const& value) { return value.deviceId == deviceId; });
-                            if (device != devices.end() && !device->deviceName.empty()) label = device->deviceName;
-                            if (deviceId == std::wstring_view(app->m_deviceId)) label += L" (" + LocalizationService::GetString(L"QL_ThisPcTag") + L")";
-                            QuickLaunchEntry row(entry.Id, deviceId, entry.Name, entry.ExePath, label + L" · " + entry.Name, false);
-                            row.DeviceLabel(label);
-                            entries.push_back(std::move(row));
-                        }
-                        app->m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>(std::move(entries)).GetView());
-                        app->m_quickLaunchViewModel.SavedStatus(apps.empty() ? LocalizationService::GetString(L"QL_EmptyTitle") : std::wstring{});
-                    }
-                    else app->m_quickLaunchViewModel.SavedStatus(app->AccountError(code, LocalizationService::GetString(L"QL_ErrGeneric") + L" "));
-                    app->RefreshQuickLaunchPageState();
-                }
-            });
-        }).detach();
+                        if (dispatcher) dispatcher.TryEnqueue([weak, apps = std::move(apps), user, revision, code, ok]
+                                                              {
+                                                                  if (auto app = weak.get(); app && !app->m_exiting && revision == app->m_quickLaunchAppsRevision)
+                                                                  {
+                                                                      app->m_quickLaunchAppsLoading = false;
+                                                                      if (!app->m_account->IsLoggedIn() || app->m_account->IsLocked() || app->m_quickLaunchSigningOut || app->m_account->UserId() != user)
+                                                                      {
+                                                                          app->m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>().GetView());
+                                                                      }
+                                                                      else if (ok)
+                                                                      {
+                                                                          std::vector<QuickLaunchEntry> entries;
+                                                                          const auto devices = app->m_account->Devices();
+                                                                          for (auto const& entry : apps)
+                                                                          {
+                                                                              const auto deviceId = ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(entry.DeviceId);
+                                                                              auto label = entry.DeviceName.empty() ? deviceId : entry.DeviceName;
+                                                                              const auto device = std::ranges::find_if(devices, [&](auto const& value)
+                                                                                                                       {
+                                                                                                                           return value.deviceId == deviceId;
+                                                                                                                       });
+                                                                              if (device != devices.end() && !device->deviceName.empty()) label = device->deviceName;
+                                                                              if (deviceId == std::wstring_view(app->m_deviceId)) label += L" (" + LocalizationService::GetString(L"QL_ThisPcTag") + L")";
+                                                                              QuickLaunchEntry row(entry.Id, deviceId, entry.Name, entry.ExePath, label + L" · " + entry.Name, false);
+                                                                              row.DeviceLabel(label);
+                                                                              entries.push_back(std::move(row));
+                                                                          }
+                                                                          app->m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>(std::move(entries)).GetView());
+                                                                          app->m_quickLaunchViewModel.SavedStatus(apps.empty() ? LocalizationService::GetString(L"QL_EmptyTitle") : std::wstring{});
+                                                                      }
+                                                                      else app->m_quickLaunchViewModel.SavedStatus(app->AccountError(code, LocalizationService::GetString(L"QL_ErrGeneric") + L" "));
+                                                                      app->RefreshQuickLaunchPageState();
+                                                                  }
+                                                              });
+                    }).detach();
     }
 
     void App::AddQuickLaunchApp()
@@ -2930,7 +3071,7 @@ namespace winrt::Osmium::implementation
             dialog.XamlRoot(root);
             dialog.RequestedTheme(m_window.Content().as<FrameworkElement>().ActualTheme());
             dialog.Title(box_value(hstring(LocalizationService::GetString(L"QL_DeleteTitle"))));
-            const std::array args{std::wstring(item.Name())};
+            const std::array args{ std::wstring(item.Name()) };
             TextBlock message;
             message.Text(LocalizationService::Format(L"QL_DeleteConfirmFmt", args));
             message.TextWrapping(TextWrapping::Wrap);
@@ -2939,14 +3080,14 @@ namespace winrt::Osmium::implementation
             dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
             dialog.DefaultButton(ContentDialogButton::Close);
             const auto current = [&]
-            {
-                return !m_exiting && m_account->IsLoggedIn() && !m_account->IsLocked() && !m_quickLaunchSigningOut && m_account->UserId() == user;
-            };
+                {
+                    return !m_exiting && m_account->IsLoggedIn() && !m_account->IsLocked() && !m_quickLaunchSigningOut && m_account->UserId() == user;
+                };
             if (co_await dialog.ShowAsync() == ContentDialogResult::Primary && current())
             {
                 const winrt::apartment_context uiThread;
                 bool ok{};
-                int code{::Osmium::Core::OsmiumErrorCode::NetworkError};
+                int code{ ::Osmium::Core::OsmiumErrorCode::NetworkError };
                 co_await winrt::resume_background();
                 try
                 {
@@ -2955,7 +3096,9 @@ namespace winrt::Osmium::implementation
                     ok = result.ok;
                     code = result.code;
                 }
-                catch (...) {}
+                catch (...)
+                {
+                }
                 co_await uiThread;
                 if (current())
                 {
@@ -2964,7 +3107,10 @@ namespace winrt::Osmium::implementation
                 }
             }
         }
-        catch (...) { if (!m_exiting) ShowErrorDialog(LocalizationService::GetString(L"QL_ErrGeneric")); }
+        catch (...)
+        {
+            if (!m_exiting) ShowErrorDialog(LocalizationService::GetString(L"QL_ErrGeneric"));
+        }
         m_quickLaunchDeleting = false;
         RefreshQuickLaunchPageState();
     }
@@ -3017,7 +3163,7 @@ namespace winrt::Osmium::implementation
                                                                           app->m_accountViewModel.Blacklist().Append(winrt::Osmium::ViewModels::ListEntry{ winrt::hstring(id), winrt::hstring(name) });
                                                                       }
                                                                       app->m_accountViewModel.BlacklistStatus(code == ::Osmium::Core::OsmiumErrorCode::Ok
-                                                                                                             ? L"Blocked accounts refreshed." : L"Could not load blocked accounts (" + std::to_wstring(code) + L")");
+                                                                                                              ? L"Blocked accounts refreshed." : L"Could not load blocked accounts (" + std::to_wstring(code) + L")");
                                                                   }
                                                               });
                     }).detach();
@@ -3124,7 +3270,7 @@ namespace winrt::Osmium::implementation
                                                                       for (auto const& record : logins) app->m_accountViewModel.LoginHistory().Append(winrt::hstring(record));
                                                                       for (auto const& record : remote) app->m_accountViewModel.RemoteHistory().Append(winrt::hstring(record));
                                                                       app->m_accountViewModel.AccountHistoryStatus(code == ::Osmium::Core::OsmiumErrorCode::Ok
-                                                                                                                  ? L"Account history refreshed." : L"Could not load all account history (" + std::to_wstring(code) + L")");
+                                                                                                                   ? L"Account history refreshed." : L"Could not load all account history (" + std::to_wstring(code) + L")");
                                                                   }
                                                               });
                     }).detach();
@@ -3181,7 +3327,7 @@ namespace winrt::Osmium::implementation
                                                                   if (auto app = weak.get())
                                                                   {
                                                                       app->m_accountViewModel.AccountStatus(ok ? L"Device updated" : L"Device request failed (" +
-                                                                                                           std::to_wstring(code) + L")");
+                                                                                                            std::to_wstring(code) + L")");
                                                                       if (ok) app->RefreshAccountDevices();
                                                                   }
                                                               });
@@ -3240,7 +3386,7 @@ namespace winrt::Osmium::implementation
                                                               return;
                                                           }
                                                           self->m_accountViewModel.AccountStatus(succeeded ? L"Signed in as " + accountName :
-                                                                                                AccountError(code, L"Sign-in failed with code "));
+                                                                                                 AccountError(code, L"Sign-in failed with code "));
                                                           if (succeeded) self->OnAccountAuthenticated();
                                                           if (succeeded)
                                                           {
@@ -3302,7 +3448,7 @@ namespace winrt::Osmium::implementation
                                                                   {
                                                                       app->m_recoveryToken = token;
                                                                       app->m_accountViewModel.RecoveryTokenStatus(token.empty() ?
-                                                                                                                 L"No recovery options returned. Error " + std::to_wstring(code) : options);
+                                                                                                                  L"No recovery options returned. Error " + std::to_wstring(code) : options);
                                                                   }
                                                               });
                     }).detach();
@@ -3359,7 +3505,7 @@ namespace winrt::Osmium::implementation
                         if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
                                                               {
                                                                   if (auto app = weak.get()) app->m_accountViewModel.AccountStatus(ok ? L"Recovery code sent" :
-                                                                                                                                  L"Could not send recovery code (" + std::to_wstring(code) + L")");
+                                                                                                                                   L"Could not send recovery code (" + std::to_wstring(code) + L")");
                                                               });
                     }).detach();
     }
@@ -3394,7 +3540,7 @@ namespace winrt::Osmium::implementation
                                                                   if (auto app = weak.get())
                                                                   {
                                                                       app->m_accountViewModel.AccountStatus(ok ? L"Password reset" :
-                                                                                                           L"Password reset failed (" + std::to_wstring(resultCode) + L")");
+                                                                                                            L"Password reset failed (" + std::to_wstring(resultCode) + L")");
                                                                       if (ok) app->m_accountViewModel.NewPassword(L"");
                                                                   }
                                                               });
@@ -3469,7 +3615,7 @@ namespace winrt::Osmium::implementation
                         if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
                                                               {
                                                                   if (auto app = weak.get()) app->m_accountViewModel.AccountStatus(ok ?
-                                                                                                                                  L"Verification code sent" : AccountError(code, L"Request failed with code "));
+                                                                                                                                   L"Verification code sent" : AccountError(code, L"Request failed with code "));
                                                               });
                     }).detach();
     }
@@ -3516,7 +3662,7 @@ namespace winrt::Osmium::implementation
                                                                   if (auto app = weak.get())
                                                                   {
                                                                       app->m_accountViewModel.AccountStatus(ok ? L"Account created and signed in as " + accountName :
-                                                                                                           AccountError(resultCode, L"Registration failed with code "));
+                                                                                                            AccountError(resultCode, L"Registration failed with code "));
                                                                       if (ok)
                                                                       {
                                                                           app->OnAccountAuthenticated();
@@ -3567,7 +3713,7 @@ namespace winrt::Osmium::implementation
                                                                       }
                                                                       if (succeeded) self->OnAccountAuthenticated();
                                                                       self->m_accountViewModel.AccountStatus(succeeded ? L"Two-factor verification succeeded" :
-                                                                                                            AccountError(resultCode, L"Verification failed with code "));
+                                                                                                             AccountError(resultCode, L"Verification failed with code "));
                                                                   }
                                                               });
                     }).detach();
@@ -3622,7 +3768,7 @@ namespace winrt::Osmium::implementation
                                                                           return;
                                                                       }
                                                                       app->m_accountViewModel.AccountStatus(succeeded ? L"Signed in as " + accountName :
-                                                                                                           AccountError(code, L"Sign-in failed with code "));
+                                                                                                            AccountError(code, L"Sign-in failed with code "));
                                                                       if (succeeded) app->OnAccountAuthenticated();
                                                                       if (succeeded) app->m_accountViewModel.LoginKey(L"");
                                                                   }
@@ -3681,7 +3827,7 @@ namespace winrt::Osmium::implementation
                                                                       {
                                                                           if (succeeded) app->OnAccountAuthenticated();
                                                                           app->m_accountViewModel.AccountStatus(succeeded ? L"Signed in as " + accountName :
-                                                                                                               L"OAuth sign-in failed (" + std::to_wstring(code) + L")");
+                                                                                                                L"OAuth sign-in failed (" + std::to_wstring(code) + L")");
                                                                       }
                                                                   }
                                                               });
@@ -3722,7 +3868,7 @@ namespace winrt::Osmium::implementation
                         if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
                                                               {
                                                                   if (auto app = weak.get()) app->m_accountViewModel.AccountStatus(ok ? L"Provider linked" :
-                                                                                                                                  L"Provider link failed (" + std::to_wstring(code) + L")");
+                                                                                                                                   L"Provider link failed (" + std::to_wstring(code) + L")");
                                                               });
                     }).detach();
     }
@@ -3750,7 +3896,7 @@ namespace winrt::Osmium::implementation
                         if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
                                                               {
                                                                   if (auto app = weak.get()) app->m_accountViewModel.AccountStatus(ok ? L"Provider unlinked" :
-                                                                                                                                  L"Provider unlink failed (" + std::to_wstring(code) + L")");
+                                                                                                                                   L"Provider unlink failed (" + std::to_wstring(code) + L")");
                                                               });
                     }).detach();
     }
@@ -3818,14 +3964,14 @@ namespace winrt::Osmium::implementation
                                                                       }
                                                                       app->UpdateQuickLaunchPolicy();
                                                                       app->m_accountViewModel.AccountSecurityStatus(ok ? success :
-                                                                                                                   AccountError(code, L"Request failed with code "));
+                                                                                                                    AccountError(code, L"Request failed with code "));
                                                                       if (ok)
                                                                       {
                                                                           app->m_accountViewModel.AccountSecurityStatus(success + L" · email " +
-                                                                                                                       (app->m_account->HasEmail() ? L"set" : L"missing") + L" · password " +
-                                                                                                                       (app->m_account->HasPassword() ? L"set" : L"missing") + L" · 2FA " +
-                                                                                                                       (app->m_account->TwoFaEnabled() ? L"enabled" : L"disabled") + L" · recovery " +
-                                                                                                                       (app->m_account->RecoveryEmail().empty() ? L"not set" : L"set"));
+                                                                                                                        (app->m_account->HasEmail() ? L"set" : L"missing") + L" · password " +
+                                                                                                                        (app->m_account->HasPassword() ? L"set" : L"missing") + L" · 2FA " +
+                                                                                                                        (app->m_account->TwoFaEnabled() ? L"enabled" : L"disabled") + L" · recovery " +
+                                                                                                                        (app->m_account->RecoveryEmail().empty() ? L"not set" : L"set"));
                                                                       }
                                                                   }
                                                               });
@@ -4310,7 +4456,7 @@ namespace winrt::Osmium::implementation
             if (!m_logging) m_logging = std::make_unique<::Osmium::Core::LoggingService>(settings.DataDirectory());
             const auto result = m_logging->ClearLogs();
             m_settingsViewModel.LogStatus(L"Removed " + std::to_wstring(result.first) + L" files · " +
-                                         std::to_wstring(result.second / 1024) + L" KB freed");
+                                          std::to_wstring(result.second / 1024) + L" KB freed");
         }
         catch (std::exception const& error)
         {
@@ -4394,7 +4540,7 @@ namespace winrt::Osmium::implementation
         {
             const auto stats = m_logging->StorageStats();
             m_settingsViewModel.LogStatus(std::to_wstring(stats.first) + L" files · " +
-                                         std::to_wstring(stats.second / 1024) + L" KB");
+                                          std::to_wstring(stats.second / 1024) + L" KB");
         }
     }
 
@@ -4462,12 +4608,12 @@ namespace winrt::Osmium::implementation
             {
                 const auto power = ::Osmium::Core::CollectLocalPowerProfile(localProfile.hostAllowRemotePower);
                 m_signaling->UpdateStatus(localProfile.allowRemoteControl, power.allowRemotePower, localProfile.hostAllowQuickLaunch,
-                                         localProfile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
+                                          localProfile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
             }
             if (m_settingsViewModel.ServiceAutoStart() != ::Osmium::Core::IsServiceAutoStartEnabled())
                 RequestServiceAutoStart(m_settingsViewModel.ServiceAutoStart(), settings);
             m_window.ApplyTheme(theme == L"Dark" ? winrt::Microsoft::UI::Xaml::ElementTheme::Dark :
-                               theme == L"Light" ? winrt::Microsoft::UI::Xaml::ElementTheme::Light : winrt::Microsoft::UI::Xaml::ElementTheme::Default);
+                                theme == L"Light" ? winrt::Microsoft::UI::Xaml::ElementTheme::Light : winrt::Microsoft::UI::Xaml::ElementTheme::Default);
             if (!m_settingsViewModel.LanguageRestartRequired()) m_window.NavigateTo(L"Overview");
             m_overviewViewModel.Status(L"Settings saved");
         }
@@ -4536,10 +4682,52 @@ namespace winrt::Osmium::implementation
                     ::Osmium::Core::ExecutableDirectory(), settings.DataDirectory(), *m_remoteSessions, *m_logging,
                     std::wstring(profile.deviceName.c_str(), profile.deviceName.size()));
                 winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::MainWindow>(m_window)->SetLanRemoteService(m_lanRemote);
+                m_remoteSessions->SetLanAccessApprovalHandler([weak = get_weak(), dispatcher](
+                    std::wstring const& peerName, std::wstring const& peerAddress,
+                    ::Osmium::Core::LanDeadline deadline, std::stop_token cancellation)
+                    {
+                        if (cancellation.stop_requested() || !dispatcher) return false;
+                        auto result = std::make_shared<std::promise<bool>>();
+                        auto response = result->get_future();
+                        std::stop_callback cancellationCallback(cancellation, [result]
+                                                                {
+                                                                    try
+                                                                    {
+                                                                        result->set_value(false);
+                                                                    }
+                                                                    catch (...)
+                                                                    {
+                                                                    }
+                                                                });
+                        if (!dispatcher.TryEnqueue([weak, peerName, peerAddress, deadline, cancellation, result]
+                                                   {
+                                                       if (auto app = weak.get()) app->ShowLanAccessApproval(peerName, peerAddress, deadline,
+                                                                                                             cancellation, result);
+                                                       else
+                                                       {
+                                                           try
+                                                           {
+                                                               result->set_value(false);
+                                                           }
+                                                           catch (...)
+                                                           {
+                                                           }
+                                                       }
+                                                   })) return false;
+                        try
+                        {
+                            if (response.wait_until(deadline) != std::future_status::ready) return false;
+                            return response.get();
+                        }
+                        catch (...)
+                        {
+                            return false;
+                        }
+                    });
                 RefreshConnectCooldown();
                 m_quickLaunchHost = std::make_unique<::Osmium::Core::QuickLaunchHostService>(*m_signaling, *m_remoteSessions, *m_logging);
                 m_quickLaunchHost->UpdatePolicy(m_account->IsLoggedIn() && !m_account->IsLocked() ? m_account->UserId() : std::wstring{},
-                                               std::wstring(profile.deviceId), profile.hostAllowQuickLaunch, profile.allowRemoteControl);
+                                                std::wstring(profile.deviceId), profile.hostAllowQuickLaunch, profile.allowRemoteControl);
                 m_fileWorkspaceQueue = std::make_unique<::Osmium::Core::FileWorkspaceQueue>(
                     [weak = get_weak()](::Osmium::Core::FileJobInput const& input,
                                         std::function<void(std::int64_t)> const& progress,
@@ -4564,99 +4752,120 @@ namespace winrt::Osmium::implementation
 
                 const auto sessionDispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
                 m_remoteSessions->SetClientWindowHandler([weak = get_weak(), dispatcher = sessionDispatcher](std::wstring const& id)
-                                                        {
-                                                            return dispatcher && dispatcher.TryEnqueue([weak, id]
-                                                                                                       {
-                                                                                                           auto session = ::Osmium::Core::EmbeddedClientSession::Find(id);
-                                                                                                           if (!session || session->StopRequested()) return;
-                                                                                                           auto app = weak.get();
-                                                                                                           if (!app || app->m_exiting ||
-                                                                                                               (app->m_remoteSessionWindow && !app->m_remoteConnectionWindowPending))
-                                                                                                           {
-                                                                                                               session->RequestStop();
-                                                                                                               return;
-                                                                                                           }
-                                                                                                           try
-                                                                                                           {
-                                                                                                               auto window = app->m_remoteSessionWindow;
-                                                                                                               if (!window) window = winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow{};
-                                                                                                               if (!window.AttachSession(winrt::hstring(id)))
-                                                                                                               {
-                                                                                                                   session->RequestStop();
-                                                                                                                   window.Close();
-                                                                                                                   return;
-                                                                                                               }
-                                                                                                               app->m_remoteConnectionWindowPending = false;
-                                                                                                               app->m_remoteSessionWindow = window;
-                                                                                                               if (app->m_bossKeyHidden)
-                                                                                                               {
-                                                                                                                   window.SetBossKeyHidden(true);
-                                                                                                                   window.AppWindow().Hide();
-                                                                                                                   app->m_bossKeyWindows.push_back(
-                                                                                                                       winrt::Microsoft::UI::GetWindowFromWindowId(window.AppWindow().Id()));
-                                                                                                               }
-                                                                                                               window.Closed([weak](auto const& sender, auto const&)
-                                                                                                                             {
-                                                                                                                                 if (auto owner = weak.get())
-                                                                                                                                 {
-                                                                                                                                     if (owner->m_remoteSessionWindow == sender) owner->m_remoteSessionWindow = nullptr;
-                                                                                                                                     try
-                                                                                                                                     {
-                                                                                                                                         const auto preferences = ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).ReadSettings();
-                                                                                                                                         owner->m_settingsModel = preferences;
-                                                                                                                                         if (owner->m_remoteSessions) owner->m_remoteSessions->UpdateSettings(preferences);
-                                                                                                                                     }
-                                                                                                                                     catch (...)
-                                                                                                                                     {
-                                                                                                                                     }
-                                                                                                                                 }
-                                                                                                                             });
-                                                                                                               if (!app->m_bossKeyHidden) window.Activate();
-                                                                                                               app->RememberRemoteSession(session->DeviceId());
-                                                                                                           }
-                                                                                                           catch (...)
-                                                                                                           {
-                                                                                                               session->RequestStop();
-                                                                                                               app->CloseRemoteSessionWindow();
-                                                                                                           }
-                                                                                                       });
-                                                        });
-                m_remoteSessions->SetClientFinishedHandler([weak = get_weak(), dispatcher](std::wstring const& id)
-                                                          {
-                                                              if (dispatcher) dispatcher.TryEnqueue([weak, id]
-                                                                                                    {
-                                                                                                        if (auto app = weak.get(); app && !app->m_exiting)
+                                                         {
+                                                             return dispatcher && dispatcher.TryEnqueue([weak, id]
                                                                                                         {
-                                                                                                            if (app->m_activeConnectSessionId == id)
+                                                                                                            auto session = ::Osmium::Core::EmbeddedClientSession::Find(id);
+                                                                                                            if (!session || session->StopRequested()) return;
+                                                                                                            auto app = weak.get();
+                                                                                                            if (!app || app->m_exiting ||
+                                                                                                                (!session->IsLan() && app->m_remoteSessionWindow && !app->m_remoteConnectionWindowPending))
                                                                                                             {
-                                                                                                                app->m_activeConnectSessionId.clear();
-                                                                                                                app->m_remoteConnectViewModel.IsConnecting(false);
+                                                                                                                session->RequestStop();
+                                                                                                                return;
                                                                                                             }
-                                                                                                            app->RefreshPeerDetails();
-                                                                                                        }
-                                                                                                    });
-                                                          });
+                                                                                                            const bool usePrimaryWindow = !app->m_remoteSessionWindow ||
+                                                                                                                app->m_remoteConnectionWindowPending;
+                                                                                                            winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow window =
+                                                                                                                usePrimaryWindow ? app->m_remoteSessionWindow : nullptr;
+                                                                                                            if (!window) window = winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow{};
+                                                                                                            try
+                                                                                                            {
+                                                                                                                if (!window.AttachSession(winrt::hstring(id)))
+                                                                                                                {
+                                                                                                                    session->RequestStop();
+                                                                                                                    window.Close();
+                                                                                                                    return;
+                                                                                                                }
+                                                                                                                if (usePrimaryWindow)
+                                                                                                                {
+                                                                                                                    app->m_remoteConnectionWindowPending = false;
+                                                                                                                    app->m_remoteSessionWindow = window;
+                                                                                                                }
+                                                                                                                else app->m_lanSessionWindows.insert_or_assign(id, window);
+                                                                                                                if (app->m_bossKeyHidden)
+                                                                                                                {
+                                                                                                                    window.SetBossKeyHidden(true);
+                                                                                                                    window.AppWindow().Hide();
+                                                                                                                    app->m_bossKeyWindows.push_back(
+                                                                                                                        winrt::Microsoft::UI::GetWindowFromWindowId(window.AppWindow().Id()));
+                                                                                                                }
+                                                                                                                window.Closed([weak, id](auto const& sender, auto const&)
+                                                                                                                              {
+                                                                                                                                  if (auto owner = weak.get())
+                                                                                                                                  {
+                                                                                                                                      const auto found = owner->m_lanSessionWindows.find(id);
+                                                                                                                                      if (found != owner->m_lanSessionWindows.end() && found->second == sender)
+                                                                                                                                          owner->m_lanSessionWindows.erase(found);
+                                                                                                                                      if (owner->m_remoteSessionWindow == sender)
+                                                                                                                                      {
+                                                                                                                                          owner->m_remoteSessionWindow = nullptr;
+                                                                                                                                          if (!owner->m_remoteConnectionWindowPending && !owner->m_lanSessionWindows.empty())
+                                                                                                                                              owner->m_remoteSessionWindow = owner->m_lanSessionWindows.begin()->second;
+                                                                                                                                      }
+                                                                                                                                      try
+                                                                                                                                      {
+                                                                                                                                          const auto preferences = ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).ReadSettings();
+                                                                                                                                          owner->m_settingsModel = preferences;
+                                                                                                                                          if (owner->m_remoteSessions) owner->m_remoteSessions->UpdateSettings(preferences);
+                                                                                                                                      }
+                                                                                                                                      catch (...)
+                                                                                                                                      {
+                                                                                                                                      }
+                                                                                                                                  }
+                                                                                                                              });
+                                                                                                                if (!app->m_bossKeyHidden) window.Activate();
+                                                                                                                if (!session->IsLan()) app->RememberRemoteSession(session->DeviceId());
+                                                                                                            }
+                                                                                                            catch (...)
+                                                                                                            {
+                                                                                                                session->RequestStop();
+                                                                                                                try
+                                                                                                                {
+                                                                                                                    window.Close();
+                                                                                                                }
+                                                                                                                catch (...)
+                                                                                                                {
+                                                                                                                }
+                                                                                                            }
+                                                                                                        });
+                                                         });
+                m_remoteSessions->SetClientFinishedHandler([weak = get_weak(), dispatcher](std::wstring const& id)
+                                                           {
+                                                               if (dispatcher) dispatcher.TryEnqueue([weak, id]
+                                                                                                     {
+                                                                                                         if (auto app = weak.get(); app && !app->m_exiting)
+                                                                                                         {
+                                                                                                             if (app->m_activeConnectSessionId == id)
+                                                                                                             {
+                                                                                                                 app->m_activeConnectSessionId.clear();
+                                                                                                                 app->m_remoteConnectViewModel.IsConnecting(false);
+                                                                                                             }
+                                                                                                             app->RefreshPeerDetails();
+                                                                                                         }
+                                                                                                     });
+                                                           });
                 m_remoteSessions->SetStateHandler([weak = get_weak(), dispatcher](std::wstring const& state)
-                                                 {
-                                                     if (dispatcher) dispatcher.TryEnqueue([weak, state]
-                                                                                           {
-                                                                                               if (auto app = weak.get())
-                                                                                               {
-                                                                                                   app->m_remoteConnectViewModel.Status(state);
-                                                                                                   if (app->m_remoteConnectionWindowPending && app->m_remoteSessionWindow)
-                                                                                                       app->m_remoteSessionWindow.ReportConnectionStage(hstring(state));
-                                                                                                   if (app->m_trayIcon) app->m_trayIcon.SetTooltip(L"Osmium · " + state);
-                                                                                                   if (app->m_taskbarFlash)
-                                                                                                   {
-                                                                                                       const auto hwnd = winrt::Microsoft::UI::GetWindowFromWindowId(app->m_window.AppWindow().Id());
-                                                                                                       if (state == L"Hosting an authenticated remote session")
-                                                                                                           app->m_taskbarFlash->SetSolidRed(reinterpret_cast<std::uintptr_t>(hwnd));
-                                                                                                       else if (state == L"Remote session ended")
-                                                                                                           app->m_taskbarFlash->Clear(reinterpret_cast<std::uintptr_t>(hwnd));
-                                                                                                   }
-                                                                                               }
-                                                                                           });
-                                                 });
+                                                  {
+                                                      if (dispatcher) dispatcher.TryEnqueue([weak, state]
+                                                                                            {
+                                                                                                if (auto app = weak.get())
+                                                                                                {
+                                                                                                    app->m_remoteConnectViewModel.Status(state);
+                                                                                                    if (app->m_remoteConnectionWindowPending && app->m_remoteSessionWindow)
+                                                                                                        app->m_remoteSessionWindow.ReportConnectionStage(hstring(state));
+                                                                                                    if (app->m_trayIcon) app->m_trayIcon.SetTooltip(L"Osmium · " + state);
+                                                                                                    if (app->m_taskbarFlash)
+                                                                                                    {
+                                                                                                        const auto hwnd = winrt::Microsoft::UI::GetWindowFromWindowId(app->m_window.AppWindow().Id());
+                                                                                                        if (state == L"Hosting an authenticated remote session")
+                                                                                                            app->m_taskbarFlash->SetSolidRed(reinterpret_cast<std::uintptr_t>(hwnd));
+                                                                                                        else if (state == L"Remote session ended")
+                                                                                                            app->m_taskbarFlash->Clear(reinterpret_cast<std::uintptr_t>(hwnd));
+                                                                                                    }
+                                                                                                }
+                                                                                            });
+                                                  });
                 m_remoteSessions->SetApprovalHandler([weak = get_weak(), dispatcher](
                     std::wstring const& deviceName, std::wstring const& deviceId)
                     {
@@ -4701,10 +4910,10 @@ namespace winrt::Osmium::implementation
                         return future.get();
                     });
                 m_remotePower = std::make_unique<::Osmium::Core::RemotePowerService>(m_settingsModel, *m_account, *m_logging,
-                                                                                    [weak = get_weak()]
-                                                                                    {
-                                                                                        if (auto app = weak.get(); app && app->m_remoteSessions) app->m_remoteSessions->StopHostSessions();
-                                                                                    });
+                                                                                     [weak = get_weak()]
+                                                                                     {
+                                                                                         if (auto app = weak.get(); app && app->m_remoteSessions) app->m_remoteSessions->StopHostSessions();
+                                                                                     });
                 m_signaling->Start(settings, m_account->CurrentLtoken());
                 FetchStartupAnnouncements();
             }
@@ -4712,7 +4921,7 @@ namespace winrt::Osmium::implementation
             {
                 const auto power = ::Osmium::Core::CollectLocalPowerProfile(profile.hostAllowRemotePower);
                 m_signaling->UpdateStatus(profile.allowRemoteControl, power.allowRemotePower, profile.hostAllowQuickLaunch,
-                                         profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
+                                          profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
             }
             if (profile.theme == L"Dark") m_window.ApplyTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Dark);
             else if (profile.theme == L"Light") m_window.ApplyTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Light);
@@ -4752,7 +4961,7 @@ namespace winrt::Osmium::implementation
             m_settingsViewModel.FixedAccessCode(profile.fixedAccessCode);
             m_settingsViewModel.UseFixedAccessCode(profile.useFixedAccessCode);
             m_settingsViewModel.RefreshPolicyIndex(profile.refreshPolicy == L"ManualOnly" ? 0 :
-                                                  profile.refreshPolicy == L"OnAppStartup" ? 2 : 1);
+                                                   profile.refreshPolicy == L"OnAppStartup" ? 2 : 1);
             std::wstring info = L"Version " + ::Osmium::Core::AppVersionInfo::Current();
             info += L" · " + ::Osmium::Core::AppVersionInfo::BuildIdentifier();
             m_overviewViewModel.DeviceName(profile.deviceName);
@@ -4767,8 +4976,8 @@ namespace winrt::Osmium::implementation
             m_accountViewModel.AccountUsername(m_account->Username());
             m_accountViewModel.IsSignedIn(m_account->IsLoggedIn());
             m_accountViewModel.AccountStatus(m_account->IsLoggedIn()
-                                            ? L"Signed in as " + (m_account->Username().empty() ? m_account->Email() : m_account->Username())
-                                            : L"Not signed in");
+                                             ? L"Signed in as " + (m_account->Username().empty() ? m_account->Email() : m_account->Username())
+                                             : L"Not signed in");
             m_overviewViewModel.ProfileText(winrt::hstring(info));
         }
         catch (winrt::hresult_error const& error)
@@ -4785,7 +4994,7 @@ namespace winrt::Osmium::implementation
             if (!m_engine) m_engine = std::make_unique<::Osmium::Core::Engine>(&LogNative);
             m_overviewViewModel.Status(m_engine->DeviceSummary());
             m_settingsViewModel.SystemServiceStatus(m_engine->IsSystemServiceRunning()
-                                                   ? L"Windows service is installed and running" : L"Windows service is not running");
+                                                    ? L"Windows service is installed and running" : L"Windows service is not running");
         }
         catch (winrt::hresult_error const& error)
         {
