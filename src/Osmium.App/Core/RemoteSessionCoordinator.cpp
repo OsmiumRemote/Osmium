@@ -425,6 +425,8 @@ namespace Osmium::Core
                                                DeviceIdentity::NormalizeDeviceId(entry.second->clientDeviceId) == target;
                                     }))
                 return Conflict::ReverseSession;
+            if (std::ranges::any_of(pendingIncomingHosts_, [&](auto const& entry) { return entry.second == target; }))
+                return Conflict::ReverseSession;
             if (std::ranges::any_of(m_extendedDisplays, [&](auto const& entry)
                                     {
                                         return entry.second && !entry.second->finished && entry.second->clientId == target;
@@ -498,9 +500,17 @@ namespace Osmium::Core
                 if (conflict != Conflict::None) return conflictResult(conflict);
                 return { false,{}, L"Could not reserve a remote session" };
             }
-            signaling_.SendConnectRequest(session->id, target, winrt::to_hstring(Base64Encode(session->publicKey)),
-                                          candidates, preferences.EnableEncryption, account_.IsLoggedIn(), viewOnly, relayOnly);
-            SetState(L"Connection request sent");
+            try
+            {
+                signaling_.SendConnectRequest(session->id, target, winrt::to_hstring(Base64Encode(session->publicKey)),
+                                              candidates, preferences.EnableEncryption, account_.IsLoggedIn(), viewOnly, relayOnly);
+                SetState(L"Connection request sent");
+            }
+            catch (...)
+            {
+                Cancel(session->id);
+                throw;
+            }
             return { true, session->id, L"Connection request sent" };
         }
         catch (winrt::hresult_error const& error)
@@ -638,7 +648,11 @@ namespace Osmium::Core
                                                            {
                                                                return entry.second && entry.second->clientDeviceId == targetDeviceId;
                                                            });
-            if (stopping_ || lanClientCount >= MaxLanClientSessions || duplicateTarget || duplicateHost)
+            const bool pendingHost = std::ranges::any_of(pendingIncomingHosts_, [&](auto const& entry)
+                                                         {
+                                                             return entry.second == targetDeviceId;
+                                                         });
+            if (stopping_ || lanClientCount >= MaxLanClientSessions || duplicateTarget || duplicateHost || pendingHost)
                 throw LanRemoteException(L"Lan_ErrorBusy");
             session->bridgeStarted = true;
             if (!sessions_.emplace(session->id, session).second)
@@ -850,7 +864,7 @@ namespace Osmium::Core
                                                              {
                                                                  return entry.second && entry.second->targetDeviceId == session->clientDeviceId;
                                                              });
-            reserved = !stopping_ && !duplicateClient && hostSessions_.empty();
+            reserved = !stopping_ && !duplicateClient && hostSessions_.empty() && pendingIncomingHosts_.empty();
             if (reserved)
             {
                 session->setupInProgress = true;
@@ -1841,9 +1855,10 @@ namespace Osmium::Core
         const auto normalizedClientId = DeviceIdentity::NormalizeDeviceId(clientId);
         bool busy{};
         bool alreadyControlling{};
+        bool reserved{};
         {
             std::lock_guard lock(mutex_);
-            busy = stopping_ || !hostSessions_.empty();
+            busy = stopping_ || !hostSessions_.empty() || !pendingIncomingHosts_.empty();
             alreadyControlling = std::ranges::any_of(sessions_, [&](auto const& entry)
                                                       {
                                                           return entry.second && !entry.second->cancelled.load() &&
@@ -1854,17 +1869,24 @@ namespace Osmium::Core
                                                                                 return entry.second && !entry.second->finished &&
                                                                                        entry.second->clientId == normalizedClientId;
                                                                             });
+            if (!busy && !alreadyControlling)
+                reserved = pendingIncomingHosts_.emplace(id, normalizedClientId).second;
         }
         if (alreadyControlling)
         {
             signaling_.SendConnectRejected(id, clientId, L"REVERSE_SESSION", L"This device is already being controlled");
             return;
         }
-        if (busy)
+        if (busy || !reserved)
         {
             signaling_.SendConnectRejected(id, clientId, L"HOST_BUSY", L"Another remote session is active");
             return;
         }
+        const std::scope_exit releaseIncomingReservation([this, &id]
+                                                         {
+                                                             std::lock_guard lock(mutex_);
+                                                             pendingIncomingHosts_.erase(id);
+                                                         });
         if (!profile.allowRemoteControl)
         {
             signaling_.SendConnectRejected(id, clientId, L"REMOTE_DISABLED", L"Host disabled remote control");
@@ -2388,6 +2410,8 @@ namespace Osmium::Core
                                     return entry.second && !entry.second->cancelled.load() &&
                                            DeviceIdentity::NormalizeDeviceId(entry.second->clientDeviceId) == target;
                                 }))
+            return true;
+        if (std::ranges::any_of(pendingIncomingHosts_, [&](auto const& entry) { return entry.second == target; }))
             return true;
         return std::ranges::any_of(m_extendedDisplays, [&](auto const& entry)
                                    {

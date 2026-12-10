@@ -175,6 +175,7 @@ export namespace Osmium::Core
         mutable std::mutex mutex_;
         std::map<std::wstring, std::shared_ptr<PendingSession>, std::less<>> sessions_;
         std::map<std::wstring, std::shared_ptr<PendingHostSession>, std::less<>> hostSessions_;
+        std::map<std::wstring, std::wstring, std::less<>> pendingIncomingHosts_;
         std::vector<std::jthread> workers_;
         static constexpr std::size_t MaxLanClientSessions = 4;
         static constexpr std::size_t MaxExtendedDisplays = 8;

@@ -1,4 +1,4 @@
-﻿module;
+module;
 
 #include <windows.h>
 #include <shlobj.h>
@@ -1515,7 +1515,17 @@ namespace winrt::Osmium::implementation
             m_remoteConnectViewModel.Status(L"Enter a valid device ID.");
             return;
         }
-        if (m_remoteSessionWindow || !m_lanSessionWindows.empty()) return;
+        if (m_pendingRemoteConnectionWindow && !m_remoteConnectionWindowPending)
+        {
+            const auto staleWindow = std::exchange(m_pendingRemoteConnectionWindow, nullptr);
+            try
+            {
+                staleWindow.Close();
+            }
+            catch (...)
+            {
+            }
+        }
         const std::wstring targetName(::Osmium::Core::DeviceIdentity::FormatDeviceId(target));
         const std::wstring code(m_remoteConnectViewModel.AccessCode());
         const bool viewOnly = m_remoteConnectViewModel.ViewOnly(), relayOnly = m_remoteConnectViewModel.RelayOnly();
@@ -1528,14 +1538,13 @@ namespace winrt::Osmium::implementation
         winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow connectionWindow;
         connectionWindow.BeginConnection(hstring(targetName));
         PrepareRemoteSessionWindow(connectionWindow);
-        m_remoteSessionWindow = connectionWindow;
+        m_pendingRemoteConnectionWindow = connectionWindow;
         connectionWindow.Closed([weak = get_weak()](auto const& sender, auto const&)
                                 {
-                                    if (auto app = weak.get(); app && app->m_remoteSessionWindow == sender)
+                                    if (auto app = weak.get(); app && app->m_pendingRemoteConnectionWindow == sender)
                                     {
-                                        app->m_remoteSessionWindow = nullptr;
-                                        const bool pending = std::exchange(app->m_remoteConnectionWindowPending, false);
-                                        if (pending) app->CancelClientConnect();
+                                        app->m_pendingRemoteConnectionWindow = nullptr;
+                                        if (app->m_remoteConnectionWindowPending) app->CancelClientConnect();
                                     }
                                 });
         if (m_bossKeyHidden)
@@ -1575,9 +1584,15 @@ namespace winrt::Osmium::implementation
                                                                          app->m_remoteConnectViewModel.IsConnecting(false);
                                                                          const auto failure = result.accepted ? app->m_remoteSessions->LastState() : result.message;
                                                                          app->m_remoteConnectViewModel.Status(failure);
-                                                                         if (app->m_remoteConnectionWindowPending && app->m_remoteSessionWindow)
-                                                                             app->m_remoteSessionWindow.ShowConnectionFailure(hstring(failure));
+                                                                         if (app->m_remoteConnectionWindowPending && app->m_pendingRemoteConnectionWindow)
+                                                                             app->m_pendingRemoteConnectionWindow.ShowConnectionFailure(hstring(failure));
+                                                                         app->m_remoteConnectionWindowPending = false;
                                                                          return;
+                                                                     }
+                                                                     if (app->m_clientSessionWindows.contains(result.sessionId))
+                                                                     {
+                                                                         app->m_activeConnectSessionId.clear();
+                                                                         app->m_remoteConnectViewModel.IsConnecting(false);
                                                                      }
                                                                      if (app->m_connectCancelRequested) app->m_remoteSessions->Cancel(result.sessionId);
                                                                      else app->m_remoteConnectViewModel.Status(app->m_remoteSessions->LastState());
@@ -1588,12 +1603,22 @@ namespace winrt::Osmium::implementation
     void App::CancelClientConnect()
     {
         m_connectCancelRequested = true;
+        auto pendingWindow = m_remoteConnectionWindowPending
+            ? std::exchange(m_pendingRemoteConnectionWindow, nullptr) : nullptr;
         m_remoteConnectionWindowPending = false;
-        m_remoteConnectViewModel.IsConnecting(false);
         m_remoteConnectViewModel.Status(L"Cancelling connection...");
         if (m_remoteSessions && !m_activeConnectSessionId.empty()) m_remoteSessions->Cancel(m_activeConnectSessionId);
         else m_connectWorker.request_stop();
-        CloseRemoteSessionWindow();
+        if (pendingWindow)
+        {
+            try
+            {
+                pendingWindow.Close();
+            }
+            catch (...)
+            {
+            }
+        }
     }
 
     void App::RefreshRecentSessions()
@@ -1689,24 +1714,32 @@ namespace winrt::Osmium::implementation
 
     void App::CloseRemoteSessionWindow() noexcept
     {
-        const auto primary = m_remoteSessionWindow;
-        m_remoteSessionWindow = nullptr;
-        std::vector<winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow> secondary;
-        secondary.reserve(m_lanSessionWindows.size());
-        for (auto const& entry : m_lanSessionWindows)
-            if (entry.second != primary) secondary.push_back(entry.second);
-        m_lanSessionWindows.clear();
-        for (auto const& window : secondary)
+        const auto primary = std::exchange(m_remoteSessionWindow, nullptr);
+        const auto pending = std::exchange(m_pendingRemoteConnectionWindow, nullptr);
+        m_remoteConnectionWindowPending = false;
+        auto windows = std::move(m_clientSessionWindows);
+        m_clientSessionWindows.clear();
+        bool primaryClosed{};
+        for (auto const& entry : windows)
         {
+            primaryClosed = primaryClosed || entry.second == primary;
             try
             {
-                window.Close();
+                entry.second.Close();
             }
             catch (...)
             {
             }
         }
-        if (primary)
+        if (pending && pending != primary)
+            try
+            {
+                pending.Close();
+            }
+            catch (...)
+            {
+            }
+        if (primary && !primaryClosed)
             try
             {
                 primary.Close();
@@ -1714,6 +1747,7 @@ namespace winrt::Osmium::implementation
             catch (...)
             {
             }
+        windows.clear();
     }
 
     void App::RequestExit()
@@ -4983,16 +5017,17 @@ namespace winrt::Osmium::implementation
                                                                                                             auto session = ::Osmium::Core::EmbeddedClientSession::Find(id);
                                                                                                             if (!session || session->StopRequested()) return;
                                                                                                             auto app = weak.get();
-                                                                                                            if (!app || app->m_exiting ||
-                                                                                                                (!session->IsLan() && app->m_remoteSessionWindow && !app->m_remoteConnectionWindowPending))
+                                                                                                            if (!app || app->m_exiting)
                                                                                                             {
                                                                                                                 session->RequestStop();
                                                                                                                 return;
                                                                                                             }
-                                                                                                            const bool usePrimaryWindow = !app->m_remoteSessionWindow ||
-                                                                                                                app->m_remoteConnectionWindowPending;
-                                                                                                            winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow window =
-                                                                                                                usePrimaryWindow ? app->m_remoteSessionWindow : nullptr;
+                                                                                                            const auto existing = app->m_clientSessionWindows.find(id);
+                                                                                                            const bool usePendingWindow = !session->IsLan() &&
+                                                                                                                app->m_remoteConnectionWindowPending && app->m_pendingRemoteConnectionWindow;
+                                                                                                            winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow window{ nullptr };
+                                                                                                            if (usePendingWindow) window = app->m_pendingRemoteConnectionWindow;
+                                                                                                            else if (existing != app->m_clientSessionWindows.end()) window = existing->second;
                                                                                                             if (!window)
                                                                                                             {
                                                                                                                 window = winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow{};
@@ -5006,12 +5041,20 @@ namespace winrt::Osmium::implementation
                                                                                                                     window.Close();
                                                                                                                     return;
                                                                                                                 }
-                                                                                                                if (usePrimaryWindow)
+                                                                                                                app->m_clientSessionWindows.insert_or_assign(id, window);
+                                                                                                                if (usePendingWindow)
                                                                                                                 {
+                                                                                                                    app->m_pendingRemoteConnectionWindow = nullptr;
                                                                                                                     app->m_remoteConnectionWindowPending = false;
-                                                                                                                    app->m_remoteSessionWindow = window;
+                                                                                                                    if (app->m_activeConnectSessionId == id) app->m_activeConnectSessionId.clear();
+                                                                                                                    app->m_remoteConnectViewModel.IsConnecting(false);
                                                                                                                 }
-                                                                                                                else app->m_lanSessionWindows.insert_or_assign(id, window);
+                                                                                                                const bool hasPrimaryWindow = app->m_remoteSessionWindow &&
+                                                                                                                    std::ranges::any_of(app->m_clientSessionWindows, [&](auto const& entry)
+                                                                                                                                        {
+                                                                                                                                            return entry.second == app->m_remoteSessionWindow;
+                                                                                                                                        });
+                                                                                                                if (usePendingWindow || !hasPrimaryWindow) app->m_remoteSessionWindow = window;
                                                                                                                 if (session->IsLan() && app->m_window)
                                                                                                                     winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::MainWindow>(app->m_window)
                                                                                                                     ->LanClientWindowOpened(session->DeviceId());
@@ -5027,14 +5070,14 @@ namespace winrt::Osmium::implementation
                                                                                                                                   if (auto owner = weak.get())
                                                                                                                                   {
                                                                                                                                       owner->CloseRemoteTerminal(id);
-                                                                                                                                      const auto found = owner->m_lanSessionWindows.find(id);
-                                                                                                                                      if (found != owner->m_lanSessionWindows.end() && found->second == sender)
-                                                                                                                                          owner->m_lanSessionWindows.erase(found);
+                                                                                                                                  const auto found = owner->m_clientSessionWindows.find(id);
+                                                                                                                                  if (found != owner->m_clientSessionWindows.end() && found->second == sender)
+                                                                                                                                      owner->m_clientSessionWindows.erase(found);
                                                                                                                                       if (owner->m_remoteSessionWindow == sender)
                                                                                                                                       {
                                                                                                                                           owner->m_remoteSessionWindow = nullptr;
-                                                                                                                                          if (!owner->m_remoteConnectionWindowPending && !owner->m_lanSessionWindows.empty())
-                                                                                                                                              owner->m_remoteSessionWindow = owner->m_lanSessionWindows.begin()->second;
+                                                                                                                                      if (!owner->m_clientSessionWindows.empty())
+                                                                                                                                              owner->m_remoteSessionWindow = owner->m_clientSessionWindows.begin()->second;
                                                                                                                                       }
                                                                                                                                       try
                                                                                                                                       {
@@ -5086,8 +5129,8 @@ namespace winrt::Osmium::implementation
                                                                                                 if (auto app = weak.get())
                                                                                                 {
                                                                                                     app->m_remoteConnectViewModel.Status(state);
-                                                                                                    if (app->m_remoteConnectionWindowPending && app->m_remoteSessionWindow)
-                                                                                                        app->m_remoteSessionWindow.ReportConnectionStage(hstring(state));
+                                                                                                    if (app->m_remoteConnectionWindowPending && app->m_pendingRemoteConnectionWindow)
+                                                                                                        app->m_pendingRemoteConnectionWindow.ReportConnectionStage(hstring(state));
                                                                                                     if (app->m_trayIcon) app->m_trayIcon.SetTooltip(L"Osmium · " + state);
                                                                                                     app->UpdateHostSessionUi();
                                                                                                 }

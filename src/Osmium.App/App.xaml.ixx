@@ -1,4 +1,4 @@
-﻿module;
+module;
 
 #include "XamlWorkaround.h"
 #include "App.xaml.g.h"
@@ -284,7 +284,8 @@ export namespace winrt::Osmium::implementation
         std::shared_ptr<::Osmium::Core::LanRemoteService> m_lanRemote; // shared with the LAN view model and its async operations
         bool m_lanPairingPromptVisible{};
         winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow m_remoteSessionWindow{ nullptr };
-        std::map<std::wstring, winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow, std::less<>> m_lanSessionWindows;
+        std::map<std::wstring, winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow, std::less<>> m_clientSessionWindows;
+        winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow m_pendingRemoteConnectionWindow{ nullptr };
         std::unique_ptr<::Osmium::Core::FileWorkspaceQueue> m_fileWorkspaceQueue;
         std::unique_ptr<::Osmium::Core::RemotePowerService> m_remotePower;
         std::unique_ptr<::Osmium::Core::TaskbarFlashController> m_taskbarFlash;
