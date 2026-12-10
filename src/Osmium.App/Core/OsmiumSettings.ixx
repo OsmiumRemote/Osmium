@@ -165,6 +165,7 @@ export namespace Osmium::Core
         bool HostNotifyOnConnect{ true };
         bool HostFlashTaskbarOnConnect{ true };
         bool HostLockWindowDuringRemote{};
+        bool HostLockScreenAfterSession{};
         bool HostPopupWindowOnConnect{};
         bool HostPopupWindowOnlyNonSameAccount{};
         bool HostAllowFileTransfer{ true };

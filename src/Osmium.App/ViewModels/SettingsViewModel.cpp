@@ -269,6 +269,13 @@ namespace winrt::Osmium::ViewModels::implementation
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostLockWindowDuringRemote"});
     }
 
+    void SettingsViewModel::HostLockScreenAfterSession(bool value)
+    {
+        if (m_hostLockScreenAfterSession == value) return;
+        m_hostLockScreenAfterSession = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostLockScreenAfterSession"});
+    }
+
     void SettingsViewModel::HostPopupWindowOnConnect(bool value)
     {
         if (m_hostPopupWindowOnConnect == value) return;

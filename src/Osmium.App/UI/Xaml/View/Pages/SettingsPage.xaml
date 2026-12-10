@@ -213,6 +213,10 @@
                             <controls:SettingsRowCard x:Name="HostLockWindowDuringRemoteRow" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostLockWindowDuringRemote, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="HostLockScreenAfterSessionRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostLockScreenAfterSession, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
                         </StackPanel>
                     </Border>
                 </StackPanel>

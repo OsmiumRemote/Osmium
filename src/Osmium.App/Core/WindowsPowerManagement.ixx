@@ -5,6 +5,11 @@ export import Osmium.Core.LoggingService;
 
 export namespace Osmium::Core
 {
+    // Calls LockWorkStation in the caller's interactive user session and returns ERROR_SUCCESS or GetLastError().
+    // LockWorkStation is desktop/session scoped; the service supervisor launches its host worker in the active console session.
+    // 交互式用户会话（interactive user session）决定锁定的是哪个桌面。
+    std::uint32_t RequestWorkstationLock() noexcept;
+
     class WindowsSleepPrevention final
     {
     public:

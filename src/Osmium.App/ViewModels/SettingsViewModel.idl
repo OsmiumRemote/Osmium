@@ -43,6 +43,7 @@ namespace Osmium.ViewModels
         Boolean HostNotifyOnConnect;
         Boolean HostFlashTaskbarOnConnect;
         Boolean HostLockWindowDuringRemote;
+        Boolean HostLockScreenAfterSession;
         Boolean HostPopupWindowOnConnect;
         Boolean HostPopupWindowOnlyNonSameAccount;
         Boolean HostUsePrivacyWallpaper;

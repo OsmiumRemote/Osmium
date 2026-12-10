@@ -57,6 +57,8 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
             ::Osmium::Core::LocalizationService::GetString(L"Host_RowPopupWindowOnlyNonSameAccountDesc"));
         HostLockWindowDuringRemoteRow().Title(::Osmium::Core::LocalizationService::GetString(L"Set_HostLockWindowTitle"));
         HostLockWindowDuringRemoteRow().Description(::Osmium::Core::LocalizationService::GetString(L"Set_HostLockWindowDesc"));
+        HostLockScreenAfterSessionRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowLockScreenAfterSession"));
+        HostLockScreenAfterSessionRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_RowLockScreenAfterSessionDesc"));
         constexpr std::array<std::wstring_view, 4> hostDisplayBehaviorKeys{
             L"Host_DisplayBehaviorUnchanged", L"Host_DisplayBehaviorExtend",
             L"Host_DisplayBehaviorPrimary", L"Host_DisplayBehaviorOnly" };

@@ -31,6 +31,10 @@ export namespace Osmium::Core
         using AuxDataHandler = std::function<void(std::span<std::uint8_t const>)>;
         struct Transport
         {
+            // This is a value wrapper around a native ABI handle, not an owning RAII type.
+            // The component that called CreateTransport must stop every user and call DestroyTransport exactly once;
+            // copies passed to relay/recovery objects are borrowed views of that same handle.
+            // 借用句柄（borrowed handle）本身不负责释放，避免副本析构时重复销毁原生传输。
             void* handle{};
             std::wstring candidatesJson{ L"[]" };
         };

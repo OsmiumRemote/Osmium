@@ -1,4 +1,4 @@
-module;
+﻿module;
 
 #include <windows.h>
 #include <shlobj.h>
@@ -8,6 +8,7 @@ module;
 
 module Osmium.Core.SettingsService;
 import std;
+import winrt.Windows.Foundation;
 import winrt.Windows.Data.Json;
 import Osmium.Core.DeviceIdentity;
 import Osmium.Core.OsmiumSettings;
@@ -160,6 +161,140 @@ namespace Osmium::Core
             constexpr double upper = std::min(maximumExactJsonInteger, static_cast<double>(std::numeric_limits<Integer>::max()));
             if (!std::isfinite(number) || std::trunc(number) != number || number < lower || number > upper) return fallback;
             return static_cast<Integer>(number);
+        }
+
+        std::optional<winrt::Windows::Foundation::DateTime> ParseRecentSessionTimestamp(std::wstring_view text)
+        {
+            // Parse the ISO-8601 DateTimeOffset strings written by System.Text.Json, including their UTC offset.
+            // The conversion to WinRT DateTime stores one UTC instant rather than a locale-dependent wall time.
+            const auto digits = [text](std::size_t offset, std::size_t count) -> std::optional<int>
+            {
+                if (offset + count > text.size()) return std::nullopt;
+                int value{};
+                for (std::size_t i = 0; i < count; ++i)
+                {
+                    const auto ch = text[offset + i];
+                    if (ch < L'0' || ch > L'9') return std::nullopt;
+                    value = value * 10 + static_cast<int>(ch - L'0');
+                }
+                return value;
+            };
+            if (text.size() < 19 || text[4] != L'-' || text[7] != L'-' ||
+                (text[10] != L'T' && text[10] != L't') || text[13] != L':' || text[16] != L':')
+                return std::nullopt;
+
+            const auto year = digits(0, 4);
+            const auto month = digits(5, 2);
+            const auto day = digits(8, 2);
+            const auto hour = digits(11, 2);
+            const auto minute = digits(14, 2);
+            const auto second = digits(17, 2);
+            if (!year || !month || !day || !hour || !minute || !second || *hour > 23 || *minute > 59 || *second > 59)
+                return std::nullopt;
+
+            const std::chrono::year_month_day date{std::chrono::year{*year}, std::chrono::month{static_cast<unsigned>(*month)},
+                                                   std::chrono::day{static_cast<unsigned>(*day)}};
+            if (!date.ok()) return std::nullopt;
+
+            std::size_t position = 19;
+            std::int64_t fractionalNanoseconds{};
+            if (position < text.size() && text[position] == L'.')
+            {
+                ++position;
+                std::size_t fractionalDigits{};
+                while (position < text.size() && text[position] >= L'0' && text[position] <= L'9')
+                {
+                    if (fractionalDigits == 9) return std::nullopt;
+                    fractionalNanoseconds = fractionalNanoseconds * 10 + (text[position] - L'0');
+                    ++fractionalDigits;
+                    ++position;
+                }
+                if (fractionalDigits == 0) return std::nullopt;
+                while (fractionalDigits++ < 9) fractionalNanoseconds *= 10;
+            }
+
+            int offsetMinutes{};
+            if (position < text.size() && (text[position] == L'Z' || text[position] == L'z'))
+                ++position;
+            else if (position < text.size() && (text[position] == L'+' || text[position] == L'-'))
+            {
+                const int sign = text[position] == L'+' ? 1 : -1;
+                const auto offsetHours = digits(position + 1, 2);
+                if (!offsetHours || position + 6 > text.size() || text[position + 3] != L':') return std::nullopt;
+                const auto offsetRemainder = digits(position + 4, 2);
+                if (!offsetRemainder || *offsetHours > 23 || *offsetRemainder > 59) return std::nullopt;
+                offsetMinutes = sign * (*offsetHours * 60 + *offsetRemainder);
+                position += 6;
+            }
+            if (position != text.size()) return std::nullopt;
+
+            auto utc = std::chrono::sys_days{date} + std::chrono::hours{*hour} + std::chrono::minutes{*minute} +
+                std::chrono::seconds{*second} + std::chrono::nanoseconds{fractionalNanoseconds} -
+                std::chrono::minutes{offsetMinutes};
+            const auto value = winrt::clock::from_sys(utc);
+            return winrt::Windows::Foundation::DateTime{
+                std::chrono::duration_cast<winrt::clock::duration>(value.time_since_epoch())};
+        }
+
+        std::wstring FormatRecentSessionTimestamp(winrt::Windows::Foundation::DateTime const& value)
+        {
+            const auto utc = winrt::clock::to_sys(value);
+            const auto dayPoint = std::chrono::floor<std::chrono::days>(utc);
+            const std::chrono::year_month_day date{dayPoint};
+            const std::chrono::hh_mm_ss time{utc - dayPoint};
+            // .NET DateTimeOffset preserves seven fractional digits (100 ns ticks); write that precision in UTC.
+            const auto appendNumber = [](std::wstring& destination, int number, int width)
+            {
+                auto digits = std::to_wstring(number);
+                if (digits.size() < static_cast<std::size_t>(width))
+                    destination.append(static_cast<std::size_t>(width) - digits.size(), L'0');
+                destination.append(digits);
+            };
+            std::wstring result;
+            result.reserve(33);
+            appendNumber(result, static_cast<int>(date.year()), 4); result.push_back(L'-');
+            appendNumber(result, static_cast<int>(static_cast<unsigned>(date.month())), 2); result.push_back(L'-');
+            appendNumber(result, static_cast<int>(static_cast<unsigned>(date.day())), 2); result.push_back(L'T');
+            appendNumber(result, static_cast<int>(time.hours().count()), 2); result.push_back(L':');
+            appendNumber(result, static_cast<int>(time.minutes().count()), 2); result.push_back(L':');
+            appendNumber(result, static_cast<int>(time.seconds().count()), 2); result.push_back(L'.');
+            const auto fraction = std::chrono::duration_cast<std::chrono::duration<std::int64_t, std::ratio<1, 10'000'000>>>(
+                time.subseconds()).count();
+            appendNumber(result, static_cast<int>(fraction), 7);
+            result.append(L"+00:00");
+            return result;
+        }
+
+        void ReadRecentSessions(JsonObject const& json, OsmiumSettings& settings)
+        {
+            if (!json.HasKey(L"recentSessions") ||
+                json.GetNamedValue(L"recentSessions").ValueType() != winrt::Windows::Data::Json::JsonValueType::Array)
+                return;
+
+            // Keep normalized device IDs unique and in file order; the legacy service retains the twelve newest entries.
+            // 设备 ID 归一化后去重，保留文件中的最近优先顺序。
+            std::set<std::wstring, std::less<>> seen;
+            for (auto const& value : json.GetNamedArray(L"recentSessions"))
+            {
+                if (settings.RecentSessions.size() == 12) break;
+                if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
+                const auto item = value.GetObject();
+                RecentSessionRecord record;
+                record.DeviceId = DeviceIdentity::NormalizeDeviceId(ReadString(item, L"deviceId"));
+                if (record.DeviceId.empty() || !seen.emplace(record.DeviceId).second) continue;
+                record.Alias = std::wstring(ReadString(item, L"alias"));
+                if (item.HasKey(L"remark"))
+                {
+                    const auto remark = item.GetNamedValue(L"remark");
+                    if (remark.ValueType() == winrt::Windows::Data::Json::JsonValueType::String)
+                        record.Remark = std::wstring(remark.GetString());
+                }
+                const auto timestampText = ReadString(item, L"lastConnectedAt");
+                if (const auto timestamp = ParseRecentSessionTimestamp(
+                    std::wstring_view(timestampText.c_str(), timestampText.size())))
+                    record.LastConnectedAt = *timestamp;
+                settings.RecentSessions.push_back(std::move(record));
+            }
         }
 
         winrt::hstring JsonFieldKey(std::wstring_view pascalName)
@@ -368,7 +503,7 @@ namespace Osmium::Core
         READ_BOOL(SwapMouseButtons); READ_BOOL(ReverseScrollDirection); READ_BOOL(MultiController);
         READ_BOOL(SwapFaceButtons); READ_BOOL(GamepadMouse); READ_BOOL(BackgroundGamepad); READ_BOOL(KeepAwake);
         READ_BOOL(CloseToTray); READ_BOOL(HideToTrayOnMinimize); READ_BOOL(HostNotifyOnConnect);
-        READ_BOOL(HostFlashTaskbarOnConnect); READ_BOOL(HostLockWindowDuringRemote);
+        READ_BOOL(HostFlashTaskbarOnConnect); READ_BOOL(HostLockWindowDuringRemote); READ_BOOL(HostLockScreenAfterSession);
         READ_BOOL(HostPopupWindowOnConnect); READ_BOOL(HostPopupWindowOnlyNonSameAccount);
         READ_BOOL(HostAllowFileTransfer); READ_BOOL(HostAllowRemotePower); READ_BOOL(HostAllowQuickLaunch);
         READ_BOOL(EnableSharedClipboard); READ_BOOL(SharedClipboardSyncImages); READ_INT(SharedClipboardMaxSizeMb);
@@ -382,6 +517,9 @@ namespace Osmium::Core
         READ_INT(AdvHostFecMode); READ_INT(AdvHostCaptureMode); READ_BOOL(HostAllowVirtualKeyboard);
         READ_BOOL(ShowSameAccountDevicesInSidebar); READ_BOOL(ShowLocalDeviceInSidebar); READ_STRING(Language);
         READ_INT(ParallelFileTransfers); READ_INT(StunPortOverride);
+        // Keep the legacy camelCase record shape and UTC ISO-8601 timestamps so old settings.json files remain readable.
+        // ISO-8601 时间戳保留原始 UTC 时刻；读入时把带偏移的时间统一转换为 UTC。
+        ReadRecentSessions(json, settings);
         if (json.HasKey(L"signalingServerOverride")) settings.SignalingServerOverride = std::wstring(ReadString(json, L"signalingServerOverride"));
         if (json.HasKey(L"lastAnnouncedUpdateVersion"))
         {
@@ -543,7 +681,7 @@ namespace Osmium::Core
         WRITE_BOOL(SwapMouseButtons); WRITE_BOOL(ReverseScrollDirection); WRITE_BOOL(MultiController);
         WRITE_BOOL(SwapFaceButtons); WRITE_BOOL(GamepadMouse); WRITE_BOOL(BackgroundGamepad); WRITE_BOOL(KeepAwake);
         WRITE_BOOL(CloseToTray); WRITE_BOOL(HideToTrayOnMinimize); WRITE_BOOL(HostNotifyOnConnect);
-        WRITE_BOOL(HostFlashTaskbarOnConnect); WRITE_BOOL(HostLockWindowDuringRemote);
+        WRITE_BOOL(HostFlashTaskbarOnConnect); WRITE_BOOL(HostLockWindowDuringRemote); WRITE_BOOL(HostLockScreenAfterSession);
         WRITE_BOOL(HostPopupWindowOnConnect); WRITE_BOOL(HostPopupWindowOnlyNonSameAccount);
         WRITE_BOOL(HostAllowFileTransfer); WRITE_BOOL(HostAllowRemotePower); WRITE_BOOL(HostAllowQuickLaunch);
         WRITE_BOOL(EnableSharedClipboard); WRITE_BOOL(SharedClipboardSyncImages); WRITE_INT(SharedClipboardMaxSizeMb);
@@ -558,6 +696,19 @@ namespace Osmium::Core
         WRITE_BOOL(ShowSameAccountDevicesInSidebar); WRITE_BOOL(ShowLocalDeviceInSidebar);
         WRITE_INT(ParallelFileTransfers); WRITE_INT(StunPortOverride);
         WRITE_STRING(Language);
+        JsonArray recentSessions;
+        for (auto const& session : settings.RecentSessions)
+        {
+            JsonObject item;
+            item.Insert(L"deviceId", JsonValue::CreateStringValue(session.DeviceId));
+            item.Insert(L"alias", JsonValue::CreateStringValue(session.Alias));
+            item.Insert(L"remark", session.Remark ? JsonValue::CreateStringValue(*session.Remark) : JsonValue::CreateNullValue());
+            item.Insert(L"lastConnectedAt", JsonValue::CreateStringValue(FormatRecentSessionTimestamp(session.LastConnectedAt)));
+            item.Insert(L"formattedId", JsonValue::CreateStringValue(session.FormattedId()));
+            item.Insert(L"displayName", JsonValue::CreateStringValue(session.DisplayName()));
+            recentSessions.Append(item);
+        }
+        json.Insert(L"recentSessions", recentSessions);
         json.Insert(L"signalingServerOverride", JsonValue::CreateStringValue(settings.SignalingServerOverride));
         if (settings.LastAnnouncedUpdateVersion) json.Insert(L"lastAnnouncedUpdateVersion", JsonValue::CreateStringValue(*settings.LastAnnouncedUpdateVersion));
         JsonArray dismissed;

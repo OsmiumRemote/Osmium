@@ -85,6 +85,8 @@ namespace winrt::Osmium::ViewModels::implementation
         void HostFlashTaskbarOnConnect(bool value);
         bool HostLockWindowDuringRemote() const { return m_hostLockWindowDuringRemote; }
         void HostLockWindowDuringRemote(bool value);
+        bool HostLockScreenAfterSession() const { return m_hostLockScreenAfterSession; }
+        void HostLockScreenAfterSession(bool value);
         bool HostPopupWindowOnConnect() const { return m_hostPopupWindowOnConnect; }
         void HostPopupWindowOnConnect(bool value);
         bool HostPopupWindowOnlyNonSameAccount() const { return m_hostPopupWindowOnlyNonSameAccount; }
@@ -197,6 +199,7 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_hostNotifyOnConnect{true};
         bool m_hostFlashTaskbarOnConnect{true};
         bool m_hostLockWindowDuringRemote{};
+        bool m_hostLockScreenAfterSession{};
         bool m_hostPopupWindowOnConnect{};
         bool m_hostPopupWindowOnlyNonSameAccount{};
         bool m_hostUsePrivacyWallpaper{};

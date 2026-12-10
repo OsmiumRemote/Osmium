@@ -18,6 +18,13 @@ import Osmium.Core.DpapiStorage;
 
 namespace Osmium::Core
 {
+    std::uint32_t RequestWorkstationLock() noexcept
+    {
+        if (::LockWorkStation()) return ERROR_SUCCESS;
+        const auto error = GetLastError();
+        return error == ERROR_SUCCESS ? ERROR_GEN_FAILURE : error;
+    }
+
     namespace
     {
         constexpr DWORD SystemBootEnvironmentInformation = 90;

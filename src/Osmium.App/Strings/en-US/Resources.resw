@@ -3525,6 +3525,12 @@ Allow connection?</value>
   <data name="Set_HostLockWindowDesc" xml:space="preserve">
     <value>Clear the main window while controlled, showing only session info and a disconnect button; disables closing and minimizing</value>
   </data>
+  <data name="Host_RowLockScreenAfterSession" xml:space="preserve">
+    <value>Lock screen after an incoming stream ends</value>
+  </data>
+  <data name="Host_RowLockScreenAfterSessionDesc" xml:space="preserve">
+    <value>Lock this computer when an incoming remote session ends</value>
+  </data>
   <data name="RemoteLock_Title" xml:space="preserve">
     <value>Remote Control Active</value>
   </data>

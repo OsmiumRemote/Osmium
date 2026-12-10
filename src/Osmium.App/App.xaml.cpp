@@ -1682,12 +1682,19 @@ namespace winrt::Osmium::implementation
             entry.DeviceId = id;
             entry.LastConnectedAt = winrt::clock::now();
             for (auto const& device : m_remoteConnectViewModel.AccountDevices())
-                if (device.DeviceId() == id)
+            {
+                const auto deviceName = device.Name();
+                const std::wstring_view alias(deviceName.c_str(), deviceName.size());
+                if (device.DeviceId() == id && alias.find_first_not_of(L" \t\r\n") != std::wstring_view::npos)
                 {
-                    entry.Alias = device.Name(); break;
+                    entry.Alias.assign(alias);
+                    break;
                 }
+            }
             sessions.insert(sessions.begin(), std::move(entry));
-            if (sessions.size() > 50) sessions.resize(50);
+            // Match the legacy SettingsService cap; ordering is most-recent first.
+            // 最近连接只保留 12 条，保持旧设置的容量语义。
+            if (sessions.size() > 12) sessions.resize(12);
             service.SaveSettings(preferences);
             m_settingsModel.RecentSessions = std::move(sessions);
             RefreshRecentSessions();
@@ -4797,6 +4804,7 @@ namespace winrt::Osmium::implementation
             m_settingsModel.HostNotifyOnConnect = m_settingsViewModel.HostNotifyOnConnect();
             m_settingsModel.HostFlashTaskbarOnConnect = m_settingsViewModel.HostFlashTaskbarOnConnect();
             m_settingsModel.HostLockWindowDuringRemote = m_settingsViewModel.HostLockWindowDuringRemote();
+            m_settingsModel.HostLockScreenAfterSession = m_settingsViewModel.HostLockScreenAfterSession();
             m_settingsModel.HostPopupWindowOnConnect = m_settingsViewModel.HostPopupWindowOnConnect();
             m_settingsModel.HostPopupWindowOnlyNonSameAccount = m_settingsViewModel.HostPopupWindowOnlyNonSameAccount();
             m_settingsModel.HostUsePrivacyWallpaper = m_settingsViewModel.HostUsePrivacyWallpaper();
@@ -5332,6 +5340,7 @@ namespace winrt::Osmium::implementation
             m_settingsViewModel.HostNotifyOnConnect(m_settingsModel.HostNotifyOnConnect);
             m_settingsViewModel.HostFlashTaskbarOnConnect(m_settingsModel.HostFlashTaskbarOnConnect);
             m_settingsViewModel.HostLockWindowDuringRemote(m_settingsModel.HostLockWindowDuringRemote);
+            m_settingsViewModel.HostLockScreenAfterSession(m_settingsModel.HostLockScreenAfterSession);
             m_settingsViewModel.HostPopupWindowOnConnect(m_settingsModel.HostPopupWindowOnConnect);
             m_settingsViewModel.HostPopupWindowOnlyNonSameAccount(
                 m_settingsModel.HostPopupWindowOnConnect && m_settingsModel.HostPopupWindowOnlyNonSameAccount);

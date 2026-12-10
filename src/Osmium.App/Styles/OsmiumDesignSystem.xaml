@@ -309,17 +309,14 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <DataTemplate x:Key="OsmiumComboBoxTextTemplate">
-        <TextBlock VerticalAlignment="Center" Text="{Binding}" />
-    </DataTemplate>
-
+    <!-- Shared ComboBox styles control appearance only. ItemTemplate and DisplayMemberPath cannot be combined;
+         pages own item presentation so object-backed filters can use DisplayMemberPath safely. -->
     <Style
         x:Key="OsmiumComboBoxItemStyle"
         BasedOn="{StaticResource DefaultComboBoxItemStyle}"
         TargetType="ComboBoxItem">
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Padding" Value="11,6,11,6" />
-        <Setter Property="ContentTemplate" Value="{StaticResource OsmiumComboBoxTextTemplate}" />
     </Style>
 
     <Style
@@ -328,7 +325,6 @@
         TargetType="ComboBox">
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Padding" Value="12,6,0,6" />
-        <Setter Property="ItemTemplate" Value="{StaticResource OsmiumComboBoxTextTemplate}" />
         <Setter Property="ItemContainerStyle" Value="{StaticResource OsmiumComboBoxItemStyle}" />
     </Style>
 

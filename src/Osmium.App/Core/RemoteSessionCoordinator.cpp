@@ -251,6 +251,7 @@ namespace Osmium::Core
         std::array<std::uint8_t, 32> fixedTag{};
         std::vector<std::uint8_t> sessionKey;
         Engine::Transport transport;
+        bool established{}; // protected by coordinator mutex; set only after peer confirmation/ LAN Ready
         std::optional<std::uint32_t> hostDisplayBehaviorSlot; // protected by coordinator mutex
         bool hasFixedCode{};
         bool encryptionEnabled{ true };
@@ -976,6 +977,16 @@ namespace Osmium::Core
             if (!EffectiveAllowRemoteControl() || !identities.Find(fingerprint, true))
                 throw LanRemoteException(L"Lan_ErrorNotPaired");
             BeginHostEnergySaver(session);
+            // The LAN peer has authenticated, sent Ready, and passed the current access checks.
+            // Record the established state before announcing it, matching the cloud mutual-confirmation boundary.
+            // 已完成配对会话确认后，正常断开才触发锁屏策略。
+            {
+                std::lock_guard lock(mutex_);
+                if (session->cancelled.load(std::memory_order_acquire) || operation.stop_requested())
+                    throw std::system_error(std::make_error_code(std::errc::operation_canceled), "LAN host session cancelled");
+                session->established = true;
+                session->startedAt = std::chrono::steady_clock::now();
+            }
             channel.Send(LanMessage::Established, operation, setupDeadline);
             established = true;
             channel.WaitForClose(operation);
@@ -1104,6 +1115,9 @@ namespace Osmium::Core
             std::lock_guard lock(profileMutex_);
             appSettings_ = settings;
         }
+        // Copy the live session objects while holding the coordinator lock, then call their APIs
+        // after releasing it. Relay and Aux methods can block or invoke other components.
+        // 锁只保护会话表快照，不跨模块调用持锁，降低重入和锁顺序死锁风险。
         std::vector<std::shared_ptr<DirectRelayRecovery>> relays;
         std::vector<std::pair<std::shared_ptr<AuxTransferChannel>, bool>> channels;
         {
@@ -1225,6 +1239,21 @@ namespace Osmium::Core
         if (HandleExtendedDisplayMessage(type, message)) return;
         if (type == L"incoming_connect") HandleIncomingConnect(message);
         else if (type == L"connect_auth") HandleHostAuth(message);
+        else if (type == L"session_confirm")
+        {
+            const auto id = JsonString(message, L"sessionId");
+            std::lock_guard lock(mutex_);
+            const auto session = hostSessions_.find(id);
+            if (session != hostSessions_.end() && session->second->nativeHost.load() &&
+                !session->second->cancelled && !session->second->finished && !session->second->established)
+            {
+                // A native host handle exists during setup, so only the controller's mutual confirmation
+                // marks the session as established for teardown policy and elapsed-time reporting.
+                // 双方确认（mutual confirmation）将“已创建原生句柄”与“会话已建立”区分开。
+                session->second->established = true;
+                session->second->startedAt = std::chrono::steady_clock::now();
+            }
+        }
         else if (type == L"session_end")
         {
             const auto id = JsonString(message, L"sessionId");
@@ -2320,6 +2349,16 @@ namespace Osmium::Core
         session->cancelled = true;
         session->cancellation.request_stop();
         session->wallpaperSender.request_stop();
+        bool wasEstablished{};
+        {
+            std::lock_guard lock(mutex_);
+            wasEstablished = session->established;
+        }
+        bool lockScreen{};
+        {
+            std::lock_guard lock(profileMutex_);
+            lockScreen = wasEstablished && appSettings_.HostLockScreenAfterSession;
+        }
         if (!session->isLan)
         {
             try
@@ -2354,6 +2393,15 @@ namespace Osmium::Core
         if (hostDisplayBehaviorSlot && !engine_.EndHostDisplayBehavior(*hostDisplayBehaviorSlot))
             logging_.Warn("Could not restore the host display behavior");
         engine_.DestroyTransport(session->transport);
+        if (lockScreen)
+        {
+            // LockWorkStation must run from the interactive desktop; ServiceHostRuntime is launched in the active user session.
+            // If Windows refuses the request, preserve the Win32 error for diagnosis instead of claiming success.
+            // 锁屏只在双方已确认的会话结束后执行，连接失败和用户拒绝不会触发。
+            const auto error = RequestWorkstationLock();
+            if (error != ERROR_SUCCESS)
+                logging_.Warn("Windows screen-lock request failed: " + std::to_string(error));
+        }
         {
             std::lock_guard lock(mutex_); hostSessions_.erase(session->id);
         }
@@ -2526,6 +2574,9 @@ namespace Osmium::Core
         std::lock_guard lock(mutex_);
         const auto session = sessions_.find(sessionId);
         if (stopping_ || session == sessions_.end() || session->second->cancelled) return {};
+        // Return a strong snapshot so the caller can use the channel after releasing mutex_.
+        // Never fall back to an arbitrary "active" client channel when this session has ended.
+        // 按 session ID 路由，避免多窗口时剪贴板或文件数据串到其他设备。
         return session->second->aux;
     }
 

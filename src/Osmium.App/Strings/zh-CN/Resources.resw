@@ -3525,6 +3525,12 @@
   <data name="Set_HostLockWindowDesc" xml:space="preserve">
     <value>被远程控制时清空主窗口，仅保留远控信息与断开按钮，禁止关闭和最小化</value>
   </data>
+  <data name="Host_RowLockScreenAfterSession" xml:space="preserve">
+    <value>串流结束后自动锁屏</value>
+  </data>
+  <data name="Host_RowLockScreenAfterSessionDesc" xml:space="preserve">
+    <value>被控串流结束后锁定本机屏幕</value>
+  </data>
   <data name="RemoteLock_Title" xml:space="preserve">
     <value>正在被远程控制</value>
   </data>
