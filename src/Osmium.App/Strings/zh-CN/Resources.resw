@@ -5603,6 +5603,21 @@
   <data name="Xaml_Set_UiFullscreen_Content.Content" xml:space="preserve">
     <value>全屏</value>
   </data>
+  <data name="Xaml_ExtDisplay_DisconnectBtn_Content.Content" xml:space="preserve">
+    <value>断开</value>
+  </data>
+  <data name="Xaml_ExtDisplay_Title_Text.Text" xml:space="preserve">
+    <value>无线扩展显示器</value>
+  </data>
+  <data name="Xaml_ExtDisplay_InstallDriverBtn_Content.Content" xml:space="preserve">
+    <value>安装虚拟显示器驱动</value>
+  </data>
+  <data name="Xaml_ExtDisplay_OpenWinDisplayBtn_Content.Content" xml:space="preserve">
+    <value>排列显示器</value>
+  </data>
+  <data name="Xaml_ExtDisplay_AddBtn_Content.Content" xml:space="preserve">
+    <value>添加扩展设备</value>
+  </data>
   <data name="Xaml_Host_DisplayBehavior_Title.Title" xml:space="preserve">
     <value>串流后显示器行为</value>
   </data>

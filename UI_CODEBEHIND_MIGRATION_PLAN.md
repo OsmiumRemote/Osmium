@@ -16,12 +16,14 @@ Static source inspection found UI construction mixed into application orchestrat
 | Port-mapping rule editor and approval dialogs | `src/Osmium.App/App.xaml.cpp` | Dialog XAML for rule fields and approval prompts; move persistence/validation out of the visual event handler |
 | Account-device rename and removal dialogs | `src/Osmium.App/App.xaml.cpp` | Dialog XAML with explicit local/account-device variants and bound validation feedback |
 | Session virtual-display configuration | `src/Osmium.App/UI/Xaml/View/Windows/RemoteSessionWindow.xaml.cpp` | XAML dialog for width, height, refresh rate, limits, and validation; keep request/timeout handling in the session coordinator/view model |
-| Active-session rows | `src/Osmium.App/UI/Xaml/View/Pages/RemoteHomePage.xaml.cpp` | XAML `DataTemplate` bound to the existing session row model rather than constructing each `Grid`, `TextBlock`, and `Button` in code |
+| Remote Home extended-display card and rows | `src/Osmium.App/App.ExtendedDisplay.cpp`, `src/Osmium.App/UI/Xaml/View/Pages/RemoteHomePage.xaml.cpp` | Completed in the current batch: an `IVectorView<ListEntry>` carries session ID, device label, and detail fields; XAML owns the card header, active-count badge, action buttons, and row template. Runtime review remains pending |
 | LAN pair/forget confirmation content | `src/Osmium.App/UI/Xaml/View/Pages/LanDevicesPage.xaml.cpp` | XAML dialog content with peer identity and action state |
 | Settings option collections | `src/Osmium.App/UI/Xaml/View/Pages/SettingsPage.xaml.cpp` | Fixed startup-window-mode and host-display-behavior choices now use XAML `ComboBoxItem` elements and matching locale `x:Uid` keys; keep capability-dependent choices data-driven and audit the remaining rows |
 | Device and audio menu items | `RemoteSessionWindow.HostDisplaySettings.cpp`, `RemoteSessionWindow.AudioVolume.cpp` | Consider data-bound menu items where the control supports the needed template/command behavior; retain code that depends on live OS device enumeration |
 
 The SettingsPage batch also restores the legacy standalone icon row for startup window mode and the host-display selector's icon and 240–360 DIP width limits. Only the fixed item construction and two title assignments moved out of code-behind; remaining settings handlers and layout still need review.
+
+The Remote Home batch moves the virtual-display card's fixed labels, active-count badge, action buttons, and dynamic rows into XAML. `ListEntry.Id` remains the session ID used by the disconnect action, while the row model carries the device name and formatted output detail separately. XAML renders the legacy title/subtitle hierarchy, count badge, two-line row typography, border, spacing, and disconnect button. Runtime review remains pending.
 
 The largest visual code-behind files are `RemoteSessionWindow.xaml.cpp`, `ShellAssistanceWindow.xaml.cpp`, and `MainWindow.xaml.cpp`. File size alone is not a reason to split them: first move static visual structure and bindable state, then split remaining behavior by domain.
 

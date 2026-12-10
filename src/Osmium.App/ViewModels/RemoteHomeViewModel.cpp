@@ -103,8 +103,8 @@ namespace winrt::Osmium::ViewModels::implementation
         if (std::exchange(m_canReconnect, canReconnect) != canReconnect) Notify(L"CanReconnect");
     }
 
-    void RemoteHomeViewModel::UpdateExtendedDisplays(bool supported, bool needsDriver, bool busy, hstring const& status,
-        Windows::Foundation::Collections::IMapView<hstring, hstring> const& displays)
+    void RemoteHomeViewModel::UpdateExtendedDisplays(bool supported, bool needsDriver, bool busy, hstring const& status, hstring const& countText,
+        Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::ListEntry> const& displays)
     {
         const auto set = [this](auto& field, auto const& next, wchar_t const* name)
         {
@@ -116,6 +116,12 @@ namespace winrt::Osmium::ViewModels::implementation
         set(m_extendedDisplayNeedsDriver, needsDriver, L"ExtendedDisplayNeedsDriver");
         set(m_extendedDisplayBusy, busy, L"ExtendedDisplayBusy");
         set(m_extendedDisplayStatus, status, L"ExtendedDisplayStatus");
+        if (m_extendedDisplayCountText != countText)
+        {
+            m_extendedDisplayCountText = countText;
+            Notify(L"ExtendedDisplayCountText");
+            Notify(L"ExtendedDisplayCountVisibility");
+        }
         set(m_extendedDisplays, displays, L"ExtendedDisplays");
     }
 

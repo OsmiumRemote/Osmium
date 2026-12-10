@@ -139,15 +139,54 @@
             <Border x:Name="ExtendedDisplaysCard" Style="{StaticResource OsmiumCardContainerStyle}"
                     Padding="18,14" Visibility="Collapsed">
                 <StackPanel Spacing="10">
-                    <TextBlock x:Name="ExtendedDisplayTitle" Style="{StaticResource OsmiumSectionHeaderStyle}" />
-                    <TextBlock Text="{x:Bind ViewModel.ExtendedDisplayStatus, Mode=OneWay}" TextWrapping="Wrap"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <StackPanel x:Name="ExtendedDisplaysList" Spacing="8" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="AddExtendedDisplay" Tag="InviteExtendedDisplay" Click="HostAction_Click" />
-                        <Button x:Name="ArrangeExtendedDisplays" Tag="ArrangeExtendedDisplays" Click="HostAction_Click" />
-                        <Button x:Name="InstallExtendedDisplayDriver" Tag="InstallExtendedDisplayDriver" Click="HostAction_Click" />
-                    </StackPanel>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock x:Uid="Xaml_ExtDisplay_Title_Text" Style="{StaticResource OsmiumSectionHeaderStyle}"
+                                           FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Border Background="{ThemeResource OsmiumBadgeSuccessBg}" CornerRadius="10" Padding="8,2"
+                                        VerticalAlignment="Center" Visibility="{x:Bind ViewModel.ExtendedDisplayCountVisibility, Mode=OneWay}">
+                                    <TextBlock Text="{x:Bind ViewModel.ExtendedDisplayCountText, Mode=OneWay}" FontSize="11"
+                                               FontWeight="SemiBold" Foreground="{ThemeResource OsmiumBadgeSuccessFg}" />
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{x:Bind ViewModel.ExtendedDisplayStatus, Mode=OneWay}" FontSize="12"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button x:Uid="Xaml_ExtDisplay_InstallDriverBtn_Content" x:Name="InstallExtendedDisplayDriver"
+                                    Tag="InstallExtendedDisplayDriver" CornerRadius="6" Click="HostAction_Click" />
+                            <Button x:Uid="Xaml_ExtDisplay_OpenWinDisplayBtn_Content" x:Name="ArrangeExtendedDisplays"
+                                    Tag="ArrangeExtendedDisplays" CornerRadius="6" Click="HostAction_Click" />
+                            <Button x:Uid="Xaml_ExtDisplay_AddBtn_Content" x:Name="AddExtendedDisplay"
+                                    Tag="InviteExtendedDisplay" Style="{StaticResource AccentButtonStyle}" CornerRadius="6"
+                                    Click="HostAction_Click" />
+                        </StackPanel>
+                    </Grid>
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.ExtendedDisplays, Mode=OneWay}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource OsmiumDividerBrush}">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Padding="12,8">
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding DisplayText}" FontSize="13" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Subtitle}" FontSize="12"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </StackPanel>
+                                        <Button x:Uid="Xaml_ExtDisplay_DisconnectBtn_Content" Grid.Column="1" Tag="{Binding Id}"
+                                                CornerRadius="6" VerticalAlignment="Center"
+                                                Click="ExtendedDisplayDisconnect_Click" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </Border>
 

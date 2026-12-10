@@ -1,3 +1,5 @@
+import "ViewModels/ListEntry.idl";
+
 namespace Osmium.ViewModels
 {
     [default_interface]
@@ -34,9 +36,11 @@ namespace Osmium.ViewModels
         Boolean ExtendedDisplayNeedsDriver { get; };
         Boolean ExtendedDisplayBusy { get; };
         String ExtendedDisplayStatus { get; };
-        Windows.Foundation.Collections.IMapView<String, String> ExtendedDisplays { get; };
-        void UpdateExtendedDisplays(Boolean supported, Boolean needsDriver, Boolean busy, String status,
-            Windows.Foundation.Collections.IMapView<String, String> displays);
+        String ExtendedDisplayCountText { get; };
+        Microsoft.UI.Xaml.Visibility ExtendedDisplayCountVisibility { get; };
+        Windows.Foundation.Collections.IVectorView<Osmium.ViewModels.ListEntry> ExtendedDisplays { get; };
+        void UpdateExtendedDisplays(Boolean supported, Boolean needsDriver, Boolean busy, String status, String countText,
+            Windows.Foundation.Collections.IVectorView<Osmium.ViewModels.ListEntry> displays);
         Int32 VerificationMethod { get; };
         String Status;
         Boolean HasDeviceId;

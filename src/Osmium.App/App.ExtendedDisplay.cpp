@@ -7,6 +7,7 @@ module Osmium.App;
 import std;
 import winrt.Windows.Foundation.Collections;
 import winrt.Windows.System;
+import winrt.Osmium.ViewModels;
 import Osmium.Core.AccountModels;
 import Osmium.Core.DeviceIdentity;
 import Osmium.Core.Engine;
@@ -86,7 +87,7 @@ namespace winrt::Osmium::implementation
                 m_extendedDisplayDriverReady = false;
             }
         }
-        std::map<hstring, hstring> rows;
+        std::map<hstring, std::pair<hstring, hstring>> rows;
         if (supported && m_remoteSessions)
         {
             for (auto const& display : m_remoteSessions->ActiveExtendedDisplays())
@@ -96,13 +97,13 @@ namespace winrt::Osmium::implementation
                     std::to_wstring(display.RefreshRate),
                     display.OutputName.empty() ? LocalizationService::Format(L"ExtDisplay_NumberFmt", number) : display.OutputName };
                 const auto detail = LocalizationService::Format(L"ExtDisplay_OutputFmt", values);
-                rows.emplace(hstring(display.SessionId), hstring(display.DeviceName + L"\n" + detail));
+                rows.emplace(hstring(display.SessionId), std::pair{ hstring(display.DeviceName), hstring(detail) });
             }
         }
         const bool needsDriver = supported && !m_extendedDisplayDriverReady;
         const std::array count{ std::to_wstring(rows.size()) };
-        auto status = !rows.empty() ? LocalizationService::Format(L"ExtDisplay_ActiveCountFmt", count) :
-            LocalizationService::GetString(needsDriver ? L"ExtDisplay_DriverMissingHint" : L"ExtDisplay_SubtitleEmpty");
+        const hstring countText = rows.empty() ? hstring{} : hstring{ LocalizationService::Format(L"ExtDisplay_ActiveCountFmt", count) };
+        auto status = LocalizationService::GetString(rows.empty() && needsDriver ? L"ExtDisplay_DriverMissingHint" : L"ExtDisplay_SubtitleEmpty");
         if (m_remoteSessions)
         {
             const auto error = m_remoteSessions->LastExtendedDisplayError();
@@ -111,9 +112,21 @@ namespace winrt::Osmium::implementation
         if (rows != m_extendedDisplayRows)
         {
             m_extendedDisplayRows = rows;
-            m_extendedDisplayRowsView = winrt::single_threaded_map<hstring, hstring>(std::move(rows)).GetView();
+            // Preserve the session ID in ListEntry::Id for disconnect actions; its display fields feed the XAML row template.
+            // ListEntry::Id 保留会话 ID 供断开操作使用；展示字段分别绑定到 XAML 行模板。
+            std::vector<winrt::Osmium::ViewModels::ListEntry> displayRows;
+            displayRows.reserve(rows.size());
+            for (auto const& [sessionId, details] : rows)
+            {
+                winrt::Osmium::ViewModels::ListEntry entry{ sessionId, details.first };
+                entry.Subtitle(details.second);
+                displayRows.push_back(std::move(entry));
+            }
+            m_extendedDisplayRowsView = winrt::single_threaded_vector<winrt::Osmium::ViewModels::ListEntry>(
+                std::move(displayRows)).GetView();
         }
-        m_overviewViewModel.UpdateExtendedDisplays(supported, needsDriver, m_extendedDisplayBusy, status, m_extendedDisplayRowsView);
+        m_overviewViewModel.UpdateExtendedDisplays(supported, needsDriver, m_extendedDisplayBusy, status, countText,
+                                                   m_extendedDisplayRowsView);
     }
 
     bool App::HandleExtendedDisplayAction(std::wstring_view action)

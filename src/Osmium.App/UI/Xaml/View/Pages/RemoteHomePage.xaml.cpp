@@ -29,7 +29,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
                 const auto name = args.PropertyName();
                 if (name == L"IsConnected" || name == L"IsHosting") self->RefreshHeroWallpaper();
                 else if (std::wstring_view(name).starts_with(L"ExtendedDisplay"))
-                    self->RefreshExtendedDisplays(name == L"ExtendedDisplays");
+                    self->RefreshExtendedDisplays();
             }
         });
         ActualThemeChanged([weak = get_weak()](auto const&, auto const&)
@@ -81,7 +81,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     {
         UpdateHeroShadow();
         RefreshHeroWallpaper();
-        RefreshExtendedDisplays(true);
+        RefreshExtendedDisplays();
     }
 
     void RemoteHomePage::Page_Unloaded(IInspectable const&, RoutedEventArgs const&)
@@ -94,46 +94,20 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         UpdateHeroShadow();
     }
 
-    void RemoteHomePage::RefreshExtendedDisplays(bool rebuildRows)
+    void RemoteHomePage::RefreshExtendedDisplays()
     {
         ExtendedDisplaysCard().Visibility(HostingVisibility(m_viewModel.ExtendedDisplaySupported()));
         const auto displays = m_viewModel.ExtendedDisplays();
-        ExtendedDisplayTitle().Text(LocalizationService::GetString(L"ExtDisplay_Title"));
-        AddExtendedDisplay().Content(box_value(hstring(LocalizationService::GetString(L"ExtDisplay_AddBtn"))));
-        ArrangeExtendedDisplays().Content(box_value(hstring(LocalizationService::GetString(L"ExtDisplay_OpenWinDisplayBtn"))));
-        InstallExtendedDisplayDriver().Content(box_value(hstring(LocalizationService::GetString(L"ExtDisplay_InstallDriverBtn"))));
         AddExtendedDisplay().IsEnabled(!m_viewModel.ExtendedDisplayBusy());
         InstallExtendedDisplayDriver().IsEnabled(!m_viewModel.ExtendedDisplayBusy());
         InstallExtendedDisplayDriver().Visibility(HostingVisibility(m_viewModel.ExtendedDisplayNeedsDriver()));
         ArrangeExtendedDisplays().Visibility(HostingVisibility(displays && displays.Size() > 0));
-        if (!rebuildRows) return;
+    }
 
-        auto rows = ExtendedDisplaysList().Children();
-        rows.Clear();
-        if (!displays) return;
-        using namespace Controls;
-        for (auto const& entry : displays)
-        {
-            Grid row;
-            row.ColumnSpacing(12);
-            ColumnDefinition information, action;
-            information.Width(GridLength{1, GridUnitType::Star});
-            action.Width(GridLength{1, GridUnitType::Auto});
-            row.ColumnDefinitions().Append(information);
-            row.ColumnDefinitions().Append(action);
-            TextBlock text;
-            text.Text(entry.Value());
-            text.TextWrapping(TextWrapping::Wrap);
-            text.VerticalAlignment(VerticalAlignment::Center);
-            row.Children().Append(text);
-            Button disconnect;
-            disconnect.Content(box_value(hstring(LocalizationService::GetString(L"ExtDisplay_DisconnectBtn"))));
-            disconnect.Tag(box_value(hstring(L"DisconnectExtendedDisplay:" + std::wstring(entry.Key()))));
-            disconnect.Click({this, &RemoteHomePage::HostAction_Click});
-            Grid::SetColumn(disconnect, 1);
-            row.Children().Append(disconnect);
-            rows.Append(row);
-        }
+    void RemoteHomePage::ExtendedDisplayDisconnect_Click(IInspectable const& sender, RoutedEventArgs const&)
+    {
+        const auto sessionId = unbox_value<hstring>(sender.as<FrameworkElement>().Tag());
+        m_viewModel.RequestHostAction(hstring{ L"DisconnectExtendedDisplay:" } + sessionId);
     }
 
     void RemoteHomePage::UpdateHeroShadow()

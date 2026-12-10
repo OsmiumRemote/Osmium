@@ -21,6 +21,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         Microsoft::UI::Xaml::Visibility HostingVisibility(bool hosting) const noexcept;
         bool CanChangeHost(bool hosting) const noexcept { return !hosting; }
         void HostAction_Click(winrt::Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void ExtendedDisplayDisconnect_Click(winrt::Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void SystemServiceBar_CloseButtonClick(Microsoft::UI::Xaml::Controls::InfoBar const&, winrt::Windows::Foundation::IInspectable const&);
         void Page_Loaded(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void Page_Unloaded(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -28,7 +29,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 
     private:
         void UpdateHeroShadow();
-        void RefreshExtendedDisplays(bool rebuildRows);
+        void RefreshExtendedDisplays();
         void RefreshHeroWallpaper();
         winrt::fire_and_forget LoadHeroWallpaper(bool dark, bool offline, bool hosting, uint64_t revision);
         ::Osmium::UI::Shell::HeroCardShadowController m_heroShadow;

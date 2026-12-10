@@ -306,8 +306,8 @@ export namespace winrt::Osmium::implementation
         winrt::Osmium::UI::Xaml::View::Windows::MainWindow m_window{ nullptr };
         winrt::Microsoft::Windows::AppLifecycle::AppInstance::Activated_revoker m_activationRevoker;
         winrt::Osmium::ViewModels::RemoteHomeViewModel m_overviewViewModel{ nullptr };
-        std::map<hstring, hstring> m_extendedDisplayRows;
-        winrt::Windows::Foundation::Collections::IMapView<hstring, hstring> m_extendedDisplayRowsView{ nullptr };
+        std::map<hstring, std::pair<hstring, hstring>> m_extendedDisplayRows;
+        winrt::Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::ListEntry> m_extendedDisplayRowsView{ nullptr };
         std::stop_source m_extendedDisplayInviteCancellation;
         std::chrono::steady_clock::time_point m_extendedDisplayDriverProbeDue{};
         bool m_extendedDisplayBusy{}, m_extendedDisplayDriverReady{};

@@ -47,9 +47,14 @@ namespace winrt::Osmium::ViewModels::implementation
         bool ExtendedDisplayNeedsDriver() const noexcept { return m_extendedDisplayNeedsDriver; }
         bool ExtendedDisplayBusy() const noexcept { return m_extendedDisplayBusy; }
         hstring ExtendedDisplayStatus() const { return m_extendedDisplayStatus; }
-        Windows::Foundation::Collections::IMapView<hstring, hstring> ExtendedDisplays() const { return m_extendedDisplays; }
-        void UpdateExtendedDisplays(bool supported, bool needsDriver, bool busy, hstring const& status,
-            Windows::Foundation::Collections::IMapView<hstring, hstring> const& displays);
+        hstring ExtendedDisplayCountText() const { return m_extendedDisplayCountText; }
+        Microsoft::UI::Xaml::Visibility ExtendedDisplayCountVisibility() const noexcept
+        {
+            return m_extendedDisplayCountText.empty() ? Microsoft::UI::Xaml::Visibility::Collapsed : Microsoft::UI::Xaml::Visibility::Visible;
+        }
+        Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::ListEntry> ExtendedDisplays() const { return m_extendedDisplays; }
+        void UpdateExtendedDisplays(bool supported, bool needsDriver, bool busy, hstring const& status, hstring const& countText,
+            Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::ListEntry> const& displays);
         int32_t VerificationMethod() const noexcept { return m_verificationMethod; }
         hstring Status() const { return m_status; }
         void Status(hstring const& value);
@@ -88,8 +93,8 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_hasAccount{}, m_canRenameDevice{}, m_requiresApproval{}, m_canReconnect{};
         int32_t m_verificationMethod{};
         bool m_extendedDisplaySupported{}, m_extendedDisplayNeedsDriver{}, m_extendedDisplayBusy{};
-        hstring m_extendedDisplayStatus;
-        Windows::Foundation::Collections::IMapView<hstring, hstring> m_extendedDisplays{nullptr};
+        hstring m_extendedDisplayStatus, m_extendedDisplayCountText;
+        Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::ListEntry> m_extendedDisplays{nullptr};
         event<Windows::Foundation::EventHandler<Windows::Foundation::IInspectable>> m_actionRequested;
         event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };
