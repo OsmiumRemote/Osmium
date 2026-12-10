@@ -95,6 +95,7 @@ public sealed class AuxTransferChannel : IDisposable
     private const int WorkspaceWindowSize = 1024;
     // The ACK's SACK mask covers BaseSeq+1..BaseSeq+64; chunks past it are resent only once in range.
     private const int SackRange = 64;
+    private const int ClipboardBurst = 32;
     internal const int MaxManifestBytes = 4 * 1024 * 1024;
     private const byte ClipboardFileAckCapability = 16;
     private const byte StandardSackCapability = 8;
@@ -299,6 +300,12 @@ public sealed class AuxTransferChannel : IDisposable
     }
 
     internal void LogClipboardFailure(string reason) => _log?.Warn($"Clipboard sync stopped: {reason}");
+
+    internal void LogSlowClipboardCopy(long readMs, long transferMs, int bytes, ClipboardContentState state)
+    {
+        if (readMs + transferMs >= 1000)
+            _log?.Info($"Clipboard sync: {bytes} bytes, prepared {readMs} ms, delivery {transferMs} ms, {state}");
+    }
 
     public bool SendDesktopWallpaper(byte[] imageBytes, long maxBytes = 512 * 1024)
     {
@@ -638,7 +645,8 @@ public sealed class AuxTransferChannel : IDisposable
 
                     int sentInTick = 0;
                     bool portMapping = tr.TransferType == AuxTransferType.PortMapping;
-                    int maxBurst = portMapping ? Math.Min(4, portBudget) : _maxBurst;
+                    int maxBurst = portMapping ? Math.Min(4, portBudget)
+                        : tr.TransferType == AuxTransferType.ClipboardRaw ? ClipboardBurst : _maxBurst;
 
                     long windowEnd = Math.Min(tr.TotalChunks, tr.BaseSeq + WindowSize);
 
