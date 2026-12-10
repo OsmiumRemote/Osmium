@@ -1,4 +1,4 @@
-# Contributing to Osmium
+﻿# Contributing to Osmium
 
 Thank you for your interest in contributing to Osmium! We welcome all kinds of contributions, including bug reports, feature requests, documentation improvements, translations, and code changes. Please take a moment to read these guidelines before you start.
 
@@ -36,8 +36,14 @@ We welcome contributions in many forms:
 ### Prerequisites
 
 - Windows 10 (19041+) or Windows 11 (x64).
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later.
-- Visual Studio 2026 (18.0+) with the **Desktop development with C++** and **.NET desktop development** workloads.
+1. Download and install [Visual Studio 2026 Community](https://visualstudio.microsoft.com/downloads/).
+  - Visual Studio 2026 (18.11+)
+  - No need to select workloads; Visual Studio will handle it automatically.
+  - Close Visual Studio Installer to ensure a smooth installation experience for workloads.
+2. Fork this repository and clone the project to your local device. Make sure with a good network. Or by this.<img width="400" alt="image" src="https://github.com/user-attachments/assets/6d861b6b-d3b7-48d0-8241-257c9b7ead54" />
+
+3. Open the Osmium.slnx file. Visual Studio will prompt you to install the necessary workloads, closing and reopening automatically.
+
 - The [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 - FFmpeg n9.0 shared runtime DLLs (`avcodec-63.dll`, `avutil-61.dll`, `swscale-10.dll`, `swresample-7.dll`) placed in `native\deps\ffmpeg\bin\`.
 
