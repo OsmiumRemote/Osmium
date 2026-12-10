@@ -174,14 +174,17 @@ namespace winrt::Osmium::implementation
                 co_return;
             }
             ListView list;
+            list.SelectionMode(ListViewSelectionMode::Single);
             list.MaxHeight(260);
             list.MinWidth(320);
+            list.ItemTemplate(Application::Current().Resources().Lookup(
+                box_value(hstring(L"ExtendedDisplayTargetItemTemplate"))).as<DataTemplate>());
             for (auto const& device : targets)
             {
-                TextBlock item;
-                item.Text(device.deviceName + L"\n" + device.osVersion + L" · " +
-                          std::wstring(::Osmium::Core::DeviceIdentity::FormatDeviceId(device.deviceId)));
-                item.TextWrapping(TextWrapping::Wrap);
+                const auto subtitle = hstring(device.osVersion + L" · " +
+                    std::wstring(::Osmium::Core::DeviceIdentity::FormatDeviceId(device.deviceId)));
+                winrt::Osmium::ViewModels::ListEntry item{ hstring(device.deviceId), hstring(device.deviceName) };
+                item.Subtitle(subtitle);
                 list.Items().Append(item);
             }
             list.SelectedIndex(0);

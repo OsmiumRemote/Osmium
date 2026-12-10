@@ -18,6 +18,12 @@
             <TextBlock Text="{Binding}" TextWrapping="Wrap" />
         </StackPanel>
     </DataTemplate>
+    <DataTemplate x:Key="ExtendedDisplayTargetItemTemplate">
+        <StackPanel Spacing="2" Padding="4,6">
+            <TextBlock Text="{Binding DisplayText}" FontSize="14" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+    </DataTemplate>
 
     <FontFamily x:Key="AppGlobalFont">/Assets/zh-cn-l.ttf#SDK_SC_Web</FontFamily>
 

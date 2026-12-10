@@ -16,7 +16,7 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 - After the SettingsPage options moved to XAML, no caller remained for `LocalizationService::SetComboItems`; the unused control-building API and its WinUI Controls module dependency were removed from Core.
 - Remote Home extended-display card text, active-count badge, action buttons, and rows now use XAML resource keys and an `ItemsControl` template backed by `IVectorView<ListEntry>`; `ListEntry.Id` still carries the session ID for the existing disconnect action. Static comparison only; no build/runtime verification.
 - LAN forget/pair confirmation message controls now come from a shared XAML `DataTemplate`; C++ retains dialog ownership, XamlRoot affinity, cancellation, deadline, and result handling.
-- AppResources now provides shared wrapped-message and extended-display progress templates used by LAN confirmation, shell approval, and extended-display dialogs. The dynamic extended-display choice list remains code-created.
+- AppResources now provides shared wrapped-message, progress, and extended-display target-row templates used by LAN confirmation, shell approval, and extension invites. C++ still owns the selector and invite workflow.
 - Static source review only. No compilation or runtime validation was performed. The page-by-page visual comparison and code-behind extraction are tracked in [UI_CODEBEHIND_MIGRATION_PLAN.md](UI_CODEBEHIND_MIGRATION_PLAN.md).
 
 
