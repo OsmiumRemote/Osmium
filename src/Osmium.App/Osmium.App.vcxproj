@@ -510,6 +510,9 @@
     <Midl Include="ViewModels\RemoteDisplayTabEntry.idl" />
     <ClInclude Include="ViewModels\RemoteDisplayTabEntry.h" />
     <ClCompile Include="ViewModels\RemoteDisplayTabEntry.cpp" />
+    <Midl Include="ViewModels\DeviceRenameDialogViewModel.idl" />
+    <ClInclude Include="ViewModels\DeviceRenameDialogViewModel.h" />
+    <ClCompile Include="ViewModels\DeviceRenameDialogViewModel.cpp" />
     <Midl Include="ViewModels\RemoteConnectViewModel.idl" />
     <ClInclude Include="ViewModels\RemoteConnectViewModel.h" />
     <ClCompile Include="ViewModels\RemoteConnectViewModel.cpp" />

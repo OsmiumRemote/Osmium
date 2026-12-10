@@ -4,6 +4,8 @@ module;
 
 module Osmium.App;
 
+import std;
+import winrt.Windows.Foundation;
 import Osmium.Core.ClipboardService;
 import Osmium.Core.DeviceIdentity;
 import Osmium.Core.Engine;
@@ -14,6 +16,9 @@ import Osmium.Core.ServiceAutoStart;
 import Osmium.Core.SignalingClient;
 import Osmium.Core.AccountService;
 import Osmium.Core.AccountModels;
+import winrt.Microsoft.UI.Xaml;
+import winrt.Microsoft.UI.Xaml.Controls;
+import winrt.Osmium.ViewModels;
 
 namespace winrt::Osmium::implementation
 {
@@ -238,40 +243,28 @@ namespace winrt::Osmium::implementation
         RefreshHomeActions();
         try
         {
-            TextBox name;
-            name.Header(box_value(hstring(LocalizationService::GetString(L"Set_DeviceRenameHeader"))));
-            name.PlaceholderText(original);
-            name.Text(custom);
-            name.MaxLength(24);
-            TextBlock hint;
             const std::array args{original};
-            hint.Text(LocalizationService::Format(L"Set_DeviceRenameHintFmt", args));
-            hint.TextWrapping(TextWrapping::Wrap);
-            StackPanel panel;
-            panel.Spacing(10);
-            panel.Children().Append(name);
-            panel.Children().Append(hint);
-            TextBlock error;
-            error.TextWrapping(TextWrapping::Wrap);
-            error.Visibility(Visibility::Collapsed);
-            panel.Children().Append(error);
+            winrt::Osmium::ViewModels::DeviceRenameDialogViewModel viewModel(
+                hstring(original), hstring(custom), hstring(LocalizationService::Format(L"Set_DeviceRenameHintFmt", args)));
             ContentDialog dialog;
             dialog.XamlRoot(root);
             dialog.RequestedTheme(m_window.Content().as<FrameworkElement>().ActualTheme());
             dialog.Title(box_value(hstring(LocalizationService::GetString(L"Set_DeviceRenameTitle"))));
-            dialog.Content(panel);
+            dialog.Content(viewModel);
+            dialog.ContentTemplate(Application::Current().Resources().Lookup(
+                box_value(L"DeviceRenameDialogContentTemplate")).as<DataTemplate>());
             dialog.PrimaryButtonText(LocalizationService::GetString(L"Acc_SaveBtn"));
             if (!custom.empty()) dialog.SecondaryButtonText(LocalizationService::GetString(L"Set_DeviceClearRenameBtn"));
             dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
             dialog.DefaultButton(ContentDialogButton::Primary);
-            dialog.PrimaryButtonClick([weak = get_weak(), id, name, error, userId](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
+            dialog.PrimaryButtonClick([weak = get_weak(), id, viewModel, userId](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
             {
-                if (auto app = weak.get()) app->SubmitDeviceRename(hstring(id), name.Text(), userId, true, args, error);
+                if (auto app = weak.get()) app->SubmitDeviceRename(hstring(id), viewModel.CustomName(), userId, true, args, viewModel);
                 else args.Cancel(true);
             });
-            dialog.SecondaryButtonClick([weak = get_weak(), id, error, userId](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
+            dialog.SecondaryButtonClick([weak = get_weak(), id, viewModel, userId](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
             {
-                if (auto app = weak.get()) app->SubmitDeviceRename(hstring(id), L"", userId, true, args, error);
+                if (auto app = weak.get()) app->SubmitDeviceRename(hstring(id), L"", userId, true, args, viewModel);
                 else args.Cancel(true);
             });
             const auto result = co_await dialog.ShowAsync();
