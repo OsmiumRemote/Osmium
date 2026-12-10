@@ -1359,6 +1359,19 @@ class HostSessionController extends ChangeNotifier {
         if (!attempt.streaming && status == 1) {
           attempt.streaming = true;
           attempt.streamingSince = DateTime.now();
+          final aux = attempt.aux;
+          if (Platform.isMacOS &&
+              aux != null &&
+              request.sameAccountVerified &&
+              request.encrypted) {
+            unawaited(
+              _platform.desktopWallpaperPreview().then((bytes) {
+                if (attempt.active && attempt.streaming && bytes != null) {
+                  aux.sendDesktopWallpaper(bytes);
+                }
+              }),
+            );
+          }
           final current = _settings();
           attempt.lockWindow = current.hostLockWindowDuringRemote;
           unawaited(

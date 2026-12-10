@@ -303,6 +303,12 @@ class AuxTransferChannel {
     return true;
   }
 
+  void sendDesktopWallpaper(Uint8List bytes) {
+    if (_disposed || !_isHost || bytes.isEmpty || bytes.length > 512 * 1024)
+      return;
+    _startOutgoing(AuxTransferType.desktopWallpaper, bytes, 1, 'wallpaper.jpg');
+  }
+
   Future<void> sendFile(File file) => sendFiles([file.path]);
 
   Future<void> sendFiles(List<String> paths) async {

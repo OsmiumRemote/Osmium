@@ -180,6 +180,9 @@ class PlatformBridge {
   Future<String?> desktopWallpaperPath() =>
       _invoke<String>('desktopWallpaperPath');
 
+  Future<Uint8List?> desktopWallpaperPreview() =>
+      _invoke<Uint8List>('desktopWallpaperPreview');
+
   Future<List<String>> hostDisplays() async =>
       (await _invoke<List<Object?>>('hostDisplays'))
           ?.whereType<String>()

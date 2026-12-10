@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
@@ -33,31 +34,97 @@ class DeviceHeader extends StatelessWidget {
         : online
         ? ('在线', OsmiumMacTheme.success)
         : ('离线', OsmiumMacTheme.secondaryText(context));
-    return Row(
-      spacing: 10,
-      children: [
-        StatusPill(label: label, color: color),
-        Flexible(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
-          ),
-        ),
-        if (subtitle != null)
-          Text(
-            subtitle!,
-            style: TextStyle(
-              fontSize: 14,
-              color: OsmiumMacTheme.secondaryText(context),
-              fontFeatures: OsmiumMacTheme.tabular,
+    return SizedBox(
+      height: MediaQuery.textScalerOf(context).scale(30),
+      child: Row(
+        spacing: 10,
+        children: [
+          StatusPill(label: label, color: color),
+          Flexible(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+              strutStyle: const StrutStyle(
+                fontSize: 22,
+                height: 1.2,
+                forceStrutHeight: true,
+              ),
             ),
           ),
-        MacosPulldownButton(icon: CupertinoIcons.ellipsis, items: menu),
-      ],
+          if (subtitle != null)
+            Text(
+              subtitle!,
+              style: TextStyle(
+                fontSize: 14,
+                color: OsmiumMacTheme.secondaryText(context),
+                fontFeatures: OsmiumMacTheme.tabular,
+              ),
+            ),
+          MacosPulldownButton(icon: CupertinoIcons.ellipsis, items: menu),
+        ],
+      ),
     );
   }
+}
+
+class DeviceSessionBanner extends StatelessWidget {
+  const DeviceSessionBanner({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.onDisconnect,
+    this.onBlock,
+  });
+
+  final String title;
+  final String? subtitle;
+  final VoidCallback onDisconnect;
+  final VoidCallback? onBlock;
+
+  @override
+  Widget build(BuildContext context) => OsmiumCard(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    child: Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: OsmiumMacTheme.secondaryText(context),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        OsmiumButton(
+          secondary: true,
+          onPressed: onDisconnect,
+          child: const Text('立即断开'),
+        ),
+        if (onBlock != null)
+          OsmiumButton(
+            secondary: true,
+            onPressed: onBlock,
+            child: const Text('拉黑控制方'),
+          ),
+      ],
+    ),
+  );
 }
 
 class DockAction {
@@ -82,12 +149,14 @@ class DeviceHero extends StatefulWidget {
     required this.wallpaper,
     required this.actions,
     required this.more,
+    this.wallpaperBytes,
     this.wallpaperAction,
     this.overlayTitle,
     this.overlaySince,
   });
 
   final String? wallpaper;
+  final Uint8List? wallpaperBytes;
   final DockAction? wallpaperAction;
   final String? overlayTitle;
   final DateTime? overlaySince;
@@ -113,7 +182,14 @@ class _DeviceHeroState extends State<DeviceHero> {
     final divider = OsmiumMacTheme.divider(context);
     final action = widget.wallpaperAction;
     final wallpaper = widget.wallpaper;
-    final wallpaperImage = wallpaper == null
+    final bytes = widget.wallpaperBytes;
+    final wallpaperImage = bytes != null
+        ? Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          )
+        : wallpaper == null
         ? null
         : Image.file(
             File(wallpaper),
@@ -177,32 +253,34 @@ class _DeviceHeroState extends State<DeviceHero> {
                     ),
                   ),
                 if (_wallpaperHovered && action != null) ...[
-                  ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (bounds) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0.28, 0.52, 1],
-                      colors: [
-                        Color(0x00FFFFFF),
-                        Color(0xC0FFFFFF),
-                        Color(0xE6FFFFFF),
-                      ],
-                    ).createShader(bounds),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (wallpaperImage != null)
-                          ImageFiltered(
-                            imageFilter: ImageFilter.blur(
-                              sigmaX: 12,
-                              sigmaY: 12,
-                              tileMode: TileMode.clamp,
+                  ClipRect(
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (bounds) => const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.28, 0.52, 1],
+                        colors: [
+                          Color(0x00FFFFFF),
+                          Color(0xC0FFFFFF),
+                          Color(0xE6FFFFFF),
+                        ],
+                      ).createShader(bounds),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (wallpaperImage != null)
+                            ImageFiltered(
+                              imageFilter: ImageFilter.blur(
+                                sigmaX: 12,
+                                sigmaY: 12,
+                                tileMode: TileMode.clamp,
+                              ),
+                              child: wallpaperImage,
                             ),
-                            child: wallpaperImage,
-                          ),
-                        const ColoredBox(color: Color(0xAE161D25)),
-                      ],
+                          const ColoredBox(color: Color(0xAE161D25)),
+                        ],
+                      ),
                     ),
                   ),
                   Center(
@@ -242,28 +320,50 @@ class _DeviceHeroState extends State<DeviceHero> {
               ],
             ),
           ),
-          Container(
-            height: 50,
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: divider)),
-            ),
-            child: Row(
-              children: [
-                for (final a in widget.actions) ...[
-                  Expanded(child: _DockButton(action: a)),
-                  vline(),
-                ],
-                SizedBox(
-                  width: 52,
-                  child: Center(
-                    child: MacosPulldownButton(
-                      icon: CupertinoIcons.ellipsis,
-                      items: widget.more,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final perRow = ((constraints.maxWidth - 52) / 94).floor().clamp(
+                1,
+                widget.actions.length + 1,
+              );
+              final rows = (widget.actions.length / perRow).ceil().clamp(
+                1,
+                widget.actions.length + 1,
+              );
+              return Column(
+                children: [
+                  for (var row = 0; row < rows; row++)
+                    Container(
+                      height: 50,
+                      decoration: BoxDecoration(
+                        border: Border(top: BorderSide(color: divider)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final action
+                              in widget.actions
+                                  .skip(row * perRow)
+                                  .take(perRow)) ...[
+                            Expanded(child: _DockButton(action: action)),
+                            vline(),
+                          ],
+                          if (row + 1 == rows)
+                            SizedBox(
+                              width: 52,
+                              child: Center(
+                                child: MacosPulldownButton(
+                                  icon: CupertinoIcons.ellipsis,
+                                  items: widget.more,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
         ],
       ),

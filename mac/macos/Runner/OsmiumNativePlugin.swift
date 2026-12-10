@@ -440,6 +440,12 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       result(url.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0.path : nil })
     case "desktopWallpaperPath":
       result(NSScreen.main.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }?.path)
+    case "desktopWallpaperPreview":
+      let urls = NSScreen.screens.compactMap { NSWorkspace.shared.desktopImageURL(for: $0) }
+      DispatchQueue.global(qos: .utility).async {
+        let preview = urls.lazy.compactMap(Self.desktopWallpaperPreview).first
+        DispatchQueue.main.async { result(preview.map { FlutterStandardTypedData(bytes: $0) }) }
+      }
     case "systemProxyForUrl":
       guard let raw = args["url"] as? String, let url = URL(string: raw),
             let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue(),
@@ -701,6 +707,29 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
     } catch {
       return false
     }
+  }
+
+  private static func desktopWallpaperPreview(_ wallpaperURL: URL) -> Data? {
+    let url = wallpaperURL.resolvingSymlinksInPath()
+    guard let file = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+          file.isRegularFile == true, let size = file.fileSize, size > 0, size <= 64 * 1024 * 1024,
+          let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1440,
+          ] as CFDictionary)
+    else { return nil }
+    for quality in [0.80, 0.62, 0.44] {
+      let data = NSMutableData()
+      guard let writer = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
+      else { return nil }
+      CGImageDestinationAddImage(writer, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+      if CGImageDestinationFinalize(writer), data.length <= 512 * 1024 {
+        return data as Data
+      }
+    }
+    return nil
   }
 
   private static func compressAvatar(_ data: Data) -> String? {
