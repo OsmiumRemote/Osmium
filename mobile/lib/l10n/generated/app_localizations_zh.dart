@@ -634,6 +634,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get display2 => '显示器';
 
   @override
+  String get hostDisplayScale => 'Windows显示缩放';
+
+  @override
+  String get hostDisplayScaleFailed => '无法更改Windows显示缩放';
+
+  @override
+  String get hostDisplayScaleUnconfirmed => 'Windows尚未确认显示缩放变更';
+
+  @override
   String get streamResolution => '串流分辨率';
 
   @override

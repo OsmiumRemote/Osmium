@@ -21,6 +21,10 @@
 #include <unistd.h>
 #include <unordered_map>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "OsmiumTransport", __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, "OsmiumTransport", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "OsmiumTransport", __VA_ARGS__)
@@ -3122,6 +3126,9 @@ namespace osmium::mobile
         proto::AuthRequestPayload req{};
         req.hdr.type = static_cast<uint8_t>(proto::AppPacketType::AuthRequest);
         req.hdr.flags = proto::kLocalPeerCaps | proto::kPeerCapGamepadRumble | proto::kPeerCapDirectRecovery;
+#if defined(__ANDROID__) || (defined(TARGET_OS_IOS) && TARGET_OS_IOS)
+        req.hdr.flags |= proto::kPeerCapSystemDisplaySettings;
+#endif
         if (authTag) std::memcpy(req.authTag, authTag, 32);
         req.desiredWidth = desiredWidth;
         req.desiredHeight = desiredHeight;

@@ -358,6 +358,28 @@ class RemoteSessionController extends ChangeNotifier {
   HostSessionStatusDto _hostStatus = const HostSessionStatusDto();
   HostSessionStatusDto get hostStatus => _hostStatus;
 
+  HostDisplayScaleDto? _hostDisplayScale;
+  int? _requestedHostDisplayScale;
+  Timer? _hostDisplayScaleTimeout;
+
+  HostDisplayScaleDto? get hostDisplayScale {
+    final display = _hostDisplayScale;
+    if (isExtendedDisplay || display?.index != _hostStatus.activeDisplayIndex) {
+      return null;
+    }
+    return display;
+  }
+
+  bool get canChangeHostDisplayScale =>
+      _phase == SessionPhase.streaming &&
+      _sessionHandle != null &&
+      !_disposed &&
+      !_cancelling &&
+      !_viewOnly &&
+      !_hostStatus.requiresSecureDesktopInput &&
+      _requestedHostDisplayScale == null &&
+      hostDisplayScale != null;
+
   HostTextFocus _textFocus = HostTextFocus.none;
   HostTextFocus get textFocus => _textFocus;
   bool _textFocusAnswered = false;
@@ -580,6 +602,8 @@ class RemoteSessionController extends ChangeNotifier {
     _stats = const SessionStatsSnapshot();
     _profileRestored = false;
     _hostStatus = const HostSessionStatusDto();
+    _hostDisplayScale = null;
+    _clearPendingHostDisplayScale();
     _extendedDisplaySpec = null;
     _lastVideoParams = null;
     _requestSubmitted = false;
@@ -2117,6 +2141,9 @@ class RemoteSessionController extends ChangeNotifier {
                   next.bitrateCeilingKbps != prev.bitrateCeilingKbps ||
                   next.encoderBitrateKbps != prev.encoderBitrateKbps;
               _hostStatus = next;
+              if (next.activeDisplayIndex != prev.activeDisplayIndex) {
+                _clearPendingHostDisplayScale();
+              }
               if (Platform.isAndroid &&
                   !isExtendedDisplay &&
                   (_settings.resolutionSource != StreamDisplaySource.fixed ||
@@ -2153,6 +2180,10 @@ class RemoteSessionController extends ChangeNotifier {
                   _emitToast(OsmiumI18n.current.theHostCouldnTAttachTheVirtualAudioDevicePleaseT);
                 } else if (next.lastAction == 'AUDIO_DRIVER_UNAVAILABLE') {
                   _emitToast(OsmiumI18n.current.theHostSVirtualAudioDriverIsnTReadySoItCanTBeEna);
+                } else if (next.lastAction == 'DISPLAY_SETTING_FAILED' &&
+                    _requestedHostDisplayScale != null) {
+                  _clearPendingHostDisplayScale();
+                  _emitToast(OsmiumI18n.current.hostDisplayScaleFailed);
                 }
               }
               _restoreProfile();
@@ -2210,6 +2241,9 @@ class RemoteSessionController extends ChangeNotifier {
             if (!_viewOnly && ev.payload.length == 2) {
               unawaited(platformBridge.setGamepadRumble(ev.payload[0], ev.payload[1]));
             }
+            break;
+          case NativeEngineEvent.hostDisplaySettings:
+            _updateHostDisplayScale(ev.payload);
             break;
         }
       }
@@ -2878,10 +2912,75 @@ class RemoteSessionController extends ChangeNotifier {
 
   void switchDisplay(int displayIndex) {
     if (_sessionHandle == null || isExtendedDisplay) return;
+    if (displayIndex != _hostStatus.activeDisplayIndex) {
+      _hostDisplayScale = null;
+      _clearPendingHostDisplayScale();
+    }
     engine.switchDisplay(_sessionHandle, displayIndex);
     profile.displayIndex = displayIndex;
     _saveProfile();
     _emitToast(OsmiumI18n.current.switchingDisplay(displayIndex + 1));
+  }
+
+  void setHostDisplayScale(HostDisplayScaleDto selectedDisplay, int scale) {
+    final display = hostDisplayScale;
+    if (!canChangeHostDisplayScale ||
+        display == null ||
+        display.index != selectedDisplay.index ||
+        display.token != selectedDisplay.token ||
+        display.current == scale ||
+        !display.options.contains(scale)) {
+      return;
+    }
+    if (!engine.setHostDisplayScale(
+      _sessionHandle,
+      display.token,
+      display.index,
+      scale,
+    )) {
+      _emitToast(OsmiumI18n.current.hostDisplayScaleFailed);
+      return;
+    }
+    _requestedHostDisplayScale = scale;
+    _hostDisplayScaleTimeout = Timer(const Duration(seconds: 5), () {
+      _clearPendingHostDisplayScale();
+      if (!_disposed && !_cancelling && _phase == SessionPhase.streaming) {
+        _emitToast(OsmiumI18n.current.hostDisplayScaleUnconfirmed);
+      }
+    });
+    notifyListeners();
+  }
+
+  void _updateHostDisplayScale(Uint8List payload) {
+    try {
+      final json = jsonDecode(utf8.decode(payload));
+      if (json is! Map<String, dynamic> || !json.containsKey('systemDisplay')) {
+        return;
+      }
+      final next = HostDisplayScaleDto.tryFromJson(json['systemDisplay']);
+      final previous = _hostDisplayScale;
+      if (next?.index == previous?.index &&
+          next?.token == previous?.token &&
+          next?.current == previous?.current &&
+          listEquals(next?.options, previous?.options)) {
+        return;
+      }
+      _hostDisplayScale = next;
+      if (next?.index != previous?.index ||
+          next?.token != previous?.token ||
+          next?.current == _requestedHostDisplayScale) {
+        _clearPendingHostDisplayScale();
+      }
+      notifyListeners();
+    } on FormatException {
+      return;
+    }
+  }
+
+  void _clearPendingHostDisplayScale() {
+    _hostDisplayScaleTimeout?.cancel();
+    _hostDisplayScaleTimeout = null;
+    _requestedHostDisplayScale = null;
   }
 
   void toggleMute() {
@@ -3185,6 +3284,8 @@ class RemoteSessionController extends ChangeNotifier {
         : null;
     _eventPollTimer?.cancel();
     _eventPollTimer = null;
+    _hostDisplayScale = null;
+    _clearPendingHostDisplayScale();
     _textFocusTimer?.cancel();
     _textFocusTimer = null;
     _textFocusAnswered = false;

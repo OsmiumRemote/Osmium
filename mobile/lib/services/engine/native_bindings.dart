@@ -681,6 +681,8 @@ class NativeBindings {
   sendGamepad;
   late final void Function(Pointer<Void>, int, Pointer<Uint8>, int) sendTouch;
   late final void Function(Pointer<Void>, int) switchDisplay;
+  late final int Function(Pointer<Void>, int, int, int)? setHostDisplayScale =
+      _lookupSetHostDisplayScale();
   late final void Function(Pointer<Void>, int, int, int, int, int, int)
   updateVideoParams;
   late final void Function(Pointer<Void>, int, int) setMouseMode;
@@ -691,6 +693,17 @@ class NativeBindings {
   /// nothing there. Resolved lazily so it can never break [tryLoad].
   late final void Function(Pointer<Void>, double)? setAudioVolume =
       _lookupSetAudioVolume();
+
+  int Function(Pointer<Void>, int, int, int)? _lookupSetHostDisplayScale() {
+    try {
+      return _lib.lookupFunction<
+        Int32 Function(Pointer<Void>, Uint32, Int32, Int32),
+        int Function(Pointer<Void>, int, int, int)
+      >('OsmiumMobile_SetHostDisplayScale');
+    } on ArgumentError {
+      return null;
+    }
+  }
 
   int Function(Pointer<Void>, Pointer<OsmiumMobileSessionDiagnosticsStruct>)?
   _lookupSessionDiagnostics() {

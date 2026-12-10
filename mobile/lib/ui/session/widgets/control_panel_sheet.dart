@@ -885,6 +885,25 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
               onSelect: (i) => ctrl.switchDisplay(displays[i].index),
             ),
           ),
+        if (ctrl.hostDisplayScale case final display?)
+          _LabeledRow(
+            label: context.l10n.hostDisplayScale,
+            labelWidth: 122,
+            child: MobileOptionDropdown<int>(
+              options: ctrl.canChangeHostDisplayScale
+                  ? display.options
+                  : const [],
+              value: display.current,
+              labelFor: (scale) => '$scale%',
+              onSelected: (scale) => ctrl.setHostDisplayScale(display, scale),
+              darkPopup: true,
+              anchorBuilder: (open) => SessionGroupButton(
+                icon: Icons.expand_more_rounded,
+                label: '${display.current}%',
+                onTap: open,
+              ),
+            ),
+          ),
         _LabeledRow(
           label: OsmiumStrings.screenRatio,
           child: SessionSegmented(
@@ -1692,10 +1711,15 @@ class _ConfirmButton extends StatelessWidget {
 }
 
 class _LabeledRow extends StatelessWidget {
-  const _LabeledRow({required this.label, required this.child});
+  const _LabeledRow({
+    required this.label,
+    required this.child,
+    this.labelWidth = 54,
+  });
 
   final String label;
   final Widget child;
+  final double labelWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -1704,7 +1728,7 @@ class _LabeledRow extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 54,
+            width: labelWidth,
             child: Text(
               label,
               style: TextStyle(

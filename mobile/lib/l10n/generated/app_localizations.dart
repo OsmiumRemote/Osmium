@@ -1203,6 +1203,12 @@ abstract class AppLocalizations {
   /// **'Display'**
   String get display2;
 
+  String get hostDisplayScale;
+
+  String get hostDisplayScaleFailed;
+
+  String get hostDisplayScaleUnconfirmed;
+
   /// No description provided for @streamResolution.
   ///
   /// In en, this message translates to:

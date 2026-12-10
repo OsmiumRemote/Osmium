@@ -24,6 +24,7 @@ class VirtualKeyboardOverlay extends StatefulWidget {
     required this.opacity,
     required this.controller,
     required this.onModeChanged,
+    this.railKeyboardRequest,
     this.visibleHeight,
   });
 
@@ -31,6 +32,7 @@ class VirtualKeyboardOverlay extends StatefulWidget {
   final double opacity;
   final RemoteSessionController controller;
   final ValueChanged<KeyboardOverlayMode> onModeChanged;
+  final int? railKeyboardRequest;
   final ValueNotifier<double>? visibleHeight;
 
   @override
@@ -164,7 +166,9 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     }
 
     if (widget.mode == KeyboardOverlayMode.systemIme &&
-        oldWidget.mode != KeyboardOverlayMode.systemIme) {
+        (oldWidget.mode != KeyboardOverlayMode.systemIme ||
+            (widget.railKeyboardRequest != null &&
+                widget.railKeyboardRequest != oldWidget.railKeyboardRequest))) {
       if (_android) _draftMode = false;
       _releaseAllModifiers();
       WidgetsBinding.instance.addPostFrameCallback((_) {

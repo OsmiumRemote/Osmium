@@ -645,6 +645,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get display2 => 'Display';
 
   @override
+  String get hostDisplayScale => 'Windows scaling';
+
+  @override
+  String get hostDisplayScaleFailed => 'Could not change the Windows display scale.';
+
+  @override
+  String get hostDisplayScaleUnconfirmed =>
+      'Windows has not confirmed the display scale change.';
+
+  @override
   String get streamResolution => 'Stream resolution';
 
   @override

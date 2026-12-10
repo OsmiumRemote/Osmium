@@ -63,6 +63,8 @@ class P2PConnectResult {
 }
 
 class NativeEngineEvent {
+  static const int hostDisplaySettings = 10;
+
   const NativeEngineEvent({
     required this.type,
     required this.flags,
@@ -857,6 +859,18 @@ class OsmiumEngine {
   void switchDisplay(Pointer<Void>? session, int displayIndex) {
     if (session == null || session == nullptr) return;
     _bindings?.switchDisplay(session, displayIndex);
+  }
+
+  bool setHostDisplayScale(
+    Pointer<Void>? session,
+    int displayToken,
+    int displayIndex,
+    int scale,
+  ) {
+    if (session == null || session == nullptr) return false;
+    final setScale = _bindings?.setHostDisplayScale;
+    return setScale != null &&
+        setScale(session, displayToken, displayIndex, scale) != 0;
   }
 
   void updateVideoParams(
