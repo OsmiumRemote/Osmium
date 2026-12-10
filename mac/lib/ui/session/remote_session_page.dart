@@ -38,6 +38,8 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
   late final RemoteSessionController _session;
   final _focus = FocusNode();
   late final AppLifecycleListener _lifecycle;
+  late final HostSessionController _host;
+  late final bool Function() _hostClipboardWatch;
   bool _fullScreen = false;
   bool _wasFullScreen = false;
   bool _showToolbar = false;
@@ -47,8 +49,6 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
   int _buttons = 0;
   Offset _scrollRemainder = Offset.zero;
   String? _shownToast;
-  late final HostSessionController _host;
-  late final bool Function() _hostClipboardWatch;
 
   @override
   void initState() {
