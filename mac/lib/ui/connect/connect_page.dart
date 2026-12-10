@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:macos_ui/macos_ui.dart';
 
+import '../theme/osmium_typography.dart';
 import '../../core/models/device_identity.dart';
 import '../../services/session/remote_session_controller.dart';
 import '../../state/app_controller.dart';
@@ -87,7 +88,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                 spacing: 6,
                 children: [
                   const Expanded(
-                    child: Text(
+                    child: OsmiumText(
                       '远控伙伴设备',
                       style: TextStyle(
                         fontSize: 15,
@@ -96,7 +97,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                     ),
                   ),
                   if (!app.isLoggedIn && !app.signaling.guestControllerEnabled) ...[
-                    Text('请先登录后发起远程控制', style: label),
+                    OsmiumText('请先登录后发起远程控制', style: label),
                     _Link(
                       '前往登录',
                       () =>
@@ -116,7 +117,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: 6,
                       children: [
-                        Text('伙伴的设备ID', style: label),
+                        OsmiumText('伙伴的设备ID', style: label),
                         OsmiumField(
                           controller: _id,
                           placeholder: '请输入设备ID',
@@ -137,7 +138,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: 6,
                       children: [
-                        Text('远控代码', style: label),
+                        OsmiumText('远控代码', style: label),
                         OsmiumField(
                           controller: _code,
                           placeholder: '请输入远控代码',
@@ -152,13 +153,13 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                     child: OsmiumButton(
                       controlSize: ControlSize.large,
                       onPressed: _connect,
-                      child: const Text('连接'),
+                      child: const OsmiumText('连接'),
                     ),
                   ),
                 ],
               ),
               if (_error case final error?)
-                Text(
+                OsmiumText(
                   error,
                   style: const TextStyle(color: OsmiumMacTheme.danger),
                 ),
@@ -170,7 +171,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
               Row(
                 children: [
                   const Expanded(
-                    child: Text(
+                    child: OsmiumText(
                       '最近连接',
                       style: TextStyle(
                         fontSize: 13,
@@ -198,7 +199,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                 ],
               ),
               if (app.history.isEmpty)
-                Text('暂无历史连接记录', style: label)
+                OsmiumText('暂无历史连接记录', style: label)
               else
                 Wrap(
                   spacing: 10,
@@ -259,7 +260,7 @@ class _Link extends StatelessWidget {
                 spacing: 5,
                 children: [
                   if (icon != null) MacosIcon(icon, size: 14, color: color),
-                  Text(text, style: TextStyle(fontSize: 12, color: color)),
+                  OsmiumText(text, style: TextStyle(fontSize: 12, color: color)),
                 ],
               ),
             ),
@@ -313,7 +314,7 @@ class _RecentTile extends StatelessWidget {
                     color: secondary,
                   ),
                   Expanded(
-                    child: Text(
+                    child: OsmiumText(
                       id,
                       maxLines: 1,
                       style: const TextStyle(
