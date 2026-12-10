@@ -1,6 +1,13 @@
 ﻿# Per-file Windows C# migration audit
 
-Baseline: `38674b651089dc88cbe06128ced4ff5908d6bc7b` (local Git object). Current authoritative local HEAD: `feat/cpp` at `9e93ae0` (verified from the local repository; no GitHub comparison). This ledger is an inventory, not a claim of equivalence. Filename matches are only candidate locations; every method, UI entry, state transition, error path and persistence format still needs review.
+## Local updates — 2026-12-11
+
+| Legacy behavior / source | Current C++ implementation | Result |
+| --- | --- | --- |
+| Language and theme preferences, loaded from local device profile in the UI | `Core/SettingsService.*`, `main.cpp`, `Core/LocalizationService.cpp`, `App.xaml.cpp`, `UI/Xaml/Services/WindowThemeService.*`, Settings ViewModel | Theme and language now initialize from `settings.json`; selector changes persist immediately. Theme refresh covers app-owned windows. Language is reapplied before XAML startup and prompts for restart when the effective locale differs. Static review only; not built or run. |
+| Fixed and repeated visual controls assembled from code-behind | See [UI_CODEBEHIND_MIGRATION_PLAN.md](UI_CODEBEHIND_MIGRATION_PLAN.md) | Inventory and staged extraction plan recorded. Broad XAML extraction is not claimed complete in this batch. |
+
+Baseline: `38674b651089dc88cbe06128ced4ff5908d6bc7b` (local Git object). Initial inventory HEAD: `feat/cpp` at `9e93ae0` (verified from the local repository; no GitHub comparison). This ledger is an inventory, not a claim of equivalence. Filename matches are only candidate locations; every method, UI entry, state transition, error path and persistence format still needs review.
 
 Status legend: `Unreviewed` = mapping not established; `Candidate only` = current C++ files matched by normalized basename, with no method-equivalence claim.
 

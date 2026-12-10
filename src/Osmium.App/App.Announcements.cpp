@@ -10,6 +10,8 @@ import Osmium.Core.Engine;
 import Osmium.Core.RemoteSessionCoordinator;
 import Osmium.Core.ServerAnnouncement;
 import Osmium.Core.SettingsService;
+import Osmium.Core.OsmiumSettings;
+import Osmium.UI.Xaml.Services.WindowThemeService;
 
 namespace winrt::Osmium::implementation
 {
@@ -48,9 +50,9 @@ namespace winrt::Osmium::implementation
         try
         {
             m_announcementWindow = ServerAnnouncementWindow{};
-            const auto content = m_window.Content().try_as<winrt::Microsoft::UI::Xaml::FrameworkElement>();
-            const auto theme = content ? content.ActualTheme() : winrt::Microsoft::UI::Xaml::ElementTheme::Default;
+            const auto theme = ::Osmium::UI::Xaml::Services::WindowThemeService::ResolveTheme(m_settingsModel.UiTheme);
             m_announcementWindow.Configure(announcement.title, announcement.content, announcement.important, announcement.closeDelaySec, theme);
+            ApplyThemeToWindow(m_announcementWindow);
             m_announcementWindow.Closed([weak = get_weak(), id = announcement.id](auto const& sender, auto const&)
             {
                 const auto app = weak.get();

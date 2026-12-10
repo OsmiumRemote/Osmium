@@ -58,6 +58,7 @@ import Osmium.Core.SystemServiceControl;
 import Osmium.Core.TaskbarFlashController;
 import Osmium.Core.WindowsPowerManagement;
 import Osmium.Core.LocalizationService;
+import Osmium.UI.Xaml.Services.WindowThemeService;
 import Osmium.Core.WindowManagerService;
 import Osmium.Core.QrCodeBitmap;
 import Osmium.Update.UpdateDownloadClient;
@@ -150,6 +151,14 @@ namespace winrt::Osmium::implementation
                                                 {
                                                     if (auto self = weak.get()) self->SaveHostDisplayBehavior();
                                                 }
+                                                else if (name == L"LanguageIndex")
+                                                {
+                                                    if (auto self = weak.get()) self->SaveLanguagePreference();
+                                                }
+                                                else if (name == L"ThemeIndex")
+                                                {
+                                                    if (auto self = weak.get()) self->SaveThemePreference();
+                                                }
                                             });
         m_fileTransferViewModel = m_window.FileTransferViewModel();
         m_fileTransferViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
@@ -200,7 +209,9 @@ namespace winrt::Osmium::implementation
     {
         ::Osmium::Core::SyncExecutablePathIfEnabled();
         m_active = this;
+        m_settingsModel = ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).ReadSettings();
         m_window = winrt::Osmium::UI::Xaml::View::Windows::MainWindow{};
+        m_window.ApplyTheme(::Osmium::UI::Xaml::Services::WindowThemeService::ResolveTheme(m_settingsModel.UiTheme));
         try
         {
             const auto dispatcher = m_window.DispatcherQueue();
@@ -937,6 +948,7 @@ namespace winrt::Osmium::implementation
                                                                                           }
                                                                                       });
                                                                         self->m_shellWindows.emplace_back(ruleId, window);
+                                                                        self->ApplyThemeToWindow(window);
                                                                         window.Activate();
                                                                     });
                                           });
@@ -1534,6 +1546,90 @@ namespace winrt::Osmium::implementation
         m_settingsViewModel.ShowSameAccountDevicesLabel(LocalizationService::GetString(L"Set_ShowSidebarDevices"));
         m_settingsViewModel.ShowLocalDeviceLabel(LocalizationService::GetString(L"Set_ShowLocalDevice"));
         RefreshConnectCooldown(true);
+    }
+
+    void App::SaveLanguagePreference()
+    {
+        if (!m_appearancePreferencesInitialized || m_exiting) return;
+        const auto index = std::clamp(m_settingsViewModel.LanguageIndex(), 0, 2);
+        const std::wstring language = index == 1 ? L"zh-CN" : index == 2 ? L"en-US" : L"auto";
+        if (language == m_settingsModel.Language)
+        {
+            RefreshLocalizedState();
+            return;
+        }
+
+        try
+        {
+            ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).SaveLanguagePreference(winrt::hstring{ language });
+            m_settingsModel.Language = language;
+            RefreshLocalizedState();
+        }
+        catch (winrt::hresult_error const& error)
+        {
+            const auto currentIndex = m_settingsModel.Language == L"zh-CN" ? 1 : m_settingsModel.Language == L"en-US" ? 2 : 0;
+            m_settingsViewModel.LanguageIndex(currentIndex);
+            ShowErrorDialog(error.message());
+        }
+        catch (std::exception const& error)
+        {
+            const auto currentIndex = m_settingsModel.Language == L"zh-CN" ? 1 : m_settingsModel.Language == L"en-US" ? 2 : 0;
+            m_settingsViewModel.LanguageIndex(currentIndex);
+            ShowErrorDialog(winrt::to_hstring(error.what()));
+        }
+    }
+
+    void App::SaveThemePreference()
+    {
+        if (!m_appearancePreferencesInitialized || m_exiting) return;
+        const auto index = std::clamp(m_settingsViewModel.ThemeIndex(), 0, 2);
+        const auto preference = index == 1 ? ::Osmium::Core::AppThemePreference::Dark :
+            index == 2 ? ::Osmium::Core::AppThemePreference::System : ::Osmium::Core::AppThemePreference::Light;
+        if (preference == m_settingsModel.UiTheme) return;
+        const auto previous = m_settingsModel.UiTheme;
+        const auto previousIndex = previous == ::Osmium::Core::AppThemePreference::Dark ? 1 :
+            previous == ::Osmium::Core::AppThemePreference::System ? 2 : 0;
+        const winrt::hstring value = index == 1 ? L"Dark" : index == 2 ? L"System" : L"Light";
+
+        try
+        {
+            ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).SaveThemePreference(value);
+            m_settingsModel.UiTheme = preference;
+            ApplyThemeToManagedWindows();
+        }
+        catch (winrt::hresult_error const& error)
+        {
+            m_settingsViewModel.ThemeIndex(previousIndex);
+            ShowErrorDialog(error.message());
+        }
+        catch (std::exception const& error)
+        {
+            m_settingsViewModel.ThemeIndex(previousIndex);
+            ShowErrorDialog(winrt::to_hstring(error.what()));
+        }
+    }
+
+    void App::ApplyThemeToWindow(winrt::Microsoft::UI::Xaml::Window const& window)
+    {
+        ::Osmium::UI::Xaml::Services::WindowThemeService::Apply(
+            window, ::Osmium::UI::Xaml::Services::WindowThemeService::ResolveTheme(m_settingsModel.UiTheme));
+    }
+
+    void App::ApplyThemeToManagedWindows()
+    {
+        const auto theme = ::Osmium::UI::Xaml::Services::WindowThemeService::ResolveTheme(m_settingsModel.UiTheme);
+        if (m_window) m_window.ApplyTheme(theme);
+
+        // App already owns these window projections; reusing those collections keeps theme refresh in sync with
+        // window lifetime without introducing another registry of strong XAML references.
+        // App 已持有这些窗口的生命周期；直接遍历现有集合，避免额外维护一份强引用窗口注册表。
+        ApplyThemeToWindow(m_remoteSessionWindow);
+        ApplyThemeToWindow(m_pendingRemoteConnectionWindow);
+        for (auto const& [sessionId, window] : m_clientSessionWindows) ApplyThemeToWindow(window);
+        ApplyThemeToWindow(m_announcementWindow);
+        ApplyThemeToWindow(m_trayIcon);
+        for (auto const& [ruleId, window] : m_shellWindows) ApplyThemeToWindow(window);
+        for (auto const& [sessionId, window] : m_remoteTerminalWindows) ApplyThemeToWindow(window);
     }
 
     void App::RestartForLanguage()
@@ -5100,8 +5196,7 @@ namespace winrt::Osmium::implementation
             }
             if (m_settingsViewModel.ServiceAutoStart() != ::Osmium::Core::IsServiceAutoStartEnabled())
                 RequestServiceAutoStart(m_settingsViewModel.ServiceAutoStart(), settings);
-            m_window.ApplyTheme(theme == L"Dark" ? winrt::Microsoft::UI::Xaml::ElementTheme::Dark :
-                                theme == L"Light" ? winrt::Microsoft::UI::Xaml::ElementTheme::Light : winrt::Microsoft::UI::Xaml::ElementTheme::Default);
+            ApplyThemeToManagedWindows();
             if (!m_settingsViewModel.LanguageRestartRequired()) m_window.NavigateTo(L"Overview");
             m_overviewViewModel.Status(L"Settings saved");
         }
@@ -5596,13 +5691,16 @@ namespace winrt::Osmium::implementation
                 m_signaling->UpdateStatus(profile.allowRemoteControl, power.allowRemotePower, profile.hostAllowQuickLaunch,
                                           profile.deviceName, power.macAddresses, power.broadcastAddresses, power.wolReady);
             }
-            if (profile.theme == L"Dark") m_window.ApplyTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Dark);
-            else if (profile.theme == L"Light") m_window.ApplyTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Light);
-            else m_window.ApplyTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Default);
-            m_settingsViewModel.LanguageIndex(profile.language == L"zh-CN" ? 1 : profile.language == L"en-US" ? 2 : 0);
-            m_settingsViewModel.ThemeIndex(profile.theme == L"Dark" ? 1 : profile.theme == L"System" ? 2 : 0);
-            m_settingsViewModel.UiDisplayModeIndex(static_cast<std::int32_t>(m_settingsModel.UiDisplayMode));
             m_settingsModel = settings.ReadSettings();
+            // Language and theme belong to settings.json; local device identity data must not be a second source
+            // of truth for appearance preferences.
+            // 语言和主题以 settings.json 为准，避免本机身份资料中的旧副本覆盖当前设置。
+            m_settingsViewModel.LanguageIndex(m_settingsModel.Language == L"zh-CN" ? 1 : m_settingsModel.Language == L"en-US" ? 2 : 0);
+            m_settingsViewModel.ThemeIndex(m_settingsModel.UiTheme == ::Osmium::Core::AppThemePreference::Dark ? 1 :
+                                           m_settingsModel.UiTheme == ::Osmium::Core::AppThemePreference::System ? 2 : 0);
+            m_settingsViewModel.UiDisplayModeIndex(static_cast<std::int32_t>(m_settingsModel.UiDisplayMode));
+            m_appearancePreferencesInitialized = true;
+            ApplyThemeToManagedWindows();
             if (m_remotePower) m_remotePower->UpdateSettings(m_settingsModel);
             if (m_remoteSessions) m_remoteSessions->UpdateSettings(m_settingsModel);
             m_settingsViewModel.AutoStart(::Osmium::Core::IsAutoStartEnabled());

@@ -429,6 +429,8 @@
     </ClCompile>
     <ClCompile Include="UI\Xaml\Services\QuickLaunchIconService.ixx" />
     <ClCompile Include="UI\Xaml\Services\QuickLaunchIconService.cpp" />
+    <ClCompile Include="UI\Xaml\Services\WindowThemeService.ixx" />
+    <ClCompile Include="UI\Xaml\Services\WindowThemeService.cpp" />
     <Page Include="UI\Xaml\View\Pages\PortMappingPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\PortMappingPage.idl">
       <DependentUpon>UI\Xaml\View\Pages\PortMappingPage.xaml</DependentUpon>

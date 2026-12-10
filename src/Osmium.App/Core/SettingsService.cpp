@@ -924,6 +924,27 @@ namespace Osmium::Core
         if (!serviceHostMode_) SyncProfileFileToService(dataDirectory_ / L"settings.json", L"settings.json");
     }
 
+    void SettingsService::SaveLanguagePreference(winrt::hstring const& language) const
+    {
+        if (language != L"auto" && language != L"en-US" && language != L"zh-CN") winrt::throw_hresult(E_INVALIDARG);
+        SaveStringPreference(L"language", language);
+    }
+
+    void SettingsService::SaveThemePreference(winrt::hstring const& theme) const
+    {
+        if (theme != L"Light" && theme != L"Dark" && theme != L"System") winrt::throw_hresult(E_INVALIDARG);
+        SaveStringPreference(L"uiTheme", theme);
+    }
+
+    void SettingsService::SaveStringPreference(wchar_t const* key, winrt::hstring const& value) const
+    {
+        auto settings = Parse(ReadFile(dataDirectory_ / L"settings.json"));
+        if (!settings) settings = JsonObject{};
+        settings.Insert(winrt::hstring{ key }, winrt::Windows::Data::Json::JsonValue::CreateStringValue(value));
+        WriteFileAtomically(dataDirectory_ / L"settings.json", Serialize(settings));
+        if (!serviceHostMode_) SyncProfileFileToService(dataDirectory_ / L"settings.json", L"settings.json");
+    }
+
     void SettingsService::SaveAccessCodeSettings(winrt::hstring const& fixedCode, bool useFixedCode,
         winrt::hstring const& refreshPolicy) const
     {

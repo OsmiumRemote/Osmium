@@ -7,6 +7,13 @@ Historical local integration base: `db839fb`
 
 This is a working coverage ledger for the Windows migration. A mapped implementation means the code path exists in C++; it does not imply end-to-end runtime equivalence has been verified.
 
+## Local follow-up — appearance preferences and UI extraction (2026-12-11)
+
+- The active local change makes language and theme selectors persist on selection. `language` and `uiTheme` are read from and written to `settings.json`; the old local-profile copies no longer initialize those controls.
+- Theme changes now apply to the main window, open remote-session windows, shell/terminal windows, and the announcement window. `System` maps to `ElementTheme::Default`, allowing the OS theme to remain authoritative.
+- Language remains a restart-applied preference for this unpackaged app. `main.cpp` restores `PrimaryLanguageOverride` from the persisted preference before `Application::Start`; string lookup now uses the default MRT `ResourceLoader`, matching the local OpenNet implementation and XAML's resource context.
+- Static source review only. No compilation or runtime validation was performed. The page-by-page visual comparison and code-behind extraction are tracked in [UI_CODEBEHIND_MIGRATION_PLAN.md](UI_CODEBEHIND_MIGRATION_PLAN.md).
+
 
 ## PR #108 — remote source audit (2026-12-10)
 

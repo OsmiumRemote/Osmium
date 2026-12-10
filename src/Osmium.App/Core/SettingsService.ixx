@@ -61,11 +61,14 @@ export namespace Osmium::Core
         void SaveDeviceName(winrt::hstring const& deviceName) const;
         bool AdoptAssignedDeviceId(std::wstring_view deviceId, std::wstring_view deviceSecret) const;
         void SavePreferences(winrt::hstring const& language, winrt::hstring const& theme) const;
+        void SaveLanguagePreference(winrt::hstring const& language) const;
+        void SaveThemePreference(winrt::hstring const& theme) const;
         void SaveAccessCodeSettings(winrt::hstring const& fixedCode, bool useFixedCode,
             winrt::hstring const& refreshPolicy) const;
         void RegenerateTemporaryAccessCode() const;
 
     private:
+        void SaveStringPreference(wchar_t const* key, winrt::hstring const& value) const;
         std::filesystem::path dataDirectory_;
         bool serviceHostMode_{};
     };

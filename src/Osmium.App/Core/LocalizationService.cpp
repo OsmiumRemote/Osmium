@@ -44,7 +44,9 @@ namespace Osmium::Core
         try
         {
             using winrt::Microsoft::Windows::ApplicationModel::Resources::ResourceLoader;
-            ResourceLoader loader{ ResourceLoader::GetDefaultResourceFilePath() };
+            // Use MRT Core's default resource context, matching the language and PRI selection used by XAML x:Uid.
+            // 默认 ResourceLoader 与 XAML 的 x:Uid 共享资源选择规则，避免代码字符串和控件语言分叉。
+            ResourceLoader loader;
             return std::wstring(loader.GetString(winrt::hstring(key)));
         }
         catch (winrt::hresult_error const& error)

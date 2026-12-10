@@ -1,0 +1,66 @@
+# UI XAML and code-behind migration plan
+
+Updated: 2026-12-11  
+Reference: local `feat/cpp` worktree at `b913d80` plus the current appearance-preference changes.
+
+This plan covers visual controls that are currently assembled in C++ code-behind and the remaining screen-by-screen layout parity review. It does not treat all code-behind as a problem: Win32 integration, window lifetime, pointer/input hooks, native capture setup, and event adapters still belong in C++ where they express platform behavior.
+
+## Current findings
+
+Static source inspection found UI construction mixed into application orchestration and page/window implementations:
+
+| Area | Current C++ location | Candidate extraction |
+| --- | --- | --- |
+| Extended-display picker and progress dialog | `src/Osmium.App/App.ExtendedDisplay.cpp` | XAML dialog and an `ItemsControl` template for display choices; retain invitation/cancellation orchestration in App/service code |
+| Local device rename and validation | `src/Osmium.App/App.LocalDevice.cpp` | Reusable rename dialog XAML with bound input/error state; keep identity update in the existing account/device service path |
+| Port-mapping rule editor and approval dialogs | `src/Osmium.App/App.xaml.cpp` | Dialog XAML for rule fields and approval prompts; move persistence/validation out of the visual event handler |
+| Account-device rename and removal dialogs | `src/Osmium.App/App.xaml.cpp` | Dialog XAML with explicit local/account-device variants and bound validation feedback |
+| Session virtual-display configuration | `src/Osmium.App/UI/Xaml/View/Windows/RemoteSessionWindow.xaml.cpp` | XAML dialog for width, height, refresh rate, limits, and validation; keep request/timeout handling in the session coordinator/view model |
+| Active-session rows | `src/Osmium.App/UI/Xaml/View/Pages/RemoteHomePage.xaml.cpp` | XAML `DataTemplate` bound to the existing session row model rather than constructing each `Grid`, `TextBlock`, and `Button` in code |
+| LAN pair/forget confirmation content | `src/Osmium.App/UI/Xaml/View/Pages/LanDevicesPage.xaml.cpp` | XAML dialog content with peer identity and action state |
+| Settings option collections | `src/Osmium.App/UI/Xaml/View/Pages/SettingsPage.xaml.cpp` | Prefer declared XAML items or a shared typed option model when the set is fixed; keep dynamic host capabilities data-driven |
+| Device and audio menu items | `RemoteSessionWindow.HostDisplaySettings.cpp`, `RemoteSessionWindow.AudioVolume.cpp` | Consider data-bound menu items where the control supports the needed template/command behavior; retain code that depends on live OS device enumeration |
+
+The largest visual code-behind files are `RemoteSessionWindow.xaml.cpp`, `ShellAssistanceWindow.xaml.cpp`, and `MainWindow.xaml.cpp`. File size alone is not a reason to split them: first move static visual structure and bindable state, then split remaining behavior by domain.
+
+## Migration rules
+
+1. Compare each old C# view and its partial classes with the current XAML, IDL, ViewModel, and C++ call path before changing it. Record missing behavior and resources first.
+2. Put fixed visual structure, labels, spacing, templates, states, and accessibility metadata in XAML. Keep `x:Uid` and the existing `.resw` resource model.
+3. Represent repeated rows and options as typed data plus `DataTemplate`/`ItemsControl` bindings. Do not construct a second visual tree for every item in page code.
+4. Keep event handlers as thin adapters. Move persistence, validation, network requests, and session state to the owning ViewModel or service; do not make XAML own transport or account policy.
+5. Preserve platform-specific code-behind for HWND/AppWindow operations, title-bar integration, raw input, pointer capture, native media setup, and lifetime-sensitive WinUI event wiring.
+6. Reuse the shared design resources for spacing, typography, row cards, separators, button styles, and empty/error states. Avoid page-specific inline values when an existing token already represents that intent.
+7. Keep dialog ownership explicit: each `ContentDialog` must use the correct `XamlRoot`, requested theme, button semantics, cancellation path, and async lifetime. Do not move a dialog to a static/global owner.
+8. Update `MIGRATION_FILE_AUDIT.md` for every completed view with source file/method, C++ implementation, user entry point, localization, persistence, and remaining runtime checks.
+
+## Recommended batches
+
+### Batch A — reusable dialog foundation
+
+Create XAML-backed dialogs for local/account device rename, port-mapping rule editing, and destructive confirmations. Add only the IDL and project entries required by those real runtime classes. Keep field validation in the existing owner until a ViewModel change is part of the same batch.
+
+### Batch B — list and picker templates
+
+Move the extended-display choices and Remote Home active-session rows into XAML templates. Preserve progress, cancellation, per-item actions, and empty states. Convert settings collections only where the choices are static; capability-dependent options remain driven by current host data.
+
+### Batch C — remote-session configuration dialogs
+
+Move virtual-display settings and other stable dialog layouts from `RemoteSessionWindow.xaml.cpp` into XAML. Keep media, native renderer, display topology, keyboard hook, pointer, and window-management logic in their existing domain files.
+
+### Batch D — screen-by-screen visual parity
+
+Compare the local C# baseline and C++ XAML for Main Window/navigation, Remote Home, Remote Connect, Peer Device, Account, LAN Devices, Quick Launch, Settings, File Transfer, Port Mapping, Touch Layouts, Remote Session, and Shell Assistance. Record each comparison by region: title/header, spacing, widths/minimum sizes, responsive layout, selection/hover/disabled states, loading/empty/error states, keyboard/focus behavior, animations, icons, `x:Uid`, and light/dark/system theme behavior.
+
+### Batch E — code-behind reduction and audit closeout
+
+After each view's controls and state are bound, split large remaining C++ files only along stable behavior boundaries (for example audio, display settings, keyboard hooks, or terminal lifetime). Keep generated XAML connector methods and required event handlers intact. Re-run the per-file crosswalk and resolve every `partial`, `missing`, or `candidate` entry before calling the UI migration complete.
+
+## Acceptance checklist
+
+- No fixed dialog or repeated-row visual tree remains hand-built in App orchestration when it can be represented by a XAML view/template.
+- Each migrated view retains its user entry point, event behavior, validation, cancellation, persistence, localization, accessibility, and keyboard/focus behavior.
+- XAML resource keys match both locale files; no string is replaced with a hard-coded fallback as part of extraction.
+- Theme preference refreshes every open app-owned window; `System` remains `ElementTheme::Default` so Windows can follow later system changes.
+- File audit records static comparison separately from build and runtime verification.
+- Build and runtime review is performed after the local Visual Studio toolchain is repaired; this worktree has not been compiled as requested.

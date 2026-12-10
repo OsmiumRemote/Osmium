@@ -27,6 +27,7 @@ namespace winrt::Osmium::implementation
         winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow const& window)
     {
         if (!window) return;
+        ApplyThemeToWindow(window);
         winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::RemoteSessionWindow>(window)
             ->SetBossKeyController(m_bossKey.get());
         window.RemoteTerminalRequested([weak = get_weak()](auto const&, auto const& args)
@@ -77,6 +78,7 @@ namespace winrt::Osmium::implementation
                               }
                           });
             m_remoteTerminalWindows.emplace(sessionId, window);
+            ApplyThemeToWindow(window);
             window.Activate();
         }
         catch (...)
