@@ -1051,6 +1051,11 @@ public sealed partial class RemoteSessionWindow : Window
             return LocalizationService.GetString("Session_EndedHostCaptureFailed");
         }
 
+        if (trimmed == "HOST_VIDEO_STALLED")
+        {
+            return LocalizationService.GetString("Session_EndedHostVideoStalled");
+        }
+
         if (trimmed == "HOST_RELAY_BLOCKED")
         {
             return LocalizationService.GetString("Session_EndedHostRelayBlocked");

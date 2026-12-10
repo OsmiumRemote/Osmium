@@ -313,6 +313,18 @@ namespace
         bool operator==(const HostVideoSettings&) const = default;
     };
 
+    int32_t GetConfiguredHostFpsLimit(const OsmiumHostConfig& config)
+    {
+        return std::clamp(config.maxFps > 0 ? config.maxFps : video::kMaxStreamFps, 10, video::kMaxStreamFps);
+    }
+
+    std::optional<int32_t> GetCaptureRefreshLimit(const HostCapture& capture)
+    {
+        const int32_t refreshRate = capture.GetRefreshRate();
+        if (capture.HasDesktopDuplication() && refreshRate >= 24) return refreshRate;
+        return std::nullopt;
+    }
+
     HostVideoSettings ApplyHostVideoLimits(const OsmiumHostConfig& config, HostVideoSettings settings,
                                            int32_t route)
     {
@@ -322,7 +334,7 @@ namespace
                 ? std::clamp(config.relayMaxBitrateKbps > 0 ? config.relayMaxBitrateKbps : supportedRelayMaxBitrateKbps,
                              500, supportedRelayMaxBitrateKbps)
                 : 500000;
-        const int32_t maxFps = std::clamp(config.maxFps > 0 ? config.maxFps : video::kMaxStreamFps, 10, video::kMaxStreamFps);
+        const int32_t maxFps = GetConfiguredHostFpsLimit(config);
         const int32_t maxBitrateKbps = std::clamp(
             config.maxBitrateKbps > 0 ? config.maxBitrateKbps : supportedMaxBitrateKbps, 500, supportedMaxBitrateKbps);
 
@@ -366,6 +378,7 @@ namespace
         std::atomic<bool> desktopPairActive{false};
         HostVideoSettings requestedVideoSettings;
         HostVideoSettings videoSettings;
+        int32_t captureFpsLimit = 0;
         struct SessionVirtualDisplay
         {
             OsmiumVirtualDisplayInfo info;
@@ -521,7 +534,7 @@ namespace
             ctx->transport->IsEncryptionEnabled() && !ctx->sessionLocked && !ctx->secureDesktopActive;
     }
 
-    HostVideoSettings GetSessionVideoSettings(HostSessionContext* ctx, int32_t route)
+    HostVideoSettings GetRequestedSessionVideoSettings(const HostSessionContext* ctx)
     {
         auto settings = ctx->requestedVideoSettings;
         if (IsSessionVirtualDisplaySelected(ctx))
@@ -531,13 +544,19 @@ namespace
             settings.height = display.height;
             settings.fps = display.refreshRate;
         }
-        return ApplyHostVideoLimits(ctx->config, settings, route);
+        return settings;
+    }
+
+    HostVideoSettings GetSessionVideoSettings(const HostSessionContext* ctx, int32_t route)
+    {
+        return ApplyHostVideoLimits(ctx->config, GetRequestedSessionVideoSettings(ctx), route);
     }
 
     void SelectSessionDisplay(HostSessionContext* ctx, int32_t index, const std::wstring& name)
     {
         ctx->activeDisplayIndex = index;
         ctx->sessionDisplayName = name;
+        ctx->captureFpsLimit = 0;
         ctx->videoSettings = GetSessionVideoSettings(ctx, ctx->transport->GetTransportRoute());
         ctx->smartMouse = {};
         ctx->smartMouseDisplayIndex = -1;
@@ -839,6 +858,8 @@ namespace
         int32_t streamW = ctx->cachedStreamW.load(std::memory_order_relaxed);
         int32_t streamH = ctx->cachedStreamH.load(std::memory_order_relaxed);
         HostVideoSettings video;
+        int32_t requestedFps = 0;
+        int32_t maxFps = 0;
         bool hostHdrEnabled = ctx->cachedHostHdr.load(std::memory_order_relaxed);
         bool hdr = ctx->cachedPqHdr.load(std::memory_order_relaxed);
         bool yuv444 = ctx->cachedYuv444.load(std::memory_order_relaxed);
@@ -866,6 +887,9 @@ namespace
             std::lock_guard<std::mutex> lock(ctx->cfgMutex);
             activeIdx = ctx->activeDisplayIndex;
             video = ctx->videoSettings;
+            requestedFps = GetRequestedSessionVideoSettings(ctx).fps;
+            if (ctx->desktopPairRequested == ctx->desktopPairActive.load(std::memory_order_relaxed))
+                maxFps = ctx->captureFpsLimit;
             mMode = ctx->mouseMode;
             smartMouse = ctx->smartMouse;
             smartMouseDisplayIndex = ctx->smartMouseDisplayIndex;
@@ -932,6 +956,11 @@ namespace
             << ",\"extendedDisplay\":" << (ctx->isExtendedDisplay ? "true" : "false")
             << ",\"lastAction\":\"" << EscapeJson(lastAct.c_str()) << "\""
             << ",\"lastActionSeq\":" << lastActSeq;
+
+        if (maxFps > 0 && requestedFps > maxFps)
+        {
+            oss << ",\"windowsFpsLimit\":{\"requested\":" << requestedFps << ",\"max\":" << maxFps << '}';
+        }
 
         RECT pairBounds{};
         const bool desktopPairActive = ctx->desktopPairActive.load(std::memory_order_relaxed);
@@ -1746,6 +1775,7 @@ namespace
         uint32_t previousMigration = ctx->transport->GetPathMigrationCount();
         bool pipelineInitialized = false;
         bool waitingForPipelineKeyframe = true;
+        bool qsvRecoveryPending = false;
         uint64_t lastFeedbackSeq = 0;
         uint64_t lastFeedbackMs = 0;
         uint32_t currentLossPermille = 0;
@@ -1796,6 +1826,19 @@ namespace
         };
 
         std::wstring captureTargetName;
+        const int32_t configuredFpsLimit = GetConfiguredHostFpsLimit(ctx->config);
+        const auto updateCaptureFpsLimit = [&](std::optional<int32_t> refreshLimit)
+        {
+            const int32_t limit = std::min(configuredFpsLimit, refreshLimit.value_or(configuredFpsLimit));
+            std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+            if (ctx->activeDisplayIndex != ctx->capture.GetDisplayIndex() ||
+                (!ctx->isExtendedDisplay && ctx->sessionDisplayName != captureTargetName) ||
+                ctx->desktopPairRequested != ctx->capture.IsDesktopPair() || ctx->captureFpsLimit == limit)
+                return false;
+            ctx->captureFpsLimit = limit;
+            return true;
+        };
+
         std::wstring attemptedVirtualName;
         bool attemptedDesktopPair = false;
         auto reconfigurePipeline = [&](bool forceInitCapture, int32_t bitrateOverrideKbps = 0,
@@ -1823,9 +1866,14 @@ namespace
             attemptedVirtualName = sessionVirtualSelected ? targetDeviceName : std::wstring{};
             attemptedDesktopPair = false;
 
-            if (forceInitCapture || dispIdx != ctx->capture.GetDisplayIndex() || targetDeviceName != captureTargetName ||
-                desktopPairRequested != ctx->capture.IsDesktopPair())
+            const bool displayChanged =
+                dispIdx != ctx->capture.GetDisplayIndex() || targetDeviceName != captureTargetName;
+            if (forceInitCapture || displayChanged || desktopPairRequested != ctx->capture.IsDesktopPair())
             {
+                LUID previousAdapter{};
+                uint32_t previousVendor = 0;
+                const bool hadPreviousAdapter = pipelineInitialized && displayChanged && !settings.hdr &&
+                    GetD3D11DeviceAdapterInfo(ctx->capture.GetDevice(), previousAdapter, previousVendor);
                 const auto requestedDeviceName = targetDeviceName;
                 ctx->captureDisplayIndex.store(-1);
                 const bool paired = desktopPairRequested && ctx->capture.InitializeDesktopPair(dispIdx);
@@ -1844,11 +1892,23 @@ namespace
                     }
                 }
                 captureTargetName = std::move(targetDeviceName);
+                if (hadPreviousAdapter)
+                {
+                    LUID adapter{};
+                    uint32_t vendor = 0;
+                    if (GetD3D11DeviceAdapterInfo(ctx->capture.GetDevice(), adapter, vendor) &&
+                        vendor == 0x8086 && !LuidsEqual(adapter, previousAdapter) &&
+                        ctx->encoder.EnableQsvCompatibility())
+                    {
+                        OSM_LOG_INFO("Capture moved to an Intel GPU, enabled QSV compatibility for this session");
+                    }
+                }
                 {
                     std::lock_guard<std::mutex> lock(ctx->cfgMutex);
                     if (!paired && ctx->desktopPairRequestId == desktopPairRequestId)
                         ctx->desktopPairRequested = false;
-                    ctx->desktopPairActive.store(paired, std::memory_order_relaxed);
+                    if (ctx->desktopPairActive.exchange(paired, std::memory_order_relaxed) != paired)
+                        ctx->captureFpsLimit = 0;
                     ApplyHostMouseModeLocked(ctx);
                     if (ctx->activeDisplayIndex == dispIdx &&
                         (ctx->isExtendedDisplay || ctx->sessionDisplayName == requestedDeviceName))
@@ -1953,12 +2013,12 @@ namespace
             maxW = limitAxis(maxW, streamMaxW);
             maxH = limitAxis(maxH, streamMaxH);
             int outFps = settings.fps;
-            const int hostRefreshHz = ctx->capture.GetRefreshRate();
-            if (ctx->capture.HasDesktopDuplication() && hostRefreshHz >= 24 && outFps > hostRefreshHz)
+            const auto refreshLimit = GetCaptureRefreshLimit(ctx->capture);
+            if (refreshLimit && outFps > *refreshLimit)
             {
                 OSM_LOG_INFO("Clamping host encode fps %d -> %d to match display refresh rate",
-                             outFps, hostRefreshHz);
-                outFps = hostRefreshHz;
+                             outFps, *refreshLimit);
+                outFps = *refreshLimit;
             }
             if (nextWanProfile < video::kWanFullProfile)
             {
@@ -2074,6 +2134,7 @@ namespace
             ctx->cachedHostHdr.store(hostHdr, std::memory_order_relaxed);
             ctx->cachedPqHdr.store(ctx->encoder.IsPqHdrActive(), std::memory_order_relaxed);
             ctx->cachedYuv444.store(ctx->encoder.IsYuv444Active(), std::memory_order_relaxed);
+            updateCaptureFpsLimit(refreshLimit);
             if (sessionVirtualSelected)
             {
                 std::lock_guard<std::mutex> lock(ctx->cfgMutex);
@@ -2360,11 +2421,6 @@ namespace
                         ctx->desktopPairRequested = false;
                     }
                     configured = reconfigurePipeline(true);
-                    if (!configured)
-                    {
-                        endForPipelineFailure();
-                        return;
-                    }
                 }
                 if (!configured && !attemptedVirtualName.empty())
                 {
@@ -2382,11 +2438,13 @@ namespace
                                 fallback < 0 ? std::wstring{} : names[fallback]);
                         }
                     }
-                    if (restore && !reconfigurePipeline(true))
-                    {
-                        endForPipelineFailure();
-                        return;
-                    }
+                    if (restore) configured = reconfigurePipeline(true);
+                }
+                if (!configured)
+                {
+                    if (ctx->reconfigNeeded.load()) continue;
+                    endForPipelineFailure();
+                    return;
                 }
                 consecutiveEncodeErrors = 0;
                 consecutiveEncodesWithoutOutput = 0;
@@ -2848,17 +2906,17 @@ namespace
                 }
 
                 const bool refreshChanged = ctx->capture.RefreshOutputRefreshRate();
-                const int curHz = ctx->capture.GetRefreshRate();
-                if (refreshChanged || (ctx->capture.HasDesktopDuplication() && curHz >= 24))
+                const auto refreshLimit = GetCaptureRefreshLimit(ctx->capture);
+                if (updateCaptureFpsLimit(refreshLimit) || refreshChanged)
+                    NotifyHostStatusDirty(ctx, refreshChanged);
+                if (refreshChanged || refreshLimit)
                 {
                     int reqFps = activeFps;
                     {
                         std::lock_guard<std::mutex> lock(ctx->cfgMutex);
                         reqFps = ctx->videoSettings.fps;
                     }
-                    int nextEffectiveFps = (ctx->capture.HasDesktopDuplication() && curHz >= 24)
-                                               ? std::min(reqFps, curHz)
-                                               : reqFps;
+                    int nextEffectiveFps = std::min(reqFps, refreshLimit.value_or(reqFps));
                     if (activeWanProfile < video::kWanFullProfile)
                     {
                         nextEffectiveFps = std::min(nextEffectiveFps, video::kWanVideoProfiles[activeWanProfile].fps);
@@ -3282,6 +3340,18 @@ namespace
                                 ++timingIdrCount;
                                 timingMaxKeyBytes = std::max(timingMaxKeyBytes, ep.data.size());
                                 ctx->lastKeyFrameEmitMs.store(NowMillis(), std::memory_order_relaxed);
+                                if (qsvRecoveryPending)
+                                {
+                                    qsvRecoveryPending = false;
+                                    {
+                                        std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+                                        ctx->lastActionMsg = "VIDEO_ENCODER_RECOVERED";
+                                        ++ctx->lastActionSeq;
+                                    }
+                                    NotifyHostStatusDirty(ctx);
+                                    OSM_LOG_INFO("Host video encoding recovered on %s",
+                                                 ctx->encoder.GetEncoderName().c_str());
+                                }
                             }
                             sentAnyPacket = true;
                         }
@@ -3314,17 +3384,28 @@ namespace
                         if (recoverEncoder)
                             OSM_LOG_WARN("Host video encoder %s stalled/failed (errors=%u, no output=%u); recovering pipeline",
                                          stalledEnc.c_str(), consecutiveEncodeErrors, consecutiveEncodesWithoutOutput);
-                        const bool qsvFailed = codecFailed && stalledEnc.ends_with("_qsv");
+                        const bool qsvFailed = recoverEncoder && stalledEnc.ends_with("_qsv");
+                        const bool restartCapture = qsvFailed && ctx->encoder.GetD3dInputDevice() != nullptr;
                         if (!recoverEncoder && activeFps > 30)
                         {
                             hdrFpsLimit = activeFps > 60 ? 60 : 30;
                             OSM_LOG_WARN("HDR encoder %s overloaded at %d fps; retrying at %d fps",
                                          stalledEnc.c_str(), activeFps, hdrFpsLimit);
                         }
-                        else if (qsvFailed && ctx->encoder.EnableQsvCompatibility())
+                        else if (qsvFailed)
                         {
-                            OSM_LOG_WARN("Reopening %s with system-memory input and driver-managed rate buffer",
-                                         stalledEnc.c_str());
+                            qsvRecoveryPending = true;
+                            if (ctx->encoder.EnableQsvCompatibility())
+                            {
+                                OSM_LOG_WARN("Reopening %s with system-memory input and driver-managed rate buffer",
+                                             stalledEnc.c_str());
+                            }
+                            else if (!reduceH264Resolution("QSV encoder errors"))
+                            {
+                                OSM_LOG_WARN("%s failed in compatibility mode; trying another encoder",
+                                             stalledEnc.c_str());
+                                ctx->encoder.ExcludeEncoderForSession(stalledEnc);
+                            }
                         }
                         else if (recoverEncoder && ctx->encoder.IsPqHdrActive() && ctx->encoder.GetD3dInputDevice())
                         {
@@ -3345,7 +3426,7 @@ namespace
                             ctx->encoder.ExcludeEncoderForSession(stalledEnc);
                         }
                         ctx->idrRecoveryPending.store(true, std::memory_order_release);
-                        if (!reconfigurePipeline(false, effectiveBitrateKbps))
+                        if (!reconfigurePipeline(restartCapture, effectiveBitrateKbps))
                         {
                             endForPipelineFailure();
                             return;
@@ -3848,6 +3929,7 @@ namespace
                     if (p->bitrateKbps > 0) settings.bitrateKbps = p->bitrateKbps;
                     settings.hdr = (p->enableHdr != 0);
                     settings.yuv444 = (p->enableYuv444 != 0);
+                    const bool requestedFpsChanged = ctx->requestedVideoSettings.fps != settings.fps;
                     ctx->requestedVideoSettings = settings;
                     settings = GetSessionVideoSettings(ctx, ctx->transport->GetTransportRoute());
 
@@ -3859,6 +3941,7 @@ namespace
                         if (settings == previous) ctx->bitrateLimitChanged.store(true);
                         else ctx->reconfigNeeded.store(true);
                     }
+                    if (requestedFpsChanged) NotifyHostStatusDirty(ctx);
                 }
                 else if (type == proto::AppPacketType::ClientCursorImageState &&
                          plain.size() == sizeof(proto::ClientCursorImageStatePayload))

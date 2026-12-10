@@ -77,13 +77,17 @@ namespace osmium::mobile
         };
 
         void EnsureDecodeThreadLocked();
-        int ComputeMinSafeRingMsLocked() const;
+        int ComputeMinSafeRingMsLocked(uint32_t sampleRate) const;
+        uint32_t DeviceReserveFrames(uint32_t sampleRate) const;
         uint32_t TargetRingFrames(uint32_t sampleRate) const;
         bool CanFeedRing(uint32_t bufferedFrames, uint32_t sampleRate) const;
+        bool NeedsConcealmentSoon(uint32_t bufferedFrames, uint32_t sampleRate, uint64_t nowUs) const;
         void DecodeWorkerLoop();
         void DecodeSlot(const JitterSlot& slot);
         void ConcealMissingFrame(const JitterSlot& following);
         bool EnsurePlayback(uint16_t sampleRate, uint8_t channels);
+        bool OpenPlaybackStream();
+        void ClosePlaybackStream();
         void StopPlayback();
         void WriteFloatFrames(const float* samples, uint32_t frameCount, uint8_t ch);
         void UpdateHardwareLatencyEstimate();
@@ -157,6 +161,8 @@ namespace osmium::mobile
 
         OpusDecoder* m_Decoder = nullptr;
         AAudioStream* m_PlayStream = nullptr;
+        uint64_t m_NextOutputRetryUs = 0;
+        uint32_t m_OutputRetryUs = 250'000;
         uint16_t m_PlaySampleRate = 0;
         std::atomic<uint8_t> m_PlayChannels{2};
         std::atomic<bool> m_UseFloatOutput{true};
@@ -172,6 +178,14 @@ namespace osmium::mobile
         std::atomic<bool> m_DrainPlayback{false};
         std::atomic<bool> m_HadUnderrun{false};
         int32_t m_LastHardwareXRunCount = 0;
+#if defined(OSMIUM_MOBILE_ANDROID)
+        int32_t m_OutputDeviceId = 0;
+        int32_t m_OutputBufferFloorFrames = 0;
+        uint64_t m_LastHardwareAdjustmentUs = 0;
+        std::atomic<uint64_t> m_LastOutputCallbackUs{0};
+        double m_SmoothedRingUs = -1.0;
+        bool m_RebufferingPcm = false;
+#endif
 
         // Interleaved float ring buffer [kRingFrames * 2]
         std::vector<float> m_PcmRing;

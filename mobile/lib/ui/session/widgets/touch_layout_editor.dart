@@ -211,6 +211,8 @@ class _TouchLayoutEditorSheetState extends State<TouchLayoutEditorSheet>
   }
 
   Future<void> _addButton() async {
+    final activeId = _activeId;
+    if (_active.builtIn) return;
     if (_active.buttons.length >= TouchLayoutPreset.maxButtons) {
       _showNotice(context.l10n.touchLayoutButtonLimit);
       return;
@@ -220,7 +222,13 @@ class _TouchLayoutEditorSheetState extends State<TouchLayoutEditorSheet>
       backgroundColor: const Color(0xFF1B1E26),
       builder: (_) => const SessionDarkTheme(child: _KeyPickerSheet()),
     );
-    if (binding == null || !mounted) return;
+    if (binding == null || !mounted || _activeId != activeId || _active.builtIn) {
+      return;
+    }
+    if (_active.buttons.length >= TouchLayoutPreset.maxButtons) {
+      _showNotice(context.l10n.touchLayoutButtonLimit);
+      return;
+    }
 
     _counter++;
     final button = TouchButtonSpec(
@@ -255,7 +263,9 @@ class _TouchLayoutEditorSheetState extends State<TouchLayoutEditorSheet>
     final binding = await showMiuixModalSheet<TouchBinding>(
       context: context,
       backgroundColor: const Color(0xFF1B1E26),
-      builder: (_) => const SessionDarkTheme(child: _KeyPickerSheet()),
+      builder: (_) => SessionDarkTheme(
+        child: _KeyPickerSheet(initialButton: current),
+      ),
     );
     if (binding == null || !mounted) return;
     apply(binding.applyTo(current));
@@ -584,6 +594,14 @@ class _TouchLayoutEditorSheetState extends State<TouchLayoutEditorSheet>
             color: OsmiumColors.accentOnGlass,
           ),
         ),
+        if (!preset.builtIn) ...[
+          const SizedBox(width: 8),
+          SessionIconButton(
+            icon: Icons.add_rounded,
+            tooltip: context.l10n.addButton,
+            onTap: _addButton,
+          ),
+        ],
       ],
     );
   }
@@ -743,14 +761,6 @@ class _TouchLayoutEditorSheetState extends State<TouchLayoutEditorSheet>
               else
                 Row(
                   children: [
-                    Expanded(
-                      child: SessionGroupButton(
-                        icon: Icons.add_rounded,
-                        label: OsmiumStrings.addButton,
-                        onTap: _addButton,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
                     Expanded(
                       child: SessionGroupButton(
                         icon: Icons.edit_outlined,
@@ -1160,13 +1170,13 @@ class _TouchLayoutEditorSheetState extends State<TouchLayoutEditorSheet>
                   onTap: () => _changeBinding(current, apply),
                 ),
               ),
-              if (current.action != TouchButtonAction.joystick)
+              if (current.action.canHold)
                 SessionToggleRow(
                   label: context.l10n.touchLayoutToggle,
                   value: current.toggle,
                   onChanged: (value) => apply(current.copyWith(toggle: value)),
                 ),
-              if (current.action != TouchButtonAction.joystick)
+              if (current.canAimDrag)
                 SessionToggleRow(
                   label: context.l10n.touchLayoutAimDrag,
                   value: current.aimDrag,
@@ -1221,7 +1231,9 @@ class _TouchLayoutEditorSheetState extends State<TouchLayoutEditorSheet>
 }
 
 class _KeyPickerSheet extends StatelessWidget {
-  const _KeyPickerSheet();
+  const _KeyPickerSheet({this.initialButton});
+
+  final TouchButtonSpec? initialButton;
 
   @override
   Widget build(BuildContext context) {
@@ -1236,6 +1248,7 @@ class _KeyPickerSheet extends StatelessWidget {
               Text(OsmiumStrings.pickKey, style: Theme.of(context).textTheme.titleMedium),
               Expanded(
                 child: TouchBindingPalette(
+                  initialButton: initialButton,
                   onSelected: (binding) => Navigator.of(context).pop(binding),
                 ),
               ),
