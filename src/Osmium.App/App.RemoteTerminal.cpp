@@ -46,8 +46,16 @@ namespace winrt::Osmium::implementation
         }
 
         const auto session = ::Osmium::Core::EmbeddedClientSession::Find(sessionId);
-        const auto bridge = m_remoteSessions->ClientPortMappingBridgeForSession(sessionId);
-        if (!session || session->StopRequested() || session->IsLan() || !bridge)
+        if (!session || session->StopRequested() || session->IsLan())
+        {
+            ShowErrorDialog(::Osmium::Core::PortMappingErrorMessage(::Osmium::Core::PortMappingError::SessionEnded));
+            return;
+        }
+        // Validate the session before reading its device ID. The coordinator forbids duplicate
+        // client sessions for one normalized device, so this existing target lookup is unambiguous.
+        // 先确认会话仍有效，再用稳定的设备身份定位该会话的端口映射桥接。
+        const auto bridge = m_remoteSessions->ClientPortMappingBridge(session->DeviceId());
+        if (!bridge)
         {
             ShowErrorDialog(::Osmium::Core::PortMappingErrorMessage(::Osmium::Core::PortMappingError::SessionEnded));
             return;

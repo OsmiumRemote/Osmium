@@ -182,7 +182,8 @@ LAN host setup, discovery, pairing, manual probing, peer-detail/management views
 `MIGRATION_FILE_AUDIT.md` is intentionally a work log. Its basename matches are candidates only; the 137 baseline C# files have not all been method-audited. The two current LAN C# fragments remain in place. No C# removal or successful migration-complete claim is authorized by this evidence.
 ## Latest user-provided compile diagnostics (source fixes only)
 
-- Replaced unsupported `std::scope_exit` with `wil::scope_exit` from `<wil/resource.h>` in the global module fragment. The existing `project.assets.json` includes `Microsoft.Windows.ImplementationLibrary` through the app package graph.
-- `PortMappingDeviceId`'s range predicate captures `target` explicitly by reference, resolving the reported C3493 and follow-on ranges concept errors.
-- Restored `ClientPortMappingBridgeForSession(sessionId)` after the `App.RemoteTerminal.cpp` caller appeared in the follow-up diagnostics; it resolves the bridge from that session entry.
-- No build was run after these changes, per the current instruction to avoid compilation while the local Visual Studio environment is damaged.
+- The incoming-host reservation uses `wil::scope_exit` from `<wil/resource.h>`; the app dependency graph already contains `Microsoft.Windows.ImplementationLibrary`.
+- `PortMappingDeviceId`'s range predicate captures `target` explicitly by reference, matching the reported C3493 location. `StopPortMapping` now normalizes persisted device IDs before matching the session target; its exception specification no longer promises `noexcept` across that allocating normalization.
+- `App.RemoteTerminal.cpp` validates that the embedded session still exists before reading its device ID for bridge lookup.
+- `App.RemoteTerminal.cpp` now resolves the bridge through the existing exported `ClientPortMappingBridge(deviceId)` API. A separate session-ID bridge accessor was removed; the coordinator rejects duplicate client sessions for the same normalized device, so this lookup is unambiguous and avoids the reported missing-member dependency.
+- No build was run, per the instruction to avoid compilation while the local Visual Studio environment is damaged. The interface/module build state remains unverified.

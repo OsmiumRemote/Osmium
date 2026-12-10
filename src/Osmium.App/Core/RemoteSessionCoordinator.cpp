@@ -201,6 +201,10 @@ namespace Osmium::Core
         }
     }
 
+    // Per-session resource bundle for one outbound connection. The coordinator map and active
+    // worker/event handlers retain this record as needed; transport, relay, embedded rendering,
+    // Aux transfer, file workspace, and port mapping state never route through another session's slot.
+    // 会话资源归属（session ownership）由这条记录明确绑定到 session ID。
     struct RemoteSessionCoordinator::PendingSession
     {
         std::wstring id;
@@ -404,6 +408,9 @@ namespace Osmium::Core
             AlreadyControlling,
             ReverseSession
         };
+        // Called only while mutex_ is held. A duplicate target is rejected, while a distinct target
+        // may establish another client session; hosting a different peer remains independent.
+        // 按设备 ID 判断冲突，避免把“已有任意会话”误当成全局互斥。
         const auto findConflict = [&]
             {
                 if (std::ranges::any_of(sessions_, [&](auto const& entry)
@@ -478,6 +485,9 @@ namespace Osmium::Core
                                                                    session->id, session->token, 1, preferences, session->automaticRelayFallback);
             const auto candidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
             bool inserted{};
+            // Transport creation is deliberately outside mutex_. Recheck the target conflict here
+            // before publishing the session so concurrent Connect calls cannot reserve the same peer.
+            // 先做轻量预检，再在发布前复核，避免持锁调用引擎或信令代码。
             {
                 std::lock_guard lock(mutex_);
                 stopping = stopping_;
@@ -1886,6 +1896,9 @@ namespace Osmium::Core
             signaling_.SendConnectRejected(id, clientId, L"HOST_BUSY", L"Another remote session is active");
             return;
         }
+        // Reserve the single normal-host negotiation slot before approval/authentication begins.
+        // Every return path releases it, including user decline and protocol errors.
+        // reservation（预留）覆盖整个握手过程，防止并发邀请同时通过“空闲”检查。
         auto releaseIncomingReservation{ wil::scope_exit([this, &id]
                                                           {
                                                               std::lock_guard lock(mutex_);
@@ -2584,18 +2597,6 @@ namespace Osmium::Core
         return session->second->portMapping;
     }
 
-    std::shared_ptr<PortMappingBridge> RemoteSessionCoordinator::ClientPortMappingBridgeForSession(
-        std::wstring_view sessionId) const
-    {
-        if (sessionId.empty()) return {};
-        std::lock_guard lock(mutex_);
-        if (stopping_) return {};
-        const auto session = sessions_.find(sessionId);
-        if (session == sessions_.end() || session->second->cancelled || !session->second->embedded ||
-            !session->second->portMapping) return {};
-        return session->second->portMapping;
-    }
-
     std::wstring RemoteSessionCoordinator::PortMappingDeviceId(std::wstring_view deviceId) const
     {
         const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
@@ -2634,15 +2635,19 @@ namespace Osmium::Core
         return bridge->StartMapping(rule, boundPort, cancellation);
     }
 
-    void RemoteSessionCoordinator::StopPortMapping(winrt::guid const& ruleId, std::wstring_view deviceId) noexcept
+    void RemoteSessionCoordinator::StopPortMapping(winrt::guid const& ruleId, std::wstring_view deviceId)
     {
-        if (deviceId.empty()) return;
+        // Persisted rules may contain a formatted device ID; session keys use digits only.
+        // Normalization allocates, so this method does not promise noexcept.
+        // 把旧设置中的格式化 ID 归一化后再查找对应会话。
+        const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (target.empty()) return;
         std::shared_ptr<PortMappingBridge> bridge;
         {
             std::lock_guard lock(mutex_);
             if (stopping_) return;
             for (auto const& entry : sessions_)
-                if (entry.second && !entry.second->cancelled && entry.second->targetDeviceId == deviceId && entry.second->portMapping)
+                if (entry.second && !entry.second->cancelled && entry.second->targetDeviceId == target && entry.second->portMapping)
                 {
                     bridge = entry.second->portMapping;
                     break;

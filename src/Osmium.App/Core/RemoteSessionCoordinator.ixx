@@ -115,12 +115,11 @@ export namespace Osmium::Core
                                                     std::optional<std::wstring_view> destinationName = std::nullopt);
         PortMappingError StartPortMapping(PortMappingRule rule, std::uint16_t* boundPort = nullptr,
                                           std::stop_token cancellation = {});
-        void StopPortMapping(winrt::guid const& ruleId, std::wstring_view deviceId) noexcept;
+        void StopPortMapping(winrt::guid const& ruleId, std::wstring_view deviceId);
         std::wstring PortMappingDeviceId(std::wstring_view deviceId) const;
         int PortMappingRoute(std::wstring_view deviceId) const;
         bool IsPortMappingActive(PortMappingRule const& rule) const;
         bool IsPortMappingPending(PortMappingRule const& rule) const;
-        std::shared_ptr<PortMappingBridge> ClientPortMappingBridgeForSession(std::wstring_view sessionId) const;
         std::shared_ptr<PortMappingBridge> ClientPortMappingBridge(std::wstring_view deviceId) const;
         std::wstring LastState() const;
         void SetStateHandler(std::function<void(std::wstring const&)> handler);

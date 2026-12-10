@@ -1,4 +1,4 @@
-module;
+﻿module;
 #include <windows.h>
 #include <winhttp.h>
 
@@ -384,6 +384,9 @@ namespace Osmium::Core
     bool CloudRelayTransport::BindNative()
     {
         if (peerReady_) return true;
+        // Bind this relay object to its own native transport. The callback context is borrowed;
+        // Close() must drain native invocations before this object can be destroyed.
+        // 这是实例隔离（instance isolation），每条 Relay 只投递到自己的发送队列。
         if (closed_ || !engine_.EnableTransportRelay(transport_, std::span<std::uint8_t const, 16>(sessionToken_),
             localRole_, endpointLabel_,
             [](void* context, std::uint8_t const* data, std::int32_t length, std::int32_t group) noexcept -> std::int32_t
@@ -518,6 +521,8 @@ namespace Osmium::Core
         if (webSocket_) WinHttpCloseHandle(static_cast<HINTERNET>(webSocket_));
         if (sender_.joinable()) sender_.join();
         if (receiver_.joinable()) receiver_.join();
+        // The relay workers are stopped first; this native drain then guarantees no send-thread
+        // callback still dereferences `this` when the CloudRelayTransport owner releases it.
         engine_.ClearTransportRelaySendContext(transport_, this);
         webSocket_ = nullptr;
         if (httpConnection_) WinHttpCloseHandle(static_cast<HINTERNET>(std::exchange(httpConnection_, nullptr)));

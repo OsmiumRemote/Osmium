@@ -1,4 +1,4 @@
-module;
+﻿module;
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -216,7 +216,9 @@ namespace Osmium::Core
                         CloseConnection(connectionId, false);
                         continue;
                     }
-                    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                    // Match the legacy PortMappingClient's 12-second wait for the peer's Opened reply.
+                    // 连接确认超时（handshake timeout）属于协议行为，保持迁移前的用户体验。
+                    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(12);
                     while (!stop.stop_requested() && !mapping->Stop.stop_requested() &&
                         connection->Ready.load(std::memory_order_acquire) < 0 && std::chrono::steady_clock::now() < deadline)
                         std::this_thread::sleep_for(std::chrono::milliseconds(20));

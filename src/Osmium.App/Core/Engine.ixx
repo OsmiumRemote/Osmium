@@ -179,6 +179,9 @@ export namespace Osmium::Core
             if (transport.handle)
                 Export<decltype(&Osmium_SetTransportKcpEnabled)>("Osmium_SetTransportKcpEnabled")(transport.handle, enabled ? 1 : 0);
         }
+        // The native engine retains this callback and invokes it on transport send threads.
+        // `context` is borrowed, so its owner must remain alive until ClearTransportRelaySendContext drains in-flight calls.
+        // context（回调上下文）把回调绑定到单个传输实例；它不是由 ABI 持有所有权的对象。
         bool EnableTransportRelay(Transport const& transport, std::span<std::uint8_t const, 16> sessionToken,
                                   std::int32_t localRole, std::wstring_view endpointLabel, OsmiumRelaySendContextCallback send, void* context) const
         {
@@ -192,6 +195,7 @@ export namespace Osmium::Core
             if (!transport.handle) return;
             const auto address = GetProcAddress(module_, "Osmium_ClearTransportRelaySendContext");
             if (!address) return;
+            // The native function waits for callbacks using this exact context to finish before returning.
 #pragma warning(suppress : 4191)
             reinterpret_cast<decltype(&Osmium_ClearTransportRelaySendContext)>(address)(transport.handle, context);
         }
