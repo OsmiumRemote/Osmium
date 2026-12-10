@@ -1011,23 +1011,28 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     fire_and_forget RemoteSessionWindow::SendText_Click(IInspectable const&, RoutedEventArgs const&)
     {
         auto strong = get_strong();
-        if (!m_session || m_session->ViewOnly()) co_return;
+        const auto root = Root().XamlRoot();
+        if (!m_session || m_session->StopRequested() || m_session->ViewOnly() || m_closed || m_linkInterrupted ||
+            !m_hostStatus.InputAllowed || !root || m_keyboardTextDialogOpen) co_return;
         m_keyboardTextDialogOpen = true;
         SyncKeyboardCapture();
         try
         {
-            TextBox input;
-            input.AcceptsReturn(true);
-            input.TextWrapping(TextWrapping::Wrap);
-            ContentDialog dialog;
-            dialog.XamlRoot(Root().XamlRoot());
-            dialog.Title(box_value(L"Send keyboard text"));
-            dialog.Content(input);
-            dialog.PrimaryButtonText(L"Send");
-            dialog.CloseButtonText(L"Cancel");
-            if (co_await dialog.ShowAsync() == ContentDialogResult::Primary && m_session && !m_closed)
+            // The XAML template owns the multiline control; the window ViewModel keeps its value alive across ShowAsync.
+            // 多行输入控件由 XAML 模板持有；ViewModel 在 ShowAsync 挂起期间保存输入值。
+            m_viewModel.KeyboardText(L"");
+            auto dialog = Root().Resources().Lookup(box_value(L"KeyboardTextDialog")).as<ContentDialog>();
+            dialog.XamlRoot(root);
+            dialog.RequestedTheme(Root().ActualTheme());
+            dialog.Title(box_value(Core::LocalizationService::GetString(L"Session_KeyboardSendText")));
+            dialog.Content(m_viewModel);
+            dialog.ContentTemplate(Root().Resources().Lookup(box_value(L"KeyboardTextDialogContentTemplate")).as<DataTemplate>());
+            dialog.PrimaryButtonText(Core::LocalizationService::GetString(L"Session_KeyboardSend"));
+            dialog.CloseButtonText(Core::LocalizationService::GetString(L"Dialog_Cancel"));
+            if (co_await dialog.ShowAsync() == ContentDialogResult::Primary && m_session &&
+                !m_session->StopRequested() && !m_session->ViewOnly() && !m_closed && !m_linkInterrupted && m_hostStatus.InputAllowed)
             {
-                const auto text = to_string(input.Text());
+                const auto text = to_string(m_viewModel.KeyboardText());
                 if (!text.empty()) m_session->Invoke<decltype(&Osmium_ClientSendUnicodeText)>("Osmium_ClientSendUnicodeText",
                                                                                               reinterpret_cast<uint8_t const*>(text.data()), static_cast<int>(text.size()));
             }

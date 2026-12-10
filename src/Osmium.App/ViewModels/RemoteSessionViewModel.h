@@ -118,6 +118,8 @@ namespace winrt::Osmium::ViewModels::implementation
             return m_inputEnabled;
         }
         void InputEnabled(bool value);
+        hstring KeyboardText() const { return m_keyboardText; }
+        void KeyboardText(hstring const& value);
         double Volume() const noexcept
         {
             return m_volume;
@@ -148,6 +150,7 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_showStats{ true };
         bool m_muted{ false };
         bool m_inputEnabled{ true };
+        hstring m_keyboardText;
         double m_volume{ 100 };
         event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
         DisplayTabsVector m_displayTabs{ nullptr };

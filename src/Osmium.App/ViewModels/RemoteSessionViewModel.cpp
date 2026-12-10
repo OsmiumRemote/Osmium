@@ -157,6 +157,13 @@ namespace winrt::Osmium::ViewModels::implementation
         Notify(L"InputEnabled");
     }
 
+    void RemoteSessionViewModel::KeyboardText(hstring const& value)
+    {
+        if (m_keyboardText == value) return;
+        m_keyboardText = value;
+        Notify(L"KeyboardText");
+    }
+
     void RemoteSessionViewModel::Volume(double value)
     {
         value = std::clamp(value, 0.0, 100.0);

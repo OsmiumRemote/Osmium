@@ -39,6 +39,11 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 - `RemoteSessionWindow.xaml.cpp` keeps the session-specific lifetime, XamlRoot/theme, input release/restore, request submission, and result flow. The primary-button handler only applies the legacy mode validation and lets the dialog remain open on invalid input.
 - English and Chinese resources have paired `x:Uid` property keys. Static source comparison only; XAML generation, build, and runtime layout have not been verified.
 
+## Local follow-up — remote keyboard text dialog (2026-12-11)
+
+- The send-text dialog now uses a XAML `ContentDialog` and multiline `TextBox` template bound to `RemoteSessionViewModel`, replacing the code-built input control. The legacy 1024-character limit, localized title/actions, host input permission check, keyboard capture suspend/restore, and native UTF-8 text send are retained.
+- Static review only. No build or runtime verification was performed.
+
 
 ## PR #108 — remote source audit (2026-12-10)
 

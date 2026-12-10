@@ -27,6 +27,11 @@
                              IsOpen="{x:Bind ShowValidationError, Mode=OneWay}" />
                 </StackPanel>
             </DataTemplate>
+            <ContentDialog x:Key="KeyboardTextDialog" DefaultButton="Primary" />
+            <DataTemplate x:Key="KeyboardTextDialogContentTemplate" x:DataType="vm:RemoteSessionViewModel">
+                <TextBox AcceptsReturn="True" TextWrapping="Wrap" MaxLength="1024" MinHeight="96"
+                         Text="{x:Bind KeyboardText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            </DataTemplate>
             <DataTemplate x:Key="RemoteDisplayTabTemplate" x:DataType="vm:RemoteDisplayTabEntry">
                 <Grid Height="{x:Bind TabHeight, Mode=OneWay}" Margin="0,0,-4,0"
                       Canvas.ZIndex="{x:Bind ZIndex, Mode=OneWay}">
