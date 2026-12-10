@@ -12,6 +12,9 @@
     <DataTemplate x:Key="OsmiumDialogNarrowMessageTemplate">
         <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="380" />
     </DataTemplate>
+    <DataTemplate x:Key="OsmiumDialogQuickLaunchConfirmationTemplate">
+        <TextBlock Text="{Binding}" FontSize="13" FontWeight="Normal" TextWrapping="Wrap" MaxWidth="400" />
+    </DataTemplate>
     <DataTemplate x:Key="OsmiumExtendedDisplayProgressTemplate">
         <StackPanel Spacing="12">
             <ProgressRing IsActive="True" HorizontalAlignment="Left" />

@@ -10,6 +10,7 @@ import std;
 import winrt_base;
 import Osmium.UI.Xaml.WindowExBase;
 import winrt.Microsoft.UI.Dispatching;
+import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Media;
 import winrt.Microsoft.UI.Xaml.Media.Imaging;
 import winrt.Windows.Foundation;
@@ -115,12 +116,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         dialog.XamlRoot(xamlRoot);
         dialog.RequestedTheme(Root().ActualTheme());
         dialog.Title(box_value(appName));
-        TextBlock body;
-        body.Text(message);
-        body.FontSize(13);
-        body.TextWrapping(TextWrapping::Wrap);
-        body.MaxWidth(400);
-        dialog.Content(body);
+        dialog.Content(box_value(message));
+        dialog.ContentTemplate(Application::Current().Resources().Lookup(
+            box_value(L"OsmiumDialogQuickLaunchConfirmationTemplate")).as<DataTemplate>());
         dialog.PrimaryButtonText(hstring(LocalizationService::GetString(L"QL_MenuLaunchLocal")));
         dialog.CloseButtonText(hstring(LocalizationService::GetString(L"Dialog_Cancel")));
         dialog.DefaultButton(ContentDialogButton::Primary);
