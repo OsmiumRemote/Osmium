@@ -320,11 +320,14 @@ public sealed partial class RemoteSessionWindow : Window
             var dialog = new ContentDialog
             {
                 XamlRoot = root,
-                RequestedTheme = content.ActualTheme,
+                RequestedTheme = (App.MainWindowInstance?.Content as FrameworkElement)?.ActualTheme
+                                 ?? content.ActualTheme,
                 Title = LocalizationService.GetString("Session_ConfirmWindowCloseTitle"),
                 Content = new TextBlock
                 {
                     Text = LocalizationService.GetString("Session_ConfirmWindowCloseMessage"),
+                    FontSize = 13,
+                    MaxWidth = 400,
                     TextWrapping = TextWrapping.Wrap
                 },
                 PrimaryButtonText = LocalizationService.GetString("Session_DisconnectBtn"),
