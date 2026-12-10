@@ -12,6 +12,7 @@ import Osmium.Core.SignalingClient;
 import Osmium.Core.SettingsService;
 import Osmium.Core.OsmiumSettings;
 import Osmium.Core.AuxTransferChannel;
+import Osmium.Core.WindowsFileClipboardService;
 import Osmium.Core.AuxTransferDelivery;
 import Osmium.Core.AuxTransferTypes;
 import Osmium.Core.PortMappingBridge;
@@ -103,6 +104,9 @@ export namespace Osmium::Core
         bool SendClipboardText(std::wstring_view sessionId, std::wstring_view text);
         bool SendClipboardImage(std::wstring_view sessionId, std::span<std::uint8_t const> dib);
         bool SendFiles(std::wstring_view sessionId, std::span<std::filesystem::path const> files);
+        void PublishFileClipboardOffers();
+        void SetClientSessionWindowHandle(std::wstring_view sessionId, std::uintptr_t handle);
+        void RememberClientClipboardDeactivation(std::wstring_view sessionId);
         std::uint32_t LastRemoteClipboardSequence(std::wstring_view sessionId) const;
         std::wstring WorkspaceSessionId(std::wstring_view targetDeviceId = {}) const;
         WorkspaceFolderPage ListWorkspace(std::wstring_view sessionId, std::wstring_view path, int offset = 0, std::stop_token cancellation = {});
@@ -158,6 +162,10 @@ export namespace Osmium::Core
         std::shared_ptr<AuxTransferChannel> ClientAuxForSession(std::wstring_view sessionId) const;
         bool HandleReceivedAux(AuxTransferType type, std::filesystem::path const& payload,
                                std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant,
+                               std::uint32_t clipboardRequestId, bool directUpload,
+                               std::optional<std::uint32_t> expectedClipboardSequence,
+                               std::filesystem::path const& receivedRoot,
+                               std::shared_ptr<WindowsFileClipboardService> const& fileClipboard,
                                std::uint32_t* clipboardSequence = nullptr);
         std::shared_ptr<FileWorkspaceClient> WorkspaceClientForSession(std::wstring_view sessionId) const;
         void SetState(std::wstring state);

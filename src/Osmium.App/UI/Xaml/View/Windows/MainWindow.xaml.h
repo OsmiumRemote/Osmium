@@ -12,13 +12,14 @@ import winrt.Microsoft.UI.Xaml.Data;
 import winrt.Microsoft.UI.Xaml.Input;
 import winrt.Osmium.ViewModels;
 import winrt.Osmium.UI.Xaml.View.Pages;
+import Osmium.UI.Xaml.WindowExBase;
 #include "UI/Xaml/View/Windows/MainWindow.g.h"
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 {
-    struct MainWindow : MainWindowT<MainWindow>
+    struct MainWindow : MainWindowT<MainWindow>, WindowExBase<MainWindow>
     {
-        MainWindow();
+        void InitializeComponent();
         hstring SelectedSection() const
         {
             return m_selectedSection;
@@ -39,18 +40,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmRemoteSessionAsync(hstring const& message);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLocalQuickLaunchAsync(hstring const& appName, hstring const& message);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLanPairingAsync(hstring const& message);
-        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLanPairingAsync(
-            hstring const& message, std::stop_token cancellation, std::chrono::steady_clock::time_point deadline);
-        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLanAccessAsync(hstring const& message,
-                                                                                std::stop_token cancellation, std::chrono::steady_clock::time_point deadline);
+        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLanPairingAsync(hstring const& message, std::stop_token cancellation, std::chrono::steady_clock::time_point deadline);
+        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLanAccessAsync(hstring const& message, std::stop_token cancellation, std::chrono::steady_clock::time_point deadline);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmPortMappingAsync(hstring const& message);
-        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmDriverActionAsync(
-            hstring const& title, hstring const& message, std::stop_token cancellation,
-            std::chrono::steady_clock::time_point deadline);
+        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmDriverActionAsync(hstring const& title, hstring const& message, std::stop_token cancellation, std::chrono::steady_clock::time_point deadline);
         winrt::Windows::Foundation::IAsyncAction ShowErrorAsync(hstring const& message);
         void ApplyTheme(Microsoft::UI::Xaml::ElementTheme theme);
-        void EnterHostRemoteLock(std::wstring sessionId, std::wstring controllerName, bool viewOnly,
-                                 std::chrono::steady_clock::time_point startedAt);
+        void EnterHostRemoteLock(std::wstring sessionId, std::wstring controllerName, bool viewOnly, std::chrono::steady_clock::time_point startedAt);
         void ExitHostRemoteLock() noexcept;
         void InitializeChrome();
         void StartLaunchAnimation();

@@ -1,4 +1,4 @@
-module;
+﻿module;
 
 #include "XamlWorkaround.h"
 
@@ -91,7 +91,7 @@ namespace winrt::Osmium::implementation
     {
         auto lifetime = get_strong();
         if (!m_bossKey || m_exiting) co_return;
-        const auto root = m_window.Content().XamlRoot();
+        const auto root = m_window.XamlRoot();
         if (!root) co_return;
 
         std::uint32_t modifiers = m_settingsModel.BossKeyModifiers;

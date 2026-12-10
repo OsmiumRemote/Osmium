@@ -1,4 +1,4 @@
-export module Osmium.Core.AuxTransferDelivery;
+﻿export module Osmium.Core.AuxTransferDelivery;
 
 import std;
 import Osmium.Core.AuxTransferTypes;
@@ -16,5 +16,6 @@ export namespace Osmium::Core
 
     std::filesystem::path DefaultReceivedFilesDirectory();
     AuxTransferDeliveryResult DeliverAuxTransfer(AuxTransferType type, std::filesystem::path const& payload,
-        std::filesystem::path const& receivedRoot, std::int64_t maxClipboardBytes = 64 * 1024 * 1024);
+                                                 std::filesystem::path const& receivedRoot, std::int64_t maxClipboardBytes = 64 * 1024 * 1024,
+                                                 std::optional<std::uint32_t> expectedClipboardSequence = std::nullopt);
 }

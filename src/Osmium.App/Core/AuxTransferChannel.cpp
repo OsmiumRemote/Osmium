@@ -1,4 +1,4 @@
-module;
+﻿module;
 #include <windows.h>
 #include <objbase.h>
 #include <zlib.h>
@@ -11,6 +11,7 @@ import winrt.Windows.Data.Json;
 import Osmium.Core.AuxTransferTypes;
 import Osmium.Core.OsmiumSettings;
 import Osmium.Core.FileWorkspacePaths;
+import Osmium.Core.ClipboardService;
 
 namespace Osmium::Core
 {
@@ -38,21 +39,27 @@ namespace Osmium::Core
             if (value.empty()) return {};
             auto encoded = winrt::to_string(winrt::hstring(value));
             std::vector<std::byte> result(encoded.size());
-            std::ranges::transform(encoded, result.begin(), [](char ch) { return static_cast<std::byte>(static_cast<unsigned char>(ch)); });
+            std::ranges::transform(encoded, result.begin(), [](char ch)
+                                   {
+                                       return static_cast<std::byte>(static_cast<unsigned char>(ch));
+                                   });
             return result;
         }
 
         std::wstring FromUtf8(std::span<std::byte const> value)
         {
             std::string encoded(value.size(), '\0');
-            std::ranges::transform(value, encoded.begin(), [](std::byte ch) { return static_cast<char>(std::to_integer<unsigned char>(ch)); });
+            std::ranges::transform(value, encoded.begin(), [](std::byte ch)
+                                   {
+                                       return static_cast<char>(std::to_integer<unsigned char>(ch));
+                                   });
             if (encoded.empty()) return {};
             const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, encoded.data(),
-                static_cast<int>(encoded.size()), nullptr, 0);
+                                                   static_cast<int>(encoded.size()), nullptr, 0);
             if (length <= 0) return {};
             std::wstring result(static_cast<std::size_t>(length), L'\0');
             if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, encoded.data(), static_cast<int>(encoded.size()),
-                result.data(), length)) return {};
+                                     result.data(), length)) return {};
             return result;
         }
 
@@ -94,15 +101,17 @@ namespace Osmium::Core
         std::uint64_t TotalChunks{};
         std::int32_t ItemCount{};
         std::uint32_t WorkspaceGrant{};
+        std::uint32_t ClipboardRequestId{};
         std::uint64_t NextSequence{};
         std::uint64_t AcknowledgedBytes{};
         std::map<std::uint32_t, ChunkState> InFlight;
         std::function<void(std::int64_t)> Progress;
-        std::chrono::steady_clock::time_point Created{std::chrono::steady_clock::now()};
+        std::chrono::steady_clock::time_point Created{ std::chrono::steady_clock::now() };
         std::chrono::steady_clock::time_point LastStart{};
-        std::chrono::steady_clock::time_point LastActivity{Created};
+        std::chrono::steady_clock::time_point LastActivity{ Created };
         bool Accepted{};
         bool RemoveSourceWhenDone{};
+        bool DirectUpload{};
 
         ~OutgoingTransfer()
         {
@@ -120,6 +129,7 @@ namespace Osmium::Core
         AuxTransferStartPacket Start;
         std::filesystem::path StagingPath;
         std::ofstream Output;
+        std::optional<std::uint32_t> ClipboardSequenceAtStart;
         std::uint64_t BaseSequence{};
         std::uint64_t ReceivedBytes{};
         std::map<std::uint64_t, std::vector<std::byte>> OutOfOrder;
@@ -130,14 +140,42 @@ namespace Osmium::Core
     {
         if (!sendRaw_) throw std::invalid_argument("Aux transfer channel needs a packet sender");
         // Start the worker only after every member, including stopped_, is initialized.
-        pump_ = std::jthread([this](std::stop_token token) { Pump(token); });
+        pump_ = std::jthread([this](std::stop_token token)
+                             {
+                                 Pump(token);
+                             });
     }
 
-    AuxTransferChannel::~AuxTransferChannel() { Stop(); }
-    void AuxTransferChannel::SetReceivedHandler(Received handler) { std::scoped_lock lock(mutex_); received_ = std::move(handler); }
-    void AuxTransferChannel::SetSmallPacketReceivedHandler(SmallPacketReceived handler) { std::scoped_lock lock(mutex_); smallPacketReceived_ = std::move(handler); }
-    void AuxTransferChannel::SetIncomingFileStartedHandler(IncomingFileStarted handler) { std::scoped_lock lock(mutex_); incomingFileStarted_ = std::move(handler); }
-    void AuxTransferChannel::SetProgressHandler(ProgressChanged handler) { std::scoped_lock lock(mutex_); progressChanged_ = std::move(handler); }
+    AuxTransferChannel::~AuxTransferChannel()
+    {
+        Stop();
+    }
+    void AuxTransferChannel::SetReceivedHandler(Received handler)
+    {
+        std::scoped_lock lock(mutex_); received_ = std::move(handler);
+    }
+    void AuxTransferChannel::SetSmallPacketReceivedHandler(SmallPacketReceived handler)
+    {
+        std::scoped_lock lock(mutex_); smallPacketReceived_ = std::move(handler);
+    }
+    void AuxTransferChannel::SetIncomingFileStartedHandler(IncomingFileStarted handler)
+    {
+        std::scoped_lock lock(mutex_); incomingFileStarted_ = std::move(handler);
+    }
+    void AuxTransferChannel::SetIncomingClipboardSequenceHandler(IncomingClipboardSequence handler)
+    {
+        std::scoped_lock lock(mutex_);
+        incomingClipboardSequence_ = std::move(handler);
+    }
+    void AuxTransferChannel::SetClipboardRequestValidator(ClipboardRequestValidator validator)
+    {
+        std::scoped_lock lock(mutex_);
+        clipboardRequestValidator_ = std::move(validator);
+    }
+    void AuxTransferChannel::SetProgressHandler(ProgressChanged handler)
+    {
+        std::scoped_lock lock(mutex_); progressChanged_ = std::move(handler);
+    }
     void AuxTransferChannel::SetHostFileTransferPolicy(bool allowed) noexcept
     {
         std::scoped_lock lock(mutex_);
@@ -146,15 +184,35 @@ namespace Osmium::Core
 
     AuxFeatureState AuxTransferChannel::ReadFeaturesLocked() const
     {
-        return {localConfig_, remoteConfig_, pendingConfigSequence_, isController_, stopped_,
+        return { localConfig_, remoteConfig_, pendingConfigSequence_, isController_, stopped_,
             isController_ ? remoteHostFileTransferAllowed_ : hostAllowsFileTransfer_,
-            pendingConfigSequence_ != 0 && ackedConfigSequence_ == pendingConfigSequence_};
+            pendingConfigSequence_ != 0 && ackedConfigSequence_ == pendingConfigSequence_ };
     }
 
     AuxFeatureState AuxTransferChannel::ReadFeatures() const
     {
         std::scoped_lock lock(mutex_);
         return ReadFeaturesLocked();
+    }
+
+    bool AuxTransferChannel::HasActiveOutgoingFileTransfer() const
+    {
+        std::scoped_lock lock(mutex_);
+        return std::ranges::any_of(outgoing_, [](auto const& entry)
+                                   {
+                                       return entry.second && entry.second->Type == AuxTransferType::FileBatch;
+                                   });
+    }
+
+    bool AuxTransferChannel::HasIncomingFileRequest(std::uint32_t requestId) const
+    {
+        if (!requestId) return false;
+        std::scoped_lock lock(mutex_);
+        return std::ranges::any_of(incoming_, [requestId](auto const& entry)
+                                   {
+                                       return entry.second && entry.second->Start.Type == AuxTransferType::FileBatch &&
+                                           entry.second->Start.ClipboardRequestId == requestId;
+                                   });
     }
 
     bool AuxTransferChannel::CanSendPayloadLocked(AuxTransferType type) const
@@ -197,8 +255,8 @@ namespace Osmium::Core
     }
 
     std::uint32_t AuxTransferChannel::SendStream(AuxTransferType type, std::filesystem::path source,
-        std::int64_t totalBytes, std::int32_t itemCount, std::wstring summaryName, std::uint32_t workspaceGrant,
-        std::function<void(std::int64_t)> progress)
+                                                 std::int64_t totalBytes, std::int32_t itemCount, std::wstring summaryName, std::uint32_t workspaceGrant,
+                                                 std::function<void(std::int64_t)> progress)
     {
         if (totalBytes < 0 || static_cast<std::uint64_t>(totalBytes) > MaximumTransferBytes || itemCount < 0)
             throw std::invalid_argument("Invalid transfer size or item count");
@@ -235,7 +293,7 @@ namespace Osmium::Core
     }
 
     std::uint32_t AuxTransferChannel::SendMemory(AuxTransferType type, std::span<std::byte const> bytes,
-        std::int32_t itemCount, std::wstring summaryName)
+                                                 std::int32_t itemCount, std::wstring summaryName)
     {
         if (bytes.size() > MaximumTransferBytes || itemCount < 0) throw std::invalid_argument("Invalid transfer size or item count");
         auto transfer = std::make_unique<OutgoingTransfer>();
@@ -266,14 +324,17 @@ namespace Osmium::Core
                 if (stopped_ || !localConfig_.SharedClipboardEnabled ||
                     (remoteConfig_ && !remoteConfig_->SharedClipboardEnabled)) return false;
                 if (remoteConfig_) maxBytes = std::min<std::int64_t>(maxBytes,
-                    static_cast<std::int64_t>(remoteConfig_->MaxClipboardMb) * 1024 * 1024);
+                                                                     static_cast<std::int64_t>(remoteConfig_->MaxClipboardMb) * 1024 * 1024);
             }
             auto payload = ToUtf8(text);
             if (maxBytes < 0 || payload.size() > static_cast<std::uint64_t>(maxBytes)) return false;
             SendMemory(AuxTransferType::ClipboardText, payload, 1, L"Clipboard");
             return true;
         }
-        catch (...) { return false; }
+        catch (...)
+        {
+            return false;
+        }
     }
 
     bool AuxTransferChannel::SendClipboardImageDib(std::span<std::uint8_t const> dibBytes, std::int64_t maxCompressedBytes)
@@ -284,7 +345,7 @@ namespace Osmium::Core
             if (stopped_ || !localConfig_.SharedClipboardEnabled ||
                 (remoteConfig_ && !remoteConfig_->SharedClipboardEnabled)) return false;
             if (remoteConfig_) maxCompressedBytes = std::min<std::int64_t>(maxCompressedBytes,
-                static_cast<std::int64_t>(remoteConfig_->MaxClipboardMb) * 1024 * 1024);
+                                                                           static_cast<std::int64_t>(remoteConfig_->MaxClipboardMb) * 1024 * 1024);
         }
         z_stream stream{};
         if (deflateInit2(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) return false;
@@ -303,7 +364,10 @@ namespace Osmium::Core
             SendMemory(AuxTransferType::ClipboardImage, std::as_bytes(std::span(compressed)), 1, L"Image");
             return true;
         }
-        catch (...) { return false; }
+        catch (...)
+        {
+            return false;
+        }
     }
 
     bool AuxTransferChannel::SendDesktopWallpaper(std::span<std::uint8_t const> imageBytes)
@@ -314,7 +378,10 @@ namespace Osmium::Core
             SendMemory(AuxTransferType::DesktopWallpaper, std::as_bytes(imageBytes), 1, L"wallpaper.jpg");
             return true;
         }
-        catch (...) { return false; }
+        catch (...)
+        {
+            return false;
+        }
     }
 
     std::uint32_t AuxTransferChannel::SendPortPacket(std::span<std::byte const> packet)
@@ -336,9 +403,16 @@ namespace Osmium::Core
     }
 
     std::uint32_t AuxTransferChannel::SendFileBatch(std::span<std::filesystem::path const> sources,
-        std::int64_t maxTotalBytes)
+                                                    std::int64_t maxTotalBytes)
     {
-        if (sources.empty() || maxTotalBytes < 0) throw std::invalid_argument("Invalid file batch");
+        return SendFileBatch(sources, maxTotalBytes, 0, true);
+    }
+
+    std::uint32_t AuxTransferChannel::SendFileBatch(std::span<std::filesystem::path const> sources,
+                                                    std::int64_t maxTotalBytes, std::uint32_t clipboardRequestId, bool directUpload)
+    {
+        if (sources.empty() || maxTotalBytes < 0 || (clipboardRequestId && directUpload))
+            throw std::invalid_argument("Invalid file batch");
         {
             std::scoped_lock lock(mutex_);
             if (!CanSendPayloadLocked(AuxTransferType::FileBatch)) throw std::runtime_error("File transfer is disabled");
@@ -354,29 +428,35 @@ namespace Osmium::Core
         int rootCount{};
 
         auto uniqueRoot = [&usedRoots](std::wstring name)
-        {
-            std::wstring folded = name;
-            std::ranges::transform(folded, folded.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
-            if (usedRoots.insert(folded).second) return name;
-            const auto extension = std::filesystem::path(name).extension().native();
-            const auto stem = std::filesystem::path(name).stem().native();
-            for (int suffix = 2; suffix < 10000; ++suffix)
             {
-                auto candidate = stem + L" (" + std::to_wstring(suffix) + L")" + extension;
-                folded = candidate;
-                std::ranges::transform(folded, folded.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
-                if (usedRoots.insert(folded).second && IsPortableWorkspaceName(candidate)) return candidate;
-            }
-            throw std::runtime_error("Too many duplicate file batch names");
-        };
+                std::wstring folded = name;
+                std::ranges::transform(folded, folded.begin(), [](wchar_t c)
+                                       {
+                                           return static_cast<wchar_t>(std::towupper(c));
+                                       });
+                if (usedRoots.insert(folded).second) return name;
+                const auto extension = std::filesystem::path(name).extension().native();
+                const auto stem = std::filesystem::path(name).stem().native();
+                for (int suffix = 2; suffix < 10000; ++suffix)
+                {
+                    auto candidate = stem + L" (" + std::to_wstring(suffix) + L")" + extension;
+                    folded = candidate;
+                    std::ranges::transform(folded, folded.begin(), [](wchar_t c)
+                                           {
+                                               return static_cast<wchar_t>(std::towupper(c));
+                                           });
+                    if (usedRoots.insert(folded).second && IsPortableWorkspaceName(candidate)) return candidate;
+                }
+                throw std::runtime_error("Too many duplicate file batch names");
+            };
         auto appendItem = [&items](std::wstring const& relative, std::uint64_t size, bool directory)
-        {
-            winrt::Windows::Data::Json::JsonObject item;
-            item.Insert(L"rel", JsonValue::CreateStringValue(relative));
-            item.Insert(L"size", JsonValue::CreateNumberValue(static_cast<double>(size)));
-            item.Insert(L"dir", JsonValue::CreateBooleanValue(directory));
-            items.Append(item);
-        };
+            {
+                winrt::Windows::Data::Json::JsonObject item;
+                item.Insert(L"rel", JsonValue::CreateStringValue(relative));
+                item.Insert(L"size", JsonValue::CreateNumberValue(static_cast<double>(size)));
+                item.Insert(L"dir", JsonValue::CreateBooleanValue(directory));
+                items.Append(item);
+            };
 
         for (auto const& rawSource : sources)
         {
@@ -401,7 +481,7 @@ namespace Osmium::Core
             }
 
             appendItem(rootName, 0, true);
-            std::vector<std::pair<std::filesystem::path, std::wstring>> directories{{source, rootName}};
+            std::vector<std::pair<std::filesystem::path, std::wstring>> directories{ { source, rootName } };
             while (!directories.empty())
             {
                 auto [current, prefix] = std::move(directories.back());
@@ -487,12 +567,17 @@ namespace Osmium::Core
         transfer->Type = AuxTransferType::FileBatch;
         transfer->Source = batchPath;
         transfer->Input.open(batchPath, std::ios::binary);
-        if (!transfer->Input) { std::filesystem::remove(batchPath); throw std::runtime_error("Unable to open staged file batch"); }
+        if (!transfer->Input)
+        {
+            std::filesystem::remove(batchPath); throw std::runtime_error("Unable to open staged file batch");
+        }
         transfer->RemoveSourceWhenDone = true;
         transfer->TotalBytes = static_cast<std::int64_t>(totalLength);
         transfer->TotalChunks = AuxTransferChunkCount(totalLength);
         transfer->Summary = ToUtf8(rootCount == 1 ? firstName : firstName + L" (+" + std::to_wstring(rootCount - 1) + L")");
         transfer->ItemCount = rootCount;
+        transfer->ClipboardRequestId = clipboardRequestId;
+        transfer->DirectUpload = directUpload;
         {
             std::scoped_lock lock(mutex_);
             if (!CanSendPayloadLocked(transfer->Type)) throw std::runtime_error("Transfer channel is stopped or the feature is disabled");
@@ -508,8 +593,14 @@ namespace Osmium::Core
 
     bool AuxTransferChannel::SendPacket(std::vector<std::byte> const& packet) noexcept
     {
-        try { return sendRaw_ && sendRaw_(packet); }
-        catch (...) { return false; }
+        try
+        {
+            return sendRaw_ && sendRaw_(packet);
+        }
+        catch (...)
+        {
+            return false;
+        }
     }
 
     void AuxTransferChannel::HandleIncomingPacket(std::span<std::byte const> bytes)
@@ -519,7 +610,7 @@ namespace Osmium::Core
     }
 
     bool AuxTransferChannel::WaitForTransfer(std::uint32_t transferId, std::stop_token cancellation,
-        std::chrono::milliseconds timeout)
+                                             std::chrono::milliseconds timeout)
     {
         const auto deadline = std::chrono::steady_clock::now() + timeout;
         std::unique_lock lock(mutex_);
@@ -575,8 +666,8 @@ namespace Osmium::Core
                 if (found == outgoing_.end()) return;
                 if (!startAck->Accepted)
                 {
-                    progress = AuxTransferProgress{true, found->second->Type, FromUtf8(found->second->Summary),
-                        found->second->ItemCount, 0, found->second->TotalBytes, AuxTransferState::Rejected, startAck->Reason};
+                    progress = AuxTransferProgress{ true, found->second->Type, FromUtf8(found->second->Summary),
+                        found->second->ItemCount, 0, found->second->TotalBytes, AuxTransferState::Rejected, startAck->Reason };
                     outgoing_.erase(found);
                     rejected = true;
                 }
@@ -612,19 +703,19 @@ namespace Osmium::Core
                     {
                         const auto begin = static_cast<std::uint64_t>(it->first) * AuxTransferChunkPayloadSize;
                         transfer.AcknowledgedBytes += std::min<std::uint64_t>(it->second.Payload.size(),
-                            static_cast<std::uint64_t>(transfer.TotalBytes) - std::min(begin, static_cast<std::uint64_t>(transfer.TotalBytes)));
+                                                                              static_cast<std::uint64_t>(transfer.TotalBytes) - std::min(begin, static_cast<std::uint64_t>(transfer.TotalBytes)));
                         it = transfer.InFlight.erase(it);
                     }
                     else ++it;
                 }
                 if (ack->Complete)
                 {
-                    progress = AuxTransferProgress{true, transfer.Type, FromUtf8(transfer.Summary), transfer.ItemCount,
-                        transfer.TotalBytes, transfer.TotalBytes, AuxTransferState::Completed};
+                    progress = AuxTransferProgress{ true, transfer.Type, FromUtf8(transfer.Summary), transfer.ItemCount,
+                        transfer.TotalBytes, transfer.TotalBytes, AuxTransferState::Completed };
                     outgoing_.erase(found);
                 }
-                else progress = AuxTransferProgress{true, transfer.Type, FromUtf8(transfer.Summary), transfer.ItemCount,
-                    static_cast<std::int64_t>(transfer.AcknowledgedBytes), transfer.TotalBytes, AuxTransferState::Progress};
+                else progress = AuxTransferProgress{ true, transfer.Type, FromUtf8(transfer.Summary), transfer.ItemCount,
+                    static_cast<std::int64_t>(transfer.AcknowledgedBytes), transfer.TotalBytes, AuxTransferState::Progress };
                 progressBytes = completed ? transfer.TotalBytes : static_cast<std::int64_t>(transfer.AcknowledgedBytes);
             }
             if (progress) RaiseProgress(std::move(*progress));
@@ -640,8 +731,8 @@ namespace Osmium::Core
                 std::scoped_lock lock(mutex_);
                 if (auto outgoing = outgoing_.find(cancelPacket->TransferId); outgoing != outgoing_.end())
                 {
-                    progress = AuxTransferProgress{true, outgoing->second->Type, FromUtf8(outgoing->second->Summary),
-                        outgoing->second->ItemCount, 0, outgoing->second->TotalBytes, AuxTransferState::Cancelled, cancelPacket->Reason};
+                    progress = AuxTransferProgress{ true, outgoing->second->Type, FromUtf8(outgoing->second->Summary),
+                        outgoing->second->ItemCount, 0, outgoing->second->TotalBytes, AuxTransferState::Cancelled, cancelPacket->Reason };
                     outgoing_.erase(outgoing);
                     cancelledOutgoing = true;
                 }
@@ -664,6 +755,46 @@ namespace Osmium::Core
         if (packet.TransferId == 0 || packet.TotalBytes < 0 || packet.ItemCount < 0 ||
             static_cast<std::uint64_t>(packet.TotalBytes) > MaximumTransferBytes ||
             count != packet.TotalChunks || count > std::numeric_limits<std::uint32_t>::max()) reject = AuxTransferRejectReason::IoError;
+
+        IncomingClipboardSequence sequenceHandler;
+        ClipboardRequestValidator requestValidator;
+        {
+            std::scoped_lock lock(mutex_);
+            sequenceHandler = incomingClipboardSequence_;
+            requestValidator = clipboardRequestValidator_;
+        }
+
+        if (reject == AuxTransferRejectReason::None && packet.Type == AuxTransferType::FileBatch && packet.ClipboardRequestId)
+        {
+            try
+            {
+                if (!requestValidator || !requestValidator(packet.ClipboardRequestId))
+                    reject = AuxTransferRejectReason::Cancelled;
+            }
+            catch (...)
+            {
+                reject = AuxTransferRejectReason::Cancelled;
+            }
+        }
+
+        std::optional<std::uint32_t> clipboardSequence;
+        const bool clipboardRelated = IsClipboardPayload(packet.Type) || packet.Type == AuxTransferType::FileClipboard ||
+            packet.Type == AuxTransferType::FileBatch;
+        if (reject == AuxTransferRejectReason::None && clipboardRelated)
+        {
+            try
+            {
+                clipboardSequence = sequenceHandler ? sequenceHandler() :
+                    std::optional<std::uint32_t>{ ClipboardService::SequenceNumber() };
+                if (IsClipboardPayload(packet.Type) && !clipboardSequence)
+                    reject = AuxTransferRejectReason::Cancelled;
+            }
+            catch (...)
+            {
+                reject = AuxTransferRejectReason::Cancelled;
+            }
+        }
+
         bool duplicate{};
         std::optional<std::uint64_t> completedChunks;
         {
@@ -674,16 +805,16 @@ namespace Osmium::Core
             else if (packet.Type == AuxTransferType::DesktopWallpaper && packet.TotalBytes > static_cast<std::int64_t>(MaxDesktopWallpaperBytes))
                 reject = AuxTransferRejectReason::TooLarge;
             else if ((packet.Type == AuxTransferType::ClipboardText || packet.Type == AuxTransferType::ClipboardImage) &&
-                (!localConfig_.SharedClipboardEnabled || packet.TotalBytes > static_cast<std::int64_t>(localConfig_.MaxClipboardMb) * 1024 * 1024))
+                     (!localConfig_.SharedClipboardEnabled || packet.TotalBytes > static_cast<std::int64_t>(localConfig_.MaxClipboardMb) * 1024 * 1024))
                 reject = AuxTransferRejectReason::Disabled;
             else if ((packet.Type == AuxTransferType::FileBatch || packet.Type == AuxTransferType::FileClipboard ||
-                packet.Type == AuxTransferType::DesktopWallpaper || packet.Type == AuxTransferType::FileWorkspaceData) &&
-                (!localConfig_.FileTransferEnabled || !CanReceive(localConfig_, isController_) ||
-                    (!isController_ && !hostAllowsFileTransfer_) ||
-                    packet.TotalBytes > static_cast<std::int64_t>(localConfig_.MaxFileTransferMb) * 1024 * 1024))
+                      packet.Type == AuxTransferType::DesktopWallpaper || packet.Type == AuxTransferType::FileWorkspaceData) &&
+                     (!localConfig_.FileTransferEnabled || !CanReceive(localConfig_, isController_) ||
+                      (!isController_ && !hostAllowsFileTransfer_) ||
+                      packet.TotalBytes > static_cast<std::int64_t>(localConfig_.MaxFileTransferMb) * 1024 * 1024))
                 reject = AuxTransferRejectReason::DirectionNotAllowed;
             else if ((packet.Type == AuxTransferType::PortMapping || packet.Type == AuxTransferType::FileWorkspaceControl) &&
-                packet.TotalBytes > MaxPortPacketBytes) reject = AuxTransferRejectReason::TooLarge;
+                     packet.TotalBytes > MaxPortPacketBytes) reject = AuxTransferRejectReason::TooLarge;
             else if (packet.Type == AuxTransferType::FileClipboard && packet.TotalBytes > 16 * 1024 * 1024)
                 reject = AuxTransferRejectReason::TooLarge;
             else if (packet.Type == AuxTransferType::FileWorkspaceData && packet.WorkspaceGrant == 0)
@@ -698,18 +829,23 @@ namespace Osmium::Core
             SendPacket(EncodeAuxTransferAckPacket(packet.TransferId, static_cast<std::uint32_t>(*completedChunks), 0, true));
             return;
         }
-        if (duplicate) { SendPacket(EncodeAuxTransferStartAckPacket(packet.TransferId, true, AuxTransferRejectReason::None)); return; }
+        if (duplicate)
+        {
+            SendPacket(EncodeAuxTransferStartAckPacket(packet.TransferId, true, AuxTransferRejectReason::None)); return;
+        }
         if (reject != AuxTransferRejectReason::None)
         {
             SendPacket(EncodeAuxTransferStartAckPacket(packet.TransferId, false, reject));
-            RaiseProgress({false, packet.Type, FromUtf8(packet.SummaryUtf8), packet.ItemCount, 0,
-                packet.TotalBytes, AuxTransferState::Rejected, reject});
+            RaiseProgress({ false, packet.Type, FromUtf8(packet.SummaryUtf8), packet.ItemCount, 0,
+                packet.TotalBytes, AuxTransferState::Rejected, reject });
             return;
         }
         if (packet.Type == AuxTransferType::FileWorkspaceData)
         {
             IncomingFileStarted handler;
-            { std::scoped_lock lock(mutex_); handler = incomingFileStarted_; }
+            {
+                std::scoped_lock lock(mutex_); handler = incomingFileStarted_;
+            }
             if (!handler || !handler(packet.WorkspaceGrant, packet.TotalBytes))
             {
                 SendPacket(EncodeAuxTransferStartAckPacket(packet.TransferId, false, AuxTransferRejectReason::Cancelled));
@@ -718,6 +854,7 @@ namespace Osmium::Core
         }
         auto incoming = std::make_unique<IncomingTransfer>();
         incoming->Start = packet;
+        incoming->ClipboardSequenceAtStart = clipboardSequence;
         try
         {
             incoming->StagingPath = MakeTransferPath();
@@ -734,10 +871,13 @@ namespace Osmium::Core
             std::scoped_lock lock(mutex_);
             stored = !stopped_ && incoming_.emplace(packet.TransferId, std::move(incoming)).second;
         }
-        if (!stored) { SendPacket(EncodeAuxTransferStartAckPacket(packet.TransferId, false, AuxTransferRejectReason::Cancelled)); return; }
+        if (!stored)
+        {
+            SendPacket(EncodeAuxTransferStartAckPacket(packet.TransferId, false, AuxTransferRejectReason::Cancelled)); return;
+        }
         SendPacket(EncodeAuxTransferStartAckPacket(packet.TransferId, true, AuxTransferRejectReason::None));
-        RaiseProgress({false, packet.Type, FromUtf8(packet.SummaryUtf8), packet.ItemCount, 0,
-            packet.TotalBytes, AuxTransferState::Started});
+        RaiseProgress({ false, packet.Type, FromUtf8(packet.SummaryUtf8), packet.ItemCount, 0,
+            packet.TotalBytes, AuxTransferState::Started });
         if (packet.TotalChunks == 0)
         {
             std::filesystem::path path;
@@ -752,14 +892,22 @@ namespace Osmium::Core
                 handler = received_;
             }
             bool delivered{};
-            try { delivered = handler && handler(packet.Type, path, FromUtf8(packet.SummaryUtf8), packet.ItemCount, 0); }
-            catch (...) { }
+            try
+            {
+                delivered = handler && handler(packet.Type, path, FromUtf8(packet.SummaryUtf8), packet.ItemCount,
+                                               packet.WorkspaceGrant, packet.ClipboardRequestId, packet.DirectUpload, clipboardSequence);
+            }
+            catch (...)
+            {
+            }
             if (delivered)
             {
-                { std::scoped_lock lock(mutex_); completedIncoming_[packet.TransferId] = {0, std::chrono::steady_clock::now()}; }
+                {
+                    std::scoped_lock lock(mutex_); completedIncoming_[packet.TransferId] = { 0, std::chrono::steady_clock::now() };
+                }
                 SendPacket(EncodeAuxTransferAckPacket(packet.TransferId, 0, 0, true));
-                RaiseProgress({false, packet.Type, FromUtf8(packet.SummaryUtf8), packet.ItemCount, 0,
-                    packet.TotalBytes, AuxTransferState::Completed});
+                RaiseProgress({ false, packet.Type, FromUtf8(packet.SummaryUtf8), packet.ItemCount, 0,
+                    packet.TotalBytes, AuxTransferState::Completed });
             }
             else SendPacket(EncodeAuxTransferCancelPacket(packet.TransferId, AuxTransferRejectReason::IoError));
         }
@@ -777,6 +925,9 @@ namespace Osmium::Core
         std::int64_t completedTotalBytes{};
         bool deliverAsSmallPacket{};
         std::uint32_t completedGrant{};
+        std::uint32_t completedClipboardRequestId{};
+        bool completedDirectUpload{};
+        std::optional<std::uint32_t> completedClipboardSequence;
         std::uint32_t ackBase{};
         std::uint64_t sack{};
         {
@@ -787,7 +938,7 @@ namespace Osmium::Core
             const auto index = ExpandAuxTransferChunkIndex(packet.Sequence, static_cast<std::int64_t>(transfer.BaseSequence));
             if (index < 0 || static_cast<std::uint64_t>(index) >= transfer.Start.TotalChunks) return;
             const auto expectedSize = std::min<std::uint64_t>(AuxTransferChunkPayloadSize,
-                static_cast<std::uint64_t>(transfer.Start.TotalBytes) - static_cast<std::uint64_t>(index) * AuxTransferChunkPayloadSize);
+                                                              static_cast<std::uint64_t>(transfer.Start.TotalBytes) - static_cast<std::uint64_t>(index) * AuxTransferChunkPayloadSize);
             if (packet.Payload.size() != expectedSize)
             {
                 SendPacket(EncodeAuxTransferCancelPacket(packet.TransferId, AuxTransferRejectReason::IoError));
@@ -801,7 +952,10 @@ namespace Osmium::Core
             if (static_cast<std::uint64_t>(index) == transfer.BaseSequence)
             {
                 transfer.Output.write(reinterpret_cast<char const*>(packet.Payload.data()), static_cast<std::streamsize>(packet.Payload.size()));
-                if (!transfer.Output) { SendPacket(EncodeAuxTransferCancelPacket(packet.TransferId, AuxTransferRejectReason::IoError)); return; }
+                if (!transfer.Output)
+                {
+                    SendPacket(EncodeAuxTransferCancelPacket(packet.TransferId, AuxTransferRejectReason::IoError)); return;
+                }
                 transfer.ReceivedBytes += packet.Payload.size();
                 ++transfer.BaseSequence;
                 for (;;)
@@ -809,7 +963,10 @@ namespace Osmium::Core
                     auto next = transfer.OutOfOrder.find(transfer.BaseSequence);
                     if (next == transfer.OutOfOrder.end()) break;
                     transfer.Output.write(reinterpret_cast<char const*>(next->second.data()), static_cast<std::streamsize>(next->second.size()));
-                    if (!transfer.Output) { SendPacket(EncodeAuxTransferCancelPacket(packet.TransferId, AuxTransferRejectReason::IoError)); return; }
+                    if (!transfer.Output)
+                    {
+                        SendPacket(EncodeAuxTransferCancelPacket(packet.TransferId, AuxTransferRejectReason::IoError)); return;
+                    }
                     transfer.ReceivedBytes += next->second.size();
                     transfer.OutOfOrder.erase(next);
                     ++transfer.BaseSequence;
@@ -837,13 +994,16 @@ namespace Osmium::Core
                 completedCount = transfer.Start.ItemCount;
                 completedTotalBytes = transfer.Start.TotalBytes;
                 completedGrant = transfer.Start.WorkspaceGrant;
+                completedClipboardRequestId = transfer.Start.ClipboardRequestId;
+                completedDirectUpload = transfer.Start.DirectUpload;
+                completedClipboardSequence = transfer.ClipboardSequenceAtStart;
                 deliverAsSmallPacket = transfer.Start.Type == AuxTransferType::PortMapping ||
                     transfer.Start.Type == AuxTransferType::FileWorkspaceControl || transfer.Start.Type == AuxTransferType::FileClipboard;
                 incoming_.erase(found);
             }
-            else progress = AuxTransferProgress{false, transfer.Start.Type, FromUtf8(transfer.Start.SummaryUtf8),
+            else progress = AuxTransferProgress{ false, transfer.Start.Type, FromUtf8(transfer.Start.SummaryUtf8),
                 transfer.Start.ItemCount, static_cast<std::int64_t>(transfer.ReceivedBytes), transfer.Start.TotalBytes,
-                AuxTransferState::Progress};
+                AuxTransferState::Progress };
         }
         if (!complete)
         {
@@ -861,31 +1021,35 @@ namespace Osmium::Core
         }
         bool delivered = true;
         auto deliver = [&]
-        {
-            try
             {
-                if (deliverAsSmallPacket)
+                try
                 {
-                    const auto size = std::filesystem::file_size(completedPath);
-                    const auto limit = completedType == AuxTransferType::FileClipboard ? 16 * 1024 * 1024 : MaxPortPacketBytes;
-                    if (size > limit || !smallHandler) return false;
-                    std::ifstream input(completedPath, std::ios::binary);
-                    std::vector<std::byte> payload(static_cast<std::size_t>(size));
-                    input.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
-                    return input.gcount() == static_cast<std::streamsize>(payload.size()) &&
-                        smallHandler(completedType, std::move(payload));
+                    if (deliverAsSmallPacket)
+                    {
+                        const auto size = std::filesystem::file_size(completedPath);
+                        const auto limit = completedType == AuxTransferType::FileClipboard ? 16 * 1024 * 1024 : MaxPortPacketBytes;
+                        if (size > limit || !smallHandler) return false;
+                        std::ifstream input(completedPath, std::ios::binary);
+                        std::vector<std::byte> payload(static_cast<std::size_t>(size));
+                        input.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+                        return input.gcount() == static_cast<std::streamsize>(payload.size()) &&
+                            smallHandler(completedType, std::move(payload), completedClipboardSequence);
+                    }
+                    return handler && handler(completedType, completedPath, completedSummary, completedCount, completedGrant,
+                                              completedClipboardRequestId, completedDirectUpload, completedClipboardSequence);
                 }
-                return handler && handler(completedType, completedPath, completedSummary, completedCount, completedGrant);
-            }
-            catch (...) { return false; }
-        };
+                catch (...)
+                {
+                    return false;
+                }
+            };
         const bool requireDeliveryBeforeAck = completedType == AuxTransferType::FileWorkspaceData;
         if (requireDeliveryBeforeAck) delivered = deliver();
         if (delivered)
         {
             {
                 std::scoped_lock lock(mutex_);
-                completedIncoming_[packet.TransferId] = {ackBase, std::chrono::steady_clock::now()};
+                completedIncoming_[packet.TransferId] = { ackBase, std::chrono::steady_clock::now() };
             }
             SendPacket(EncodeAuxTransferAckPacket(packet.TransferId, ackBase, 0, true));
             if (!requireDeliveryBeforeAck) delivered = deliver();
@@ -897,10 +1061,10 @@ namespace Osmium::Core
             std::filesystem::remove(completedPath, ignored);
         }
         if (delivered)
-            RaiseProgress({false, completedType, completedSummary, completedCount, completedTotalBytes,
-                completedTotalBytes, AuxTransferState::Completed});
-        else RaiseProgress({false, completedType, completedSummary, completedCount, 0, 0,
-            AuxTransferState::Failed, AuxTransferRejectReason::IoError});
+            RaiseProgress({ false, completedType, completedSummary, completedCount, completedTotalBytes,
+                completedTotalBytes, AuxTransferState::Completed });
+        else RaiseProgress({ false, completedType, completedSummary, completedCount, 0, 0,
+            AuxTransferState::Failed, AuxTransferRejectReason::IoError });
     }
 
     void AuxTransferChannel::Pump(std::stop_token stopToken)
@@ -912,16 +1076,19 @@ namespace Osmium::Core
             const auto now = std::chrono::steady_clock::now();
             {
                 std::unique_lock lock(mutex_);
-                changed_.wait_for(lock, stopToken, std::chrono::milliseconds(15), [this] { return stopped_; });
+                changed_.wait_for(lock, stopToken, std::chrono::milliseconds(15), [this]
+                                  {
+                                      return stopped_;
+                                  });
                 if (stopped_ || stopToken.stop_requested()) return;
                 std::erase_if(completedIncoming_, [now](auto const& entry)
-                {
-                    return now - entry.second.second >= IdleTimeout;
-                });
+                              {
+                                  return now - entry.second.second >= IdleTimeout;
+                              });
                 std::erase_if(completedOutgoing_, [now](auto const& entry)
-                {
-                    return now - entry.second.second >= IdleTimeout;
-                });
+                              {
+                                  return now - entry.second.second >= IdleTimeout;
+                              });
                 if (pendingConfigSequence_ != 0 && ackedConfigSequence_ != pendingConfigSequence_ &&
                     (configLastSent_.time_since_epoch().count() == 0 || now - configLastSent_ >= std::chrono::milliseconds(600)))
                 {
@@ -934,11 +1101,11 @@ namespace Osmium::Core
                     if ((!transfer.Accepted && now - transfer.Created >= StartTimeout) ||
                         (transfer.Accepted && now - transfer.LastActivity >= IdleTimeout))
                     {
-                        failed.push_back({true, transfer.Type, FromUtf8(transfer.Summary), transfer.ItemCount,
+                        failed.push_back({ true, transfer.Type, FromUtf8(transfer.Summary), transfer.ItemCount,
                             static_cast<std::int64_t>(transfer.AcknowledgedBytes), transfer.TotalBytes, AuxTransferState::Failed,
-                            AuxTransferRejectReason::IoError, L"transfer timeout"});
+                            AuxTransferRejectReason::IoError, L"transfer timeout" });
                         packets.push_back(EncodeAuxTransferCancelPacket(transfer.Id, AuxTransferRejectReason::IoError));
-                        completedOutgoing_[transfer.Id] = {false, now};
+                        completedOutgoing_[transfer.Id] = { false, now };
                         it = outgoing_.erase(it);
                         continue;
                     }
@@ -946,9 +1113,9 @@ namespace Osmium::Core
                     {
                         if (transfer.LastStart.time_since_epoch().count() == 0 || now - transfer.LastStart >= StartRetry)
                         {
-                            AuxTransferStartPacket start{transfer.Id, transfer.Type, transfer.TotalBytes,
+                            AuxTransferStartPacket start{ transfer.Id, transfer.Type, transfer.TotalBytes,
                                 static_cast<std::uint32_t>(transfer.TotalChunks), transfer.ItemCount, transfer.Summary,
-                                0, transfer.WorkspaceGrant};
+                                transfer.ClipboardRequestId, transfer.WorkspaceGrant, transfer.DirectUpload };
                             packets.push_back(EncodeAuxTransferStartPacket(start));
                             transfer.LastStart = now;
                         }
@@ -961,7 +1128,7 @@ namespace Osmium::Core
                         const auto sequence = static_cast<std::uint32_t>(transfer.NextSequence++);
                         const auto offset = static_cast<std::uint64_t>(sequence) * AuxTransferChunkPayloadSize;
                         const auto size = static_cast<std::size_t>(std::min<std::uint64_t>(AuxTransferChunkPayloadSize,
-                            static_cast<std::uint64_t>(transfer.TotalBytes) - offset));
+                                                                                           static_cast<std::uint64_t>(transfer.TotalBytes) - offset));
                         ChunkState chunk;
                         chunk.Payload.resize(size);
                         if (transfer.Memory) std::ranges::copy(std::span(*transfer.Memory).subspan(static_cast<std::size_t>(offset), size), chunk.Payload.begin());
@@ -1001,7 +1168,9 @@ namespace Osmium::Core
     void AuxTransferChannel::RaiseProgress(AuxTransferProgress progress)
     {
         ProgressChanged handler;
-        { std::scoped_lock lock(mutex_); handler = progressChanged_; }
+        {
+            std::scoped_lock lock(mutex_); handler = progressChanged_;
+        }
         if (handler) handler(progress);
     }
 
@@ -1009,7 +1178,7 @@ namespace Osmium::Core
     {
         {
             std::scoped_lock lock(mutex_);
-            completedOutgoing_[id] = {succeeded, std::chrono::steady_clock::now()};
+            completedOutgoing_[id] = { succeeded, std::chrono::steady_clock::now() };
         }
         changed_.notify_all();
     }
@@ -1022,9 +1191,9 @@ namespace Osmium::Core
             std::scoped_lock lock(mutex_);
             if (auto out = outgoing_.find(id); out != outgoing_.end())
             {
-                progress = AuxTransferProgress{true, out->second->Type, FromUtf8(out->second->Summary), out->second->ItemCount,
+                progress = AuxTransferProgress{ true, out->second->Type, FromUtf8(out->second->Summary), out->second->ItemCount,
                     static_cast<std::int64_t>(out->second->AcknowledgedBytes), out->second->TotalBytes,
-                    AuxTransferState::Cancelled, reason};
+                    AuxTransferState::Cancelled, reason };
                 outgoing_.erase(out);
                 cancelledOutgoing = true;
             }
@@ -1048,7 +1217,7 @@ namespace Osmium::Core
             if (stopped_) return;
             stopped_ = true;
             for (auto const& [id, transfer] : outgoing_)
-                completedOutgoing_[id] = {false, std::chrono::steady_clock::now()};
+                completedOutgoing_[id] = { false, std::chrono::steady_clock::now() };
             for (auto const& [id, transfer] : incoming_)
             {
                 std::error_code ignored;

@@ -1,4 +1,4 @@
-#include "XamlWorkaround.h"
+﻿#include "XamlWorkaround.h"
 #include "UI/Xaml/View/Windows/CloudCaptchaWindow.xaml.h"
 #include "Generated Files/UI/Xaml/View/Windows/CloudCaptchaWindow.xaml.g.hpp"
 #if __has_include("UI/Xaml/View/Windows/CloudCaptchaWindow.g.cpp")
@@ -102,8 +102,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         m_captchaUri = captchaUri;
         m_theme = theme;
         Notify(L"WindowTheme");
-
-        ::Osmium::Core::SetCustomTitleBar(*this, AppTitleBar());
+        ExtendsContentIntoTitleBar(true);
+        SetTitleBar(AppTitleBar());
         Notify(L"TitleBarVisibility");
         const auto appWindow = AppWindow();
         const auto icon = ::Osmium::Core::ExecutableDirectory() / L"osmium.ico";

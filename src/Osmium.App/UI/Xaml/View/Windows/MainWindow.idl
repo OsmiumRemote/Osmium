@@ -1,4 +1,4 @@
-import "ViewModels/RemoteHomeViewModel.idl";
+﻿import "ViewModels/RemoteHomeViewModel.idl";
 import "ViewModels/PortMappingViewModel.idl";
 import "ViewModels/RemoteConnectViewModel.idl";
 import "ViewModels/QuickLaunchViewModel.idl";
@@ -12,7 +12,7 @@ import "ViewModels/RemoteDeviceEntry.idl";
 namespace Osmium.UI.Xaml.View.Windows
 {
     [default_interface]
-    runtimeclass MainWindow : Microsoft.UI.Xaml.Window, Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    runtimeclass MainWindow : WinUI3Package.WindowEx, Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
         MainWindow();
         String SelectedSection { get; };

@@ -1,3 +1,5 @@
+﻿import "ViewModels/RemoteDisplayTabEntry.idl";
+
 namespace Osmium.ViewModels
 {
     [default_interface]
@@ -11,12 +13,12 @@ namespace Osmium.ViewModels
         Boolean SharedClipboard;
         Boolean FileTransfer;
         String TransferStatus;
-        Microsoft.UI.Xaml.Visibility TransferVisibility { get; };
+        Microsoft.UI.Xaml.Visibility TransferVisibility{ get; };
         String VolumeLabel;
         Boolean Waiting;
-        Microsoft.UI.Xaml.Visibility WaitingVisibility { get; };
+        Microsoft.UI.Xaml.Visibility WaitingVisibility{ get; };
         Boolean ShowStats;
-        Microsoft.UI.Xaml.Visibility StatsVisibility { get; };
+        Microsoft.UI.Xaml.Visibility StatsVisibility{ get; };
         Double Volume;
         Boolean Muted;
         Boolean InputEnabled;
@@ -27,7 +29,8 @@ namespace Osmium.ViewModels
         Boolean HostPrivacyAllowed;
         Boolean HostPrivacyActive;
         Boolean DriverManagementAllowed;
-        Microsoft.UI.Xaml.Visibility SecureDesktopVisibility { get; };
-        Microsoft.UI.Xaml.Visibility HostNoticeVisibility { get; };
+        Microsoft.UI.Xaml.Visibility SecureDesktopVisibility{ get; };
+        Microsoft.UI.Xaml.Visibility HostNoticeVisibility{ get; };
+        Windows.Foundation.Collections.IObservableVector<RemoteDisplayTabEntry> DisplayTabs{ get; };
     }
 }

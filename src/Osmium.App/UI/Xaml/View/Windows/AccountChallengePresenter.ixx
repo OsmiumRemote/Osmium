@@ -3,6 +3,7 @@ export module Osmium.UI.Xaml.View.Windows.AccountChallengePresenter;
 import std;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml;
+import winrt.WinUI3Package;
 import Osmium.Core.AccountModels;
 import Osmium.Core.AccountService;
 
@@ -11,7 +12,7 @@ export namespace Osmium::UI::Xaml::View::Windows
     class AccountChallengePresenter final
     {
     public:
-        explicit AccountChallengePresenter(winrt::Microsoft::UI::Xaml::Window const& owner);
+        explicit AccountChallengePresenter(winrt::WinUI3Package::WindowEx const& owner);
         ~AccountChallengePresenter();
         AccountChallengePresenter(AccountChallengePresenter const&) = delete;
         AccountChallengePresenter& operator=(AccountChallengePresenter const&) = delete;

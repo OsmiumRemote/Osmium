@@ -1,4 +1,4 @@
-module;
+﻿module;
 
 #include <windows.h>
 #include <dwmapi.h>
@@ -296,18 +296,5 @@ namespace Osmium::Core
             SendMessageW(window, WM_ACTIVATE, WA_INACTIVE, 0);
             SendMessageW(window, WM_ACTIVATE, WA_ACTIVE, 0);
         }
-    }
-
-    void SetCustomTitleBar(winrt::Microsoft::UI::Xaml::Window const& window,
-        winrt::Microsoft::UI::Xaml::UIElement const& titleBar) noexcept
-    {
-        if (!window || !titleBar) return;
-        try
-        {
-            const bool supported = winrt::Microsoft::UI::Windowing::AppWindowTitleBar::IsCustomizationSupported();
-            window.ExtendsContentIntoTitleBar(supported);
-            if (supported) window.SetTitleBar(titleBar);
-        }
-        catch (...) { }
     }
 }

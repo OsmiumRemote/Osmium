@@ -8,6 +8,7 @@
 
 import std;
 import winrt_base;
+import Osmium.UI.Xaml.WindowExBase;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml.Media;
 import winrt.Microsoft.UI.Xaml.Media.Imaging;
@@ -29,9 +30,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     using winrt::Windows::Foundation::EventHandler;
     using winrt::Windows::Foundation::IInspectable;
 
-    MainWindow::MainWindow()
+    void MainWindow::InitializeComponent()
     {
-        InitializeComponent();
+        MainWindowT::InitializeComponent();
+        InitializeWindowExBase();
         AppWindow().Closing([weak = get_weak()](auto const&, auto const& args)
                             {
                                 if (auto self = weak.get(); self && self->m_hostWindowLocked) args.Cancel(true);
@@ -50,13 +52,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         {
             Root().Background(Application::Current().Resources().Lookup(box_value(L"ApplicationPageBackgroundThemeBrush")).as<Media::Brush>());
         }
-
-        ::Osmium::Core::SetCustomTitleBar(*this, AppTitleBar());
-        if (!ExtendsContentIntoTitleBar())
-        {
-            // The title-bar row is Auto, so collapsing its only child removes the row.
-            AppTitleBar().Visibility(Visibility::Collapsed);
-        }
+        ExtendsContentIntoTitleBar(true);
+        SetTitleBar(AppTitleBar());
 
         m_initialized = true;
         NavigateTo(L"Overview");
@@ -162,7 +159,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             timeout.IsRepeating(false);
             timeout.Tick([dialog](auto const&, auto const&)
                          {
-                             try { dialog.Hide(); } catch (...) {}
+                             try
+                             {
+                                 dialog.Hide();
+                             }
+                             catch (...)
+                             {
+                             }
                          });
             timeout.Start();
         }
@@ -172,13 +175,25 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                                   {
                                       dispatcher.TryEnqueue([dialog]
                                                             {
-                                                                try { dialog.Hide(); } catch (...) {}
+                                                                try
+                                                                {
+                                                                    dialog.Hide();
+                                                                }
+                                                                catch (...)
+                                                                {
+                                                                }
                                                             });
                                   });
         if (cancellation.stop_requested())
             dispatcher.TryEnqueue([dialog]
                                   {
-                                      try { dialog.Hide(); } catch (...) {}
+                                      try
+                                      {
+                                          dialog.Hide();
+                                      }
+                                      catch (...)
+                                      {
+                                      }
                                   });
 
         winrt::Microsoft::UI::Xaml::Controls::ContentDialogResult result{};
@@ -301,7 +316,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         timeout.IsRepeating(false);
         timeout.Tick([dialog](auto const&, auto const&)
                      {
-                         try { dialog.Hide(); } catch (...) {}
+                         try
+                         {
+                             dialog.Hide();
+                         }
+                         catch (...)
+                         {
+                         }
                      });
         timeout.Start();
 
@@ -310,13 +331,25 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                                   {
                                       dispatcher.TryEnqueue([dialog]
                                                             {
-                                                                try { dialog.Hide(); } catch (...) {}
+                                                                try
+                                                                {
+                                                                    dialog.Hide();
+                                                                }
+                                                                catch (...)
+                                                                {
+                                                                }
                                                             });
                                   });
         if (cancellation.stop_requested())
             dispatcher.TryEnqueue([dialog]
                                   {
-                                      try { dialog.Hide(); } catch (...) {}
+                                      try
+                                      {
+                                          dialog.Hide();
+                                      }
+                                      catch (...)
+                                      {
+                                      }
                                   });
 
         winrt::Microsoft::UI::Xaml::Controls::ContentDialogResult result{};
@@ -433,7 +466,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (m_chromeInitialized) return;
         m_chromeInitialized = true;
         UpdateChrome();
-        ::Osmium::UI::Shell::AttachPopupCornerBehavior(*this);
+        // ::Osmium::UI::Shell::AttachPopupCornerBehavior(*this);
         Root().ActualThemeChanged([weak = get_weak()](auto const&, auto const&)
                                   {
                                       if (auto self = weak.get()) self->UpdateChrome();

@@ -1,4 +1,4 @@
-module;
+﻿module;
 
 #include <windows.h>
 #include <shlobj.h>
@@ -15,6 +15,8 @@ import winrtplus.Microsoft.UI.Interop;
 import winrt.Windows.Data.Json;
 import winrt.Microsoft.Windows.AppLifecycle;
 import winrt.Microsoft.Windows.Storage.Pickers;
+import winrt.WinUI3Package;
+import winrt.Osmium.ViewModels;
 import Osmium.Core.Engine;
 import Osmium.Core.AppVersionInfo;
 import Osmium.Core.AccountService;
@@ -234,7 +236,7 @@ namespace winrt::Osmium::implementation
                                             }
                                         });
         m_captchaPresenter = std::make_unique<::Osmium::UI::Xaml::View::Windows::AccountChallengePresenter>(
-            m_window);
+            m_window.as<winrt::WinUI3Package::WindowEx>());
         m_lastClipboardSequence = ::Osmium::Core::ClipboardService::SequenceNumber();
         m_clipboardSyncTimer = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread().CreateTimer();
         m_clipboardSyncTimer.Interval(std::chrono::milliseconds(500));
@@ -413,8 +415,9 @@ namespace winrt::Osmium::implementation
                 m_window.StartLaunchAnimation();
             ShowMainWindow();
         }
-        ::Osmium::Core::ResizeWindowWithDpi(m_window.AppWindow(), m_window, 1360, 900);
-        ::Osmium::Core::CenterWindowOnScreen(m_window.AppWindow(), 1360, 900);
+        // TODO: https://github.com/hoshiizumiya/OpenNet/blob/master/OpenNet/MainWindow.xaml.cpp#L51
+        // ::Osmium::Core::ResizeWindowWithDpi(m_window.AppWindow(), m_window, 1360, 900);
+        // ::Osmium::Core::CenterWindowOnScreen(m_window.AppWindow(), 1360, 900);
         const auto windowHandle = winrt::Microsoft::UI::GetWindowFromWindowId(m_window.AppWindow().Id());
         m_window.InitializeChrome();
         m_taskbarFlash = std::make_unique<::Osmium::Core::TaskbarFlashController>(reinterpret_cast<std::uintptr_t>(windowHandle));
@@ -456,6 +459,7 @@ namespace winrt::Osmium::implementation
 
     void App::SynchronizeClipboard()
     {
+        if (m_remoteSessions) m_remoteSessions->PublishFileClipboardOffers();
         if (!m_remoteSessions || m_activeClipboardSessionId.empty())
         {
             m_clipboardSyncSessionId.clear();
@@ -486,12 +490,15 @@ namespace winrt::Osmium::implementation
         const auto sequence = ::Osmium::Core::ClipboardService::SequenceNumber();
         if (!sequence || sequence == m_lastClipboardSequence ||
             sequence == m_remoteSessions->LastRemoteClipboardSequence(sessionId)) return;
-        bool sent{};
-        if (features->CanSendFiles() && ::Osmium::Core::ClipboardService::HasDropFiles())
+        if (::Osmium::Core::ClipboardService::HasDropFiles())
         {
-            if (auto files = ::Osmium::Core::ClipboardService::ReadDropFiles()) sent = m_remoteSessions->SendFiles(sessionId, *files);
+            // File batches are advertised first and staged only after the receiving user pastes the offer.
+            // 文件先发布 Offer；接收端按下 Ctrl+V 后才启动批次传输。
+            m_lastClipboardSequence = sequence;
+            return;
         }
-        else if (features->CanSendClipboard())
+        bool sent{};
+        if (features->CanSendClipboard())
         {
             if (auto text = ::Osmium::Core::ClipboardService::ReadText())
                 sent = m_remoteSessions->SendClipboardText(sessionId, *text);
@@ -530,10 +537,10 @@ namespace winrt::Osmium::implementation
             for (auto const& entry : m_clientSessionWindows)
                 if (const auto session = ::Osmium::Core::EmbeddedClientSession::Find(entry.first);
                     session && !session->IsLan())
-                {
-                    const auto deviceId = DeviceIdentity::NormalizeDeviceId(session->DeviceId());
-                    if (!deviceId.empty()) names.try_emplace(deviceId, DeviceIdentity::FormatDeviceId(deviceId));
-                }
+        {
+            const auto deviceId = DeviceIdentity::NormalizeDeviceId(session->DeviceId());
+            if (!deviceId.empty()) names.try_emplace(deviceId, DeviceIdentity::FormatDeviceId(deviceId));
+        }
         for (auto const& rule : m_settingsModel.PortMappingRules)
         {
             const auto id = DeviceIdentity::NormalizeDeviceId(rule.DeviceId);
@@ -993,7 +1000,7 @@ namespace winrt::Osmium::implementation
         auto entries = m_quickLaunchViewModel.BrowserEntries();
         entries.Clear();
         for (auto const& entry : directories)
-            entries.Append(winrt::Osmium::ViewModels::QuickLaunchEntry(L"", target, entry.Name, entry.Path, L"[Folder] " + entry.Name, true));
+            entries.Append(winrt::Osmium::ViewModels::QuickLaunchEntry(L"", target, entry.Name, entry.Path, entry.Name, true));
         for (auto const& entry : executables)
             entries.Append(winrt::Osmium::ViewModels::QuickLaunchEntry(L"", target, entry.Name, entry.Path, entry.Name, false));
     }
@@ -1032,8 +1039,11 @@ namespace winrt::Osmium::implementation
         m_validatedQuickLaunchTarget = target;
         m_validatedQuickLaunchPath = path;
         m_validatedQuickLaunchIcon = icon;
+        m_quickLaunchViewModel.ValidatedIconData(winrt::hstring(icon));
         m_quickLaunchViewModel.Path(path);
         m_quickLaunchViewModel.AppName(name);
+        // Only a successful local or remote validation advances to review; unvalidated paths never reach Save.
+        m_quickLaunchViewModel.WizardStep(2);
         m_quickLaunchViewModel.Status(L"Executable validated.");
     }
 
@@ -1150,7 +1160,7 @@ namespace winrt::Osmium::implementation
                 {
                     accepted = co_await winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::MainWindow>(m_window)
                         ->ConfirmLocalQuickLaunchAsync(
-                        winrt::hstring(name), winrt::hstring(::Osmium::Core::LocalizationService::GetString(L"QL_SelfDevicePrompt")));
+                            winrt::hstring(name), winrt::hstring(::Osmium::Core::LocalizationService::GetString(L"QL_SelfDevicePrompt")));
                 }
                 catch (winrt::hresult_error const& error)
                 {
@@ -1357,21 +1367,49 @@ namespace winrt::Osmium::implementation
         }
         if (action == L"Cancel")
         {
-            CancelQuickLaunch(L"Request canceled."); return;
+            CancelQuickLaunch(L"Request canceled.");
+            m_quickLaunchViewModel.IsAddWizardOpen(false);
+            return;
+        }
+        if (action == L"CloseWizard")
+        {
+            if (m_pendingQuickLaunch) CancelQuickLaunch(L"");
+            m_quickLaunchViewModel.WizardStep(0);
+            // Do not carry a validated target/path into the next add flow after the wizard closes.
+            // 关闭时清除请求级状态，避免下一次添加误用旧目标或旧校验结果。
+            m_quickLaunchViewModel.TargetDeviceId(L"");
+            m_quickLaunchViewModel.AppName(L"");
+            m_quickLaunchViewModel.BrowserEntries().Clear();
+            m_quickLaunchViewModel.SelectedEntry(nullptr);
+            m_validatedQuickLaunchTarget.clear();
+            m_validatedQuickLaunchPath.clear();
+            m_validatedQuickLaunchIcon.clear();
+            m_quickLaunchViewModel.ValidatedIconData(L"");
+            return;
+        }
+        if (action == L"BackStep")
+        {
+            m_quickLaunchViewModel.WizardStep(m_quickLaunchViewModel.WizardStep() - 1);
+            return;
         }
         if (m_pendingQuickLaunch) return;
-        if (action == L"Local" || action == L"Selected")
+        if (action == L"Selected")
         {
-            if (action == L"Selected" && m_selectedAccountDevice.empty())
+            const auto host = m_quickLaunchViewModel.SelectedEligibleHost();
+            const std::wstring target = host ? std::wstring(host.Id()) : std::wstring{};
+            if (target.empty())
             {
-                m_quickLaunchViewModel.Status(L"Select an account device on the remote connect page first.");
+                m_quickLaunchViewModel.Status(::Osmium::Core::LocalizationService::GetString(L"QL_NoEligibleHostDesc"));
                 return;
             }
             m_quickLaunchViewModel.SelectedEntry(nullptr);
             m_quickLaunchViewModel.BrowserEntries().Clear();
-            m_quickLaunchViewModel.TargetDeviceId(action == L"Local" ? m_deviceId : m_selectedAccountDevice);
+            m_quickLaunchViewModel.TargetDeviceId(winrt::hstring(target));
             m_quickLaunchViewModel.Path(L"");
             m_quickLaunchViewModel.ParentPath(L"");
+            m_quickLaunchViewModel.IsAddWizardOpen(true);
+            // Selecting an eligible host starts the browse step with fresh path state.
+            m_quickLaunchViewModel.WizardStep(1);
             BrowseQuickLaunchDirectory();
         }
         else if (action == L"Browse") BrowseQuickLaunchDirectory();
@@ -1784,15 +1822,15 @@ namespace winrt::Osmium::implementation
             catch (...)
             {
             }
-        if (primary && !primaryClosed)
-            try
-            {
-                primary.Close();
-            }
-            catch (...)
-            {
-            }
-        windows.clear();
+            if (primary && !primaryClosed)
+                try
+                {
+                    primary.Close();
+                }
+                catch (...)
+                {
+                }
+                windows.clear();
     }
 
     void App::RequestExit()
@@ -2175,8 +2213,60 @@ namespace winrt::Osmium::implementation
         }
     }
 
+    void App::RefreshQuickLaunchEligibleHosts()
+    {
+        using ::Osmium::Core::DeviceIdentity;
+        using ::Osmium::Core::LocalizationService;
+        using winrt::Osmium::ViewModels::ListEntry;
+        if (m_exiting || !m_quickLaunchViewModel) return;
+
+        const auto localId = DeviceIdentity::NormalizeDeviceId(m_deviceId);
+        std::vector<::Osmium::Core::AccountDevice> devices;
+        if (m_account && m_account->IsLoggedIn() && !m_account->IsLocked()) devices = m_account->Devices();
+        std::vector<ListEntry> eligible;
+        eligible.reserve(devices.size() + 1);
+        std::set<std::wstring, std::less<>> seen;
+
+        // Match the legacy Add Wizard: local only when enabled, remote hosts only when online and launch-authorized.
+        // 候选主机不依赖 Remote Connect 当前选中的设备。
+        if (!localId.empty() && m_identityInitialized && m_settingsModel.HostAllowQuickLaunch)
+        {
+            std::wstring localName = DeviceIdentity::FormatDeviceId(localId);
+            const auto effectiveLocalName = m_overviewViewModel.EffectiveDeviceName();
+            if (!effectiveLocalName.empty()) localName.assign(effectiveLocalName.c_str(), effectiveLocalName.size());
+            for (auto const& device : devices)
+            {
+                if (DeviceIdentity::NormalizeDeviceId(device.deviceId) != localId) continue;
+                const std::wstring_view name(device.deviceName);
+                if (name.find_first_not_of(L" \t\r\n") != std::wstring_view::npos) localName.assign(name);
+                break;
+            }
+            ListEntry host{ winrt::hstring(localId), winrt::hstring(localName + L" (" +
+                LocalizationService::GetString(L"QL_ThisPcTag") + L")") };
+            host.Subtitle(DeviceIdentity::FormatDeviceId(localId));
+            eligible.push_back(std::move(host));
+            seen.emplace(localId);
+        }
+
+        for (auto const& device : devices)
+        {
+            const auto id = DeviceIdentity::NormalizeDeviceId(device.deviceId);
+            if (id.empty() || id == localId || !device.IsComputerDevice() || !device.online || !device.allowQuickLaunch ||
+                !seen.emplace(id).second) continue;
+            auto name = device.deviceName;
+            if (name.find_first_not_of(L" \t\r\n") == std::wstring::npos) name = DeviceIdentity::FormatDeviceId(id);
+            ListEntry host{ winrt::hstring(id), winrt::hstring(name) };
+            host.Subtitle(DeviceIdentity::FormatDeviceId(id));
+            eligible.push_back(std::move(host));
+        }
+
+        auto hosts = winrt::single_threaded_vector<ListEntry>(std::move(eligible));
+        m_quickLaunchViewModel.ReplaceEligibleHosts(hosts.GetView());
+    }
+
     void App::UpdateQuickLaunchPolicy()
     {
+        RefreshQuickLaunchEligibleHosts();
         if (!m_quickLaunchHost) return;
         const auto user = !m_quickLaunchSigningOut && m_account && m_account->IsLoggedIn() && !m_account->IsLocked() ? m_account->UserId() : std::wstring{};
         m_quickLaunchHost->UpdatePolicy(user, std::wstring(m_deviceId), m_settingsModel.HostAllowQuickLaunch, m_settingsModel.AllowRemoteControl);
@@ -2428,6 +2518,8 @@ namespace winrt::Osmium::implementation
         }
         RefreshSidebarNavigation();
         RefreshPeerDetails();
+        RefreshQuickLaunchEligibleHosts();
+        UpdateQuickLaunchAppPresentation();
     }
 
     void App::RefreshSidebarNavigation()
@@ -3104,6 +3196,7 @@ namespace winrt::Osmium::implementation
             service.SaveSettings(preferences);
             m_settingsModel.HostAllowQuickLaunch = enabled;
             m_settingsViewModel.HostAllowQuickLaunch(enabled);
+            UpdateQuickLaunchAppPresentation();
             if (m_remoteSessions) m_remoteSessions->UpdateProfile(service.ReadLocalProfile());
             if (m_remoteSessions) m_remoteSessions->UpdateSettings(m_settingsModel);
             UpdateQuickLaunchPolicy();
@@ -3130,6 +3223,8 @@ namespace winrt::Osmium::implementation
         {
             ++m_quickLaunchAppsRevision;
             m_quickLaunchAppsLoading = false;
+            if (m_quickLaunchViewModel.IsAddWizardOpen()) m_quickLaunchViewModel.IsAddWizardOpen(false);
+            m_quickLaunchAppData.clear();
             m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>().GetView());
             RefreshQuickLaunchPageState();
             return;
@@ -3138,7 +3233,7 @@ namespace winrt::Osmium::implementation
         const auto revision = ++m_quickLaunchAppsRevision;
         m_quickLaunchAppsLoading = true;
         RefreshQuickLaunchPageState();
-        m_quickLaunchViewModel.SavedStatus(LocalizationService::GetString(L"QL_Loading"));
+        m_quickLaunchViewModel.SavedStatus(L"");
         const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
         std::thread([weak = get_weak(), dispatcher, user, revision]
                     {
@@ -3163,8 +3258,14 @@ namespace winrt::Osmium::implementation
                                         entry.Id = item.GetNamedString(L"id", L"");
                                         entry.DeviceId = item.GetNamedString(L"device_id", L"");
                                         entry.DeviceName = item.GetNamedString(L"device_name", L"");
+                                        entry.DeviceCached = item.GetNamedBoolean(L"device_cached", false);
+                                        entry.DeviceOnline = item.GetNamedBoolean(L"device_online", false);
+                                        entry.AllowRemote = item.GetNamedBoolean(L"allow_remote", false);
+                                        entry.AllowQuickLaunch = item.GetNamedBoolean(L"allow_quick_launch", false);
                                         entry.Name = item.GetNamedString(L"name", L"");
                                         entry.ExePath = item.GetNamedString(L"exe_path", L"");
+                                        if (item.HasKey(L"icon_data") && item.GetNamedValue(L"icon_data").ValueType() == winrt::Windows::Data::Json::JsonValueType::String)
+                                            entry.IconData = std::wstring(item.GetNamedString(L"icon_data", L""));
                                         if (!entry.Id.empty() && !entry.DeviceId.empty()) apps.push_back(std::move(entry));
                                     }
                                     ok = true;
@@ -3185,24 +3286,9 @@ namespace winrt::Osmium::implementation
                                                                       }
                                                                       else if (ok)
                                                                       {
-                                                                          std::vector<QuickLaunchEntry> entries;
-                                                                          const auto devices = app->m_account->Devices();
-                                                                          for (auto const& entry : apps)
-                                                                          {
-                                                                              const auto deviceId = ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(entry.DeviceId);
-                                                                              auto label = entry.DeviceName.empty() ? deviceId : entry.DeviceName;
-                                                                              const auto device = std::ranges::find_if(devices, [&](auto const& value)
-                                                                                                                       {
-                                                                                                                           return value.deviceId == deviceId;
-                                                                                                                       });
-                                                                              if (device != devices.end() && !device->deviceName.empty()) label = device->deviceName;
-                                                                              if (deviceId == std::wstring_view(app->m_deviceId)) label += L" (" + LocalizationService::GetString(L"QL_ThisPcTag") + L")";
-                                                                              QuickLaunchEntry row(entry.Id, deviceId, entry.Name, entry.ExePath, label + L" · " + entry.Name, false);
-                                                                              row.DeviceLabel(label);
-                                                                              entries.push_back(std::move(row));
-                                                                          }
-                                                                          app->m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>(std::move(entries)).GetView());
-                                                                          app->m_quickLaunchViewModel.SavedStatus(apps.empty() ? LocalizationService::GetString(L"QL_EmptyTitle") : std::wstring{});
+                                                                          app->m_quickLaunchAppData = std::move(apps);
+                                                                          app->UpdateQuickLaunchAppPresentation();
+                                                                          app->m_quickLaunchViewModel.SavedStatus(L"");
                                                                       }
                                                                       else app->m_quickLaunchViewModel.SavedStatus(app->AccountError(code, LocalizationService::GetString(L"QL_ErrGeneric") + L" "));
                                                                       app->RefreshQuickLaunchPageState();
@@ -3211,9 +3297,90 @@ namespace winrt::Osmium::implementation
                     }).detach();
     }
 
+    void App::UpdateQuickLaunchAppPresentation()
+    {
+        using ::Osmium::Core::LocalizationService;
+        using winrt::Osmium::ViewModels::QuickLaunchEntry;
+
+        if (m_exiting || !m_quickLaunchViewModel) return;
+        if (!m_account || !m_account->IsLoggedIn() || m_account->IsLocked() || m_quickLaunchSigningOut)
+        {
+            m_quickLaunchAppData.clear();
+            m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>().GetView());
+            return;
+        }
+
+        std::vector<QuickLaunchEntry> rows;
+        rows.reserve(m_quickLaunchAppData.size());
+        const auto devices = m_account && m_account->IsLoggedIn() ? m_account->Devices() : std::vector<::Osmium::Core::AccountDevice>{};
+        const bool hasDeviceSnapshot = !devices.empty();
+
+        for (auto const& app : m_quickLaunchAppData)
+        {
+            const auto deviceId = ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(app.DeviceId);
+            if (app.Id.empty() || deviceId.empty()) continue;
+
+            const bool isLocal = deviceId == std::wstring_view(m_deviceId);
+            const auto device = std::ranges::find_if(devices, [&](auto const& value)
+                                                     {
+                                                         return ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(value.deviceId) == deviceId;
+                                                     });
+            bool isCached = app.DeviceCached;
+            bool online = app.DeviceOnline;
+            bool allowRemote = app.AllowRemote;
+            bool allowQuickLaunch = app.AllowQuickLaunch;
+            bool busy{};
+
+            if (isLocal)
+            {
+                isCached = true;
+                online = true;
+                allowQuickLaunch = m_settingsModel.HostAllowQuickLaunch;
+                allowRemote = m_remoteSessions ? m_remoteSessions->EffectiveAllowRemoteControl() : m_settingsModel.AllowRemoteControl;
+                busy = (m_remoteSessions && m_remoteSessions->IsHostStreaming()) || ::Osmium::Core::IsServiceHostStreaming();
+            }
+            else if (device != devices.end())
+            {
+                isCached = true;
+                online = device->online;
+                allowRemote = device->allowRemote;
+                allowQuickLaunch = device->allowQuickLaunch;
+                busy = device->isBeingControlled;
+            }
+            else if (hasDeviceSnapshot)
+            {
+                // Once an account snapshot exists, an absent peer is no longer trusted as a cached, launchable host.
+                // 已有设备快照却找不到设备时，按旧逻辑视为缓存失效，不能沿用 API 中的过期在线状态。
+                isCached = false;
+                online = false;
+                allowRemote = false;
+                allowQuickLaunch = false;
+            }
+
+            std::wstring label = app.DeviceName;
+            if (isLocal)
+            {
+                const auto localName = m_overviewViewModel.EffectiveDeviceName();
+                if (!localName.empty()) label.assign(localName.c_str(), localName.size());
+            }
+            else if (device != devices.end() && !device->deviceName.empty()) label = device->deviceName;
+            if (label.empty()) label = deviceId;
+            const auto deviceLabel = isLocal
+                ? label + L" (" + LocalizationService::GetString(L"QL_ThisPcTag") + L")" : label;
+
+            QuickLaunchEntry row(app.Id, deviceId, app.Name, app.ExePath, deviceLabel + L" · " + app.Name, false);
+            row.DeviceLabel(deviceLabel);
+            if (app.IconData) row.IconData(*app.IconData);
+            row.SetDeviceStatus(isLocal, isCached, online, allowQuickLaunch, allowRemote, busy);
+            rows.push_back(std::move(row));
+        }
+
+        m_quickLaunchViewModel.ReplaceSavedApps(winrt::single_threaded_vector<QuickLaunchEntry>(std::move(rows)).GetView());
+    }
+
     void App::AddQuickLaunchApp()
     {
-        if (!m_account || !m_account->IsLoggedIn() || m_account->IsLocked() || m_quickLaunchSigningOut)
+        if (m_quickLaunchViewModel.IsWorking() || !m_account || !m_account->IsLoggedIn() || m_account->IsLocked() || m_quickLaunchSigningOut)
         {
             m_quickLaunchViewModel.SavedStatus(::Osmium::Core::LocalizationService::GetString(L"QL_LoggedOutTitle"));
             return;
@@ -3241,8 +3408,10 @@ namespace winrt::Osmium::implementation
             m_quickLaunchViewModel.SavedStatus(L"Could not initialize the account service."); return;
         }
         const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+        const auto user = m_account->UserId();
+        m_quickLaunchViewModel.IsSaving(true);
         m_quickLaunchViewModel.SavedStatus(L"Saving quick-launch app…");
-        std::thread([weak = get_weak(), dispatcher, deviceId, name, path, icon]
+        std::thread([weak = get_weak(), dispatcher, deviceId, name, path, icon, user]
                     {
                         bool ok{};
                         int code{ ::Osmium::Core::OsmiumErrorCode::NetworkError };
@@ -3258,13 +3427,17 @@ namespace winrt::Osmium::implementation
                             {
                             }
                         }
-                        if (dispatcher) dispatcher.TryEnqueue([weak, ok, code]
+                        if (dispatcher) dispatcher.TryEnqueue([weak, ok, code, user]
                                                               {
                                                                   if (auto app = weak.get())
                                                                   {
+                                                                      app->m_quickLaunchViewModel.IsSaving(false);
+                                                                      if (!app->m_account || !app->m_account->IsLoggedIn() || app->m_account->IsLocked() ||
+                                                                          app->m_quickLaunchSigningOut || app->m_account->UserId() != user) return;
                                                                       app->m_quickLaunchViewModel.SavedStatus(ok ? L"Quick-launch app saved." : L"Could not save app (" + std::to_wstring(code) + L")");
                                                                       if (ok)
                                                                       {
+                                                                          app->m_quickLaunchViewModel.IsAddWizardOpen(false);
                                                                           app->RefreshQuickLaunchApps();
                                                                       }
                                                                   }
@@ -5087,6 +5260,10 @@ namespace winrt::Osmium::implementation
                                                                                                                     window.Close();
                                                                                                                     return;
                                                                                                                 }
+                                                                                                                const auto remoteWindow = winrt::Microsoft::UI::GetWindowFromWindowId(window.AppWindow().Id());
+                                                                                                                if (app->m_remoteSessions)
+                                                                                                                    app->m_remoteSessions->SetClientSessionWindowHandle(id,
+                                                                                                                        reinterpret_cast<std::uintptr_t>(remoteWindow));
                                                                                                                 app->m_clientSessionWindows.insert_or_assign(id, window);
                                                                                                                 if (usePendingWindow)
                                                                                                                 {
@@ -5113,22 +5290,24 @@ namespace winrt::Osmium::implementation
                                                                                                                 }
                                                                                                                 window.Activated([weak, id](auto const&,
                                                                                                                                             winrt::Microsoft::UI::Xaml::WindowActivatedEventArgs const& args)
-                                                                                                                                {
-                                                                                                                                    if (auto owner = weak.get())
-                                                                                                                                    {
-                                                                                                                                        if (args.WindowActivationState() == winrt::Microsoft::UI::Xaml::WindowActivationState::Deactivated)
-                                                                                                                                        {
-                                                                                                                                            if (owner->m_activeClipboardSessionId == id)
-                                                                                                                                            {
-                                                                                                                                                owner->m_activeClipboardSessionId.clear();
-                                                                                                                                                owner->m_clipboardSyncSessionId.clear();
-                                                                                                                                                owner->m_lastClipboardSequence = 0;
-                                                                                                                                                owner->m_lastClipboardConfigSequence = 0;
-                                                                                                                                            }
-                                                                                                                                        }
-                                                                                                                                        else owner->m_activeClipboardSessionId = id;
-                                                                                                                                    }
-                                                                                                                                });
+                                                                                                                                 {
+                                                                                                                                     if (auto owner = weak.get())
+                                                                                                                                     {
+                                                                                                                                         if (args.WindowActivationState() == winrt::Microsoft::UI::Xaml::WindowActivationState::Deactivated)
+                                                                                                                                         {
+                                                                                                                                         if (owner->m_remoteSessions)
+                                                                                                                                             owner->m_remoteSessions->RememberClientClipboardDeactivation(id);
+                                                                                                                                             if (owner->m_activeClipboardSessionId == id)
+                                                                                                                                             {
+                                                                                                                                                 owner->m_activeClipboardSessionId.clear();
+                                                                                                                                                 owner->m_clipboardSyncSessionId.clear();
+                                                                                                                                                 owner->m_lastClipboardSequence = 0;
+                                                                                                                                                 owner->m_lastClipboardConfigSequence = 0;
+                                                                                                                                             }
+                                                                                                                                         }
+                                                                                                                                         else owner->m_activeClipboardSessionId = id;
+                                                                                                                                     }
+                                                                                                                                 });
                                                                                                                 window.Closed([weak, id](auto const& sender, auto const&)
                                                                                                                               {
                                                                                                                                   if (auto owner = weak.get())
@@ -5139,13 +5318,13 @@ namespace winrt::Osmium::implementation
                                                                                                                                           owner->m_activeClipboardSessionId.clear();
                                                                                                                                           owner->m_clipboardSyncSessionId.clear();
                                                                                                                                       }
-                                                                                                                                  const auto found = owner->m_clientSessionWindows.find(id);
-                                                                                                                                  if (found != owner->m_clientSessionWindows.end() && found->second == sender)
-                                                                                                                                      owner->m_clientSessionWindows.erase(found);
+                                                                                                                                      const auto found = owner->m_clientSessionWindows.find(id);
+                                                                                                                                      if (found != owner->m_clientSessionWindows.end() && found->second == sender)
+                                                                                                                                          owner->m_clientSessionWindows.erase(found);
                                                                                                                                       if (owner->m_remoteSessionWindow == sender)
                                                                                                                                       {
                                                                                                                                           owner->m_remoteSessionWindow = nullptr;
-                                                                                                                                      if (!owner->m_clientSessionWindows.empty())
+                                                                                                                                          if (!owner->m_clientSessionWindows.empty())
                                                                                                                                               owner->m_remoteSessionWindow = owner->m_clientSessionWindows.begin()->second;
                                                                                                                                       }
                                                                                                                                       try
@@ -5207,6 +5386,7 @@ namespace winrt::Osmium::implementation
                                                                                                         app->m_pendingRemoteConnectionWindow.ReportConnectionStage(hstring(state));
                                                                                                     if (app->m_trayIcon) app->m_trayIcon.SetTooltip(L"Osmium · " + state);
                                                                                                     app->UpdateHostSessionUi();
+                                                                                                    app->UpdateQuickLaunchAppPresentation();
                                                                                                 }
                                                                                             });
                                                   });
@@ -5366,6 +5546,7 @@ namespace winrt::Osmium::implementation
                 m_deviceId = profile.deviceId;
                 m_overviewViewModel.HasDeviceId(true);
             }
+            RefreshQuickLaunchEligibleHosts();
             RefreshSidebarNavigation();
             UpdateLocalDeviceCard(profile);
             m_accountViewModel.AccountEmail(m_account->Email());

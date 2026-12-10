@@ -1,4 +1,4 @@
-module;
+﻿module;
 
 #include "XamlWorkaround.h"
 
@@ -203,7 +203,7 @@ namespace winrt::Osmium::implementation
         } clearBusy{m_touchLayoutMutationBusy};
         try
         {
-            const auto root = m_window.Content().XamlRoot();
+            const auto root = m_window.XamlRoot();
             if (!root) co_return;
             ContentDialog dialog;
             dialog.XamlRoot(root);

@@ -131,7 +131,7 @@ namespace winrt::Osmium::implementation
             {
                 self->m_window.AppWindow().Show();
                 self->m_window.Activate();
-                const auto root = self->m_window.Content().XamlRoot();
+                const auto root = self->m_window.XamlRoot();
                 if (root)
                 {
                     winrt::Microsoft::UI::Xaml::Controls::ContentDialog dialog;

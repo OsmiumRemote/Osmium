@@ -29,6 +29,7 @@ import Osmium.Core.OsmiumSettings;
 import Osmium.Core.ServerAnnouncement;
 import Osmium.Core.RemotePowerService;
 import Osmium.Core.TaskbarFlashController;
+import winrt.Osmium.ViewModels;
 import winrt.Osmium.UI.Shell;
 
 export namespace winrt::Osmium::implementation
@@ -192,7 +193,9 @@ export namespace winrt::Osmium::implementation
         void UpdateAccountProfile();
         void SendRemotePower(std::wstring const& action);
         void RefreshQuickLaunchApps();
+        void UpdateQuickLaunchAppPresentation();
         void RefreshQuickLaunchPageState();
+        void RefreshQuickLaunchEligibleHosts();
         void SaveQuickLaunchHostPolicy();
         void AddQuickLaunchApp();
         winrt::fire_and_forget DeleteQuickLaunchApp();
@@ -331,6 +334,7 @@ export namespace winrt::Osmium::implementation
         std::uint64_t m_deviceListRevision{};
         std::uint64_t m_quickLaunchAppsRevision{};
         bool m_quickLaunchAppsLoading{}, m_quickLaunchPageSyncing{}, m_quickLaunchDeleting{};
+        std::vector<::Osmium::Core::QuickLaunchAppDto> m_quickLaunchAppData;
         winrt::hstring m_selectedAccountDevice;
         winrt::Osmium::ViewModels::QuickLaunchViewModel m_quickLaunchViewModel{ nullptr };
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_uiStateTimer{ nullptr };

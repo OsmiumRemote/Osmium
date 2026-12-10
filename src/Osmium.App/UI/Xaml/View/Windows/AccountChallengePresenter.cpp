@@ -6,6 +6,8 @@ import winrt.Windows.Foundation;
 import winrt.Windows.Data.Json;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml;
+import winrt.Microsoft.UI.Xaml.Controls;
+import winrt.WinUI3Package;
 import winrt.Osmium.UI.Xaml.View.Windows;
 import Osmium.Core.AccountModels;
 import Osmium.Core.AccountService;
@@ -54,10 +56,13 @@ namespace Osmium::UI::Xaml::View::Windows
         bool closing{};
     };
 
-    AccountChallengePresenter::AccountChallengePresenter(winrt::Microsoft::UI::Xaml::Window const& owner)
+    AccountChallengePresenter::AccountChallengePresenter(winrt::WinUI3Package::WindowEx const& owner)
         : state_(std::make_shared<State>())
     {
-        state_->dispatcher = owner.DispatcherQueue();
+        // WindowEx wraps the native XAML Window; dialogs still dispatch through that inner Window's queue.
+        // WindowEx 是窗口壳层；对话框调度器仍从它持有的 XAML Window 获取。
+        const auto window = owner.Window();
+        state_->dispatcher = window.DispatcherQueue();
         state_->themeRoot = winrt::make_weak(owner.Content().as<winrt::Microsoft::UI::Xaml::FrameworkElement>());
     }
 

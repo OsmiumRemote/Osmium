@@ -155,6 +155,8 @@
     <ClCompile Include="Core\DeviceWallpaperStore.cpp" />
     <ClCompile Include="Core\ClipboardService.ixx" />
     <ClCompile Include="Core\ClipboardService.cpp" />
+    <ClCompile Include="Core\WindowsFileClipboardService.ixx" />
+    <ClCompile Include="Core\WindowsFileClipboardService.cpp" />
     <ClCompile Include="Core\ServiceAutoStart.ixx" />
     <ClCompile Include="Core\ServiceAutoStart.cpp" />
     <ClCompile Include="Core\WakeOnLan.ixx" />
@@ -425,6 +427,8 @@
     <ClCompile Include="UI\Xaml\View\Pages\QuickLaunchPage.xaml.cpp">
       <DependentUpon>UI\Xaml\View\Pages\QuickLaunchPage.xaml</DependentUpon>
     </ClCompile>
+    <ClCompile Include="UI\Xaml\Services\QuickLaunchIconService.ixx" />
+    <ClCompile Include="UI\Xaml\Services\QuickLaunchIconService.cpp" />
     <Page Include="UI\Xaml\View\Pages\PortMappingPage.xaml" />
     <Midl Include="UI\Xaml\View\Pages\PortMappingPage.idl">
       <DependentUpon>UI\Xaml\View\Pages\PortMappingPage.xaml</DependentUpon>
@@ -499,6 +503,9 @@
     <Midl Include="ViewModels\RemoteDeviceEntry.idl" />
     <ClInclude Include="ViewModels\RemoteDeviceEntry.h" />
     <ClCompile Include="ViewModels\RemoteDeviceEntry.cpp" />
+    <Midl Include="ViewModels\RemoteDisplayTabEntry.idl" />
+    <ClInclude Include="ViewModels\RemoteDisplayTabEntry.h" />
+    <ClCompile Include="ViewModels\RemoteDisplayTabEntry.cpp" />
     <Midl Include="ViewModels\RemoteConnectViewModel.idl" />
     <ClInclude Include="ViewModels\RemoteConnectViewModel.h" />
     <ClCompile Include="ViewModels\RemoteConnectViewModel.cpp" />
@@ -533,12 +540,16 @@
     <ClCompile Include="UI\Xaml\View\Windows\MainWindow.xaml.cpp">
       <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>
     </ClCompile>
+    <ClCompile Include="UI\Xaml\WindowExBase.ixx" />
     <ClCompile Include="UI\Xaml\View\Windows\MainWindow.HostSession.cpp" />
     <Midl Include="ViewModels\RemoteSessionViewModel.idl" />
     <ClInclude Include="ViewModels\RemoteSessionViewModel.h" />
     <ClCompile Include="ViewModels\RemoteSessionViewModel.cpp" />
     <Page Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml" />
     <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.NetworkOsd.cpp" />
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.HostDisplaySettings.cpp" />
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.AudioVolume.cpp" />
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.TitleBar.cpp" />
     <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.Immersive.cpp" />
     <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.KeyboardHook.cpp" />
     <Midl Include="UI\Xaml\View\Windows\RemoteSessionWindow.idl">

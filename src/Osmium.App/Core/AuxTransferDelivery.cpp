@@ -1,4 +1,4 @@
-module;
+﻿module;
 #include <windows.h>
 #include <shlobj.h>
 #include <objbase.h>
@@ -20,7 +20,10 @@ namespace Osmium::Core
 {
     namespace
     {
-        struct BatchItem final { std::wstring Relative; std::uint64_t Size{}; bool Directory{}; };
+        struct BatchItem final
+        {
+            std::wstring Relative; std::uint64_t Size{}; bool Directory{};
+        };
 
         bool IsSafeDirectory(std::filesystem::path const& path) noexcept
         {
@@ -33,11 +36,11 @@ namespace Osmium::Core
         {
             if (bytes.empty()) return {};
             const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
-                reinterpret_cast<char const*>(bytes.data()), static_cast<int>(bytes.size()), nullptr, 0);
+                                                   reinterpret_cast<char const*>(bytes.data()), static_cast<int>(bytes.size()), nullptr, 0);
             if (length <= 0) throw FileWorkspaceException("manifest");
             std::wstring result(static_cast<std::size_t>(length), L'\0');
             if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, reinterpret_cast<char const*>(bytes.data()),
-                static_cast<int>(bytes.size()), result.data(), length)) throw FileWorkspaceException("manifest");
+                                     static_cast<int>(bytes.size()), result.data(), length)) throw FileWorkspaceException("manifest");
             return result;
         }
 
@@ -62,7 +65,7 @@ namespace Osmium::Core
         }
 
         AuxTransferDeliveryResult DeliverFileBatch(std::filesystem::path const& payload,
-            std::filesystem::path const& receivedRoot)
+                                                   std::filesystem::path const& receivedRoot)
         {
             std::ifstream input(payload, std::ios::binary);
             if (!input) throw FileWorkspaceException("source");
@@ -93,7 +96,10 @@ namespace Osmium::Core
                 const std::wstring rootName(value.GetString());
                 if (!IsPortableWorkspaceName(rootName)) throw FileWorkspaceException("manifest");
                 auto folded = rootName;
-                std::ranges::transform(folded, folded.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
+                std::ranges::transform(folded, folded.begin(), [](wchar_t c)
+                                       {
+                                           return static_cast<wchar_t>(std::towupper(c));
+                                       });
                 if (!foldedRoots.insert(folded).second) throw FileWorkspaceException("manifest");
                 const auto destination = ReserveWorkspaceDestination(receivedRoot, rootName);
                 rootPaths.emplace(rootName, destination);
@@ -114,7 +120,10 @@ namespace Osmium::Core
                 const auto parts = SplitWorkspacePath(relative, false);
                 if (!rootPaths.contains(parts.front())) throw FileWorkspaceException("manifest");
                 auto folded = relative;
-                std::ranges::transform(folded, folded.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
+                std::ranges::transform(folded, folded.begin(), [](wchar_t c)
+                                       {
+                                           return static_cast<wchar_t>(std::towupper(c));
+                                       });
                 if (!foldedItems.insert(folded).second) throw FileWorkspaceException("manifest");
                 if (directory && size != 0) throw FileWorkspaceException("manifest");
                 if (!directory)
@@ -123,7 +132,7 @@ namespace Osmium::Core
                         throw FileWorkspaceException("size");
                     totalFileBytes += size;
                 }
-                items.push_back({relative, size, directory});
+                items.push_back({ relative, size, directory });
             }
             const auto payloadSize = std::filesystem::file_size(payload);
             if (payloadSize != 4ull + manifestSize + totalFileBytes) throw FileWorkspaceException("manifest");
@@ -131,7 +140,9 @@ namespace Osmium::Core
             for (auto& [rootName, path] : rootPaths)
             {
                 const bool isDirectory = std::ranges::any_of(items, [&](BatchItem const& item)
-                { return item.Relative == rootName && item.Directory; });
+                                                             {
+                                                                 return item.Relative == rootName && item.Directory;
+                                                             });
                 if (isDirectory && !CreateDirectoryW(path.c_str(), nullptr)) throw FileWorkspaceException("target");
             }
 
@@ -141,7 +152,9 @@ namespace Osmium::Core
                 auto parts = SplitWorkspacePath(item.Relative, false);
                 auto rootPath = rootPaths.at(parts.front());
                 const bool rootDirectory = std::ranges::any_of(items, [&](BatchItem const& entry)
-                { return entry.Relative == parts.front() && entry.Directory; });
+                                                               {
+                                                                   return entry.Relative == parts.front() && entry.Directory;
+                                                               });
                 if (!rootDirectory && parts.size() != 1) throw FileWorkspaceException("manifest");
                 if (item.Directory)
                 {
@@ -231,7 +244,8 @@ namespace Osmium::Core
     }
 
     AuxTransferDeliveryResult DeliverAuxTransfer(AuxTransferType type, std::filesystem::path const& payload,
-        std::filesystem::path const& receivedRoot, std::int64_t maxClipboardBytes)
+                                                 std::filesystem::path const& receivedRoot, std::int64_t maxClipboardBytes,
+                                                 std::optional<std::uint32_t> expectedClipboardSequence)
     {
         if (type == AuxTransferType::FileBatch) return DeliverFileBatch(payload, receivedRoot);
         AuxTransferDeliveryResult result;
@@ -257,9 +271,9 @@ namespace Osmium::Core
             if (status != Z_STREAM_END || actualSize < 40 || actualSize > dib.size()) throw FileWorkspaceException("image");
             std::uint32_t sequence{};
             result.ClipboardImageWritten = ClipboardService::WriteDib(
-                std::span<std::uint8_t const>(dib.data(), static_cast<std::size_t>(actualSize)), &sequence);
+                std::span<std::uint8_t const>(dib.data(), static_cast<std::size_t>(actualSize)),
+                expectedClipboardSequence, &sequence);
             if (result.ClipboardImageWritten) result.ClipboardSequence = sequence;
-            if (!result.ClipboardImageWritten) throw FileWorkspaceException("clipboard");
             std::error_code ignored;
             std::filesystem::remove(payload, ignored);
             return result;

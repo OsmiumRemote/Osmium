@@ -1,4 +1,4 @@
-import "ViewModels/QuickLaunchViewModel.idl";
+﻿import "ViewModels/QuickLaunchViewModel.idl";
 
 namespace Osmium.UI.Xaml.View.Pages
 {
@@ -7,6 +7,7 @@ namespace Osmium.UI.Xaml.View.Pages
     {
         QuickLaunchPage();
         Microsoft.UI.Xaml.Visibility StateVisibility(Boolean visible);
+        Double StepOpacity(Boolean active);
         Osmium.ViewModels.QuickLaunchViewModel ViewModel { get; };
     }
 }

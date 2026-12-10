@@ -1,4 +1,4 @@
-export module Osmium.Core.AuxTransferChannel;
+﻿export module Osmium.Core.AuxTransferChannel;
 
 import std;
 import Osmium.Core.AuxTransferTypes;
@@ -11,9 +11,11 @@ export namespace Osmium::Core
     public:
         using SendRaw = std::function<bool(std::span<std::byte const>)>;
         using Received = std::function<bool(AuxTransferType, std::filesystem::path const&,
-            std::wstring_view, std::int32_t, std::uint32_t)>;
-        using SmallPacketReceived = std::function<bool(AuxTransferType, std::vector<std::byte>)>;
+                                            std::wstring_view, std::int32_t, std::uint32_t, std::uint32_t, bool, std::optional<std::uint32_t>)>;
+        using SmallPacketReceived = std::function<bool(AuxTransferType, std::vector<std::byte>, std::optional<std::uint32_t>)>;
         using IncomingFileStarted = std::function<bool(std::uint32_t, std::int64_t)>;
+        using IncomingClipboardSequence = std::function<std::optional<std::uint32_t>()>;
+        using ClipboardRequestValidator = std::function<bool(std::uint32_t)>;
         using ProgressChanged = std::function<void(AuxTransferProgress const&)>;
 
         explicit AuxTransferChannel(bool isController, SendRaw sendRaw);
@@ -24,16 +26,20 @@ export namespace Osmium::Core
         void SetReceivedHandler(Received handler);
         void SetSmallPacketReceivedHandler(SmallPacketReceived handler);
         void SetIncomingFileStartedHandler(IncomingFileStarted handler);
+        void SetIncomingClipboardSequenceHandler(IncomingClipboardSequence handler);
+        void SetClipboardRequestValidator(ClipboardRequestValidator validator);
         void SetProgressHandler(ProgressChanged handler);
         void SetHostFileTransferPolicy(bool allowed) noexcept;
         void SendFeatureConfig(AuxFeatureConfig config);
         AuxFeatureState ReadFeatures() const;
         std::uint32_t SendStream(AuxTransferType type, std::filesystem::path source,
-            std::int64_t totalBytes, std::int32_t itemCount, std::wstring summaryName, std::uint32_t workspaceGrant = 0,
-            std::function<void(std::int64_t)> progress = {});
+                                 std::int64_t totalBytes, std::int32_t itemCount, std::wstring summaryName, std::uint32_t workspaceGrant = 0,
+                                 std::function<void(std::int64_t)> progress = {});
         std::uint32_t SendMemory(AuxTransferType type, std::span<std::byte const> bytes,
-            std::int32_t itemCount, std::wstring summaryName);
+                                 std::int32_t itemCount, std::wstring summaryName);
         std::uint32_t SendFileBatch(std::span<std::filesystem::path const> sources, std::int64_t maxTotalBytes);
+        std::uint32_t SendFileBatch(std::span<std::filesystem::path const> sources, std::int64_t maxTotalBytes,
+                                    std::uint32_t clipboardRequestId, bool directUpload);
         bool SendClipboardText(std::wstring_view text, std::int64_t maxBytes);
         bool SendClipboardImageDib(std::span<std::uint8_t const> dibBytes, std::int64_t maxCompressedBytes);
         bool SendDesktopWallpaper(std::span<std::uint8_t const> imageBytes);
@@ -42,7 +48,9 @@ export namespace Osmium::Core
         std::uint32_t SendFileClipboard(std::span<std::byte const> message);
         void HandleIncomingPacket(std::span<std::byte const> bytes);
         bool WaitForTransfer(std::uint32_t transferId, std::stop_token cancellation = {},
-            std::chrono::milliseconds timeout = std::chrono::minutes(2));
+                             std::chrono::milliseconds timeout = std::chrono::minutes(2));
+        bool HasActiveOutgoingFileTransfer() const;
+        bool HasIncomingFileRequest(std::uint32_t requestId) const;
         void Cancel(std::uint32_t transferId, AuxTransferRejectReason reason = AuxTransferRejectReason::Cancelled);
         void Stop() noexcept;
 
@@ -68,7 +76,7 @@ export namespace Osmium::Core
         std::unordered_map<std::uint32_t, std::unique_ptr<IncomingTransfer>> incoming_;
         std::unordered_map<std::uint32_t, std::pair<std::uint64_t, std::chrono::steady_clock::time_point>> completedIncoming_;
         AuxFeatureConfig localConfig_;
-        bool hostAllowsFileTransfer_{true};
+        bool hostAllowsFileTransfer_{ true };
         std::optional<AuxFeatureConfig> remoteConfig_;
         std::uint32_t nextTransferId_{};
         std::uint32_t nextConfigSequence_{};
@@ -76,10 +84,12 @@ export namespace Osmium::Core
         std::uint32_t ackedConfigSequence_{};
         std::uint32_t lastRemoteConfigSequence_{};
         std::chrono::steady_clock::time_point configLastSent_{};
-        bool remoteHostFileTransferAllowed_{true};
+        bool remoteHostFileTransferAllowed_{ true };
         Received received_;
         SmallPacketReceived smallPacketReceived_;
         IncomingFileStarted incomingFileStarted_;
+        IncomingClipboardSequence incomingClipboardSequence_;
+        ClipboardRequestValidator clipboardRequestValidator_;
         ProgressChanged progressChanged_;
         std::jthread pump_;
         bool stopped_{};

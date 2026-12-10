@@ -138,7 +138,7 @@ namespace winrt::Osmium::implementation
         if (m_exiting || m_extendedDisplayBusy || !m_remoteSessions) co_return;
         try
         {
-            const auto root = m_window.Content().XamlRoot();
+            const auto root = m_window.XamlRoot();
             if (!root) co_return;
             if (!m_account || !m_account->IsLoggedIn() || m_account->IsLocked() || !m_signaling->IsAccountAuthenticated())
             {
@@ -201,7 +201,7 @@ namespace winrt::Osmium::implementation
             RefreshExtendedDisplays();
             RefreshPeerActions();
             ContentDialog progress;
-            const auto root = m_window.Content().XamlRoot();
+            const auto root = m_window.XamlRoot();
             if (root)
             {
                 progress.XamlRoot(root);

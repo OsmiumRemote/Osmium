@@ -1,4 +1,4 @@
-module;
+﻿module;
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -19,8 +19,24 @@ namespace Osmium::Core
         constexpr UINT DropFiles = CF_HDROP;
         constexpr int OpenAttempts = 8;
 
-        UINT PreferredDropEffectFormat() noexcept { return RegisterClipboardFormatW(L"Preferred DropEffect"); }
-        UINT PngFormat() noexcept { return RegisterClipboardFormatW(L"PNG"); }
+        UINT PreferredDropEffectFormat() noexcept
+        {
+            return RegisterClipboardFormatW(L"Preferred DropEffect");
+        }
+        UINT PngFormat() noexcept
+        {
+            return RegisterClipboardFormatW(L"PNG");
+        }
+        UINT FileOfferFormat() noexcept
+        {
+            return RegisterClipboardFormatW(L"Osmium File Clipboard Offer");
+        }
+
+        HWND ClipboardOwner() noexcept
+        {
+            HWND owner = GetActiveWindow();
+            return owner ? owner : GetForegroundWindow();
+        }
 
         bool CopyClipboardFormat(UINT format, std::size_t maxBytes, std::vector<std::uint8_t>& output) noexcept
         {
@@ -42,7 +58,10 @@ namespace Osmium::Core
             HGLOBAL global = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, bytes.size());
             if (!global) return false;
             auto destination = static_cast<std::uint8_t*>(GlobalLock(global));
-            if (!destination) { GlobalFree(global); return false; }
+            if (!destination)
+            {
+                GlobalFree(global); return false;
+            }
             std::copy(bytes.begin(), bytes.end(), destination);
             GlobalUnlock(global);
             if (SetClipboardData(format, global)) return true;
@@ -112,12 +131,16 @@ namespace Osmium::Core
 
     bool ClipboardService::WriteText(std::wstring_view text, std::uint32_t* writtenSequence) noexcept
     {
-        HWND owner = GetActiveWindow();
-        if (!owner) owner = GetForegroundWindow();
-        if (!OpenClipboardWithRetry(owner)) return false;
+        return WriteText(text, std::nullopt, writtenSequence);
+    }
+
+    bool ClipboardService::WriteText(std::wstring_view text, std::optional<std::uint32_t> expectedSequence,
+                                     std::uint32_t* writtenSequence) noexcept
+    {
+        if (!OpenClipboardWithRetry(ClipboardOwner())) return false;
         bool success = false;
         HANDLE global = nullptr;
-        if (EmptyClipboard())
+        if ((!expectedSequence || GetClipboardSequenceNumber() == *expectedSequence) && EmptyClipboard())
         {
             const auto bytes = (text.size() + 1) * sizeof(wchar_t);
             global = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, bytes);
@@ -142,7 +165,10 @@ namespace Osmium::Core
         return success;
     }
 
-    bool ClipboardService::HasDropFiles() noexcept { return IsClipboardFormatAvailable(DropFiles) != FALSE; }
+    bool ClipboardService::HasDropFiles() noexcept
+    {
+        return IsClipboardFormatAvailable(DropFiles) != FALSE;
+    }
 
     bool ClipboardService::HasDibImage() noexcept
     {
@@ -150,29 +176,43 @@ namespace Osmium::Core
             IsClipboardFormatAvailable(PngFormat());
     }
 
-    std::optional<std::vector<std::filesystem::path>> ClipboardService::ReadDropFiles() noexcept
+    std::optional<std::vector<std::filesystem::path>> ClipboardService::ReadDropFiles(std::uint32_t* sequence) noexcept
     {
-        if (!HasDropFiles() || !OpenClipboardWithRetry(GetActiveWindow())) return std::nullopt;
+        if (!HasDropFiles() || !OpenClipboardWithRetry(ClipboardOwner())) return std::nullopt;
         std::optional<std::vector<std::filesystem::path>> result;
-        HDROP drop = static_cast<HDROP>(GetClipboardData(DropFiles));
-        if (drop)
+        try
         {
-            const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
-            std::vector<std::filesystem::path> paths;
-            paths.reserve(count);
-            bool valid = count > 0 && count <= 4096;
-            for (UINT i = 0; valid && i < count; ++i)
+            HDROP drop = static_cast<HDROP>(GetClipboardData(DropFiles));
+            if (drop)
             {
-                const UINT length = DragQueryFileW(drop, i, nullptr, 0);
-                if (!length || length > 32767) { valid = false; break; }
-                std::wstring path(length + 1, L'\0');
-                if (DragQueryFileW(drop, i, path.data(), length + 1) != length) { valid = false; break; }
-                path.resize(length);
-                paths.emplace_back(std::move(path));
+                const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+                bool valid = count > 0 && count <= 4096;
+                std::vector<std::filesystem::path> paths;
+                if (valid) paths.reserve(count);
+                for (UINT i = 0; valid && i < count; ++i)
+                {
+                    const UINT length = DragQueryFileW(drop, i, nullptr, 0);
+                    if (!length || length > 32767)
+                    {
+                        valid = false; break;
+                    }
+                    std::wstring path(length + 1, L'\0');
+                    if (DragQueryFileW(drop, i, path.data(), length + 1) != length)
+                    {
+                        valid = false; break;
+                    }
+                    path.resize(length);
+                    if (std::filesystem::exists(path)) paths.emplace_back(std::move(path));
+                }
+                if (valid && !paths.empty()) result.emplace(std::move(paths));
             }
-            if (valid) result.emplace(std::move(paths));
+        }
+        catch (...)
+        {
+            result.reset();
         }
         CloseClipboard();
+        if (result && sequence) *sequence = GetClipboardSequenceNumber();
         return result;
     }
 
@@ -184,7 +224,9 @@ namespace Osmium::Core
         std::vector<std::uint8_t> png;
         if (CopyClipboardFormat(Dib, maxBytes, bytes) && bytes.size() >= 40) result.emplace(std::move(bytes));
         else if (CopyClipboardFormat(DibV5, maxBytes, bytes) && bytes.size() >= 40) result.emplace(std::move(bytes));
-        else if (CopyClipboardFormat(PngFormat(), maxBytes, png) && png.size() >= 8) { }
+        else if (CopyClipboardFormat(PngFormat(), maxBytes, png) && png.size() >= 8)
+        {
+        }
         CloseClipboard();
         if (!result && !png.empty()) result = ConvertPngToDib(png, maxBytes);
         return result;
@@ -212,7 +254,7 @@ namespace Osmium::Core
             if (!width || !height || pixelBytes + 40 > maxBytes || pixelBytes > std::numeric_limits<std::uint32_t>::max())
                 return std::nullopt;
             auto pixels = decoder.GetPixelDataAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Straight,
-                BitmapTransform{}, ExifOrientationMode::RespectExifOrientation, ColorManagementMode::DoNotColorManage)
+                                                    BitmapTransform{}, ExifOrientationMode::RespectExifOrientation, ColorManagementMode::DoNotColorManage)
                 .get().DetachPixelData();
             if (pixels.size() < pixelBytes) return std::nullopt;
             std::vector<std::uint8_t> dib(static_cast<std::size_t>(40 + pixelBytes));
@@ -228,7 +270,10 @@ namespace Osmium::Core
                 std::copy_n(pixels.begin() + (height - 1 - y) * rowBytes, rowBytes, dib.begin() + 40 + y * rowBytes);
             return dib;
         }
-        catch (...) { return std::nullopt; }
+        catch (...)
+        {
+            return std::nullopt;
+        }
     }
 
     std::optional<std::vector<std::uint8_t>> ClipboardService::ConvertDibToPng(
@@ -270,12 +315,12 @@ namespace Osmium::Core
             input.Seek(0);
             auto decoder = BitmapDecoder::CreateAsync(input).get();
             auto pixels = decoder.GetPixelDataAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Straight,
-                BitmapTransform{}, ExifOrientationMode::IgnoreExifOrientation, ColorManagementMode::DoNotColorManage)
+                                                    BitmapTransform{}, ExifOrientationMode::IgnoreExifOrientation, ColorManagementMode::DoNotColorManage)
                 .get().DetachPixelData();
             auto output = InMemoryRandomAccessStream();
             auto encoder = BitmapEncoder::CreateAsync(BitmapEncoder::PngEncoderId(), output).get();
             encoder.SetPixelData(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Straight,
-                decoder.PixelWidth(), decoder.PixelHeight(), 96, 96, pixels);
+                                 decoder.PixelWidth(), decoder.PixelHeight(), 96, 96, pixels);
             encoder.FlushAsync().get();
             output.Seek(0);
             const auto length = static_cast<std::uint32_t>(output.Size());
@@ -286,11 +331,14 @@ namespace Osmium::Core
             reader.ReadBytes(result);
             return result;
         }
-        catch (...) { return std::nullopt; }
+        catch (...)
+        {
+            return std::nullopt;
+        }
     }
 
     bool ClipboardService::WriteDropFiles(std::span<std::filesystem::path const> paths,
-        std::optional<std::uint32_t> expectedSequence, std::uint32_t* writtenSequence) noexcept
+                                          std::optional<std::uint32_t> expectedSequence, std::uint32_t* writtenSequence) noexcept
     {
         if (paths.empty() || paths.size() > 4096) return false;
         try
@@ -306,7 +354,7 @@ namespace Osmium::Core
             names.push_back(L'\0');
             const auto headerBytes = sizeof(DROPFILES);
             const auto totalBytes = headerBytes + (names.size() * sizeof(wchar_t));
-            if (!OpenClipboardWithRetry(GetActiveWindow())) return false;
+            if (!OpenClipboardWithRetry(ClipboardOwner())) return false;
             bool success = false;
             HGLOBAL global = nullptr;
             if ((!expectedSequence || GetClipboardSequenceNumber() == *expectedSequence) && EmptyClipboard())
@@ -347,17 +395,73 @@ namespace Osmium::Core
             CloseClipboard();
             return success;
         }
-        catch (...) { CloseClipboard(); return false; }
+        catch (...)
+        {
+            CloseClipboard(); return false;
+        }
+    }
+
+    std::optional<std::uint32_t> ClipboardService::SetFileOffer(std::uint32_t expectedSequence) noexcept
+    {
+        const UINT format = FileOfferFormat();
+        if (!format || !OpenClipboardWithRetry(ClipboardOwner())) return std::nullopt;
+
+        HGLOBAL global = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, 1);
+        if (!global)
+        {
+            CloseClipboard();
+            return std::nullopt;
+        }
+        auto data = static_cast<std::uint8_t*>(GlobalLock(global));
+        if (!data)
+        {
+            GlobalFree(global);
+            CloseClipboard();
+            return std::nullopt;
+        }
+        *data = 1;
+        GlobalUnlock(global);
+
+        std::optional<std::uint32_t> sequence;
+        if (GetClipboardSequenceNumber() == expectedSequence && EmptyClipboard() && SetClipboardData(format, global))
+        {
+            global = nullptr;
+            sequence = GetClipboardSequenceNumber();
+        }
+        if (global) GlobalFree(global);
+        CloseClipboard();
+        return sequence;
+    }
+
+    bool ClipboardService::IsCurrentFileOffer(std::uint32_t sequence) noexcept
+    {
+        const UINT format = FileOfferFormat();
+        return format && GetClipboardSequenceNumber() == sequence && IsClipboardFormatAvailable(format) != FALSE;
+    }
+
+    void ClipboardService::ClearFileOffer(std::uint32_t sequence, std::uint32_t* writtenSequence) noexcept
+    {
+        const UINT format = FileOfferFormat();
+        if (!format || !OpenClipboardWithRetry(ClipboardOwner())) return;
+        if (GetClipboardSequenceNumber() == sequence && IsClipboardFormatAvailable(format) && EmptyClipboard() && writtenSequence)
+            *writtenSequence = GetClipboardSequenceNumber();
+        CloseClipboard();
     }
 
     bool ClipboardService::WriteDib(std::span<std::uint8_t const> dibBytes, std::uint32_t* writtenSequence) noexcept
     {
+        return WriteDib(dibBytes, std::nullopt, writtenSequence);
+    }
+
+    bool ClipboardService::WriteDib(std::span<std::uint8_t const> dibBytes,
+                                    std::optional<std::uint32_t> expectedSequence, std::uint32_t* writtenSequence) noexcept
+    {
         if (dibBytes.size() < 40 || dibBytes.size() > 64 * 1024 * 1024) return false;
         const auto png = ConvertDibToPng(dibBytes);
-        if (!OpenClipboardWithRetry(GetActiveWindow())) return false;
+        if (!OpenClipboardWithRetry(ClipboardOwner())) return false;
         bool success = false;
         HGLOBAL global = nullptr;
-        if (EmptyClipboard())
+        if ((!expectedSequence || GetClipboardSequenceNumber() == *expectedSequence) && EmptyClipboard())
         {
             global = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, dibBytes.size());
             if (global)
@@ -396,7 +500,10 @@ namespace Osmium::Core
             auto relative = candidate.lexically_relative(root);
             return !relative.empty() && *relative.begin() != L"..";
         }
-        catch (...) { return false; }
+        catch (...)
+        {
+            return false;
+        }
     }
 
     void ClipboardService::CleanupOldStagingDirectories(std::chrono::hours maxAge) noexcept
@@ -413,6 +520,8 @@ namespace Osmium::Core
                     std::filesystem::remove_all(item.path(), ignored);
                 }
         }
-        catch (...) { }
+        catch (...)
+        {
+        }
     }
 }

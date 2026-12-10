@@ -3129,6 +3129,33 @@
   <data name="QL_SelectHostLabel" xml:space="preserve">
     <value>选择目标计算机（仅显示在线且已开启功能的同账户设备）</value>
   </data>
+  <data name="Xaml_QL_SelectHostLabel_Text.Text" xml:space="preserve">
+    <value>可用的目标主机</value>
+  </data>
+  <data name="Xaml_QL_NoEligibleHostDesc_Text.Text" xml:space="preserve">
+    <value>没有在线且已开启快速启动的同账户计算机，请先在目标计算机上启用快速启动。</value>
+  </data>
+  <data name="Xaml_QL_StepHost_Text.Text" xml:space="preserve">
+    <value>第 1 步 · 选择主机</value>
+  </data>
+  <data name="Xaml_QL_StepBrowse_Text.Text" xml:space="preserve">
+    <value>第 2 步 · 选择程序</value>
+  </data>
+  <data name="Xaml_QL_StepConfirm_Text.Text" xml:space="preserve">
+    <value>第 3 步 · 确认并保存</value>
+  </data>
+  <data name="Xaml_QL_ReviewTitle_Text.Text" xml:space="preserve">
+    <value>确认快速启动程序</value>
+  </data>
+  <data name="Xaml_QL_ReviewHost_Text.Text" xml:space="preserve">
+    <value>目标主机</value>
+  </data>
+  <data name="Xaml_QL_ReviewPath_Text.Text" xml:space="preserve">
+    <value>已验证的程序路径</value>
+  </data>
+  <data name="Xaml_QL_BackStep_Content.Content" xml:space="preserve">
+    <value>上一步</value>
+  </data>
   <data name="QL_SelectDirLabel" xml:space="preserve">
     <value>选择计算机上的目录或程序文件</value>
   </data>
@@ -5336,7 +5363,7 @@
   <data name="Xaml_Punch_only_Content.Content" xml:space="preserve">
     <value>仅打洞</value>
   </data>
-  <data name="Xaml_QL_AddAppBtn_Header.Header" xml:space="preserve">
+  <data name="Xaml_QL_AddAppBtn_Header.Text" xml:space="preserve">
     <value>添加程序</value>
   </data>
   <data name="Xaml_QL_DrivesBtn_Content.Content" xml:space="preserve">
@@ -5463,6 +5490,9 @@
     <value>发送注册验证码</value>
   </data>
   <data name="Xaml_Session_Content.Content" xml:space="preserve">
+    <value>会话</value>
+  </data>
+  <data name="Xaml_Session_MenuLabel_Text.Text" xml:space="preserve">
     <value>会话</value>
   </data>
   <data name="Xaml_Session_CtrlAltDel_Text.Text" xml:space="preserve">
@@ -5837,9 +5867,6 @@
   <data name="Home_HostActionFailed" xml:space="preserve">
     <value>无法完成远程会话操作。</value>
   </data>
-  <data name="Xaml_QL_LocalPolicy_Header.Header" xml:space="preserve">
-    <value>允许在本机使用快捷启动</value>
-  </data>
   <data name="Xaml_QL_LoggedOutTitle_Text.Text" xml:space="preserve">
     <value>需要登录</value>
   </data>
@@ -5872,5 +5899,38 @@
   </data>
   <data name="Xaml_Assist_GoLoginBtn.Content" xml:space="preserve">
     <value>前往登录</value>
+  </data>
+  <data name="Xaml_QL_AddAppBtn_Content.Content" xml:space="preserve">
+    <value>添加程序</value>
+  </data>
+  <data name="Xaml_QL_LocalPolicyTitle_Text.Text" xml:space="preserve">
+    <value>允许在本机使用快速启动</value>
+  </data>
+  <data name="Xaml_QL_LocalPolicyDesc_Text.Text" xml:space="preserve">
+    <value>允许同一账户下的设备浏览本机目录、添加程序，并从本机启动远程会话。</value>
+  </data>
+  <data name="Xaml_QL_Loading_Text.Text" xml:space="preserve">
+    <value>正在加载程序列表…</value>
+  </data>
+  <data name="Xaml_QL_EmptyTitle_Text.Text" xml:space="preserve">
+    <value>尚未添加任何程序</value>
+  </data>
+  <data name="Xaml_QL_EmptyDesc_Text.Text" xml:space="preserve">
+    <value>选择已开启快速启动的同账户计算机，再选择可执行程序即可添加启动图标。</value>
+  </data>
+  <data name="Xaml_QL_EmptyAdd_Content.Content" xml:space="preserve">
+    <value>添加程序</value>
+  </data>
+  <data name="Xaml_QL_LaunchLocal_Content.Content" xml:space="preserve">
+    <value>直接在本机启动</value>
+  </data>
+  <data name="Xaml_QL_LaunchRemote_Content.Content" xml:space="preserve">
+    <value>启动并远程控制</value>
+  </data>
+  <data name="Xaml_QL_Delete_Content.Content" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="Xaml_QL_CloseWizard_Content.Content" xml:space="preserve">
+    <value>关闭</value>
   </data>
 </root>

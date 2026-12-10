@@ -276,6 +276,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             m_desktopPairPresenter.IsAlwaysOnTop(false);
             m_desktopPairPresenter = nullptr;
             AppWindow().SetPresenter(keepFullscreen ? AppWindowPresenterKind::FullScreen : AppWindowPresenterKind::Overlapped);
+            if (AppWindowTitleBar::IsCustomizationSupported())
+            {
+                ExtendsContentIntoTitleBar(true);
+                SetTitleBar(SessionToolbar());
+            }
         }
         catch (...) { m_desktopPairPresenter = nullptr; }
     }

@@ -1,42 +1,71 @@
-<?xml version="1.0" encoding="utf-8" ?>
-<Window
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<essential:WindowEx
     x:Class="Osmium.UI.Xaml.View.Windows.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Osmium.UI.Xaml.Control"
+    xmlns:essential="using:WinUI3Package"
     xmlns:pages="using:Osmium.UI.Xaml.View.Pages"
-    Title="Osmium">
-    <Grid x:Name="Root" RowDefinitions="Auto,*" PointerPressed="Root_PointerPressed">
+    Title="Osmium"
+    MinWidth="400"
+    MinHeight="200">
+    <essential:WindowEx.ContextMenu>
+        <essential:ModernStandardWindowContextMenu />
+    </essential:WindowEx.ContextMenu>
+
+    <Grid
+        x:Name="Root"
+        PointerPressed="Root_PointerPressed"
+        RowDefinitions="Auto,*">
         <Grid.Resources>
             <ResourceDictionary>
-                <ContentDialog x:Uid="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Incoming_remote_session_Title"
+                <essential:ModernStandardWindowContextMenu x:Name="Menu" Window="{x:Bind Window}" />
+                <essential:ModernWindowCaptionButtonToolTip x:Name="CaptionButtonToolTip" Window="{x:Bind Window}" />
+                <ContentDialog
                     x:Key="approvalDialog"
+                    x:Uid="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Incoming_remote_session_Title"
                     DefaultButton="Primary">
                     <TextBlock TextWrapping="Wrap" />
                 </ContentDialog>
                 <ContentDialog x:Key="lanPairingDialog" DefaultButton="Close">
                     <TextBlock TextWrapping="Wrap" />
                 </ContentDialog>
-                <ContentDialog x:Uid="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Allow_port_mapping_Title"
+                <ContentDialog
                     x:Key="portMappingApprovalDialog"
+                    x:Uid="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Allow_port_mapping_Title"
                     DefaultButton="Close">
                     <TextBlock TextWrapping="Wrap" />
                 </ContentDialog>
-                <ContentDialog x:Uid="Xaml_Dialog_Close_CloseButtonText"
+                <ContentDialog
                     x:Key="errorDialog"
+                    x:Uid="Xaml_Dialog_Close_CloseButtonText"
                     Title="Osmium">
                     <TextBlock TextWrapping="Wrap" />
                 </ContentDialog>
             </ResourceDictionary>
         </Grid.Resources>
-        <Border x:Name="LaunchSplashHost" Grid.RowSpan="2" Canvas.ZIndex="100" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
-                Visibility="Collapsed" IsHitTestVisible="False" Opacity="1">
-            <Viewbox Width="144" Height="144" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border
+            x:Name="LaunchSplashHost"
+            Grid.RowSpan="2"
+            Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+            Canvas.ZIndex="100"
+            IsHitTestVisible="False"
+            Opacity="1"
+            Visibility="Collapsed">
+            <Viewbox
+                Width="144"
+                Height="144"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
                 <Canvas Width="192" Height="192">
                     <Canvas.Clip>
                         <RectangleGeometry Rect="0,0,192,192" />
                     </Canvas.Clip>
-                    <Image x:Name="LaunchSplashAtlasImage" Width="3072" Height="2880" Stretch="Fill">
+                    <Image
+                        x:Name="LaunchSplashAtlasImage"
+                        Width="3072"
+                        Height="2880"
+                        Stretch="Fill">
                         <Image.RenderTransform>
                             <TranslateTransform x:Name="LaunchSplashOffset" />
                         </Image.RenderTransform>
@@ -49,15 +78,28 @@
             Grid.Row="0"
             Height="40"
             Background="Transparent">
-            <StackPanel Margin="16,0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <StackPanel
+                Margin="16,0"
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="10">
                 <controls:OsmiumLogoControl Width="18" Height="18" />
                 <TextBlock VerticalAlignment="Center" Text="Osmium" />
             </StackPanel>
         </Grid>
-        <NavigationView Grid.Row="1" x:Name="NavigationRoot" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
-                        PaneDisplayMode="Left" OpenPaneLength="210" SelectionChanged="Navigation_SelectionChanged">
+        <NavigationView
+            x:Name="NavigationRoot"
+            Grid.Row="1"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="False"
+            OpenPaneLength="210"
+            PaneDisplayMode="Left"
+            SelectionChanged="Navigation_SelectionChanged">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Uid="Xaml_Nav_SectionThisDevice_Content" x:Name="LocalDeviceNavItem" Tag="Overview">
+                <NavigationViewItem
+                    x:Name="LocalDeviceNavItem"
+                    x:Uid="Xaml_Nav_SectionThisDevice_Content"
+                    Tag="Overview">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF35A;" />
                     </NavigationViewItem.Icon>
@@ -113,7 +155,10 @@
             <Grid>
                 <pages:RemoteHomePage x:Name="OverviewPage" Visibility="{x:Bind SectionVisibility('Overview', SelectedSection), Mode=OneWay}" />
                 <pages:LanDevicesPage x:Name="LanDevicesPage" Visibility="{x:Bind SectionVisibility('Lan', SelectedSection), Mode=OneWay}" />
-                <pages:PeerDevicePage x:Name="PeerDetailsPage" Margin="24,12" Visibility="{x:Bind SectionVisibility('PeerDevice', SelectedSection), Mode=OneWay}" />
+                <pages:PeerDevicePage
+                    x:Name="PeerDetailsPage"
+                    Margin="24,12"
+                    Visibility="{x:Bind SectionVisibility('PeerDevice', SelectedSection), Mode=OneWay}" />
                 <pages:RemoteConnectPage x:Name="RemoteConnectPage" Visibility="{x:Bind SectionVisibility('RemoteConnect', SelectedSection), Mode=OneWay}" />
                 <pages:QuickLaunchPage x:Name="QuickLaunchPage" Visibility="{x:Bind SectionVisibility('QuickLaunch', SelectedSection), Mode=OneWay}" />
                 <pages:PortMappingPage x:Name="PortMappingPage" Visibility="{x:Bind SectionVisibility('PortMapping', SelectedSection), Mode=OneWay}" />
@@ -121,34 +166,83 @@
                 <pages:TouchLayoutsPage x:Name="TouchLayoutsPage" Visibility="{x:Bind SectionVisibility('TouchLayouts', SelectedSection), Mode=OneWay}" />
                 <pages:AccountPage x:Name="AccountPage" Visibility="{x:Bind SectionVisibility('Account', SelectedSection), Mode=OneWay}" />
                 <pages:SettingsPage x:Name="SettingsPage" Visibility="{x:Bind SectionVisibility('Settings', SelectedSection), Mode=OneWay}" />
-                <Frame x:Name="PageFrame" Margin="24" Visibility="{x:Bind SectionVisibility('Gamepad', SelectedSection), Mode=OneWay}" />
+                <Frame
+                    x:Name="PageFrame"
+                    Margin="24"
+                    Visibility="{x:Bind SectionVisibility('Gamepad', SelectedSection), Mode=OneWay}" />
             </Grid>
         </NavigationView>
-        <Grid x:Name="RemoteLockOverlay" Grid.RowSpan="2" Visibility="Collapsed"
-              Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20" MaxWidth="460">
-                <TextBlock x:Name="RemoteLockTitleText" FontSize="24" FontWeight="SemiBold"
-                           HorizontalAlignment="Center" TextAlignment="Center" />
-                <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="24,20">
-                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="18" RowSpacing="12">
-                        <TextBlock x:Name="RemoteLockControllerLabelText" Grid.Row="0" Grid.Column="0"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="RemoteLockControllerValueText" Grid.Row="0" Grid.Column="1"
-                                   FontWeight="SemiBold" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
-                                   VerticalAlignment="Center" />
-                        <TextBlock x:Name="RemoteLockModeLabelText" Grid.Row="1" Grid.Column="0"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="RemoteLockModeValueText" Grid.Row="1" Grid.Column="1"
-                                   FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                        <TextBlock x:Name="RemoteLockDurationLabelText" Grid.Row="2" Grid.Column="0"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                        <TextBlock x:Name="RemoteLockDurationValueText" Grid.Row="2" Grid.Column="1"
-                                   FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        <Grid
+            x:Name="RemoteLockOverlay"
+            Grid.RowSpan="2"
+            Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+            Visibility="Collapsed">
+            <StackPanel
+                MaxWidth="460"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="20">
+                <TextBlock
+                    x:Name="RemoteLockTitleText"
+                    HorizontalAlignment="Center"
+                    FontSize="24"
+                    FontWeight="SemiBold"
+                    TextAlignment="Center" />
+                <Border Padding="24,20" Style="{StaticResource OsmiumCardContainerStyle}">
+                    <Grid
+                        ColumnDefinitions="Auto,*"
+                        ColumnSpacing="18"
+                        RowDefinitions="Auto,Auto,Auto"
+                        RowSpacing="12">
+                        <TextBlock
+                            x:Name="RemoteLockControllerLabelText"
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock
+                            x:Name="RemoteLockControllerValueText"
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            FontWeight="SemiBold"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            x:Name="RemoteLockModeLabelText"
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock
+                            x:Name="RemoteLockModeValueText"
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            FontWeight="SemiBold" />
+                        <TextBlock
+                            x:Name="RemoteLockDurationLabelText"
+                            Grid.Row="2"
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock
+                            x:Name="RemoteLockDurationValueText"
+                            Grid.Row="2"
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            FontWeight="SemiBold" />
                     </Grid>
                 </Border>
-                <Button x:Name="HostLockDisconnectButton" HorizontalAlignment="Center" MinWidth="260" Height="48"
-                        Click="HostLockDisconnect_Click" />
+                <Button
+                    x:Name="HostLockDisconnectButton"
+                    Height="48"
+                    MinWidth="260"
+                    HorizontalAlignment="Center"
+                    Click="HostLockDisconnect_Click" />
             </StackPanel>
         </Grid>
     </Grid>
-</Window>
+</essential:WindowEx>

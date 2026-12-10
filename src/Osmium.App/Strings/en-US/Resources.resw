@@ -3129,6 +3129,33 @@ Allow connection?</value>
   <data name="QL_SelectHostLabel" xml:space="preserve">
     <value>Target Computer (online same-account PCs with Quick Launch enabled)</value>
   </data>
+  <data name="Xaml_QL_SelectHostLabel_Text.Text" xml:space="preserve">
+    <value>Eligible target hosts</value>
+  </data>
+  <data name="Xaml_QL_NoEligibleHostDesc_Text.Text" xml:space="preserve">
+    <value>No online same-account computers have Quick Launch enabled yet. Enable it on a target computer first.</value>
+  </data>
+  <data name="Xaml_QL_StepHost_Text.Text" xml:space="preserve">
+    <value>1 · Select host</value>
+  </data>
+  <data name="Xaml_QL_StepBrowse_Text.Text" xml:space="preserve">
+    <value>2 · Choose executable</value>
+  </data>
+  <data name="Xaml_QL_StepConfirm_Text.Text" xml:space="preserve">
+    <value>3 · Review and save</value>
+  </data>
+  <data name="Xaml_QL_ReviewTitle_Text.Text" xml:space="preserve">
+    <value>Review Quick Launch app</value>
+  </data>
+  <data name="Xaml_QL_ReviewHost_Text.Text" xml:space="preserve">
+    <value>Target host</value>
+  </data>
+  <data name="Xaml_QL_ReviewPath_Text.Text" xml:space="preserve">
+    <value>Validated executable</value>
+  </data>
+  <data name="Xaml_QL_BackStep_Content.Content" xml:space="preserve">
+    <value>Back</value>
+  </data>
   <data name="QL_SelectDirLabel" xml:space="preserve">
     <value>Select Directory or Executable on Target PC</value>
   </data>
@@ -5336,7 +5363,7 @@ Pairing code {2}</value>
   <data name="Xaml_Punch_only_Content.Content" xml:space="preserve">
     <value>Punch only</value>
   </data>
-  <data name="Xaml_QL_AddAppBtn_Header.Header" xml:space="preserve">
+  <data name="Xaml_QL_AddAppBtn_Header.Text" xml:space="preserve">
     <value>Add App</value>
   </data>
   <data name="Xaml_QL_DrivesBtn_Content.Content" xml:space="preserve">
@@ -5463,6 +5490,9 @@ Pairing code {2}</value>
     <value>Send registration code</value>
   </data>
   <data name="Xaml_Session_Content.Content" xml:space="preserve">
+    <value>Session</value>
+  </data>
+  <data name="Xaml_Session_MenuLabel_Text.Text" xml:space="preserve">
     <value>Session</value>
   </data>
   <data name="Xaml_Session_CtrlAltDel_Text.Text" xml:space="preserve">
@@ -5837,9 +5867,6 @@ Pairing code {2}</value>
   <data name="Home_HostActionFailed" xml:space="preserve">
     <value>Could not complete the remote session operation.</value>
   </data>
-  <data name="Xaml_QL_LocalPolicy_Header.Header" xml:space="preserve">
-    <value>Allow Quick Launch on this computer</value>
-  </data>
   <data name="Xaml_QL_LoggedOutTitle_Text.Text" xml:space="preserve">
     <value>Sign in required</value>
   </data>
@@ -5872,5 +5899,38 @@ Pairing code {2}</value>
   </data>
   <data name="Xaml_Assist_GoLoginBtn.Content" xml:space="preserve">
     <value>Sign In</value>
+  </data>
+  <data name="Xaml_QL_AddAppBtn_Content.Content" xml:space="preserve">
+    <value>Add App</value>
+  </data>
+  <data name="Xaml_QL_LocalPolicyTitle_Text.Text" xml:space="preserve">
+    <value>Allow Quick Launch on this computer</value>
+  </data>
+  <data name="Xaml_QL_LocalPolicyDesc_Text.Text" xml:space="preserve">
+    <value>Let devices signed into the same account browse folders, add apps, and start remote sessions here.</value>
+  </data>
+  <data name="Xaml_QL_Loading_Text.Text" xml:space="preserve">
+    <value>Loading apps...</value>
+  </data>
+  <data name="Xaml_QL_EmptyTitle_Text.Text" xml:space="preserve">
+    <value>No apps added yet</value>
+  </data>
+  <data name="Xaml_QL_EmptyDesc_Text.Text" xml:space="preserve">
+    <value>Choose a same-account computer with Quick Launch enabled, then select an executable to add its launcher icon.</value>
+  </data>
+  <data name="Xaml_QL_EmptyAdd_Content.Content" xml:space="preserve">
+    <value>Add App</value>
+  </data>
+  <data name="Xaml_QL_LaunchLocal_Content.Content" xml:space="preserve">
+    <value>Launch Locally</value>
+  </data>
+  <data name="Xaml_QL_LaunchRemote_Content.Content" xml:space="preserve">
+    <value>Launch &amp; Remote Control</value>
+  </data>
+  <data name="Xaml_QL_Delete_Content.Content" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Xaml_QL_CloseWizard_Content.Content" xml:space="preserve">
+    <value>Close</value>
   </data>
 </root>

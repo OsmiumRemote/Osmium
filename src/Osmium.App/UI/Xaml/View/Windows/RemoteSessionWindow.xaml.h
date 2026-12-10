@@ -87,6 +87,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Input_KeyDown(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const&);
         void Input_KeyUp(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const&);
         void Input_LostFocus(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void DisplayTab_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void DisplayTab_PointerEntered(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
+        void DisplayTab_PointerExited(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
 
     private:
         struct SessionKeyboardHook;
@@ -112,6 +115,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Resize();
         bool RestoreWindowPlacement(::Osmium::Core::RemoteSessionWindowSize const& placement, bool recenter);
         void CaptureWindowPlacement();
+        void RefreshDisplayTabs();
+        void UpdateDisplayTabSelection();
+        void UpdateTitleNetworkStats(::OsmiumClientStats const& stats, bool ended);
         void CollapseFullscreenBar();
         void UpdateDesktopPair(bool displaysChanged = false);
         std::optional<DesktopPairLayout> GetDesktopPairLayout() const;
@@ -124,6 +130,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void ApplyVolume();
         void ApplyVirtualAudio();
         void RefreshLocalMicMenu();
+        void SaveOutputVolumePreference() noexcept;
         void ApplyVideoOptions();
         void RefreshFrameRateMenu();
         void RefreshResolutionMenu();
@@ -153,6 +160,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool CanChangeHostDisplay() const noexcept;
         void SwitchDisplay(int index);
         void SetHostDisplaySetting(int setting, int value, std::uint32_t token, int index);
+        void SyncHostDisplaySettingsMenu();
+        void RefreshHostDisplaySettingMenus();
+        bool ApplyNativeViewRotation(int quarterTurns);
         winrt::Windows::Foundation::Rect VideoViewport();
         bool BeginPan(winrt::Windows::Foundation::Point point);
         bool ContinuePan(winrt::Windows::Foundation::Point point);
@@ -174,6 +184,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool CanForwardKeyboardInput() const noexcept;
 
         winrt::Osmium::ViewModels::RemoteSessionViewModel m_viewModel;
+        std::vector<::Osmium::Core::HostDisplayStatus> m_renderedDisplayTabs;
+        int m_hoveredDisplayIndex{ -1 };
         std::unique_ptr<SessionKeyboardHook, SessionKeyboardHookDeleter> m_keyboardHook;
         // App owns the controller; Stop joins the hook thread before clearing this borrowed pointer.
         ::Osmium::Core::BossKeyController* m_bossKeyController{};
@@ -189,9 +201,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         std::uint64_t m_transferRevision{};
         std::chrono::steady_clock::time_point m_transferExpires{};
         std::map<int, winrt::Microsoft::UI::Input::InputCursor> m_cursorCache;
-        winrt::Microsoft::UI::Input::InputCursor m_remoteCursorImage{nullptr};
+        winrt::Microsoft::UI::Input::InputCursor m_remoteCursorImage{ nullptr };
         void* m_remoteCursorImageHandle{};
-        int m_remoteCursorImageShape{-1};
+        int m_remoteCursorImageShape{ -1 };
         std::uint64_t m_cursorImageRevision{};
         winrt::Microsoft::UI::Input::InputCursor m_blankCursor{ nullptr };
         std::set<std::uint16_t> m_shortcutKeys;
@@ -214,8 +226,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             int Route;
         };
         std::deque<NetworkSample> m_networkSamples;
-        bool m_showNetworkOsd{}, m_automaticRelayFallback{true};
-        ::Osmium::Core::NetworkOsdSize m_networkOsdSize{::Osmium::Core::NetworkOsdSize::Medium};
+        bool m_showNetworkOsd{}, m_automaticRelayFallback{ true };
+        ::Osmium::Core::NetworkOsdSize m_networkOsdSize{ ::Osmium::Core::NetworkOsdSize::Medium };
         float m_panX{}, m_panY{};
         winrt::Windows::Foundation::Point m_panLast{};
         bool m_panning{}, m_menuOpen{}, m_restoredDisplay{};
@@ -224,7 +236,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         std::uint32_t m_desktopPairRequestId{};
         std::chrono::steady_clock::time_point m_desktopPairRequestAt{}, m_desktopPairSentAt{};
         std::optional<DesktopPairLayout> m_desktopPairLayout;
-        winrt::Microsoft::UI::Windowing::OverlappedPresenter m_desktopPairPresenter{nullptr};
+        winrt::Microsoft::UI::Windowing::OverlappedPresenter m_desktopPairPresenter{ nullptr };
         std::optional<std::array<int, 4>> m_preImmersiveWindowBounds;
         bool m_hostStatusReceived{};
         int m_displayMode{};
