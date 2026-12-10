@@ -323,6 +323,8 @@ private final class AnnouncementWindowController: NSObject, NSWindowDelegate {
 
 final class OsmiumNativePlugin: NSObject, FlutterPlugin {
   private let registry: FlutterTextureRegistry
+  private weak var window: NSWindow?
+  private static weak var lastKeyWindow: NSWindow?
   private let events = InputEvents()
   private var video: VideoTexture?
   private var mouseMonitor: Any?
@@ -342,19 +344,28 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
   private var announcementWindow: AnnouncementWindowController?
 
   static func register(with registrar: FlutterPluginRegistrar) {
-    let plugin = OsmiumNativePlugin(registry: registrar.textures)
+    register(with: registrar, window: NSApp.mainWindow)
+  }
+
+  @discardableResult
+  static func register(with registrar: FlutterPluginRegistrar, window: NSWindow?) -> OsmiumNativePlugin {
+    let plugin = OsmiumNativePlugin(registry: registrar.textures, window: window)
     registrar.addMethodCallDelegate(plugin, channel: FlutterMethodChannel(
       name: "com.osmium.mac/native", binaryMessenger: registrar.messenger))
     FlutterEventChannel(name: "com.osmium.mac/input_events", binaryMessenger: registrar.messenger)
       .setStreamHandler(plugin.events)
+    return plugin
   }
 
-  private init(registry: FlutterTextureRegistry) {
+  private init(registry: FlutterTextureRegistry, window: NSWindow?) {
     self.registry = registry
+    self.window = window
     super.init()
     events.onChange = { [weak self] in self?.updateGamepadTimer() }
     NotificationCenter.default.addObserver(self, selector: #selector(lostFocus),
-      name: NSWindow.didResignKeyNotification, object: nil)
+      name: NSWindow.didResignKeyNotification, object: window)
+    NotificationCenter.default.addObserver(self, selector: #selector(becameKey),
+      name: NSWindow.didBecomeKeyNotification, object: window)
     NotificationCenter.default.addObserver(self, selector: #selector(clearHostAttention),
       name: NSApplication.didBecomeActiveNotification, object: NSApp)
   }
@@ -379,9 +390,16 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
         result(AXIsProcessTrustedWithOptions(options as CFDictionary))
       } else { result(AXIsProcessTrusted()) }
-    case "isFullScreen": result(NSApp.keyWindow?.styleMask.contains(.fullScreen) ?? false)
+    case "openSessionWindow":
+      guard window is MainFlutterWindow, let delegate = NSApp.delegate as? AppDelegate,
+            let name = args["port"] as? String, let title = args["title"] as? String else {
+        result(false)
+        return
+      }
+      delegate.openSessionWindow(port: name, title: title, result: result)
+    case "isFullScreen": result(window?.styleMask.contains(.fullScreen) ?? false)
     case "setFullScreen":
-      if let window = NSApp.keyWindow ?? NSApp.mainWindow, window.styleMask.contains(.fullScreen) != enabled {
+      if let window, window.styleMask.contains(.fullScreen) != enabled {
         window.toggleFullScreen(nil)
       }
       result(nil)
@@ -738,12 +756,13 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       return false
     }
     if mouseMonitor != nil { return true }
-    guard NSApp.keyWindow != nil, CGAssociateMouseAndMouseCursorPosition(0) == .success else { return false }
+    guard let window, window.isKeyWindow,
+          CGAssociateMouseAndMouseCursorPosition(0) == .success else { return false }
     NSCursor.hide()
     mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [
       .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .keyDown
     ]) { [weak self] event in
-      guard let self else { return event }
+      guard let self, self.window?.isKeyWindow == true else { return event }
       if event.type == .keyDown {
         if event.keyCode == 53 { self.lostFocus(); return nil }  // Escape
         return event
@@ -810,7 +829,7 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       if let tap = systemKeyTap, AXIsProcessTrusted() { CGEvent.tapEnable(tap: tap, enable: true) }
       return false
     }
-    guard NSApp.isActive, NSApp.keyWindow != nil, let sink = events.sink else { return false }
+    guard NSApp.isActive, window?.isKeyWindow == true, let sink = events.sink else { return false }
     let key = event.getIntegerValueField(.keyboardEventKeycode)
     if type == .keyUp {
       guard let usage = interceptedKeys.removeValue(forKey: key) else { return false }
@@ -857,12 +876,26 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
     }
   }
 
+  @objc private func becameKey() {
+    Self.lastKeyWindow = window
+  }
+
   @objc private func lostFocus() {
     releaseSystemKeys()
     if mouseMonitor != nil {
       _ = setPointerCapture(false)
       events.sink?(["kind": "pointer_capture_lost"])
     }
+  }
+
+  func closeSessionResources() {
+    lostFocus()
+    _ = setSystemKeyCapture(false)
+    setPreventSleep(false)
+    gamepadTimer?.invalidate()
+    gamepadTimer = nil
+    video?.close()
+    video = nil
   }
 
   private func runSystemEvents(_ command: String) -> Bool {
@@ -911,7 +944,11 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
 
   private func pollGamepads() {
     syncControllers()
-    let count = NSApp.isActive || backgroundGamepad ? pads.count : 0
+    // Also preserve the background-gamepad option for the most recent key window.
+    let acceptsGamepad = NSApp.isActive
+      ? window?.isKeyWindow == true
+      : backgroundGamepad && Self.lastKeyWindow === window
+    let count = acceptsGamepad ? pads.count : 0
     for i in Array(lastStates.keys) where i >= count {
       lastStates.removeValue(forKey: i)
       sendPadDisconnect(i)

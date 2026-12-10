@@ -10,7 +10,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
-    OsmiumNativePlugin.register(with: flutterViewController.registrar(forPlugin: "OsmiumNativePlugin"))
+    OsmiumNativePlugin.register(with: flutterViewController.registrar(forPlugin: "OsmiumNativePlugin"), window: self)
     contentMinSize = NSSize(width: 760, height: 520)
     acceptsMouseMovedEvents = true
 

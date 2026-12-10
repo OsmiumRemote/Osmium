@@ -96,6 +96,7 @@ class OsmiumSettings {
     this.fileTransferEnabled = true,
     this.fileTransferDirection = FileTransferDirection.bidirectional,
     this.sessionWindowMode = SessionWindowMode.windowed,
+    this.confirmCloseSessionWindow = true,
     this.commandKeyMapping = CommandKeyMapping.ctrl,
     this.captureSystemKeys = false,
     this.absoluteMouse = true,
@@ -224,6 +225,7 @@ class OsmiumSettings {
   final bool fileTransferEnabled;
   final FileTransferDirection fileTransferDirection;
   final SessionWindowMode sessionWindowMode;
+  final bool confirmCloseSessionWindow;
   final CommandKeyMapping commandKeyMapping;
 
   /// Swallow Cmd+Tab and other system shortcuts while streaming
@@ -318,6 +320,7 @@ class OsmiumSettings {
     bool? fileTransferEnabled,
     FileTransferDirection? fileTransferDirection,
     SessionWindowMode? sessionWindowMode,
+    bool? confirmCloseSessionWindow,
     CommandKeyMapping? commandKeyMapping,
     bool? captureSystemKeys,
     bool? absoluteMouse,
@@ -394,6 +397,7 @@ class OsmiumSettings {
       fileTransferDirection:
           fileTransferDirection ?? this.fileTransferDirection,
       sessionWindowMode: sessionWindowMode ?? this.sessionWindowMode,
+      confirmCloseSessionWindow: confirmCloseSessionWindow ?? this.confirmCloseSessionWindow,
       commandKeyMapping: commandKeyMapping ?? this.commandKeyMapping,
       captureSystemKeys: captureSystemKeys ?? this.captureSystemKeys,
       absoluteMouse: absoluteMouse ?? this.absoluteMouse,
@@ -472,6 +476,7 @@ class OsmiumSettings {
     'fileTransferEnabled': fileTransferEnabled,
     'fileTransferDirection': fileTransferDirection.index,
     'sessionWindowMode': sessionWindowMode.index,
+    'confirmCloseSessionWindow': confirmCloseSessionWindow,
     'commandKeyMapping': commandKeyMapping.index,
     'captureSystemKeys': captureSystemKeys,
     'absoluteMouse': absoluteMouse,
@@ -571,6 +576,7 @@ class OsmiumSettings {
         json['sessionWindowMode'],
         SessionWindowMode.windowed,
       ),
+      confirmCloseSessionWindow: json['confirmCloseSessionWindow'] != false,
       commandKeyMapping: enumAt(
         CommandKeyMapping.values,
         json['commandKeyMapping'],

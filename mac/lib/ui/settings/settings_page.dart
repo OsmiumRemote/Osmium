@@ -975,6 +975,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               onChanged: (v) => save(s.copyWith(sessionWindowMode: v)),
             ),
           ),
+          if (Platform.isMacOS)
+            _Row(
+              title: '关闭远控窗口前确认',
+              trailing: _Switch(
+                label: '关闭远控窗口前确认',
+                value: s.confirmCloseSessionWindow,
+                onChanged: (v) => save(s.copyWith(confirmCloseSessionWindow: v)),
+              ),
+            ),
         ],
       ),
       _Group(
