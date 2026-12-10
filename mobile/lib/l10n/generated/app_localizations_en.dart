@@ -615,6 +615,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get externalMouseSensitivity => 'External mouse sensitivity';
 
   @override
+  String get externalScrollSensitivity => 'External scroll sensitivity';
+
+  @override
   String get ime => 'IME';
 
   @override

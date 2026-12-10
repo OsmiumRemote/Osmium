@@ -604,6 +604,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get externalMouseSensitivity => '外接鼠标灵敏度';
 
   @override
+  String get externalScrollSensitivity => '外接滚动灵敏度';
+
+  @override
   String get ime => '输入法';
 
   @override

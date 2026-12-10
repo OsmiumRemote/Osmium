@@ -81,6 +81,7 @@ class OsmiumSettings {
     this.gameLookSensitivity = 1.0,
     this.touchTapMode = false,
     this.capturedMouseSensitivity = 1.0,
+    this.externalScrollSensitivity = defaultExternalScrollSensitivity,
     this.cursorSizeMode = CursorSizeMode.controller,
     this.cursorScale = 1.0,
     this.precisionMagnifierEnabled = true,
@@ -129,6 +130,7 @@ class OsmiumSettings {
   final bool touchTapMode;
 
   final double capturedMouseSensitivity;
+  final double externalScrollSensitivity;
   final CursorSizeMode cursorSizeMode;
   final double cursorScale;
   final bool precisionMagnifierEnabled;
@@ -150,6 +152,9 @@ class OsmiumSettings {
   static const int unlockedMaxBitrateKbps = 500000;
   static const double minCursorScale = 0.5;
   static const double maxCursorScale = 1.5;
+  static const double minExternalScrollSensitivity = 0.1;
+  static const double maxExternalScrollSensitivity = 2.0;
+  static const double defaultExternalScrollSensitivity = 1.0;
 
   int get maxBitrateKbps =>
       unlockBitrate ? unlockedMaxBitrateKbps : defaultMaxBitrateKbps;
@@ -244,6 +249,7 @@ class OsmiumSettings {
     double? gameLookSensitivity,
     bool? touchTapMode,
     double? capturedMouseSensitivity,
+    double? externalScrollSensitivity,
     CursorSizeMode? cursorSizeMode,
     double? cursorScale,
     bool? precisionMagnifierEnabled,
@@ -288,6 +294,8 @@ class OsmiumSettings {
       touchTapMode: touchTapMode ?? this.touchTapMode,
       capturedMouseSensitivity:
           capturedMouseSensitivity ?? this.capturedMouseSensitivity,
+      externalScrollSensitivity:
+          externalScrollSensitivity ?? this.externalScrollSensitivity,
       cursorSizeMode: cursorSizeMode ?? this.cursorSizeMode,
       cursorScale: cursorScale ?? this.cursorScale,
       precisionMagnifierEnabled:
@@ -336,6 +344,7 @@ class OsmiumSettings {
     'gameLookSensitivity': gameLookSensitivity,
     'touchTapMode': touchTapMode,
     'capturedMouseSensitivity': capturedMouseSensitivity,
+    'externalScrollSensitivity': externalScrollSensitivity,
     'cursorSizeMode': cursorSizeMode.index,
     'cursorScale': cursorScale,
     'precisionMagnifierEnabled': precisionMagnifierEnabled,
@@ -407,6 +416,7 @@ class OsmiumSettings {
           orElse: () => StreamDisplaySource.fixed,
         );
 
+    final scrollSensitivity = json['externalScrollSensitivity'];
     return OsmiumSettings(
       controlMode: enumAt(
         ControlMode.values,
@@ -424,6 +434,13 @@ class OsmiumSettings {
       capturedMouseSensitivity:
           ((json['capturedMouseSensitivity'] as num?)?.toDouble() ?? 1.0)
               .clamp(0.4, 2.5),
+      externalScrollSensitivity:
+          scrollSensitivity is num && scrollSensitivity.isFinite
+          ? scrollSensitivity.toDouble().clamp(
+              minExternalScrollSensitivity,
+              maxExternalScrollSensitivity,
+            )
+          : defaultExternalScrollSensitivity,
       cursorSizeMode: enumAt(
         CursorSizeMode.values,
         json['cursorSizeMode'],

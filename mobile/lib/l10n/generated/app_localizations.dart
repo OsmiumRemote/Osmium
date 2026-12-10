@@ -1177,6 +1177,8 @@ abstract class AppLocalizations {
   /// **'External mouse sensitivity'**
   String get externalMouseSensitivity;
 
+  String get externalScrollSensitivity;
+
   /// No description provided for @ime.
   ///
   /// In en, this message translates to:

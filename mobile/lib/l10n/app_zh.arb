@@ -189,6 +189,7 @@
   "physicalKeyboardAccessibilityUnavailable": "无法打开系统无障碍设置",
   "captureExternalMouse": "外接鼠标捕获",
   "externalMouseSensitivity": "外接鼠标灵敏度",
+  "externalScrollSensitivity": "外接滚动灵敏度",
   "ime": "输入法",
   "phoneIme": "手机输入法",
   "floatingKeyboard": "悬浮键盘",

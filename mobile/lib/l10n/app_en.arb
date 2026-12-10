@@ -189,6 +189,7 @@
   "physicalKeyboardAccessibilityUnavailable": "Could not open Accessibility settings",
   "captureExternalMouse": "Capture external mouse",
   "externalMouseSensitivity": "External mouse sensitivity",
+  "externalScrollSensitivity": "External scroll sensitivity",
   "ime": "IME",
   "phoneIme": "Phone keyboard",
   "floatingKeyboard": "Floating keyboard",

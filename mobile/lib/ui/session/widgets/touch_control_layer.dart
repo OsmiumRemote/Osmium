@@ -167,6 +167,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
   // InputMouseButton ids: 1 left, 2 middle, 3 right.
   static const int _leftButton = 1;
   static const int _rightButton = 3;
+  static const double _trackpadWheelUnitsPerPixel = 120 / 96;
 
   static const Duration _holdDelay = Duration(milliseconds: 380);
   static const Duration _tapDragHoldDelay = Duration(milliseconds: 80);
@@ -754,13 +755,24 @@ class TouchControlLayerState extends State<TouchControlLayer>
     _syncPhysicalMouseButtons(e.buttons);
   }
 
-  void _onPointerSignal(PointerSignalEvent e, Size viewport) {
+  void _onPointerSignal(PointerSignalEvent e) {
     if (e is! PointerScrollEvent || widget.controller.pointerCaptureActive) {
       return;
     }
     widget.onUserInteraction();
     final rawDx = e.scrollDelta.dx;
     final rawDy = e.scrollDelta.dy;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final unitsPerPixel = e.kind == PointerDeviceKind.trackpad
+          ? _trackpadWheelUnitsPerPixel
+          : 3.0;
+      widget.controller.sendExternalMouseWheel(
+        dx: -rawDx * unitsPerPixel,
+        dy: -rawDy * unitsPerPixel,
+      );
+      return;
+    }
+
     int scaleDelta(double d) {
       if (d == 0) return 0;
       final scaled = (-d * 3).round().clamp(-600, 600);
@@ -1668,7 +1680,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
                   onPointerUp: (e) => _onPointerUp(e, viewport),
                   onPointerCancel: (e) => _onPointerCancel(e, viewport),
                   onPointerHover: (e) => _onPointerHover(e, viewport),
-                  onPointerSignal: (e) => _onPointerSignal(e, viewport),
+                  onPointerSignal: _onPointerSignal,
                   child: const SizedBox.expand(),
                 ),
               ),

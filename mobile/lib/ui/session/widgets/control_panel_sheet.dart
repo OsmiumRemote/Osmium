@@ -807,6 +807,19 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
                       ),
                     ),
                 ],
+                if (Platform.isAndroid) ...[
+                  _panelDivider(),
+                  SessionSliderRow(
+                    label: context.l10n.externalScrollSensitivity,
+                    valueText: '${(s.externalScrollSensitivity * 100).round()}%',
+                    value: s.externalScrollSensitivity,
+                    min: OsmiumSettings.minExternalScrollSensitivity,
+                    max: OsmiumSettings.maxExternalScrollSensitivity,
+                    onChanged: (v) => widget.onSettingsChanged(
+                      s.copyWith(externalScrollSensitivity: v),
+                    ),
+                  ),
+                ],
                 _panelDivider(),
                 SessionSliderRow(
                   label: OsmiumStrings.lookSpeed,

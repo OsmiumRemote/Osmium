@@ -405,6 +405,7 @@ class RemoteSessionController extends ChangeNotifier {
   bool _pointerCaptureActive = false;
   double _capturedMouseRemainderX = 0;
   double _capturedMouseRemainderY = 0;
+  Offset _externalScrollRemainder = Offset.zero;
   final _pendingMouseClicks = <int, Timer>{};
   bool get pointerCaptureActive => _pointerCaptureActive;
 
@@ -2478,8 +2479,10 @@ class RemoteSessionController extends ChangeNotifier {
         }
         break;
       case NativePointerWheelEvent(:final dx, :final dy):
-        if (!_viewOnly) {
-          engine.sendMouseWheel(_sessionHandle, dx: dx, dy: dy);
+        if (Platform.isAndroid) {
+          sendExternalMouseWheel(dx: dx, dy: dy);
+        } else {
+          sendMouseWheel(dx: dx.toInt(), dy: dy.toInt());
         }
         break;
       case NativePhysicalKeyEvent(
@@ -2715,6 +2718,25 @@ class RemoteSessionController extends ChangeNotifier {
     engine.sendMouseWheel(_sessionHandle, dx: dx, dy: dy);
   }
 
+  void sendExternalMouseWheel({required double dx, required double dy}) {
+    final session = _sessionHandle;
+    if (_viewOnly || session == null || !dx.isFinite || !dy.isFinite) return;
+
+    const wheelUnitsPerPixel = 3;
+    final sensitivity = _settings.externalScrollSensitivity;
+    final limit = 600.0 * min(sensitivity, 1.0);
+    final x =
+        (dx * sensitivity).clamp(-limit, limit) + _externalScrollRemainder.dx;
+    final y =
+        (dy * sensitivity).clamp(-limit, limit) + _externalScrollRemainder.dy;
+    final wheelX = (x / wheelUnitsPerPixel).truncate() * wheelUnitsPerPixel;
+    final wheelY = (y / wheelUnitsPerPixel).truncate() * wheelUnitsPerPixel;
+    _externalScrollRemainder = Offset(x - wheelX, y - wheelY);
+    if (wheelX != 0 || wheelY != 0) {
+      engine.sendMouseWheel(session, dx: wheelX, dy: wheelY);
+    }
+  }
+
   int _touchSeq = 0;
 
   /// Native Windows touch; only for hosts reporting
@@ -2886,6 +2908,9 @@ class RemoteSessionController extends ChangeNotifier {
   void applySettings(OsmiumSettings next) {
     final previous = _settings;
     _settings = next;
+    if (previous.externalScrollSensitivity != next.externalScrollSensitivity) {
+      _externalScrollRemainder = Offset.zero;
+    }
     if (previous.automaticRelayFallback != next.automaticRelayFallback ||
         previous.connectionMode != next.connectionMode) {
       engine.setAutomaticRelayFallback(
@@ -3096,6 +3121,7 @@ class RemoteSessionController extends ChangeNotifier {
     _pointerCaptureActive = active;
     _capturedMouseRemainderX = 0;
     _capturedMouseRemainderY = 0;
+    _externalScrollRemainder = Offset.zero;
     _syncMouseMode();
     notifyListeners();
   }
@@ -3123,6 +3149,7 @@ class RemoteSessionController extends ChangeNotifier {
     if (viewOnlyLocked) return;
     if (!_viewOnly) setPhysicalKeyboardActive(false);
     _viewOnly = !_viewOnly;
+    _externalScrollRemainder = Offset.zero;
     if (Platform.isAndroid &&
         _settings.controlMode == ControlMode.precisionMouse) {
       _syncMouseMode();
@@ -3362,6 +3389,7 @@ class RemoteSessionController extends ChangeNotifier {
       _pointerCaptureActive = false;
       await platformBridge.setPointerCapture(false);
     }
+    _externalScrollRemainder = Offset.zero;
 
     for (final button in _pendingMouseClicks.keys.toList()) {
       _finishMouseClick(button);
