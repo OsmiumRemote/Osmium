@@ -749,6 +749,14 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
                     ),
                   ),
                   _panelDivider(),
+                  SessionToggleRow(
+                    label: context.l10n.precisionMouseAcceleration,
+                    value: s.precisionMouseAccelerationEnabled,
+                    onChanged: (v) => widget.onSettingsChanged(
+                      s.copyWith(precisionMouseAccelerationEnabled: v),
+                    ),
+                  ),
+                  _panelDivider(),
                   SessionSliderRow(
                     label: context.l10n.pointerSpeed,
                     valueText: '${s.cursorSensitivity.toStringAsFixed(2)}x',
@@ -806,6 +814,19 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
                         s.copyWith(capturedMouseSensitivity: v),
                       ),
                     ),
+                ],
+                if (Platform.isAndroid) ...[
+                  _panelDivider(),
+                  SessionSliderRow(
+                    label: context.l10n.externalScrollSensitivity,
+                    valueText: '${(s.externalScrollSensitivity * 100).round()}%',
+                    value: s.externalScrollSensitivity,
+                    min: OsmiumSettings.minExternalScrollSensitivity,
+                    max: OsmiumSettings.maxExternalScrollSensitivity,
+                    onChanged: (v) => widget.onSettingsChanged(
+                      s.copyWith(externalScrollSensitivity: v),
+                    ),
+                  ),
                 ],
                 _panelDivider(),
                 SessionSliderRow(

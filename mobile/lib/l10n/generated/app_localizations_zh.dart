@@ -70,6 +70,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get showButtons => '显示按键';
 
   @override
+  String get hideButtons => '隐藏按键';
+
+  @override
   String get gameMode => '右手转向';
 
   @override
@@ -241,6 +244,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get comboKey => '组合键';
 
   @override
+  String get touchComboHint => '按发送顺序选择按键';
+
+  @override
   String get mouse => '鼠标';
 
   @override
@@ -254,6 +260,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mouseRight => '鼠标右键';
+
+  @override
+  String get touchWheelUp => '滚轮向上';
+
+  @override
+  String get touchWheelDown => '滚轮向下';
+
+  @override
+  String get touchToggleButtons => '显示或隐藏按键';
 
   @override
   String get shortMouseLeft => '左键';
@@ -604,6 +619,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get externalMouseSensitivity => '外接鼠标灵敏度';
 
   @override
+  String get externalScrollSensitivity => '外接滚动灵敏度';
+
+  @override
   String get ime => '输入法';
 
   @override
@@ -662,6 +680,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get yuv420DecodeFallback => 'YUV 4:4:4解码失败，此会话改用4:2:0。';
+
+  @override
+  String windowsFpsLimitNotice(int requested, int limit) =>
+      '串流帧率设为${requested}帧/秒，超过被控Windows端的${limit}帧/秒上限。';
 
   @override
   String get unlock500MbpsCap => '解锁 500M 上限';
@@ -1333,6 +1355,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get precisionMouse => '精细鼠标';
+
+  @override
+  String get precisionMouseAcceleration => '鼠标加速';
+
+  @override
+  String get defaultPrecisionMouseAcceleration => '默认精细鼠标加速';
 
   @override
   String get precisionMagnifier => '精细放大镜';

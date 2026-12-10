@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 
 import 'package:osmium_mobile/core/constants/osmium_constants.dart';
 import 'package:osmium_mobile/core/constants/osmium_strings.dart';
+import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
+import 'package:osmium_mobile/core/models/host_status.dart';
 import 'package:osmium_mobile/core/models/touch_key_layout.dart';
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
@@ -121,6 +123,7 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
   static const _aimSlop = 8.0;
   static const _buttonAimSlop = 4.0;
   static const _leftButton = 1;
+  static const _touchKeepAlive = Duration(milliseconds: 250);
 
   final Map<String, _ButtonPress> _buttonPresses = {};
   final Set<String> _latchedButtons = {};
@@ -132,7 +135,10 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
   Offset _aimRemainder = Offset.zero;
   bool _aimMoving = false;
   bool _aimDragging = false;
+  bool _buttonsHidden = false;
+  Offset? _aimTouchPosition;
   Timer? _aimHoldTimer;
+  Timer? _aimTouchTimer;
   Timer? _wheelTimer;
   int _inputEpoch = 0;
   TouchButtonSpec? _draggingButton;
@@ -156,41 +162,51 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
   @override
   void didUpdateWidget(covariant TouchKeyOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.enabled != widget.enabled ||
+    final layoutChanged = !listEquals(oldWidget.buttons, widget.buttons);
+    final controllerChanged = oldWidget.controller != widget.controller;
+    final enabledChanged = oldWidget.enabled != widget.enabled;
+    if (layoutChanged || controllerChanged || enabledChanged) {
+      _buttonsHidden = false;
+    }
+    if (enabledChanged ||
         oldWidget.inputEnabled != widget.inputEnabled ||
         oldWidget.editing != widget.editing ||
         oldWidget.editorOpen != widget.editorOpen ||
         oldWidget.gameMode != widget.gameMode ||
-        oldWidget.controller != widget.controller ||
+        controllerChanged ||
         oldWidget.input != widget.input ||
-        !listEquals(oldWidget.buttons, widget.buttons)) {
-      _releaseInputs(oldWidget.input);
+        layoutChanged) {
+      _releaseInputs(oldWidget.input, oldWidget.controller);
     } else if (oldWidget.tapAsTouch != widget.tapAsTouch) {
-      _endAim(oldWidget.input);
+      _endAim(oldWidget.input, oldWidget.controller);
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
-      setState(() => _releaseInputs(widget.input));
+      setState(() => _releaseInputs(widget.input, widget.controller));
     }
   }
 
   @override
   void didChangeMetrics() {
-    if (mounted) setState(() => _releaseInputs(widget.input));
+    if (!mounted) return;
+    setState(() => _releaseInputs(widget.input, widget.controller));
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _releaseInputs(widget.input);
+    _releaseInputs(widget.input, widget.controller);
     super.dispose();
   }
 
-  void _releaseInputs(TouchInputRouter? input) {
-    _endAim(input);
+  void _releaseInputs(
+    TouchInputRouter? input,
+    RemoteSessionController? controller,
+  ) {
+    _endAim(input, controller);
     for (final id in {
       ..._buttonPresses.keys,
       ..._latchedButtons,
@@ -206,6 +222,23 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
     _wheelTimer = null;
     _aimRemainder = Offset.zero;
     _inputEpoch++;
+  }
+
+  void _activateCommand(TouchButtonAction action) {
+    if (!_canPlay) return;
+    switch (action) {
+      case TouchButtonAction.wheelUp:
+        widget.controller!.sendMouseWheel(dy: 120);
+      case TouchButtonAction.wheelDown:
+        widget.controller!.sendMouseWheel(dy: -120);
+      case TouchButtonAction.toggleVisibility:
+        setState(() {
+          _buttonsHidden = !_buttonsHidden;
+          if (_buttonsHidden) _releaseInputs(widget.input, widget.controller);
+        });
+      default:
+        break;
+    }
   }
 
   void _pressButton(TouchButtonSpec button, PointerDownEvent event) {
@@ -263,7 +296,10 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
   }
 
   void _turn(Offset delta) {
-    if (delta == Offset.zero) return;
+    if (delta == Offset.zero ||
+        (_aimDragging && widget.tapAsTouch && _aimTouchPosition == null)) {
+      return;
+    }
     final offset =
         _scaledAimDelta(delta, widget.lookSpeed, widget.lookSensitivity) +
         _aimRemainder;
@@ -296,12 +332,43 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
     _aimHoldTimer = Timer(_holdDelay, _startAimDrag);
   }
 
+  bool _supportsAimTouch(RemoteSessionController controller) {
+    final status = controller.hostStatus;
+    return status.touchInput && !status.requiresSecureDesktopInput;
+  }
+
   void _startAimDrag() {
-    if (!_canPlay || _aimPointer == null) return;
-    if (widget.tapAsTouch) _moveAimTo(_aimPosition);
-    _input.setMouseButton(_aimDragOwner, _leftButton);
+    if (!_canPlay || _aimPointer == null || _aimMoving) return;
     _aimDragging = true;
+    final controller = widget.controller!;
+    if (widget.tapAsTouch &&
+        _supportsAimTouch(controller) &&
+        !_input.isMouseButtonHeld(_leftButton)) {
+      final position = widget.placeCursor!(_aimPosition);
+      _aimTouchPosition = position;
+      _sendAimTouch(controller, position, TouchPhase.down);
+      _aimTouchTimer = Timer.periodic(_touchKeepAlive, (_) {
+        if (!_canPlay || !_supportsAimTouch(controller)) {
+          _endAim(widget.input, controller);
+        } else if (_aimTouchPosition case final point?) {
+          _sendAimTouch(controller, point, TouchPhase.move);
+        }
+      });
+    } else {
+      if (widget.tapAsTouch) _moveAimTo(_aimPosition);
+      _input.setMouseButton(_aimDragOwner, _leftButton);
+    }
     if (widget.enableHaptics) OsmiumHaptics.confirm();
+  }
+
+  void _sendAimTouch(
+    RemoteSessionController? controller,
+    Offset position,
+    TouchPhase phase,
+  ) {
+    controller?.sendTouch([
+      TouchContact(id: 0, phase: phase, x: position.dx, y: position.dy),
+    ]);
   }
 
   void _moveAimTo(Offset position) {
@@ -311,13 +378,23 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
 
   void _moveAim(Offset position) {
     final delta = position - _aimPosition;
-    if (delta == Offset.zero || (!_aimMoving && delta.distance <= _aimSlop)) {
+    if (delta == Offset.zero ||
+        (!_aimMoving && !_aimDragging && delta.distance <= _aimSlop)) {
       return;
     }
     _aimMoving = true;
     _aimPosition = position;
     _aimHoldTimer?.cancel();
-    if (_aimDragging && widget.tapAsTouch) {
+    if (_aimTouchPosition != null) {
+      final controller = widget.controller!;
+      if (!_supportsAimTouch(controller)) {
+        _endAim(widget.input, controller);
+        return;
+      }
+      final point = widget.placeCursor!(position);
+      _aimTouchPosition = point;
+      _sendAimTouch(controller, point, TouchPhase.move);
+    } else if (_aimDragging && widget.tapAsTouch) {
       _moveAimTo(position);
     } else {
       _turn(delta);
@@ -339,17 +416,32 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
         _tapAimPad(_aimPosition);
       }
     }
-    _endAim(widget.input);
+    _endAim(widget.input, widget.controller, canceled: !_canPlay);
   }
 
   void _onAimCancel(PointerCancelEvent event) {
-    if (event.pointer == _aimPointer) _endAim(widget.input);
+    if (event.pointer == _aimPointer) _endAim(widget.input, widget.controller);
   }
 
-  void _endAim(TouchInputRouter? input) {
+  void _endAim(
+    TouchInputRouter? input,
+    RemoteSessionController? controller, {
+    bool canceled = true,
+  }) {
     _aimHoldTimer?.cancel();
     _aimHoldTimer = null;
-    if (_aimDragging) input?.release(_aimDragOwner);
+    _aimTouchTimer?.cancel();
+    _aimTouchTimer = null;
+    if (_aimTouchPosition case final point?) {
+      _aimTouchPosition = null;
+      _sendAimTouch(
+        controller,
+        point,
+        canceled ? TouchPhase.cancel : TouchPhase.up,
+      );
+    } else if (_aimDragging) {
+      input?.release(_aimDragOwner);
+    }
     _aimPointer = null;
     _aimMoving = false;
     _aimDragging = false;
@@ -399,7 +491,7 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
         .toList();
     _stickDirections[button.id] = directions;
     _input.setKeys(button.id, [
-      if (button.sprintShift && keys.isNotEmpty) WinKeys.shift,
+      if (button.sprintShift && keys.isNotEmpty) WinKeys.lShift,
       ...keys,
     ]);
   }
@@ -545,7 +637,11 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
                 ),
               ),
             for (final button in widget.buttons)
-              _buildButton(context, _displayButton(button), area, base),
+              if (!_buttonsHidden ||
+                  widget.editing ||
+                  widget.editorOpen ||
+                  button.action == TouchButtonAction.toggleVisibility)
+                _buildButton(context, _displayButton(button), area, base),
           ],
         );
       },
@@ -585,6 +681,7 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
         playing: _canPlay,
         onDirection: (delta, radius) =>
             _onStickDirection(button, delta, radius),
+        onAim: button.aimDrag ? _turn : null,
         onRelease: () => _releaseStick(button.id),
         onBeginMove: () => _beginMove(button),
         onMove: (delta) => _updateMove(delta, area),
@@ -593,6 +690,22 @@ class _TouchKeyOverlayState extends State<TouchKeyOverlay>
         onTap: widget.editorOpen || widget.editing
             ? () => widget.onEditButton?.call(button)
             : null,
+      );
+    } else if (_canPlay && button.action.commandKey != null) {
+      final l10n = context.l10n;
+      final visibility = button.action == TouchButtonAction.toggleVisibility;
+      face = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _activateCommand(button.action),
+        child: _ButtonFace(
+          label: visibility
+              ? (_buttonsHidden ? l10n.showButtons : l10n.hideButtons)
+              : button.label,
+          opacity: button.opacity,
+          editing: false,
+          pressed: visibility && _buttonsHidden,
+          diameter: diameter,
+        ),
       );
     } else if (_canPlay) {
       face = Listener(
@@ -767,6 +880,7 @@ class _StickPad extends StatefulWidget {
     required this.editing,
     required this.playing,
     required this.onDirection,
+    this.onAim,
     required this.onRelease,
     required this.onMove,
     this.onBeginMove,
@@ -784,6 +898,7 @@ class _StickPad extends StatefulWidget {
   final bool editing;
   final bool playing;
   final void Function(Offset delta, double radius) onDirection;
+  final ValueChanged<Offset>? onAim;
   final VoidCallback onRelease;
   final void Function(Offset delta) onMove;
   final VoidCallback? onBeginMove;
@@ -796,11 +911,16 @@ class _StickPad extends StatefulWidget {
 }
 
 class _StickPadState extends State<_StickPad> {
+  static const _aimEdgeSlop = 4.0;
   Offset _knob = Offset.zero;
   int? _pointer;
+  Offset? _previousPosition;
+  bool _aiming = false;
 
   void _reset() {
     _pointer = null;
+    _previousPosition = null;
+    _aiming = false;
     if (_knob != Offset.zero) setState(() => _knob = Offset.zero);
     widget.onRelease();
   }
@@ -809,8 +929,21 @@ class _StickPadState extends State<_StickPad> {
     final radius = widget.diameter / 2;
     var delta = local - Offset(radius, radius);
     final max = radius * 0.62;
-    if (delta.distance > max) {
-      delta = delta / delta.distance * max;
+    final distance = delta.distance;
+    final previous = _previousPosition;
+    _previousPosition = local;
+    final onAim = widget.onAim;
+    if (onAim != null &&
+        previous != null &&
+        _knob.distance >= max * 0.95 &&
+        distance > max + (_aiming ? 0 : _aimEdgeSlop)) {
+      _aiming = true;
+      onAim(local - previous);
+      return;
+    }
+    _aiming = false;
+    if (distance > max) {
+      delta = delta / distance * max;
     }
     setState(() => _knob = delta);
     widget.onDirection(delta, max);

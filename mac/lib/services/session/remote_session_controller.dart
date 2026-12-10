@@ -320,6 +320,7 @@ class RemoteSessionController extends ChangeNotifier {
       _phase == SessionPhase.streaming && _hasReceivedFirstFrame && _weakNetwork;
 
   HostSessionStatusDto _hostStatus = const HostSessionStatusDto();
+  ({int requested, int max})? _shownWindowsFpsLimit;
   HostSessionStatusDto get hostStatus => _hostStatus;
 
   HostTextFocus _textFocus = HostTextFocus.none;
@@ -487,6 +488,21 @@ class RemoteSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _showWindowsFpsLimitNotice() {
+    if (!_hasReceivedFirstFrame) return;
+    final limit = _hostStatus.windowsFpsLimit;
+    if (limit == null ||
+        (!isExtendedDisplay && limit.requested != _settings.desiredFps)) {
+      _shownWindowsFpsLimit = null;
+      return;
+    }
+    if (limit == _shownWindowsFpsLimit) return;
+    _shownWindowsFpsLimit = limit;
+    _emitToast(
+      '串流帧率设为${limit.requested}帧/秒，超过被控Windows端的${limit.max}帧/秒上限。',
+    );
+  }
+
   void _setPhase(SessionPhase next, String label) {
     if (_disposed) return;
     if (next != SessionPhase.connectingRelay) _stopRelayCountdown();
@@ -539,6 +555,7 @@ class RemoteSessionController extends ChangeNotifier {
     _hostName = req.targetDeviceName;
     _viewOnly = req.viewOnly;
     _hostStatus = const HostSessionStatusDto();
+    _shownWindowsFpsLimit = null;
     _virtualSpeaker = false;
     _speakerPreferenceApplied = false;
     _errorMessage = null;
@@ -1640,11 +1657,7 @@ class RemoteSessionController extends ChangeNotifier {
         switch (ev.type) {
           case 1: // FirstFrameRendered
             if (!_hasReceivedFirstFrame) {
-              _hasReceivedFirstFrame = true;
-              _firstFrameTimer?.cancel();
-              _confirmSessionAfterFirstFrame();
-              _requestTextFocus();
-              _syncMouseMode();
+              _onFirstFrameRendered();
               notifyListeners();
             }
             break;
@@ -1715,6 +1728,7 @@ class RemoteSessionController extends ChangeNotifier {
                   height: next.streamHeight,
                 );
               }
+              _showWindowsFpsLimitNotice();
               notifyListeners();
             } catch (_) {}
             break;
@@ -1774,11 +1788,7 @@ class RemoteSessionController extends ChangeNotifier {
       if (_sessionHandle == null || _disposed) return;
       final next = engine.getStats(_sessionHandle);
       if (next.firstFrameRendered && !_hasReceivedFirstFrame) {
-        _hasReceivedFirstFrame = true;
-        _firstFrameTimer?.cancel();
-        _confirmSessionAfterFirstFrame();
-        _requestTextFocus();
-        _syncMouseMode();
+        _onFirstFrameRendered();
       }
       _stats = next.transportRoute == 4 && _videoRelayLocation.isNotEmpty
           ? next.withRelayLocation(_videoRelayLocation)
@@ -2001,6 +2011,15 @@ class RemoteSessionController extends ChangeNotifier {
       tries++;
       engine.setTextFocusTracking(_sessionHandle, true);
     });
+  }
+
+  void _onFirstFrameRendered() {
+    _hasReceivedFirstFrame = true;
+    _firstFrameTimer?.cancel();
+    _confirmSessionAfterFirstFrame();
+    _requestTextFocus();
+    _syncMouseMode();
+    _showWindowsFpsLimitNotice();
   }
 
   void _confirmSessionAfterFirstFrame() {
