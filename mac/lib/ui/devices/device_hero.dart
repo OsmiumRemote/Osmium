@@ -34,29 +34,39 @@ class DeviceHeader extends StatelessWidget {
         : online
         ? ('在线', OsmiumMacTheme.success)
         : ('离线', OsmiumMacTheme.secondaryText(context));
-    return Row(
-      spacing: 10,
-      children: [
-        StatusPill(label: label, color: color),
-        Flexible(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
-          ),
-        ),
-        if (subtitle != null)
-          Text(
-            subtitle!,
-            style: TextStyle(
-              fontSize: 14,
-              color: OsmiumMacTheme.secondaryText(context),
-              fontFeatures: OsmiumMacTheme.tabular,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: MediaQuery.textScalerOf(context).scale(30),
+      ),
+      child: Row(
+        spacing: 10,
+        children: [
+          StatusPill(label: label, color: color),
+          Flexible(
+            flex: 2,
+            child: OsmiumText(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
             ),
           ),
-        MacosPulldownButton(icon: CupertinoIcons.ellipsis, items: menu),
-      ],
+          if (subtitle != null)
+            Flexible(
+              child: OsmiumText(
+                subtitle!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: OsmiumMacTheme.secondaryText(context),
+                  fontFeatures: OsmiumMacTheme.tabular,
+                ),
+              ),
+            ),
+          MacosPulldownButton(icon: CupertinoIcons.ellipsis, items: menu),
+        ],
+      ),
     );
   }
 }
