@@ -7,7 +7,6 @@
 #endif
 
 import std;
-import Osmium.Core.LocalizationService;
 
 namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 {
@@ -17,29 +16,6 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     SettingsPage::SettingsPage()
     {
         InitializeComponent();
-        HostPermissionsTitle().Text(::Osmium::Core::LocalizationService::GetString(L"Host_SecPermissions"));
-        HostCaptureAudioRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowAudio"));
-        HostAllowInputControlRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowInput"));
-        HostCaptureCursorRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowCursor"));
-        HostAllowRemoteDriverMgmtRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowAllowDriverMgmt"));
-        HostAllowRemoteDriverMgmtRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_RowAllowDriverMgmtDesc"));
-        HostRequireDriverConfirmRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowRequireDriverConfirm"));
-        HostRequireDriverConfirmRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_RowRequireDriverConfirmDesc"));
-        HostAlertsTitle().Text(::Osmium::Core::LocalizationService::GetString(L"Host_SecAlerts"));
-        HostNotifyOnConnectRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowNotifyOnConnect"));
-        HostNotifyOnConnectRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_RowNotifyOnConnectDesc"));
-        HostFlashTaskbarOnConnectRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowFlashTaskbarOnConnect"));
-        HostFlashTaskbarOnConnectRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_RowFlashTaskbarOnConnectDesc"));
-        HostPopupWindowOnConnectRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowPopupWindowOnConnect"));
-        HostPopupWindowOnConnectRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_RowPopupWindowOnConnectDesc"));
-        HostPopupWindowOnlyNonSameAccountRow().Title(
-            ::Osmium::Core::LocalizationService::GetString(L"Host_RowPopupWindowOnlyNonSameAccount"));
-        HostPopupWindowOnlyNonSameAccountRow().Description(
-            ::Osmium::Core::LocalizationService::GetString(L"Host_RowPopupWindowOnlyNonSameAccountDesc"));
-        HostLockWindowDuringRemoteRow().Title(::Osmium::Core::LocalizationService::GetString(L"Set_HostLockWindowTitle"));
-        HostLockWindowDuringRemoteRow().Description(::Osmium::Core::LocalizationService::GetString(L"Set_HostLockWindowDesc"));
-        HostLockScreenAfterSessionRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowLockScreenAfterSession"));
-        HostLockScreenAfterSessionRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_RowLockScreenAfterSessionDesc"));
         SettingsNavigation().SelectedItem(SettingsNavigation().MenuItems().GetAt(0));
         m_updateStatusToolTip.Enable(updateStatus_());
         m_logStatusToolTip.Enable(logStatus_());

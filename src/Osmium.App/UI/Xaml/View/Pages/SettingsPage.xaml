@@ -139,18 +139,18 @@
                             <Button x:Uid="Xaml_Generate_a_new_temporary_code_Content" x:Name="regenerateAccessCodeButton"  Tag="RegenerateAccessCode" Click="{x:Bind ViewModel.RequestAction}" />
                         </StackPanel>
                     </Border>
-                    <TextBlock x:Name="HostPermissionsTitle" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <TextBlock x:Uid="Xaml_Host_SecPermissions_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
                     <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
                         <StackPanel>
-                            <controls:SettingsRowCard x:Name="HostCaptureAudioRow" IsGrouped="True" Glyph="&#xE995;">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowAudio_Title" IsGrouped="True" Glyph="&#xE995;">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostCaptureAudio, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="HostAllowInputControlRow" IsGrouped="True" ShowIcon="False">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowInput_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowInputControl, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="HostCaptureCursorRow" IsGrouped="True" ShowIcon="False">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowCursor_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostCaptureCursor, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
@@ -162,11 +162,11 @@
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostDisableEnergySaver, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="HostAllowRemoteDriverMgmtRow" IsGrouped="True" Glyph="&#xEAD1;">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowAllowDriverMgmt_Title" IsGrouped="True" Glyph="&#xEAD1;">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowRemoteDriverMgmt, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="HostRequireDriverConfirmRow" IsGrouped="True" ShowIcon="False">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowRequireDriverConfirm_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
                                               IsEnabled="{x:Bind ViewModel.HostAllowRemoteDriverMgmt, Mode=OneWay}"
                                               IsOn="{x:Bind ViewModel.HostRequireDriverConfirm, Mode=TwoWay}" />
@@ -193,31 +193,31 @@
                             </controls:SettingsRowCard>
                         </StackPanel>
                     </Border>
-                    <TextBlock x:Name="HostAlertsTitle" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <TextBlock x:Uid="Xaml_Host_SecAlerts_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
                     <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
                         <StackPanel>
-                            <controls:SettingsRowCard x:Name="HostNotifyOnConnectRow" IsGrouped="True" Glyph="&#xF588;">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowNotifyOnConnect_Title" IsGrouped="True" Glyph="&#xF588;">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostNotifyOnConnect, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="HostFlashTaskbarOnConnectRow" IsGrouped="True" ShowIcon="False">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowFlashTaskbarOnConnect_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostFlashTaskbarOnConnect, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="HostPopupWindowOnConnectRow" IsGrouped="True" ShowIcon="False">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowPopupWindowOnConnect_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostPopupWindowOnConnect, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="HostPopupWindowOnlyNonSameAccountRow" IsGrouped="True" ShowIcon="False">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowPopupWindowOnlyNonSameAccount_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
                                               IsOn="{x:Bind ViewModel.HostPopupWindowOnlyNonSameAccount, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="HostLockWindowDuringRemoteRow" IsGrouped="True" ShowIcon="False">
+                            <controls:SettingsRowCard x:Uid="Xaml_Set_HostLockWindow_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostLockWindowDuringRemote, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="HostLockScreenAfterSessionRow" IsGrouped="True" ShowIcon="False">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowLockScreenAfterSession_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostLockScreenAfterSession, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                         </StackPanel>

@@ -5654,6 +5654,63 @@ Pairing code {2}</value>
   <data name="Xaml_Host_RowDisableEnergySaver_Title.Description" xml:space="preserve">
     <value>Turn off energy saver when an incoming remote session starts and restore the previous setting when it ends</value>
   </data>
+  <data name="Xaml_Host_SecPermissions_Text.Text" xml:space="preserve">
+    <value>Audio &amp; Permissions</value>
+  </data>
+  <data name="Xaml_Host_RowAudio_Title.Title" xml:space="preserve">
+    <value>Stream System Audio</value>
+  </data>
+  <data name="Xaml_Host_RowInput_Title.Title" xml:space="preserve">
+    <value>Allow Remote Input Control</value>
+  </data>
+  <data name="Xaml_Host_RowCursor_Title.Title" xml:space="preserve">
+    <value>Capture Local Cursor</value>
+  </data>
+  <data name="Xaml_Host_RowAllowDriverMgmt_Title.Title" xml:space="preserve">
+    <value>Allow remote virtual driver install / uninstall</value>
+  </data>
+  <data name="Xaml_Host_RowAllowDriverMgmt_Title.Description" xml:space="preserve">
+    <value>Allow connected controller to deploy or remove virtual drivers on this host</value>
+  </data>
+  <data name="Xaml_Host_RowRequireDriverConfirm_Title.Title" xml:space="preserve">
+    <value>Require local confirmation before remote driver change</value>
+  </data>
+  <data name="Xaml_Host_RowRequireDriverConfirm_Title.Description" xml:space="preserve">
+    <value>Show an explicit confirmation dialog on this PC before approving remote driver install/uninstall</value>
+  </data>
+  <data name="Xaml_Host_SecAlerts_Text.Text" xml:space="preserve">
+    <value>Host Connection Alerts</value>
+  </data>
+  <data name="Xaml_Host_RowNotifyOnConnect_Title.Title" xml:space="preserve">
+    <value>Show Windows notification on remote connect</value>
+  </data>
+  <data name="Xaml_Host_RowFlashTaskbarOnConnect_Title.Title" xml:space="preserve">
+    <value>Highlight taskbar button red on remote connect</value>
+  </data>
+  <data name="Xaml_Host_RowPopupWindowOnConnect_Title.Title" xml:space="preserve">
+    <value>Pop up app window on remote connect</value>
+  </data>
+  <data name="Xaml_Host_RowPopupWindowOnConnect_Title.Description" xml:space="preserve">
+    <value>Automatically restore and show the Osmium main window whenever this computer is remotely controlled (off by default)</value>
+  </data>
+  <data name="Xaml_Host_RowPopupWindowOnlyNonSameAccount_Title.Title" xml:space="preserve">
+    <value>Skip popup for same-account connections</value>
+  </data>
+  <data name="Xaml_Host_RowPopupWindowOnlyNonSameAccount_Title.Description" xml:space="preserve">
+    <value>Do not pop up the app window when a device signed into the same account connects; only pop up for other users</value>
+  </data>
+  <data name="Xaml_Set_HostLockWindow_Title.Title" xml:space="preserve">
+    <value>Lock window during remote control</value>
+  </data>
+  <data name="Xaml_Set_HostLockWindow_Title.Description" xml:space="preserve">
+    <value>Clear the main window while controlled, showing only session info and a disconnect button; disables closing and minimizing</value>
+  </data>
+  <data name="Xaml_Host_RowLockScreenAfterSession_Title.Title" xml:space="preserve">
+    <value>Lock screen after an incoming stream ends</value>
+  </data>
+  <data name="Xaml_Host_RowLockScreenAfterSession_Title.Description" xml:space="preserve">
+    <value>Lock this computer when an incoming remote session ends</value>
+  </data>
   <data name="Xaml_Host_DisplayBehavior_Title.Title" xml:space="preserve">
     <value>Display behavior when streaming</value>
   </data>
