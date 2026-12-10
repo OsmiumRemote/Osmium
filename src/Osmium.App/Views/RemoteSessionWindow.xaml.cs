@@ -222,6 +222,7 @@ public sealed partial class RemoteSessionWindow : Window
     private long _lastStatsSampleTime;
     private double? _receivedVideoFps;
     private HostSessionStatusDto _hostStatus = new();
+    private HostFpsLimitDto? _shownWindowsFpsLimit;
     private List<HostStatusDisplayDto> _renderedTabs = [];
     private readonly List<DisplayTabVisual> _tabVisuals = [];
     private int _pendingDisplaySwitchIndex = -1;
@@ -719,6 +720,7 @@ public sealed partial class RemoteSessionWindow : Window
         WaitingProgressRing.IsActive = false;
         WaitingProgressRing.Visibility = Visibility.Collapsed;
         WaitingVideoOverlay.Visibility = Visibility.Collapsed;
+        ShowWindowsFpsLimitNotice();
     }
 
     private void StartEmbeddedNativeSession()
@@ -1006,6 +1008,7 @@ public sealed partial class RemoteSessionWindow : Window
                 };
                 if (!string.IsNullOrEmpty(noticeKey)) ShowTopToast(LocalizationService.GetString(noticeKey));
             }
+            ShowWindowsFpsLimitNotice();
         }
         catch (Exception ex)
         {

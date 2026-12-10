@@ -524,6 +524,7 @@
   <data name="Session_EndedHostEncoderFailedFmt" xml:space="preserve"><value>被控端{0}视频编码器初始化失败</value></data>
   <data name="Session_ToastLinkInterruptedFmt" xml:space="preserve"><value>网络波动，正在恢复连接…（已中断{0}秒）</value></data>
   <data name="Session_ToastLinkRestored" xml:space="preserve"><value>连接已恢复</value></data>
+  <data name="Session_ToastWindowsFpsLimitFmt" xml:space="preserve"><value>串流帧率设为{0}帧/秒，超过被控Windows端的{1}帧/秒上限。</value></data>
   <data name="Session_LinkLostReason" xml:space="preserve"><value>{0}秒内未能恢复连接</value></data>
   <data name="Session_ToastCursorCaptured" xml:space="preserve"><value>已捕获光标至被控端虚拟鼠标 - 按Ctrl+Alt+Shift+M退出锁定</value></data>
   <data name="Session_ToastSmartCursorCaptured" xml:space="preserve"><value>鼠标已切换至相对位移，按Ctrl+Alt+Shift+M释放</value></data>

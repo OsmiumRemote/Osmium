@@ -356,6 +356,7 @@ class RemoteSessionController extends ChangeNotifier {
       _phase == SessionPhase.streaming && _hasReceivedFirstFrame && _weakNetwork;
 
   HostSessionStatusDto _hostStatus = const HostSessionStatusDto();
+  ({int requested, int max})? _shownWindowsFpsLimit;
   HostSessionStatusDto get hostStatus => _hostStatus;
 
   HostDisplayScaleDto? _hostDisplayScale;
@@ -603,6 +604,7 @@ class RemoteSessionController extends ChangeNotifier {
     _stats = const SessionStatsSnapshot();
     _profileRestored = false;
     _hostStatus = const HostSessionStatusDto();
+    _shownWindowsFpsLimit = null;
     _hostDisplayScale = null;
     _clearPendingHostDisplayScale();
     _extendedDisplaySpec = null;
@@ -2196,6 +2198,7 @@ class RemoteSessionController extends ChangeNotifier {
                   height: next.streamHeight,
                 );
               }
+              _showWindowsFpsLimitNotice();
               notifyListeners();
             } catch (_) {}
             break;
@@ -2536,6 +2539,21 @@ class RemoteSessionController extends ChangeNotifier {
         _settings.controlMode == ControlMode.precisionMouse) {
       _syncMouseMode();
     }
+    _showWindowsFpsLimitNotice();
+  }
+
+  void _showWindowsFpsLimitNotice() {
+    if (!_hasReceivedFirstFrame) return;
+    final limit = _hostStatus.windowsFpsLimit;
+    if (limit == null || limit.requested != _lastVideoParams?.fps) {
+      _shownWindowsFpsLimit = null;
+      return;
+    }
+    if (limit == _shownWindowsFpsLimit) return;
+    _shownWindowsFpsLimit = limit;
+    _emitToast(
+      OsmiumI18n.current.windowsFpsLimitNotice(limit.requested, limit.max),
+    );
   }
 
   void _confirmSessionAfterFirstFrame() {

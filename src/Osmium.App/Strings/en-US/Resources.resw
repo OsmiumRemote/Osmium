@@ -524,6 +524,7 @@
   <data name="Session_EndedHostEncoderFailedFmt" xml:space="preserve"><value>Host {0} video encoder initialization failed</value></data>
   <data name="Session_ToastLinkInterruptedFmt" xml:space="preserve"><value>Network interrupted, reconnecting… ({0}s)</value></data>
   <data name="Session_ToastLinkRestored" xml:space="preserve"><value>Connection restored</value></data>
+  <data name="Session_ToastWindowsFpsLimitFmt" xml:space="preserve"><value>The requested frame rate of {0} FPS exceeds the Windows host limit of {1} FPS.</value></data>
   <data name="Session_LinkLostReason" xml:space="preserve"><value>connection did not recover within {0} seconds</value></data>
   <data name="Session_ToastCursorCaptured" xml:space="preserve"><value>Cursor locked to host virtual mouse - Press Ctrl+Alt+Shift+M to release</value></data>
   <data name="Session_ToastSmartCursorCaptured" xml:space="preserve"><value>Relative mouse active. Press Ctrl+Alt+Shift+M to release.</value></data>

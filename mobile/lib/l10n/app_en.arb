@@ -209,6 +209,13 @@
   "autoBitrate": "Auto bitrate",
   "androidHdrToneMapping": "The host tone-maps HDR to SDR for Android.",
   "yuv420DecodeFallback": "YUV 4:4:4 decoding failed. Switching this session to 4:2:0.",
+  "windowsFpsLimitNotice": "The requested frame rate of {requested} FPS exceeds the Windows host limit of {limit} FPS.",
+  "@windowsFpsLimitNotice": {
+    "placeholders": {
+      "requested": {"type": "int"},
+      "limit": {"type": "int"}
+    }
+  },
   "unlock500MbpsCap": "Unlock 500 Mbps cap",
   "bitrate": "Bitrate",
   "off": "Off",

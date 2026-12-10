@@ -209,6 +209,13 @@
   "autoBitrate": "自动码率",
   "androidHdrToneMapping": "被控端对HDR画面做色调映射，安卓以SDR显示。",
   "yuv420DecodeFallback": "YUV 4:4:4解码失败，此会话改用4:2:0。",
+  "windowsFpsLimitNotice": "串流帧率设为{requested}帧/秒，超过被控Windows端的{limit}帧/秒上限。",
+  "@windowsFpsLimitNotice": {
+    "placeholders": {
+      "requested": {"type": "int"},
+      "limit": {"type": "int"}
+    }
+  },
   "unlock500MbpsCap": "解锁 500M 上限",
   "bitrate": "码率",
   "off": "关",
