@@ -1232,6 +1232,7 @@ abstract class AppLocalizations {
 
   String get androidHdrToneMapping;
   String get yuv420DecodeFallback;
+  String windowsFpsLimitNotice(int requested, int limit);
 
   /// No description provided for @unlock500MbpsCap.
   ///

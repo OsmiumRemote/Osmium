@@ -677,6 +677,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'YUV 4:4:4 decoding failed. Switching this session to 4:2:0.';
 
   @override
+  String windowsFpsLimitNotice(int requested, int limit) =>
+      'The requested frame rate of $requested FPS exceeds the Windows host limit of $limit FPS.';
+
+  @override
   String get unlock500MbpsCap => 'Unlock 500 Mbps cap';
 
   @override

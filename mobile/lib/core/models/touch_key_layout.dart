@@ -306,6 +306,8 @@ const Map<String, WinKeySpec> _namedTouchKeys = {
   'control': WinKeys.ctrl,
   'alt': WinKeys.alt,
   'shift': WinKeys.shift,
+  'lshift': WinKeys.lShift,
+  'rshift': WinKeys.rShift,
   'win': WinKeys.lWin,
   'meta': WinKeys.lWin,
   'space': WinKeys.space,
@@ -405,7 +407,8 @@ const List<String> touchKeyPalette = <String>[
 const List<String> touchModifierPalette = <String>[
   'Ctrl',
   'Alt',
-  'Shift',
+  'LShift',
+  'RShift',
   'Win',
 ];
 

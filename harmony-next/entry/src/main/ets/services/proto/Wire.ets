@@ -96,6 +96,15 @@ export class AuthResponseInfo {
   message: string = '';
 }
 
+export interface HostFpsLimit {
+  requested: number;
+  max: number;
+}
+
+interface HostStatusJson {
+  windowsFpsLimit?: HostFpsLimit;
+}
+
 export class InputTouchPoint {
   id: number = 0;
   phase: number = 0;
@@ -357,6 +366,21 @@ export class WireCodec {
     head[6] = seq & 0xff;
     head[7] = (seq >> 8) & 0xff;
     return Bytes.concat([head, contacts]);
+  }
+
+  static parseWindowsFpsLimit(payload: Uint8Array): HostFpsLimit | null {
+    if (payload.length <= 4) return null;
+    try {
+      const status = JSON.parse(Bytes.utf8Text(payload.subarray(4))) as HostStatusJson | null;
+      const limit = status?.windowsFpsLimit;
+      if (limit == null || !Number.isInteger(limit.requested) || !Number.isInteger(limit.max) ||
+        limit.max <= 0 || limit.requested <= limit.max) {
+        return null;
+      }
+      return limit;
+    } catch (e) {
+      return null;
+    }
   }
 
   static parseVideoChunk(payload: Uint8Array): VideoChunkInfo | null {

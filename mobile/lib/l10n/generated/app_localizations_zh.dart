@@ -664,6 +664,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get yuv420DecodeFallback => 'YUV 4:4:4解码失败，此会话改用4:2:0。';
 
   @override
+  String windowsFpsLimitNotice(int requested, int limit) =>
+      '串流帧率设为${requested}帧/秒，超过被控Windows端的${limit}帧/秒上限。';
+
+  @override
   String get unlock500MbpsCap => '解锁 500M 上限';
 
   @override
