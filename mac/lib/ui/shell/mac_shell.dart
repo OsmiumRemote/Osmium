@@ -3,6 +3,7 @@ import 'dart:io' show FileSystemException, Platform;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPageRoute;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:macos_glass/macos_glass.dart';
@@ -21,6 +22,7 @@ import '../account/account_page.dart';
 import '../connect/connect_page.dart';
 import '../devices/peer_device_page.dart';
 import '../devices/local_device_page.dart';
+import '../files/file_transfer_windows.dart';
 import '../gamepad/gamepad_page.dart';
 import '../quick_launch/quick_launch_page.dart';
 import '../session/captcha_webview_page.dart';
@@ -48,6 +50,7 @@ class _MacShellState extends ConsumerState<MacShell>
     with WidgetsBindingObserver {
   final ScrollController _sideScrollController = ScrollController();
   ShellDestination _destination = ShellDestination.localDevice;
+  late final _fileWindows = FileTransferWindows(ref.read(appControllerProvider));
   bool _sessionOpen = false;
   StreamSubscription<void>? _unreachableSub;
   StreamSubscription<List<ServerAnnouncement>>? _announcementsSub;
@@ -92,6 +95,7 @@ class _MacShellState extends ConsumerState<MacShell>
 
   @override
   void dispose() {
+    _fileWindows.dispose();
     _sideScrollController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _unreachableSub?.cancel();
@@ -329,6 +333,16 @@ class _MacShellState extends ConsumerState<MacShell>
   }
 
   Future<void> _openSession(SessionConnectRequest request) async {
+    if (request.fileTransferOnly) {
+      if (_host.windowLocked) return;
+      try {
+        if (await _fileWindows.open(request) || !mounted) return;
+      } on PlatformException {
+        if (!mounted) return;
+      }
+      OsmiumToast.show(context, '无法打开文件传输窗口');
+      return;
+    }
     if (_sessionOpen || _host.windowLocked) return;
     if (_host.isControlledByDevice(request.targetDeviceId)) {
       OsmiumToast.show(context, reverseSessionMessage);

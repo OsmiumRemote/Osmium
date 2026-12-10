@@ -140,10 +140,97 @@ FlMethodErrorResponse* StopListeningForPermissionChanges(FlEventChannel*, FlValu
   return nullptr;
 }
 
+struct FileWindow {
+  GtkWindow* window;
+  FlMethodChannel* channel;
+  FlMethodCall* opened;
+  bool ready = false;
+  bool closing = false;
+};
+
+void OpenFileWindow(GtkApplication* application, const char* port,
+                    const char* title, FlMethodCall* call) {
+  auto* window = GTK_WINDOW(gtk_application_window_new(application));
+  gtk_window_set_title(window, title);
+  gtk_window_set_default_size(window, 1100, 700);
+  gtk_window_set_position(window, GTK_WIN_POS_CENTER);
+
+  g_autoptr(FlDartProject) project = fl_dart_project_new();
+  // Keep the file window compatible with software EGL and independent of
+  // the main view's capture, clipboard and portal state.
+  fl_dart_project_set_enable_impeller(project, FALSE);
+  gchar argument[] = "--osmium-file-window";
+  gchar* arguments[] = {argument, g_strdup(port), nullptr};
+  fl_dart_project_set_dart_entrypoint_arguments(project, arguments);
+  g_free(arguments[1]);
+
+  auto* view = fl_view_new(project);
+  gtk_widget_set_size_request(GTK_WIDGET(view), 640, 420);
+  auto* messenger = fl_engine_get_binary_messenger(fl_view_get_engine(view));
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  auto* child = new FileWindow{
+      window,
+      fl_method_channel_new(messenger, "com.osmium.mac/file_window",
+                            FL_METHOD_CODEC(codec)),
+      FL_METHOD_CALL(g_object_ref(call))};
+  fl_method_channel_set_method_call_handler(
+      child->channel,
+      +[](FlMethodChannel*, FlMethodCall* request, gpointer data) {
+        auto& window = *static_cast<FileWindow*>(data);
+        const std::string method = fl_method_call_get_name(request);
+        if (method == "ready") {
+          window.ready = true;
+          Respond(request);
+        } else if (method == "close") {
+          Respond(request);
+          g_idle_add_full(
+              G_PRIORITY_DEFAULT,
+              +[](gpointer data) -> gboolean {
+                gtk_widget_destroy(GTK_WIDGET(data));
+                return G_SOURCE_REMOVE;
+              },
+              g_object_ref(window.window), g_object_unref);
+        } else {
+          fl_method_call_respond_not_implemented(request, nullptr);
+        }
+      },
+      child, nullptr);
+  g_signal_connect(window, "delete-event", G_CALLBACK(+[](
+      GtkWidget*, GdkEvent*, gpointer data) -> gboolean {
+    auto& window = *static_cast<FileWindow*>(data);
+    if (!window.ready) return FALSE;
+    if (!window.closing) {
+      window.closing = true;
+      fl_method_channel_invoke_method(window.channel, "closeRequested", nullptr,
+                                      nullptr, nullptr, nullptr);
+    }
+    return TRUE;
+  }), child);
+  g_signal_connect(window, "destroy", G_CALLBACK(+[](GtkWidget*, gpointer data) {
+    auto* child = static_cast<FileWindow*>(data);
+    fl_method_channel_set_method_call_handler(child->channel, nullptr, nullptr, nullptr);
+    RespondBool(child->opened, true);
+    g_object_unref(child->opened);
+    g_object_unref(child->channel);
+    delete child;
+  }), child);
+  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+  gtk_widget_show_all(GTK_WIDGET(window));
+  gtk_widget_grab_focus(GTK_WIDGET(view));
+}
+
 void Methods(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   auto& bridge = *static_cast<DesktopBridge*>(data);
   const std::string method = fl_method_call_get_name(call);
-  if (method == "createSurface") {
+  if (method == "openFileTransferWindow") {
+    const auto* port = StringArg(call, "port");
+    const auto* title = StringArg(call, "title");
+    if (!bridge.application || !port || !*port || !title) {
+      RespondBool(call, false);
+    } else {
+      OpenFileWindow(bridge.application, port, title, call);
+    }
+  } else if (method == "createSurface") {
     CreateSurface(bridge, call);
   } else if (method == "destroySurface") {
     bridge.DestroySurface();

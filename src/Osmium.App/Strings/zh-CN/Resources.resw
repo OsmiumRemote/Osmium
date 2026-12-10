@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
@@ -747,7 +747,7 @@
   <data name="Session_ToastFileTooLargeFmt" xml:space="preserve"><value>文件总大小超出单次传输上限（{0} MB）</value></data>
   <data name="Session_ToastFileDirectionBlocked" xml:space="preserve"><value>当前文件传输方向设置不允许该方向传输</value></data>
   <data name="Session_ToastFileTransferFailed" xml:space="preserve"><value>文件传输失败，请重新复制再试</value></data>
-  <data name="Set_SecClipboardTransfer" xml:space="preserve"><value>剪切板与文件传输</value></data>
+  <data name="Set_SecClipboardTransfer" xml:space="preserve"><value>剪贴板</value></data>
   <data name="Set_SharedClipboardDefault" xml:space="preserve"><value>默认开启共享剪切板</value></data>
   <data name="Set_SharedClipboardDefaultDesc" xml:space="preserve"><value>由主控端单向同步文本与图片到被控端，也可在远控窗口菜单中随时开关</value></data>
   <data name="Set_SharedClipboardImages" xml:space="preserve"><value>同步剪切板图片</value></data>
@@ -1535,4 +1535,7 @@
   <data name="Host_DisplayBehaviorExtend" xml:space="preserve"><value>激活此显示器</value></data>
   <data name="Host_DisplayBehaviorPrimary" xml:space="preserve"><value>设为主显示器</value></data>
   <data name="Host_DisplayBehaviorOnly" xml:space="preserve"><value>仅使用此显示器</value></data>
+  <data name="FileTransfer_StandaloneDeniedWindows" xml:space="preserve"><value>请在目标 Windows 的「设置 → 常规 → 文件传输」中开启独立文件传输。</value></data>
+  <data name="FileTransfer_StandaloneDeniedMac" xml:space="preserve"><value>请在目标 Mac 的本机页授权文件访问，或在「设置 → 文件传输」中开启。</value></data>
+  <data name="FileTransfer_EditPath" xml:space="preserve"><value>输入路径，按回车访问</value></data>
 </root>

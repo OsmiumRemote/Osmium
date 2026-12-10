@@ -747,7 +747,7 @@
   <data name="Session_ToastFileTooLargeFmt" xml:space="preserve"><value>Selected files exceed max transfer size ({0} MB)</value></data>
   <data name="Session_ToastFileDirectionBlocked" xml:space="preserve"><value>Blocked by current file transfer direction setting</value></data>
   <data name="Session_ToastFileTransferFailed" xml:space="preserve"><value>File transfer failed; please copy and try again</value></data>
-  <data name="Set_SecClipboardTransfer" xml:space="preserve"><value>Clipboard &amp; File Transfer</value></data>
+  <data name="Set_SecClipboardTransfer" xml:space="preserve"><value>Clipboard</value></data>
   <data name="Set_SharedClipboardDefault" xml:space="preserve"><value>Enable shared clipboard by default</value></data>
   <data name="Set_SharedClipboardDefaultDesc" xml:space="preserve"><value>One-way sync of controller clipboard to host; can be toggled anytime in the session menu</value></data>
   <data name="Set_SharedClipboardImages" xml:space="preserve"><value>Sync clipboard images</value></data>
@@ -1535,4 +1535,7 @@
   <data name="Host_DisplayBehaviorExtend" xml:space="preserve"><value>Activate this display</value></data>
   <data name="Host_DisplayBehaviorPrimary" xml:space="preserve"><value>Make this the primary display</value></data>
   <data name="Host_DisplayBehaviorOnly" xml:space="preserve"><value>Use only this display</value></data>
+  <data name="FileTransfer_StandaloneDeniedWindows" xml:space="preserve"><value>On the target Windows device, enable standalone file transfer in Settings → General → File Transfer.</value></data>
+  <data name="FileTransfer_StandaloneDeniedMac" xml:space="preserve"><value>On the target Mac, grant folder access from the local device page or enable file transfer in Settings.</value></data>
+  <data name="FileTransfer_EditPath" xml:space="preserve"><value>Enter a path and press Enter</value></data>
 </root>

@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Directory, FileSystemException, Platform;
-
-import 'package:file_picker/file_picker.dart';
+import 'dart:io' show Platform;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
@@ -19,6 +17,7 @@ import '../../services/session/host_capture_config.dart';
 import '../../services/signaling/signaling_client.dart';
 import '../../state/app_controller.dart';
 import '../shell/shell_scope.dart';
+import '../files/file_directory_picker.dart';
 import '../theme/osmium_mac_theme.dart';
 import '../widgets/glass_focus.dart';
 import '../widgets/osmium_card.dart';
@@ -67,7 +66,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   bool _changingDesktopOption = false;
   bool _checkingUpdate = false;
   bool _choosingPrivacyWallpaper = false;
-  bool _choosingTransferRoot = false;
   final _deviceActionsInFlight = <String>{};
 
   /// Slider value while dragging; saved after a short pause.
@@ -264,7 +262,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           );
         },
       ),
-      const _Header('剪切板与文件传输'),
+      const _Header('剪贴板'),
       _Group(
         children: [
           _Row(
@@ -282,15 +280,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         children: [
           _Row(
             icon: CupertinoIcons.doc_on_doc,
-            title: '默认开启文件传输',
+            title: '默认开启剪贴板文件粘贴',
             trailing: _Switch(
-              label: '默认开启文件传输',
+              label: '默认开启剪贴板文件粘贴',
               value: s.fileTransferEnabled,
               onChanged: (v) => save(s.copyWith(fileTransferEnabled: v)),
             ),
           ),
           _Row(
-            title: '文件传输方向',
+            title: '剪贴板文件方向',
             enabled: s.fileTransferEnabled,
             trailing: _Popup<FileTransferDirection>(
               value: s.fileTransferDirection,
@@ -306,61 +304,72 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ),
         ],
       ),
-      const _Header('独立文件传输'),
-      _Group(
-        children: [
-          _Row(
-            icon: CupertinoIcons.folder,
-            title: '允许同账号设备传输文件',
-            caption: s.standaloneFileTransferRoot.isEmpty
-                ? '选择目录后，对方可在该目录内浏览、上传和下载。'
-                : s.standaloneFileTransferRoot,
-            trailing: _Switch(
-              label: '允许同账号设备传输文件',
-              value: s.standaloneFileTransferRoot.isNotEmpty,
-              onChanged: _choosingTransferRoot ? null : (enabled) async {
-                if (enabled) {
-                  await _chooseTransferRoot(app);
-                } else {
-                  await save(app.settings.copyWith(standaloneFileTransferRoot: ''));
-                }
-              },
-            ),
-          ),
-          if (s.standaloneFileTransferRoot.isNotEmpty)
+      if (app.supportsStandaloneFileHost) ...[
+        const _Header('独立文件传输'),
+        _Group(
+          children: [
             _Row(
-              title: '允许访问的目录',
-              trailing: OsmiumButton(
-                secondary: true,
-                onPressed: _choosingTransferRoot ? null : () => _chooseTransferRoot(app),
-                child: const Text('更换目录'),
+              icon: CupertinoIcons.folder,
+              title: '允许同账号设备传输文件',
+              caption: '同账号设备可在已授权目录内浏览、上传和下载。',
+              trailing: _Switch(
+                label: '允许同账号设备传输文件',
+                value: app.standaloneFileTransferAvailable,
+                onChanged: app.choosingStandaloneFileDirectory
+                    ? null
+                    : (enabled) async {
+                        if (enabled &&
+                            !app.standaloneFileDirectoryAvailable &&
+                            !await showFileDirectoryPicker(context, app)) {
+                          return;
+                        }
+                        await save(
+                          app.settings.copyWith(
+                            standaloneFileTransferEnabled: enabled,
+                          ),
+                        );
+                      },
               ),
             ),
-        ],
-      ),
+            if (Platform.isMacOS)
+              for (final root in s.standaloneFileTransferRoots)
+                _Row(
+                  title: root,
+                  caption: app.isStandaloneFileDirectoryAvailable(root)
+                      ? null
+                      : '目录不可用',
+                  trailing: OsmiumButton(
+                    secondary: true,
+                    onPressed: () => app.removeStandaloneFileDirectory(root),
+                    child: const Text('移除'),
+                  ),
+                ),
+          ],
+        ),
+      ],
     ];
   }
 
-  Future<void> _chooseTransferRoot(AppController app) async {
-    if (_choosingTransferRoot) return;
-    setState(() => _choosingTransferRoot = true);
-    try {
-      final current = app.settings.standaloneFileTransferRoot;
-      final path = await FilePicker.platform.getDirectoryPath(
-        dialogTitle: '允许同账号设备访问此目录',
-        initialDirectory: current.isEmpty ? Platform.environment['HOME'] : current,
-      );
-      if (!mounted || path == null) return;
-      final root = await Directory(path).resolveSymbolicLinks();
-      if (mounted) await app.updateSettings(app.settings.copyWith(standaloneFileTransferRoot: root));
-    } on FileSystemException {
-      if (mounted) OsmiumToast.show(context, '无法访问此目录，请再选择一个目录。');
-    } on PlatformException {
-      if (mounted) OsmiumToast.show(context, '无法打开目录选择窗口。');
-    } finally {
-      if (mounted) setState(() => _choosingTransferRoot = false);
-    }
-  }
+  Widget _fileDirectoryPermission(AppController app) => _Row(
+    icon: CupertinoIcons.folder,
+    title: '文件访问',
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        _Pill(app.standaloneFileDirectoryAvailable ? '已授权' : '未授权'),
+        OsmiumButton(
+          secondary: true,
+          onPressed: app.choosingStandaloneFileDirectory
+              ? null
+              : () => showFileDirectoryPicker(context, app),
+          child: Text(
+            app.standaloneFileDirectoryAvailable ? '添加目录' : '选择目录',
+          ),
+        ),
+      ],
+    ),
+  );
 
   // 采集与安全
 
@@ -724,6 +733,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   ],
                 ),
               ),
+            if (Platform.isMacOS && app.supportsStandaloneFileHost)
+              _fileDirectoryPermission(app),
             _Row(
               title: '列表中找不到 Osmium？',
               caption: '点击权限列表下方的 + 添加应用；屏幕录制授权后需要重新启动 Osmium 才会生效。',

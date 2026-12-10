@@ -474,11 +474,20 @@ public sealed partial class MainWindow : Window
         NavigateToSettings("CaptureSecurity");
     }
 
+    private readonly Dictionary<string, Window> _fileTransferWindows = new(StringComparer.Ordinal);
+
     internal void NavigateToFileTransfer(string deviceId)
     {
         if (!App.Engine.Signaling.SupportsStandaloneFileTransfer) return;
+        if (_fileTransferWindows.TryGetValue(deviceId, out var opened))
+        {
+            opened.Activate();
+            return;
+        }
 
         var window = new Window { Title = LocalizationService.GetString("FileTransfer_Title") };
+        _fileTransferWindows.Add(deviceId, window);
+        window.Closed += (_, _) => _fileTransferWindows.Remove(deviceId);
         var frame = new Frame();
         window.Content = frame;
         WindowManagerHelper.ResizeWithDpi(window.AppWindow, window, 1100, 720);

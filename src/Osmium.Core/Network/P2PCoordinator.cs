@@ -1362,7 +1362,14 @@ public sealed partial class P2PCoordinator : IDisposable
                 (bool rejected, string rejectMsg) FormatReject(ConnectRejectEventArgs rej)
                 {
                     if (rej.Code == "FILE_TRANSFER_NOT_ALLOWED")
-                        return (true, Tr("FileTransfer_StandaloneDenied", "The other device has not authorized standalone file transfer."));
+                    {
+                        string? os = _account.FindPeerDevice(normalizedTarget)?.OsVersion;
+                        if (os?.Contains("Windows", StringComparison.OrdinalIgnoreCase) == true)
+                            return (true, Tr("FileTransfer_StandaloneDeniedWindows", "Enable file transfer in Settings → General → File Transfer on the target Windows device."));
+                        if (os?.Contains("macOS", StringComparison.OrdinalIgnoreCase) == true)
+                            return (true, Tr("FileTransfer_StandaloneDeniedMac", "Grant folder access from the target Mac’s local device page."));
+                        return (true, Tr("FileTransfer_StandaloneDenied", "Enable standalone file transfer in the target device’s file transfer settings."));
+                    }
                     if (IsVersionCompatibilityError(rej.Code, rej.Reason))
                         return (true, GetVersionCompatibilityMessage());
                     if (int.TryParse(rej.Code, out int numericCode))

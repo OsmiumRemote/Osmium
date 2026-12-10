@@ -2,23 +2,32 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart'
+    show Scrollbar, ScrollbarTheme, ScrollbarThemeData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:macos_ui/macos_ui.dart';
-import 'package:path_provider/path_provider.dart';
 
-import '../../core/models/account_models.dart';
+import '../../core/models/osmium_settings.dart';
 import '../../services/session/remote_session_controller.dart';
 import '../../services/session/standalone_workspace_client.dart';
+import '../../services/session/workspace_mounts.dart'
+    show linuxWorkspaceVolumes;
 import '../../state/app_controller.dart';
+import 'file_transfer_windows.dart';
 import '../theme/osmium_mac_theme.dart';
-import '../widgets/glass_focus.dart';
 import '../widgets/osmium_card.dart';
-import '../widgets/osmium_page.dart';
 
 class StandaloneFilePage extends ConsumerStatefulWidget {
-  const StandaloneFilePage({super.key, required this.device});
+  const StandaloneFilePage({
+    super.key,
+    required this.request,
+    required this.window,
+    required this.settings,
+  });
 
-  final AccountDeviceDto device;
+  final SessionConnectRequest request;
+  final FileTransferWindowClient window;
+  final OsmiumSettings settings;
 
   @override
   ConsumerState<StandaloneFilePage> createState() => _StandaloneFilePageState();
@@ -26,90 +35,122 @@ class StandaloneFilePage extends ConsumerStatefulWidget {
 
 class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
   late final RemoteSessionController _connection;
+  StreamSubscription<void>? _closeRequest;
   StandaloneWorkspaceClient? _workspace;
   Directory? _local;
+  List<WorkspaceVolume> _localVolumes = const [];
+  List<WorkspaceVolume> _remoteVolumes = const [];
   List<WorkspaceEntry> _localEntries = const [];
   WorkspaceEntry? _localSelected;
-  String _relative = '';
   RemoteWorkspaceDirectory? _remote;
   WorkspaceEntry? _remoteSelected;
   String? _message;
   bool _busy = false;
+  bool _closing = false;
 
   @override
   void initState() {
     super.initState();
-    final app = ref.read(appControllerProvider);
     _connection = RemoteSessionController(
       engine: ref.read(osmiumEngineProvider),
       platformBridge: ref.read(platformBridgeProvider),
-      signaling: app.signaling,
-      initialSettings: app.settings,
-      refreshAuthToken: app.refreshLtokenForRemoteConnect,
+      signaling: widget.window.signaling,
+      initialSettings: widget.settings,
+      refreshAuthToken: () => widget.window.call<String>('token'),
     )..addListener(_onConnectionChanged);
+    _closeRequest = widget.window.closeRequests.stream.listen((_) {
+      unawaited(_close());
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_run(_start));
+      if (!mounted) return;
+      widget.window.ready();
+      unawaited(_run(_start));
     });
   }
 
   @override
   void dispose() {
+    unawaited(_closeRequest?.cancel());
     _workspace?.dispose();
     _connection.removeListener(_onConnectionChanged);
     _connection.dispose();
     super.dispose();
   }
 
+  Future<void> _close() async {
+    if (_closing) return;
+    _closing = true;
+    _workspace?.dispose();
+    _workspace = null;
+    try {
+      await _connection
+          .disconnect(resetState: false)
+          .timeout(const Duration(seconds: 4));
+    } on TimeoutException {
+      // The owning broker also ends any session still attached to this window.
+    } finally {
+      widget.window.close();
+    }
+  }
+
   void _onConnectionChanged() {
-    if (!mounted) return;
+    if (!mounted || _closing) return;
     if (_connection.phase == SessionPhase.ended ||
         _connection.phase == SessionPhase.failed) {
       _workspace?.dispose();
       _workspace = null;
+      _remote = null;
+      _remoteVolumes = const [];
+      _remoteSelected = null;
     }
     setState(() {});
   }
 
   Future<void> _start() async {
-    final app = ref.read(appControllerProvider);
     _workspace?.dispose();
     setState(() {
       _workspace = null;
       _remote = null;
+      _remoteVolumes = const [];
       _remoteSelected = null;
-      _relative = '';
     });
-    final home = Platform.environment['HOME'];
     if (_local == null) {
-      await _loadLocal(
-        home == null
-            ? await getApplicationDocumentsDirectory()
-            : Directory(home),
-      );
+      final volumes = Platform.isLinux
+          ? await linuxWorkspaceVolumes()
+          : workspaceVolumes(
+              await ref.read(platformBridgeProvider).mountedFileVolumes(),
+            );
+      if (!mounted || _closing) return;
+      _localVolumes = volumes.isEmpty
+          ? const [(label: '/', path: '/')]
+          : volumes;
+      final home = Platform.environment['HOME'];
+      try {
+        await _loadLocal(home ?? '/');
+      } on FileSystemException {
+        try {
+          await _loadLocal('/');
+        } on FileSystemException {
+          // A typed path or chosen volume can still initialize the local pane.
+        }
+      }
     }
-    if (!mounted) return;
-    final token =
-        await app.refreshLtokenForRemoteConnect() ??
-        app.accountService.currentLtoken;
-    if (!mounted) return;
-    await _connection.connect(
-      SessionConnectRequest(
-        targetDeviceId: widget.device.deviceId,
-        targetDeviceName: widget.device.displayName,
-        sameAccount: true,
-        fileTransferOnly: true,
-      ),
-      ltoken: token,
-    );
-    if (!mounted) return;
+    if (!mounted || _closing) return;
+    final token = await widget.window.call<String>('token');
+    if (!mounted || _closing) return;
+    await _connection.connect(widget.request, ltoken: token ?? '');
+    if (!mounted || _closing) return;
     final channel = _connection.standaloneWorkspace;
     if (_connection.phase != SessionPhase.streaming || channel == null) return;
-    _workspace = StandaloneWorkspaceClient(channel);
+    final workspace = _workspace = StandaloneWorkspaceClient(channel);
+    final volumes = await workspace.roots();
+    if (!mounted || !identical(_workspace, workspace)) return;
+    setState(() => _remoteVolumes = volumes);
     await _loadRemote('');
   }
 
   Future<void> _run(Future<void> Function() action) async {
-    if (_busy) return;
+    if (_busy || _closing) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -117,18 +158,21 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
     try {
       await action();
     } on FileSystemException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted && !_closing) setState(() => _message = error.message);
     } on TimeoutException {
-      if (mounted) setState(() => _message = '等待文件操作超时');
+      if (mounted && !_closing) setState(() => _message = '等待文件操作超时');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && !_closing) setState(() => _busy = false);
     }
   }
 
-  Future<void> _loadLocal(Directory directory) async {
-    final root = Directory(await directory.resolveSymbolicLinks());
+  Future<void> _loadLocal(String path) async {
+    if (!path.startsWith('/')) {
+      throw const FileSystemException('请输入本机绝对目录路径');
+    }
+    final directory = Directory(await Directory(path).resolveSymbolicLinks());
     final entries = <WorkspaceEntry>[];
-    await for (final item in root.list(followLinks: false)) {
+    await for (final item in directory.list(followLinks: false)) {
       if (item is! File && item is! Directory) continue;
       final name = item.uri.pathSegments.lastWhere(
         (segment) => segment.isNotEmpty,
@@ -144,189 +188,199 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
           ? -1
           : 1,
     );
-    if (mounted) {
-      setState(() {
-        _local = root;
-        _localEntries = entries;
-        _localSelected = null;
-      });
-    }
+    if (!mounted || _closing) return;
+    setState(() {
+      _local = directory;
+      _localEntries = entries;
+      _localSelected = null;
+    });
   }
 
-  Future<void> _loadRemote(String relative) async {
+  Future<void> _loadRemote(String path) async {
     final client = _workspace;
     if (client == null) return;
-    final listing = await client.list(relative);
-    if (mounted && identical(client, _workspace)) {
-      setState(() {
-        _relative = relative;
-        _remote = listing;
-        _remoteSelected = null;
-      });
-    }
+    final normalized = RegExp(r'^[a-zA-Z]:').hasMatch(path)
+        ? path.replaceAll(r'\', '/')
+        : path;
+    final listing = await client.list(normalized);
+    if (!mounted || !identical(client, _workspace)) return;
+    setState(() {
+      _remote = listing;
+      _remoteSelected = null;
+    });
   }
-
-  String _remotePath(String name) =>
-      _relative.isEmpty ? name : '$_relative/$name';
 
   Future<void> _upload() async {
     final local = _local;
+    final remote = _remote;
     final selected = _localSelected;
     final workspace = _workspace;
-    if (workspace == null || local == null || selected == null) return;
+    if (workspace == null ||
+        local == null ||
+        remote == null ||
+        selected == null ||
+        selected.directory) {
+      return;
+    }
     await workspace.upload(
-      File('${local.path}/${selected.name}'),
-      _remotePath(selected.name),
+      File(workspaceChildPath(local.path, selected.name)),
+      workspaceChildPath(remote.path, selected.name),
     );
-    if (!mounted) return;
+    if (!mounted || !identical(workspace, _workspace)) return;
     setState(() => _message = '上传完成');
-    await _loadRemote(_relative);
+    await _loadRemote(remote.path);
   }
 
   Future<void> _download() async {
     final local = _local;
+    final remote = _remote;
     final selected = _remoteSelected;
     final workspace = _workspace;
-    if (workspace == null || local == null || selected == null) return;
-    final target = File('${local.path}/${selected.name}');
+    if (workspace == null ||
+        remote == null ||
+        local == null ||
+        selected == null ||
+        selected.directory) {
+      return;
+    }
+    final target = File(workspaceChildPath(local.path, selected.name));
     if (await FileSystemEntity.type(target.path, followLinks: false) !=
         FileSystemEntityType.notFound) {
       throw const FileSystemException('本机已有同名文件，请先选择其它目录。');
     }
-    await workspace.download(_remotePath(selected.name), selected.size, target);
-    if (!mounted) return;
+    await workspace.download(
+      workspaceChildPath(remote.path, selected.name),
+      selected.size,
+      target,
+    );
+    if (!mounted || !identical(workspace, _workspace)) return;
     setState(() => _message = '下载完成');
-    await _loadLocal(local);
+    await _loadLocal(local.path);
   }
 
-  void _activate(WorkspaceEntry item, {required bool remote}) {
-    if (_busy) return;
-    if (item.directory) {
-      unawaited(
-        _run(
-          () => remote
-              ? _loadRemote(_remotePath(item.name))
-              : _loadLocal(Directory('${_local!.path}/${item.name}')),
-        ),
-      );
-    } else {
-      setState(() {
-        if (remote) {
-          _remoteSelected = item;
-        } else {
-          _localSelected = item;
-        }
-      });
-    }
+  void _openEntry(WorkspaceEntry entry, {required bool remote}) {
+    if (!entry.directory) return;
+    final base = remote ? _remote?.path : _local?.path;
+    if (base == null) return;
+    final child = workspaceChildPath(base, entry.name);
+    unawaited(_run(() => remote ? _loadRemote(child) : _loadLocal(child)));
   }
 
   @override
   Widget build(BuildContext context) {
     final connected = _workspace != null;
+    final available = !_busy && !_closing;
     final canRetry =
         _connection.phase == SessionPhase.failed ||
         _connection.phase == SessionPhase.ended ||
         _connection.phase == SessionPhase.idle;
     final remote = _remote;
     final local = _local;
-    return OsmiumPage(
-      title: '文件传输 · ${widget.device.displayName}',
-      leading: MacosBackButton(onPressed: () => Navigator.of(context).pop()),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          spacing: 12,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              spacing: 12,
-              children: [
-                if (_busy) const ProgressCircle(radius: 8),
-                Expanded(
-                  child: Text(_message ?? _connection.statusText, maxLines: 2),
+    final canGoUpLocally =
+        local != null &&
+        local.path != local.parent.path &&
+        !_localVolumes.any((volume) => volume.path == local.path);
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        spacing: 12,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            spacing: 12,
+            children: [
+              if (_busy) const ProgressCircle(radius: 8),
+              Expanded(
+                child: Text(_message ?? _connection.statusText, maxLines: 2),
+              ),
+              if (available && !connected && canRetry)
+                OsmiumButton(
+                  onPressed: () => _run(_start),
+                  child: const Text('重试'),
                 ),
-                if (!_busy && !connected && canRetry)
-                  OsmiumButton(
-                    onPressed: () => _run(_start),
-                    child: const Text('重试'),
+            ],
+          ),
+          Expanded(
+            child: Row(
+              spacing: 12,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _FilePane(
+                    title: '本机',
+                    path: local?.path,
+                    entries: _localEntries,
+                    volumes: _localVolumes,
+                    selected: _localSelected,
+                    onSelect: available
+                        ? (entry) => setState(() => _localSelected = entry)
+                        : null,
+                    onOpen: available
+                        ? (entry) => _openEntry(entry, remote: false)
+                        : null,
+                    onPath: available
+                        ? (path) => _run(() => _loadLocal(path))
+                        : null,
+                    onUp: available && canGoUpLocally
+                        ? () => _run(() => _loadLocal(local.parent.path))
+                        : null,
+                    transferLabel: '上传',
+                    transfer:
+                        available &&
+                            remote?.canUpload == true &&
+                            _localSelected?.directory == false
+                        ? () => _run(_upload)
+                        : null,
                   ),
+                ),
+                Expanded(
+                  child: _FilePane(
+                    title: widget.request.targetDeviceName,
+                    path: remote?.path,
+                    entries: remote?.entries ?? const [],
+                    volumes: _remoteVolumes,
+                    selected: _remoteSelected,
+                    onSelect: available && connected
+                        ? (entry) => setState(() => _remoteSelected = entry)
+                        : null,
+                    onOpen: available && connected
+                        ? (entry) => _openEntry(entry, remote: true)
+                        : null,
+                    onPath: available && connected
+                        ? (path) => _run(() => _loadRemote(path))
+                        : null,
+                    onUp: available && remote?.parent != null
+                        ? () => _run(() => _loadRemote(remote!.parent!))
+                        : null,
+                    transferLabel: '下载',
+                    transfer:
+                        available &&
+                            remote?.canDownload == true &&
+                            local != null &&
+                            _remoteSelected?.directory == false
+                        ? () => _run(_download)
+                        : null,
+                  ),
+                ),
               ],
             ),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
-                children: [
-                  Expanded(
-                    child: _FilePane(
-                      title: '本机',
-                      path: local?.path,
-                      entries: _localEntries,
-                      selected: _localSelected,
-                      onOpen: (entry) => _activate(entry, remote: false),
-                      onUp:
-                          !_busy &&
-                              local != null &&
-                              local.path != local.parent.path
-                          ? () => _run(() => _loadLocal(local.parent))
-                          : null,
-                      transferLabel: '上传',
-                      transfer:
-                          !_busy &&
-                              connected &&
-                              remote?.canUpload == true &&
-                              _localSelected != null
-                          ? () => _run(_upload)
-                          : null,
-                    ),
-                  ),
-                  Expanded(
-                    child: _FilePane(
-                      title: widget.device.displayName,
-                      path: remote?.path,
-                      entries: remote?.entries ?? const [],
-                      selected: _remoteSelected,
-                      onOpen: (entry) => _activate(entry, remote: true),
-                      onUp: !_busy && connected && _relative.isNotEmpty
-                          ? () => _run(
-                              () => _loadRemote(
-                                _relative.contains('/')
-                                    ? _relative.substring(
-                                        0,
-                                        _relative.lastIndexOf('/'),
-                                      )
-                                    : '',
-                              ),
-                            )
-                          : null,
-                      transferLabel: '下载',
-                      transfer:
-                          !_busy &&
-                              connected &&
-                              remote?.canDownload == true &&
-                              local != null &&
-                              _remoteSelected != null
-                          ? () => _run(_download)
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _FilePane extends StatelessWidget {
+class _FilePane extends StatefulWidget {
   const _FilePane({
     required this.title,
     required this.path,
     required this.entries,
+    required this.volumes,
     required this.selected,
+    required this.onSelect,
     required this.onOpen,
+    required this.onPath,
     required this.onUp,
     required this.transferLabel,
     required this.transfer,
@@ -335,96 +389,218 @@ class _FilePane extends StatelessWidget {
   final String title;
   final String? path;
   final List<WorkspaceEntry> entries;
+  final List<WorkspaceVolume> volumes;
   final WorkspaceEntry? selected;
-  final ValueChanged<WorkspaceEntry> onOpen;
+  final ValueChanged<WorkspaceEntry>? onSelect;
+  final ValueChanged<WorkspaceEntry>? onOpen;
+  final ValueChanged<String>? onPath;
   final VoidCallback? onUp;
   final String transferLabel;
   final VoidCallback? transfer;
 
   @override
-  Widget build(BuildContext context) => OsmiumCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        Row(
-          spacing: 6,
-          children: [
-            Expanded(
-              child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-            MacosIconButton(
-              icon: const Icon(CupertinoIcons.arrow_up, size: 16),
-              onPressed: onUp,
-            ),
-            OsmiumButton(onPressed: transfer, child: Text(transferLabel)),
-          ],
-        ),
-        if (path != null)
-          Text(
-            path!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: OsmiumMacTheme.secondaryText(context),
-              fontSize: 12,
-            ),
+  State<_FilePane> createState() => _FilePaneState();
+}
+
+class _FilePaneState extends State<_FilePane> {
+  late final _path = TextEditingController(text: widget.path ?? '');
+  final _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(covariant _FilePane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.path != oldWidget.path) {
+      _path.text = widget.path ?? '';
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _path.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = widget.selected;
+    return OsmiumCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Row(
+            spacing: 6,
+            children: [
+              Expanded(
+                child: Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              OsmiumButton(
+                secondary: true,
+                onPressed: selected?.directory == true && widget.onOpen != null
+                    ? () => widget.onOpen!(selected!)
+                    : null,
+                child: const Text('进入'),
+              ),
+              OsmiumButton(
+                onPressed: widget.transfer,
+                child: Text(widget.transferLabel),
+              ),
+            ],
           ),
-        Expanded(
-          child: ListView.builder(
-            itemCount: entries.length,
-            itemBuilder: (context, index) {
-              final entry = entries[index];
-              return Semantics(
-                button: true,
-                selected: entry == selected,
-                child: GlassFocus(
-                  onActivate: () => onOpen(entry),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onOpen(entry),
-                    child: ColoredBox(
-                      color: entry == selected
-                          ? OsmiumMacTheme.brand(context)
-                                .withValues(alpha: 0.18)
-                          : const Color(0x00000000),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 6,
-                        ),
+          if (widget.volumes.isNotEmpty)
+            SizedBox(
+              height: 32,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  spacing: 6,
+                  children: [
+                    for (final volume in widget.volumes)
+                      OsmiumButton(
+                        secondary: volume.path != widget.path,
+                        onPressed: widget.onPath == null
+                            ? null
+                            : () => widget.onPath!(volume.path),
                         child: Row(
-                          spacing: 6,
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 5,
                           children: [
-                            Icon(
-                              entry.directory
-                                  ? CupertinoIcons.folder
-                                  : CupertinoIcons.doc,
-                              size: 16,
-                            ),
-                            Expanded(
-                              child: Text(
-                                entry.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (entry.directory)
-                              const Icon(
-                                CupertinoIcons.chevron_right,
-                                size: 12,
-                              ),
+                            const Icon(CupertinoIcons.tray, size: 14),
+                            Text(volume.label),
                           ],
                         ),
                       ),
+                  ],
+                ),
+              ),
+            ),
+          Row(
+            spacing: 6,
+            children: [
+              MacosTooltip(
+                message: '上一级目录',
+                child: MacosIconButton(
+                  icon: const Icon(CupertinoIcons.arrow_up, size: 16),
+                  onPressed: widget.onUp,
+                ),
+              ),
+              Expanded(
+                child: OsmiumField(
+                  controller: _path,
+                  placeholder: '目录路径',
+                  enabled: widget.onPath != null,
+                  onSubmitted: widget.onPath,
+                ),
+              ),
+            ],
+          ),
+          Expanded(
+            child: ScrollbarTheme(
+              data: const ScrollbarThemeData(interactive: true),
+              child: Scrollbar(
+                controller: _scroll,
+                thumbVisibility: true,
+                child: ListView.builder(
+                  controller: _scroll,
+                  padding: const EdgeInsets.only(right: 12),
+                  itemCount: widget.entries.length,
+                  itemBuilder: (context, index) {
+                    final entry = widget.entries[index];
+                    return _FileRow(
+                      key: ValueKey(entry.name),
+                      entry: entry,
+                      selected: widget.selected == entry,
+                      select: widget.onSelect == null
+                          ? null
+                          : () => widget.onSelect!(entry),
+                      open: !entry.directory || widget.onOpen == null
+                          ? null
+                          : () => widget.onOpen!(entry),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FileRow extends StatefulWidget {
+  const _FileRow({
+    super.key,
+    required this.entry,
+    required this.selected,
+    required this.select,
+    required this.open,
+  });
+
+  final WorkspaceEntry entry;
+  final bool selected;
+  final VoidCallback? select;
+  final VoidCallback? open;
+
+  @override
+  State<_FileRow> createState() => _FileRowState();
+}
+
+class _FileRowState extends State<_FileRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final brand = OsmiumMacTheme.brand(context);
+    return MouseRegion(
+      cursor: widget.select == null
+          ? MouseCursor.defer
+          : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Semantics(
+        selected: widget.selected,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.select,
+          onDoubleTap: widget.open,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(5),
+              color: brand.withValues(
+                alpha: widget.selected ? 0.22 : (_hovered ? 0.09 : 0),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Icon(
+                    widget.entry.directory
+                        ? CupertinoIcons.folder
+                        : CupertinoIcons.doc,
+                    size: 16,
+                  ),
+                  Expanded(
+                    child: Text(
+                      widget.entry.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                ),
-              );
-            },
+                ],
+              ),
+            ),
           ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

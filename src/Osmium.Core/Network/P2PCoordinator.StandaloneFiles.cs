@@ -10,7 +10,7 @@ public sealed partial class P2PCoordinator
     // A service in session 0 must never expose its SYSTEM profile as a user folder.
     private static readonly bool IsStandaloneFileUserSession = System.Diagnostics.Process.GetCurrentProcess().SessionId != 0;
 
-    private bool CanHostStandaloneFiles() => IsStandaloneFileUserSession && _settings.Settings.HostAllowStandaloneFileTransfer;
+    private bool CanHostStandaloneFiles() => IsStandaloneFileUserSession && _settings.Settings.StandaloneFileTransferEnabled;
 
     private AuxTransferChannel CreateFileWorkspaceChannel(IntPtr transport, bool controller, bool reliable) =>
         new(controller, (data, length) => NativeMethods.Osmium_TransportSendPacket(

@@ -354,6 +354,48 @@ class IncomingConnectEvent {
 }
 
 class SignalingClient {
+  SignalingClient() : _windowSend = null, _windowEnsure = null;
+
+  /// A macOS session window uses the main window's registered socket.
+  SignalingClient.sessionWindow({
+    required bool Function(Map<String, dynamic>) send,
+    required Future<bool> Function(Duration) ensureConnected,
+  }) : _windowSend = send, _windowEnsure = ensureConnected;
+
+  final bool Function(Map<String, dynamic>)? _windowSend;
+  final Future<bool> Function(Duration)? _windowEnsure;
+  bool Function(String sessionId, String message)? forwardSessionWindowMessage;
+
+  Map<String, Object> get sessionWindowState => {
+    'state': _state.index,
+    'deviceName': _deviceName,
+    'serverUrl': _serverUrl,
+    'encryptionRequired': encryptionRequired,
+    'standaloneFiles': supportsStandaloneFileTransfer,
+    'accountAuthenticated': isAccountAuthenticated,
+    'stunHost': advertisedStunHost,
+    'stunPort': advertisedStunPort,
+  };
+
+  void updateSessionWindowState(Map<String, dynamic> state) {
+    _serverUrl = state['serverUrl'] as String;
+    _deviceName = state['deviceName'] as String;
+    encryptionRequired = state['encryptionRequired'] as bool;
+    advertisedStunHost = state['stunHost'] as String;
+    advertisedStunPort = state['stunPort'] as int;
+    final connection = SignalingConnectionState.values[state['state'] as int];
+    _registered = connection == SignalingConnectionState.connected;
+    _supportsStandaloneFileTransfer = state['standaloneFiles'] == true;
+    final authenticated = state['accountAuthenticated'] == true;
+    if (_accountAuthenticated != authenticated) {
+      _accountAuthenticated = authenticated;
+      _accountAuthCtrl.add(authenticated);
+    }
+    _setState(connection);
+  }
+
+  void receiveSessionWindowMessage(String message) => _onMessage(message);
+
   static const _relayTransportCaps = [
     'kcp-v1',
     'community-relay-v2',
@@ -724,6 +766,7 @@ class SignalingClient {
   Future<bool> ensureConnectedAndResponsive({
     Duration timeout = const Duration(seconds: 7),
   }) async {
+    if (_windowEnsure case final ensure?) return ensure(timeout);
     if (!_running) return false;
     final deadline = DateTime.now().add(timeout);
     final ws = _ws;
@@ -1124,6 +1167,7 @@ class SignalingClient {
   }
 
   bool sendJson(Map<String, dynamic> payload) {
+    if (_windowSend case final send?) return send(payload);
     final ws = _ws;
     if (ws == null || ws.readyState != WebSocket.open) return false;
     try {
@@ -1151,6 +1195,11 @@ class SignalingClient {
     }
 
     final type = (root['type'] ?? '').toString();
+    final sid = root['sessionId'];
+    if (sid is String && forwardSessionWindowMessage?.call(sid, raw) == true &&
+        type != 'session_end' && type != 'session_end_ack' && type != 'session_established') {
+      return;
+    }
     switch (type) {
       case 'pong':
         if (state == SignalingConnectionState.connected) _requestRelayPathProbe();
@@ -1955,6 +2004,10 @@ class SignalingClient {
 
   void sendSessionConfirm({required String sessionId}) {
     if (sessionId.isEmpty || _pendingSessionEnds.containsKey(sessionId)) return;
+    if (_windowSend != null) {
+      sendJson({'type': 'session_confirm', 'sessionId': sessionId});
+      return;
+    }
     _liveSessions[sessionId] = (_serverUrl, _deviceId);
     if (!_registered) return;
     sendJson({'type': 'session_confirm', 'sessionId': sessionId});
@@ -1969,6 +2022,10 @@ class SignalingClient {
   }) {
     if (sessionId.isEmpty) return;
     _releaseRelayChannel(sessionId);
+    if (_windowSend != null) {
+      sendJson({'type': 'session_end', 'sessionId': sessionId, 'reason': reason, 'failed': failed});
+      return;
+    }
     _liveSessions.remove(sessionId);
     if (_pendingSessionEnds.length >= 128 &&
         !_pendingSessionEnds.containsKey(sessionId)) {

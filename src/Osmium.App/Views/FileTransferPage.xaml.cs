@@ -28,7 +28,6 @@ public sealed partial class FileTransferPage : Page
     private string _deviceId = "";
     private string _deviceName = "";
     private string _localPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    private string _remoteRelative = "";
     private int _offset;
     private bool _loadingRemote;
     private bool _attemptedInitial;
@@ -51,7 +50,8 @@ public sealed partial class FileTransferPage : Page
         Label(CancelAll, LocalizationService.GetString("FileTransfer_CancelAll"));
         Label(ClearFinished, LocalizationService.GetString("FileTransfer_ClearFinished"));
         EmptyQueue.Text = LocalizationService.GetString("FileTransfer_EmptyQueue");
-        Label(BackButton, LocalizationService.GetString("Dialog_Close"));
+        Label(LocalPath, LocalizationService.GetString("FileTransfer_EditPath"));
+        Label(RemotePath, LocalizationService.GetString("FileTransfer_EditPath"));
         Label(LocalUp, LocalizationService.GetString("FileTransfer_LocalParent"));
         Label(LocalFolder, LocalizationService.GetString("FileTransfer_ChooseLocalFolder"));
         Label(RemoteUp, LocalizationService.GetString("FileTransfer_RemoteParent"));
@@ -80,11 +80,13 @@ public sealed partial class FileTransferPage : Page
         _window.Closed += (_, _) => Stop();
         _deviceId = launch.DeviceId;
         _deviceName = App.Engine.AccountService.FindPeerDevice(_deviceId)?.DeviceName ?? _deviceId;
+        _window.Title = $"{PageTitle.Text} · {_deviceName}";
         RemoteTitle.Text = LocalizationService.Format("FileTransfer_RemoteTitleFmt", _deviceName);
         ToolTipService.SetToolTip(RemoteTitle, _deviceName);
         _pageLifetime = new CancellationTokenSource();
         if (!Directory.Exists(_localPath)) _localPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _ = ReadLocalAsync(_localPath);
+        _ = LoadLocalVolumesAsync(_pageLifetime.Token);
         Refresh();
         _timer.Start();
         _ = ConnectAsync();
@@ -98,11 +100,13 @@ public sealed partial class FileTransferPage : Page
 
     private void Stop()
     {
-        _timer.Stop();
-        _queue?.Dispose();
-        _pageLifetime?.Cancel();
-        _pageLifetime?.Dispose();
+        var lifetime = _pageLifetime;
+        if (lifetime == null) return;
         _pageLifetime = null;
+        _timer.Stop();
+        lifetime.Cancel();
+        _queue?.Dispose();
+        lifetime.Dispose();
     }
 
     private static void Label(FrameworkElement control, string name)
@@ -164,7 +168,10 @@ public sealed partial class FileTransferPage : Page
         DownloadSelected.IsEnabled = CanDownload && !_readingLocal && remoteSelected > 0;
         ChooseFiles.IsEnabled = CanUpload && !_readingFiles;
         LocalUp.IsEnabled = !_readingLocal && Path.GetDirectoryName(_localPath) != null;
-        RemoteUp.IsEnabled = CanUseWorkspace && !_loadingRemote && _remoteRelative.Length > 0;
+        RemoteUp.IsEnabled = CanUseWorkspace && !_loadingRemote && _remote?.Parent != null;
+        RemotePath.IsEnabled = CanUseWorkspace && !_loadingRemote;
+        foreach (var tab in RemoteVolumes.Children.OfType<Button>())
+            tab.IsEnabled = RemotePath.IsEnabled;
         RemoteRefresh.IsEnabled = CanUseWorkspace && !_loadingRemote;
         RemoteFolder.IsEnabled = CanUpload;
         PreviousButton.IsEnabled = CanUseWorkspace && !_loadingRemote && _offset > 0;
@@ -193,6 +200,8 @@ public sealed partial class FileTransferPage : Page
         RefreshControls();
         try
         {
+            if (!Path.IsPathFullyQualified(path)) throw new ArgumentException(nameof(path));
+            path = Path.GetFullPath(path);
             var entries = await Task.Run(() => new DirectoryInfo(path).EnumerateFileSystemInfos()
                 .Where(item => FileWorkspace.IsPortableName(item.Name) &&
                     (item.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) == 0)
@@ -227,7 +236,7 @@ public sealed partial class FileTransferPage : Page
         }
     }
 
-    private async Task ReadRemoteAsync(string relative, int offset)
+    private async Task ReadRemoteAsync(string path, int offset)
     {
         if (_workspace is not { } workspace || _loadingRemote ||
             _pageLifetime is not { } lifetime || !CanUseWorkspace) return;
@@ -238,10 +247,9 @@ public sealed partial class FileTransferPage : Page
         RefreshControls();
         try
         {
-            var folder = await workspace.ListRemoteAsync(relative, offset, token);
+            var folder = await workspace.ListRemoteAsync(path, offset, token);
             if (token.IsCancellationRequested || !ReferenceEquals(workspace, _workspace)) return;
             _remote = folder;
-            _remoteRelative = relative;
             _offset = offset;
             PresentRemote();
         }
@@ -267,7 +275,7 @@ public sealed partial class FileTransferPage : Page
 
     private void PresentRemote()
     {
-        RemotePath.Text = _remote?.Path ?? "—";
+        RemotePath.Text = _remote?.Path ?? "";
         ToolTipService.SetToolTip(RemotePath, _remote?.Path);
         RemoteFiles.ItemsSource = _remote?.Entries.Select(entry => new FileTransferEntryRow(entry)).ToArray();
     }
@@ -305,6 +313,7 @@ public sealed partial class FileTransferPage : Page
                                 _rows.Clear();
                                 _lastCompletedId = 0;
                                 _attemptedInitial = false;
+                                _ = LoadRemoteVolumesAsync(workspace, disconnected);
                                 Refresh();
                             }
                             attached.TrySetResult();
@@ -326,14 +335,12 @@ public sealed partial class FileTransferPage : Page
             _queue?.Dispose();
             _queue = null;
             _remote = null;
-            _remoteRelative = "";
+            RemoteVolumes.Children.Clear();
             _offset = 0;
             _connecting = false;
             if (!cancellation.IsCancellationRequested) { PresentRemote(); Refresh(); }
         }
     }
-
-    private void Back_Click(object sender, RoutedEventArgs e) => _window?.Close();
 
     private async void LocalUp_Click(object sender, RoutedEventArgs e)
     {
@@ -370,26 +377,25 @@ public sealed partial class FileTransferPage : Page
 
     private async void RemoteUp_Click(object sender, RoutedEventArgs e)
     {
-        int slash = _remoteRelative.LastIndexOf('/');
-        await ReadRemoteAsync(slash < 0 ? "" : _remoteRelative[..slash], 0);
+        if (_remote?.Parent is { } parent) await ReadRemoteAsync(parent, 0);
     }
 
     private async void RemoteRefresh_Click(object sender, RoutedEventArgs e) =>
-        await ReadRemoteAsync(_remoteRelative, _offset);
+        await ReadRemoteAsync(_remote?.Path ?? "", _offset);
 
     private async void Previous_Click(object sender, RoutedEventArgs e) =>
-        await ReadRemoteAsync(_remoteRelative, Math.Max(0, _offset - 24));
+        await ReadRemoteAsync(_remote?.Path ?? "", Math.Max(0, _offset - 24));
 
     private async void Next_Click(object sender, RoutedEventArgs e)
     {
-        if (_remote?.Next is { } next) await ReadRemoteAsync(_remoteRelative, next);
+        if (_remote?.Next is { } next) await ReadRemoteAsync(_remote?.Path ?? "", next);
     }
 
     private async void RemoteFolder_Click(object sender, RoutedEventArgs e)
     {
         if (!CanUpload || _workspace is not { } workspace || XamlRoot == null || _pageLifetime == null) return;
         var token = _pageLifetime.Token;
-        string parent = _remoteRelative;
+        string parent = _remote!.Path;
         var name = new TextBox { Header = LocalizationService.GetString("FileTransfer_FolderName"), MaxLength = 255 };
         var dialog = new ContentDialog
         {
@@ -445,12 +451,11 @@ public sealed partial class FileTransferPage : Page
         if (!CanUpload || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.Handled = true;
         var deferral = e.GetDeferral();
-        string relative = _remoteRelative;
-        string? path = _remote?.Path;
+        string path = _remote!.Path;
         try
         {
             var items = await e.DataView.GetStorageItemsAsync();
-            await EnqueueUploadsAsync(items.Select(item => item.Path).ToArray(), relative, path);
+            await EnqueueUploadsAsync(items.Select(item => item.Path).ToArray(), path);
         }
         catch (Exception)
         {
@@ -463,14 +468,13 @@ public sealed partial class FileTransferPage : Page
     private async void ChooseFiles_Click(object sender, RoutedEventArgs e)
     {
         if (!CanUpload || _window is not { } window) return;
-        string relative = _remoteRelative;
-        string? path = _remote?.Path;
+        string path = _remote!.Path;
         try
         {
             var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(window.AppWindow.Id);
             picker.FileTypeFilter.Add("*");
             var files = await picker.PickMultipleFilesAsync();
-            if (files != null) await EnqueueUploadsAsync(files.Select(file => file.Path).ToArray(), relative, path);
+            if (files != null) await EnqueueUploadsAsync(files.Select(file => file.Path).ToArray(), path);
         }
         catch (Exception)
         {
@@ -479,18 +483,17 @@ public sealed partial class FileTransferPage : Page
         }
     }
 
-    private async Task EnqueueUploadsAsync(string[] paths, string? relative = null, string? absolute = null)
+    private async Task EnqueueUploadsAsync(string[] paths, string? destination = null)
     {
         if (!CanUpload || _readingFiles || paths.Length == 0 || _queue is not { } queue || _pageLifetime == null) return;
         var token = _pageLifetime.Token;
-        relative ??= _remoteRelative;
-        absolute ??= _remote!.Path;
+        destination ??= _remote!.Path;
         _readingFiles = true;
         _notice = null;
         RefreshControls();
         try
         {
-            var files = await Task.Run(() => CollectFiles(paths, relative, absolute, token), token);
+            var files = await Task.Run(() => CollectFiles(paths, destination, token), token);
             if (token.IsCancellationRequested || !ReferenceEquals(queue, _queue)) return;
             if (files.Count == 0)
                 _notice = LocalizationService.GetString("FileTransfer_NoTransferableFiles");
@@ -511,15 +514,14 @@ public sealed partial class FileTransferPage : Page
     }
 
     private static List<(string Name, string Source, string Target, string DisplayTarget, long Size)> CollectFiles(
-        string[] paths, string relative, string absolute, CancellationToken token)
+        string[] paths, string destination, CancellationToken token)
     {
         var result = new List<(string, string, string, string, long)>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var pending = new Stack<(string Source, string Parent)>();
         foreach (var path in paths.Reverse())
-            if (!string.IsNullOrWhiteSpace(path)) pending.Push((path, relative));
+            if (!string.IsNullOrWhiteSpace(path)) pending.Push((path, destination));
 
-        char separator = absolute.Contains('\\') ? '\\' : '/';
         while (pending.TryPop(out var item))
         {
             token.ThrowIfCancellationRequested();
@@ -535,13 +537,67 @@ public sealed partial class FileTransferPage : Page
                     pending.Push((child, target));
                 continue;
             }
-            string suffix = relative.Length == 0 ? target : target[(relative.Length + 1)..];
-            string displayPath = absolute.TrimEnd('/', '\\') + separator + suffix.Replace('/', separator);
-            result.Add((name, source, target, displayPath, new FileInfo(source).Length));
+            result.Add((name, source, target, target, new FileInfo(source).Length));
         }
         return result;
     }
 
-    private string WithinRemote(string name) => JoinRemote(_remoteRelative, name);
-    private static string JoinRemote(string directory, string name) => directory.Length == 0 ? name : $"{directory}/{name}";
+    private string WithinRemote(string name) => JoinRemote(_remote!.Path, name);
+    private static string JoinRemote(string directory, string name) => $"{directory.TrimEnd('/')}/{name}";
+
+    private async Task LoadLocalVolumesAsync(CancellationToken cancellation)
+    {
+        try
+        {
+            var volumes = await Task.Run(FileWorkspace.GetLocalVolumes, cancellation);
+            if (!cancellation.IsCancellationRequested) PresentVolumes(LocalVolumes, volumes, ReadLocalAsync);
+        }
+        catch (OperationCanceledException) { }
+        catch (IOException) { }
+    }
+
+    private async Task LoadRemoteVolumesAsync(FileWorkspace workspace, CancellationToken cancellation)
+    {
+        try
+        {
+            var volumes = await workspace.ListRemoteVolumesAsync(cancellation);
+            if (!cancellation.IsCancellationRequested && ReferenceEquals(workspace, _workspace))
+            {
+                PresentVolumes(RemoteVolumes, volumes, path => ReadRemoteAsync(path, 0));
+                RefreshControls();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (FileWorkspaceException) { }
+    }
+
+    private static void PresentVolumes(StackPanel strip, IReadOnlyList<WorkspaceVolume> volumes,
+        Func<string, Task> open)
+    {
+        strip.Children.Clear();
+        foreach (var volume in volumes)
+        {
+            var tab = new Button { Content = volume.Label, Padding = new Thickness(9, 4, 9, 4) };
+            ToolTipService.SetToolTip(tab, volume.Path);
+            tab.Click += async (_, _) => await open(volume.Path);
+            strip.Children.Add(tab);
+        }
+    }
+
+    private async void Path_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (sender is not TextBox field) return;
+        bool local = ReferenceEquals(field, LocalPath);
+        if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            field.Text = local ? _localPath : _remote?.Path ?? "";
+            e.Handled = true;
+        }
+        if (e.Key != Windows.System.VirtualKey.Enter) return;
+        e.Handled = true;
+        string path = field.Text.Trim();
+        if (path.Length == 0) return;
+        if (local) await ReadLocalAsync(path);
+        else await ReadRemoteAsync(path, 0);
+    }
 }

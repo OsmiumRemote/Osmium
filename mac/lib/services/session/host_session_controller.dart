@@ -78,6 +78,7 @@ class HostSessionController extends ChangeNotifier {
     this._platform,
     this._settings, {
     this._persistCode,
+    List<String> Function()? standaloneFileRoots,
     Future<(int, String)?> Function(String? stun, int port)? createTransport,
     Future<(int, String)?> Function()? createLocalTransport,
     Future<bool> Function(int address, Uint8List token, String candidates)?
@@ -103,7 +104,9 @@ class HostSessionController extends ChangeNotifier {
     )?
     startHostExtended,
     Future<void> Function(int address)? stopHost,
-  }) : _createTransportFn = createTransport ?? _createTransport,
+  }) : _standaloneFileRoots = standaloneFileRoots ??
+           (() => _settings().standaloneFileTransferRoots),
+       _createTransportFn = createTransport ?? _createTransport,
        _createLocalTransportFn = createLocalTransport ?? _createLocalTransport,
        _punchFn = punchPeer ?? _punch,
        _createVirtualDisplayFn = createVirtualDisplay,
@@ -145,6 +148,7 @@ class HostSessionController extends ChangeNotifier {
   final OsmiumEngine _engine;
   final PlatformBridge _platform;
   final OsmiumSettings Function() _settings;
+  final List<String> Function() _standaloneFileRoots;
   final Future<(int, String)?> Function(String? stun, int port)
   _createTransportFn;
   final Future<(int, String)?> Function() _createLocalTransportFn;
@@ -755,9 +759,11 @@ class HostSessionController extends ChangeNotifier {
     if (_disposed || !_sessionId.hasMatch(sid) || request.clientId.isEmpty) return;
     final fileOnly = request.fileTransferOnly;
     final settings = _settings();
-    final selectedRoot = settings.standaloneFileTransferRoot;
+    final selectedRoots = fileOnly ? _standaloneFileRoots() : const <String>[];
     bool filesAllowed() =>
-        selectedRoot.startsWith('/') && _settings().standaloneFileTransferRoot == selectedRoot;
+        _settings().standaloneFileTransferEnabled &&
+        selectedRoots.isNotEmpty &&
+        listEquals(_standaloneFileRoots(), selectedRoots);
     if (fileOnly) {
       if (!_engine.supportsStandaloneFileHost ||
           !_signaling.supportsStandaloneFileTransfer ||
@@ -829,20 +835,20 @@ class HostSessionController extends ChangeNotifier {
     var authenticated = false;
     var tunnelReady = false;
     String? endReason;
-    Directory? allowedDirectory;
+    var allowedRoots = const <String>[];
     var filePeerReady = false;
     try {
       if (fileOnly) {
-        final dir = Directory(selectedRoot);
-        try {
-          // Bind the authorization to the selected canonical path; a replacement link
-          // or missing folder requires choosing a directory again.
-          if (await dir.resolveSymbolicLinks() != selectedRoot || !filesAllowed()) {
-            return _reject(request, 'FILE_TRANSFER_DISABLED', 'Authorized folder has changed');
-          }
-          allowedDirectory = dir;
-        } on FileSystemException {
-          return _reject(request, 'FILE_TRANSFER_DISABLED', 'Authorized folder is unavailable');
+        allowedRoots = [
+          for (final path in selectedRoots)
+            if (await canAccessStandaloneFileDirectory(path)) path,
+        ];
+        if (allowedRoots.isEmpty || !attempt.active || !filesAllowed()) {
+          return _reject(
+            request,
+            'FILE_TRANSFER_DISABLED',
+            'Authorized folder is unavailable',
+          );
         }
       } else {
         final confirm = confirmIncoming;
@@ -1230,8 +1236,7 @@ class HostSessionController extends ChangeNotifier {
         transport: transport,
         enabled: punched && route.kcpEnabled,
       );
-      if (allowedDirectory != null) {
-        final folder = allowedDirectory;
+      if (fileOnly) {
         final tag = material.authTag32;
         Future<int> verifyTunnel(int timeoutMs) => _waitFileHostAuth(address, tag, timeoutMs);
         var verified = await verifyTunnel(usedRelay ? 12000 : 5500);
@@ -1261,8 +1266,7 @@ class HostSessionController extends ChangeNotifier {
           workspace.aux,
           direct: () => attempt.active,
           fileAllowed: filesAllowed,
-          receiveDirectory: () async => folder,
-          createRoot: false,
+          roots: allowedRoots,
         );
         tunnelReady = true;
         workspace.start();
@@ -1336,17 +1340,6 @@ class HostSessionController extends ChangeNotifier {
           reliableUnderlyingTransport:
               attempt.relay != null || route.kcpEnabled,
         );
-        if (request.encrypted && (Platform.isLinux || Platform.isMacOS)) {
-          attempt.fileWorkspace = HostFileWorkspace(
-            aux,
-            direct: () {
-              if (!attempt.active) return false;
-              final route = _engine.getTransportRoute(transport);
-              return route >= 1 && route <= 3;
-            },
-            fileAllowed: () => _settings().hostAllowFileTransfer,
-          );
-        }
         if (request.encrypted) {
           attempt.portMapping = HostPortMapping(
             aux,
@@ -2259,10 +2252,10 @@ class _HostAttempt implements _ActiveSignal {
   AuxTransferChannel? aux;
   HostPortMapping? portMapping;
   HostFileWorkspace? fileWorkspace;
+  AuxTransferProgressEvent? transfer;
   StandaloneFileChannel? standaloneFiles;
   Timer? auxPoll;
   SessionClipboard? clipboard;
-  AuxTransferProgressEvent? transfer;
 
   @override
   Future<T?> race<T>(Future<T> future, Duration timeout) =>

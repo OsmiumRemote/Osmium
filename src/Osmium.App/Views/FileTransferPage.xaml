@@ -50,19 +50,15 @@
 
         <Grid ColumnSpacing="12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Button x:Name="BackButton" Click="Back_Click" VerticalAlignment="Center">
-                <SymbolIcon Symbol="Back" />
-            </Button>
-            <StackPanel Grid.Column="1" Spacing="3">
+            <StackPanel Spacing="3">
                 <TextBlock x:Name="PageTitle" Style="{StaticResource OsmiumPageTitleStyle}" />
                 <TextBlock x:Name="ConnectionText" TextWrapping="Wrap"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
-            <Button x:Name="EnableButton" Grid.Column="2" Click="Enable_Click"
+            <Button x:Name="EnableButton" Grid.Column="1" Click="Enable_Click"
                     VerticalAlignment="Center" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" />
         </Grid>
 
@@ -111,6 +107,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
@@ -125,19 +122,20 @@
                                 </Button>
                             </StackPanel>
                         </Grid>
-                        <Border Grid.Row="1" CornerRadius="6" Padding="8,5"
-                                Background="{ThemeResource OsmiumCardSubtleBrush}">
-                            <TextBlock x:Name="LocalPath" Style="{StaticResource FilePathText}" />
-                        </Border>
-                        <Grid Grid.Row="2">
+                        <ScrollViewer Grid.Row="1" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="LocalVolumes" Orientation="Horizontal" Spacing="4" />
+                        </ScrollViewer>
+                        <TextBox Grid.Row="2" x:Name="LocalPath" FontSize="12" KeyDown="Path_KeyDown" />
+                        <Grid Grid.Row="3">
                             <TextBlock x:Name="LocalEmpty" HorizontalAlignment="Center" VerticalAlignment="Center"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsHitTestVisible="False" />
-                            <ListView x:Name="LocalFiles" SelectionMode="Extended"
+                            <ListView x:Name="LocalFiles" SelectionMode="Extended" Padding="0,0,10,0"
                                       ItemTemplate="{StaticResource FileEntryTemplate}"
                                       ItemContainerStyle="{StaticResource FileEntryContainer}"
                                       DoubleTapped="LocalFiles_DoubleTapped" SelectionChanged="Selection_Changed" />
                         </Grid>
-                        <Button x:Name="UploadSelected" Grid.Row="3" Click="UploadSelected_Click"
+                        <Button x:Name="UploadSelected" Grid.Row="4" Click="UploadSelected_Click"
                                 HorizontalAlignment="Left" />
                     </Grid>
                 </Border>
@@ -147,6 +145,7 @@
                         DragLeave="Remote_DragLeave" Drop="Remote_Drop">
                     <Grid RowSpacing="5">
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
@@ -171,20 +170,21 @@
                                 </Button>
                             </StackPanel>
                         </Grid>
-                        <Border Grid.Row="1" CornerRadius="6" Padding="8,5"
-                                Background="{ThemeResource OsmiumCardSubtleBrush}">
-                            <TextBlock x:Name="RemotePath" Style="{StaticResource FilePathText}" />
-                        </Border>
-                        <Grid Grid.Row="2">
+                        <ScrollViewer Grid.Row="1" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                                      VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="RemoteVolumes" Orientation="Horizontal" Spacing="4" />
+                        </ScrollViewer>
+                        <TextBox Grid.Row="2" x:Name="RemotePath" FontSize="12" KeyDown="Path_KeyDown" />
+                        <Grid Grid.Row="3">
                             <TextBlock x:Name="RemoteEmpty" HorizontalAlignment="Center" VerticalAlignment="Center"
                                        TextWrapping="Wrap" TextAlignment="Center" IsHitTestVisible="False"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <ListView x:Name="RemoteFiles" SelectionMode="Extended"
+                            <ListView x:Name="RemoteFiles" SelectionMode="Extended" Padding="0,0,10,0"
                                       ItemTemplate="{StaticResource FileEntryTemplate}"
                                       ItemContainerStyle="{StaticResource FileEntryContainer}"
                                       DoubleTapped="RemoteFiles_DoubleTapped" SelectionChanged="Selection_Changed" />
                         </Grid>
-                        <Grid Grid.Row="3" ColumnSpacing="5">
+                        <Grid Grid.Row="4" ColumnSpacing="5">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />

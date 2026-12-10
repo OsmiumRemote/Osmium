@@ -8,7 +8,6 @@ import '../../core/models/device_identity.dart';
 import '../../services/session/remote_session_controller.dart';
 import '../../state/app_controller.dart';
 import '../shell/shell_scope.dart';
-import '../files/standalone_file_page.dart';
 import '../theme/osmium_mac_theme.dart';
 import '../widgets/osmium_card.dart';
 import '../widgets/osmium_dialogs.dart';
@@ -156,11 +155,15 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
         viewOnly: viewOnly,
       ),
     );
-    Future<void> openFiles() async {
-      await Navigator.of(context).push<void>(
-        CupertinoPageRoute(builder: (_) => StandaloneFilePage(device: d)),
-      );
-    }
+    Future<void> openFiles() => ShellScope.of(context).openSession(
+      SessionConnectRequest(
+        targetDeviceId: deviceId,
+        targetDeviceName: d.displayName,
+        targetOsVersion: d.osVersion,
+        sameAccount: true,
+        fileTransferOnly: true,
+      ),
+    );
     final remoteControl = DockAction(
       CupertinoIcons.desktopcomputer,
       '远程控制',

@@ -480,7 +480,7 @@ public sealed partial class SettingsPage : Page
         HostRequireDriverConfirmSwitch.IsOn = s.HostRequireDriverConfirm;
         HostRequireDriverConfirmSwitch.IsEnabled = !locked && s.HostAllowRemoteDriverMgmt;
         HostAllowFileTransferSwitch.IsOn = s.HostAllowFileTransfer;
-        AllowStandaloneFileTransferSwitch.IsOn = s.HostAllowStandaloneFileTransfer;
+        AllowStandaloneFileTransferSwitch.IsOn = s.StandaloneFileTransferEnabled;
         HostAllowQuickLaunchSwitch.IsOn = s.HostAllowQuickLaunch;
         HostAllowRemotePowerSwitch.IsOn = s.HostAllowRemotePower;
         HostNotifyOnConnectSwitch.IsOn = s.HostNotifyOnConnect;
@@ -697,6 +697,7 @@ public sealed partial class SettingsPage : Page
         RowHostAllowVirtualKeyboard.Description = LocalizationService.GetString("Host_RowAllowVirtualKeyboardDesc");
         RowHostRequireDriverConfirm.Title = LocalizationService.GetString("Host_RowRequireDriverConfirm");
         RowHostRequireDriverConfirm.Description = LocalizationService.GetString("Host_RowRequireDriverConfirmDesc");
+        SecStandaloneFileTransferTitle.Text = LocalizationService.GetString("FileTransfer_Title");
         RowAllowStandaloneFileTransfer.Title = LocalizationService.GetString("Host_StandaloneFileTransfer");
         RowAllowStandaloneFileTransfer.Description = LocalizationService.GetString("Host_StandaloneFileTransferDescription");
         RowHostAllowFileTransfer.Title = LocalizationService.GetString("Host_RowAllowFileTransfer");
@@ -980,7 +981,7 @@ public sealed partial class SettingsPage : Page
     private async void StandaloneFileTransfer_Toggled(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        App.Engine.SettingsService.Settings.HostAllowStandaloneFileTransfer = AllowStandaloneFileTransferSwitch.IsOn;
+        App.Engine.SettingsService.Settings.StandaloneFileTransferEnabled = AllowStandaloneFileTransferSwitch.IsOn;
         App.Engine.SettingsService.SaveSettings();
         await App.Engine.SyncSignalingStatusAsync();
     }

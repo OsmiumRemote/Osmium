@@ -5,10 +5,14 @@ import 'dart:typed_data';
 
 import 'aux_channel.dart';
 import 'workspace_file_sink.dart';
+import 'workspace_mounts.dart';
+
+export 'workspace_mounts.dart' show WorkspaceVolume;
 
 typedef WorkspaceEntry = ({String name, bool directory, int size});
 typedef RemoteWorkspaceDirectory = ({
   String path,
+  String? parent,
   List<WorkspaceEntry> entries,
   bool canUpload,
   bool canDownload,
@@ -20,6 +24,20 @@ bool workspaceEntryName(String name) =>
     name != '..' &&
     utf8.encode(name).length <= 255 &&
     !RegExp(r'[/\\\x00-\x1f]').hasMatch(name);
+
+String workspaceChildPath(String directory, String name) =>
+    directory.endsWith('/') ? '$directory$name' : '$directory/$name';
+
+bool _absoluteWorkspacePath(String path) =>
+    path.startsWith('/') || RegExp(r'^[A-Za-z]:/').hasMatch(path);
+
+List<WorkspaceVolume> workspaceVolumes(Object? value) => [
+  if (value is List)
+    for (final entry in value)
+      if (entry case {'label': final String label, 'path': final String path}
+          when label.isNotEmpty && _absoluteWorkspacePath(path))
+        (label: label, path: path),
+];
 
 class StandaloneWorkspaceClient {
   StandaloneWorkspaceClient(this._aux) {
@@ -82,14 +100,32 @@ class StandaloneWorkspaceClient {
     }
   }
 
-  Future<RemoteWorkspaceDirectory> list(String relative) async {
+  Future<List<WorkspaceVolume>> roots() async =>
+      workspaceVolumes((await _request(_next(), 'roots', {}))['volumes']);
+
+  Future<RemoteWorkspaceDirectory> list(String path) async {
     final entries = <WorkspaceEntry>[];
     var offset = 0;
+    String? directory;
+    String? parent;
     while (true) {
       final page = await _request(_next(), 'list', {
-        'path': relative,
+        'path': directory ?? path,
         'offset': offset,
       });
+      final returnedPath = page['path'];
+      final returnedParent = page['parent'];
+      if (returnedPath is! String ||
+          !_absoluteWorkspacePath(returnedPath) ||
+          (returnedParent != null &&
+              (returnedParent is! String ||
+                  !_absoluteWorkspacePath(returnedParent))) ||
+          (directory != null &&
+              (directory != returnedPath || parent != returnedParent))) {
+        throw const FileSystemException('远程目录路径无效，请刷新后重试');
+      }
+      directory = returnedPath;
+      parent = returnedParent as String?;
       if (page['entries'] case final List items) {
         for (final item in items) {
           if (item
@@ -106,7 +142,8 @@ class StandaloneWorkspaceClient {
       final next = page['next'];
       if (next == null) {
         return (
-          path: page['path'] as String? ?? '',
+          path: directory,
+          parent: parent,
           entries: entries,
           canUpload: page['canUpload'] == true,
           canDownload: page['canDownload'] == true,
@@ -119,7 +156,7 @@ class StandaloneWorkspaceClient {
     }
   }
 
-  Future<void> upload(File source, String relative) async {
+  Future<void> upload(File source, String path) async {
     if (await FileSystemEntity.type(source.path, followLinks: false) !=
         FileSystemEntityType.file) {
       throw const FileSystemException('只能上传普通文件');
@@ -128,7 +165,7 @@ class StandaloneWorkspaceClient {
     try {
       final size = await file.length();
       final id = _next();
-      await _request(id, 'upload', {'path': relative, 'size': size});
+      await _request(id, 'upload', {'path': path, 'size': size});
       final selected = file;
       // AUX owns the descriptor after this call.
       file = null;
@@ -140,12 +177,12 @@ class StandaloneWorkspaceClient {
     }
   }
 
-  Future<void> download(String relative, int size, File target) async {
+  Future<void> download(String path, int size, File target) async {
     final root = await target.parent.resolveSymbolicLinks();
     final id = _next();
     final job = _downloads[id] = _Download(size, target, root);
     try {
-      await _request(id, 'download', {'path': relative, 'size': size});
+      await _request(id, 'download', {'path': path, 'size': size});
       // The AUX transfer has its own receive timeout after the remote grants it.
       // A grant that never opens is removed after the handshake deadline.
       if (!await job.opened.future.timeout(

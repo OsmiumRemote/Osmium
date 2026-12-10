@@ -379,6 +379,34 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
         result(AXIsProcessTrustedWithOptions(options as CFDictionary))
       } else { result(AXIsProcessTrusted()) }
+    case "openFileTransferWindow":
+      guard let port = args["port"] as? String, !port.isEmpty,
+            let title = args["title"] as? String,
+            let delegate = NSApp.delegate as? AppDelegate else {
+        result(false)
+        return
+      }
+      delegate.openFileTransferWindow(port: port, title: title, result: result)
+    case "chooseStandaloneFileDirectory":
+      guard let window = (NSApp.delegate as? AppDelegate)?.mainFlutterWindow ?? NSApp.keyWindow,
+            window.attachedSheet == nil else {
+        result(FlutterError(code: "WINDOW_UNAVAILABLE", message: nil, details: nil))
+        return
+      }
+      let panel = NSOpenPanel()
+      panel.title = "允许同账号设备访问此目录"
+      panel.prompt = "授权"
+      panel.canChooseDirectories = true
+      panel.canChooseFiles = false
+      panel.allowsMultipleSelection = false
+      if let directory = args["initialDirectory"] as? String {
+        panel.directoryURL = URL(fileURLWithPath: directory, isDirectory: true)
+      }
+      panel.beginSheetModal(for: window) { response in
+        result(response == .OK ? panel.url?.path : nil)
+      }
+    case "mountedFileVolumes":
+      result(FileTransferWindow.mountedVolumes())
     case "isFullScreen": result(NSApp.keyWindow?.styleMask.contains(.fullScreen) ?? false)
     case "setFullScreen":
       if let window = NSApp.keyWindow ?? NSApp.mainWindow, window.styleMask.contains(.fullScreen) != enabled {
