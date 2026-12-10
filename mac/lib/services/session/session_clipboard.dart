@@ -43,6 +43,7 @@ class SessionClipboard {
     };
     _channel.outgoingClipboardFileProgress =
         (phase, progress) => _setFileProgress(phase, progress, incoming: false);
+    _initialRevision = _platform.readClipboardRevision();
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _poll());
     unawaited(_enableNativeClipboardFiles());
   }
@@ -294,6 +295,7 @@ class SessionClipboard {
   }
 
   Timer? _timer;
+  Future<int?>? _initialRevision;
   int? _revision;
   int? _observedRevision;
   bool _polling = false;
@@ -337,6 +339,12 @@ class SessionClipboard {
     _polling = true;
     final readGeneration = _generation;
     try {
+      if (_initialRevision case final initial?) {
+        final revision = await initial;
+        if (!_active || readGeneration != _generation) return;
+        _revision ??= revision;
+        _initialRevision = null;
+      }
       final watch = _canWatch();
       final snapshot = await _readSnapshot(watch: watch);
       if (!_active || readGeneration != _generation || snapshot == null) return;
