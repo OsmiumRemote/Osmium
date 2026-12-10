@@ -305,18 +305,17 @@ public sealed partial class RemoteSessionWindow : Window
             return;
         }
 
-        bool session = HasAttachedSession;
-        if (session)
-        {
-            _openFlyoutCount++;
-            ReleaseCursorCapture(manualPause: false);
-            ReleaseHeldRemoteInput(includeKeys: true);
-            SyncKeyboardHookAndCursorCapture();
-        }
-
-        bool confirmed = false;
+        // A connection can attach and start accepting input while the dialog is open.
+        _openFlyoutCount++;
         try
         {
+            if (HasAttachedSession)
+            {
+                ReleaseCursorCapture(manualPause: false);
+                ReleaseHeldRemoteInput(includeKeys: true);
+                SyncKeyboardHookAndCursorCapture();
+            }
+
             var dialog = new ContentDialog
             {
                 XamlRoot = root,
@@ -334,20 +333,22 @@ public sealed partial class RemoteSessionWindow : Window
                 CloseButtonText = LocalizationService.GetString("Dialog_Cancel"),
                 DefaultButton = ContentDialogButton.Close
             };
-            confirmed = await dialog.ShowAsync() == ContentDialogResult.Primary;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || _isClosed) return;
+            sender.Closing -= RemoteSessionWindow_Closing;
+            Close();
         }
         catch (Exception ex)
         {
-            if (!_isClosed) App.Engine.Logging.Warn($"Could not show the remote window close confirmation: {ex.Message}");
+            if (!_isClosed) App.Engine.Logging.Warn($"Could not finish the remote window close confirmation: {ex.Message}");
         }
         finally
         {
             _showingCloseConfirmation = false;
-            if (session && !confirmed && !_isClosed) SettingsFlyout_Closed(this, EventArgs.Empty);
+            if (!_isClosed && !_remoteSessionEnded && HasAttachedSession)
+                SettingsFlyout_Closed(this, EventArgs.Empty);
+            else
+                _openFlyoutCount--;
         }
-        if (!confirmed || _isClosed) return;
-        sender.Closing -= RemoteSessionWindow_Closing;
-        Close();
     }
 
     private void RemoteSessionWindow_Closed(object sender, WindowEventArgs args)
