@@ -546,6 +546,9 @@
     </ClCompile>
     <ClCompile Include="UI\Xaml\WindowExBase.ixx" />
     <ClCompile Include="UI\Xaml\View\Windows\MainWindow.HostSession.cpp" />
+    <Midl Include="ViewModels\SessionVirtualDisplayDialogViewModel.idl" />
+    <ClInclude Include="ViewModels\SessionVirtualDisplayDialogViewModel.h" />
+    <ClCompile Include="ViewModels\SessionVirtualDisplayDialogViewModel.cpp" />
     <Midl Include="ViewModels\RemoteSessionViewModel.idl" />
     <ClInclude Include="ViewModels\RemoteSessionViewModel.h" />
     <ClCompile Include="ViewModels\RemoteSessionViewModel.cpp" />

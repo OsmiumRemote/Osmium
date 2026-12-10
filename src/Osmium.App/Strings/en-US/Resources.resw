@@ -6197,4 +6197,28 @@ Pairing code {2}</value>
   <data name="Xaml_Adv_WarnRecoveryHint_Text.Text" xml:space="preserve">
     <value>You can click &quot;Reset to Defaults&quot; at any time, or turn OFF &quot;Enable Advanced Settings&quot; to automatically restore every advanced parameter to factory defaults.</value>
   </data>
+  <data name="Xaml_Session_VirtualDisplayLimits.Text" xml:space="preserve">
+    <value>Up to 3840 × 2160 at 240 Hz. The stream also follows the host and connection limits.</value>
+  </data>
+  <data name="Xaml_Session_VirtualDisplay_AdjustHint.Text" xml:space="preserve">
+    <value>Adjusting the mode reconnects the virtual screen. Windows may move open apps to another display.</value>
+  </data>
+  <data name="Xaml_Session_VirtualDisplay_Width.Header" xml:space="preserve">
+    <value>Width (px)</value>
+  </data>
+  <data name="Xaml_Session_VirtualDisplay_Height.Header" xml:space="preserve">
+    <value>Height (px)</value>
+  </data>
+  <data name="Xaml_Session_VirtualDisplay_Refresh.Header" xml:space="preserve">
+    <value>Refresh rate (Hz)</value>
+  </data>
+  <data name="Xaml_Session_VirtualDisplay_InvalidMode.Message" xml:space="preserve">
+    <value>Use even dimensions of at least 320 px. The longer side can be up to 3840 px and the shorter side up to 2160 px. Enter a whole refresh rate from 30 to 240 Hz.</value>
+  </data>
+  <data name="Xaml_SessionVirtualDisplayDialog.PrimaryButtonText" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Xaml_SessionVirtualDisplayDialog.CloseButtonText" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
 </root>

@@ -21,6 +21,7 @@ import winrt.Windows.Graphics;
 import winrt.Windows.System;
 import winrt.Windows.UI.Core;
 import winrt.Windows.Data.Json;
+import winrt.Osmium.ViewModels;
 import Osmium.Core.NativeEngineApi;
 import Osmium.Core.Engine;
 import Osmium.Core.OsmiumSettings;
@@ -1365,6 +1366,17 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         RemoveVirtualDisplayItem().Visibility(exists ? Visibility::Visible : Visibility::Collapsed);
     }
 
+    void RemoteSessionWindow::SessionVirtualDisplayDialog_PrimaryButtonClick(
+        ContentDialog const& dialog, ContentDialogButtonClickEventArgs const& args)
+    {
+        // The XAML-bound ViewModel owns validation state; this adapter only cancels the dialog's close on invalid input.
+        // 校验错误状态由 ViewModel 管理；事件适配器只负责在输入无效时阻止对话框关闭。
+        const auto viewModel = dialog.Content().try_as<winrt::Osmium::ViewModels::SessionVirtualDisplayDialogViewModel>();
+        const bool valid = viewModel && viewModel.IsValid();
+        if (viewModel) viewModel.ShowValidationError(!valid);
+        args.Cancel(!valid);
+    }
+
     winrt::fire_and_forget RemoteSessionWindow::ConfigureVirtualDisplay_Click(IInspectable const&, RoutedEventArgs const&)
     {
         auto lifetime = get_strong();
@@ -1385,58 +1397,19 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             m_fullscreenBarHideAt.reset();
             ReleaseInput();
             SyncSessionVirtualDisplayMenu();
-            const auto numberBox = [](std::wstring_view key, int value)
-                {
-                    NumberBox box;
-                    box.Header(box_value(hstring(LocalizationService::GetString(key))));
-                    box.Value(value);
-                    box.ValidationMode(NumberBoxValidationMode::Disabled);
-                    return box;
-                };
             const bool exists = display.Width > 0;
-            const auto width = numberBox(L"Session_VirtualDisplayWidth", exists ? display.Width : 1920);
-            const auto height = numberBox(L"Session_VirtualDisplayHeight", exists ? display.Height : 1080);
-            const auto refresh = numberBox(L"Session_VirtualDisplayRefresh", exists ? display.RefreshRate : 60);
-            InfoBar validation;
-            validation.Severity(InfoBarSeverity::Error);
-            validation.IsClosable(false);
-            validation.Message(LocalizationService::GetString(L"Session_VirtualDisplayInvalidMode"));
-            StackPanel content;
-            content.Spacing(8);
-            TextBlock limits;
-            limits.TextWrapping(TextWrapping::Wrap);
-            limits.Text(LocalizationService::GetString(L"Session_VirtualDisplayLimits"));
-            content.Children().Append(limits);
-            if (exists)
-            {
-                TextBlock adjust;
-                adjust.TextWrapping(TextWrapping::Wrap);
-                adjust.Text(LocalizationService::GetString(L"Session_VirtualDisplayAdjustHint"));
-                content.Children().Append(adjust);
-            }
-            content.Children().Append(width);
-            content.Children().Append(height);
-            content.Children().Append(refresh);
-            content.Children().Append(validation);
-            ContentDialog dialog;
+            winrt::Osmium::ViewModels::SessionVirtualDisplayDialogViewModel viewModel(
+                exists ? display.Width : 1920, exists ? display.Height : 1080, exists ? display.RefreshRate : 60, exists);
+            auto dialog = Root().Resources().Lookup(box_value(L"SessionVirtualDisplayDialog")).as<ContentDialog>();
             dialog.XamlRoot(root);
             dialog.RequestedTheme(Root().ActualTheme());
             dialog.Title(box_value(ConfigureVirtualDisplayItem().Text()));
-            dialog.Content(content);
-            dialog.PrimaryButtonText(LocalizationService::GetString(L"Dialog_Ok"));
-            dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
-            dialog.DefaultButton(ContentDialogButton::Primary);
-            dialog.PrimaryButtonClick([width, height, refresh, validation](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
-                                      {
-                                          const auto w = width.Value(), h = height.Value(), hz = refresh.Value();
-                                          const bool valid = std::isfinite(w) && std::isfinite(h) && std::isfinite(hz) &&
-                                              std::min(w, h) >= 320 && std::min(w, h) <= 2160 && std::max(w, h) <= 3840 &&
-                                              std::fmod(w, 2.0) == 0 && std::fmod(h, 2.0) == 0 && hz >= 30 && hz <= 240 && std::trunc(hz) == hz;
-                                          args.Cancel(!valid);
-                                          validation.IsOpen(!valid);
-                                      });
+            dialog.Content(viewModel);
+            dialog.ContentTemplate(Root().Resources().Lookup(box_value(L"SessionVirtualDisplayDialogContentTemplate")).as<DataTemplate>());
             if (co_await dialog.ShowAsync() == ContentDialogResult::Primary && CanUseSessionVirtualDisplay())
-                SendSessionVirtualDisplayRequest(static_cast<int>(width.Value()), static_cast<int>(height.Value()), static_cast<int>(refresh.Value()));
+                SendSessionVirtualDisplayRequest(static_cast<int>(viewModel.Width()),
+                                                 static_cast<int>(viewModel.Height()),
+                                                 static_cast<int>(viewModel.RefreshRate()));
         }
         catch (...)
         {

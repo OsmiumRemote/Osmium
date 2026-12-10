@@ -28,6 +28,12 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 - DirectOnly still needs its C# candidate-filtering comparison; the current C++ path requests interface-only candidates for that mode. This batch does not claim complete transport-mode parity.
 - Static review only. No build or runtime verification was performed because the local Visual Studio toolchain is unavailable.
 
+## Local follow-up — session virtual-display dialog XAML (2026-12-11)
+
+- The fixed virtual-display configuration form and ContentDialog now live in `RemoteSessionWindow.xaml`; the dialog binds to `SessionVirtualDisplayDialogViewModel` for width, height, refresh rate, optional reconnect hint, and validation visibility.
+- `RemoteSessionWindow.xaml.cpp` keeps the session-specific lifetime, XamlRoot/theme, input release/restore, request submission, and result flow. The primary-button handler only applies the legacy mode validation and lets the dialog remain open on invalid input.
+- English and Chinese resources have paired `x:Uid` property keys. Static source comparison only; XAML generation, build, and runtime layout have not been verified.
+
 
 ## PR #108 — remote source audit (2026-12-10)
 

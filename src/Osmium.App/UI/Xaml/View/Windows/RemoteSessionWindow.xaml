@@ -7,6 +7,26 @@
     <Grid x:Name="Root" RowDefinitions="Auto,*" Background="Black" RequestedTheme="Dark"
           Loaded="Root_Loaded">
         <Grid.Resources>
+            <ContentDialog x:Key="SessionVirtualDisplayDialog"
+                           x:Uid="Xaml_SessionVirtualDisplayDialog"
+                           DefaultButton="Primary"
+                           PrimaryButtonClick="SessionVirtualDisplayDialog_PrimaryButtonClick" />
+            <DataTemplate x:Key="SessionVirtualDisplayDialogContentTemplate"
+                          x:DataType="vm:SessionVirtualDisplayDialogViewModel">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Uid="Xaml_Session_VirtualDisplayLimits" TextWrapping="Wrap" />
+                    <TextBlock x:Uid="Xaml_Session_VirtualDisplay_AdjustHint" TextWrapping="Wrap"
+                               Visibility="{x:Bind AdjustmentHintVisibility, Mode=OneWay}" />
+                    <NumberBox x:Uid="Xaml_Session_VirtualDisplay_Width" Value="{x:Bind Width, Mode=TwoWay}"
+                               ValidationMode="Disabled" />
+                    <NumberBox x:Uid="Xaml_Session_VirtualDisplay_Height" Value="{x:Bind Height, Mode=TwoWay}"
+                               ValidationMode="Disabled" />
+                    <NumberBox x:Uid="Xaml_Session_VirtualDisplay_Refresh" Value="{x:Bind RefreshRate, Mode=TwoWay}"
+                               ValidationMode="Disabled" />
+                    <InfoBar x:Uid="Xaml_Session_VirtualDisplay_InvalidMode" Severity="Error" IsClosable="False"
+                             IsOpen="{x:Bind ShowValidationError, Mode=OneWay}" />
+                </StackPanel>
+            </DataTemplate>
             <DataTemplate x:Key="RemoteDisplayTabTemplate" x:DataType="vm:RemoteDisplayTabEntry">
                 <Grid Height="{x:Bind TabHeight, Mode=OneWay}" Margin="0,0,-4,0"
                       Canvas.ZIndex="{x:Bind ZIndex, Mode=OneWay}">

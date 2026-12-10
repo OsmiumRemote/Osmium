@@ -52,6 +52,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Input_PointerEntered(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
         void HostHdr_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         winrt::fire_and_forget ConfigureVirtualDisplay_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void SessionVirtualDisplayDialog_PrimaryButtonClick(
+            Microsoft::UI::Xaml::Controls::ContentDialog const&,
+            Microsoft::UI::Xaml::Controls::ContentDialogButtonClickEventArgs const&);
         void RemoveVirtualDisplay_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void PrivacyScreen_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void DisplayMode_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
