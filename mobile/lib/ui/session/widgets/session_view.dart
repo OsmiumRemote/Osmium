@@ -413,6 +413,8 @@ class _SessionViewState extends State<SessionView>
                   displayMode: settings.displayMode,
                   devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
                   sensitivity: settings.cursorSensitivity,
+                  precisionMouseAccelerationEnabled:
+                      settings.precisionMouseAccelerationEnabled,
                   cursorScale: settings.cursorScale,
                   magnifierEnabled: settings.precisionMagnifierEnabled,
                   showPrecisionDock:

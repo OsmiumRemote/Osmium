@@ -153,7 +153,6 @@ class TouchLayoutConfig {
   final bool gameMode;
 
   static const int formatVersion = 1;
-  static const int _maxLabelLength = 32;
 
   static const String _errNotObject = 'Config is not a JSON object';
   static const String _errVersion = 'Unsupported config version';
@@ -216,7 +215,9 @@ class TouchLayoutConfig {
             for (final button in preset.buttons.take(
               TouchLayoutPreset.maxButtons,
             ))
-              button.copyWith(label: _clip(button.label, _maxLabelLength)),
+              button.copyWith(
+                label: _clip(button.label, TouchButtonSpec.maxLabelLength),
+              ),
           ],
         ),
       );
