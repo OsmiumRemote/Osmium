@@ -77,4 +77,59 @@ namespace Osmium::Core
         AdvPresentSyncMode = 0; AdvSwDecodeThreads = 4; AdvHostGpuZeroCopyEncode = true;
         AdvHostFecMode = 0; AdvHostCaptureMode = 0;
     }
+
+    int OsmiumSettings::EffectiveStunProbeTimeoutMs() const noexcept
+    {
+        return AdvancedSettingsUnlocked ? std::clamp(AdvStunProbeTimeoutMs, 1000, 10000) : 3500;
+    }
+
+    int OsmiumSettings::EffectiveP2pPunchTimeoutMs() const noexcept
+    {
+        return AdvancedSettingsUnlocked ? std::clamp(AdvP2pPunchTimeoutMs, 600, 6000) : 1800;
+    }
+
+    int OsmiumSettings::EffectiveP2pMaxAttempts() const noexcept
+    {
+        return AdvancedSettingsUnlocked ? std::clamp(AdvP2pMaxAttempts, 1, 5) : 2;
+    }
+
+    bool OsmiumSettings::EffectiveKcpAllowed() const noexcept
+    {
+        return !AdvancedSettingsUnlocked || AdvKcpMode != 1;
+    }
+
+    bool OsmiumSettings::EffectiveRelayAutoUpgrade(bool relayOnly) const noexcept
+    {
+        return !relayOnly && (!AdvancedSettingsUnlocked || AdvRelayAutoUpgradeP2p);
+    }
+
+    int OsmiumSettings::EffectiveRelayUpgradeInitialDelayMs() const noexcept
+    {
+        return AdvancedSettingsUnlocked ? std::clamp(AdvRelayUpgradeInitialDelaySec, 1, 120) * 1000 : 1000;
+    }
+
+    int OsmiumSettings::EffectiveRelayUpgradeIntervalMs() const noexcept
+    {
+        return AdvancedSettingsUnlocked ? std::clamp(AdvRelayUpgradeIntervalSec, 10, 180) * 1000 : 15000;
+    }
+
+    int OsmiumSettings::EffectiveRelayConnectTimeoutMs() const noexcept
+    {
+        return AdvancedSettingsUnlocked ? std::clamp(AdvRelayConnectTimeoutMs, 4000, 30000) : 12000;
+    }
+
+    int OsmiumSettings::EffectiveRelaySilenceTimeoutMs() const noexcept
+    {
+        return AdvancedSettingsUnlocked ? std::clamp(AdvRelaySilenceTimeoutMs, 2000, 15000) : 4000;
+    }
+
+    int OsmiumSettings::EffectiveRelayMaxVideoQueueKb() const noexcept
+    {
+        return AdvancedSettingsUnlocked ? std::clamp(AdvRelayMaxVideoQueueKb, 128, 2048) : 512;
+    }
+
+    int OsmiumSettings::EffectiveRelaySendWindowMaxKb() const noexcept
+    {
+        return AdvancedSettingsUnlocked ? std::clamp(AdvRelaySendWindowMaxKb, 256, 4096) : 1024;
+    }
 }

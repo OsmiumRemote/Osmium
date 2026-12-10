@@ -124,6 +124,7 @@
     <ClCompile Include="App.RemoteTerminal.cpp" />
     <ClCompile Include="App.HostSession.cpp" />
     <ClCompile Include="App.ExtendedDisplay.cpp" />
+    <ClCompile Include="App.AdvancedSettings.cpp" />
     <ClCompile Include="App.TouchLayouts.cpp" />
     <ClCompile Include="App.BossKey.cpp" />
     <ClCompile Include="Core\BossKeyController.ixx" />

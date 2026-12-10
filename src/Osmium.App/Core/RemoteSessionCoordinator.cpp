@@ -20,6 +20,7 @@ import Osmium.Core.FileWorkspaceClient;
 import Osmium.Core.FileWorkspaceStorage;
 import Osmium.Core.WindowsFileClipboardService;
 import Osmium.Core.DirectRelayRecovery;
+import Osmium.Core.CloudRelayTransport;
 import Osmium.Core.WindowsWallpaper;
 import Osmium.Core.WindowsCompatibility;
 import Osmium.Core.WindowsPowerManagement;
@@ -340,6 +341,10 @@ namespace Osmium::Core
         appSettings_(settings.ReadSettings()), settingsService_(settings), dataDirectory_(settings.DataDirectory()),
         logging_(logging), wallpapers_(wallpapers)
     {
+        if (!engine_.ApplyAdvancedTuning(appSettings_))
+            logging_.Warn("Could not apply native advanced settings during coordinator initialization");
+        CloudRelayTransport::ConfigureAdvancedTuning(appSettings_.EffectiveRelayMaxVideoQueueKb(),
+            appSettings_.EffectiveRelaySendWindowMaxKb(), appSettings_.EffectiveRelaySilenceTimeoutMs());
         engine_.SetAuxDataHandler([this](std::span<std::uint8_t const> data)
                                   {
                                       HandleAuxData(data);
@@ -539,7 +544,9 @@ namespace Osmium::Core
                 stunHost = L"stun.l.google.com";
                 stunPort = 19302;
             }
-            session->transport = engine_.CreateTransport(stunHost, stunPort, relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
+            session->transport = engine_.CreateTransportWithProbeTimeout(
+                stunHost, stunPort, preferences.EffectiveStunProbeTimeoutMs(),
+                relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
             if (!session->transport.handle) return { false, session->id, L"Could not create a local transport" };
             engine_.SetAutomaticRelayFallback(session->transport, preferences.AutomaticRelayFallback);
             session->relay = std::make_shared<DirectRelayRecovery>(engine_, signaling_, logging_, session->transport,
@@ -1172,6 +1179,10 @@ namespace Osmium::Core
 
     void RemoteSessionCoordinator::UpdateSettings(OsmiumSettings settings)
     {
+        if (!engine_.ApplyAdvancedTuning(settings))
+            logging_.Warn("Could not apply native advanced settings");
+        CloudRelayTransport::ConfigureAdvancedTuning(settings.EffectiveRelayMaxVideoQueueKb(),
+            settings.EffectiveRelaySendWindowMaxKb(), settings.EffectiveRelaySilenceTimeoutMs());
         {
             std::lock_guard lock(profileMutex_);
             appSettings_ = settings;
@@ -1197,7 +1208,11 @@ namespace Osmium::Core
                 if (session->aux) channels.emplace_back(session->aux, false);
             }
         }
-        for (auto const& relay : relays) relay->SetAutomaticRelayFallback(settings.AutomaticRelayFallback);
+        for (auto const& relay : relays)
+        {
+            relay->UpdateSettings(settings);
+            relay->SetAutomaticRelayFallback(settings.AutomaticRelayFallback);
+        }
         for (auto const& [channel, isController] : channels)
         {
             auto state = channel->ReadFeatures();
@@ -1219,6 +1234,31 @@ namespace Osmium::Core
     {
         std::lock_guard lock(mutex_);
         approvalHandler_ = std::move(handler);
+    }
+
+    void RemoteSessionCoordinator::UpdateAdvancedSettings(OsmiumSettings settings)
+    {
+        if (!engine_.ApplyAdvancedTuning(settings))
+            logging_.Warn("Could not apply native advanced settings");
+        CloudRelayTransport::ConfigureAdvancedTuning(settings.EffectiveRelayMaxVideoQueueKb(),
+            settings.EffectiveRelaySendWindowMaxKb(), settings.EffectiveRelaySilenceTimeoutMs());
+        {
+            std::lock_guard lock(profileMutex_);
+            appSettings_ = settings;
+        }
+
+        // Advanced edits can affect a later relay reconnect. They do not change clipboard or transfer policy,
+        // so only refresh the relay snapshots instead of sending unrelated feature configuration.
+        // 高级项只更新传输快照，不重发剪贴板、文件传输等无关会话配置。
+        std::vector<std::shared_ptr<DirectRelayRecovery>> relays;
+        {
+            std::lock_guard lock(mutex_);
+            for (auto const& entry : sessions_)
+                if (entry.second && entry.second->relay) relays.push_back(entry.second->relay);
+            for (auto const& entry : hostSessions_)
+                if (entry.second && entry.second->relay) relays.push_back(entry.second->relay);
+        }
+        for (auto const& relay : relays) relay->UpdateSettings(settings);
     }
 
     void RemoteSessionCoordinator::SetPortMappingApprovalHandler(PortMappingApprovalHandler handler)
@@ -1783,8 +1823,9 @@ namespace Osmium::Core
                     session.secret.clear();
                     key = keyPair.DeriveSessionKey(clientKey, token);
                     const auto [stunHost, stunPort] = signaling_.StunEndpoint();
-                    transport = engine_.CreateTransport(stunHost, stunPort,
-                                                        relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
+                    transport = engine_.CreateTransportWithProbeTimeout(
+                        stunHost, stunPort, preferences.EffectiveStunProbeTimeoutMs(),
+                        relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
                     if (!transport.handle || !engine_.SetTransportEncryption(transport, true, key)) return;
 
                     relay = std::make_unique<DirectRelayRecovery>(engine_, signaling_, logging_, transport, session.id, token, 2, preferences);
@@ -2088,7 +2129,9 @@ namespace Osmium::Core
             {
                 stunHost = L"stun.l.google.com"; stunPort = 19302;
             }
-            session->transport = engine_.CreateTransport(stunHost, stunPort, session->relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
+            session->transport = engine_.CreateTransportWithProbeTimeout(
+                stunHost, stunPort, preferences.EffectiveStunProbeTimeoutMs(),
+                session->relayOnly || preferences.ConnectionMode == RemoteConnectionMode::DirectOnly);
             if (!session->transport.handle) throw std::runtime_error("Host could not create UDP transport");
             session->relay = std::make_shared<DirectRelayRecovery>(engine_, signaling_, logging_, session->transport,
                                                                    session->id, session->token, 2, preferences);

@@ -214,6 +214,17 @@ export namespace Osmium::Core
         static int ResolveStreamFps(int preference, int localHz = 0, int hostHz = 0) noexcept;
         static int GetDefaultBitrateKbps(int width, int height, int fps, bool yuv444 = false) noexcept;
         void ResetAdvancedSettingsToDefaults() noexcept;
+        int EffectiveStunProbeTimeoutMs() const noexcept;
+        int EffectiveP2pPunchTimeoutMs() const noexcept;
+        int EffectiveP2pMaxAttempts() const noexcept;
+        bool EffectiveKcpAllowed() const noexcept;
+        bool EffectiveRelayAutoUpgrade(bool relayOnly) const noexcept;
+        int EffectiveRelayUpgradeInitialDelayMs() const noexcept;
+        int EffectiveRelayUpgradeIntervalMs() const noexcept;
+        int EffectiveRelayConnectTimeoutMs() const noexcept;
+        int EffectiveRelaySilenceTimeoutMs() const noexcept;
+        int EffectiveRelayMaxVideoQueueKb() const noexcept;
+        int EffectiveRelaySendWindowMaxKb() const noexcept;
         int EffectiveRelayMaxBitrateKbps() const noexcept;
     };
 }

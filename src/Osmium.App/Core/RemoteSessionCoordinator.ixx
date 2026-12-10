@@ -70,6 +70,7 @@ export namespace Osmium::Core
         void UpdateProfile(LocalProfile profile);
         void UpdateSessionVirtualDisplayAccount(std::wstring_view userId);
         void UpdateSettings(OsmiumSettings settings);
+        void UpdateAdvancedSettings(OsmiumSettings settings);
         void SetApprovalHandler(ApprovalHandler handler);
         void SetPortMappingApprovalHandler(PortMappingApprovalHandler handler);
         void SetShellApprovalHandler(ShellApprovalHandler handler);

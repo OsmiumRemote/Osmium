@@ -6068,4 +6068,133 @@
   <data name="Xaml_QL_CloseWizard_Content.Content" xml:space="preserve">
     <value>关闭</value>
   </data>
+  <data name="Xaml_Adv_Enable_Title.Title" xml:space="preserve">
+    <value>启用高级设置</value>
+  </data>
+  <data name="Xaml_Adv_Reset_Title.Title" xml:space="preserve">
+    <value>复原原始参数</value>
+  </data>
+  <data name="Xaml_Adv_ResetBtn_Content.Content" xml:space="preserve">
+    <value>一键复原</value>
+  </data>
+  <data name="Xaml_Adv_SecP2p_Text.Text" xml:space="preserve">
+    <value>P2P打洞</value>
+  </data>
+  <data name="Xaml_Adv_StunProbeTimeout_Title.Title" xml:space="preserve">
+    <value>STUN/NAT端口探测超时(ms)</value>
+  </data>
+  <data name="Xaml_Adv_P2pPunchTimeout_Title.Title" xml:space="preserve">
+    <value>P2P单次打洞超时 (ms)</value>
+  </data>
+  <data name="Xaml_Adv_P2pMaxAttempts_Title.Title" xml:space="preserve">
+    <value>P2P直连最大重试次数</value>
+  </data>
+  <data name="Xaml_Adv_KcpMode_Title.Title" xml:space="preserve">
+    <value>KCP控制信道</value>
+  </data>
+  <data name="Xaml_Adv_KcpModeAuto_Content.Content" xml:space="preserve">
+    <value>自动</value>
+  </data>
+  <data name="Xaml_Adv_KcpModeDisabled_Content.Content" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Xaml_Adv_KcpInterval_Title.Title" xml:space="preserve">
+    <value>KCP刷新间隔 (ms)</value>
+  </data>
+  <data name="Xaml_Adv_KcpMinRto_Title.Title" xml:space="preserve">
+    <value>KCP最小RTO (ms)</value>
+  </data>
+  <data name="Xaml_Adv_KcpWndSize_Title.Title" xml:space="preserve">
+    <value>KCP收发窗口大小</value>
+  </data>
+  <data name="Xaml_Adv_SecRelay_Text.Text" xml:space="preserve">
+    <value>中转模式</value>
+  </data>
+  <data name="Xaml_Adv_RelayAutoUpgrade_Title.Title" xml:space="preserve">
+    <value>中转自动升级P2P</value>
+  </data>
+  <data name="Xaml_Adv_RelayUpgradeDelay_Title.Title" xml:space="preserve">
+    <value>P2P升级首次延迟(s)</value>
+  </data>
+  <data name="Xaml_Adv_RelayUpgradeInterval_Title.Title" xml:space="preserve">
+    <value>P2P升级轮询间隔 (s)</value>
+  </data>
+  <data name="Xaml_Adv_RelayMaxVideoQueue_Title.Title" xml:space="preserve">
+    <value>中转视频队列上限(KB)</value>
+  </data>
+  <data name="Xaml_Adv_RelaySendWindow_Title.Title" xml:space="preserve">
+    <value>中转滑动窗口上限(KB)</value>
+  </data>
+  <data name="Xaml_Adv_RelayConnectTimeout_Title.Title" xml:space="preserve">
+    <value>中转握手超时(ms)</value>
+  </data>
+  <data name="Xaml_Adv_RelaySilenceTimeout_Title.Title" xml:space="preserve">
+    <value>中转静默检测阈值(ms)</value>
+  </data>
+  <data name="Xaml_Adv_RelayMaxBitrate_Title.Title" xml:space="preserve">
+    <value>被控端中转码率上限(Kbps)</value>
+  </data>
+  <data name="Xaml_Adv_SecRender_Text.Text" xml:space="preserve">
+    <value>渲染与显示</value>
+  </data>
+  <data name="Xaml_Adv_SwapChainBuffers_Title.Title" xml:space="preserve">
+    <value>DXGI交换链缓冲数</value>
+  </data>
+  <data name="Xaml_Adv_SwapChain2_Content.Content" xml:space="preserve">
+    <value>双缓冲(2)</value>
+  </data>
+  <data name="Xaml_Adv_SwapChain3_Content.Content" xml:space="preserve">
+    <value>三缓冲(3)</value>
+  </data>
+  <data name="Xaml_Adv_PresentSyncMode_Title.Title" xml:space="preserve">
+    <value>画面呈现同步</value>
+  </data>
+  <data name="Xaml_Adv_PresentFollowVsync_Content.Content" xml:space="preserve">
+    <value>跟随垂直同步</value>
+  </data>
+  <data name="Xaml_Adv_PresentImmediate_Content.Content" xml:space="preserve">
+    <value>立即呈现</value>
+  </data>
+  <data name="Xaml_Adv_PresentForceVsync_Content.Content" xml:space="preserve">
+    <value>强制垂直同步</value>
+  </data>
+  <data name="Xaml_Adv_SwDecodeThreads_Title.Title" xml:space="preserve">
+    <value>软件解码线程数</value>
+  </data>
+  <data name="Xaml_Adv_HostGpuZeroCopy_Title.Title" xml:space="preserve">
+    <value>被控端GPU零拷贝编码</value>
+  </data>
+  <data name="Xaml_Adv_HostFecMode_Title.Title" xml:space="preserve">
+    <value>被控端视频FEC</value>
+  </data>
+  <data name="Xaml_Adv_HostFecAuto_Content.Content" xml:space="preserve">
+    <value>自动</value>
+  </data>
+  <data name="Xaml_Adv_HostFecOff_Content.Content" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Xaml_Adv_HostCaptureMode_Title.Title" xml:space="preserve">
+    <value>被控端抓屏模式</value>
+  </data>
+  <data name="Xaml_Adv_HostCaptureDxgi_Content.Content" xml:space="preserve">
+    <value>DXGI桌面复制</value>
+  </data>
+  <data name="Xaml_Adv_HostCaptureGdi_Content.Content" xml:space="preserve">
+    <value>GDI</value>
+  </data>
+  <data name="Xaml_Adv_WarnIntro_Message.Message" xml:space="preserve">
+    <value>高级设置面向熟悉网络协议与底层图形渲染的调试人员，请务必仔细阅读以下风险说明：</value>
+  </data>
+  <data name="Xaml_Adv_WarnRiskP2p_Text.Text" xml:space="preserve">
+    <value>P2P打洞与KCP参数不当可能导致直连打洞失败、握手耗时大幅增加、控制输入延迟飙升、频繁断线或触发路由器NAT限流。</value>
+  </data>
+  <data name="Xaml_Adv_WarnRiskRelay_Text.Text" xml:space="preserve">
+    <value>中转模式参数不当可能导致云中转连接超时、链路频繁切换、视频队列堆积造成画面滞后或丢帧花屏。</value>
+  </data>
+  <data name="Xaml_Adv_WarnRiskRender_Text.Text" xml:space="preserve">
+    <value>渲染与显示参数不当可能导致远程黑屏、画面撕裂、帧率骤降、抓屏兼容性故障或CPU/GPU占用异常升高。</value>
+  </data>
+  <data name="Xaml_Adv_WarnRecoveryHint_Text.Text" xml:space="preserve">
+    <value>若出现异常，您可随时点击“一键复原”，或直接关闭“启用高级设置”总开关将自动复原全部高级参数至原始默认值。</value>
+  </data>
 </root>

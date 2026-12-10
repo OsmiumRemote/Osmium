@@ -24,6 +24,15 @@
             <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
     </DataTemplate>
+    <DataTemplate x:Key="AdvancedSettingsWarningTemplate">
+        <StackPanel Spacing="10" MinWidth="360" MaxWidth="460">
+            <InfoBar x:Uid="Xaml_Adv_WarnIntro_Message" Severity="Warning" IsOpen="True" IsClosable="False" />
+            <TextBlock FontSize="13" TextWrapping="Wrap" Opacity="0.9"><Run Text="• " /><Run x:Uid="Xaml_Adv_WarnRiskP2p_Text" /></TextBlock>
+            <TextBlock FontSize="13" TextWrapping="Wrap" Opacity="0.9"><Run Text="• " /><Run x:Uid="Xaml_Adv_WarnRiskRelay_Text" /></TextBlock>
+            <TextBlock FontSize="13" TextWrapping="Wrap" Opacity="0.9"><Run Text="• " /><Run x:Uid="Xaml_Adv_WarnRiskRender_Text" /></TextBlock>
+            <TextBlock FontSize="13" TextWrapping="Wrap" Opacity="0.9"><Run Text="• " /><Run x:Uid="Xaml_Adv_WarnRecoveryHint_Text" /></TextBlock>
+        </StackPanel>
+    </DataTemplate>
 
     <FontFamily x:Key="AppGlobalFont">/Assets/zh-cn-l.ttf#SDK_SC_Web</FontFamily>
 

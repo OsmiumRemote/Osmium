@@ -159,6 +159,15 @@ namespace winrt::Osmium::implementation
                                                 {
                                                     if (auto self = weak.get()) self->SaveThemePreference();
                                                 }
+                                                else if (name == L"AdvancedSettingsUnlocked")
+                                                {
+                                                    if (auto self = weak.get()) self->HandleAdvancedSettingsUnlockedChanged();
+                                                }
+                                                else if (std::wstring_view(name).starts_with(L"Adv") &&
+                                                         !std::wstring_view(name).starts_with(L"Advanced"))
+                                                {
+                                                    if (auto self = weak.get()) self->SaveAdvancedSettings();
+                                                }
                                             });
         m_fileTransferViewModel = m_window.FileTransferViewModel();
         m_fileTransferViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
@@ -1362,6 +1371,7 @@ namespace winrt::Osmium::implementation
         else if (action == L"ResetPrivacyWallpaper") ResetPrivacyWallpaper();
         else if (action == L"SavePreferences") SavePreferences();
         else if (action == L"RestartForLanguage") RestartForLanguage();
+        else if (action == L"ResetAdvancedDefaults") ResetAdvancedSettings();
         else if (action == L"ShowCachedWallpaper") ShowCachedWallpaper();
         else if (action == L"DeleteCachedWallpaper") DeleteCachedWallpaper();
         else if (action == L"SaveShellCredential") SaveShellCredential();
@@ -5700,6 +5710,7 @@ namespace winrt::Osmium::implementation
                                            m_settingsModel.UiTheme == ::Osmium::Core::AppThemePreference::System ? 2 : 0);
             m_settingsViewModel.UiDisplayModeIndex(static_cast<std::int32_t>(m_settingsModel.UiDisplayMode));
             m_appearancePreferencesInitialized = true;
+            LoadAdvancedSettingsViewModel();
             ApplyThemeToManagedWindows();
             if (m_remotePower) m_remotePower->UpdateSettings(m_settingsModel);
             if (m_remoteSessions) m_remoteSessions->UpdateSettings(m_settingsModel);

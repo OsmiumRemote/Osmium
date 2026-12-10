@@ -15,14 +15,30 @@ export namespace Osmium::Core
     class DirectRelayRecovery final
     {
         using Clock = std::chrono::steady_clock;
+        struct EffectiveSettings final
+        {
+            RemoteConnectionMode ConnectionMode{ RemoteConnectionMode::Auto };
+            int P2pPunchTimeoutMs{ 1800 }, P2pMaxAttempts{ 2 };
+            bool KcpAllowed{ true }, RelayAutoUpgrade{ true };
+            int RelayUpgradeInitialDelayMs{ 1000 }, RelayUpgradeIntervalMs{ 15000 };
+            int RelayConnectTimeoutMs{ 12000 };
+        };
+
+        static EffectiveSettings BuildSettings(OsmiumSettings const& settings) noexcept
+        {
+            return { settings.ConnectionMode, settings.EffectiveP2pPunchTimeoutMs(), settings.EffectiveP2pMaxAttempts(),
+                settings.EffectiveKcpAllowed(), settings.EffectiveRelayAutoUpgrade(settings.ConnectionMode == RemoteConnectionMode::RelayOnly),
+                settings.EffectiveRelayUpgradeInitialDelayMs(), settings.EffectiveRelayUpgradeIntervalMs(),
+                settings.EffectiveRelayConnectTimeoutMs() };
+        }
     public:
         DirectRelayRecovery(Engine& engine, SignalingClient& signaling, LoggingService& logging,
             Engine::Transport transport, std::wstring sessionId, std::span<std::uint8_t const> token,
             int role, OsmiumSettings settings, std::shared_ptr<std::atomic_bool> automaticFallback = {})
             : engine_(engine), signaling_(signaling), logging_(logging), transport_(std::move(transport)),
-              sessionId_(std::move(sessionId)), role_(role), settings_(std::move(settings)),
+              sessionId_(std::move(sessionId)), role_(role), settings_(BuildSettings(settings)),
               automaticFallback_(automaticFallback ? std::move(automaticFallback) :
-                  std::make_shared<std::atomic_bool>(settings_.AutomaticRelayFallback))
+                  std::make_shared<std::atomic_bool>(settings.AutomaticRelayFallback))
         {
             if (token.size() != token_.size()) throw std::invalid_argument("Invalid session token");
             std::ranges::copy(token, token_.begin());
@@ -55,23 +71,35 @@ export namespace Osmium::Core
             kcp_ = kcp;
         }
 
-        bool Establish(std::wstring_view candidates, bool relayOnly)
+        void UpdateSettings(OsmiumSettings const& settings)
         {
-            relayOnly_ = relayOnly;
-            const auto mode = settings_.ConnectionMode;
-            relayAllowed_ = mode == RemoteConnectionMode::Auto || mode == RemoteConnectionMode::RelayOnly || (relayOnly && role_ == 1);
-            if (relayOnly && !relayAllowed_) return false;
             {
                 std::lock_guard lock(mutex_);
-                engine_.ConfigurePunchHint(transport_, punchDelay_, sameNetwork_);
-                if (kcp_) engine_.SetTransportKcp(transport_, true);
+                settings_ = BuildSettings(settings);
+                engine_.SetTransportKcp(transport_, kcp_ && settings_.KcpAllowed && engine_.TransportRoute(transport_) != 4);
             }
+            changed_.notify_all();
+        }
+
+        bool Establish(std::wstring_view candidates, bool relayOnly)
+        {
+            EffectiveSettings settings;
+            {
+                std::lock_guard lock(mutex_);
+                settings = settings_;
+                relayOnly_ = relayOnly;
+                const auto mode = settings.ConnectionMode;
+                relayAllowed_ = mode == RemoteConnectionMode::Auto || mode == RemoteConnectionMode::RelayOnly || (relayOnly && role_ == 1);
+                engine_.ConfigurePunchHint(transport_, punchDelay_, sameNetwork_);
+                engine_.SetTransportKcp(transport_, kcp_ && settings.KcpAllowed && engine_.TransportRoute(transport_) != 4);
+            }
+            if (relayOnly && !relayAllowed_) return false;
             if (!relayOnly)
             {
-                for (int attempt = 0; attempt < 3 && !cancellation_.stop_requested(); ++attempt)
+                for (int attempt = 0; attempt < settings.P2pMaxAttempts && !cancellation_.stop_requested(); ++attempt)
                 {
                     if (engine_.ConnectPeer(transport_, token_, role_, candidates,
-                        std::clamp(settings_.AdvP2pPunchTimeoutMs, 300, 15000))) return true;
+                        settings.P2pPunchTimeoutMs)) return true;
                 }
             }
             if (!relayAllowed_ && role_ == 1)
@@ -129,6 +157,7 @@ export namespace Osmium::Core
     private:
         bool ConnectOffer(RelayFallbackRoute const& route)
         {
+            const auto settings = SettingsSnapshot();
             if (cancellation_.stop_requested() || route.Unavailable || route.RelayToken.empty()) return false;
             if (route.Replacement) // The old route must remain active until a switch-commit handshake exists.
             {
@@ -139,9 +168,8 @@ export namespace Osmium::Core
             const auto uri = CloudRelayTransport::BuildRelayUri(signaling_.ServerUrl(), route.RelayPath,
                 sessionId_, role_ == 1 ? L"client" : L"host", route.RelayToken,
                 authenticated ? std::optional<std::wstring_view>(route.RouteId) : std::nullopt);
-            auto relay = std::make_unique<CloudRelayTransport>(engine_, logging_, transport_, L"Relay",
-                settings_.AdvRelayMaxVideoQueueKb, settings_.AdvRelaySendWindowMaxKb);
-            const auto timeout = std::chrono::milliseconds(std::clamp(settings_.AdvRelayConnectTimeoutMs, 1000, 60000));
+            auto relay = std::make_unique<CloudRelayTransport>(engine_, logging_, transport_, L"Relay");
+            const auto timeout = std::chrono::milliseconds(settings.RelayConnectTimeoutMs);
             if (!relay->Connect(uri, token_, role_, timeout, &signaling_, authenticated ? &route : nullptr,
                 authenticated ? std::wstring_view(route.RelayToken) : std::wstring_view{}, cancellation_.get_token()))
             {
@@ -153,9 +181,8 @@ export namespace Osmium::Core
             activeRoute_ = route;
             if (authenticated) signaling_.SendRelayRouteStatus(route, L"ready");
             const auto [host, port] = signaling_.StunEndpoint();
-            engine_.ConfigureRelayUpgrade(transport_, settings_.AdvRelayAutoUpgradeP2p && !relayOnly_, host, port,
-                std::clamp(settings_.AdvRelayUpgradeInitialDelaySec, 0, 60) * 1000,
-                std::clamp(settings_.AdvRelayUpgradeIntervalSec, 1, 300) * 1000);
+            engine_.ConfigureRelayUpgrade(transport_, settings.RelayAutoUpgrade && !relayOnly_, host, port,
+                settings.RelayUpgradeInitialDelayMs, settings.RelayUpgradeIntervalMs);
             return true;
         }
 
@@ -203,8 +230,9 @@ export namespace Osmium::Core
             {
                 const auto nativeState = engine_.DirectRecoveryState(transport_);
                 const auto now = Clock::now();
-                if (relay_ && !relay_->IsConnected())
+                if (relay_ && (!relay_->IsConnected() || relay_->IsSilent()))
                 {
+                    if (relay_->IsConnected()) logging_.Warn("Cloud relay became silent; requesting a replacement route");
                     relay_->Close();
                     relay_.reset();
                     if (activeRoute_ && !activeRoute_->RouteId.empty())
@@ -240,7 +268,7 @@ export namespace Osmium::Core
         std::wstring sessionId_;
         std::array<std::uint8_t, 16> token_{};
         int role_;
-        OsmiumSettings settings_;
+        EffectiveSettings settings_;
         Clock::time_point created_{Clock::now()};
         std::stop_source cancellation_;
         std::mutex mutex_;
@@ -254,5 +282,11 @@ export namespace Osmium::Core
         std::unique_ptr<CloudRelayTransport> relay_;
         std::optional<RelayFallbackRoute> activeRoute_;
         std::jthread recovery_;
+
+        EffectiveSettings SettingsSnapshot()
+        {
+            std::lock_guard lock(mutex_);
+            return settings_;
+        }
     };
 }

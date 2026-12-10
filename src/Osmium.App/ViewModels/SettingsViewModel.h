@@ -26,6 +26,54 @@ namespace winrt::Osmium::ViewModels::implementation
         void HostDisplayBehaviorIndex(int32_t value);
         bool HostDisplayBehaviorEnabled() const noexcept { return m_hostDisplayBehaviorEnabled; }
         void HostDisplayBehaviorEnabled(bool value);
+        bool AdvancedSettingsUnlocked() const noexcept { return m_advancedSettingsUnlocked; }
+        void AdvancedSettingsUnlocked(bool value);
+        double AdvancedSettingsControlOpacity() const noexcept { return m_advancedSettingsUnlocked ? 1.0 : 0.52; }
+        bool AdvancedSettingsControlHitTestVisible() const noexcept { return m_advancedSettingsUnlocked; }
+        bool KcpTuningEnabled() const noexcept { return m_advancedSettingsUnlocked && m_advKcpModeIndex != 1; }
+        bool RelayUpgradeTuningEnabled() const noexcept { return m_advancedSettingsUnlocked && m_advRelayAutoUpgradeP2p; }
+        double AdvStunProbeTimeoutMs() const noexcept { return m_advStunProbeTimeoutMs; }
+        void AdvStunProbeTimeoutMs(double value);
+        double AdvP2pPunchTimeoutMs() const noexcept { return m_advP2pPunchTimeoutMs; }
+        void AdvP2pPunchTimeoutMs(double value);
+        double AdvP2pMaxAttempts() const noexcept { return m_advP2pMaxAttempts; }
+        void AdvP2pMaxAttempts(double value);
+        int32_t AdvKcpModeIndex() const noexcept { return m_advKcpModeIndex; }
+        void AdvKcpModeIndex(int32_t value);
+        double AdvKcpIntervalMs() const noexcept { return m_advKcpIntervalMs; }
+        void AdvKcpIntervalMs(double value);
+        double AdvKcpMinRtoMs() const noexcept { return m_advKcpMinRtoMs; }
+        void AdvKcpMinRtoMs(double value);
+        double AdvKcpWndSize() const noexcept { return m_advKcpWndSize; }
+        void AdvKcpWndSize(double value);
+        bool AdvRelayAutoUpgradeP2p() const noexcept { return m_advRelayAutoUpgradeP2p; }
+        void AdvRelayAutoUpgradeP2p(bool value);
+        double AdvRelayUpgradeInitialDelaySec() const noexcept { return m_advRelayUpgradeInitialDelaySec; }
+        void AdvRelayUpgradeInitialDelaySec(double value);
+        double AdvRelayUpgradeIntervalSec() const noexcept { return m_advRelayUpgradeIntervalSec; }
+        void AdvRelayUpgradeIntervalSec(double value);
+        double AdvRelayMaxVideoQueueKb() const noexcept { return m_advRelayMaxVideoQueueKb; }
+        void AdvRelayMaxVideoQueueKb(double value);
+        double AdvRelaySendWindowMaxKb() const noexcept { return m_advRelaySendWindowMaxKb; }
+        void AdvRelaySendWindowMaxKb(double value);
+        double AdvRelayConnectTimeoutMs() const noexcept { return m_advRelayConnectTimeoutMs; }
+        void AdvRelayConnectTimeoutMs(double value);
+        double AdvRelaySilenceTimeoutMs() const noexcept { return m_advRelaySilenceTimeoutMs; }
+        void AdvRelaySilenceTimeoutMs(double value);
+        double AdvRelayMaxBitrateKbps() const noexcept { return m_advRelayMaxBitrateKbps; }
+        void AdvRelayMaxBitrateKbps(double value);
+        int32_t AdvSwapChainBufferCountIndex() const noexcept { return m_advSwapChainBufferCountIndex; }
+        void AdvSwapChainBufferCountIndex(int32_t value);
+        int32_t AdvPresentSyncModeIndex() const noexcept { return m_advPresentSyncModeIndex; }
+        void AdvPresentSyncModeIndex(int32_t value);
+        double AdvSwDecodeThreads() const noexcept { return m_advSwDecodeThreads; }
+        void AdvSwDecodeThreads(double value);
+        bool AdvHostGpuZeroCopyEncode() const noexcept { return m_advHostGpuZeroCopyEncode; }
+        void AdvHostGpuZeroCopyEncode(bool value);
+        int32_t AdvHostFecModeIndex() const noexcept { return m_advHostFecModeIndex; }
+        void AdvHostFecModeIndex(int32_t value);
+        int32_t AdvHostCaptureModeIndex() const noexcept { return m_advHostCaptureModeIndex; }
+        void AdvHostCaptureModeIndex(int32_t value);
         bool AutomaticRelayFallback() const noexcept { return m_automaticRelayFallback; }
         void AutomaticRelayFallback(bool value);
         bool ShowLaunchAnimation() const noexcept { return m_showLaunchAnimation; }
@@ -162,6 +210,14 @@ namespace winrt::Osmium::ViewModels::implementation
         void PropertyChanged(event_token const& token) noexcept { m_propertyChanged.remove(token); }
 
     private:
+        void Notify(wchar_t const* propertyName);
+        template <typename T>
+        void SetAdvancedProperty(T& field, T value, wchar_t const* propertyName)
+        {
+            if (field == value) return;
+            field = value;
+            Notify(propertyName);
+        }
         hstring m_systemServiceStatus{};
         int32_t m_languageIndex{};
         bool m_languageRestartRequired{};
@@ -170,6 +226,28 @@ namespace winrt::Osmium::ViewModels::implementation
         int32_t m_uiDisplayModeIndex{};
         int32_t m_hostDisplayBehaviorIndex{};
         bool m_hostDisplayBehaviorEnabled{};
+        bool m_advancedSettingsUnlocked{};
+        double m_advStunProbeTimeoutMs{3500.0};
+        double m_advP2pPunchTimeoutMs{1800.0};
+        double m_advP2pMaxAttempts{2.0};
+        int32_t m_advKcpModeIndex{};
+        double m_advKcpIntervalMs{10.0};
+        double m_advKcpMinRtoMs{20.0};
+        double m_advKcpWndSize{128.0};
+        bool m_advRelayAutoUpgradeP2p{true};
+        double m_advRelayUpgradeInitialDelaySec{1.0};
+        double m_advRelayUpgradeIntervalSec{15.0};
+        double m_advRelayMaxVideoQueueKb{512.0};
+        double m_advRelaySendWindowMaxKb{1024.0};
+        double m_advRelayConnectTimeoutMs{12000.0};
+        double m_advRelaySilenceTimeoutMs{4000.0};
+        double m_advRelayMaxBitrateKbps{16000.0};
+        int32_t m_advSwapChainBufferCountIndex{};
+        int32_t m_advPresentSyncModeIndex{};
+        double m_advSwDecodeThreads{4.0};
+        bool m_advHostGpuZeroCopyEncode{true};
+        int32_t m_advHostFecModeIndex{};
+        int32_t m_advHostCaptureModeIndex{};
         bool m_automaticRelayFallback{true};
         bool m_showLaunchAnimation{true};
         hstring m_bossKeyText;

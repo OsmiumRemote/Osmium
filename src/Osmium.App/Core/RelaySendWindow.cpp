@@ -9,6 +9,12 @@ namespace Osmium::Core
 
     void RelaySendWindow::Reset() noexcept
     {
+        Reset(maxBytes_);
+    }
+
+    void RelaySendWindow::Reset(int maxBytes) noexcept
+    {
+        maxBytes_ = std::clamp(maxBytes, 256 * 1024, 4096 * 1024);
         sent_ = 0;
         received_ = 0;
         sampleBytes_ = sampleMs_ = 0;

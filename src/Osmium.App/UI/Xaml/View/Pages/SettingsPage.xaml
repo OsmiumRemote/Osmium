@@ -302,6 +302,162 @@
                 <StackPanel x:Name="AdvancedPanel" Spacing="10" Padding="0,4,4,12" Visibility="Collapsed">
                     <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
                         <StackPanel>
+                            <controls:SettingsRowCard x:Uid="Xaml_Adv_Enable_Title" IsGrouped="True" Glyph="&#xF588;">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
+                                              IsOn="{x:Bind ViewModel.AdvancedSettingsUnlocked, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Uid="Xaml_Adv_Reset_Title" IsGrouped="True" ShowIcon="False">
+                                <Button x:Uid="Xaml_Adv_ResetBtn_Content" Tag="ResetAdvancedDefaults"
+                                        CornerRadius="6" IsEnabled="{x:Bind ViewModel.AdvancedSettingsUnlocked, Mode=OneWay}"
+                                        Click="{x:Bind ViewModel.RequestAction}" />
+                            </controls:SettingsRowCard>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel x:Name="AdvancedControlsContainer" Spacing="10"
+                                Opacity="{x:Bind ViewModel.AdvancedSettingsControlOpacity, Mode=OneWay}"
+                                IsHitTestVisible="{x:Bind ViewModel.AdvancedSettingsControlHitTestVisible, Mode=OneWay}">
+                        <TextBlock x:Uid="Xaml_Adv_SecP2p_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                        <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                            <StackPanel>
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_StunProbeTimeout_Title" IsGrouped="True" Glyph="&#xE99A;">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="1000" Maximum="10000" SmallChange="500"
+                                               Value="{x:Bind ViewModel.AdvStunProbeTimeoutMs, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_P2pPunchTimeout_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="600" Maximum="6000" SmallChange="200"
+                                               Value="{x:Bind ViewModel.AdvP2pPunchTimeoutMs, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_P2pMaxAttempts_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="1" Maximum="5" SmallChange="1"
+                                               Value="{x:Bind ViewModel.AdvP2pMaxAttempts, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_KcpMode_Title" IsGrouped="True" ShowIcon="False">
+                                    <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                              SelectedIndex="{x:Bind ViewModel.AdvKcpModeIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="Xaml_Adv_KcpModeAuto_Content" />
+                                        <ComboBoxItem x:Uid="Xaml_Adv_KcpModeDisabled_Content" />
+                                    </ComboBox>
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_KcpInterval_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="5" Maximum="40" SmallChange="1"
+                                               IsEnabled="{x:Bind ViewModel.KcpTuningEnabled, Mode=OneWay}"
+                                               Value="{x:Bind ViewModel.AdvKcpIntervalMs, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_KcpMinRto_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="10" Maximum="100" SmallChange="5"
+                                               IsEnabled="{x:Bind ViewModel.KcpTuningEnabled, Mode=OneWay}"
+                                               Value="{x:Bind ViewModel.AdvKcpMinRtoMs, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_KcpWndSize_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="32" Maximum="512" SmallChange="32"
+                                               IsEnabled="{x:Bind ViewModel.KcpTuningEnabled, Mode=OneWay}"
+                                               Value="{x:Bind ViewModel.AdvKcpWndSize, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Uid="Xaml_Adv_SecRelay_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                        <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                            <StackPanel>
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_RelayAutoUpgrade_Title" IsGrouped="True" Glyph="&#xE968;">
+                                    <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
+                                                  IsOn="{x:Bind ViewModel.AdvRelayAutoUpgradeP2p, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_RelayUpgradeDelay_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="1" Maximum="120" SmallChange="1"
+                                               IsEnabled="{x:Bind ViewModel.RelayUpgradeTuningEnabled, Mode=OneWay}"
+                                               Value="{x:Bind ViewModel.AdvRelayUpgradeInitialDelaySec, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_RelayUpgradeInterval_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="10" Maximum="180" SmallChange="5"
+                                               IsEnabled="{x:Bind ViewModel.RelayUpgradeTuningEnabled, Mode=OneWay}"
+                                               Value="{x:Bind ViewModel.AdvRelayUpgradeIntervalSec, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_RelayMaxVideoQueue_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="128" Maximum="2048" SmallChange="64"
+                                               Value="{x:Bind ViewModel.AdvRelayMaxVideoQueueKb, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_RelaySendWindow_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="256" Maximum="4096" SmallChange="128"
+                                               Value="{x:Bind ViewModel.AdvRelaySendWindowMaxKb, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_RelayConnectTimeout_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="4000" Maximum="30000" SmallChange="1000"
+                                               Value="{x:Bind ViewModel.AdvRelayConnectTimeoutMs, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_RelaySilenceTimeout_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="2000" Maximum="15000" SmallChange="500"
+                                               Value="{x:Bind ViewModel.AdvRelaySilenceTimeoutMs, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_RelayMaxBitrate_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="2000" Maximum="60000" SmallChange="1000"
+                                               Value="{x:Bind ViewModel.AdvRelayMaxBitrateKbps, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Uid="Xaml_Adv_SecRender_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                        <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                            <StackPanel>
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_SwapChainBuffers_Title" IsGrouped="True" Glyph="&#xF84D;">
+                                    <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                              SelectedIndex="{x:Bind ViewModel.AdvSwapChainBufferCountIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="Xaml_Adv_SwapChain2_Content" />
+                                        <ComboBoxItem x:Uid="Xaml_Adv_SwapChain3_Content" />
+                                    </ComboBox>
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_PresentSyncMode_Title" IsGrouped="True" ShowIcon="False">
+                                    <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                              SelectedIndex="{x:Bind ViewModel.AdvPresentSyncModeIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="Xaml_Adv_PresentFollowVsync_Content" />
+                                        <ComboBoxItem x:Uid="Xaml_Adv_PresentImmediate_Content" />
+                                        <ComboBoxItem x:Uid="Xaml_Adv_PresentForceVsync_Content" />
+                                    </ComboBox>
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_SwDecodeThreads_Title" IsGrouped="True" ShowIcon="False">
+                                    <NumberBox Style="{StaticResource OsmiumRowNumberBoxStyle}" Minimum="0" Maximum="16" SmallChange="1"
+                                               Value="{x:Bind ViewModel.AdvSwDecodeThreads, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_HostGpuZeroCopy_Title" IsGrouped="True" ShowIcon="False">
+                                    <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
+                                                  IsOn="{x:Bind ViewModel.AdvHostGpuZeroCopyEncode, Mode=TwoWay}" />
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_HostFecMode_Title" IsGrouped="True" ShowIcon="False">
+                                    <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                              SelectedIndex="{x:Bind ViewModel.AdvHostFecModeIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="Xaml_Adv_HostFecAuto_Content" />
+                                        <ComboBoxItem x:Uid="Xaml_Adv_HostFecOff_Content" />
+                                    </ComboBox>
+                                </controls:SettingsRowCard>
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                                <controls:SettingsRowCard x:Uid="Xaml_Adv_HostCaptureMode_Title" IsGrouped="True" ShowIcon="False">
+                                    <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                              SelectedIndex="{x:Bind ViewModel.AdvHostCaptureModeIndex, Mode=TwoWay}">
+                                        <ComboBoxItem x:Uid="Xaml_Adv_HostCaptureDxgi_Content" />
+                                        <ComboBoxItem x:Uid="Xaml_Adv_HostCaptureGdi_Content" />
+                                    </ComboBox>
+                                </controls:SettingsRowCard>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                        <StackPanel>
                             <controls:SettingsRowCard x:Uid="Xaml_Allow_remote_quick_launch_Title" IsGrouped="True" Glyph="&#xE768;">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowQuickLaunch, Mode=TwoWay}" />
                             </controls:SettingsRowCard>

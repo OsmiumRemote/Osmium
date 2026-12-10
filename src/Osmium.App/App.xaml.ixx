@@ -7,6 +7,7 @@ export module Osmium.App;
 
 import std;
 import winrt.Windows.Data.Json;
+import winrt.Windows.Foundation;
 import winrt.Windows.Foundation.Collections;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.Windows.AppLifecycle;
@@ -260,6 +261,12 @@ export namespace winrt::Osmium::implementation
         void WakeDevice();
         void OnSettingsOpened();
         void SavePreferences();
+        void LoadAdvancedSettingsViewModel();
+        void SaveAdvancedSettings();
+        void ResetAdvancedSettings();
+        bool CommitAdvancedSettings(::Osmium::Core::OsmiumSettings settings);
+        winrt::fire_and_forget HandleAdvancedSettingsUnlockedChanged();
+        winrt::Windows::Foundation::IAsyncOperation<bool> ShowAdvancedSettingsWarningAsync();
         void SaveLanguagePreference();
         void SaveThemePreference();
         void ApplyThemeToWindow(winrt::Microsoft::UI::Xaml::Window const& window);
@@ -336,6 +343,8 @@ export namespace winrt::Osmium::implementation
         bool m_homeServiceReady{};
         bool m_uiDisplayModeInitialized{};
         bool m_appearancePreferencesInitialized{};
+        bool m_advancedSettingsInitialized{};
+        bool m_advancedSettingsToggleBusy{};
         std::chrono::steady_clock::time_point m_homeNextServiceCheck{};
         bool m_peerManagementBusy{};
         bool m_peerRemoteUpdateBusy{};

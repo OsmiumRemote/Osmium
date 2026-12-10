@@ -19,6 +19,15 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 - AppResources now provides shared wrapped-message, progress, and extended-display target-row templates used by LAN confirmation, shell approval, and extension invites. C++ still owns the selector and invite workflow.
 - Static source review only. No compilation or runtime validation was performed. The page-by-page visual comparison and code-behind extraction are tracked in [UI_CODEBEHIND_MIGRATION_PLAN.md](UI_CODEBEHIND_MIGRATION_PLAN.md).
 
+## Local follow-up — advanced settings runtime wiring (2026-12-11)
+
+- `SettingsPage.Advanced.cs` is now represented by the SettingsPage XAML, `SettingsViewModel`, and `App.AdvancedSettings.cpp`; English and Chinese resource keys cover the migrated rows and option labels.
+- Values continue to use the existing `settings.json` fields and defaults. Native rendering/KCP tuning uses the existing `Osmium_SetAdvancedTuning` ABI, while relay queue, send-window, silence, retry, timeout, and bitrate limits are connected to their owning transport/session paths.
+- The native STUN create call is synchronous. `Engine::CreateTransportWithProbeTimeout` now bounds the caller wait, falls back to local candidates, and retains responsibility for a late native handle until it can be destroyed before the engine DLL unloads. The public native ABI remains unchanged.
+- Advanced edits use `RemoteSessionCoordinator::UpdateAdvancedSettings`; they update relay snapshots without resending clipboard/file-transfer policy. General settings keep using `UpdateSettings`.
+- DirectOnly still needs its C# candidate-filtering comparison; the current C++ path requests interface-only candidates for that mode. This batch does not claim complete transport-mode parity.
+- Static review only. No build or runtime verification was performed because the local Visual Studio toolchain is unavailable.
+
 
 ## PR #108 — remote source audit (2026-12-10)
 

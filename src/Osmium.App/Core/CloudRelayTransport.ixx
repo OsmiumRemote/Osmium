@@ -17,7 +17,7 @@ export namespace Osmium::Core
     {
     public:
         CloudRelayTransport(Engine& engine, LoggingService& logging, Engine::Transport transport,
-            std::wstring endpointLabel = L"Relay", int maxVideoQueueKb = 512, int maxSendWindowKb = 1024);
+            std::wstring endpointLabel = L"Relay");
         ~CloudRelayTransport();
         CloudRelayTransport(CloudRelayTransport const&) = delete;
         CloudRelayTransport& operator=(CloudRelayTransport const&) = delete;
@@ -32,6 +32,9 @@ export namespace Osmium::Core
         std::optional<RelayConnectionInfo> ConnectionInfo() const;
         std::wstring EndpointLabel() const;
         bool IsConnected() const noexcept { return connected_ && peerReady_ && !closed_; }
+        bool IsSilent() const noexcept;
+        static void ConfigureAdvancedTuning(int maxVideoQueueKb, int maxSendWindowKb, int silenceTimeoutMs) noexcept;
+        static int AdvancedSilenceTimeoutMs() noexcept;
         std::int64_t LastReceiveTick() const noexcept { return lastReceiveTick_.load(std::memory_order_relaxed); }
         void Close() noexcept;
 
@@ -56,11 +59,13 @@ export namespace Osmium::Core
         LoggingService& logging_;
         Engine::Transport transport_;
         std::wstring endpointLabel_;
+        static inline std::atomic<int> advancedMaxVideoQueueBytes_{ 512 * 1024 };
+        static inline std::atomic<int> advancedMaxSendWindowBytes_{ 1024 * 1024 };
+        static inline std::atomic<int> advancedSilenceTimeoutMs_{ 4000 };
         mutable std::mutex mutex_;
         std::condition_variable_any changed_;
         std::deque<Packet> controlQueue_, audioQueue_, videoQueue_;
         std::size_t controlBytes_{}, videoBytes_{};
-        std::size_t maxVideoBytes_{};
         int droppedVideoGroup_{};
         RelaySendWindow sendWindow_;
         std::atomic_bool flowControl_{};

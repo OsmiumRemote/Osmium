@@ -9,6 +9,7 @@ export namespace Osmium::Core
     public:
         explicit RelaySendWindow(int maxBytes = 1024 * 1024) noexcept;
         void Reset() noexcept;
+        void Reset(int maxBytes) noexcept;
         std::int64_t InFlight() const noexcept;
         int Available() const noexcept;
         void Sent(int bytes) noexcept;

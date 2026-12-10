@@ -6068,4 +6068,133 @@ Pairing code {2}</value>
   <data name="Xaml_QL_CloseWizard_Content.Content" xml:space="preserve">
     <value>Close</value>
   </data>
+  <data name="Xaml_Adv_Enable_Title.Title" xml:space="preserve">
+    <value>Enable Advanced Settings</value>
+  </data>
+  <data name="Xaml_Adv_Reset_Title.Title" xml:space="preserve">
+    <value>Reset Parameters</value>
+  </data>
+  <data name="Xaml_Adv_ResetBtn_Content.Content" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="Xaml_Adv_SecP2p_Text.Text" xml:space="preserve">
+    <value>P2P Hole Punching</value>
+  </data>
+  <data name="Xaml_Adv_StunProbeTimeout_Title.Title" xml:space="preserve">
+    <value>STUN / NAT Probe Timeout (ms)</value>
+  </data>
+  <data name="Xaml_Adv_P2pPunchTimeout_Title.Title" xml:space="preserve">
+    <value>P2P Single Punch Timeout (ms)</value>
+  </data>
+  <data name="Xaml_Adv_P2pMaxAttempts_Title.Title" xml:space="preserve">
+    <value>P2P Direct Max Attempts</value>
+  </data>
+  <data name="Xaml_Adv_KcpMode_Title.Title" xml:space="preserve">
+    <value>KCP Control Channel</value>
+  </data>
+  <data name="Xaml_Adv_KcpModeAuto_Content.Content" xml:space="preserve">
+    <value>Auto</value>
+  </data>
+  <data name="Xaml_Adv_KcpModeDisabled_Content.Content" xml:space="preserve">
+    <value>Disabled</value>
+  </data>
+  <data name="Xaml_Adv_KcpInterval_Title.Title" xml:space="preserve">
+    <value>KCP Flush Interval (ms)</value>
+  </data>
+  <data name="Xaml_Adv_KcpMinRto_Title.Title" xml:space="preserve">
+    <value>KCP Min RTO (ms)</value>
+  </data>
+  <data name="Xaml_Adv_KcpWndSize_Title.Title" xml:space="preserve">
+    <value>KCP Window Size</value>
+  </data>
+  <data name="Xaml_Adv_SecRelay_Text.Text" xml:space="preserve">
+    <value>Relay Mode</value>
+  </data>
+  <data name="Xaml_Adv_RelayAutoUpgrade_Title.Title" xml:space="preserve">
+    <value>Auto Upgrade to P2P</value>
+  </data>
+  <data name="Xaml_Adv_RelayUpgradeDelay_Title.Title" xml:space="preserve">
+    <value>P2P Upgrade Initial Delay (s)</value>
+  </data>
+  <data name="Xaml_Adv_RelayUpgradeInterval_Title.Title" xml:space="preserve">
+    <value>P2P Upgrade Interval (s)</value>
+  </data>
+  <data name="Xaml_Adv_RelayMaxVideoQueue_Title.Title" xml:space="preserve">
+    <value>Relay Video Queue Limit (KB)</value>
+  </data>
+  <data name="Xaml_Adv_RelaySendWindow_Title.Title" xml:space="preserve">
+    <value>Relay Send Window Limit (KB)</value>
+  </data>
+  <data name="Xaml_Adv_RelayConnectTimeout_Title.Title" xml:space="preserve">
+    <value>Relay Handshake Timeout (ms)</value>
+  </data>
+  <data name="Xaml_Adv_RelaySilenceTimeout_Title.Title" xml:space="preserve">
+    <value>Relay Silence Threshold (ms)</value>
+  </data>
+  <data name="Xaml_Adv_RelayMaxBitrate_Title.Title" xml:space="preserve">
+    <value>Host Relay Max Bitrate (Kbps)</value>
+  </data>
+  <data name="Xaml_Adv_SecRender_Text.Text" xml:space="preserve">
+    <value>Rendering &amp; Display</value>
+  </data>
+  <data name="Xaml_Adv_SwapChainBuffers_Title.Title" xml:space="preserve">
+    <value>DXGI Swap-Chain Buffers</value>
+  </data>
+  <data name="Xaml_Adv_SwapChain2_Content.Content" xml:space="preserve">
+    <value>Double Buffer (2)</value>
+  </data>
+  <data name="Xaml_Adv_SwapChain3_Content.Content" xml:space="preserve">
+    <value>Triple Buffer (3)</value>
+  </data>
+  <data name="Xaml_Adv_PresentSyncMode_Title.Title" xml:space="preserve">
+    <value>Present Sync Mode</value>
+  </data>
+  <data name="Xaml_Adv_PresentFollowVsync_Content.Content" xml:space="preserve">
+    <value>Follow VSync</value>
+  </data>
+  <data name="Xaml_Adv_PresentImmediate_Content.Content" xml:space="preserve">
+    <value>Immediate</value>
+  </data>
+  <data name="Xaml_Adv_PresentForceVsync_Content.Content" xml:space="preserve">
+    <value>Force VSync</value>
+  </data>
+  <data name="Xaml_Adv_SwDecodeThreads_Title.Title" xml:space="preserve">
+    <value>Software Decode Threads</value>
+  </data>
+  <data name="Xaml_Adv_HostGpuZeroCopy_Title.Title" xml:space="preserve">
+    <value>Host GPU Zero-Copy Encode</value>
+  </data>
+  <data name="Xaml_Adv_HostFecMode_Title.Title" xml:space="preserve">
+    <value>Host Video FEC</value>
+  </data>
+  <data name="Xaml_Adv_HostFecAuto_Content.Content" xml:space="preserve">
+    <value>Auto</value>
+  </data>
+  <data name="Xaml_Adv_HostFecOff_Content.Content" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="Xaml_Adv_HostCaptureMode_Title.Title" xml:space="preserve">
+    <value>Host Capture Mode</value>
+  </data>
+  <data name="Xaml_Adv_HostCaptureDxgi_Content.Content" xml:space="preserve">
+    <value>DXGI Desktop Duplication</value>
+  </data>
+  <data name="Xaml_Adv_HostCaptureGdi_Content.Content" xml:space="preserve">
+    <value>GDI</value>
+  </data>
+  <data name="Xaml_Adv_WarnIntro_Message.Message" xml:space="preserve">
+    <value>Advanced Settings are intended for experienced users diagnosing network or rendering pipelines. Please read the risks carefully before enabling:</value>
+  </data>
+  <data name="Xaml_Adv_WarnRiskP2p_Text.Text" xml:space="preserve">
+    <value>Improper P2P &amp; KCP tuning may cause hole-punching failures, long handshake delays, severe input lag, frequent disconnects, or router NAT throttling.</value>
+  </data>
+  <data name="Xaml_Adv_WarnRiskRelay_Text.Text" xml:space="preserve">
+    <value>Improper Cloud Relay tuning may cause relay timeouts, unstable route switching, multi-second video queue buildup, or heavy frame drops.</value>
+  </data>
+  <data name="Xaml_Adv_WarnRiskRender_Text.Text" xml:space="preserve">
+    <value>Improper Rendering &amp; Display tuning may cause black screens, tearing, severe FPS drops, capture failures, or abnormally high CPU/GPU usage.</value>
+  </data>
+  <data name="Xaml_Adv_WarnRecoveryHint_Text.Text" xml:space="preserve">
+    <value>You can click &quot;Reset to Defaults&quot; at any time, or turn OFF &quot;Enable Advanced Settings&quot; to automatically restore every advanced parameter to factory defaults.</value>
+  </data>
 </root>

@@ -8,6 +8,20 @@ import std;
 
 namespace winrt::Osmium::ViewModels::implementation
 {
+    namespace
+    {
+        double ClampAdvancedNumber(double value, double fallback, double minimum, double maximum) noexcept
+        {
+            if (!std::isfinite(value)) value = fallback;
+            return std::clamp(std::round(value), minimum, maximum);
+        }
+    }
+
+    void SettingsViewModel::Notify(wchar_t const* propertyName)
+    {
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{propertyName});
+    }
+
     void SettingsViewModel::SystemServiceStatus(hstring const& value)
     {
         if (m_systemServiceStatus == value) return;
@@ -64,6 +78,129 @@ namespace winrt::Osmium::ViewModels::implementation
         if (m_hostDisplayBehaviorEnabled == value) return;
         m_hostDisplayBehaviorEnabled = value;
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostDisplayBehaviorEnabled"});
+    }
+
+    void SettingsViewModel::AdvancedSettingsUnlocked(bool value)
+    {
+        if (m_advancedSettingsUnlocked == value) return;
+        m_advancedSettingsUnlocked = value;
+        Notify(L"AdvancedSettingsUnlocked");
+        Notify(L"AdvancedSettingsControlOpacity");
+        Notify(L"AdvancedSettingsControlHitTestVisible");
+        Notify(L"KcpTuningEnabled");
+        Notify(L"RelayUpgradeTuningEnabled");
+    }
+
+    void SettingsViewModel::AdvStunProbeTimeoutMs(double value)
+    {
+        SetAdvancedProperty(m_advStunProbeTimeoutMs, ClampAdvancedNumber(value, 3500, 1000, 10000), L"AdvStunProbeTimeoutMs");
+    }
+
+    void SettingsViewModel::AdvP2pPunchTimeoutMs(double value)
+    {
+        SetAdvancedProperty(m_advP2pPunchTimeoutMs, ClampAdvancedNumber(value, 1800, 600, 6000), L"AdvP2pPunchTimeoutMs");
+    }
+
+    void SettingsViewModel::AdvP2pMaxAttempts(double value)
+    {
+        SetAdvancedProperty(m_advP2pMaxAttempts, ClampAdvancedNumber(value, 2, 1, 5), L"AdvP2pMaxAttempts");
+    }
+
+    void SettingsViewModel::AdvKcpModeIndex(int32_t value)
+    {
+        value = std::clamp(value, 0, 1);
+        if (m_advKcpModeIndex == value) return;
+        m_advKcpModeIndex = value;
+        Notify(L"AdvKcpModeIndex");
+        Notify(L"KcpTuningEnabled");
+    }
+
+    void SettingsViewModel::AdvKcpIntervalMs(double value)
+    {
+        SetAdvancedProperty(m_advKcpIntervalMs, ClampAdvancedNumber(value, 10, 5, 40), L"AdvKcpIntervalMs");
+    }
+
+    void SettingsViewModel::AdvKcpMinRtoMs(double value)
+    {
+        SetAdvancedProperty(m_advKcpMinRtoMs, ClampAdvancedNumber(value, 20, 10, 100), L"AdvKcpMinRtoMs");
+    }
+
+    void SettingsViewModel::AdvKcpWndSize(double value)
+    {
+        SetAdvancedProperty(m_advKcpWndSize, ClampAdvancedNumber(value, 128, 32, 512), L"AdvKcpWndSize");
+    }
+
+    void SettingsViewModel::AdvRelayAutoUpgradeP2p(bool value)
+    {
+        if (m_advRelayAutoUpgradeP2p == value) return;
+        m_advRelayAutoUpgradeP2p = value;
+        Notify(L"AdvRelayAutoUpgradeP2p");
+        Notify(L"RelayUpgradeTuningEnabled");
+    }
+
+    void SettingsViewModel::AdvRelayUpgradeInitialDelaySec(double value)
+    {
+        SetAdvancedProperty(m_advRelayUpgradeInitialDelaySec, ClampAdvancedNumber(value, 1, 1, 120), L"AdvRelayUpgradeInitialDelaySec");
+    }
+
+    void SettingsViewModel::AdvRelayUpgradeIntervalSec(double value)
+    {
+        SetAdvancedProperty(m_advRelayUpgradeIntervalSec, ClampAdvancedNumber(value, 15, 10, 180), L"AdvRelayUpgradeIntervalSec");
+    }
+
+    void SettingsViewModel::AdvRelayMaxVideoQueueKb(double value)
+    {
+        SetAdvancedProperty(m_advRelayMaxVideoQueueKb, ClampAdvancedNumber(value, 512, 128, 2048), L"AdvRelayMaxVideoQueueKb");
+    }
+
+    void SettingsViewModel::AdvRelaySendWindowMaxKb(double value)
+    {
+        SetAdvancedProperty(m_advRelaySendWindowMaxKb, ClampAdvancedNumber(value, 1024, 256, 4096), L"AdvRelaySendWindowMaxKb");
+    }
+
+    void SettingsViewModel::AdvRelayConnectTimeoutMs(double value)
+    {
+        SetAdvancedProperty(m_advRelayConnectTimeoutMs, ClampAdvancedNumber(value, 12000, 4000, 30000), L"AdvRelayConnectTimeoutMs");
+    }
+
+    void SettingsViewModel::AdvRelaySilenceTimeoutMs(double value)
+    {
+        SetAdvancedProperty(m_advRelaySilenceTimeoutMs, ClampAdvancedNumber(value, 4000, 2000, 15000), L"AdvRelaySilenceTimeoutMs");
+    }
+
+    void SettingsViewModel::AdvRelayMaxBitrateKbps(double value)
+    {
+        SetAdvancedProperty(m_advRelayMaxBitrateKbps, ClampAdvancedNumber(value, 16000, 2000, 60000), L"AdvRelayMaxBitrateKbps");
+    }
+
+    void SettingsViewModel::AdvSwapChainBufferCountIndex(int32_t value)
+    {
+        SetAdvancedProperty(m_advSwapChainBufferCountIndex, std::clamp(value, 0, 1), L"AdvSwapChainBufferCountIndex");
+    }
+
+    void SettingsViewModel::AdvPresentSyncModeIndex(int32_t value)
+    {
+        SetAdvancedProperty(m_advPresentSyncModeIndex, std::clamp(value, 0, 2), L"AdvPresentSyncModeIndex");
+    }
+
+    void SettingsViewModel::AdvSwDecodeThreads(double value)
+    {
+        SetAdvancedProperty(m_advSwDecodeThreads, ClampAdvancedNumber(value, 4, 0, 16), L"AdvSwDecodeThreads");
+    }
+
+    void SettingsViewModel::AdvHostGpuZeroCopyEncode(bool value)
+    {
+        SetAdvancedProperty(m_advHostGpuZeroCopyEncode, value, L"AdvHostGpuZeroCopyEncode");
+    }
+
+    void SettingsViewModel::AdvHostFecModeIndex(int32_t value)
+    {
+        SetAdvancedProperty(m_advHostFecModeIndex, std::clamp(value, 0, 1), L"AdvHostFecModeIndex");
+    }
+
+    void SettingsViewModel::AdvHostCaptureModeIndex(int32_t value)
+    {
+        SetAdvancedProperty(m_advHostCaptureModeIndex, std::clamp(value, 0, 1), L"AdvHostCaptureModeIndex");
     }
 
     void SettingsViewModel::AutomaticRelayFallback(bool value)

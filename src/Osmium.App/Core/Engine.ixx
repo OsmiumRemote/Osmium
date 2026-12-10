@@ -112,6 +112,7 @@ export namespace Osmium::Core
         {
             auto* expected = this;
             active_.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
+            DrainLateTransportProbes();
             shutdown_();
             FreeLibrary(module_);
         }
@@ -183,6 +184,31 @@ export namespace Osmium::Core
             if (transport.handle)
                 Export<decltype(&Osmium_SetTransportKcpEnabled)>("Osmium_SetTransportKcpEnabled")(transport.handle, enabled ? 1 : 0);
         }
+
+        bool ApplyAdvancedTuning(OsmiumSettings const& settings) const noexcept
+        {
+            const bool enabled = settings.AdvancedSettingsUnlocked;
+            const OsmiumAdvancedTuning tuning{
+                enabled ? std::clamp(settings.AdvKcpIntervalMs, 5, 40) : 10,
+                enabled ? std::clamp(settings.AdvKcpMinRtoMs, 10, 100) : 20,
+                enabled ? std::clamp(settings.AdvKcpWndSize, 32, 512) : 128,
+                enabled ? std::clamp(settings.AdvSwapChainBufferCount, 2, 3) : 2,
+                enabled ? std::clamp(settings.AdvPresentSyncMode, 0, 2) : 0,
+                enabled ? std::clamp(settings.AdvSwDecodeThreads, 0, 16) : 4,
+                enabled ? static_cast<std::int32_t>(settings.AdvHostGpuZeroCopyEncode) : 1,
+                enabled ? std::clamp(settings.AdvHostFecMode, 0, 1) : 0,
+                enabled ? std::clamp(settings.AdvHostCaptureMode, 0, 1) : 0 };
+            try
+            {
+                Export<decltype(&Osmium_SetAdvancedTuning)>("Osmium_SetAdvancedTuning")(&tuning);
+                return true;
+            }
+            catch (...)
+            {
+                return false;
+            }
+        }
+
         // The native engine retains this callback and invokes it on transport send threads.
         // `context` is borrowed, so its owner must remain alive until ClearTransportRelaySendContext drains in-flight calls.
         // context（回调上下文）把回调绑定到单个传输实例；它不是由 ABI 持有所有权的对象。
@@ -402,6 +428,69 @@ export namespace Osmium::Core
             }
             if (!created || !handle) return {};
             return { handle, std::wstring(winrt::to_hstring(std::string_view(candidates.data()))) };
+        }
+
+        Transport CreateTransportWithProbeTimeout(std::wstring_view stunHost, std::uint16_t stunPort,
+                                                   int timeoutMs, bool interfaceOnly) const
+        {
+            if (interfaceOnly || stunHost.empty() || stunPort == 0)
+                return CreateTransport(stunHost, stunPort, interfaceOnly);
+
+            // The native ABI performs DNS and STUN probing synchronously. The C# coordinator bounded its Task and
+            // released a transport if that Task completed late; keep the same timeout behavior without changing
+            // the ABI, and retain each late worker until it has released its handle.
+            // 原生 ABI 的探测是同步调用；超时后改用本地候选，并托管迟到句柄的释放。
+            auto state = std::make_shared<TransportProbeState>();
+            std::jthread probe([this, state, host = std::wstring(stunHost), stunPort]
+            {
+                Transport result;
+                try
+                {
+                    result = CreateTransport(host, stunPort);
+                }
+                catch (...)
+                {
+                    // A failed probe is represented by an empty result; the caller still gets the local fallback.
+                }
+
+                bool releaseResult{};
+                {
+                    std::lock_guard lock(state->mutex);
+                    releaseResult = state->abandoned;
+                    if (!releaseResult) state->result = std::move(result);
+                    state->completed = true;
+                }
+                if (releaseResult && result.handle) DestroyTransport(result);
+                state->changed.notify_one();
+            });
+
+            {
+                std::unique_lock lock(state->mutex);
+                if (state->changed.wait_for(lock, std::chrono::milliseconds(std::max(timeoutMs, 0)),
+                                            [&state] { return state->completed; }))
+                {
+                    auto result = std::move(state->result);
+                    lock.unlock();
+                    probe.join();
+                    if (result.handle) return result;
+                    return CreateTransport({}, 0, true);
+                }
+                state->abandoned = true;
+            }
+
+            ReapCompletedTransportProbes();
+            try
+            {
+                std::lock_guard lock(lateTransportProbeMutex_);
+                lateTransportProbes_.push_back({ std::move(probe), std::move(state) });
+            }
+            catch (...)
+            {
+                // Retaining the worker keeps the engine DLL loaded until its ABI call returns.
+                // If bookkeeping allocation fails, joining is the only safe way to preserve that lifetime.
+                if (probe.joinable()) probe.join();
+            }
+            return CreateTransport({}, 0, true);
         }
 
         Transport CreateLanTransport(std::uint32_t localAddress, std::uint16_t& localPort) const
@@ -644,6 +733,43 @@ export namespace Osmium::Core
         }
 
     private:
+        struct TransportProbeState final
+        {
+            std::mutex mutex;
+            std::condition_variable changed;
+            Transport result;
+            bool completed{}, abandoned{};
+        };
+
+        struct LateTransportProbe final
+        {
+            std::jthread worker;
+            std::shared_ptr<TransportProbeState> state;
+        };
+
+        void ReapCompletedTransportProbes() const
+        {
+            std::lock_guard lock(lateTransportProbeMutex_);
+            std::erase_if(lateTransportProbes_, [](LateTransportProbe const& probe)
+            {
+                std::lock_guard stateLock(probe.state->mutex);
+                return probe.state->completed;
+            });
+        }
+
+        void DrainLateTransportProbes() noexcept
+        {
+            std::vector<LateTransportProbe> pending;
+            {
+                std::lock_guard lock(lateTransportProbeMutex_);
+                pending.swap(lateTransportProbes_);
+            }
+            // A late probe may still call this Engine's ABI table and release its result.
+            // Join it before shutdown or FreeLibrary invalidates that context.
+            // 延迟探测仍可能调用本引擎 ABI 并释放句柄；卸载 DLL 前先等待这些调用结束。
+            pending.clear();
+        }
+
         void BuildHostConfig(OsmiumHostConfig& config, std::string& gpuId, LocalProfile const& settings,
                              OsmiumSettings const& preferences, bool viewOnly, bool webClient, bool lan) const
         {
@@ -744,6 +870,8 @@ export namespace Osmium::Core
         }
 
         HMODULE module_{};
+        mutable std::mutex lateTransportProbeMutex_;
+        mutable std::vector<LateTransportProbe> lateTransportProbes_;
         std::mutex m_virtualDisplayInstallMutex;
         std::mutex auxMutex_;
         AuxDataHandler auxDataHandler_;

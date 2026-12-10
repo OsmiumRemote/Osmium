@@ -78,10 +78,28 @@ namespace Osmium::Core
     }
 
     CloudRelayTransport::CloudRelayTransport(Engine& engine, LoggingService& logging,
-        Engine::Transport transport, std::wstring endpointLabel, int maxVideoQueueKb, int maxSendWindowKb)
-        : engine_(engine), logging_(logging), transport_(std::move(transport)), endpointLabel_(std::move(endpointLabel)),
-          maxVideoBytes_(static_cast<std::size_t>(std::clamp(maxVideoQueueKb, 128, 2048)) * 1024),
-          sendWindow_(std::clamp(maxSendWindowKb, 256, 4096) * 1024) { }
+        Engine::Transport transport, std::wstring endpointLabel)
+        : engine_(engine), logging_(logging), transport_(std::move(transport)), endpointLabel_(std::move(endpointLabel)) { }
+
+    void CloudRelayTransport::ConfigureAdvancedTuning(int maxVideoQueueKb, int maxSendWindowKb, int silenceTimeoutMs) noexcept
+    {
+        advancedMaxVideoQueueBytes_.store(std::clamp(maxVideoQueueKb, 128, 2048) * 1024, std::memory_order_release);
+        advancedMaxSendWindowBytes_.store(std::clamp(maxSendWindowKb, 256, 4096) * 1024, std::memory_order_release);
+        advancedSilenceTimeoutMs_.store(std::clamp(silenceTimeoutMs, 2000, 15000), std::memory_order_release);
+    }
+
+    int CloudRelayTransport::AdvancedSilenceTimeoutMs() noexcept
+    {
+        return advancedSilenceTimeoutMs_.load(std::memory_order_acquire);
+    }
+
+    bool CloudRelayTransport::IsSilent() const noexcept
+    {
+        if (closed_ || !connected_) return false;
+        const auto lastReceive = lastReceiveTick_.load(std::memory_order_acquire);
+        return lastReceive != 0 && GetTickCount64() - static_cast<ULONGLONG>(lastReceive) >=
+            static_cast<ULONGLONG>(AdvancedSilenceTimeoutMs());
+    }
 
     CloudRelayTransport::~CloudRelayTransport() { Close(); }
 
@@ -133,7 +151,7 @@ namespace Osmium::Core
         receivedBytes_ = lastAckBytes_ = 0;
         lastAckTick_ = 0;
         lastReceiveTick_ = GetTickCount64();
-        sendWindow_.Reset();
+        sendWindow_.Reset(advancedMaxSendWindowBytes_.load(std::memory_order_acquire));
         { std::scoped_lock lock(mutex_); connectionInfo_.reset(); ClearQueues(); }
         try
         {
@@ -284,7 +302,8 @@ namespace Osmium::Core
             {
                 const bool keyFrame = group <= -2;
                 if (!keyFrame && group == droppedVideoGroup_) return true;
-                const auto limit = keyFrame ? maxVideoBytes_ * 2 : maxVideoBytes_;
+                const auto maxVideoBytes = static_cast<std::size_t>(advancedMaxVideoQueueBytes_.load(std::memory_order_acquire));
+                const auto limit = keyFrame ? maxVideoBytes * 2 : maxVideoBytes;
                 while (videoBytes_ + packet.Bytes.size() > limit && !videoQueue_.empty())
                 {
                     const auto oldestGroup = videoQueue_.front().Group;
