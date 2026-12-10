@@ -17,6 +17,18 @@ public sealed partial class SessionClipboardStatus : UserControl
     private ClipboardUpdate? _content;
     private (bool Outgoing, uint Id)? _shownFiles;
     private bool _detailsOpen;
+    private bool _indicatorEnabled = true;
+
+    internal void SetIndicatorEnabled(bool enabled)
+    {
+        _indicatorEnabled = enabled;
+        if (!enabled)
+        {
+            HideHint();
+            StatusButton.Flyout?.Hide();
+        }
+        Render();
+    }
 
     internal bool IsHost { get; set; }
 
@@ -54,7 +66,7 @@ public sealed partial class SessionClipboardStatus : UserControl
             _content = update;
         }
         Render();
-        if (update is not ClipboardUpdate.File && !_detailsOpen && IsLoaded)
+        if (_indicatorEnabled && update is not ClipboardUpdate.File && !_detailsOpen && IsLoaded)
         {
             _hint.Content = ContentLabel();
             _hint.IsOpen = true;
@@ -97,7 +109,8 @@ public sealed partial class SessionClipboardStatus : UserControl
         ContentText.Visibility = selected != null && _content != null ? Visibility.Visible : Visibility.Collapsed;
         ContentText.Text = ContentLabel();
         if (_detailsOpen) RenderFiles(selected, running);
-        Visibility = IsHost && selected == null && _content == null ? Visibility.Collapsed : Visibility.Visible;
+        Visibility = !_indicatorEnabled || (IsHost && selected == null && _content == null)
+            ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void RenderFiles(ClipboardUpdate.File? file, bool running)

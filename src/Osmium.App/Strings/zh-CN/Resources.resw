@@ -750,6 +750,7 @@
   <data name="Set_SharedClipboardImages" xml:space="preserve"><value>同步剪贴板图片</value></data>
   <data name="Set_SharedClipboardImagesDesc" xml:space="preserve"><value>共享剪贴板开启时同步截图和图片</value></data>
   <data name="Set_SharedClipboardMaxSize" xml:space="preserve"><value>剪贴板同步上限（MiB）</value></data>
+  <data name="Session_ShowClipboardStatus" xml:space="preserve"><value>显示剪贴板同步状态</value></data>
   <data name="Session_ClipboardIndicator" xml:space="preserve"><value>剪贴板同步状态</value></data>
   <data name="Session_ClipboardFileDone" xml:space="preserve"><value>文件传输完成</value></data>
   <data name="Session_ClipboardTooLarge" xml:space="preserve"><value>剪贴板过大，无法粘贴</value></data>

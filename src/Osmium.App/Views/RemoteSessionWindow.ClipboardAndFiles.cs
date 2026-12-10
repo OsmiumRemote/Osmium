@@ -284,6 +284,9 @@ public sealed partial class RemoteSessionWindow : Window
         ch.SendFeatureConfig(cfg);
     }
 
+    private void ShowClipboardStatusMenuItem_Click(object sender, RoutedEventArgs e) =>
+        ClipboardStatus.SetIndicatorEnabled(ShowClipboardStatusMenuItem.IsChecked);
+
     private void SharedClipboardMenuItem_Click(object sender, RoutedEventArgs e)
     {
         if (_isUpdatingUi) return;

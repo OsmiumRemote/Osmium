@@ -750,6 +750,7 @@
   <data name="Set_SharedClipboardImages" xml:space="preserve"><value>Sync clipboard images</value></data>
   <data name="Set_SharedClipboardImagesDesc" xml:space="preserve"><value>Sync screenshots and images when shared clipboard is active</value></data>
   <data name="Set_SharedClipboardMaxSize" xml:space="preserve"><value>Clipboard sync limit (MiB)</value></data>
+  <data name="Session_ShowClipboardStatus" xml:space="preserve"><value>Show clipboard sync status</value></data>
   <data name="Session_ClipboardIndicator" xml:space="preserve"><value>Clipboard sync</value></data>
   <data name="Session_ClipboardFileDone" xml:space="preserve"><value>File transfer complete</value></data>
   <data name="Session_ClipboardTooLarge" xml:space="preserve"><value>Clipboard too large to paste</value></data>
