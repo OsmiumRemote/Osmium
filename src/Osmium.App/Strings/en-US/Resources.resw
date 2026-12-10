@@ -514,6 +514,7 @@
   <data name="Session_EndedByHost" xml:space="preserve"><value>Host ended the session</value></data>
   <data name="Session_EndedFmt" xml:space="preserve"><value>Disconnected: {0}</value></data>
   <data name="Session_EndedHostCaptureFailed" xml:space="preserve"><value>Host screen capture initialization failed</value></data>
+  <data name="Session_EndedHostVideoStalled" xml:space="preserve"><value>The host stopped sending video and could not recover the stream</value></data>
   <data name="Session_EndedHostRelayBlocked" xml:space="preserve"><value>The host does not allow the Cloud Relay for this session</value></data>
   <data name="Session_EndedHostHwEncoderUnavailable" xml:space="preserve"><value>Host hardware encoder is unavailable. Switch to Auto encoding or check GPU drivers</value></data>
   <data name="Session_EndedHostHwEncoderUnavailableFmt" xml:space="preserve"><value>Host does not support or failed to start {0} hardware encoding. Switch codec or use Auto encoding</value></data>
@@ -532,6 +533,7 @@
   <data name="Session_NoticeSasSent" xml:space="preserve"><value>Sent Ctrl + Alt + Del to host</value></data>
   <data name="Session_NoticeSasNeedsAdmin" xml:space="preserve"><value>Ctrl+Alt+Del requires host admin or service privilege</value></data>
   <data name="Session_NoticeTaskMgrOpened" xml:space="preserve"><value>Opened Task Manager on host</value></data>
+  <data name="Session_NoticeHostVideoEncoderRecovered" xml:space="preserve"><value>The host video encoder recovered</value></data>
   <data name="Session_NoticeDriverInstalled" xml:space="preserve"><value>Virtual peripheral driver installed on host</value></data>
   <data name="Session_NoticeDriverInstallFailed" xml:space="preserve"><value>Host virtual peripheral driver install failed or UAC denied</value></data>
   <data name="Session_NoticeDriverUninstalled" xml:space="preserve"><value>Virtual peripheral driver uninstalled on host</value></data>

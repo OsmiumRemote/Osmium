@@ -1001,6 +1001,7 @@ public sealed partial class RemoteSessionWindow : Window
                     "DRIVER_MGMT_DENIED" => "Session_NoticeDriverMgmtDenied",
                     "DISPLAY_SETTING_UPDATED" => "Session_HostDisplayUpdated",
                     "DISPLAY_SETTING_FAILED" => "Session_HostDisplayFailed",
+                    "VIDEO_ENCODER_RECOVERED" => "Session_NoticeHostVideoEncoderRecovered",
                     _ => null
                 };
                 if (!string.IsNullOrEmpty(noticeKey)) ShowTopToast(LocalizationService.GetString(noticeKey));

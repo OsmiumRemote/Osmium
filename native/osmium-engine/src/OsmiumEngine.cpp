@@ -1746,6 +1746,7 @@ namespace
         uint32_t previousMigration = ctx->transport->GetPathMigrationCount();
         bool pipelineInitialized = false;
         bool waitingForPipelineKeyframe = true;
+        bool qsvRecoveryPending = false;
         uint64_t lastFeedbackSeq = 0;
         uint64_t lastFeedbackMs = 0;
         uint32_t currentLossPermille = 0;
@@ -1823,9 +1824,14 @@ namespace
             attemptedVirtualName = sessionVirtualSelected ? targetDeviceName : std::wstring{};
             attemptedDesktopPair = false;
 
-            if (forceInitCapture || dispIdx != ctx->capture.GetDisplayIndex() || targetDeviceName != captureTargetName ||
-                desktopPairRequested != ctx->capture.IsDesktopPair())
+            const bool displayChanged =
+                dispIdx != ctx->capture.GetDisplayIndex() || targetDeviceName != captureTargetName;
+            if (forceInitCapture || displayChanged || desktopPairRequested != ctx->capture.IsDesktopPair())
             {
+                LUID previousAdapter{};
+                uint32_t previousVendor = 0;
+                const bool hadPreviousAdapter = pipelineInitialized && displayChanged && !settings.hdr &&
+                    GetD3D11DeviceAdapterInfo(ctx->capture.GetDevice(), previousAdapter, previousVendor);
                 const auto requestedDeviceName = targetDeviceName;
                 ctx->captureDisplayIndex.store(-1);
                 const bool paired = desktopPairRequested && ctx->capture.InitializeDesktopPair(dispIdx);
@@ -1844,6 +1850,17 @@ namespace
                     }
                 }
                 captureTargetName = std::move(targetDeviceName);
+                if (hadPreviousAdapter)
+                {
+                    LUID adapter{};
+                    uint32_t vendor = 0;
+                    if (GetD3D11DeviceAdapterInfo(ctx->capture.GetDevice(), adapter, vendor) &&
+                        vendor == 0x8086 && !LuidsEqual(adapter, previousAdapter) &&
+                        ctx->encoder.EnableQsvCompatibility())
+                    {
+                        OSM_LOG_INFO("Capture moved to an Intel GPU, enabled QSV compatibility for this session");
+                    }
+                }
                 {
                     std::lock_guard<std::mutex> lock(ctx->cfgMutex);
                     if (!paired && ctx->desktopPairRequestId == desktopPairRequestId)
@@ -2360,11 +2377,6 @@ namespace
                         ctx->desktopPairRequested = false;
                     }
                     configured = reconfigurePipeline(true);
-                    if (!configured)
-                    {
-                        endForPipelineFailure();
-                        return;
-                    }
                 }
                 if (!configured && !attemptedVirtualName.empty())
                 {
@@ -2382,11 +2394,13 @@ namespace
                                 fallback < 0 ? std::wstring{} : names[fallback]);
                         }
                     }
-                    if (restore && !reconfigurePipeline(true))
-                    {
-                        endForPipelineFailure();
-                        return;
-                    }
+                    if (restore) configured = reconfigurePipeline(true);
+                }
+                if (!configured)
+                {
+                    if (ctx->reconfigNeeded.load()) continue;
+                    endForPipelineFailure();
+                    return;
                 }
                 consecutiveEncodeErrors = 0;
                 consecutiveEncodesWithoutOutput = 0;
@@ -3282,6 +3296,18 @@ namespace
                                 ++timingIdrCount;
                                 timingMaxKeyBytes = std::max(timingMaxKeyBytes, ep.data.size());
                                 ctx->lastKeyFrameEmitMs.store(NowMillis(), std::memory_order_relaxed);
+                                if (qsvRecoveryPending)
+                                {
+                                    qsvRecoveryPending = false;
+                                    {
+                                        std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+                                        ctx->lastActionMsg = "VIDEO_ENCODER_RECOVERED";
+                                        ++ctx->lastActionSeq;
+                                    }
+                                    NotifyHostStatusDirty(ctx);
+                                    OSM_LOG_INFO("Host video encoding recovered on %s",
+                                                 ctx->encoder.GetEncoderName().c_str());
+                                }
                             }
                             sentAnyPacket = true;
                         }
@@ -3314,17 +3340,28 @@ namespace
                         if (recoverEncoder)
                             OSM_LOG_WARN("Host video encoder %s stalled/failed (errors=%u, no output=%u); recovering pipeline",
                                          stalledEnc.c_str(), consecutiveEncodeErrors, consecutiveEncodesWithoutOutput);
-                        const bool qsvFailed = codecFailed && stalledEnc.ends_with("_qsv");
+                        const bool qsvFailed = recoverEncoder && stalledEnc.ends_with("_qsv");
+                        const bool restartCapture = qsvFailed && ctx->encoder.GetD3dInputDevice() != nullptr;
                         if (!recoverEncoder && activeFps > 30)
                         {
                             hdrFpsLimit = activeFps > 60 ? 60 : 30;
                             OSM_LOG_WARN("HDR encoder %s overloaded at %d fps; retrying at %d fps",
                                          stalledEnc.c_str(), activeFps, hdrFpsLimit);
                         }
-                        else if (qsvFailed && ctx->encoder.EnableQsvCompatibility())
+                        else if (qsvFailed)
                         {
-                            OSM_LOG_WARN("Reopening %s with system-memory input and driver-managed rate buffer",
-                                         stalledEnc.c_str());
+                            qsvRecoveryPending = true;
+                            if (ctx->encoder.EnableQsvCompatibility())
+                            {
+                                OSM_LOG_WARN("Reopening %s with system-memory input and driver-managed rate buffer",
+                                             stalledEnc.c_str());
+                            }
+                            else if (!reduceH264Resolution("QSV encoder errors"))
+                            {
+                                OSM_LOG_WARN("%s failed in compatibility mode; trying another encoder",
+                                             stalledEnc.c_str());
+                                ctx->encoder.ExcludeEncoderForSession(stalledEnc);
+                            }
                         }
                         else if (recoverEncoder && ctx->encoder.IsPqHdrActive() && ctx->encoder.GetD3dInputDevice())
                         {
@@ -3345,7 +3382,7 @@ namespace
                             ctx->encoder.ExcludeEncoderForSession(stalledEnc);
                         }
                         ctx->idrRecoveryPending.store(true, std::memory_order_release);
-                        if (!reconfigurePipeline(false, effectiveBitrateKbps))
+                        if (!reconfigurePipeline(restartCapture, effectiveBitrateKbps))
                         {
                             endForPipelineFailure();
                             return;
