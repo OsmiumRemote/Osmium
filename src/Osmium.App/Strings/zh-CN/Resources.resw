@@ -5636,6 +5636,24 @@
   <data name="Xaml_Session_AutomaticRelayFallback_Title.Description" xml:space="preserve">
     <value>公网直连持续不可用时自动切换中转。关闭后，初次连接失败时仍可使用中转。</value>
   </data>
+  <data name="Xaml_Host_FixedFrameRate_Title.Title" xml:space="preserve">
+    <value>固定帧率传输</value>
+  </data>
+  <data name="Xaml_Host_FixedFrameRate_Title.Description" xml:space="preserve">
+    <value>画面静止时也按目标帧率发送。</value>
+  </data>
+  <data name="Xaml_Host_RowWakeDisplayOnConnect_Title.Title" xml:space="preserve">
+    <value>远程连入时自动唤醒显示器</value>
+  </data>
+  <data name="Xaml_Host_RowWakeDisplayOnConnect_Title.Description" xml:space="preserve">
+    <value>当物理显示器处于息屏待机状态时，在建立远控会话时自动点亮屏幕并在会话期间保持常亮</value>
+  </data>
+  <data name="Xaml_Host_RowDisableEnergySaver_Title.Title" xml:space="preserve">
+    <value>被控时关闭Windows省电模式</value>
+  </data>
+  <data name="Xaml_Host_RowDisableEnergySaver_Title.Description" xml:space="preserve">
+    <value>建立被控会话时关闭省电模式，断开后恢复原设置</value>
+  </data>
   <data name="Xaml_Host_DisplayBehavior_Title.Title" xml:space="preserve">
     <value>串流后显示器行为</value>
   </data>

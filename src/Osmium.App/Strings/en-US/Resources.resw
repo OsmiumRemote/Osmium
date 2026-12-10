@@ -5636,6 +5636,24 @@ Pairing code {2}</value>
   <data name="Xaml_Session_AutomaticRelayFallback_Title.Description" xml:space="preserve">
     <value>Switch automatically if a direct internet connection remains unusable. Relay can still be used if a new connection fails.</value>
   </data>
+  <data name="Xaml_Host_FixedFrameRate_Title.Title" xml:space="preserve">
+    <value>Fixed Frame Rate</value>
+  </data>
+  <data name="Xaml_Host_FixedFrameRate_Title.Description" xml:space="preserve">
+    <value>Send frames at the target rate even when the screen is unchanged.</value>
+  </data>
+  <data name="Xaml_Host_RowWakeDisplayOnConnect_Title.Title" xml:space="preserve">
+    <value>Wake display automatically on connect</value>
+  </data>
+  <data name="Xaml_Host_RowWakeDisplayOnConnect_Title.Description" xml:space="preserve">
+    <value>Automatically wake sleeping physical monitors when a remote session starts and keep the display awake while connected</value>
+  </data>
+  <data name="Xaml_Host_RowDisableEnergySaver_Title.Title" xml:space="preserve">
+    <value>Turn off Windows energy saver during remote control</value>
+  </data>
+  <data name="Xaml_Host_RowDisableEnergySaver_Title.Description" xml:space="preserve">
+    <value>Turn off energy saver when an incoming remote session starts and restore the previous setting when it ends</value>
+  </data>
   <data name="Xaml_Host_DisplayBehavior_Title.Title" xml:space="preserve">
     <value>Display behavior when streaming</value>
   </data>

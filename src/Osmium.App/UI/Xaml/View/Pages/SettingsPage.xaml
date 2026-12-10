@@ -154,11 +154,11 @@
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostCaptureCursor, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="HostWakeDisplayOnConnectRow" IsGrouped="True" ShowIcon="False">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowWakeDisplayOnConnect_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostWakeDisplayOnConnect, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="HostDisableEnergySaverRow" IsGrouped="True" ShowIcon="False">
+                            <controls:SettingsRowCard x:Uid="Xaml_Host_RowDisableEnergySaver_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostDisableEnergySaver, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
@@ -238,7 +238,7 @@
                     </Border>
                 </StackPanel>
                 <StackPanel x:Name="VideoPanel" Spacing="10" Padding="0,4,4,12" Visibility="Collapsed">
-                    <controls:SettingsRowCard x:Name="HostFixedFrameRateRow">
+                    <controls:SettingsRowCard x:Uid="Xaml_Host_FixedFrameRate_Title">
                         <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
                                       IsOn="{x:Bind ViewModel.HostFixedFrameRate, Mode=TwoWay}" />
                     </controls:SettingsRowCard>

@@ -17,12 +17,6 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     SettingsPage::SettingsPage()
     {
         InitializeComponent();
-        HostFixedFrameRateRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_FixedFrameRate"));
-        HostFixedFrameRateRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_FixedFrameRateDesc"));
-        HostWakeDisplayOnConnectRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowWakeDisplayOnConnect"));
-        HostWakeDisplayOnConnectRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_RowWakeDisplayOnConnectDesc"));
-        HostDisableEnergySaverRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowDisableEnergySaver"));
-        HostDisableEnergySaverRow().Description(::Osmium::Core::LocalizationService::GetString(L"Host_RowDisableEnergySaverDesc"));
         HostPermissionsTitle().Text(::Osmium::Core::LocalizationService::GetString(L"Host_SecPermissions"));
         HostCaptureAudioRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowAudio"));
         HostAllowInputControlRow().Title(::Osmium::Core::LocalizationService::GetString(L"Host_RowInput"));
