@@ -84,6 +84,9 @@ class OsmiumStrings {
   static String get mouseLeft => _l.mouseLeft;
   static String get mouseMiddle => _l.mouseMiddle;
   static String get mouseRight => _l.mouseRight;
+  static String get touchWheelUp => _l.touchWheelUp;
+  static String get touchWheelDown => _l.touchWheelDown;
+  static String get touchToggleButtons => _l.touchToggleButtons;
   static String get shortMouseLeft => _l.shortMouseLeft;
   static String get shortMouseMiddle => _l.shortMouseMiddle;
   static String get shortMouseRight => _l.shortMouseRight;

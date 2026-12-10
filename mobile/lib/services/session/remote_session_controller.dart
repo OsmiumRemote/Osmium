@@ -356,6 +356,7 @@ class RemoteSessionController extends ChangeNotifier {
       _phase == SessionPhase.streaming && _hasReceivedFirstFrame && _weakNetwork;
 
   HostSessionStatusDto _hostStatus = const HostSessionStatusDto();
+  ({int requested, int max})? _shownWindowsFpsLimit;
   HostSessionStatusDto get hostStatus => _hostStatus;
 
   HostDisplayScaleDto? _hostDisplayScale;
@@ -404,6 +405,7 @@ class RemoteSessionController extends ChangeNotifier {
   bool _pointerCaptureActive = false;
   double _capturedMouseRemainderX = 0;
   double _capturedMouseRemainderY = 0;
+  Offset _externalScrollRemainder = Offset.zero;
   final _pendingMouseClicks = <int, Timer>{};
   bool get pointerCaptureActive => _pointerCaptureActive;
 
@@ -470,6 +472,7 @@ class RemoteSessionController extends ChangeNotifier {
   PortMappingClient? _portMapping;
   StreamSubscription<NativeInputEvent>? _nativeInputSub;
   final Map<Object, WinKeySpec> _pressedPhysicalKeys = {};
+  final Map<WinKeySpec, Timer> _tapKeyReleases = {};
   bool _physicalKeyboardActive = false;
   StreamSubscription<(String, String)>? _sessionEndSub;
   StreamSubscription<String>? _relayBitrateSub;
@@ -602,6 +605,7 @@ class RemoteSessionController extends ChangeNotifier {
     _stats = const SessionStatsSnapshot();
     _profileRestored = false;
     _hostStatus = const HostSessionStatusDto();
+    _shownWindowsFpsLimit = null;
     _hostDisplayScale = null;
     _clearPendingHostDisplayScale();
     _extendedDisplaySpec = null;
@@ -2195,6 +2199,7 @@ class RemoteSessionController extends ChangeNotifier {
                   height: next.streamHeight,
                 );
               }
+              _showWindowsFpsLimitNotice();
               notifyListeners();
             } catch (_) {}
             break;
@@ -2474,8 +2479,10 @@ class RemoteSessionController extends ChangeNotifier {
         }
         break;
       case NativePointerWheelEvent(:final dx, :final dy):
-        if (!_viewOnly) {
-          engine.sendMouseWheel(_sessionHandle, dx: dx, dy: dy);
+        if (Platform.isAndroid) {
+          sendExternalMouseWheel(dx: dx, dy: dy);
+        } else {
+          sendMouseWheel(dx: dx.toInt(), dy: dy.toInt());
         }
         break;
       case NativePhysicalKeyEvent(
@@ -2535,6 +2542,21 @@ class RemoteSessionController extends ChangeNotifier {
         _settings.controlMode == ControlMode.precisionMouse) {
       _syncMouseMode();
     }
+    _showWindowsFpsLimitNotice();
+  }
+
+  void _showWindowsFpsLimitNotice() {
+    if (!_hasReceivedFirstFrame) return;
+    final limit = _hostStatus.windowsFpsLimit;
+    if (limit == null || limit.requested != _lastVideoParams?.fps) {
+      _shownWindowsFpsLimit = null;
+      return;
+    }
+    if (limit == _shownWindowsFpsLimit) return;
+    _shownWindowsFpsLimit = limit;
+    _emitToast(
+      OsmiumI18n.current.windowsFpsLimitNotice(limit.requested, limit.max),
+    );
   }
 
   void _confirmSessionAfterFirstFrame() {
@@ -2696,6 +2718,25 @@ class RemoteSessionController extends ChangeNotifier {
     engine.sendMouseWheel(_sessionHandle, dx: dx, dy: dy);
   }
 
+  void sendExternalMouseWheel({required double dx, required double dy}) {
+    final session = _sessionHandle;
+    if (_viewOnly || session == null || !dx.isFinite || !dy.isFinite) return;
+
+    const wheelUnitsPerPixel = 3;
+    final sensitivity = _settings.externalScrollSensitivity;
+    final limit = 600.0 * min(sensitivity, 1.0);
+    final x =
+        (dx * sensitivity).clamp(-limit, limit) + _externalScrollRemainder.dx;
+    final y =
+        (dy * sensitivity).clamp(-limit, limit) + _externalScrollRemainder.dy;
+    final wheelX = (x / wheelUnitsPerPixel).truncate() * wheelUnitsPerPixel;
+    final wheelY = (y / wheelUnitsPerPixel).truncate() * wheelUnitsPerPixel;
+    _externalScrollRemainder = Offset(x - wheelX, y - wheelY);
+    if (wheelX != 0 || wheelY != 0) {
+      engine.sendMouseWheel(session, dx: wheelX, dy: wheelY);
+    }
+  }
+
   int _touchSeq = 0;
 
   /// Native Windows touch; only for hosts reporting
@@ -2760,14 +2801,23 @@ class RemoteSessionController extends ChangeNotifier {
     }
   }
 
-  void tapKey(WinKeySpec key) {
-    sendKey(key, true);
-    if (key.vk == WinKeys.backspace.vk) {
-      // An IME may deliver multiple deletions in the same edit.
+  void tapKey(WinKeySpec key, {bool immediate = false}) {
+    if (_viewOnly || _sessionHandle == null) return;
+    final pending = _tapKeyReleases.remove(key);
+    if (pending != null) {
+      pending.cancel();
       sendKey(key, false);
-    } else {
-      Future.delayed(const Duration(milliseconds: 25), () => sendKey(key, false));
     }
+    sendKey(key, true);
+    if (immediate || key.vk == WinKeys.backspace.vk) {
+      sendKey(key, false);
+      return;
+    }
+    final epoch = _connectEpoch;
+    _tapKeyReleases[key] = Timer(const Duration(milliseconds: 25), () {
+      _tapKeyReleases.remove(key);
+      if (!_isStale(epoch)) sendKey(key, false);
+    });
   }
 
   void sendCombo(List<WinKeySpec> keys) {
@@ -2858,6 +2908,9 @@ class RemoteSessionController extends ChangeNotifier {
   void applySettings(OsmiumSettings next) {
     final previous = _settings;
     _settings = next;
+    if (previous.externalScrollSensitivity != next.externalScrollSensitivity) {
+      _externalScrollRemainder = Offset.zero;
+    }
     if (previous.automaticRelayFallback != next.automaticRelayFallback ||
         previous.connectionMode != next.connectionMode) {
       engine.setAutomaticRelayFallback(
@@ -3068,6 +3121,7 @@ class RemoteSessionController extends ChangeNotifier {
     _pointerCaptureActive = active;
     _capturedMouseRemainderX = 0;
     _capturedMouseRemainderY = 0;
+    _externalScrollRemainder = Offset.zero;
     _syncMouseMode();
     notifyListeners();
   }
@@ -3095,6 +3149,7 @@ class RemoteSessionController extends ChangeNotifier {
     if (viewOnlyLocked) return;
     if (!_viewOnly) setPhysicalKeyboardActive(false);
     _viewOnly = !_viewOnly;
+    _externalScrollRemainder = Offset.zero;
     if (Platform.isAndroid &&
         _settings.controlMode == ControlMode.precisionMouse) {
       _syncMouseMode();
@@ -3334,10 +3389,15 @@ class RemoteSessionController extends ChangeNotifier {
       _pointerCaptureActive = false;
       await platformBridge.setPointerCapture(false);
     }
+    _externalScrollRemainder = Offset.zero;
 
     for (final button in _pendingMouseClicks.keys.toList()) {
       _finishMouseClick(button);
     }
+    for (final release in _tapKeyReleases.values) {
+      release.cancel();
+    }
+    _tapKeyReleases.clear();
     if (_sessionHandle != null) {
       engine.stopSession(_sessionHandle);
       _sessionHandle = null;

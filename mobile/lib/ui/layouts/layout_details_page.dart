@@ -191,6 +191,9 @@ class _LayoutDetailsPageState extends State<LayoutDetailsPage> {
         button.stickLabels.isEmpty
             ? l10n.joystick
             : button.stickLabels.join(' / '),
+      TouchButtonAction.wheelUp => l10n.touchWheelUp,
+      TouchButtonAction.wheelDown => l10n.touchWheelDown,
+      TouchButtonAction.toggleVisibility => l10n.touchToggleButtons,
     };
   }
 

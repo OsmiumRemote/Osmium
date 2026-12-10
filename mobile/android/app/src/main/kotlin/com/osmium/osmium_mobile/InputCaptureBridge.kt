@@ -126,9 +126,9 @@ class InputCaptureBridge : EventChannel.StreamHandler {
                 emitButtonDiff(event.buttonState)
             }
             MotionEvent.ACTION_SCROLL -> {
-                val v = (event.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120f).roundToInt()
-                val h = (event.getAxisValue(MotionEvent.AXIS_HSCROLL) * 120f).roundToInt()
-                if (v != 0 || h != 0) {
+                val v = event.getAxisValue(MotionEvent.AXIS_VSCROLL).toDouble() * 120.0
+                val h = event.getAxisValue(MotionEvent.AXIS_HSCROLL).toDouble() * 120.0
+                if (v != 0.0 || h != 0.0) {
                     sink.success(
                         mapOf(
                             "kind" to "pointer_wheel",
