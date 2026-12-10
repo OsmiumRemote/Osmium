@@ -1,14 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi';
 import 'dart:io';
-import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'aux_channel.dart';
+import 'workspace_file_sink.dart';
 
 /// Exposes the application's receive directory to the authenticated controller.
 class HostFileWorkspace {
@@ -17,6 +15,7 @@ class HostFileWorkspace {
     required this.direct,
     required this.fileAllowed,
     Future<Directory> Function()? receiveDirectory,
+    this.createRoot = true,
   }) : _receiveDirectory = receiveDirectory ?? _defaultReceiveDirectory {
     channel.workspaceControlReceived = _receive;
     channel.openWorkspaceFile = _open;
@@ -24,11 +23,11 @@ class HostFileWorkspace {
 
   static const int _parallelFiles = 8;
   static const int _pageSize = 24;
-  static final _random = Random.secure();
   final AuxTransferChannel channel;
   final bool Function() direct;
   final bool Function() fileAllowed;
   final Future<Directory> Function() _receiveDirectory;
+  final bool createRoot;
   final _jobs = <int, _WorkspaceJob>{};
   bool _closed = false;
 
@@ -85,7 +84,7 @@ class HostFileWorkspace {
       if (relative is! String) throw const _WorkspaceError('target');
       final root = await _receiveDirectory();
       if (!_ready || job?.cancelled == true) return;
-      _ensureDirectory(root.path, create: true);
+      _ensureDirectory(root.path, create: createRoot);
       switch (op) {
         case 'list':
           final directory = _resolve(root.path, relative);
@@ -190,11 +189,11 @@ class HostFileWorkspace {
     job.waiting = false;
     try {
       job.verify!();
-      return _WorkspaceSink(
+      return WorkspaceFileSink(
         job.destination!,
         job.verify!,
         () => _canUpload && !job.cancelled,
-        () => _removeJob(id, job),
+        (_) => _removeJob(id, job),
       );
     } on Exception {
       _removeJob(id, job);
@@ -291,14 +290,9 @@ class HostFileWorkspace {
     final parts = path.substring(slash + 1).split('.');
     final ext = parts.length > 1 ? '.${parts.removeLast()}' : '';
     final stem = String.fromCharCodes(parts.join('.').runes.take(32));
-    return '${path.substring(0, slash + 1)}$stem (${_uniqueSuffix()})'
+    return '${path.substring(0, slash + 1)}$stem (${workspaceFileSuffix()})'
         '${String.fromCharCodes(ext.runes.take(24))}';
   }
-
-  static String _uniqueSuffix() => List.generate(
-    12,
-    (_) => _random.nextInt(256),
-  ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
 
   void dispose() {
     _closed = true;
@@ -326,102 +320,4 @@ class _WorkspaceJob {
 class _WorkspaceError implements Exception {
   const _WorkspaceError(this.code);
   final String code;
-}
-
-class _WorkspaceSink implements AuxWorkspaceFile {
-  _WorkspaceSink(this.target, this.verify, this.permission, this.finished)
-    : temporary = File(
-        '${File(target).parent.path}/.osmium-incoming-${HostFileWorkspace._uniqueSuffix()}',
-      ) {
-    temporary.createSync(exclusive: true);
-    try {
-      _file = temporary.openSync(mode: FileMode.writeOnly);
-    } on FileSystemException {
-      temporary.deleteSync();
-      rethrow;
-    }
-  }
-
-  final String target;
-  final void Function() verify;
-  final bool Function() permission;
-  final void Function() finished;
-  final File temporary;
-  late final RandomAccessFile _file;
-  Future<void>? _writing;
-  bool _active = true;
-  bool _committing = false;
-
-  @override
-  bool get allowed => _active && permission();
-
-  @override
-  Future<void> write(Uint8List bytes) {
-    if (!allowed) throw const _WorkspaceError('denied');
-    return _writing = _file.writeFrom(bytes).then<void>((_) {});
-  }
-
-  @override
-  Future<void> commit() async {
-    if (!allowed) throw const _WorkspaceError('denied');
-    _committing = true;
-    try {
-      await _file.close();
-      if (!allowed) throw const _WorkspaceError('denied');
-      verify();
-      _linkFile(temporary.path, target);
-    } finally {
-      _active = false;
-      _committing = false;
-      _cleanup();
-    }
-  }
-
-  @override
-  Future<void> abort() async {
-    if (!_active) return;
-    _active = false;
-    if (_committing) return; // commit will observe cancellation and clean up
-    try {
-      await _writing;
-    } on Exception {
-      // A failed write still needs its temporary file removed.
-    }
-    try {
-      await _file.close();
-    } on FileSystemException {
-      // The stream may already be closed.
-    } finally {
-      _cleanup();
-    }
-  }
-
-  void _cleanup() {
-    try {
-      temporary.deleteSync();
-    } on FileSystemException {
-      // The committed file already has its own name.
-    }
-    finished();
-  }
-
-  // link(2) publishes atomically and fails if a file arrived under the same
-  // name since the grant was issued. File.rename would overwrite it on Linux.
-  static final _link = DynamicLibrary.process()
-      .lookupFunction<
-        Int32 Function(Pointer<Utf8>, Pointer<Utf8>),
-        int Function(Pointer<Utf8>, Pointer<Utf8>)
-      >('link');
-
-  static void _linkFile(String temporary, String target) {
-    final from = temporary.toNativeUtf8();
-    final to = target.toNativeUtf8();
-    try {
-      if (_link(from, to) != 0)
-        throw const FileSystemException('Cannot commit received file');
-    } finally {
-      calloc.free(from);
-      calloc.free(to);
-    }
-  }
 }

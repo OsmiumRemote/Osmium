@@ -524,6 +524,13 @@
 
                                     <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
 
+                                    <controls:SettingsRowCard x:Name="RowAllowStandaloneFileTransfer" IsGrouped="True" Glyph="&#xF4C8;">
+                                        <ToggleSwitch x:Name="AllowStandaloneFileTransferSwitch"
+                                                      Style="{StaticResource OsmiumCompactToggleStyle}"
+                                                      Toggled="StandaloneFileTransfer_Toggled" />
+                                    </controls:SettingsRowCard>
+                                    <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+
                                     <controls:SettingsRowCard x:Name="RowHostAllowQuickLaunch" IsGrouped="True"
                                                               Glyph="&#xEABB;">
                                         <ToggleSwitch x:Name="HostAllowQuickLaunchSwitch"

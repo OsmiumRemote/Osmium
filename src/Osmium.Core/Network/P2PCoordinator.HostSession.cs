@@ -34,22 +34,22 @@ public sealed partial class P2PCoordinator : IDisposable
         if (args.SessionId.StartsWith(LanSessionPrefix, StringComparison.Ordinal)) return;
         string peerId = DeviceIdentity.NormalizeDeviceId(args.ClientDeviceId);
         using var lifetime = new CancellationTokenSource();
-        var pending = new PendingIncomingPeer(peerId, args.ExtendedDisplay, lifetime);
+        var pending = new PendingIncomingPeer(peerId, args.ExtendedDisplay, lifetime, args.FileTransferOnly);
         PendingIncomingPeer? previous = null;
         string? rejectionCode = null;
         string rejectionReason = string.Empty;
         lock (_clientLock)
         {
             if (_pendingIncomingPeers.ContainsKey(args.SessionId)) return;
-            if (IsControllingDeviceLocked(peerId))
+            if (!args.FileTransferOnly && IsControllingDeviceLocked(peerId))
             {
                 rejectionCode = OsmiumErrorCode.ReverseSession.ToString();
             }
-            else if (!args.ExtendedDisplay)
+            else if (!args.ExtendedDisplay && !args.FileTransferOnly)
             {
                 foreach (var other in _pendingIncomingPeers)
                 {
-                    if (other.Value.ExtendedDisplay) continue;
+                    if (other.Value.ExtendedDisplay || other.Value.FileTransferOnly) continue;
                     if (previous != null || other.Value.PeerId != peerId || !other.Value.HandshakeStarted)
                     {
                         rejectionCode = "HOST_BUSY";
@@ -71,7 +71,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
         try
         {
-            if (args.ExtendedDisplay)
+            if (args.ExtendedDisplay && !args.FileTransferOnly)
             {
                 await HandleIncomingExtendedDisplayConnectAsync(args);
             }
@@ -97,14 +97,22 @@ public sealed partial class P2PCoordinator : IDisposable
         string peerId = pending.PeerId;
         try
         {
-            if (!EffectiveAllowRemoteControl)
+            if (args.FileTransferOnly && (!args.SameAccountVerified || !args.EnableEncryption ||
+                args.WebRtcRequested || args.ExtendedDisplay || !CanHostStandaloneFiles()))
+            {
+                await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId, "FILE_TRANSFER_NOT_ALLOWED",
+                    "Standalone file transfer is not authorized");
+                return;
+            }
+
+            if (!args.FileTransferOnly && !EffectiveAllowRemoteControl)
             {
                 await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId, "REMOTE_DISABLED",
                     "Host disabled remote control");
                 return;
             }
 
-            if (HasActiveHostPipeline)
+            if (!args.FileTransferOnly && HasActiveHostPipeline)
             {
                 bool sameController;
                 lock (_hostLock)
@@ -138,7 +146,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 return;
             }
 
-            bool hostEncrypt = args.EncryptionRequired || _settings.Settings.EnableEncryption;
+            bool hostEncrypt = args.FileTransferOnly || args.EncryptionRequired || _settings.Settings.EnableEncryption;
             if (args.EnableEncryption != hostEncrypt)
             {
                 await _signaling.SendConnectRejectAsync(
@@ -309,9 +317,10 @@ public sealed partial class P2PCoordinator : IDisposable
                 }
 
                 preTransportTask = Task.Run(() => CreateSessionTransport(stunHost, stunPort));
-                preAudioTransportTask = preTransportTask.ContinueWith(
-                    _ => CreateSessionTransport(stunHost, stunPort),
-                    TaskScheduler.Default);
+                if (!args.FileTransferOnly)
+                    preAudioTransportTask = preTransportTask.ContinueWith(
+                        _ => CreateSessionTransport(stunHost, stunPort),
+                        TaskScheduler.Default);
 
                 ConnectAuthEventArgs authMsg;
                 using (var authTimeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime))
@@ -352,7 +361,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 bool tagMatched = receivedTag.Length == 32 &&
                                   (CryptographicOperations.FixedTimeEquals(receivedTag, expectedTemp) ||
                                    (hasFixed && CryptographicOperations.FixedTimeEquals(receivedTag, expectedFixed)));
-                if (!tagMatched)
+                if (!tagMatched || args.FileTransferOnly && !authMsg.BoundAuth)
                 {
                     _log.Warn($"Rejected incoming connection from {args.ClientDeviceId}: invalid access code");
                     await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId, "INVALID_ACCESS_CODE",
@@ -369,7 +378,7 @@ public sealed partial class P2PCoordinator : IDisposable
                     await previous.Released.Task.WaitAsync(lifetime);
                 }
 
-                if (HasActiveHostPipeline)
+                if (!args.FileTransferOnly && HasActiveHostPipeline)
                 {
                     string? staleSessionId;
                     bool sameController;
@@ -403,7 +412,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 }
 
                 string localCandidatesJson;
-                string localAudioCandidatesJson;
+                string localAudioCandidatesJson = "[]";
                 using (var probeTimeout = new CancellationTokenSource(GetEffectiveProbeTimeout()))
                 {
                     var videoProbe = preTransportTask;
@@ -412,8 +421,9 @@ public sealed partial class P2PCoordinator : IDisposable
                         await CompleteTransportProbeAsync(videoProbe, relayOnly, probeTimeout.Token);
                     var audioProbe = preAudioTransportTask;
                     preAudioTransportTask = null;
-                    (audioTransport, localAudioCandidatesJson) =
-                        await CompleteTransportProbeAsync(audioProbe, relayOnly, probeTimeout.Token);
+                    if (audioProbe != null)
+                        (audioTransport, localAudioCandidatesJson) =
+                            await CompleteTransportProbeAsync(audioProbe, relayOnly, probeTimeout.Token);
                 }
 
                 if (transport == IntPtr.Zero)
@@ -1028,6 +1038,24 @@ public sealed partial class P2PCoordinator : IDisposable
                 }
 
                 var s = _settings.Settings;
+                if (args.FileTransferOnly)
+                {
+                    bool Allowed() => CanHostStandaloneFiles();
+                    using var files = CreateFileWorkspaceChannel(transport, controller: false, reliableUnderlying);
+                    using var workspace = FileWorkspace.ForHost(files,
+                        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                        () => true, Allowed, Allowed);
+                    await ConfirmClientSessionAsync(args.SessionId);
+                    bridgeReadyReached = false;
+                    try { await PumpFileWorkspaceAsync(transport, files, Allowed, lifetime); }
+                    finally
+                    {
+                        await _signaling.SendSessionEndAsync(args.SessionId, args.ClientDeviceId,
+                            "File transfer closed", role: "host");
+                    }
+                    return;
+                }
+
                 bool viewOnly = args.ViewOnlyRequested;
                 _hostViewOnlySession = viewOnly;
                 _hostRemoteSharedClipboardEnabled = false;
@@ -1546,7 +1574,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
                     if (transport != IntPtr.Zero)
                     {
-                        Interlocked.Exchange(ref _hostAuxChannel, null)?.Dispose();
+                        if (!args.FileTransferOnly) Interlocked.Exchange(ref _hostAuxChannel, null)?.Dispose();
                         hostRelay?.Dispose();
                         hostWebRtc?.Dispose();
                         NativeMethods.Osmium_DestroyTransport(transport);

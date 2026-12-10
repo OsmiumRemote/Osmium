@@ -98,6 +98,8 @@ public sealed class IncomingConnectEventArgs : EventArgs
         init;
     }
 
+    public bool FileTransferOnly { get; init; }
+
     public bool ViewOnlyRequested
     {
         get;
@@ -170,6 +172,7 @@ public sealed class ExtendedDisplayInviteReplyEventArgs : EventArgs
 
 public sealed class ConnectChallengeEventArgs : EventArgs
 {
+    public bool FileTransferOnly { get; init; }
     public bool BoundAuth { get; init; }
 
     public bool EncryptionRequired
@@ -810,6 +813,8 @@ public sealed partial class SignalingClient : IDisposable
     private readonly string _instanceId = Guid.NewGuid().ToString("N");
     private string _deviceName = Environment.MachineName;
     private bool _allowRemote = true;
+    public bool SupportsStandaloneFileTransfer { get; private set; }
+    internal Func<bool>? AllowStandaloneFileTransfer { get; set; }
     private bool _allowQuickLaunch;
     private string _ltoken = string.Empty;
     private string _registeredLtoken = string.Empty;
@@ -1061,6 +1066,7 @@ public sealed partial class SignalingClient : IDisposable
             allowRemote = _allowRemote,
             allowQuickLaunch = _allowQuickLaunch,
             capabilities = new { remoteUpdate = CanReceiveRemoteUpdate },
+            allowStandaloneFileTransfer = AllowStandaloneFileTransfer?.Invoke() == true,
             clientVersion = AppVersionInfo.Current,
             osVersion = Environment.OSVersion.VersionString,
             ltoken = reqLtoken,
@@ -1190,6 +1196,7 @@ public sealed partial class SignalingClient : IDisposable
         {
             type = "update_status",
             allowRemote,
+            allowStandaloneFileTransfer = AllowStandaloneFileTransfer?.Invoke() == true,
             allowQuickLaunch = _allowQuickLaunch,
             deviceName,
             powerProfile = profile == null
@@ -1213,7 +1220,8 @@ public sealed partial class SignalingClient : IDisposable
         string? ltoken = null,
         bool sameAccountConnect = false,
         bool viewOnly = false,
-        bool relayOnly = false)
+        bool relayOnly = false,
+        bool fileTransferOnly = false)
     {
         using var candDoc = JsonDocument.Parse(string.IsNullOrWhiteSpace(candidatesJson) ? "[]" : candidatesJson);
         await SendJsonAsync(new
@@ -1229,6 +1237,7 @@ public sealed partial class SignalingClient : IDisposable
             sameAccountConnect,
             viewOnly,
             relayOnly,
+            fileTransferOnly,
             candidates = candDoc.RootElement
         });
     }

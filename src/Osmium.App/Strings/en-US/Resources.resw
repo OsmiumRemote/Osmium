@@ -1307,6 +1307,12 @@
   <data name="Lan_ErrorTrustFull" xml:space="preserve"><value>The pairing list is full. Remove an unused device to continue.</value></data>
   <data name="Lan_ErrorUnavailable" xml:space="preserve"><value>Connection failed. Check that both PCs are on the same local network and local access is enabled on the host.</value></data>
   <data name="Peer_UploadFilesAction" xml:space="preserve"><value>Upload files</value></data>
+  <data name="FileTransfer_Connect" xml:space="preserve"><value>Connect for file transfer</value></data>
+  <data name="FileTransfer_ConnectedFmt" xml:space="preserve"><value>Connected to {0}</value></data>
+  <data name="FileTransfer_StandaloneDenied" xml:space="preserve"><value>The other device has not authorized standalone file transfer.</value></data>
+  <data name="FileTransfer_ChannelUnavailable" xml:space="preserve"><value>Unable to open the file channel.</value></data>
+  <data name="Host_StandaloneFileTransfer" xml:space="preserve"><value>Allow standalone file transfer</value></data>
+  <data name="Host_StandaloneFileTransferDescription" xml:space="preserve"><value>Allow devices on this account to browse, upload and download files in your home folder using a separate connection.</value></data>
   <data name="FileTransfer_Title" xml:space="preserve"><value>File transfer</value></data>
   <data name="FileTransfer_LocalComputer" xml:space="preserve"><value>This computer</value></data>
   <data name="FileTransfer_Enable" xml:space="preserve"><value>Enable transfer</value></data>

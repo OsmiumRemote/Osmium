@@ -86,6 +86,7 @@ class OsmiumSettings {
     this.hostCaptureCursor = true,
     this.hostAllowInputControl = true,
     this.hostAllowFileTransfer = true,
+    this.standaloneFileTransferRoot = '',
     this.hostAllowClipboard = false,
     this.hostAllowQuickLaunch = false,
     this.hostRememberAuthorization = false,
@@ -213,6 +214,7 @@ class OsmiumSettings {
   final bool hostCaptureCursor;
   final bool hostAllowInputControl;
   final bool hostAllowFileTransfer;
+  final String standaloneFileTransferRoot;
   final bool hostAllowClipboard;
   final bool hostAllowQuickLaunch;
   /// Reuse a portal grant when the user next enables hosting.
@@ -308,6 +310,7 @@ class OsmiumSettings {
     bool? hostCaptureCursor,
     bool? hostAllowInputControl,
     bool? hostAllowFileTransfer,
+    String? standaloneFileTransferRoot,
     bool? hostAllowClipboard,
     bool? hostAllowQuickLaunch,
     bool? hostRememberAuthorization,
@@ -381,6 +384,7 @@ class OsmiumSettings {
           hostAllowInputControl ?? this.hostAllowInputControl,
       hostAllowFileTransfer:
           hostAllowFileTransfer ?? this.hostAllowFileTransfer,
+      standaloneFileTransferRoot: standaloneFileTransferRoot ?? this.standaloneFileTransferRoot,
       hostAllowClipboard: hostAllowClipboard ?? this.hostAllowClipboard,
       hostAllowQuickLaunch: hostAllowQuickLaunch ?? this.hostAllowQuickLaunch,
       hostRememberAuthorization:
@@ -462,6 +466,7 @@ class OsmiumSettings {
     'hostCaptureCursor': hostCaptureCursor,
     'hostAllowInputControl': hostAllowInputControl,
     'hostAllowFileTransfer': hostAllowFileTransfer,
+    'standaloneFileTransferRoot': standaloneFileTransferRoot,
     'hostAllowClipboard': hostAllowClipboard,
     'hostAllowQuickLaunch': hostAllowQuickLaunch,
     'hostRememberAuthorization': hostRememberAuthorization,
@@ -549,6 +554,8 @@ class OsmiumSettings {
       hostCaptureCursor: json['hostCaptureCursor'] != false,
       hostAllowInputControl: json['hostAllowInputControl'] != false,
       hostAllowFileTransfer: json['hostAllowFileTransfer'] != false,
+      standaloneFileTransferRoot: json['standaloneFileTransferRoot'] is String
+          ? json['standaloneFileTransferRoot'] as String : '',
       hostAllowClipboard: json['hostAllowClipboard'] == true,
       hostAllowQuickLaunch: json['hostAllowQuickLaunch'] == true,
       hostRememberAuthorization: json['hostRememberAuthorization'] == true,

@@ -25,6 +25,7 @@ import 'community_relay_connection.dart';
 import 'host_session_controller.dart';
 import 'relay_packets.dart';
 import 'session_clipboard.dart';
+import 'standalone_file_channel.dart';
 
 enum SessionPhase {
   idle,
@@ -46,6 +47,7 @@ class SessionConnectRequest {
     this.sameAccount = false,
     this.viewOnly = false,
     this.extendedDisplay = false,
+    this.fileTransferOnly = false,
     this.extendedDisplayWidth = 0,
     this.extendedDisplayHeight = 0,
     this.extendedDisplayRefreshRate = 0,
@@ -58,6 +60,7 @@ class SessionConnectRequest {
   final bool sameAccount;
   final bool viewOnly;
   final bool extendedDisplay;
+  final bool fileTransferOnly;
   final int extendedDisplayWidth;
   final int extendedDisplayHeight;
   final int extendedDisplayRefreshRate;
@@ -182,6 +185,11 @@ String formatConnectReject(ConnectRejectEvent rej) {
   switch (code) {
     case 'REMOTE_DISABLED':
       return '目标设备已关闭允许远程控制';
+    case 'FILE_TRANSFER_DISABLED':
+    case 'FILE_TRANSFER_NOT_ALLOWED':
+      return '目标设备未授权独立文件传输，请先在目标设备选择允许访问的目录';
+    case 'FILE_TRANSFER_UNSUPPORTED':
+      return '目标设备或信令服务不支持独立文件传输';
     case 'ENCRYPTION_MISMATCH':
       return '加密传输设置不一致，需被控端与主控端同时开启或关闭';
     case 'INVALID_ACCESS_CODE':
@@ -426,6 +434,9 @@ class RemoteSessionController extends ChangeNotifier {
   StreamSubscription<String>? _auxClipSub;
   StreamSubscription<Uint8List>? _auxImageSub;
   StreamSubscription<List<String>>? _auxFilesSub;
+  StandaloneFileChannel? _standaloneFileChannel;
+  AuxTransferChannel? get standaloneWorkspace => _standaloneFileChannel?.aux;
+
   StreamSubscription<Uint8List>? _auxWallpaperSub;
   StreamSubscription<AuxTransferProgressEvent>? _auxProgressSub;
 
@@ -497,7 +508,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   Future<void> connect(SessionConnectRequest req, {required String ltoken}) async {
     final host = _host;
-    if (host != null && _releaseControllerSession == null) {
+    if (!req.fileTransferOnly && host != null && _releaseControllerSession == null) {
       final release = host.reserveControllerSession(req.targetDeviceId);
       if (release == null) {
         _fail(reverseSessionMessage);
@@ -558,7 +569,7 @@ class RemoteSessionController extends ChangeNotifier {
       _fail('原生引擎库加载失败');
       return;
     }
-    if (_settings.codecPref == VideoCodecPref.av1 && !engine.supportsAv1) {
+    if (!req.fileTransferOnly && _settings.codecPref == VideoCodecPref.av1 && !engine.supportsAv1) {
       _fail('此 Mac 不支持 AV1 硬件解码，请在设置中切换编码格式');
       return;
     }
@@ -572,12 +583,21 @@ class RemoteSessionController extends ChangeNotifier {
       return;
     }
 
+    if (req.fileTransferOnly && !signaling.supportsStandaloneFileTransfer) {
+      _fail('当前信令服务不支持独立文件传输');
+      return;
+    }
+    if (req.fileTransferOnly && (!req.sameAccount || req.extendedDisplay || req.viewOnly)) {
+      _fail('独立文件传输只支持同账号设备');
+      return;
+    }
+
     if (ltoken.trim().isEmpty) {
       if (!authRetried && refreshAuthToken != null) {
         await _retryAfterAuthRefresh(req, captchaRetried, epoch);
         return;
       }
-      _fail(_accountRequiredText);
+      _fail(req.fileTransferOnly ? '请先登录同一账号，再开启文件传输' : _accountRequiredText);
       return;
     }
 
@@ -699,6 +719,7 @@ class RemoteSessionController extends ChangeNotifier {
     Timer? bridgeRetry;
     Future<(int, String)?>? preTransportFuture;
     Future<NativeSurfaceInfo?>? preSurfaceFuture;
+    DerivedSessionMaterial? derivedMaterial;
     try {
       final engineFactory = _isolateEngineFactory;
       engine.setNatPunchConservative(_settings.conservativeNatPunch);
@@ -744,7 +765,7 @@ class RemoteSessionController extends ChangeNotifier {
         _createTransportOp(engineFactory, preStunHost, preStunPort),
       );
 
-      final encrypted = signaling.encryptionRequired || _settings.enableEncryption;
+      final encrypted = req.fileTransferOnly || signaling.encryptionRequired || _settings.enableEncryption;
       final reqSent = signaling.sendConnectRequest(
         sessionId: sid,
         targetDeviceId: req.targetDeviceId,
@@ -755,6 +776,7 @@ class RemoteSessionController extends ChangeNotifier {
         viewOnly: req.viewOnly,
         relayOnly: relayOnly,
         extendedDisplay: req.extendedDisplay,
+        fileTransferOnly: req.fileTransferOnly,
         extendedDisplaySpec: req.extendedDisplay
             ? <String, dynamic>{
                 'width': extWidth,
@@ -788,6 +810,15 @@ class RemoteSessionController extends ChangeNotifier {
         return;
       }
       if (challenge == null) return;
+      if (challenge.fileTransferOnly != req.fileTransferOnly ||
+          (req.fileTransferOnly &&
+              (!challenge.boundAuth || challenge.sameAccountAuthSecret?.trim().isNotEmpty != true ||
+                  DeviceIdentity.normalizeDeviceId(challenge.hostDeviceId) !=
+                      DeviceIdentity.normalizeDeviceId(req.targetDeviceId)))) {
+        _fail('目标设备未确认独立文件传输，请确认两端及信令服务均已更新');
+        return;
+      }
+
       if (challenge.hostName.isNotEmpty) {
         _hostName = challenge.hostName;
       }
@@ -813,7 +844,7 @@ class RemoteSessionController extends ChangeNotifier {
         return;
       }
 
-      final material = engine.deriveSessionMaterial(
+      final material = derivedMaterial = engine.deriveSessionMaterial(
         keyHandle: _keyPair!.handle,
         peerPubSpkiDer: peerPubBytes,
         sessionToken16: sessionToken,
@@ -978,11 +1009,19 @@ class RemoteSessionController extends ChangeNotifier {
         return p2p.$1;
       }
 
-      engine.configureTransportCrypto(
-        transport: _transportHandle!,
-        aesKey32: material.aesKey32,
-        enabled: challenge.enableEncryption,
-      );
+      if (req.fileTransferOnly) {
+        if (!engine.setTransportKey(transportPtr, material.aesKey32) ||
+            !engine.setTransportEncryption(transportPtr, true)) {
+          _fail('无法建立加密文件通道');
+          return;
+        }
+      } else {
+        engine.configureTransportCrypto(
+          transport: transportPtr,
+          aesKey32: material.aesKey32,
+          enabled: challenge.enableEncryption,
+        );
+      }
 
 
       bool relayTimedOut = false;
@@ -1126,13 +1165,16 @@ class RemoteSessionController extends ChangeNotifier {
 
       if (aborted()) return;
 
-      _setPhase(SessionPhase.startingStream, '正在启动硬件低延迟解码');
-      // Pre-create the Flutter texture in parallel with tunnel authentication
-      // so zero MethodChannel latency sits between auth completion and first video frame.
-      preSurfaceFuture = platformBridge.createSurface(
-        width: effectiveSettings.desiredWidth,
-        height: effectiveSettings.desiredHeight,
-      );
+      if (req.fileTransferOnly) {
+        _setPhase(SessionPhase.authenticating, '正在认证文件通道');
+      } else {
+        _setPhase(SessionPhase.startingStream, '正在启动硬件低延迟解码');
+        // Prepare the texture in parallel with tunnel authentication.
+        preSurfaceFuture = platformBridge.createSurface(
+          width: effectiveSettings.desiredWidth,
+          height: effectiveSettings.desiredHeight,
+        );
+      }
 
       engine.setTransportKcpEnabled(
         transport: _transportHandle!,
@@ -1185,6 +1227,34 @@ class RemoteSessionController extends ChangeNotifier {
         return;
       }
 
+      if (req.fileTransferOnly) {
+        material.aesKey32.fillRange(0, material.aesKey32.length, 0);
+        material.authTag32.fillRange(0, material.authTag32.length, 0);
+        final ready = Completer<bool>();
+        final fileChannel = _standaloneFileChannel = StandaloneFileChannel(
+          isHost: false,
+          reliable: _reliableAuxTransport,
+          send: (type, bytes) => engine.sendTransportPacket(transportPtr, type, bytes),
+          receive: (limit) => engine.receiveTransportPacket(transportPtr, limit, 0),
+          allowed: () => !aborted(),
+          onPeerReady: () => ready.complete(true),
+        );
+        signaling.sendSessionConfirm(sessionId: sid);
+        fileChannel.start();
+        if (!await Future.any([ready.future, fileChannel.ended.then((_) => false)])) {
+          if (!aborted()) _fail('目标设备未响应文件通道');
+          return;
+        }
+        if (aborted()) return;
+        unawaited(fileChannel.ended.then((_) {
+          if (identical(_standaloneFileChannel, fileChannel) && !aborted()) {
+            _handleRemoteEnded('文件传输连接已断开');
+          }
+        }));
+        _setPhase(SessionPhase.streaming, '文件通道已连接');
+        return;
+      }
+
       // Step 12: Claim the pre-created Flutter texture & start native streaming session
       final surface = await preSurfaceFuture;
       preSurfaceFuture = null;
@@ -1234,6 +1304,11 @@ class RemoteSessionController extends ChangeNotifier {
         _fail('连接异常: $e');
       }
     } finally {
+      final derived = derivedMaterial;
+      if (derived != null) {
+        derived.aesKey32.fillRange(0, derived.aesKey32.length, 0);
+        derived.authTag32.fillRange(0, derived.authTag32.length, 0);
+      }
       bridgeRetry?.cancel();
       if (preTransportFuture != null) {
         final orphanTransport = preTransportFuture;
@@ -2471,6 +2546,8 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   Future<void> _releaseNative() async {
+    _standaloneFileChannel?.close();
+    _standaloneFileChannel = null;
     _resetGamepadMouse();
     _clipboard?.dispose();
     _clipboard = null;

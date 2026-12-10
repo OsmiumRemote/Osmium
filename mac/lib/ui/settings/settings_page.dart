@@ -1,5 +1,7 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, FileSystemException, Platform;
+
+import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
@@ -65,6 +67,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   bool _changingDesktopOption = false;
   bool _checkingUpdate = false;
   bool _choosingPrivacyWallpaper = false;
+  bool _choosingTransferRoot = false;
   final _deviceActionsInFlight = <String>{};
 
   /// Slider value while dragging; saved after a short pause.
@@ -303,7 +306,60 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ),
         ],
       ),
+      const _Header('独立文件传输'),
+      _Group(
+        children: [
+          _Row(
+            icon: CupertinoIcons.folder,
+            title: '允许同账号设备传输文件',
+            caption: s.standaloneFileTransferRoot.isEmpty
+                ? '选择目录后，对方可在该目录内浏览、上传和下载。'
+                : s.standaloneFileTransferRoot,
+            trailing: _Switch(
+              label: '允许同账号设备传输文件',
+              value: s.standaloneFileTransferRoot.isNotEmpty,
+              onChanged: _choosingTransferRoot ? null : (enabled) async {
+                if (enabled) {
+                  await _chooseTransferRoot(app);
+                } else {
+                  await save(app.settings.copyWith(standaloneFileTransferRoot: ''));
+                }
+              },
+            ),
+          ),
+          if (s.standaloneFileTransferRoot.isNotEmpty)
+            _Row(
+              title: '允许访问的目录',
+              trailing: OsmiumButton(
+                secondary: true,
+                onPressed: _choosingTransferRoot ? null : () => _chooseTransferRoot(app),
+                child: const Text('更换目录'),
+              ),
+            ),
+        ],
+      ),
     ];
+  }
+
+  Future<void> _chooseTransferRoot(AppController app) async {
+    if (_choosingTransferRoot) return;
+    setState(() => _choosingTransferRoot = true);
+    try {
+      final current = app.settings.standaloneFileTransferRoot;
+      final path = await FilePicker.platform.getDirectoryPath(
+        dialogTitle: '允许同账号设备访问此目录',
+        initialDirectory: current.isEmpty ? Platform.environment['HOME'] : current,
+      );
+      if (!mounted || path == null) return;
+      final root = await Directory(path).resolveSymbolicLinks();
+      if (mounted) await app.updateSettings(app.settings.copyWith(standaloneFileTransferRoot: root));
+    } on FileSystemException {
+      if (mounted) OsmiumToast.show(context, '无法访问此目录，请再选择一个目录。');
+    } on PlatformException {
+      if (mounted) OsmiumToast.show(context, '无法打开目录选择窗口。');
+    } finally {
+      if (mounted) setState(() => _choosingTransferRoot = false);
+    }
   }
 
   // 采集与安全

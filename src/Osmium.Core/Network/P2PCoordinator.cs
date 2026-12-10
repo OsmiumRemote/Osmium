@@ -492,6 +492,7 @@ public sealed class ClientConnectUiSink
     }
 
     public Func<RemoteSessionLaunchArgs, Task>? LaunchSessionAsync { get; init; }
+    public Func<FileWorkspace, CancellationToken, Task>? OpenFileWorkspaceAsync { get; init; }
 }
 
 public sealed partial class P2PCoordinator : IDisposable
@@ -501,6 +502,7 @@ public sealed partial class P2PCoordinator : IDisposable
         public required string SessionId { get; init; }
         public required string TargetDeviceId { get; init; }
         public bool Established { get; set; }
+        public bool FileTransferOnly { get; init; }
         public IntPtr Transport { get; set; }
         public bool DirectRoute => Transport != IntPtr.Zero && NativeMethods.Osmium_GetTransportRoute(Transport) is >= 1 and <= 3;
         public bool PeerEnded { get; set; }
@@ -537,7 +539,7 @@ public sealed partial class P2PCoordinator : IDisposable
     // One entry per outbound (controller) session. A device may control several hosts at the same
     // time, and may also be a host while it does so (issue #28), so no single "active" slot exists.
     private readonly Dictionary<string, ClientSessionState> _clientSessions = new(StringComparer.Ordinal);
-    private sealed record PendingIncomingPeer(string PeerId, bool ExtendedDisplay, CancellationTokenSource Lifetime)
+    private sealed record PendingIncomingPeer(string PeerId, bool ExtendedDisplay, CancellationTokenSource Lifetime, bool FileTransferOnly = false)
     {
         public TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public volatile bool HandshakeStarted;
@@ -680,7 +682,7 @@ public sealed partial class P2PCoordinator : IDisposable
     }
 
     private bool IsControllingDeviceLocked(string deviceId)
-        => _clientSessions.Values.Any(state => state.TargetDeviceId == deviceId && !state.PeerEnded && !state.LocalEnded);
+        => _clientSessions.Values.Any(state => !state.FileTransferOnly && state.TargetDeviceId == deviceId && !state.PeerEnded && !state.LocalEnded);
 
     public bool CanLaunchClientSession(string sessionId)
     {
@@ -722,7 +724,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
     private bool HasIncomingSessionLocked(string deviceId)
         => Volatile.Read(ref _activeHostPeerId) == deviceId ||
-           _pendingIncomingPeers.Values.Any(peer => peer.PeerId == deviceId) ||
+           _pendingIncomingPeers.Values.Any(peer => !peer.FileTransferOnly && peer.PeerId == deviceId) ||
            IsDeviceExtendedDisplayActive(deviceId);
 
     public Task ConfirmClientSessionAsync(string sessionId)
@@ -770,6 +772,7 @@ public sealed partial class P2PCoordinator : IDisposable
         _account = account;
         _log = log;
 
+        _signaling.AllowStandaloneFileTransfer = CanHostStandaloneFiles;
         _signaling.IncomingConnect += OnIncomingConnect;
         _signaling.SessionEnded += OnSignalingSessionEnded;
         _signaling.SessionEstablishedReceived += OnSignalingSessionEstablished;
@@ -1131,6 +1134,10 @@ public sealed partial class P2PCoordinator : IDisposable
         bool authRetried = false,
         ClientConnectUiSink? uiSink = null)
     {
+        var openWorkspace = uiSink?.OpenFileWorkspaceAsync;
+        bool fileTransferOnly = openWorkspace != null;
+        if (fileTransferOnly && (!sameAccountConnect || !_signaling.SupportsStandaloneFileTransfer))
+            return (false, Tr("FileTransfer_ChannelUnavailable", "Unable to open the file channel."));
         // NOTE: this used to refuse while the local device was being controlled by someone else.
         // Being a host and a controller at the same time is supported (issue #28): the native
         // engine keeps one handle per session, so both directions can run concurrently.
@@ -1159,7 +1166,7 @@ public sealed partial class P2PCoordinator : IDisposable
         string ReverseSessionMessage()
             => Tr("Conn_ReverseSession", OsmiumErrorCode.ReverseSession.ToString());
 
-        if (IsControlledByDevice(normalizedTarget))
+        if (!fileTransferOnly && IsControlledByDevice(normalizedTarget))
         {
             return (false, ReverseSessionMessage());
         }
@@ -1209,7 +1216,7 @@ public sealed partial class P2PCoordinator : IDisposable
         }
 
         int activeCooldownMs = RemainingConnectCooldownMs;
-        if (activeCooldownMs > 0)
+        if (!fileTransferOnly && activeCooldownMs > 0)
         {
             int waitSeconds = Math.Max(1, (int)Math.Ceiling(activeCooldownMs / 1000.0));
             return (false, Tr("Conn_CooldownWait", "Please wait {0}s before connecting again", waitSeconds));
@@ -1255,7 +1262,7 @@ public sealed partial class P2PCoordinator : IDisposable
         bool firstClientSession;
         lock (_clientLock)
         {
-            if (HasIncomingSessionLocked(normalizedTarget))
+            if (!fileTransferOnly && HasIncomingSessionLocked(normalizedTarget))
             {
                 return (false, ReverseSessionMessage());
             }
@@ -1264,6 +1271,7 @@ public sealed partial class P2PCoordinator : IDisposable
             {
                 SessionId = sessionId,
                 TargetDeviceId = normalizedTarget,
+                FileTransferOnly = fileTransferOnly,
                 Established = false,
                 Lifetime = lifetime
             };
@@ -1327,7 +1335,7 @@ public sealed partial class P2PCoordinator : IDisposable
             byte[]? authTag = null;
             try
             {
-                bool clientEncrypt = _signaling.EncryptionRequired || _settings.Settings.EnableEncryption;
+                bool clientEncrypt = fileTransferOnly || _signaling.EncryptionRequired || _settings.Settings.EnableEncryption;
                 ReportStage(Tr("Conn_Requesting", "Connecting to {0}...",
                     DeviceIdentity.FormatDeviceId(normalizedTarget)));
 
@@ -1346,12 +1354,15 @@ public sealed partial class P2PCoordinator : IDisposable
                     _account.CurrentLtoken,
                     sameAccountConnect,
                     viewOnly,
-                    relayOnly);
+                    relayOnly,
+                    fileTransferOnly);
                 pendingCancellation = ct.Register(() =>
                     ReportClientSessionFailure(sessionId, "Client canceled connection", pendingOnly: true));
 
                 (bool rejected, string rejectMsg) FormatReject(ConnectRejectEventArgs rej)
                 {
+                    if (rej.Code == "FILE_TRANSFER_NOT_ALLOWED")
+                        return (true, Tr("FileTransfer_StandaloneDenied", "The other device has not authorized standalone file transfer."));
                     if (IsVersionCompatibilityError(rej.Code, rej.Reason))
                         return (true, GetVersionCompatibilityMessage());
                     if (int.TryParse(rej.Code, out int numericCode))
@@ -1489,6 +1500,9 @@ public sealed partial class P2PCoordinator : IDisposable
 
                     challenge = await challengeTcs.Task;
                 }
+
+                if (challenge.FileTransferOnly != fileTransferOnly)
+                    return (false, Tr("FileTransfer_ChannelUnavailable", "Unable to open the file channel."));
 
                 if (challenge.EnableEncryption != clientEncrypt ||
                     (challenge.EncryptionRequired && !challenge.EnableEncryption))
@@ -1888,6 +1902,36 @@ public sealed partial class P2PCoordinator : IDisposable
                 if (authRes == 0)
                 {
                     return (false, Tr("Conn_AuthTimeout", "Verification timed out"));
+                }
+
+                if (openWorkspace != null)
+                {
+                    try
+                    {
+                        using var data = CreateFileWorkspaceChannel(transport, controller: true, transportRoute == 4 || effectiveKcp);
+                        using var workspace = new FileWorkspace(data, () => true, () => true, () => true);
+                        await ConfirmClientSessionAsync(sessionId);
+                        using var sharing = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        var pump = PumpFileWorkspaceAsync(transport, data, () => true, sharing.Token);
+                        try
+                        {
+                            var page = openWorkspace(workspace, sharing.Token);
+                            await Task.WhenAny(page, pump);
+                            await sharing.CancelAsync();
+                            await Task.WhenAll(page, pump);
+                        }
+                        finally
+                        {
+                            await sharing.CancelAsync();
+                            await pump;
+                        }
+                    }
+                    finally
+                    {
+                        launchedSessionHandledEnd = true;
+                        await _signaling.SendSessionEndAsync(sessionId, normalizedTarget, "File transfer closed", role: "client");
+                    }
+                    return (true, Tr("Conn_SessionEnded", "Session ended"));
                 }
 
                 bool isSameAccountSession = !string.IsNullOrWhiteSpace(challenge.SameAccountAuthSecret) ||

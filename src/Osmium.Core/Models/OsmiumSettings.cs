@@ -832,6 +832,8 @@ public sealed class OsmiumSettings
         set;
     } = false;
 
+    public bool HostAllowStandaloneFileTransfer { get; set; }
+
     public bool HostAllowFileTransfer
     {
         get;

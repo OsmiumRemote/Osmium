@@ -353,6 +353,7 @@ class AppController extends ChangeNotifier {
         }
       } else {
         host.disconnectAllExtendedDisplays();
+        host.disconnectStandaloneFiles();
         _accountDevices = const [];
         _quickLaunchApps = const [];
         _oauthBindings = null;
@@ -366,6 +367,9 @@ class AppController extends ChangeNotifier {
       _hostAccountActions.handle,
     );
     await _publishAccountActions();
+    signaling.setAllowStandaloneFileTransfer(
+      engine.supportsStandaloneFileHost && _settings.standaloneFileTransferRoot.isNotEmpty,
+    );
     await host.refreshAuthorization();
     signaling.start(
       serverUrl: _settings.signalingServerUrl,
@@ -740,7 +744,15 @@ class AppController extends ChangeNotifier {
     final accountActionsChanged =
         _settings.hostAllowQuickLaunch != effective.hostAllowQuickLaunch ||
         _settings.hostAllowRemotePower != effective.hostAllowRemotePower;
+    final standaloneRootChanged =
+        _settings.standaloneFileTransferRoot != effective.standaloneFileTransferRoot;
     _settings = effective;
+    if (standaloneRootChanged || serverChanged) {
+      host.disconnectStandaloneFiles();
+      signaling.setAllowStandaloneFileTransfer(
+        engine.supportsStandaloneFileHost && effective.standaloneFileTransferRoot.isNotEmpty,
+      );
+    }
     if (hostInputChanged) unawaited(host.refreshAuthorization());
     if (serverChanged) {
       accountService.setApiBaseUrl(

@@ -11,19 +11,23 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace Osmium.App.Views;
 
+internal sealed record FileTransferLaunch(Window Window, string DeviceId);
+
 public sealed partial class FileTransferPage : Page
 {
     private readonly DispatcherQueueTimer _timer;
     private readonly ObservableCollection<FileTransferJobRow> _rows = [];
     private readonly Dictionary<long, FileTransferJobRow> _jobRows = new();
     private CancellationTokenSource? _pageLifetime;
-    private RemoteSessionWindow? _session;
+    private Window? _window;
+    private bool _connecting;
+    private string? _connectionStatus;
     private FileWorkspace? _workspace;
     private FileWorkspaceQueue? _queue;
     private WorkspaceFolder? _remote;
     private string _deviceId = "";
     private string _deviceName = "";
-    private string _localPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+    private string _localPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private string _remoteRelative = "";
     private int _offset;
     private bool _loadingRemote;
@@ -40,14 +44,14 @@ public sealed partial class FileTransferPage : Page
         InitializeComponent();
         PageTitle.Text = LocalizationService.GetString("FileTransfer_Title");
         LocalTitle.Text = LocalizationService.GetString("FileTransfer_LocalComputer");
-        EnableButton.Content = LocalizationService.GetString("FileTransfer_Enable");
+        EnableButton.Content = LocalizationService.GetString("FileTransfer_Connect");
         ChooseFiles.Content = LocalizationService.GetString("FileTransfer_ChooseFiles");
         QueueTitle.Text = LocalizationService.GetString("FileTransfer_Queue");
         ParallelismLabel.Text = LocalizationService.GetString("FileTransfer_Concurrency");
         Label(CancelAll, LocalizationService.GetString("FileTransfer_CancelAll"));
         Label(ClearFinished, LocalizationService.GetString("FileTransfer_ClearFinished"));
         EmptyQueue.Text = LocalizationService.GetString("FileTransfer_EmptyQueue");
-        Label(BackButton, LocalizationService.GetString("FileTransfer_BackToDevice"));
+        Label(BackButton, LocalizationService.GetString("Dialog_Close"));
         Label(LocalUp, LocalizationService.GetString("FileTransfer_LocalParent"));
         Label(LocalFolder, LocalizationService.GetString("FileTransfer_ChooseLocalFolder"));
         Label(RemoteUp, LocalizationService.GetString("FileTransfer_RemoteParent"));
@@ -71,7 +75,10 @@ public sealed partial class FileTransferPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        _deviceId = (string)e.Parameter;
+        var launch = (FileTransferLaunch)e.Parameter;
+        _window = launch.Window;
+        _window.Closed += (_, _) => Stop();
+        _deviceId = launch.DeviceId;
         _deviceName = App.Engine.AccountService.FindPeerDevice(_deviceId)?.DeviceName ?? _deviceId;
         RemoteTitle.Text = LocalizationService.Format("FileTransfer_RemoteTitleFmt", _deviceName);
         ToolTipService.SetToolTip(RemoteTitle, _deviceName);
@@ -80,12 +87,19 @@ public sealed partial class FileTransferPage : Page
         _ = ReadLocalAsync(_localPath);
         Refresh();
         _timer.Start();
+        _ = ConnectAsync();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        Stop();
+    }
+
+    private void Stop()
+    {
         _timer.Stop();
+        _queue?.Dispose();
         _pageLifetime?.Cancel();
         _pageLifetime?.Dispose();
         _pageLifetime = null;
@@ -115,28 +129,6 @@ public sealed partial class FileTransferPage : Page
 
     private void Refresh()
     {
-        var session = App.CurrentApp?.GetRemoteWindows().FirstOrDefault(window =>
-            window.MappingDeviceId == _deviceId && window.TransferSessionReady);
-        var workspace = session?.TransferWorkspace;
-        if (!ReferenceEquals(_workspace, workspace))
-        {
-            _workspace = workspace;
-            if (session?.TransferQueue is { } queue)
-            {
-                _queue = queue;
-                _jobRows.Clear();
-                _rows.Clear();
-                _lastCompletedId = 0;
-            }
-            _remote = null;
-            _remoteRelative = "";
-            _offset = 0;
-            _attemptedInitial = false;
-            _remoteError = null;
-            _notice = null;
-            PresentRemote();
-        }
-        _session = session;
         if (CanUseWorkspace && !_attemptedInitial && !_loadingRemote)
         {
             _attemptedInitial = true;
@@ -148,8 +140,7 @@ public sealed partial class FileTransferPage : Page
         RefreshControls();
     }
 
-    private bool CanUseWorkspace => _workspace != null &&
-        _session is { IsDirectTransferRoute: true, WorkspaceFileTransferEnabled: true };
+    private bool CanUseWorkspace => _workspace != null;
 
     private bool CanUpload => CanUseWorkspace && !_loadingRemote && _remote?.CanUpload == true;
     private bool CanDownload => CanUseWorkspace && !_loadingRemote && _remote?.CanDownload == true;
@@ -157,20 +148,12 @@ public sealed partial class FileTransferPage : Page
     private void RefreshControls()
     {
         if (ConnectionText == null) return;
-        string status = _session == null
-            ? LocalizationService.GetString("FileTransfer_ConnectFirst")
-            : !_session.IsDirectTransferRoute
-                ? LocalizationService.GetString("FileTransfer_WaitForDirect")
-                : _workspace == null
-                    ? LocalizationService.GetString("FileTransfer_EncryptionRequired")
-                    : !_session.WorkspaceFileTransferEnabled
-                        ? LocalizationService.GetString("FileTransfer_EnableForSession")
-                        : _remoteError ?? (_loadingRemote
-                            ? LocalizationService.GetString("FileTransfer_ReadingRemoteFolder")
-                            : LocalizationService.Format("FileTransfer_ConnectedDirectFmt", _deviceName));
+        string status = _remoteError ?? (_workspace != null
+            ? (_loadingRemote ? LocalizationService.GetString("FileTransfer_ReadingRemoteFolder")
+                : LocalizationService.Format("FileTransfer_ConnectedFmt", _deviceName))
+            : _connectionStatus ?? LocalizationService.GetString("FileTransfer_Connect"));
         ConnectionText.Text = _notice ?? status;
-        EnableButton.Visibility = _workspace != null && _session is
-            { WorkspaceFileTransferEnabled: false, IsDirectTransferRoute: true } ? Visibility.Visible : Visibility.Collapsed;
+        EnableButton.Visibility = !_connecting && _workspace == null ? Visibility.Visible : Visibility.Collapsed;
         int localSelected = LocalFiles.SelectedItems.Count;
         int remoteSelected = RemoteFiles.SelectedItems.OfType<FileTransferEntryRow>().Count(row => !row.Entry.Directory);
         UploadSelected.Content = localSelected == 0 ? LocalizationService.GetString("FileTransfer_UploadSelected")
@@ -289,15 +272,68 @@ public sealed partial class FileTransferPage : Page
         RemoteFiles.ItemsSource = _remote?.Entries.Select(entry => new FileTransferEntryRow(entry)).ToArray();
     }
 
-    private async void Enable_Click(object sender, RoutedEventArgs e)
+    private async void Enable_Click(object sender, RoutedEventArgs e) => await ConnectAsync();
+
+    private async Task ConnectAsync()
     {
-        _session?.EnableWorkspaceFileTransfer();
-        await Task.Delay(300);
-        if (_pageLifetime != null) Refresh();
+        if (_connecting || _pageLifetime is not { } lifetime) return;
+        var cancellation = lifetime.Token;
+        _connecting = true;
+        _notice = _remoteError = null;
+        _connectionStatus = LocalizationService.GetString("Assist_Connecting");
+        RefreshControls();
+        try
+        {
+            var result = await App.Engine.Coordinator.ConnectToRemoteAsync(_deviceId, string.Empty,
+                cancellation, sameAccountConnect: true, uiSink: new ClientConnectUiSink
+                {
+                    Stage = (stage, _) => DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (!cancellation.IsCancellationRequested) { _connectionStatus = stage; RefreshControls(); }
+                    }),
+                    OpenFileWorkspaceAsync = async (workspace, disconnected) =>
+                    {
+                        var attached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        if (!DispatcherQueue.TryEnqueue(() =>
+                        {
+                            if (!disconnected.IsCancellationRequested)
+                            {
+                                _workspace = workspace;
+                                _queue?.Dispose();
+                                _queue = new FileWorkspaceQueue(workspace, App.Engine.SettingsService.Settings.ParallelFileTransfers);
+                                _jobRows.Clear();
+                                _rows.Clear();
+                                _lastCompletedId = 0;
+                                _attemptedInitial = false;
+                                Refresh();
+                            }
+                            attached.TrySetResult();
+                        })) return;
+                        try
+                        {
+                            await attached.Task.WaitAsync(disconnected);
+                            await Task.Delay(Timeout.InfiniteTimeSpan, disconnected);
+                        }
+                        catch (OperationCanceledException) when (disconnected.IsCancellationRequested) { }
+                    },
+                });
+            if (!cancellation.IsCancellationRequested)
+                _connectionStatus = result.message;
+        }
+        finally
+        {
+            _workspace = null;
+            _queue?.Dispose();
+            _queue = null;
+            _remote = null;
+            _remoteRelative = "";
+            _offset = 0;
+            _connecting = false;
+            if (!cancellation.IsCancellationRequested) { PresentRemote(); Refresh(); }
+        }
     }
 
-    private void Back_Click(object sender, RoutedEventArgs e) =>
-        App.MainWindowInstance?.NavigateToPeerFromFileTransfer(_deviceId);
+    private void Back_Click(object sender, RoutedEventArgs e) => _window?.Close();
 
     private async void LocalUp_Click(object sender, RoutedEventArgs e)
     {
@@ -306,7 +342,7 @@ public sealed partial class FileTransferPage : Page
 
     private async void LocalFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (App.MainWindowInstance is not { } window) return;
+        if (_window is not { } window) return;
         var picker = new Microsoft.Windows.Storage.Pickers.FolderPicker(window.AppWindow.Id);
         try
         {
@@ -426,7 +462,7 @@ public sealed partial class FileTransferPage : Page
 
     private async void ChooseFiles_Click(object sender, RoutedEventArgs e)
     {
-        if (!CanUpload || App.MainWindowInstance is not { } window) return;
+        if (!CanUpload || _window is not { } window) return;
         string relative = _remoteRelative;
         string? path = _remote?.Path;
         try

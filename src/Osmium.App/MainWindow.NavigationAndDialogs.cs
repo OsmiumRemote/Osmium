@@ -476,14 +476,16 @@ public sealed partial class MainWindow : Window
 
     internal void NavigateToFileTransfer(string deviceId)
     {
-        _navTransitionStoryboard?.Stop();
-        ContentFrame.Opacity = 1;
-        ContentFrameTranslate.Y = 0;
-        ContentFrame.Navigate(typeof(FileTransferPage), deviceId, new SuppressNavigationTransitionInfo());
-    }
+        if (!App.Engine.Signaling.SupportsStandaloneFileTransfer) return;
 
-    internal void NavigateToPeerFromFileTransfer(string deviceId) =>
-        ContentFrame.Navigate(typeof(PeerDevicePage), deviceId, new SuppressNavigationTransitionInfo());
+        var window = new Window { Title = LocalizationService.GetString("FileTransfer_Title") };
+        var frame = new Frame();
+        window.Content = frame;
+        WindowManagerHelper.ResizeWithDpi(window.AppWindow, window, 1100, 720);
+        frame.Navigate(typeof(FileTransferPage), new FileTransferLaunch(window, deviceId),
+            new SuppressNavigationTransitionInfo());
+        window.Activate();
+    }
 
     public void NavigateToRemoteConnect()
     {
