@@ -27,13 +27,8 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
     private static readonly short Contents = Register("FileContents");
     private static readonly short RemoteOrigin = Register("Osmium Remote Clipboard");
 
-    [ThreadStatic] private static bool _oleInitialized;
-
-    internal bool Publish()
-    {
-        if (!_oleInitialized && !(_oleInitialized = OleInitialize(IntPtr.Zero) >= 0)) return false;
-        return OleSetClipboard(this) >= 0;
-    }
+    internal bool Publish() =>
+        WindowsClipboardHelper.EnsureOleForCurrentThread() && OleSetClipboard(this) >= 0;
     internal bool IsCurrent => OleIsCurrentClipboard(this) == 0;
 
     internal void ClearIfCurrent()
@@ -295,7 +290,7 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
     }
 
     private static short Register(string name) => unchecked((short)WindowsClipboardHelper.RegisterClipboardFormatW(name));
-    [DllImport("ole32.dll")] private static extern int OleInitialize(IntPtr reserved);
+    // These imports use the same managed COM types as the virtual file data object.
     [DllImport("ole32.dll")] private static extern int OleSetClipboard([MarshalAs(UnmanagedType.Interface)] IDataObject? data);
     [DllImport("ole32.dll")] private static extern int OleIsCurrentClipboard([MarshalAs(UnmanagedType.Interface)] IDataObject data);
     [DllImport("ole32.dll")] private static extern void ReleaseStgMedium(ref STGMEDIUM medium);

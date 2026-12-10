@@ -25,6 +25,18 @@ public static partial class WindowsClipboardHelper
     private static readonly uint CfRemoteClipboard = RegisterClipboardFormatW("Osmium Remote Clipboard");
     private static readonly uint CfHtml = RegisterClipboardFormatW("HTML Format");
 
+    [ThreadStatic] private static bool _oleInitialized;
+
+    internal static unsafe bool EnsureOleForCurrentThread() =>
+        _oleInitialized || (_oleInitialized = PInvoke.OleInitialize(null).Succeeded);
+
+    public static void ReleaseOleForCurrentThread()
+    {
+        if (!_oleInitialized) return;
+        _oleInitialized = false;
+        PInvoke.OleUninitialize();
+    }
+
     public static string StagingRootDir
     {
         get;

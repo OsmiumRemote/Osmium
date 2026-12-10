@@ -47,6 +47,8 @@ IsIconic
 IsWindowVisible
 LocalFree
 LookupPrivilegeValueW
+OleInitialize
+OleUninitialize
 OpenClipboard
 OpenEventW
 OpenMutexW
