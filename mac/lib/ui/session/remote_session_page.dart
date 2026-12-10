@@ -6,7 +6,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:macos_glass/macos_glass.dart' show GlassMenuItem, showGlassMenu;
+import 'package:macos_glass/macos_glass.dart'
+    show GlassMenuItem, GlassTheme, GlassThemeData, showGlassMenu;
 import 'package:macos_ui/macos_ui.dart';
 
 import '../../core/models/account_models.dart';
@@ -1121,18 +1122,22 @@ class SessionConnectionPanel extends StatelessWidget {
               textAlign: TextAlign.center,
               style: const TextStyle(color: Color(0xFFD4D8DE)),
             ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              spacing: 8,
-              children: [
-                if (failed && onRetry != null)
-                  OsmiumButton(onPressed: onRetry, child: const Text('重试')),
-                OsmiumButton(
-                  secondary: true,
-                  onPressed: onClose,
-                  child: Text(failed ? '关闭' : '取消'),
-                ),
-              ],
+            // The connection panel sits on the dark video canvas in both themes.
+            GlassTheme(
+              data: GlassThemeData.dark(),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 8,
+                children: [
+                  if (failed && onRetry != null)
+                    OsmiumButton(onPressed: onRetry, child: const Text('重试')),
+                  OsmiumButton(
+                    secondary: true,
+                    onPressed: onClose,
+                    child: Text(failed ? '关闭' : '取消'),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
