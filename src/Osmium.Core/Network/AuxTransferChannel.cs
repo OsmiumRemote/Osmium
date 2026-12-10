@@ -299,14 +299,6 @@ public sealed class AuxTransferChannel : IDisposable
         return superseded ? ClipboardContentState.Cancelled : ClipboardContentState.Completed;
     }
 
-    internal void LogClipboardFailure(string reason) => _log?.Warn($"Clipboard sync stopped: {reason}");
-
-    internal void LogSlowClipboardCopy(long readMs, long transferMs, int bytes, ClipboardContentState state)
-    {
-        if (readMs + transferMs >= 1000)
-            _log?.Info($"Clipboard sync: {bytes} bytes, prepared {readMs} ms, delivery {transferMs} ms, {state}");
-    }
-
     public bool SendDesktopWallpaper(byte[] imageBytes, long maxBytes = 512 * 1024)
     {
         if (_disposed || imageBytes == null || imageBytes.Length == 0 || imageBytes.Length > maxBytes)
