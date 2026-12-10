@@ -115,13 +115,14 @@ class _TouchLayoutWorkspacePageState extends State<TouchLayoutWorkspacePage> {
       },
       child: Scaffold(
         backgroundColor: Colors.black,
+        resizeToAvoidBottomInset: false,
         appBar: AppBar(
           title: Text(
             _draft.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          backgroundColor: Colors.black,
+          backgroundColor: OsmiumColors.sessionGlassFill,
           foregroundColor: Colors.white,
           actions: [
             IconButton(
@@ -131,56 +132,43 @@ class _TouchLayoutWorkspacePageState extends State<TouchLayoutWorkspacePage> {
             ),
           ],
         ),
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            SafeArea(
-              minimum: const EdgeInsets.symmetric(horizontal: 12),
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.black,
-                      border: Border.all(
-                        color: OsmiumColors.sessionGlassBorder,
-                      ),
+        body: SafeArea(
+          top: false,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              AbsorbPointer(
+                absorbing: _saving,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _select(null),
                     ),
-                    child: AbsorbPointer(
-                      absorbing: _saving,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _select(null),
-                          ),
-                          TouchKeyOverlay.preview(
-                            buttons: _draft.buttons,
-                            selectedButtonId: _selectedId,
-                            onEditButton: (button) => _select(button.id),
-                            onButtonsChanged: (buttons) => setState(() {
-                              _draft = _draft.copyWith(buttons: buttons);
-                            }),
-                          ),
-                        ],
-                      ),
+                    TouchKeyOverlay.preview(
+                      buttons: _draft.buttons,
+                      selectedButtonId: _selectedId,
+                      onEditButton: (button) => _select(button.id),
+                      onButtonsChanged: (buttons) => setState(() {
+                        _draft = _draft.copyWith(buttons: buttons);
+                      }),
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ),
-            TouchLayoutToolbar(
-              buttons: _draft.buttons,
-              selectedId: _selectedId,
-              onSelect: _select,
-              onChanged: (buttons) => setState(() {
-                _draft = _draft.copyWith(buttons: buttons);
-              }),
-              onSave: _save,
-              busy: _saving,
-            ),
-          ],
+              TouchLayoutToolbar(
+                buttons: _draft.buttons,
+                selectedId: _selectedId,
+                onSelect: _select,
+                onChanged: (buttons) => setState(() {
+                  _draft = _draft.copyWith(buttons: buttons);
+                }),
+                onSave: _save,
+                busy: _saving,
+              ),
+            ],
+          ),
         ),
       ),
     );

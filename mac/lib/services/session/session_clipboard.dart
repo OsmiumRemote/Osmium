@@ -96,7 +96,8 @@ class SessionClipboard {
   int? _lastFileOfferRevision;
   _ClipboardFileOffer? _incomingOffer;
   _ClipboardFileOffer? _publishingOffer;
-  ClipboardFileDownload? _displayedDownload;
+  ClipboardFileProgress? _displayedDownload;
+  final _finderDownloads = <String, Completer<void>>{};
   StreamSubscription<Map<Object?, Object?>>? _clipboardFileEvents;
   bool _hasFinderPaste = false;
 
@@ -205,26 +206,67 @@ class SessionClipboard {
 
   Future<void> _pasteRequested(Map<Object?, Object?> event) async {
     final request = event['requestID'];
-    final root = event['stagingRoot'];
-    if (event['type'] != 'clipboardFilePaste' || request is! String || root is! String) return;
+    if (request is! String) return;
+    if (event['type'] == 'clipboardFileCancel') {
+      _finderDownloads.remove(request)?.complete();
+      return;
+    }
+    if (event['type'] != 'clipboardFilePaste') return;
     final offer = _finderOffer(event['offerRevision']);
     if (offer == null) return; // Another session owns this native offer.
-    if (!_canReceiveClipboardFiles) {
+    final root = event['stagingRoot'];
+    if (root is String) {
+      if (!_canReceiveClipboardFiles) {
+        await _platform.completeClipboardFilePaste(request, false);
+        return;
+      }
+      if (!await _platform.claimClipboardFilePaste(request)) return;
+      var ready = false;
+      try {
+        ready = await _downloadFiles(
+          offer, Directory(root), () => _platform.completeClipboardFilePaste(request, true),
+        );
+      } finally {
+        if (!ready) await _platform.completeClipboardFilePaste(request, false);
+      }
+      return;
+    }
+    final index = event['index'];
+    if (index is! int) return;
+    if (!_canReceiveClipboardFiles || index < 0 || index >= offer.manifest.entries.length) {
       await _platform.completeClipboardFilePaste(request, false);
       return;
     }
-    if (!await _platform.claimClipboardFilePaste(request)) return;
+    if (_finderDownloads.containsKey(request)) return;
+    final (size, isDirectory) = offer.manifest.entries.values.elementAt(index);
+    if (isDirectory) {
+      await _platform.completeClipboardFilePaste(request, false);
+      return;
+    }
 
-    var ready = false;
+    final cancel = _finderDownloads[request] = Completer<void>();
+    final progress = ClipboardFileProgress(offer.manifest);
+    _displayedDownload = progress;
+    _setFileProgress('transferring', progress, incoming: true);
+    var finished = false;
+    var succeeded = false;
     try {
-      if (!_canReceiveClipboardFiles) return;
-      ready = await _downloadFiles(
-        offer,
-        Directory(root),
-        () => _platform.completeClipboardFilePaste(request, true),
-      );
+      final read = await _channel.requestClipboardFile(offer.remote, index, size, (bytes) async {
+        if (!await _platform.appendClipboardFilePaste(request, bytes)) return false;
+        progress.record(index, progress.bytesFor(index), bytes.length);
+        _setFileProgress('transferring', progress, incoming: true);
+        return !cancel.isCompleted;
+      }, cancel.future);
+      finished = true;
+      succeeded = await _platform.completeClipboardFilePaste(request, read && !cancel.isCompleted);
     } finally {
-      if (!ready) await _platform.completeClipboardFilePaste(request, false);
+      _finderDownloads.remove(request);
+      if (!cancel.isCompleted) cancel.complete();
+      if (!finished) await _platform.completeClipboardFilePaste(request, false);
+      if (identical(_displayedDownload, progress)) {
+        _displayedDownload = null;
+      }
+      _setFileProgress(succeeded ? 'synced' : 'failed', progress, incoming: true);
     }
   }
 
@@ -268,14 +310,14 @@ class SessionClipboard {
     download = ClipboardFileDownload(offer.manifest, staging, publish,
       onProgress: () => _setFileProgress('transferring', download.progress, incoming: true),
     );
-    _displayedDownload = download;
+    _displayedDownload = download.progress;
     _setFileProgress('transferring', download.progress, incoming: true);
     var succeeded = false;
     try {
       succeeded = await _channel.requestClipboardFiles(offer.remote, download);
       return succeeded;
     } finally {
-      if (identical(_displayedDownload, download)) {
+      if (identical(_displayedDownload, download.progress)) {
         _displayedDownload = null;
       }
       _setFileProgress(succeeded ? 'synced' : 'failed', download.progress, incoming: true);
@@ -473,6 +515,10 @@ class SessionClipboard {
     _channel.clipboardContentChanged = null;
     _channel.withdrawClipboardContent();
     unawaited(_clipboardFileEvents?.cancel());
+    for (final cancel in _finderDownloads.values) {
+      cancel.complete();
+    }
+    _finderDownloads.clear();
     final offer = _incomingOffer;
     _incomingOffer = null;
     if (offer != null) unawaited(_withdrawNativeOffer(offer));

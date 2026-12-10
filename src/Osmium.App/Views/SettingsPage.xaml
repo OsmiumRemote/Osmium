@@ -576,6 +576,15 @@
                                                       Style="{StaticResource OsmiumCompactToggleStyle}"
                                                       Toggled="HostPermissionSwitch_Toggled" />
                                     </controls:SettingsRowCard>
+
+                                    <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+
+                                    <controls:SettingsRowCard x:Name="RowHostLockScreenAfterSession" IsGrouped="True"
+                                                              ShowIcon="False">
+                                        <ToggleSwitch x:Name="HostLockScreenAfterSessionSwitch"
+                                                      Style="{StaticResource OsmiumCompactToggleStyle}"
+                                                      Toggled="HostPermissionSwitch_Toggled" />
+                                    </controls:SettingsRowCard>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

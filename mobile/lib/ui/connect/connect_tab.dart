@@ -496,8 +496,6 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
                       ),
                       const SizedBox(height: 20),
 
-                      // Primary CTA button matching Image 3 (soft sky-blue until ready,
-                      // vibrant cobalt blue once 9 digits entered)
                       SizedBox(
                         key: _connectButtonKey,
                         height: 50,
@@ -507,7 +505,7 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
                             duration: const Duration(milliseconds: 180),
                             decoration: BoxDecoration(
                               color: ready
-                                  ? OsmiumColors.brand(isDark)
+                                  ? OsmiumColors.brandLight
                                   : OsmiumColors.brandSoftDisabled(isDark),
                               borderRadius: BorderRadius.circular(10),
                             ),
@@ -517,18 +515,20 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
                                     size: 20,
                                     strokeWidth: 2.2,
                                     colors: MiuixProgressIndicatorColors(
-                                      foregroundColor: Colors.white,
+                                      foregroundColor: OsmiumColors.onBrand,
                                       disabledForegroundColor: Colors.white54,
                                       backgroundColor: Color(0x40FFFFFF),
                                     ),
                                   )
                                 : Text(
                                     context.l10n.connectNow,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: OsmiumTheme.fontFamily,
                                       fontSize: 16,
                                       fontWeight: FontWeight.w600,
-                                      color: Colors.white,
+                                      color: ready || !isDark
+                                          ? OsmiumColors.onBrand
+                                          : Colors.white,
                                     ),
                                   ),
                           ),

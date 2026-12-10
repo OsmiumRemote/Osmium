@@ -117,8 +117,20 @@ class _OsmiumAppState extends ConsumerState<OsmiumApp> {
         scaffoldBackgroundColor: OsmiumColors.pageBgLight,
         colorScheme: ColorScheme.fromSeed(
           seedColor: OsmiumColors.brandLight,
+          primary: OsmiumColors.brandLight,
+          onPrimary: OsmiumColors.onBrand,
           brightness: Brightness.light,
           surface: OsmiumColors.pageBgLight,
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: OsmiumColors.brandTextLight,
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: OsmiumColors.brandTextLight,
+          ),
         ),
         pageTransitionsTheme: _pageTransitions,
       ),
@@ -129,6 +141,8 @@ class _OsmiumAppState extends ConsumerState<OsmiumApp> {
         scaffoldBackgroundColor: OsmiumColors.pageBgDark,
         colorScheme: ColorScheme.fromSeed(
           seedColor: OsmiumColors.brandDark,
+          primary: OsmiumColors.brandDark,
+          onPrimary: OsmiumColors.onBrand,
           brightness: Brightness.dark,
           surface: OsmiumColors.pageBgDark,
         ),

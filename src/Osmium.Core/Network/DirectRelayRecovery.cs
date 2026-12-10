@@ -101,9 +101,10 @@ internal sealed class DirectRelayRecovery : IDisposable
                         manual.Completion.TrySetResult(false);
                     }
                     long now = Environment.TickCount64;
-                    if (role == 1 && (recover || requested && !manual!.Completion.Task.IsCompleted) && now >= nextRequest)
+                    if (role == 1 && (recover || requested && !manual!.Completion.Task.IsCompleted) &&
+                        now >= nextRequest && signaling.IsTransportRegistered)
                     {
-                        nextRequest = now + 6000;
+                        nextRequest = now + 4000;
                         await signaling.SendRelayFallbackAsync(sessionId, ct: token);
                     }
                 }

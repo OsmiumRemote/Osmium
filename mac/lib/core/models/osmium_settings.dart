@@ -131,6 +131,7 @@ class OsmiumSettings {
     this.hostNotifyOnConnect = true,
     this.hostFlashDockOnConnect = true,
     this.hostLockWindowDuringRemote = false,
+    this.hostLockScreenAfterSession = false,
   });
 
   final int desiredWidth;
@@ -285,6 +286,7 @@ class OsmiumSettings {
   /// Windows HostFlashTaskbarOnConnect: badge and bounce the Dock icon.
   final bool hostFlashDockOnConnect;
   final bool hostLockWindowDuringRemote;
+  final bool hostLockScreenAfterSession;
 
   OsmiumSettings copyWith({
     int? desiredWidth,
@@ -354,6 +356,7 @@ class OsmiumSettings {
     bool? hostNotifyOnConnect,
     bool? hostFlashDockOnConnect,
     bool? hostLockWindowDuringRemote,
+    bool? hostLockScreenAfterSession,
   }) {
     return OsmiumSettings(
       desiredWidth: desiredWidth ?? this.desiredWidth,
@@ -437,6 +440,8 @@ class OsmiumSettings {
           hostFlashDockOnConnect ?? this.hostFlashDockOnConnect,
       hostLockWindowDuringRemote:
           hostLockWindowDuringRemote ?? this.hostLockWindowDuringRemote,
+      hostLockScreenAfterSession:
+          hostLockScreenAfterSession ?? this.hostLockScreenAfterSession,
     );
   }
 
@@ -508,6 +513,7 @@ class OsmiumSettings {
     'hostNotifyOnConnect': hostNotifyOnConnect,
     'hostFlashDockOnConnect': hostFlashDockOnConnect,
     'hostLockWindowDuringRemote': hostLockWindowDuringRemote,
+    'hostLockScreenAfterSession': hostLockScreenAfterSession,
   };
 
   factory OsmiumSettings.fromJson(Map<String, dynamic> json) {
@@ -646,6 +652,7 @@ class OsmiumSettings {
       hostNotifyOnConnect: json['hostNotifyOnConnect'] != false,
       hostFlashDockOnConnect: json['hostFlashDockOnConnect'] != false,
       hostLockWindowDuringRemote: json['hostLockWindowDuringRemote'] == true,
+      hostLockScreenAfterSession: json['hostLockScreenAfterSession'] == true,
     );
   }
 }

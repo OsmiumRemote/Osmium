@@ -33,6 +33,44 @@ class HostDisplayDto {
   }
 }
 
+class HostDisplayScaleDto {
+  const HostDisplayScaleDto._(this.index, this.token, this.current, this.options);
+
+  final int index;
+  final int token;
+  final int current;
+  final List<int> options;
+
+  static HostDisplayScaleDto? tryFromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    final index = json['index'];
+    final token = json['token'];
+    final current = json['scale'];
+    final rawOptions = json['scales'];
+    if (index is! int ||
+        index < 0 ||
+        index > 0x7fffffff ||
+        token is! int ||
+        token <= 0 ||
+        token > 0xffffffff ||
+        current is! int ||
+        rawOptions is! List) {
+      return null;
+    }
+    final options = rawOptions
+        .whereType<int>()
+        .where((scale) => scale > 0 && scale <= 0x7fffffff)
+        .toSet();
+    if (options.length < 2 || !options.contains(current)) return null;
+    return HostDisplayScaleDto._(
+      index,
+      token,
+      current,
+      List.unmodifiable(options),
+    );
+  }
+}
+
 class HostSessionStatusDto {
   const HostSessionStatusDto({
     this.activeDisplayIndex = 0,

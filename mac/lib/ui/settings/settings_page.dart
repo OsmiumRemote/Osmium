@@ -12,6 +12,7 @@ import '../../core/constants/osmium_constants.dart';
 import '../../core/models/account_models.dart';
 import '../../core/models/device_identity.dart';
 import '../../core/models/osmium_settings.dart';
+import '../../services/engine/platform_bridge.dart';
 import '../../services/network/mac_update_service.dart';
 import '../../services/session/host_capture_config.dart';
 import '../../services/signaling/signaling_client.dart';
@@ -48,6 +49,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     '关于',
   ];
   static const _bitrateMinKbps = 1000;
+  static const _hostLockScreenLabel = '串流结束后自动锁屏';
 
   late int _tab = widget.initialTab.clamp(0, _tabs.length - 1);
   late final _platform = ref.read(platformBridgeProvider);
@@ -272,6 +274,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               onChanged: (v) => save(s.copyWith(sharedClipboardEnabled: v)),
             ),
           ),
+          if (Platform.isMacOS)
+            _Row(
+              title: '访达文件粘贴',
+              caption: '在「登录项与扩展」中启用 Osmium 文件提供程序以使用访达原生进度。',
+              trailing: OsmiumButton(
+                secondary: true,
+                onPressed: PlatformBridge().openClipboardFileProviderSettings,
+                child: const Text('打开系统设置'),
+              ),
+            ),
           _Row(
             title: '剪贴板大小上限',
             caption: '文本、图片等非文件内容超出上限后无法粘贴。',
@@ -624,6 +636,32 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
             ),
           ),
+          if (Platform.isMacOS)
+            _Row(
+              title: _hostLockScreenLabel,
+              caption: '被控串流结束后锁定本机屏幕，需要Osmium的辅助功能权限。',
+              trailing: _Switch(
+                label: _hostLockScreenLabel,
+                value: s.hostLockScreenAfterSession,
+                onChanged: locked
+                    ? null
+                    : (v) async {
+                        if (v &&
+                            (await _platform.hostPermissionStatus())['input'] !=
+                                true) {
+                          if (mounted) {
+                            await _platform.openHostPermissionSettings('input');
+                          }
+                          return;
+                        }
+                        if (mounted && !app.host.streaming) {
+                          await save(
+                            app.settings.copyWith(hostLockScreenAfterSession: v),
+                          );
+                        }
+                      },
+              ),
+            ),
         ],
       ),
       const _Header('声音与权限'),

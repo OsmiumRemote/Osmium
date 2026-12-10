@@ -645,6 +645,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get display2 => 'Display';
 
   @override
+  String get hostDisplayScale => 'Windows scaling';
+
+  @override
+  String get hostDisplayScaleFailed => 'Could not change the Windows display scale.';
+
+  @override
+  String get hostDisplayScaleUnconfirmed =>
+      'Windows has not confirmed the display scale change.';
+
+  @override
   String get streamResolution => 'Stream resolution';
 
   @override
@@ -1504,6 +1514,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get about => 'About';
+
+  @override
+  String get aboutGithubRepository => 'GitHub source code';
+
+  @override
+  String get aboutGithubContributors => 'GitHub contributors';
+
+  @override
+  String get aboutViewContributors => 'View all contributors on GitHub';
+
+  @override
+  String get aboutVersion => 'App version';
+
+  @override
+  String get aboutBuildHash => 'Build Git hash';
+
+  @override
+  String get aboutBuildInfoUnavailable => 'Unavailable';
+
+  @override
+  String get aboutOpenSourceLicenses => 'Open-source licenses';
+
+  @override
+  String get aboutLinkFailed => 'Unable to open the link';
 
   @override
   String get checkForUpdates => 'Check for updates';
@@ -2625,6 +2659,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get layoutExchangeTitle => 'Key layouts';
+
+  @override
+  String get layoutExchangeDetails => 'Template details';
+
+  @override
+  String get layoutExchangePublisher => 'Publisher';
+
+  @override
+  String get layoutExchangeComponents => 'Template components';
+
+  @override
+  String get layoutExchangeLike => 'Like';
+
+  @override
+  String get layoutExchangeUnlike => 'Unlike';
+
+  @override
+  String get layoutExchangeFavorite => 'Favorite';
+
+  @override
+  String get layoutExchangeUnfavorite => 'Remove favorite';
+
+  @override
+  String get layoutExchangeFavoritesOnly => 'Favorites only';
+
+  @override
+  String get layoutExchangeUpdate => 'Update template';
+
+  @override
+  String get layoutExchangeUpdated => 'Template updated.';
+
+  @override
+  String get layoutExchangeUpdateRejected => 'The update did not pass moderation. The previous version was kept.';
+
+  @override
+  String get layoutExchangeTemplateEmpty => 'Add at least one button to the template.';
 
   @override
   String get layoutExchangeInbox => 'Inbox';

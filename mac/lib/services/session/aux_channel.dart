@@ -506,11 +506,38 @@ class AuxTransferChannel {
     return _nextClipboardRequest;
   }
 
-  Future<bool> requestClipboardFiles(int revision, ClipboardFileDownload download) async {
+  Future<bool> requestClipboardFiles(int revision, ClipboardFileDownload download) =>
+      _withClipboardFileLease(revision, download._receive);
+
+  Future<bool> requestClipboardFile(
+    int revision,
+    int index,
+    int size,
+    Future<bool> Function(Uint8List) write,
+    Future<void> cancelled,
+  ) => _withClipboardFileLease(revision, (read, allowed) async {
+    for (var offset = 0; offset < size;) {
+      if (!allowed()) return false;
+      final data = await read(index, offset, min(size - offset, _maxClipboardRange));
+      if (data == null || !allowed() || !await write(data)) return false;
+      offset += data.length;
+    }
+    return allowed();
+  }, cancelled: cancelled);
+
+  Future<bool> _withClipboardFileLease(
+    int revision,
+    Future<bool> Function(
+      Future<Uint8List?> Function(int index, int offset, int count) read,
+      bool Function() allowed,
+    ) receive, {
+    Future<void>? cancelled,
+  }) async {
     if (!canReceiveClipboardFiles || _downloads.length >= 4) return false;
     final pasteId = _nextFileRequest();
     final paste = _downloads[pasteId] = _ClipboardFilePaste(revision);
     bool allowed() => canReceiveClipboardFiles && _downloads.containsKey(pasteId);
+    unawaited(cancelled?.then((_) => _closeClipboardDownload(pasteId)));
 
     Future<Uint8List?> read(int index, int offset, int count) async {
       final request = _nextFileRequest();
@@ -535,7 +562,7 @@ class AuxTransferChannel {
 
     try {
       final granted = await _sendFileControl(_clipboardRangeOpen, revision, pasteId, null, allowed);
-      return granted && allowed() && await download._receive(read, allowed);
+      return granted && allowed() && await receive(read, allowed);
     } on FileSystemException {
       return false;
     } finally {

@@ -48,6 +48,7 @@ find_library(CORE_AUDIO CoreAudio REQUIRED)
 find_library(CORE_FOUNDATION CoreFoundation REQUIRED)
 find_library(CORE_MEDIA CoreMedia REQUIRED)
 find_library(CORE_VIDEO CoreVideo REQUIRED)
+find_library(CARBON Carbon REQUIRED)
 find_library(VIDEO_TOOLBOX VideoToolbox REQUIRED)
 find_library(CORE_GRAPHICS CoreGraphics REQUIRED)
 find_library(CORE_IMAGE CoreImage REQUIRED)
@@ -56,7 +57,7 @@ find_library(APP_KIT AppKit REQUIRED)
 find_library(APPLICATION_SERVICES ApplicationServices REQUIRED)
 find_library(IO_KIT IOKit REQUIRED)
 target_link_libraries(osmium_mac_engine PRIVATE opus mbedcrypto
-    "${CORE_GRAPHICS}" "${CORE_IMAGE}" "${FOUNDATION}" "${APP_KIT}" "${APPLICATION_SERVICES}" "${CORE_AUDIO}" "${AUDIO_TOOLBOX}" "${CORE_FOUNDATION}" "${CORE_MEDIA}" "${CORE_VIDEO}" "${VIDEO_TOOLBOX}" "${IO_KIT}")
+    "${CORE_GRAPHICS}" "${CORE_IMAGE}" "${FOUNDATION}" "${APP_KIT}" "${APPLICATION_SERVICES}" "${CARBON}" "${CORE_AUDIO}" "${AUDIO_TOOLBOX}" "${CORE_FOUNDATION}" "${CORE_MEDIA}" "${CORE_VIDEO}" "${VIDEO_TOOLBOX}" "${IO_KIT}")
 # ScreenCaptureKit first shipped in 12.3; keep the controller loadable on 12.0.
 target_link_options(osmium_mac_engine PRIVATE "SHELL:-weak_framework ScreenCaptureKit")
 

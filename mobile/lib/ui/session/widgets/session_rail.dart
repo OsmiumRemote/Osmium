@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
@@ -41,14 +42,16 @@ class SessionRail extends StatefulWidget {
     required this.actions,
     required this.folded,
     required this.onFoldChanged,
+    required this.keyboardBar,
+    this.avoidKeyboard = false,
     this.visible = true,
   });
 
   final List<SessionRailAction> actions;
   final bool folded;
   final ValueChanged<bool> onFoldChanged;
-
-  /// False before streaming starts or while a keyboard overlay is up.
+  final ValueListenable<double> keyboardBar;
+  final bool avoidKeyboard;
   final bool visible;
 
   @override
@@ -163,13 +166,22 @@ class _SessionRailState extends State<SessionRail>
       child: switcher,
     );
 
-    return Positioned(
-      key: SessionRail.railKey,
-      top: isLandscape ? 0 : null,
-      bottom: 0,
-      left: isLandscape ? null : 0,
-      right: 0,
+    final imeInset = widget.avoidKeyboard
+        ? MediaQuery.viewInsetsOf(context).bottom
+        : 0.0;
+    return ValueListenableBuilder<double>(
+      valueListenable: widget.keyboardBar,
       child: animated,
+      builder: (context, keyboardHeight, child) => Positioned(
+        key: SessionRail.railKey,
+        top: isLandscape ? 0 : null,
+        bottom: widget.avoidKeyboard
+            ? (imeInset + keyboardHeight).clamp(0.0, screen.height)
+            : 0.0,
+        left: isLandscape ? null : 0,
+        right: 0,
+        child: child!,
+      ),
     );
   }
 }

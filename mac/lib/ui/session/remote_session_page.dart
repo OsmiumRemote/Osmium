@@ -539,7 +539,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
                 : null,
           ),
         ],
-        _item('剪贴板与传输', null),
+        _item('剪贴板', null),
         _item(
           '${_showClipboardStatus ? '✓ ' : ''}显示剪贴板同步状态',
           () => setState(() => _showClipboardStatus = !_showClipboardStatus),
@@ -700,7 +700,6 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
               key: ObjectKey(clipboard),
               clipboard: clipboard,
               paused: _session.clipboardSharingPaused,
-              isHost: false,
               chooseFileDestination: _session.platformBridge.chooseClipboardFileDestination,
             ),
             const SizedBox(width: 6),

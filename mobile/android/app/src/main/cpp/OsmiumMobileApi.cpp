@@ -44,6 +44,8 @@ namespace
 {
     using namespace osmium::mobile;
 
+    constexpr int32_t kHostDisplaySettingsEvent = 10;
+
 #if defined(__ANDROID__)
     using PlatformVideoDecoder = AndroidVideoDecoder;
     constexpr uint32_t kYuv420FallbackActive = 1u << 8;
@@ -554,6 +556,17 @@ namespace
                 {
                     ctx->PushEvent(
                         2,
+                        0,
+                        plain.data() + sizeof(osmium::proto::AppPacketHeader),
+                        plain.size() - sizeof(osmium::proto::AppPacketHeader));
+                }
+                else if (type == osmium::proto::AppPacketType::HostDisplaySettings &&
+                         plain.size() > sizeof(osmium::proto::AppPacketHeader) &&
+                         plain.size() <= osmium::proto::kMaxVideoChunkPayload &&
+                         (ctx->transport->GetPeerCaps() & osmium::proto::kPeerCapSystemDisplaySettings) != 0)
+                {
+                    ctx->PushEvent(
+                        kHostDisplaySettingsEvent,
                         0,
                         plain.data() + sizeof(osmium::proto::AppPacketHeader),
                         plain.size() - sizeof(osmium::proto::AppPacketHeader));
@@ -1899,6 +1912,23 @@ extern "C"
         osmium::proto::ControlSwitchDisplayPayload pkt{};
         pkt.displayIndex = displayIndex;
         ctx->SendMustExecuteAction(osmium::proto::AppPacketType::ControlSwitchDisplay, &pkt, sizeof(pkt));
+    }
+
+    int32_t OsmiumMobile_SetHostDisplayScale(void* session, uint32_t displayToken, int32_t displayIndex, int32_t scale)
+    {
+        if (!session || displayToken == 0 || displayIndex < 0 || scale <= 0) return 0;
+        auto* ctx = static_cast<MobileSessionContext*>(session);
+        if (!ctx->sessionActive.load() || !ctx->transport ||
+            (ctx->transport->GetPeerCaps() & osmium::proto::kPeerCapSystemDisplaySettings) == 0) return 0;
+
+        constexpr int32_t scaleSetting = 1;
+        osmium::proto::ControlDisplaySettingsPayload pkt{};
+        pkt.displayToken = displayToken;
+        pkt.displayIndex = displayIndex;
+        pkt.setting = scaleSetting;
+        pkt.value = scale;
+        ctx->SendMustExecuteAction(osmium::proto::AppPacketType::ControlDisplaySettings, &pkt, sizeof(pkt));
+        return 1;
     }
 
     void OsmiumMobile_UpdateVideoParams(

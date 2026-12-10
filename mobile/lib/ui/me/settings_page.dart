@@ -15,6 +15,7 @@ import 'package:osmium_mobile/services/engine/platform_bridge.dart';
 import 'package:osmium_mobile/services/signaling/signaling_client.dart';
 import 'package:osmium_mobile/state/app_controller.dart';
 import 'package:osmium_mobile/ui/auth/login_page.dart';
+import 'package:osmium_mobile/ui/me/about_page.dart';
 import 'package:osmium_mobile/ui/me/session_debug_logs_page.dart';
 import 'package:osmium_mobile/ui/shared/home_widgets.dart';
 import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
@@ -82,7 +83,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
-  void _showAboutDialog() {
+  void _openAbout() {
+    if (Platform.isAndroid) {
+      final bridge = ref.read(platformBridgeProvider);
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => AboutPage(platformBridge: bridge)),
+      );
+      return;
+    }
     showAboutDialog(
       context: context,
       applicationName: context.l10n.appTitle,
@@ -244,7 +252,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 const MobileDivider(),
                                 MobileListTile(
                                   title: context.l10n.about,
-                                  onTap: _showAboutDialog,
+                                  onTap: _openAbout,
                                 ),
                               ],
                             ),

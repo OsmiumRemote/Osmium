@@ -563,6 +563,10 @@ class NativeBindings {
         Int32 Function(Pointer<Void>),
         int Function(Pointer<Void>)
       >(_hostSymbol('HostStatus'));
+  late final requestScreenLock = _lib
+      .lookupFunction<Int32 Function(), int Function()>(
+        'OsmiumMac_RequestScreenLock',
+      );
   late final cancelHostTransport = _lib
       .lookupFunction<
         Void Function(Pointer<Void>),

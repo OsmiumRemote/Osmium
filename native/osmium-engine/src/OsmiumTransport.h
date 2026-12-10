@@ -335,15 +335,13 @@ namespace osmium
         std::atomic<bool> m_VideoRelayRecoveryForSilence{false};
         std::atomic<bool> m_Ipv4StandbyActive{false};
         std::atomic<bool> m_Ipv4StandbySwitchRequested{false};
-        bool m_Ipv4StandbyProbeUrgent = false;
         uint16_t m_ActiveIpv4ProbeRound = 0;
         struct VideoRecoveryMonitor
         {
             uint64_t sampledAt = 0;
             uint64_t lossSince = 0;
-            uint64_t ipv4RequestedAt = 0;
+            uint64_t recoverySince = 0;
             uint32_t migration = 0;
-            uint16_t ipv4ProbeRound = 0;
             int32_t route = 0;
         } m_VideoRecovery;
         std::atomic<uint64_t> m_DirectPathChangedAt{0};

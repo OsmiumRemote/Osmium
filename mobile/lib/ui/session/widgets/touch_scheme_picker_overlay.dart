@@ -696,12 +696,12 @@ class _HeaderPillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = primary
-        ? OsmiumColors.brand(isDark)
+        ? OsmiumColors.brandLight
         : (active
               ? OsmiumColors.brand(isDark).withValues(alpha: 0.14)
               : OsmiumColors.pillBg(isDark));
     final fg = primary
-        ? Colors.white
+        ? OsmiumColors.onBrand
         : (active
               ? OsmiumColors.brand(isDark)
               : OsmiumColors.textPrimary(isDark));

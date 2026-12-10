@@ -814,6 +814,12 @@ public sealed class OsmiumSettings
         set;
     } = false;
 
+    public bool HostLockScreenAfterSession
+    {
+        get;
+        set;
+    } = false;
+
     public bool HostPopupWindowOnConnect
     {
         get;

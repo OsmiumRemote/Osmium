@@ -332,6 +332,12 @@ class MainActivity : FlutterActivity() {
                     val info = packageManager.getPackageInfo(packageName, 0)
                     result.success(PackageInfoCompat.getLongVersionCode(info))
                 }
+                "getAppBuildInfo" -> {
+                    result.success(mapOf(
+                        "version" to BuildConfig.VERSION_NAME,
+                        "gitCommitHash" to BuildConfig.GIT_COMMIT_HASH
+                    ))
+                }
                 "getAndroidSdkInt" -> {
                     result.success(Build.VERSION.SDK_INT)
                 }

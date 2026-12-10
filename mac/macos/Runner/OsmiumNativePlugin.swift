@@ -1,10 +1,10 @@
 import AVFoundation
 import ApplicationServices
 import Cocoa
+import CoreServices
 import CFNetwork
 import CoreGraphics
 import CoreHID
-import CoreServices
 import FlutterMacOS
 import GameController
 import ImageIO
@@ -324,6 +324,8 @@ private final class AnnouncementWindowController: NSObject, NSWindowDelegate {
 
 final class OsmiumNativePlugin: NSObject, FlutterPlugin {
   private let registry: FlutterTextureRegistry
+  private weak var window: NSWindow?
+  private static weak var lastKeyWindow: NSWindow?
   private let events = InputEvents()
   private let clipboardFiles = FinderClipboardFiles()
   private var video: VideoTexture?
@@ -344,21 +346,30 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
   private var announcementWindow: AnnouncementWindowController?
 
   static func register(with registrar: FlutterPluginRegistrar) {
-    let plugin = OsmiumNativePlugin(registry: registrar.textures)
+    register(with: registrar, window: NSApp.mainWindow)
+  }
+
+  @discardableResult
+  static func register(with registrar: FlutterPluginRegistrar, window: NSWindow?) -> OsmiumNativePlugin {
+    let plugin = OsmiumNativePlugin(registry: registrar.textures, window: window)
     registrar.addMethodCallDelegate(plugin, channel: FlutterMethodChannel(
       name: "com.osmium.mac/native", binaryMessenger: registrar.messenger))
     FlutterEventChannel(name: "com.osmium.mac/input_events", binaryMessenger: registrar.messenger)
       .setStreamHandler(plugin.events)
     FlutterEventChannel(name: "com.osmium.mac/clipboard_files", binaryMessenger: registrar.messenger)
       .setStreamHandler(plugin.clipboardFiles)
+    return plugin
   }
 
-  private init(registry: FlutterTextureRegistry) {
+  private init(registry: FlutterTextureRegistry, window: NSWindow?) {
     self.registry = registry
+    self.window = window
     super.init()
     events.onChange = { [weak self] in self?.updateGamepadTimer() }
     NotificationCenter.default.addObserver(self, selector: #selector(lostFocus),
-      name: NSWindow.didResignKeyNotification, object: nil)
+      name: NSWindow.didResignKeyNotification, object: window)
+    NotificationCenter.default.addObserver(self, selector: #selector(becameKey),
+      name: NSWindow.didBecomeKeyNotification, object: window)
     NotificationCenter.default.addObserver(self, selector: #selector(clearHostAttention),
       name: NSApplication.didBecomeActiveNotification, object: NSApp)
   }
@@ -383,9 +394,16 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
         result(AXIsProcessTrustedWithOptions(options as CFDictionary))
       } else { result(AXIsProcessTrusted()) }
-    case "isFullScreen": result(NSApp.keyWindow?.styleMask.contains(.fullScreen) ?? false)
+    case "openSessionWindow":
+      guard window is MainFlutterWindow, let delegate = NSApp.delegate as? AppDelegate,
+            let name = args["port"] as? String, let title = args["title"] as? String else {
+        result(false)
+        return
+      }
+      delegate.openSessionWindow(port: name, title: title, result: result)
+    case "isFullScreen": result(window?.styleMask.contains(.fullScreen) ?? false)
     case "setFullScreen":
-      if let window = NSApp.keyWindow ?? NSApp.mainWindow, window.styleMask.contains(.fullScreen) != enabled {
+      if let window, window.styleMask.contains(.fullScreen) != enabled {
         window.toggleFullScreen(nil)
       }
       result(nil)
@@ -473,15 +491,25 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
     case "supportsHostAudio":
       if #available(macOS 13.0, *) { result(true) } else { result(false) }
     case "clipboardFilePasteAvailable":
-      result(clipboardFiles.isAvailable())
+      Task { @MainActor in result(await clipboardFiles.isAvailable()) }
+    case "openClipboardFileProviderSettings":
+      if #available(macOS 13.0, *), let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+        NSWorkspace.shared.open(url)
+      }
+      result(nil)
     case "publishClipboardFileOffer":
-      result(clipboardFiles.publish(args))
+      Task { @MainActor in clipboardFiles.publish(args, result: result) }
     case "withdrawClipboardFileOffer":
-      result(clipboardFiles.withdraw(args))
+      Task { @MainActor in
+        clipboardFiles.withdraw(args)
+        result(nil)
+      }
     case "claimClipboardFilePaste":
       result(clipboardFiles.claim(args))
+    case "appendClipboardFilePaste":
+      Task { @MainActor in clipboardFiles.append(args, result: result) }
     case "completeClipboardFilePaste":
-      clipboardFiles.complete(args, result: result)
+      Task { @MainActor in clipboardFiles.complete(args, result: result) }
     case "readSessionClipboard":
       let board = NSPasteboard.general
       let revision = board.changeCount
@@ -796,12 +824,13 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       return false
     }
     if mouseMonitor != nil { return true }
-    guard NSApp.keyWindow != nil, CGAssociateMouseAndMouseCursorPosition(0) == .success else { return false }
+    guard let window, window.isKeyWindow,
+          CGAssociateMouseAndMouseCursorPosition(0) == .success else { return false }
     NSCursor.hide()
     mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [
       .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .keyDown
     ]) { [weak self] event in
-      guard let self else { return event }
+      guard let self, self.window?.isKeyWindow == true else { return event }
       if event.type == .keyDown {
         if event.keyCode == 53 { self.lostFocus(); return nil }  // Escape
         return event
@@ -868,7 +897,7 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       if let tap = systemKeyTap, AXIsProcessTrusted() { CGEvent.tapEnable(tap: tap, enable: true) }
       return false
     }
-    guard NSApp.isActive, NSApp.keyWindow != nil, let sink = events.sink else { return false }
+    guard NSApp.isActive, window?.isKeyWindow == true, let sink = events.sink else { return false }
     let key = event.getIntegerValueField(.keyboardEventKeycode)
     if type == .keyUp {
       guard let usage = interceptedKeys.removeValue(forKey: key) else { return false }
@@ -915,12 +944,26 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
     }
   }
 
+  @objc private func becameKey() {
+    Self.lastKeyWindow = window
+  }
+
   @objc private func lostFocus() {
     releaseSystemKeys()
     if mouseMonitor != nil {
       _ = setPointerCapture(false)
       events.sink?(["kind": "pointer_capture_lost"])
     }
+  }
+
+  func closeSessionResources() {
+    lostFocus()
+    _ = setSystemKeyCapture(false)
+    setPreventSleep(false)
+    gamepadTimer?.invalidate()
+    gamepadTimer = nil
+    video?.close()
+    video = nil
   }
 
   private func runSystemEvents(_ command: String) -> Bool {
@@ -969,7 +1012,11 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
 
   private func pollGamepads() {
     syncControllers()
-    let count = NSApp.isActive || backgroundGamepad ? pads.count : 0
+    // Also preserve the background-gamepad option for the most recent key window.
+    let acceptsGamepad = NSApp.isActive
+      ? window?.isKeyWindow == true
+      : backgroundGamepad && Self.lastKeyWindow === window
+    let count = acceptsGamepad ? pads.count : 0
     for i in Array(lastStates.keys) where i >= count {
       lastStates.removeValue(forKey: i)
       sendPadDisconnect(i)
@@ -1013,6 +1060,90 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
 
 
 private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
+  private let ownerID = UUID()
+  private let proxy = FinderClipboardProxy()
+  private var sink: FlutterEventSink?
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    sink = events
+    return proxy.onListen(withArguments: arguments, eventSink: events)
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    sink = nil
+    if #available(macOS 13.0, *) {
+      Task { @MainActor [weak self, ownerID] in
+        guard self?.sink == nil else { return }
+        ClipboardProviderBridge.shared.withdraw(ownerID: ownerID)
+      }
+    }
+    return proxy.onCancel(withArguments: arguments)
+  }
+
+  @MainActor func isAvailable() async -> Bool {
+    if #available(macOS 13.0, *), await ClipboardProviderBridge.domainIsEnabled() { return true }
+    return proxy.isAvailable()
+  }
+
+  @MainActor func publish(_ args: [String: Any], result: @escaping FlutterResult) {
+    guard sink != nil else { result(0); return }
+    guard #available(macOS 13.0, *), ClipboardProviderBridge.isEmbedded else {
+      result(proxy.publish(args)); return
+    }
+    guard let revision = args["offerRevision"] as? Int,
+          let expected = args["expectedRevision"] as? Int,
+          let raw = args["files"] as? [[String: Any]],
+          let stamp = (args["stamp"] as? FlutterStandardTypedData)?.data
+    else { result(0); return }
+    let entries = raw.compactMap { entry -> ClipboardProvider.Entry? in
+      guard let path = entry["relativePath"] as? String,
+            let size = entry["size"] as? Int64, let isDirectory = entry["isDirectory"] as? Bool
+      else { return nil }
+      return .init(relativePath: path, size: size, isDirectory: isDirectory)
+    }
+    guard entries.count == raw.count else { result(0); return }
+    let owner = ClipboardProviderBridge.Owner(id: ownerID, revision: revision,
+      fetch: { [weak self] index, request in
+        guard let sink = self?.sink else { return false }
+        sink(["type": "clipboardFilePaste", "offerRevision": revision, "index": index, "requestID": request])
+        return true
+      }, cancel: { [weak self] request in
+        self?.sink?(["type": "clipboardFileCancel", "offerRevision": revision, "requestID": request])
+      }, isActive: { [weak self] in self?.sink != nil })
+    Task {
+      let status = await ClipboardProviderBridge.shared.publish(owner: owner,
+        entries: entries, expected: expected, stamp: stamp)
+      result(status == 0 ? proxy.publish(args) : status)
+    }
+  }
+
+  @MainActor func withdraw(_ args: [String: Any]) {
+    if #available(macOS 13.0, *), let revision = args["offerRevision"] as? Int {
+      ClipboardProviderBridge.shared.withdraw(ownerID: ownerID, revision: revision)
+    }
+    _ = proxy.withdraw(args)
+  }
+
+  func claim(_ args: [String: Any]) -> Bool { proxy.claim(args) }
+
+  @MainActor func append(_ args: [String: Any], result: @escaping FlutterResult) {
+    guard #available(macOS 13.0, *), let request = args["requestID"] as? String,
+          ClipboardProviderBridge.shared.owns(request, ownerID: ownerID),
+          let bytes = (args["bytes"] as? FlutterStandardTypedData)?.data
+    else { result(false); return }
+    Task { result(await ClipboardProviderBridge.shared.append(request, bytes: bytes)) }
+  }
+
+  @MainActor func complete(_ args: [String: Any], result: @escaping FlutterResult) {
+    guard #available(macOS 13.0, *), let request = args["requestID"] as? String,
+          ClipboardProviderBridge.shared.owns(request, ownerID: ownerID),
+          let success = args["success"] as? Bool
+    else { proxy.complete(args, result: result); return }
+    Task { result(await ClipboardProviderBridge.shared.finish(request, success: success)) }
+  }
+}
+
+private final class FinderClipboardProxy: NSObject, FlutterStreamHandler {
   private static let proxyExtension = "osmium-receive"
   private static let workPrefix = ".osmium-receive-"
   private static let remoteType = NSPasteboard.PasteboardType("com.osmium.clipboard.remote")
@@ -1075,7 +1206,7 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
     let entries: [String: Entry]
 
     init?(destination: Directory, url: URL, name: String, identity: Identity, id: String, entries: [String: Entry]) {
-      let nameOnDisk = FinderClipboardFiles.workPrefix + id
+      let nameOnDisk = FinderClipboardProxy.workPrefix + id
       guard mkdirat(destination.fd, nameOnDisk, 0o700) == 0 else { return nil }
       let work = url.appendingPathComponent(nameOnDisk, isDirectory: true)
       guard let stage = Directory(nameOnDisk, relativeTo: destination),
@@ -1110,7 +1241,7 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
         return false
       }
       let roots = entries.keys.filter { !$0.contains("/") }.sorted()
-      let publication = FinderClipboardFiles.moveRoots(roots, from: payload, to: destination)
+      let publication = FinderClipboardProxy.moveRoots(roots, from: payload, to: destination)
       if !publication.success {
         if publication.rolledBack { restoreProxy() }
         return false
@@ -1204,10 +1335,10 @@ private final class FinderClipboardFiles: NSObject, FlutterStreamHandler {
       kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer)
     guard let stream = FSEventStreamCreate(nil, { _, context, _, paths, _, _ in
       guard let context else { return }
-      let receiver = Unmanaged<FinderClipboardFiles>.fromOpaque(context).takeUnretainedValue()
+      let receiver = Unmanaged<FinderClipboardProxy>.fromOpaque(context).takeUnretainedValue()
       guard receiver.offer != nil else { return }
       let paths = Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as NSArray
-      for case let path as String in paths where path.hasSuffix("." + FinderClipboardFiles.proxyExtension) {
+      for case let path as String in paths where path.hasSuffix("." + FinderClipboardProxy.proxyExtension) {
         receiver.consider(path)
       }
     }, &context, [root.path] as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow),

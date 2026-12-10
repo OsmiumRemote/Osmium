@@ -13,13 +13,11 @@ class ClipboardSessionStatus extends StatefulWidget {
     super.key,
     required this.clipboard,
     required this.paused,
-    required this.isHost,
     required this.chooseFileDestination,
   });
 
   final SessionClipboard clipboard;
   final bool paused;
-  final bool isHost;
   final Future<String?> Function() chooseFileDestination;
 
   @override
@@ -142,16 +140,11 @@ class _ClipboardSessionStatusState extends State<ClipboardSessionStatus> {
           groupId: _anchor,
           child: Semantics(
             label: '剪贴板同步状态',
-            child: OsmiumButton(
-              secondary: true,
-              controlSize: ControlSize.small,
+            child: OsmiumToolbarButton(
+              label: label,
               onPressed: _toggleDetails,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 5,
-                children: [
-                  if (running)
-                    SizedBox.square(
+              leading: running
+                  ? SizedBox.square(
                       dimension: 14,
                       child: ProgressCircle(
                         radius: 7,
@@ -160,11 +153,7 @@ class _ClipboardSessionStatusState extends State<ClipboardSessionStatus> {
                             : min(100.0, progress.bytes * 100 / progress.total),
                       ),
                     )
-                  else
-                    const Icon(CupertinoIcons.doc_on_clipboard, size: 13),
-                  Text(label, maxLines: 1),
-                ],
-              ),
+                  : const Icon(CupertinoIcons.doc_on_clipboard),
             ),
           ),
         ),
@@ -303,12 +292,11 @@ class _ClipboardSessionStatusState extends State<ClipboardSessionStatus> {
 
   String _contentLabel() {
     if (widget.paused) return '剪贴板同步已暂停';
-    final peer = widget.isHost ? '控制端' : '被控端';
     return switch (widget.clipboard.contentStatus) {
       (phase: 'tooLarge', incoming: _, file: _) => '剪贴板过大，无法粘贴',
       (phase: 'transferring', incoming: _, file: _) => '正在同步剪贴板',
-      (phase: 'synced', incoming: true, file: _) => '剪贴板已从$peer同步',
-      (phase: 'synced', incoming: false, file: _) => '剪贴板已同步至$peer',
+      (phase: 'synced', incoming: true, file: _) => '剪贴板已从被控端同步',
+      (phase: 'synced', incoming: false, file: _) => '剪贴板已同步至被控端',
       (phase: 'failed', incoming: _, file: _) => '剪贴板同步失败',
       (phase: 'paused', incoming: _, file: _) => '剪贴板同步已暂停',
       (phase: 'cancelled', incoming: _, file: _) => '剪贴板同步已取消',

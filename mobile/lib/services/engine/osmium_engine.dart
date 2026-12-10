@@ -63,6 +63,8 @@ class P2PConnectResult {
 }
 
 class NativeEngineEvent {
+  static const int hostDisplaySettings = 10;
+
   const NativeEngineEvent({
     required this.type,
     required this.flags,
@@ -297,7 +299,7 @@ class OsmiumEngine {
     _bindings?.setAutomaticRelayFallback?.call(transport, enabled ? 1 : 0);
   }
 
-  ({int probeRound, bool trafficSilent, bool canProbeIpv4, bool severeLoss}) getDirectStandbyStatus(
+  ({int probeRound, bool trafficSilent, bool ipv4StandbyVerified, bool severeLoss}) getDirectStandbyStatus(
     Pointer<Void>? transport,
   ) {
     final status = transport == null || transport == nullptr
@@ -306,7 +308,7 @@ class OsmiumEngine {
     return (
       probeRound: status & 0xffff,
       trafficSilent: status & (1 << 16) != 0,
-      canProbeIpv4: status & (1 << 17) != 0,
+      ipv4StandbyVerified: status & (1 << 19) != 0,
       severeLoss: status & (1 << 18) != 0,
     );
   }
@@ -857,6 +859,18 @@ class OsmiumEngine {
   void switchDisplay(Pointer<Void>? session, int displayIndex) {
     if (session == null || session == nullptr) return;
     _bindings?.switchDisplay(session, displayIndex);
+  }
+
+  bool setHostDisplayScale(
+    Pointer<Void>? session,
+    int displayToken,
+    int displayIndex,
+    int scale,
+  ) {
+    if (session == null || session == nullptr) return false;
+    final setScale = _bindings?.setHostDisplayScale;
+    return setScale != null &&
+        setScale(session, displayToken, displayIndex, scale) != 0;
   }
 
   void updateVideoParams(

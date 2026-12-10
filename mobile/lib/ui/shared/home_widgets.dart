@@ -22,8 +22,8 @@ class OsmiumBannerGradients {
   OsmiumBannerGradients._();
 
   static List<Color> brand(bool isDark) => isDark
-      ? const [Color(0xFF173B78), Color(0xFF1D52A6), Color(0xFF2565CC)]
-      : const [Color(0xFF2468E6), Color(0xFF3482FF), Color(0xFF5E9DFF)];
+      ? const [Color(0xFF123C31), Color(0xFF145341), Color(0xFF176C54)]
+      : const [Color(0xFF175748), Color(0xFF1B6E59), Color(0xFF237B65)];
 
   static List<Color> device({
     required bool isDark,

@@ -1203,6 +1203,12 @@ abstract class AppLocalizations {
   /// **'Display'**
   String get display2;
 
+  String get hostDisplayScale;
+
+  String get hostDisplayScaleFailed;
+
+  String get hostDisplayScaleUnconfirmed;
+
   /// No description provided for @streamResolution.
   ///
   /// In en, this message translates to:
@@ -2712,6 +2718,22 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'About'**
   String get about;
+
+  String get aboutGithubRepository;
+
+  String get aboutGithubContributors;
+
+  String get aboutViewContributors;
+
+  String get aboutVersion;
+
+  String get aboutBuildHash;
+
+  String get aboutBuildInfoUnavailable;
+
+  String get aboutOpenSourceLicenses;
+
+  String get aboutLinkFailed;
 
   /// No description provided for @checkForUpdates.
   ///
@@ -4520,6 +4542,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Key layouts'**
   String get layoutExchangeTitle;
+
+  String get layoutExchangeDetails;
+
+  String get layoutExchangePublisher;
+
+  String get layoutExchangeComponents;
+
+  String get layoutExchangeLike;
+
+  String get layoutExchangeUnlike;
+
+  String get layoutExchangeFavorite;
+
+  String get layoutExchangeUnfavorite;
+
+  String get layoutExchangeFavoritesOnly;
+
+  String get layoutExchangeUpdate;
+
+  String get layoutExchangeUpdated;
+
+  String get layoutExchangeUpdateRejected;
+
+  String get layoutExchangeTemplateEmpty;
 
   /// No description provided for @layoutExchangeInbox.
   ///

@@ -1,4 +1,3 @@
-import 'dart:developer' as developer;
 import 'dart:typed_data';
 
 import 'clipboard_codec.dart';
@@ -173,7 +172,6 @@ class ClipboardExchange {
       status(true, item.tooLarge ? 'tooLarge' : 'failed');
       return false;
     }
-    final transfer = Stopwatch()..start();
     ClipboardReceipt receipt = ClipboardReceipt.failed;
     try {
       if (ownsClipboard != null && !await ownsClipboard()) return false;
@@ -182,12 +180,6 @@ class ClipboardExchange {
       receipt = await body(bytes, stillCurrent);
     } on Exception {
       // Native access can end while reading the clipboard.
-    }
-    if (transfer.elapsedMilliseconds >= 1000) {
-      developer.log(
-        'Clipboard sync: ${bytes.length} bytes, delivery ${transfer.elapsedMilliseconds} ms, ${receipt.name}',
-        name: 'osmium.clipboard',
-      );
     }
     if (stillCurrent()) status(true, receipt.name);
     return receipt != ClipboardReceipt.failed;

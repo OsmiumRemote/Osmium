@@ -820,6 +820,7 @@ public sealed partial class SignalingClient : IDisposable
     private LocalPowerProfile? _powerProfile;
 
     public bool IsAccountAuthenticated => _isTransportRegistered && _accountAuthenticated;
+    internal bool IsTransportRegistered => _isTransportRegistered;
 
     public bool IsDeviceIdRejectedForAuth(string? deviceId)
     {

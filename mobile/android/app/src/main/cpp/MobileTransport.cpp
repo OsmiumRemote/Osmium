@@ -21,6 +21,10 @@
 #include <unistd.h>
 #include <unordered_map>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "OsmiumTransport", __VA_ARGS__)
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, "OsmiumTransport", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "OsmiumTransport", __VA_ARGS__)
@@ -3122,6 +3126,9 @@ namespace osmium::mobile
         proto::AuthRequestPayload req{};
         req.hdr.type = static_cast<uint8_t>(proto::AppPacketType::AuthRequest);
         req.hdr.flags = proto::kLocalPeerCaps | proto::kPeerCapGamepadRumble | proto::kPeerCapDirectRecovery;
+#if defined(__ANDROID__) || (defined(TARGET_OS_IOS) && TARGET_OS_IOS)
+        req.hdr.flags |= proto::kPeerCapSystemDisplaySettings;
+#endif
         if (authTag) std::memcpy(req.authTag, authTag, 32);
         req.desiredWidth = desiredWidth;
         req.desiredHeight = desiredHeight;
@@ -3202,6 +3209,7 @@ namespace osmium::mobile
         constexpr int32_t silenceFlag = 1 << 16;
         constexpr int32_t ipv4AvailableFlag = 1 << 17;
         constexpr int32_t severeLossFlag = 1 << 18;
+        constexpr int32_t ipv4VerifiedFlag = 1 << 19;
         const auto route = static_cast<TransportRoute>(GetRoute());
         if (!IsConnected() || !IsEncryptionEnabled() ||
             (GetPeerCaps() & proto::kPeerCapDirectRecovery) == 0 ||
@@ -3209,7 +3217,7 @@ namespace osmium::mobile
 
         const auto lastRx = m_LastAuthRxMs.load(std::memory_order_relaxed);
         const auto now = NowMillis();
-        const bool silent = relaypath::DirectUnreachable(now, lastRx);
+        const bool silent = relaypath::DirectUnreachable(now, lastRx, relaypath::kVideoRecoverySilenceMs);
         const auto lossSample = m_RecentLossSampleMs.load(std::memory_order_acquire);
         const bool severeLoss = relaypath::SevereDirectLoss(now, lossSample, GetPacketLossPercentX100(),
             m_RecentReceivedSamples.load(std::memory_order_relaxed), route == TransportRoute::PublicIPv6,
@@ -3221,8 +3229,10 @@ namespace osmium::mobile
             m_Ipv4StandbyEnabled.load(std::memory_order_acquire) && UsesPersistentRoutes() &&
             (GetPeerCaps() & proto::kPeerCapAdaptiveRoute) != 0 &&
             m_UpgradeEnabled && !m_UpgradeStop && !m_UpgradeDeclined;
+        const bool ipv4Verified = canProbeIpv4 && round != 0 &&
+            relaypath::StandbyFresh(now, m_DirectStandbyRxMs.load(std::memory_order_relaxed));
         return round | (silent ? silenceFlag : 0) | (canProbeIpv4 ? ipv4AvailableFlag : 0) |
-            (severeLoss ? severeLossFlag : 0);
+            (severeLoss ? severeLossFlag : 0) | (ipv4Verified ? ipv4VerifiedFlag : 0);
     }
 #endif
 

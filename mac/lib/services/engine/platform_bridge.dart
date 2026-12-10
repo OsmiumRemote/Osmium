@@ -112,6 +112,9 @@ class PlatformBridge {
   Future<bool> clipboardFilePasteAvailable() async =>
       Platform.isMacOS && (await _invoke<bool>('clipboardFilePasteAvailable') ?? false);
 
+  Future<void> openClipboardFileProviderSettings() =>
+      _invoke<void>('openClipboardFileProviderSettings');
+
   Future<int?> publishClipboardFileOffer(
     int offerRevision,
     List<Map<String, Object>> files,
@@ -132,6 +135,9 @@ class PlatformBridge {
 
   Future<bool> claimClipboardFilePaste(String requestID) async =>
       await _invoke<bool>('claimClipboardFilePaste', {'requestID': requestID}) ?? false;
+
+  Future<bool> appendClipboardFilePaste(String requestID, Uint8List bytes) async =>
+      await _invoke<bool>('appendClipboardFilePaste', {'requestID': requestID, 'bytes': bytes}) ?? false;
 
   Future<String?> chooseClipboardFileDestination() =>
       _invoke<String>('chooseClipboardFileDestination');

@@ -10,6 +10,71 @@ import 'package:osmium_mobile/core/models/stream_display_options.dart';
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 
+class MobilePullToRefresh extends StatefulWidget {
+  const MobilePullToRefresh({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+    this.topInset = 0,
+  });
+
+  static const physics = AlwaysScrollableScrollPhysics(
+    parent: ClampingScrollPhysics(),
+  );
+
+  final Future<void> Function() onRefresh;
+  final Widget child;
+  final double topInset;
+
+  @override
+  State<MobilePullToRefresh> createState() => _MobilePullToRefreshState();
+}
+
+class _MobilePullToRefreshState extends State<MobilePullToRefresh> {
+  bool _refreshing = false;
+  bool _failed = false;
+
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    setState(() {
+      _refreshing = true;
+      _failed = false;
+    });
+    try {
+      await widget.onRefresh();
+    } catch (error, stack) {
+      _failed = true;
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return MiuixPullToRefresh(
+      isRefreshing: _refreshing,
+      onRefresh: _refresh,
+      contentPadding: EdgeInsets.only(top: widget.topInset),
+      color: OsmiumColors.brand(isDark),
+      refreshTexts: [
+        l10n.pullToRefresh,
+        l10n.releaseToRefresh,
+        l10n.refreshing,
+        _failed ? '' : l10n.refreshed,
+      ],
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 /// Clean rounded card (#FFFFFF in light mode, 14dp corner radius, subtle airy
 /// elevation, zero heavy borders).
 class MobileCard extends StatelessWidget {
@@ -336,7 +401,7 @@ class MobileSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = darkSurface || Theme.of(context).brightness == Brightness.dark;
-    final activeTrack = OsmiumColors.brand(isDark);
+    const activeTrack = OsmiumColors.brandLight;
     final inactiveTrack = darkSurface
         ? const Color(0xFF363A44)
         : (isDark ? const Color(0xFF343844) : const Color(0xFFE3E6EC));
@@ -369,10 +434,10 @@ class MobileSwitch extends StatelessWidget {
             child: Container(
               width: 23,
               height: 23,
-              decoration: const BoxDecoration(
-                color: Colors.white,
+              decoration: BoxDecoration(
+                color: value ? OsmiumColors.onBrand : Colors.white,
                 shape: BoxShape.circle,
-                boxShadow: [
+                boxShadow: const [
                   BoxShadow(
                     color: Color(0x22000000),
                     blurRadius: 4,
@@ -708,8 +773,9 @@ class MobileOsBadge extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final lower = osVersion.toLowerCase();
     final bg = online
-        ? OsmiumColors.brand(isDark)
+        ? OsmiumColors.brandLight
         : (isDark ? const Color(0xFF474D5B) : const Color(0xFFB5BAC5));
+    final fg = online ? OsmiumColors.onBrand : Colors.white;
 
     if (lower.contains('mac') ||
         lower.contains('darwin') ||
@@ -725,7 +791,7 @@ class MobileOsBadge extends StatelessWidget {
         child: Icon(
           Icons.laptop_mac_rounded,
           size: size * 0.68,
-          color: Colors.white,
+          color: fg,
         ),
       );
     }
@@ -741,7 +807,7 @@ class MobileOsBadge extends StatelessWidget {
         child: Icon(
           Icons.terminal_rounded,
           size: size * 0.68,
-          color: Colors.white,
+          color: fg,
         ),
       );
     }
@@ -757,22 +823,23 @@ class MobileOsBadge extends StatelessWidget {
         child: Icon(
           Icons.smartphone_rounded,
           size: size * 0.68,
-          color: Colors.white,
+          color: fg,
         ),
       );
     }
 
     return CustomPaint(
       size: Size.square(size),
-      painter: _WindowsBadgePainter(color: bg),
+      painter: _WindowsBadgePainter(color: bg, glyph: fg),
     );
   }
 }
 
 class _WindowsBadgePainter extends CustomPainter {
-  const _WindowsBadgePainter({required this.color});
+  const _WindowsBadgePainter({required this.color, required this.glyph});
 
   final Color color;
+  final Color glyph;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -787,7 +854,7 @@ class _WindowsBadgePainter extends CustomPainter {
     final gap = size.width * 0.08;
     final cell = (size.width - inset * 2 - gap) / 2;
     final cellRadius = Radius.circular(size.width * 0.05);
-    final white = Paint()..color = Colors.white;
+    final glyphPaint = Paint()..color = glyph;
 
     for (var row = 0; row < 2; row++) {
       for (var col = 0; col < 2; col++) {
@@ -798,7 +865,7 @@ class _WindowsBadgePainter extends CustomPainter {
             Rect.fromLTWH(left, top, cell, cell),
             cellRadius,
           ),
-          white,
+          glyphPaint,
         );
       }
     }
@@ -806,7 +873,7 @@ class _WindowsBadgePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _WindowsBadgePainter oldDelegate) =>
-      oldDelegate.color != color;
+      oldDelegate.color != color || oldDelegate.glyph != glyph;
 }
 
 class MobileWallpaperBackdrop extends StatelessWidget {

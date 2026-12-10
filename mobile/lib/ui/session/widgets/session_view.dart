@@ -135,6 +135,7 @@ class _SessionViewState extends State<SessionView>
   final ValueNotifier<double> _keyboardBar = ValueNotifier(0);
   final GlobalKey _precisionDockBoundsKey = GlobalKey();
   late bool _railFolded = widget.initialRailFolded ?? _savedRailFolded;
+  int? _railKeyboardRequest;
 
   // The last host focus the IME came up for, and whether the IME is up only
   // because of it (so focus leaving may take it down again).
@@ -227,6 +228,9 @@ class _SessionViewState extends State<SessionView>
   void didUpdateWidget(covariant SessionView oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncPhysicalKeyboard();
+    if (widget.keyboardMode == KeyboardOverlayMode.none) {
+      _railKeyboardRequest = null;
+    }
     if (oldWidget.settings.autoShowIme && !widget.settings.autoShowIme) {
       _lowerTimer?.cancel();
       final wasAutoRaised = _imeRaisedByFocus;
@@ -327,7 +331,8 @@ class _SessionViewState extends State<SessionView>
     }
   }
 
-  void _setKeyboardMode(KeyboardOverlayMode mode) {
+  void _setKeyboardMode(KeyboardOverlayMode mode, {bool fromRail = false}) {
+    if (fromRail) _railKeyboardRequest = (_railKeyboardRequest ?? 0) + 1;
     _lowerTimer?.cancel();
     _imeRaisedByFocus = false;
     if (mode != KeyboardOverlayMode.none && widget.panelOpen) {
@@ -364,9 +369,11 @@ class _SessionViewState extends State<SessionView>
         !widget.panelOpen &&
         !widget.portMappingOpen &&
         !widget.touchSchemePickerOpen;
+    final keepRailWithKeyboard = _railKeyboardRequest != null;
     final railVisible =
         phase == SessionPhase.streaming &&
-        widget.keyboardMode == KeyboardOverlayMode.none;
+        (widget.keyboardMode == KeyboardOverlayMode.none ||
+            keepRailWithKeyboard);
     final railExpanded = railVisible && !_railFolded;
     final railRightInset = railExpanded && isLandscape
         ? SessionRail.landscapeWidth
@@ -545,11 +552,13 @@ class _SessionViewState extends State<SessionView>
             ),
 
           // Docked solid black primary action rail (Images 5, 7, 8)
-          if (!phoneIme)
+          if (!phoneIme || keepRailWithKeyboard)
             SessionRail(
               visible: railVisible,
               folded: _railFolded,
               onFoldChanged: _setRailFolded,
+              keyboardBar: _keyboardBar,
+              avoidKeyboard: keepRailWithKeyboard,
               actions: [
                 SessionRailAction(
                   icon: Icons.tune_rounded,
@@ -569,9 +578,13 @@ class _SessionViewState extends State<SessionView>
                     _androidKeyboard
                         ? KeyboardOverlayMode.systemIme
                         : KeyboardOverlayMode.pcFull,
+                    fromRail: true,
                   ),
                   onLongPress: _androidKeyboard
-                      ? () => _setKeyboardMode(KeyboardOverlayMode.pcFull)
+                      ? () => _setKeyboardMode(
+                          KeyboardOverlayMode.pcFull,
+                          fromRail: true,
+                        )
                       : null,
                 ),
                 if (widget.onOpenTouchSchemePicker != null)
@@ -613,6 +626,7 @@ class _SessionViewState extends State<SessionView>
             opacity: settings.keyboardOpacity,
             controller: widget.controller,
             onModeChanged: _setKeyboardMode,
+            railKeyboardRequest: _railKeyboardRequest,
             visibleHeight: _keyboardBar,
           ),
 

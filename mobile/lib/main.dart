@@ -16,7 +16,7 @@ import 'package:osmium_mobile/ui/shell/android_launch_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
-    for (final project in ['Touch2Key', 'TouchPort']) {
+    for (final project in ['Osmium', 'Touch2Key', 'TouchPort']) {
       final license = await rootBundle.loadString(
         'assets/licenses/$project.txt',
       );

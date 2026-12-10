@@ -14,6 +14,7 @@
 #include <mbedtls/platform_util.h>
 #include "AndroidAudioEngine.h"
 #include "MobileTransport.h"
+#include "OsmiumFec.h"
 #include "WanVideoPolicy.h"
 #include "VideoStreamLimits.h"
 #include <algorithm>
@@ -25,6 +26,7 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -126,6 +128,52 @@ bool ScreenIsLocked() {
         CFBooleanGetValue(static_cast<CFBooleanRef>(value));
     CFRelease(session);
     return locked;
+}
+
+std::optional<CGKeyCode> FindLockShortcutKey(TISInputSourceRef (*copyLayout)()) {
+    const auto source = copyLayout();
+    if (!source) return std::nullopt;
+    const auto data = static_cast<CFDataRef>(TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData));
+    std::optional<CGKeyCode> result;
+    if (data) {
+        const auto* layout = reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(data));
+        const UInt32 keyboardType = LMGetKbdType();
+        for (CGKeyCode key = 0; key < 128; ++key) {
+            UInt32 deadKeyState = 0;
+            UniCharCount length = 0;
+            std::array<UniChar, 4> characters{};
+            const auto status = UCKeyTranslate(layout, key, kUCKeyActionDown, cmdKey >> 8, keyboardType,
+                kUCKeyTranslateNoDeadKeysMask, &deadKeyState, characters.size(), &length, characters.data());
+            if (status == noErr && length == 1 && (characters[0] == 'q' || characters[0] == 'Q')) {
+                result = key;
+                break;
+            }
+        }
+    }
+    CFRelease(source);
+    return result;
+}
+
+bool PostLockScreenShortcut() {
+    if (ScreenIsLocked()) return true;
+    if (!HasHostInputAccess()) return false;
+    auto key = FindLockShortcutKey(TISCopyCurrentKeyboardLayoutInputSource);
+    if (!key) key = FindLockShortcutKey(TISCopyCurrentASCIICapableKeyboardLayoutInputSource);
+    if (!key) return false;
+
+    const auto down = CGEventCreateKeyboardEvent(nullptr, *key, true);
+    const auto up = CGEventCreateKeyboardEvent(nullptr, *key, false);
+    const bool ready = down && up;
+    if (ready) {
+        for (const auto event : {down, up}) {
+            CGEventSetFlags(event, kCGEventFlagMaskControl | kCGEventFlagMaskCommand);
+            CGEventSetIntegerValueField(event, kCGEventSourceUserData, kRemoteInputTag);
+            CGEventPost(kCGSessionEventTap, event);
+        }
+    }
+    if (down) CFRelease(down);
+    if (up) CFRelease(up);
+    return ready;
 }
 
 bool DisplayUnavailable(CGDirectDisplayID id) {
@@ -347,14 +395,84 @@ bool SameTag(const uint8_t* a, const uint8_t* b) {
 
 void ReplyAuth(MobileTransport& t, bool accept) {
     proto::AuthResponsePayload response{};
-    response.hdr.flags = accept ? (proto::kPeerCapInputStateSync | proto::kPeerCapP2pUpgrade |
-        proto::kPeerCapAdaptiveRoute | proto::kPeerCapPersistentRoutes | proto::kPeerCapDirectRecovery) : 0;
+    response.hdr.flags = accept ? (proto::kPeerCapVideoFec | proto::kPeerCapInputStateSync |
+        proto::kPeerCapP2pUpgrade | proto::kPeerCapAdaptiveRoute | proto::kPeerCapPersistentRoutes |
+        proto::kPeerCapDirectRecovery) : 0;
     response.accepted = accept;
     response.errorCode = accept ? 0 : 403;
     std::strcpy(response.message, accept ? "Authenticated" : "Invalid remote access code");
     t.SendEncrypted(Type::AuthResponse, &response, sizeof(response));
     if (accept && t.GetRoute() != static_cast<int>(TransportRoute::CloudRelay))
         t.SendEncrypted(Type::AuthResponse, &response, sizeof(response));
+}
+
+// Reed-Solomon FEC layout for one encoded frame, mirroring the Windows engine.
+struct FecFramePlan {
+    struct Block {
+        uint16_t start = 0;
+        uint8_t dataCount = 0;
+        uint8_t parityCount = 0;
+    };
+    std::vector<Block> blocks;
+    std::vector<uint8_t> parity;
+    size_t shardBytes = 0;
+    size_t parityTotal = 0;
+};
+
+int ComputeFecPercent(bool isLanRoute, uint32_t lossPermille, bool isKeyFrame = true, int32_t congLevel = 0) {
+    const int loss = static_cast<int>(std::min<uint32_t>(lossPermille, 1000U));
+    if (isLanRoute) return std::clamp(10 + (loss * 2) / 10, 10, 40);
+    if (isKeyFrame) return std::clamp(20 + (loss * 25) / 100, 20, 45);
+    if (congLevel >= 2) return std::clamp(12 + (loss * 8) / 100, 12, 20);
+    if (congLevel == 1) return std::clamp(15 + (loss * 10) / 100, 15, 25);
+    return std::clamp(15 + (loss * 2) / 10, 15, 35);
+}
+
+void BuildFecParity(const std::vector<uint8_t>& frame, size_t totalChunks, size_t shardBytes, int percent,
+    int minParity, FecFramePlan& plan, std::vector<uint8_t>& padScratch) {
+    constexpr size_t kFecMaxBlockData = 120;
+    plan.blocks.clear();
+    plan.shardBytes = shardBytes;
+    plan.parityTotal = 0;
+    if (totalChunks == 0 || shardBytes == 0) return;
+
+    const size_t blockCount = (totalChunks + kFecMaxBlockData - 1) / kFecMaxBlockData;
+    const size_t base = totalChunks / blockCount;
+    const size_t rem = totalChunks % blockCount;
+    size_t start = 0;
+    for (size_t b = 0; b < blockCount; ++b) {
+        const int k = static_cast<int>(base + (b < rem ? 1 : 0));
+        const int m = std::min(std::max(minParity, (k * percent + 99) / 100),
+            osmium::fec::kMaxBlockShards - k);
+        plan.blocks.push_back({static_cast<uint16_t>(start), static_cast<uint8_t>(k),
+            static_cast<uint8_t>(m)});
+        plan.parityTotal += static_cast<size_t>(m);
+        start += static_cast<size_t>(k);
+    }
+    plan.parity.resize(plan.parityTotal * shardBytes);
+
+    const size_t lastIdx = totalChunks - 1;
+    const size_t lastLen = frame.size() - lastIdx * shardBytes;
+    const bool padLast = lastLen < shardBytes;
+    if (padLast) {
+        padScratch.assign(shardBytes, 0);
+        std::memcpy(padScratch.data(), frame.data() + lastIdx * shardBytes, lastLen);
+    }
+
+    const uint8_t* dataPtrs[osmium::fec::kMaxBlockShards];
+    uint8_t* parityPtrs[osmium::fec::kMaxBlockShards];
+    size_t parityOffset = 0;
+    for (const auto& blk : plan.blocks) {
+        for (int i = 0; i < blk.dataCount; ++i) {
+            const size_t ci = static_cast<size_t>(blk.start) + static_cast<size_t>(i);
+            dataPtrs[i] = (padLast && ci == lastIdx) ? padScratch.data() : frame.data() + ci * shardBytes;
+        }
+        for (int j = 0; j < blk.parityCount; ++j) {
+            parityPtrs[j] = plan.parity.data() + (parityOffset + static_cast<size_t>(j)) * shardBytes;
+        }
+        osmium::fec::Encode(dataPtrs, blk.dataCount, parityPtrs, blk.parityCount, shardBytes);
+        parityOffset += blk.parityCount;
+    }
 }
 
 // Translate Windows virtual keys on the shared wire protocol to Mac hardware codes.
@@ -617,6 +735,22 @@ struct Host {
     std::mutex frameMutex;
     std::mutex auxMutex;
     std::deque<std::vector<uint8_t>> auxPackets;
+    // Last sent keyframe kept for NACK-driven chunk repair.
+    struct CachedKeyFrame {
+        uint32_t frameId = 0;
+        uint8_t codecId = 0;
+        uint16_t width = 0;
+        uint16_t height = 0;
+        uint8_t colorFlags = 0;
+        uint64_t captureTimeUs = 0;
+        size_t maxChunkPayload = 0;
+        uint16_t totalChunks = 0;
+        uint32_t totalRetransmittedChunks = 0;
+        std::vector<uint8_t> data;
+    };
+    std::mutex keyCacheMutex;
+    CachedKeyFrame lastKeyCache;
+    dispatch_queue_t nackQueue = dispatch_queue_create("osmium.host.nack", DISPATCH_QUEUE_SERIAL);
     uint32_t frame = 0;
     int width = 0, height = 0, fps = 0;
     std::atomic<int> bitrate{0};
@@ -633,6 +767,7 @@ struct Host {
     std::atomic<uint64_t> lastPeerFeedbackMs{0};
     std::atomic<uint8_t> lastPeerLossSteps{0};
     std::atomic<uint16_t> lastPeerRttMs{0};
+    std::atomic<bool> clientSupportsFec{false};
     std::atomic<int> updatedBitrateLimit{0};
     CMVideoCodecType codec = kCMVideoCodecType_H264;
     static constexpr size_t auxCapacity = 2048;
@@ -648,11 +783,13 @@ struct Host {
           isExtendedDisplay(extendedDisplay), targetDisplayId(targetDisplay),
           privacyWallpaper(extendedDisplay ? nil : wallpaper), showCursor(cursor), profile(p) {
         keys.fill(-1);
+        clientSupportsFec.store((profile.hdr.flags & proto::kPeerCapVideoFec) != 0);
     }
     ~Host() {
         stop.store(true);
         if (worker.joinable()) worker.join();
         dispatch_sync(samples, ^{});
+        dispatch_sync(nackQueue, ^{});
         if (audioEncoder) opus_encoder_destroy(audioEncoder);
         mbedtls_platform_zeroize(profile.authTag, sizeof(profile.authTag));
         if (source) CFRelease(source);
@@ -1747,7 +1884,8 @@ void Host::SendFrame(CMSampleBufferRef sample) {
     size_t chunkSize = relay ? proto::kMaxRelayVideoChunkPayload
                              : (lan ? proto::kMaxLanVideoChunkPayload : proto::kMaxWanVideoChunkPayload);
     if (!relay && config.udpVideoMtu != 0) {
-        constexpr size_t overhead = sizeof(proto::EncryptedFrameHeader) + sizeof(proto::VideoChunkHeader) + 48;
+        constexpr size_t overhead = sizeof(proto::EncryptedFrameHeader) +
+            std::max(sizeof(proto::VideoChunkHeader), sizeof(proto::VideoFecHeader)) + 48;
         const size_t mtu = std::clamp(config.udpVideoMtu, 1000, 1280);
         chunkSize = std::min(chunkSize, mtu - overhead);
     }
@@ -1769,6 +1907,36 @@ void Host::SendFrame(CMSampleBufferRef sample) {
     hdr->colorFlags = hdrActive ? proto::kVideoFlagHdr : 0;
     if (desktopPairActive.load()) hdr->colorFlags |= proto::kVideoFlagDesktopPair;
     hdr->captureTimeUs = MobileTransport::NowMicros();
+    const bool fecWanted = !relay && clientSupportsFec.load(std::memory_order_relaxed) &&
+        chunks >= 1 && chunks <= 65535;
+    uint32_t lossPermille = 0;
+    int congLevel = 0;
+    FecFramePlan fecPlan;
+    std::vector<uint8_t> fecPadScratch;
+    if (fecWanted) {
+        lossPermille = lastPeerLossSteps.load(std::memory_order_relaxed) * 2U;
+        congLevel = lossPermille >= 40 ? 2 : (lossPermille >= 15 ? 1 : 0);
+        const int fecPercent = ComputeFecPercent(lan, lossPermille, keyframe, congLevel);
+        const int minParity = (!lan && keyframe) ? 2
+            : ((!lan && congLevel == 0 && lossPermille >= 15U) ? 2 : 1);
+        const size_t shardBytes = chunks == 1 ? annexB.size() : chunkSize;
+        BuildFecParity(annexB, chunks, shardBytes, fecPercent, minParity, fecPlan, fecPadScratch);
+    }
+    if (keyframe) {
+        std::lock_guard keyLock(keyCacheMutex);
+        auto& key = lastKeyCache;
+        key.frameId = hdr->frameId;
+        key.codecId = hdr->codecId;
+        key.width = hdr->width;
+        key.height = hdr->height;
+        key.colorFlags = hdr->colorFlags;
+        key.captureTimeUs = hdr->captureTimeUs;
+        key.maxChunkPayload = chunkSize;
+        key.totalChunks = static_cast<uint16_t>(chunks);
+        key.totalRetransmittedChunks = 0;
+        if (chunks >= 2) key.data = annexB;
+        else key.data.clear();
+    }
     for (size_t i = 0; i < chunks && !Stopping(); ++i) {
         if (transport.GetRoute() != route) {
             forceKey.store(true);
@@ -1786,6 +1954,50 @@ void Host::SendFrame(CMSampleBufferRef sample) {
         }
         if (!relay && !lan && i % 8 == 7 && i + 1 < chunks)
             std::this_thread::sleep_for(std::chrono::microseconds(350));
+    }
+    if (fecWanted && fecPlan.parityTotal) {
+        const size_t shardBytes = fecPlan.shardBytes;
+        std::vector<uint8_t> fecPacket(sizeof(proto::VideoFecHeader) + shardBytes);
+        auto* fh = reinterpret_cast<proto::VideoFecHeader*>(fecPacket.data());
+        const bool paceWan = !relay && !lan;
+        const uint64_t rateKbps = paceWan ? video::WanPacingRateKbps(
+            std::max(500, pathBitrate > 0 ? pathBitrate : bitrate.load()), congLevel) : 0;
+        video::WanPacketPacer pacer;
+        size_t pi = 0;
+        for (const auto& blk : fecPlan.blocks) {
+            if (pi >= fecPlan.parityTotal) break;
+            for (uint8_t j = 0; j < blk.parityCount; ++j, ++pi) {
+                if (Stopping()) break;
+                if (transport.GetRoute() != route) {
+                    forceKey.store(true);
+                    return;
+                }
+                if (paceWan) {
+                    const uint64_t nowUs = MobileTransport::NowMicros();
+                    const uint64_t readyUs = pacer.ReadyAt(nowUs);
+                    if (readyUs > nowUs)
+                        std::this_thread::sleep_for(std::chrono::microseconds(readyUs - nowUs));
+                    pacer.ScheduleNext(readyUs, sizeof(proto::VideoFecHeader) + shardBytes, rateKbps);
+                }
+                fh->frameId = hdr->frameId;
+                fh->totalChunks = hdr->totalChunks;
+                fh->blockStart = blk.start;
+                fh->blockDataCount = blk.dataCount;
+                fh->blockParityCount = blk.parityCount;
+                fh->parityIndex = j;
+                fh->codecId = hdr->codecId;
+                fh->isKeyFrame = hdr->isKeyFrame;
+                fh->colorFlags = hdr->colorFlags;
+                fh->width = hdr->width;
+                fh->height = hdr->height;
+                fh->shardBytes = static_cast<uint16_t>(shardBytes);
+                fh->frameBytes = static_cast<uint32_t>(annexB.size());
+                fh->captureTimeUs = hdr->captureTimeUs;
+                std::memcpy(fecPacket.data() + sizeof(*fh), fecPlan.parity.data() + pi * shardBytes, shardBytes);
+                if (transport.SendEncrypted(Type::VideoFecChunk, fecPacket.data(), sizeof(*fh) + shardBytes))
+                    sentVideoBytes.fetch_add(shardBytes, std::memory_order_relaxed);
+            }
+        }
     }
     int32_t starting = 0;
     status.compare_exchange_strong(starting, 1);
@@ -1941,7 +2153,10 @@ void Host::Process(const std::vector<uint8_t>& packet) {
     }
     if (type == Type::AuthRequest && len == sizeof(proto::AuthRequestPayload)) {
         auto* retry = reinterpret_cast<const proto::AuthRequestPayload*>(data);
-        if (SameTag(retry->authTag, profile.authTag)) ReplyAuth(transport, true);
+        if (SameTag(retry->authTag, profile.authTag)) {
+            clientSupportsFec.store((retry->hdr.flags & proto::kPeerCapVideoFec) != 0);
+            ReplyAuth(transport, true);
+        }
     } else if (type == Type::Disconnect) {
         stop.store(true);
     } else if (type == Type::Ping && len == sizeof(proto::PingPongPayload)) {
@@ -2008,7 +2223,7 @@ void Host::Process(const std::vector<uint8_t>& packet) {
         if (auxPackets.size() < maxQueuedAuxPackets) {
             auxPackets.emplace_back(packet.begin() + sizeof(*hdr), packet.end());
         }
-    } else if (type == Type::VideoIdrRequest || type == Type::VideoKeyChunkNack) {
+    } else if (type == Type::VideoIdrRequest) {
         const uint64_t now = MobileTransport::NowMillis();
         if (now - lastKeyRequest < 300) return;
         lastKeyRequest = now;
@@ -2021,6 +2236,102 @@ void Host::Process(const std::vector<uint8_t>& packet) {
                 Encode(lastImage, kCMTimeInvalid);
             }
         });
+    } else if (type == Type::VideoKeyChunkNack && len >= proto::kVideoKeyChunkNackHeaderSize) {
+        const uint64_t now = MobileTransport::NowMillis();
+        const auto* nack = reinterpret_cast<const proto::VideoKeyChunkNackPayload*>(data);
+        const uint16_t count = std::min<uint16_t>(nack->missingCount, proto::kMaxNackChunksPerPacket);
+        const size_t expected = proto::kVideoKeyChunkNackHeaderSize +
+            static_cast<size_t>(count) * sizeof(uint16_t);
+        bool cacheHit = false;
+        bool capHit = false;
+        auto snapshot = std::make_shared<CachedKeyFrame>();
+        std::vector<uint16_t> retransmit;
+        if (count > 0 && len >= expected) {
+            constexpr uint32_t kMaxRetxChunksPerKeyFrame = 256;
+            const uint32_t maxPerPass =
+                transport.GetRoute() == static_cast<int>(TransportRoute::LanIPv4) ? 64U : 32U;
+            std::lock_guard keyLock(keyCacheMutex);
+            auto& key = lastKeyCache;
+            if (key.frameId == nack->frameId && key.totalChunks == nack->totalChunks && !key.data.empty()) {
+                cacheHit = true;
+                std::vector<uint16_t> requested;
+                requested.reserve(count);
+                std::unordered_set<uint16_t> seen;
+                for (uint16_t i = 0; i < count; ++i) {
+                    const uint16_t ci = nack->missingIndices[i];
+                    if (ci >= key.totalChunks || !seen.insert(ci).second) continue;
+                    requested.push_back(ci);
+                }
+                const uint32_t remaining = key.totalRetransmittedChunks < kMaxRetxChunksPerKeyFrame
+                    ? kMaxRetxChunksPerKeyFrame - key.totalRetransmittedChunks : 0;
+                const size_t take = std::min<size_t>(requested.size(), std::min(remaining, maxPerPass));
+                retransmit.assign(requested.begin(), requested.begin() + take);
+                if (take < requested.size() && take >= remaining) capHit = true;
+                if (!retransmit.empty()) {
+                    key.totalRetransmittedChunks += static_cast<uint32_t>(retransmit.size());
+                    snapshot->frameId = key.frameId;
+                    snapshot->codecId = key.codecId;
+                    snapshot->width = key.width;
+                    snapshot->height = key.height;
+                    snapshot->colorFlags = key.colorFlags;
+                    snapshot->captureTimeUs = key.captureTimeUs;
+                    snapshot->maxChunkPayload = key.maxChunkPayload;
+                    snapshot->totalChunks = key.totalChunks;
+                    snapshot->data = key.data;
+                }
+            }
+        }
+        if (!retransmit.empty()) {
+            const int routeNow = transport.GetRoute();
+            const bool wan = routeNow != static_cast<int>(TransportRoute::LanIPv4) &&
+                routeNow != static_cast<int>(TransportRoute::CloudRelay);
+            const uint32_t lossPermille = lastPeerLossSteps.load(std::memory_order_relaxed) * 2U;
+            const int congLevel = lossPermille >= 40 ? 2 : (lossPermille >= 15 ? 1 : 0);
+            const uint64_t rateKbps = wan ? video::WanPacingRateKbps(
+                std::max(500, bitrate.load()), congLevel) : 0;
+            dispatch_async(nackQueue, ^{
+                if (routeNow != transport.GetRoute()) return;
+                video::WanPacketPacer pacer;
+                for (uint16_t ci : retransmit) {
+                    if (Stopping()) break;
+                    if (transport.GetRoute() != routeNow) break;
+                    const size_t offset = static_cast<size_t>(ci) * snapshot->maxChunkPayload;
+                    if (offset >= snapshot->data.size()) continue;
+                    const size_t sliceLen = std::min(snapshot->maxChunkPayload, snapshot->data.size() - offset);
+                    if (wan) {
+                        const uint64_t nowUs = MobileTransport::NowMicros();
+                        const uint64_t readyUs = pacer.ReadyAt(nowUs);
+                        if (readyUs > nowUs)
+                            std::this_thread::sleep_for(std::chrono::microseconds(readyUs - nowUs));
+                        pacer.ScheduleNext(readyUs, sizeof(proto::VideoChunkHeader) + sliceLen, rateKbps);
+                    }
+                    std::vector<uint8_t> chunk(sizeof(proto::VideoChunkHeader) + sliceLen);
+                    auto* ch = reinterpret_cast<proto::VideoChunkHeader*>(chunk.data());
+                    ch->frameId = snapshot->frameId;
+                    ch->chunkIndex = ci;
+                    ch->totalChunks = snapshot->totalChunks;
+                    ch->codecId = snapshot->codecId;
+                    ch->isKeyFrame = 1;
+                    ch->width = snapshot->width;
+                    ch->height = snapshot->height;
+                    ch->colorFlags = snapshot->colorFlags;
+                    ch->captureTimeUs = snapshot->captureTimeUs;
+                    std::memcpy(chunk.data() + sizeof(*ch), snapshot->data.data() + offset, sliceLen);
+                    transport.SendEncrypted(Type::VideoChunk, chunk.data(), sizeof(*ch) + sliceLen);
+                }
+            });
+        }
+        if ((!cacheHit || capHit || retransmit.empty()) && now - lastKeyRequest >= 300) {
+            lastKeyRequest = now;
+            dispatch_async(samples, ^{
+                forceKey.store(true);
+                if (encoder && lastImage) {
+                    hasPendingFrame = false;
+                    pendingEncode.store(false, std::memory_order_seq_cst);
+                    Encode(lastImage, kCMTimeInvalid);
+                }
+            });
+        }
     }
     if (viewOnly || Stopping()) return;
     if (type == Type::ControlVirtualAudio && len == sizeof(proto::ControlVirtualAudioPayload)) {
@@ -2055,14 +2366,8 @@ void Host::Process(const std::vector<uint8_t>& packet) {
                 if (app) [workspace openApplicationAtURL:app configuration:[NSWorkspaceOpenConfiguration configuration]
                     completionHandler:nil];
             });
-        } else if (action == 3) { // macOS lock-screen action; not a power request.
-            for (bool down : {true, false}) {
-                if (auto event = CGEventCreateKeyboardEvent(source, kVK_ANSI_Q, down)) {
-                    CGEventSetFlags(event, kCGEventFlagMaskControl | kCGEventFlagMaskCommand);
-                    CGEventPost(kCGSessionEventTap, event);
-                    CFRelease(event);
-                }
-            }
+        } else if (action == 3) {
+            dispatch_async(dispatch_get_main_queue(), ^{ PostLockScreenShortcut(); });
         }
         return;
     }
@@ -2389,6 +2694,13 @@ EXPORT int32_t OsmiumMac_StartHost(void* handle, const uint8_t* tag, int32_t fla
 }
 
 EXPORT int32_t OsmiumMac_HostStatus(void* host) { return static_cast<Host*>(host)->status.load(); }
+
+EXPORT int32_t OsmiumMac_RequestScreenLock() {
+    if ([NSThread isMainThread]) return PostLockScreenShortcut();
+    __block bool requested = false;
+    dispatch_sync(dispatch_get_main_queue(), ^{ requested = PostLockScreenShortcut(); });
+    return requested;
+}
 
 EXPORT int32_t OsmiumMac_SendHostAux(void* handle, const uint8_t* data, int32_t len) {
     auto* host = static_cast<Host*>(handle);

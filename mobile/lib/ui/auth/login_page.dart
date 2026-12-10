@@ -1209,7 +1209,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                       height: 50,
                                       decoration: BoxDecoration(
                                         color: ctaReady
-                                            ? brandColor
+                                            ? OsmiumColors.brandLight
                                             : (isDark
                                                   ? const Color(0xFF232733)
                                                   : const Color(0xFFE2E6EC)),
@@ -1223,7 +1223,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                               colors:
                                                   MiuixProgressIndicatorColors(
                                                     foregroundColor: ctaReady
-                                                        ? Colors.white
+                                                        ? OsmiumColors.onBrand
                                                         : OsmiumColors.textMuted(
                                                             isDark,
                                                           ),
@@ -1243,7 +1243,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                                 fontSize: 16.5,
                                                 fontWeight: FontWeight.w600,
                                                 color: ctaReady
-                                                    ? Colors.white
+                                                    ? OsmiumColors.onBrand
                                                     : OsmiumColors.textMuted(
                                                         isDark,
                                                       ),

@@ -24,6 +24,7 @@ class VirtualKeyboardOverlay extends StatefulWidget {
     required this.opacity,
     required this.controller,
     required this.onModeChanged,
+    this.railKeyboardRequest,
     this.visibleHeight,
   });
 
@@ -31,6 +32,7 @@ class VirtualKeyboardOverlay extends StatefulWidget {
   final double opacity;
   final RemoteSessionController controller;
   final ValueChanged<KeyboardOverlayMode> onModeChanged;
+  final int? railKeyboardRequest;
   final ValueNotifier<double>? visibleHeight;
 
   @override
@@ -164,7 +166,9 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     }
 
     if (widget.mode == KeyboardOverlayMode.systemIme &&
-        oldWidget.mode != KeyboardOverlayMode.systemIme) {
+        (oldWidget.mode != KeyboardOverlayMode.systemIme ||
+            (widget.railKeyboardRequest != null &&
+                widget.railKeyboardRequest != oldWidget.railKeyboardRequest))) {
       if (_android) _draftMode = false;
       _releaseAllModifiers();
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -640,7 +644,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
                           ? const Icon(
                               Icons.check_rounded,
                               size: 13,
-                              color: Colors.white,
+                              color: OsmiumColors.onBrand,
                             )
                           : null,
                     ),
@@ -1197,7 +1201,9 @@ class _DarkKeyButtonState extends State<_DarkKeyButton> {
                 fontFamily: OsmiumTheme.fontFamily,
                 fontSize: widget.fontSize,
                 fontWeight: FontWeight.w400,
-                color: Colors.white.withValues(alpha: 0.94),
+                color: widget.active
+                    ? OsmiumColors.onBrand
+                    : Colors.white.withValues(alpha: 0.94),
               ),
             ),
       ),
@@ -1271,7 +1277,9 @@ class _MiniActionChip extends StatelessWidget {
             fontFamily: OsmiumTheme.fontFamily,
             fontSize: 12.5,
             fontWeight: FontWeight.w500,
-            color: Colors.white.withValues(alpha: 0.90),
+            color: active
+                ? OsmiumColors.onBrand
+                : Colors.white.withValues(alpha: 0.90),
           ),
         ),
       ),
@@ -1301,7 +1309,11 @@ class _ActionPill extends StatelessWidget {
           color: primary ? OsmiumColors.brandLight : OsmiumColors.keyboardKeyBg,
           borderRadius: BorderRadius.circular(7),
         ),
-        child: Icon(icon, size: 18, color: Colors.white),
+        child: Icon(
+          icon,
+          size: 18,
+          color: primary ? OsmiumColors.onBrand : Colors.white,
+        ),
       ),
     );
   }

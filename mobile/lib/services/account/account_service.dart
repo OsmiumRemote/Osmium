@@ -1025,6 +1025,7 @@ class AccountService {
     String? cursor,
     String? search,
     String? game,
+    bool favoritesOnly = false,
   }) => _requestScoped(
     'GET',
     '$_exchangePath?${Uri(queryParameters: {
@@ -1032,6 +1033,7 @@ class AccountService {
       'cursor': ?cursor,
       'q': ?search,
       'game': ?game,
+      if (favoritesOnly) 'favorites': '1',
     }).query}',
     scope,
     LayoutExchangePage.fromJson,
@@ -1075,7 +1077,7 @@ class AccountService {
     solveWriteCaptcha: true,
   );
 
-  Future<AccountApiResult<String>> importExchangedLayout(
+  Future<AccountApiResult<({String id, int? uses})>> importExchangedLayout(
     AccountRequestScope scope,
     LayoutExchangeView view,
     String id,
@@ -1083,8 +1085,21 @@ class AccountService {
     'POST',
     '$_exchangePath/import',
     scope,
-    (data) => data['id'] as String,
+    (data) => (id: data['id'] as String, uses: data['uses'] as int?),
     body: {'view': view.name, 'id': id},
+  );
+
+  Future<AccountApiResult<LayoutEngagement>> setLayoutReaction(
+    AccountRequestScope scope,
+    String id,
+    LayoutReaction reaction,
+    bool enabled,
+  ) => _requestScoped(
+    'POST',
+    '$_exchangePath/engagement',
+    scope,
+    LayoutEngagement.fromJson,
+    body: {'id': id, 'action': reaction.name, 'enabled': enabled},
   );
 
   Future<AccountApiResult<String>> deletePublishedLayout(
