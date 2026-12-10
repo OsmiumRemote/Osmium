@@ -524,6 +524,7 @@ public sealed partial class SettingsPage : Page
         s.CloseToTray = CloseToTraySwitch.IsOn;
         s.HideToTrayOnMinimize = HideToTrayOnMinimizeSwitch.IsOn;
         s.ShowLaunchAnimation = ShowLaunchAnimationSwitch.IsOn;
+        s.ConfirmRemoteWindowClose = ConfirmRemoteWindowCloseSwitch.IsOn;
         s.EnableSharedClipboard = SharedClipboardDefaultSwitch.IsOn;
         s.SharedClipboardSyncImages = SharedClipboardImagesSwitch.IsOn;
         s.EnableFileTransfer = FileTransferDefaultSwitch.IsOn;

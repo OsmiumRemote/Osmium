@@ -306,6 +306,7 @@ public sealed partial class RemoteSessionWindow : Window
             }
         };
 
+        AppWindow.Closing += RemoteSessionWindow_Closing;
         Closed += RemoteSessionWindow_Closed;
     }
 
