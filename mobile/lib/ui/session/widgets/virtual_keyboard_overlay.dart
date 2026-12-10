@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -47,10 +48,8 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
   late final _DirectImeClient _directIme;
 
   bool _comboMode = false;
-  bool _ctrlSticky = false;
-  bool _altSticky = false;
-  bool _shiftSticky = false;
-  bool _winSticky = false;
+  final Set<WinKeySpec> _heldModifiers = {};
+  Timer? _modifierReleaseTimer;
   int _pcPage = 0;
 
   /// Only shown when the user toggles staging ("待发") mode inside IME tab.
@@ -72,11 +71,12 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     _directIme = _DirectImeClient(
       onCommitText: _emitDirectText,
       onBackspace: (count) {
-        for (var i = 0; i < count; i++) {
-          _tapPcKey(WinKeys.backspace);
+        _tapPcKey(WinKeys.backspace, immediate: true);
+        for (var i = 1; i < count; i++) {
+          widget.controller.tapKey(WinKeys.backspace, immediate: true);
         }
       },
-      onEnter: () => _tapPcKey(WinKeys.enter),
+      onKey: (key) => _tapPcKey(key, immediate: true),
     );
     HardwareKeyboard.instance.addHandler(_directIme.handleKeyEvent);
     _shownMode = widget.mode;
@@ -121,7 +121,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     }
     final floating = _shownMode == KeyboardOverlayMode.floatingIme;
     final directPhoneIme =
-        _android && _shownMode == KeyboardOverlayMode.systemIme;
+        _android && _shownMode == KeyboardOverlayMode.systemIme && !_draftMode;
     notifier.value = floating || directPhoneIme ? 0 : _barHeight * _shown;
   }
 
@@ -169,7 +169,6 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
         (oldWidget.mode != KeyboardOverlayMode.systemIme ||
             (widget.railKeyboardRequest != null &&
                 widget.railKeyboardRequest != oldWidget.railKeyboardRequest))) {
-      if (_android) _draftMode = false;
       _releaseAllModifiers();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || widget.mode != KeyboardOverlayMode.systemIme) return;
@@ -225,94 +224,99 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
   }
 
   void _emitDirectText(String text) {
-    if (text.isEmpty) return;
-    if (_android) {
-      widget.controller.sendUnicodeText(text);
-      return;
+    var start = 0;
+    for (final match in _imeControlCharacters.allMatches(text)) {
+      _sendImeTextChunk(text.substring(start, match.start));
+      final key = switch (match[0]) {
+        '\b' => WinKeys.backspace,
+        '\t' => WinKeys.tab,
+        '\x1b' => WinKeys.esc,
+        '\x7f' => WinKeys.delete,
+        _ => WinKeys.enter,
+      };
+      _tapPcKey(key, immediate: true);
+      start = match.end;
     }
-    final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-    final parts = normalized.split('\n');
-    for (var i = 0; i < parts.length; i++) {
-      final chunk = parts[i];
-      if (chunk.isNotEmpty) {
-        if ((_ctrlSticky || _altSticky || _winSticky) && chunk.length == 1) {
-          final spec = WinKeys.byLabel[chunk.toUpperCase()];
-          if (spec != null) {
-            _tapPcKey(spec);
-          } else {
-            widget.controller.sendUnicodeText(chunk);
-          }
-        } else {
-          widget.controller.sendUnicodeText(chunk);
-        }
-      }
-      if (i < parts.length - 1) {
-        _tapPcKey(WinKeys.enter);
-      }
-    }
+    _sendImeTextChunk(text.substring(start));
   }
 
-  void _toggleModifier(String name) {
+  static final _imeControlCharacters = RegExp(r'\r\n|[\r\n\t\b\x1b\x7f]');
+
+  void _sendImeTextChunk(String chunk) {
+    if (chunk.isEmpty) return;
+    if (chunk.length == 1 &&
+        (_heldModifiers.contains(WinKeys.lCtrl) ||
+            _heldModifiers.contains(WinKeys.lAlt) ||
+            _heldModifiers.contains(WinKeys.lWin))) {
+      final key = chunk == ' '
+          ? WinKeys.space
+          : WinKeys.byLabel[chunk.toUpperCase()];
+      if (key != null) {
+        _tapPcKey(key, immediate: true);
+        return;
+      }
+    }
+    widget.controller.sendUnicodeText(chunk);
+  }
+
+  void _toggleModifier(WinKeySpec key) {
     OsmiumHaptics.selection();
     setState(() {
-      switch (name) {
-        case 'ctrl':
-          _ctrlSticky = !_ctrlSticky;
-          widget.controller.sendKey(WinKeys.lCtrl, _ctrlSticky);
-          break;
-        case 'alt':
-          _altSticky = !_altSticky;
-          widget.controller.sendKey(WinKeys.lAlt, _altSticky);
-          break;
-        case 'shift':
-          _shiftSticky = !_shiftSticky;
-          widget.controller.sendKey(WinKeys.lShift, _shiftSticky);
-          break;
-        case 'win':
-          _winSticky = !_winSticky;
-          widget.controller.sendKey(WinKeys.lWin, _winSticky);
-          break;
-      }
+      if (_modifierReleaseTimer != null) _releaseAllModifiers();
+      final pressed = !_heldModifiers.remove(key);
+      if (pressed) _heldModifiers.add(key);
+      widget.controller.sendKey(key, pressed);
     });
   }
 
   void _releaseAllModifiers() {
-    if (_ctrlSticky) widget.controller.sendKey(WinKeys.lCtrl, false);
-    if (_altSticky) widget.controller.sendKey(WinKeys.lAlt, false);
-    if (_shiftSticky) widget.controller.sendKey(WinKeys.lShift, false);
-    if (_winSticky) widget.controller.sendKey(WinKeys.lWin, false);
-    _ctrlSticky = false;
-    _altSticky = false;
-    _shiftSticky = false;
-    _winSticky = false;
+    _modifierReleaseTimer?.cancel();
+    _modifierReleaseTimer = null;
+    for (final key in _heldModifiers) {
+      widget.controller.sendKey(key, false);
+    }
+    _heldModifiers.clear();
   }
 
-  void _tapPcKey(WinKeySpec key) {
+  void _tapPcKey(WinKeySpec key, {bool immediate = false}) {
     if (key.vk == WinKeys.enter.vk) {
       OsmiumHaptics.confirm();
     } else {
       OsmiumHaptics.selection();
     }
-    widget.controller.tapKey(key);
-    // In combo mode, keep modifiers latched until user toggles them off.
-    if (!_comboMode &&
-        (_ctrlSticky || _altSticky || _shiftSticky || _winSticky)) {
-      Future.delayed(const Duration(milliseconds: 50), () {
-        if (mounted) setState(_releaseAllModifiers);
-      });
+    widget.controller.tapKey(key, immediate: immediate);
+    if (_comboMode || _heldModifiers.isEmpty) return;
+    if (immediate) {
+      setState(_releaseAllModifiers);
+      return;
     }
+    _modifierReleaseTimer?.cancel();
+    _modifierReleaseTimer = Timer(
+      const Duration(milliseconds: 50),
+      () => setState(_releaseAllModifiers),
+    );
   }
 
   void _submitImeText() {
     final text = _imeCtrl.text;
     if (text.isNotEmpty) {
       OsmiumHaptics.confirm();
-      widget.controller.sendUnicodeText(text);
+      _emitDirectText(text);
       _imeCtrl.clear();
     }
   }
 
   void _openPhoneIme({bool draft = false}) {
+    if (widget.mode == KeyboardOverlayMode.systemIme) {
+      if (_draftMode != draft) {
+        _toggleDraftMode();
+      } else if (draft) {
+        _imeFocus.requestFocus();
+      } else {
+        _directIme.open();
+      }
+      return;
+    }
     _draftMode = draft;
     widget.onModeChanged(KeyboardOverlayMode.systemIme);
   }
@@ -501,7 +505,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     if (widget.mode == KeyboardOverlayMode.floatingIme) {
       return _buildFloatingKeyboard(context, isZh);
     }
-    if (_android && isIme) return const SizedBox.shrink();
+    if (_android && isIme && !_draftMode) return const SizedBox.shrink();
     if (_shownMode == KeyboardOverlayMode.floatingIme) {
       return const SizedBox.shrink();
     }
@@ -662,40 +666,30 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
                 ),
               ),
             ),
-          Expanded(
-            child: _DarkKeyButton(
-              label: 'Ctrl',
-              active: _ctrlSticky,
-              height: height,
-              onTap: () => _toggleModifier('ctrl'),
+          for (final (label, key) in const [
+            ('Ctrl', WinKeys.lCtrl),
+            ('LShift', WinKeys.lShift),
+            ('RShift', WinKeys.rShift),
+            ('Alt', WinKeys.lAlt),
+          ]) ...[
+            Expanded(
+              child: _DarkKeyButton(
+                label: label,
+                active: _heldModifiers.contains(key),
+                height: height,
+                fontSize: 12,
+                onTap: () => _toggleModifier(key),
+              ),
             ),
-          ),
-          const SizedBox(width: 6),
+            const SizedBox(width: 6),
+          ],
           Expanded(
             child: _DarkKeyButton(
-              label: 'Shift',
-              active: _shiftSticky,
+              active: _heldModifiers.contains(WinKeys.lWin),
               height: height,
-              onTap: () => _toggleModifier('shift'),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: _DarkKeyButton(
-              label: 'Alt',
-              active: _altSticky,
-              height: height,
-              onTap: () => _toggleModifier('alt'),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: _DarkKeyButton(
-              active: _winSticky,
-              height: height,
-              onTap: () => _toggleModifier('win'),
+              onTap: () => _toggleModifier(WinKeys.lWin),
               child: _WinLogoGlyph(
-                color: _winSticky
+                color: _heldModifiers.contains(WinKeys.lWin)
                     ? Colors.white
                     : Colors.white.withValues(alpha: 0.88),
               ),
@@ -1325,16 +1319,17 @@ class _DirectImeClient with TextInputClient {
   _DirectImeClient({
     required this.onCommitText,
     required this.onBackspace,
-    required this.onEnter,
+    required this.onKey,
   });
 
   final ValueChanged<String> onCommitText;
   final ValueChanged<int> onBackspace;
-  final VoidCallback onEnter;
+  final ValueChanged<WinKeySpec> onKey;
 
   static const int _sentinelCodeUnit = 0x200B;
   static const String _sentinelChar = '\u200B';
   static const int _sentinelCount = 8;
+  static const int _maxContextLength = 512;
   static final String _sentinel = _sentinelChar * _sentinelCount;
   static final TextEditingValue _idleValue = TextEditingValue(
     text: _sentinel,
@@ -1352,7 +1347,7 @@ class _DirectImeClient with TextInputClient {
   TextInputConnection? _connection;
   TextEditingValue _lastValue = _idleValue;
   int _anchorSentinels = _sentinelCount;
-  String _sentPrefix = '';
+  String _committedText = '';
 
   void open() {
     if (_connection != null && _connection!.attached) {
@@ -1366,10 +1361,7 @@ class _DirectImeClient with TextInputClient {
 
   void close() {
     final conn = _connection;
-    _connection = null;
-    _lastValue = _idleValue;
-    _anchorSentinels = _sentinelCount;
-    _sentPrefix = '';
+    connectionClosed();
     if (conn != null && conn.attached) {
       conn.close();
     }
@@ -1378,7 +1370,7 @@ class _DirectImeClient with TextInputClient {
   void _resetBuffer() {
     _lastValue = _idleValue;
     _anchorSentinels = _sentinelCount;
-    _sentPrefix = '';
+    _committedText = '';
     final conn = _connection;
     if (conn != null && conn.attached) {
       conn.setEditingState(_idleValue);
@@ -1388,13 +1380,38 @@ class _DirectImeClient with TextInputClient {
   @override
   TextEditingValue? get currentTextEditingValue => _lastValue;
 
+  bool _isComposing(TextEditingValue value) =>
+      value.isComposingRangeValid && !value.composing.isCollapsed;
+
+  static final _editingKeys = <LogicalKeyboardKey, WinKeySpec>{
+    LogicalKeyboardKey.backspace: WinKeys.backspace,
+    LogicalKeyboardKey.delete: WinKeys.delete,
+    LogicalKeyboardKey.enter: WinKeys.enter,
+    LogicalKeyboardKey.numpadEnter: WinKeys.enter,
+    LogicalKeyboardKey.tab: WinKeys.tab,
+    LogicalKeyboardKey.escape: WinKeys.esc,
+    LogicalKeyboardKey.arrowLeft: WinKeys.arrowLeft,
+    LogicalKeyboardKey.arrowRight: WinKeys.arrowRight,
+    LogicalKeyboardKey.arrowUp: WinKeys.arrowUp,
+    LogicalKeyboardKey.arrowDown: WinKeys.arrowDown,
+    LogicalKeyboardKey.home: WinKeys.home,
+    LogicalKeyboardKey.end: WinKeys.end,
+    LogicalKeyboardKey.pageUp: WinKeys.pageUp,
+    LogicalKeyboardKey.pageDown: WinKeys.pageDown,
+  };
+
   bool handleKeyEvent(KeyEvent event) {
     if (_connection?.attached != true ||
-        event.logicalKey != LogicalKeyboardKey.backspace ||
-        (_lastValue.composing.isValid && !_lastValue.composing.isCollapsed)) {
+        event.synthesized ||
+        _isComposing(_lastValue)) {
       return false;
     }
-    if (event is KeyDownEvent || event is KeyRepeatEvent) onBackspace(1);
+    final key = _editingKeys[event.logicalKey];
+    if (key == null) return false;
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      onKey(key);
+      if (_lastValue != _idleValue) _resetBuffer();
+    }
     return true;
   }
 
@@ -1403,16 +1420,12 @@ class _DirectImeClient with TextInputClient {
 
   @override
   void updateEditingValue(TextEditingValue value) {
+    final previous = _lastValue;
+    if (value == previous) return;
     _lastValue = value;
     final text = value.text;
-    final composing = value.composing;
-    final isComposing =
-        composing.isValid &&
-        !composing.isCollapsed &&
-        composing.start >= 0 &&
-        composing.end <= text.length;
-
-    final committedEnd = isComposing ? composing.start : text.length;
+    final isComposing = _isComposing(value);
+    final committedEnd = isComposing ? value.composing.start : text.length;
     var leadingSentinels = 0;
     while (leadingSentinels < math.min(committedEnd, _anchorSentinels) &&
         text.codeUnitAt(leadingSentinels) == _sentinelCodeUnit) {
@@ -1420,46 +1433,59 @@ class _DirectImeClient with TextInputClient {
     }
 
     final committed = text.substring(leadingSentinels, committedEnd);
+    if (isComposing &&
+        (value.composing.end < text.length ||
+            _committedText.startsWith(committed))) {
+      return;
+    }
 
     var deletedSentinels = 0;
     if (committed.isEmpty && !isComposing) {
-      if (leadingSentinels > 0 && leadingSentinels < _anchorSentinels) {
+      if (leadingSentinels > 0) {
         deletedSentinels = _anchorSentinels - leadingSentinels;
-      } else if (leadingSentinels == 0 && text.isEmpty) {
+      } else if (_anchorSentinels > 0 &&
+          _committedText.isEmpty &&
+          !_isComposing(previous)) {
         deletedSentinels = 1;
       }
     }
 
     _sendCommittedChange(committed, deletedSentinels);
 
-    if (isComposing) {
-      _anchorSentinels = leadingSentinels;
-      _sentPrefix = committed;
-    } else if (committed.isNotEmpty ||
-        leadingSentinels <= 2 ||
-        leadingSentinels > _sentinelCount) {
+    _anchorSentinels = leadingSentinels;
+    _committedText = committed;
+    if (!isComposing &&
+        value.selection.isCollapsed &&
+        value.selection.extentOffset == text.length &&
+        (committed.length >= _maxContextLength ||
+            (committed.isEmpty && leadingSentinels <= 2))) {
       _resetBuffer();
-    } else {
-      _anchorSentinels = leadingSentinels;
-      _sentPrefix = '';
     }
   }
 
   @override
   void performAction(TextInputAction action) {
-    final text = _lastValue.text;
-    var leading = 0;
-    while (leading < math.min(text.length, _anchorSentinels) &&
-        text.codeUnitAt(leading) == _sentinelCodeUnit) {
-      leading++;
+    if (_isComposing(_lastValue) ||
+        (action == TextInputAction.newline &&
+            defaultTargetPlatform == TargetPlatform.iOS)) {
+      return;
     }
-    _sendCommittedChange(text.substring(leading), 0);
-    onEnter();
-    _resetBuffer();
+    switch (action) {
+      case TextInputAction.newline:
+      case TextInputAction.done:
+      case TextInputAction.send:
+      case TextInputAction.go:
+      case TextInputAction.search:
+      case TextInputAction.unspecified:
+        onKey(WinKeys.enter);
+        if (_lastValue != _idleValue) _resetBuffer();
+      default:
+        break;
+    }
   }
 
   void _sendCommittedChange(String committed, int deletedSentinels) {
-    final previous = _sentPrefix.characters.toList();
+    final previous = _committedText.characters.toList();
     final next = committed.characters.toList();
     var shared = 0;
     while (shared < math.min(previous.length, next.length) &&
@@ -1486,6 +1512,6 @@ class _DirectImeClient with TextInputClient {
     _connection = null;
     _lastValue = _idleValue;
     _anchorSentinels = _sentinelCount;
-    _sentPrefix = '';
+    _committedText = '';
   }
 }

@@ -14,7 +14,7 @@ import {
   RegisteredInfo,
   SignalClient
 } from './proto/SignalClient';
-import { Candidate, VideoChunkInfo, Wire, WireCodec, WireFrame } from './proto/Wire';
+import { Candidate, HostFpsLimit, VideoChunkInfo, Wire, WireCodec, WireFrame } from './proto/Wire';
 import { UdpTransport } from './proto/UdpTransport';
 
 /** Live numbers surfaced to the session HUD. */
@@ -92,6 +92,7 @@ export class SessionController {
   onSnapshot: ((snapshot: SessionSnapshot) => void) | null = null;
   onVideoConfig: ((codecId: number, width: number, height: number) => void) | null = null;
   onVideoFrame: ((data: Uint8Array, isKeyFrame: boolean, captureTimeUs: number) => void) | null = null;
+  onWindowsFpsLimit: ((requested: number, max: number) => void) | null = null;
   onError: ((message: string) => void) | null = null;
   onEnded: ((reason: string) => void) | null = null;
 
@@ -127,6 +128,7 @@ export class SessionController {
   private snapshot: SessionSnapshot = new SessionSnapshot();
   private negotiated: boolean = false;
   private firstFrameSeen: boolean = false;
+  private windowsFpsLimit: HostFpsLimit | null = null;
   private frameCountWindow: number = 0;
   private byteCountWindow: number = 0;
   private lastStatsAt: number = 0;
@@ -726,6 +728,11 @@ export class SessionController {
       return;
     }
     if (type === Wire.APP_HOST_STATUS_JSON) {
+      const limit = WireCodec.parseWindowsFpsLimit(payload);
+      if (limit?.requested !== this.windowsFpsLimit?.requested || limit?.max !== this.windowsFpsLimit?.max) {
+        this.windowsFpsLimit = limit;
+        if (this.firstFrameSeen) this.notifyWindowsFpsLimit();
+      }
       return;
     }
     if (type === Wire.APP_VIDEO_FEC) {
@@ -942,7 +949,8 @@ export class SessionController {
     if (isKey) {
       this.snapshot.keyFrames++;
     }
-    if (!this.firstFrameSeen && (isKey || total > 0)) {
+    const firstFrame = !this.firstFrameSeen && (isKey || total > 0);
+    if (firstFrame) {
       this.firstFrameSeen = true;
       const signal = this.signal;
       if (signal !== null) {
@@ -957,6 +965,14 @@ export class SessionController {
     const frameCb = this.onVideoFrame;
     if (frameCb !== null) {
       frameCb(frameData, isKey, captureUs);
+    }
+    if (firstFrame) this.notifyWindowsFpsLimit();
+  }
+
+  private notifyWindowsFpsLimit(): void {
+    const limit = this.windowsFpsLimit;
+    if (limit !== null && limit.requested === this.config.fps) {
+      this.onWindowsFpsLimit?.(limit.requested, limit.max);
     }
   }
 
@@ -1077,6 +1093,7 @@ export class SessionController {
     this.authResolver = null;
     this.registeredResolver = null;
     this.firstFrameSeen = false;
+    this.windowsFpsLimit = null;
     this.chunks = [];
     this.keyChunks = [];
     this.keyFrameId = -1;

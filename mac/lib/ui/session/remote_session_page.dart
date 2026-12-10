@@ -42,7 +42,6 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
   bool _starting = false;
   int _buttons = 0;
   Offset _scrollRemainder = Offset.zero;
-  String? _shownToast;
 
   @override
   void initState() {
@@ -111,10 +110,11 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
       return;
     }
     final toast = _session.toastMessage;
-    if (!mounted || _closing || toast == null || toast == _shownToast) return;
-    _shownToast = toast;
+    if (!mounted || _closing || toast == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_closing) OsmiumToast.show(context, toast);
+      if (!mounted || _closing || _session.toastMessage != toast) return;
+      _session.clearToast();
+      OsmiumToast.show(context, toast);
     });
   }
 

@@ -138,12 +138,17 @@ public sealed class HostDesktopPairDto
     [JsonPropertyName("requestId")] public uint RequestId { get; set; }
 }
 
+public sealed record HostFpsLimitDto(
+    [property: JsonPropertyName("requested")] int Requested,
+    [property: JsonPropertyName("max")] int Max);
+
 public sealed class HostSessionStatusDto
 {
     [JsonPropertyName("desktopPair")] public HostDesktopPairDto? DesktopPair { get; set; }
     [JsonPropertyName("sessionVirtualDisplay")] public HostSessionVirtualDisplayDto? SessionVirtualDisplay { get; set; }
     [JsonPropertyName("systemDisplay")] public HostSystemDisplayDto? SystemDisplay { get; set; }
     [JsonPropertyName("keyboard")] public HostKeyboardStatusDto? Keyboard { get; set; }
+    [JsonPropertyName("windowsFpsLimit")] public HostFpsLimitDto? WindowsFpsLimit { get; set; }
 
     [JsonPropertyName("transportRoute")]
     public int TransportRoute { get; set; }
