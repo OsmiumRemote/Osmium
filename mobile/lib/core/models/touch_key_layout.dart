@@ -16,12 +16,33 @@ enum TouchButtonAction {
 
   /// A virtual stick mapped to up to four direction keys, e.g. WASD.
   joystick,
+
+  wheelUp('WheelUp'),
+  wheelDown('WheelDown'),
+  toggleVisibility('ToggleMappedButtons');
+
+  const TouchButtonAction([this.commandKey]);
+
+  final String? commandKey;
+
+  bool get canHold => commandKey == null && this != joystick;
+
+  static TouchButtonAction decode(int index, String keyLabel) {
+    if (index == key.index) {
+      for (final action in values) {
+        if (action.commandKey == keyLabel) return action;
+      }
+    }
+    return index >= 0 && index <= joystick.index ? values[index] : key;
+  }
 }
 
 /// One virtual button of a touch layout.
 class TouchButtonSpec {
   static const double minSize = 0.04;
   static const double maxSize = 0.4;
+  static const int maxLabelLength = 32;
+  static const int maxComboKeys = 6;
 
   const TouchButtonSpec({
     required this.id,
@@ -51,7 +72,6 @@ class TouchButtonSpec {
   /// Key label for [TouchButtonAction.key].
   final String keyLabel;
 
-  /// Ordered key labels for [TouchButtonAction.combo]; modifiers come first.
   final List<String> comboLabels;
 
   /// Mouse button id for [TouchButtonAction.mouse].
@@ -67,8 +87,9 @@ class TouchButtonSpec {
   final bool stickAsWheel;
   final bool toggle;
   final bool? _aimDrag;
-  bool get aimDrag =>
-      action != TouchButtonAction.joystick && (_aimDrag ?? true);
+  bool get canAimDrag =>
+      action.canHold || (action == TouchButtonAction.joystick && !stickAsWheel);
+  bool get aimDrag => canAimDrag && (_aimDrag ?? action.canHold);
 
   /// Normalized position inside the picture area.
   final double x;
@@ -119,8 +140,10 @@ class TouchButtonSpec {
   Map<String, dynamic> toJson() => {
     'id': id,
     'label': label,
-    'action': action.index,
-    'keyLabel': keyLabel,
+    'action': action.commandKey == null
+        ? action.index
+        : TouchButtonAction.key.index,
+    'keyLabel': action.commandKey ?? keyLabel,
     'comboLabels': comboLabels,
     'mouseButton': mouseButton,
     'stickLabels': stickLabels,
@@ -136,17 +159,17 @@ class TouchButtonSpec {
 
   factory TouchButtonSpec.fromJson(Map<String, dynamic> json) {
     final actionIndex = (json['action'] as num?)?.toInt() ?? 0;
+    final keyLabel = (json['keyLabel'] ?? '').toString();
+    final action = TouchButtonAction.decode(actionIndex, keyLabel);
     final aimDrag = json['aimDrag'];
     return TouchButtonSpec(
       id: (json['id'] ?? '').toString(),
       label: (json['label'] ?? '').toString(),
-      action: actionIndex >= 0 && actionIndex < TouchButtonAction.values.length
-          ? TouchButtonAction.values[actionIndex]
-          : TouchButtonAction.key,
-      keyLabel: (json['keyLabel'] ?? '').toString(),
-      comboLabels: _stringList(json['comboLabels']),
+      action: action,
+      keyLabel: action.commandKey == null ? keyLabel : '',
+      comboLabels: _stringList(json['comboLabels'], maxComboKeys),
       mouseButton: (json['mouseButton'] as num?)?.toInt() ?? 0,
-      stickLabels: _stringList(json['stickLabels']),
+      stickLabels: _stringList(json['stickLabels'], 4),
       sprintShift: json['sprintShift'] == true,
       stickAsWheel: json['stickAsWheel'] == true,
       toggle: json['toggle'] == true,
@@ -162,9 +185,9 @@ class TouchButtonSpec {
     );
   }
 
-  static List<String> _stringList(dynamic raw) {
+  static List<String> _stringList(dynamic raw, int limit) {
     if (raw is! List) return const <String>[];
-    return raw.map((e) => e.toString()).toList();
+    return raw.take(limit).map((e) => e.toString()).toList();
   }
 }
 
@@ -302,13 +325,19 @@ WinKeySpec? resolveTouchKey(String label) {
 }
 
 const Map<String, WinKeySpec> _namedTouchKeys = {
-  'ctrl': WinKeys.ctrl,
-  'control': WinKeys.ctrl,
-  'alt': WinKeys.alt,
-  'shift': WinKeys.shift,
+  'ctrl': WinKeys.lCtrl,
+  'control': WinKeys.lCtrl,
+  'lctrl': WinKeys.lCtrl,
+  'rctrl': WinKeys.rCtrl,
+  'alt': WinKeys.lAlt,
+  'lalt': WinKeys.lAlt,
+  'ralt': WinKeys.rAlt,
+  'shift': WinKeys.lShift,
   'lshift': WinKeys.lShift,
   'rshift': WinKeys.rShift,
   'win': WinKeys.lWin,
+  'lwin': WinKeys.lWin,
+  'rwin': WinKeys.rWin,
   'meta': WinKeys.lWin,
   'space': WinKeys.space,
   'esc': WinKeys.esc,
@@ -319,6 +348,12 @@ const Map<String, WinKeySpec> _namedTouchKeys = {
   'backspace': WinKeys.backspace,
   'delete': WinKeys.delete,
   'insert': WinKeys.insert,
+  'capslock': WinKeys.capsLock,
+  'numlock': WinKeys.numLock,
+  'scrolllock': WinKeys.scrollLock,
+  'pause': WinKeys.pause,
+  'printscreen': WinKeys.printScreen,
+  'menu': WinKeys.contextMenu,
   'home': WinKeys.home,
   'end': WinKeys.end,
   'pageup': WinKeys.pageUp,
@@ -340,77 +375,6 @@ const Map<String, WinKeySpec> _namedTouchKeys = {
   'f11': WinKeys.f11,
   'f12': WinKeys.f12,
 };
-
-/// Key labels offered by the picker, in reading order.
-const List<String> touchKeyPalette = <String>[
-  'A',
-  'B',
-  'C',
-  'D',
-  'E',
-  'F',
-  'G',
-  'H',
-  'I',
-  'J',
-  'K',
-  'L',
-  'M',
-  'N',
-  'O',
-  'P',
-  'Q',
-  'R',
-  'S',
-  'T',
-  'U',
-  'V',
-  'W',
-  'X',
-  'Y',
-  'Z',
-  '0',
-  '1',
-  '2',
-  '3',
-  '4',
-  '5',
-  '6',
-  '7',
-  '8',
-  '9',
-  'F1',
-  'F2',
-  'F3',
-  'F4',
-  'F5',
-  'F6',
-  'F7',
-  'F8',
-  'F9',
-  'F10',
-  'F11',
-  'F12',
-  'Space',
-  'Esc',
-  'Enter',
-  'Tab',
-  'Backspace',
-  'Delete',
-  'Up',
-  'Down',
-  'Left',
-  'Right',
-];
-
-/// Modifier labels that can prefix a combination.
-const List<String> touchModifierPalette = <String>[
-  'Ctrl',
-  'Alt',
-  'LShift',
-  'RShift',
-  'Win',
-];
 
 /// Default direction labels of a virtual stick.
 const List<String> touchStickPalette = <String>['W', 'A', 'S', 'D'];
@@ -444,5 +408,11 @@ String describeTouchButton(TouchButtonSpec button) {
         if (button.stickAsWheel) OsmiumStrings.wheelKey,
       ];
       return mods.isEmpty ? dirs : '$dirs + ${mods.join(' + ')}';
+    case TouchButtonAction.wheelUp:
+      return OsmiumStrings.touchWheelUp;
+    case TouchButtonAction.wheelDown:
+      return OsmiumStrings.touchWheelDown;
+    case TouchButtonAction.toggleVisibility:
+      return OsmiumStrings.touchToggleButtons;
   }
 }

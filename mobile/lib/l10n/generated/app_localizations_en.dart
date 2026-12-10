@@ -70,6 +70,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get showButtons => 'Show buttons';
 
   @override
+  String get hideButtons => 'Hide buttons';
+
+  @override
   String get gameMode => 'Right-hand look';
 
   @override
@@ -245,6 +248,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get comboKey => 'Combo';
 
   @override
+  String get touchComboHint => 'Select keys in press order';
+
+  @override
   String get mouse => 'Mouse';
 
   @override
@@ -258,6 +264,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mouseRight => 'Right button';
+
+  @override
+  String get touchWheelUp => 'Wheel up';
+
+  @override
+  String get touchWheelDown => 'Wheel down';
+
+  @override
+  String get touchToggleButtons => 'Show or hide buttons';
 
   @override
   String get shortMouseLeft => 'Left';
@@ -613,6 +628,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get externalMouseSensitivity => 'External mouse sensitivity';
+
+  @override
+  String get externalScrollSensitivity => 'External scroll sensitivity';
 
   @override
   String get ime => 'IME';
@@ -1376,6 +1394,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get precisionMouse => 'Precision mouse';
+
+  @override
+  String get precisionMouseAcceleration => 'Mouse acceleration';
+
+  @override
+  String get defaultPrecisionMouseAcceleration =>
+      'Default precision mouse acceleration';
 
   @override
   String get precisionMagnifier => 'Precision magnifier';
