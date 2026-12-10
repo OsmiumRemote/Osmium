@@ -365,6 +365,7 @@ class SignalingClient {
   final bool Function(Map<String, dynamic>)? _windowSend;
   final Future<bool> Function(Duration)? _windowEnsure;
   bool Function(String sessionId, String message)? forwardSessionWindowMessage;
+  bool Function(String sessionId, String message)? forwardFileWindowMessage;
 
   Map<String, Object> get sessionWindowState => {
     'state': _state.index,
@@ -1196,8 +1197,12 @@ class SignalingClient {
 
     final type = (root['type'] ?? '').toString();
     final sid = root['sessionId'];
-    if (sid is String && forwardSessionWindowMessage?.call(sid, raw) == true &&
-        type != 'session_end' && type != 'session_end_ack' && type != 'session_established') {
+    if (sid is String &&
+        (forwardFileWindowMessage?.call(sid, raw) == true ||
+            forwardSessionWindowMessage?.call(sid, raw) == true) &&
+        type != 'session_end' &&
+        type != 'session_end_ack' &&
+        type != 'session_established') {
       return;
     }
     switch (type) {

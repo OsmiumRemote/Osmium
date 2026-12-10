@@ -36,14 +36,8 @@ class FileTransferWindows {
     final window = _FileWindow(target, name, port);
     _windows[target] = window;
     final signaling = _app.signaling;
-    final previous = signaling.forwardSessionWindowMessage;
-    bool forward(String session, String raw) =>
-        _forward(session, raw) || (previous?.call(session, raw) ?? false);
-    // Install one shared callback while any file window is open.
     if (_windows.length == 1) {
-      _previousForward = previous;
-      _forwardHandler = forward;
-      signaling.forwardSessionWindowMessage = forward;
+      signaling.forwardFileWindowMessage = _forward;
     }
     final state = signaling.stateStream.listen((_) => _publish(window));
     final auth = signaling.accountAuthStatusStream.listen(
@@ -62,9 +56,6 @@ class FileTransferWindows {
       _detach(window);
     }
   }
-
-  bool Function(String, String)? _previousForward;
-  bool Function(String, String)? _forwardHandler;
 
   Map<String, Object> _state() => {
     'signaling': _app.signaling.sessionWindowState,
@@ -200,8 +191,8 @@ class FileTransferWindows {
       _end(window, entry.key, entry.value);
     }
     if (_windows.isEmpty &&
-        _app.signaling.forwardSessionWindowMessage == _forwardHandler) {
-      _app.signaling.forwardSessionWindowMessage = _previousForward;
+        _app.signaling.forwardFileWindowMessage == _forward) {
+      _app.signaling.forwardFileWindowMessage = null;
     }
   }
 
