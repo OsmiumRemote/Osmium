@@ -54,7 +54,7 @@
 
 ## 注意事项
 
-- Windows从源码构建客户端见[构建说明](./.github/CONTRIBUTING.md#getting-started)。
+- Windows 从源码构建客户端见[构建说明](./.github/CONTRIBUTING.md#getting-started)。
 - 桌面端需要 Windows 10 2004 及以上或 Windows 11 22H2+ 系统，建议使用支持硬件编解码的显卡以获得更好的4K高帧率体验
 - 安装可选虚拟外设驱动或配置系统服务开机自启需要**管理员权限**
 - **隐私屏**、**快速启动**与**远程电源/网络唤醒**需在被控端设置中开启对应授权，网络唤醒同时需主板 BIOS 与网卡支持
