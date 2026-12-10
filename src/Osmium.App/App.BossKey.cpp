@@ -4,6 +4,9 @@
 
 module Osmium.App;
 
+import std;
+import winrt_base;
+import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.UI.Xaml.Input;
 import winrtplus.Microsoft.UI.Interop;
@@ -96,11 +99,13 @@ namespace winrt::Osmium::implementation
 
         std::uint32_t modifiers = m_settingsModel.BossKeyModifiers;
         std::uint32_t key = m_settingsModel.BossKeyVirtualKey;
-        TextBox input;
-        input.PlaceholderText(LocalizationService::GetString(L"Set_BossKeyPrompt"));
-        input.IsReadOnly(true);
+        const auto rootElement = m_window.Content().as<FrameworkElement>();
+        auto dialog = rootElement.Resources().Lookup(box_value(L"bossKeyDialog")).as<ContentDialog>();
+        auto input = dialog.Content().as<TextBox>();
+        dialog.XamlRoot(root);
+        dialog.RequestedTheme(rootElement.ActualTheme());
         input.Text(m_settingsViewModel.BossKeyText());
-        input.KeyDown([&](auto const&, KeyRoutedEventArgs const& args)
+        auto keyDownRevoker = input.KeyDown(winrt::auto_revoke, [&modifiers, &key, input](auto const&, KeyRoutedEventArgs const& args)
         {
             const auto virtualKey = static_cast<std::uint32_t>(args.Key());
             if (virtualKey == VK_SHIFT || virtualKey == VK_CONTROL || virtualKey == VK_MENU ||
@@ -112,15 +117,8 @@ namespace winrt::Osmium::implementation
             input.Text(winrt::hstring(BossKeyController::Format(modifiers, key)));
             args.Handled(true);
         });
-
-        ContentDialog dialog;
-        dialog.XamlRoot(root);
-        dialog.Title(box_value(hstring(LocalizationService::GetString(L"Set_BossKey"))));
-        dialog.Content(input);
-        dialog.PrimaryButtonText(LocalizationService::GetString(L"Acc_SaveBtn"));
-        dialog.CloseButtonText(LocalizationService::GetString(L"Assist_CancelBtn"));
-        dialog.DefaultButton(ContentDialogButton::Primary);
         if (co_await dialog.ShowAsync() != ContentDialogResult::Primary) co_return;
+        keyDownRevoker.revoke();
         if (!BossKeyController::IsValid(modifiers, key))
         {
             ShowErrorDialog(LocalizationService::GetString(L"Set_BossKeyInvalid"));

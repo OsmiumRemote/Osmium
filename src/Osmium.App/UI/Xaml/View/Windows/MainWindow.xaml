@@ -21,6 +21,9 @@
             <ResourceDictionary>
                 <essential:ModernStandardWindowContextMenu x:Name="Menu" Window="{x:Bind Window}" />
                 <essential:ModernWindowCaptionButtonToolTip x:Name="CaptionButtonToolTip" Window="{x:Bind Window}" />
+                <ContentDialog x:Key="bossKeyDialog" x:Uid="Xaml_BossKeyDialog" DefaultButton="Primary">
+                    <TextBox x:Uid="Xaml_BossKeyDialog_Prompt" IsReadOnly="True" />
+                </ContentDialog>
                 <ContentDialog
                     x:Key="approvalDialog"
                     x:Uid="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Incoming_remote_session_Title"
