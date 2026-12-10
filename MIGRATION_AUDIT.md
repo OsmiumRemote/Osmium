@@ -2,10 +2,79 @@
 
 Updated: 2026-12-10
 Branch: `feat/cpp`
-Current local HEAD: `9e93ae0`
-Local integration base: `db839fb`
+Historical local HEAD: `9e93ae0`
+Historical local integration base: `db839fb`
 
 This is a working coverage ledger for the Windows migration. A mapped implementation means the code path exists in C++; it does not imply end-to-end runtime equivalence has been verified.
+
+
+## PR #108 — remote source audit (2026-12-10)
+
+- Upstream PR: [OsmiumRemote/Osmium#108](https://github.com/OsmiumRemote/Osmium/pull/108), open/draft when inspected.
+- Reviewed PR head: [`a01ac84452943cc1ba4a3ffa1139d28890d74770`](https://github.com/hoshiizumiya/Osmium/tree/a01ac84452943cc1ba4a3ffa1139d28890d74770).
+- Comparison base: [`865d7390995276538bb7744fac7d374b6e30d5ba`](https://github.com/OsmiumRemote/Osmium/tree/865d7390995276538bb7744fac7d374b6e30d5ba) (PR target `master` at inspection, not the historical local baseline).
+- Scope: recursive tracked-tree inventory, project registration, selected C# and C++ implementation bodies, settings persistence, LAN pairing/session lifetime, Quick Launch, and packaging workflow. No Windows compilation, execution, or complete method-by-method review was performed. Existing local findings below are historical evidence, not new runtime results.
+
+**Disposition: source-language conversion is substantially complete; behavior parity is incomplete and merge readiness is not established.** The following findings supersede earlier general completion statements where they conflict.
+
+### Source and project inventory
+
+| Windows source area | C# files at PR base | C# files at PR head |
+| --- | ---: | ---: |
+| `src/Osmium.App` | 91 | 0 |
+| `src/Osmium.Core` | 59 | 2 |
+| `src/Osmium.Update` | 4 | 0 |
+| `src/Osmium.Updater` | 5 | 0 |
+| Total | 159 | 2 |
+
+Both recursive Git trees reported no truncation. The earlier 137-file figure refers to a different local baseline and is not the PR denominator. The remaining `src/Osmium.Core/Network/Lan/LanRemoteService.cs` and `src/Osmium.Core/Network/P2PCoordinator.Lan.cs` are reference fragments: no C# project remains under these four source roots. The SDL generator and `scripts/CleanEnvironmentLauncher` C# utility are outside this application migration scope.
+
+- `Osmium.slnx` references six C++ projects (App, Updater, engine, VDD, SDL, Opus) with x64 and ARM64 configurations.
+- App declares 219 `ClCompile`, 42 `Midl`, 23 `Page`, one `ApplicationDefinition`, and two `ResourceCompile` entries; Updater declares 22 `ClCompile`, one `Midl`, one `Page`, and one `ResourceCompile` entry. All literal paths in the inspected compile/include/IDL/XAML/resource-compile items resolve in the tracked tree, including Updater's shared App Core sources. This checks registration, not evaluated MSBuild or generated files.
+- Unlisted checked-in headers: App `pch.h`, `XamlWorkaround.h`; Updater `pch.h`. Both projects disable precompiled headers, enable `BuildStlModules` and `CppWinRTBuildModule`, and set `stdcpp23`. The unlisted headers are cleanup candidates, not proven missing build inputs. Audit actual include references before deleting them. Core contains 82 named module-interface files; comprehensive direct-import and global-module-fragment review is outstanding.
+- English and Chinese `Resources.resw` each contain 1,918 data names, with no names unique to either language. This is key-set parity, not validation of every x:Uid/property pair or the generated PRI/XBF resource index.
+- At inspection, no pull_request workflow runs in the upstream repository or push workflow runs in the fork were returned for the reviewed SHA. The Windows workflow is manually dispatched. The App is built through MSBuild; `scripts/prepare-windows-update.ps1` separately builds the native Updater, checks its executable, and writes the update manifests. The App build job does not explicitly run setup-msbuild (the native job does); runner discovery, vcpkg restore, both architecture builds, installer contents, signed update and rollback remain unverified. The remaining .NET setup step is not evidence of a managed App runtime dependency.
+
+### Confirmed migration gaps
+
+P0 = security/privacy or essential session lifecycle; P1 = material user-facing or persistent-state regression. These are static findings, not newly reproduced runtime incidents.
+
+| Priority / status | Legacy behavior and evidence | Current implementation and required completion |
+| --- | --- | --- |
+| P0 — missing | [`OsmiumSettings.cs:817`](https://github.com/OsmiumRemote/Osmium/blob/865d7390995276538bb7744fac7d374b6e30d5ba/src/Osmium.Core/Models/OsmiumSettings.cs#L817-L822) defines `HostLockScreenAfterSession` (default false); [SettingsPage.xaml:587](https://github.com/OsmiumRemote/Osmium/blob/865d7390995276538bb7744fac7d374b6e30d5ba/src/Osmium.App/Views/SettingsPage.xaml#L587-L590) exposes it; [host teardown:1991](https://github.com/OsmiumRemote/Osmium/blob/865d7390995276538bb7744fac7d374b6e30d5ba/src/Osmium.Core/Network/P2PCoordinator.HostSession.cs#L1989-L1993) gates locking on an established session and the setting, then [calls LockWorkStation](https://github.com/OsmiumRemote/Osmium/blob/865d7390995276538bb7744fac7d374b6e30d5ba/src/Osmium.Core/Network/P2PCoordinator.HostSession.cs#L2151-L2156). | No corresponding field in `Core/OsmiumSettings.ixx`, JSON read/write in `Core/SettingsService.cpp`, or control in SettingsPage/SettingsViewModel was found. [`FinishHostSession`](https://github.com/hoshiizumiya/Osmium/blob/a01ac84452943cc1ba4a3ffa1139d28890d74770/src/Osmium.App/Core/RemoteSessionCoordinator.cpp#L2304-L2344) stops native capture, restores power/display and destroys transport without the lock action. Restore the legacy preference, localized toggle and established-session-only lock after teardown, including user-session context when service hosting. Verify false/true, failed setup, disconnect and shutdown. |
+| P1 — broken persistence | [`SettingsService.cs::RecordRecentSession`](https://github.com/OsmiumRemote/Osmium/blob/865d7390995276538bb7744fac7d374b6e30d5ba/src/Osmium.Core/Services/SettingsService.cs#L336-L359) saves device ID, alias, remark and UTC timestamp, retaining at most 12 entries; rename/remove/clear also persist. | [`App::RememberRemoteSession/ModifyRecentSessions`](https://github.com/hoshiizumiya/Osmium/blob/a01ac84452943cc1ba4a3ffa1139d28890d74770/src/Osmium.App/App.xaml.cpp#L1660-L1728) read a settings snapshot, mutate `RecentSessions`, call SaveSettings and refresh UI. Neither [ReadSettings](https://github.com/hoshiizumiya/Osmium/blob/a01ac84452943cc1ba4a3ffa1139d28890d74770/src/Osmium.App/Core/SettingsService.cpp#L337-L514) nor [SaveSettings](https://github.com/hoshiizumiya/Osmium/blob/a01ac84452943cc1ba4a3ffa1139d28890d74770/src/Osmium.App/Core/SettingsService.cpp#L515-L658) handles that collection or its JSON members. An existing legacy JSON property may survive the read-modify-write of other settings, but it is ignored and new history is not saved. Consecutive actions also reread an empty collection; UI-only state does not fix the problem. Restore legacy JSON shape and ISO-8601 timestamps, normalization, deduplication, remark preservation, ordering and 12-entry cap (current App uses 50; justify separately if intentional). Test old profile import, two successive connections, rename/remove/clear and restart. |
+| P1 — partial UI/workflow | [`QuickLaunchPage.AddDialog.cs`](https://github.com/OsmiumRemote/Osmium/blob/865d7390995276538bb7744fac7d374b6e30d5ba/src/Osmium.App/Views/QuickLaunchPage.AddDialog.cs#L112-L180) implements a three-step add wizard with eligible-host selection; original XAML includes step panels and transitions. | [Current XAML](https://github.com/hoshiizumiya/Osmium/blob/a01ac84452943cc1ba4a3ffa1139d28890d74770/src/Osmium.App/UI/Xaml/View/Pages/QuickLaunchPage.xaml#L49-L84) uses a single Expander, and its entry template renders only text/path. [`App::HandleQuickLaunchAction`](https://github.com/hoshiizumiya/Osmium/blob/a01ac84452943cc1ba4a3ffa1139d28890d74770/src/Osmium.App/App.xaml.cpp#L1352-L1389) uses the account device selected on Remote Connect rather than an eligible-host picker on Quick Launch. Restore independent eligible-host selection, validated-path confirmation/preview, saved-app icons and status presentation, or document an explicitly accepted UX redesign. Local-launch confirmation is present in source; build/runtime verification remains pending. |
+
+### LAN reference-fragment crosswalk (partial method/lifecycle review)
+
+| Legacy member / behavior | C++ implementation inspected | Result |
+| --- | --- | --- |
+| `LanRemoteService.SetHosting/StopHostingLocked/Dispose`, listener and responder workers | `LanRemoteService::Impl::SetHosting/ReplaceHosting/StopHosting/Shutdown`, `HostListener::Stop`, `AcceptLoop` | Listener and discovery ownership, stop requests and worker joins are present. Accept loop bounds inbound workers to six, reaps completed workers, filters local/subnet/rate-limited peers and cancels/joins workers on exit. Verify listener restart, failure reporting and concurrent shutdown; legacy event-notification parity not established. |
+| `RefreshDiscoveryAsync/GetDevices/GetAuthorizedControllers/ProbeAsync/Forget` | `RefreshDiscovery/GetDevices/GetAuthorizedControllers/Probe/Forget`; `LanDevicesViewModel` | Corresponding operations exist. Forget removes trust and invokes fingerprint-specific disconnect; current implementation rejects forget while host pipeline active. Verify legacy policy, expiry/refresh notifications, offline paired entries, and persistence. |
+| `PairAsync/HandlePairingAsync/ConfirmPairingAsync` | `BeginPairing/CompletePairing/HandleIncomingPairing`, `MonitorPairingConfirmation`, `LanDevicesPage::Pair_Click`, `App::ShowLanPairingPrompt` | Pinned channel, code exchange, concurrent peer approval read, 90-second prompt deadline, cancellation and PairSaved ordering are present. Outgoing saves trust only after host PairSaved; incoming saves trust before sending PairSaved, matching the legacy ordering. Page and App coroutines retain a strong reference. Remaining review: every transport error, peer disconnect, stale prompt generation, shutdown and cancellation race. |
+| `RunLanControllerAsync/MonitorLanHostAsync` | `RemoteSessionCoordinator::RunLanController/FinishLanClientSession` | Session-ID state, encrypted media offer, per-session cancellation, native client, Ready/Established monitor and peer-close handling are present. Teardown stops embedded client, unregisters callbacks, stops Aux/port mapping/workspace and destroys transport. Verify first-frame and cancellation timing and map erasure for all exits, including transport allocation failure. |
+| `RunLanHostAsync/StartLanCapture/ConfirmLanAccessAsync` | `RunLanHost/FinishHostSession`, native engine LAN host setup | Trust and effective-control checks, single-host reservation, approval, virtual-display setup and Ready/Established are present. Legacy host is also single-pipeline; four-controller concurrency refers to outgoing sessions, not four simultaneous incoming host pipelines. Full native callback ownership, host watchdog, driver-management restrictions, terminal authorization and end reasons remain to be compared. |
+| `DisconnectLanController/DisconnectLanTarget/CreateLanMediaTransport/OpenLanMedia` | `DisconnectLanController/DisconnectLanTarget`, Engine/native LAN API and media offer | Name and call-path mapping; fingerprint isolation, per-session cancellation, authenticated media profile and exact protocol/error compatibility still require review. |
+
+Keep the two C# fragments until the remaining LAN crosswalk is complete; do not use file deletion as the completion criterion.
+
+### Remaining acceptance work
+
+| Area | Required evidence before calling migration complete |
+| --- | --- |
+| P0 host/controller lifecycle | Close the lock-screen gap; compare every cloud/direct/relay/LAN/extended-display termination, native callback lifetime, disconnect/stop reentrancy, host watchdog, cancellation, multi-session routing and privilege boundaries. |
+| P0 startup/shutdown | Resolve or reproduce the reported WinUI FailFast incidents with a full dump, exact executable/PDB and stowed-error details. Exit issue remains reported non-reproducible after disabling NavigationCacheMode; causation is unconfirmed. Validate startup and debugger launch separately. |
+| P1 persistence | Fix RecentSessions; compare every legacy key, default, enum encoding, timestamp, schema migration, credentials/DPAPI and per-device profile. Retain round-trip fixtures from C# settings. |
+| P1 application/UI | Finish account/authentication/MFA/QR, remote session window partials, file queue and clipboard, terminal, port mapping, Quick Launch, gamepad/touch layout, announcements and update UI member-level crosswalks. Existing mappings below and in MIGRATION_FILE_AUDIT.md are candidates unless explicitly verified. |
+| P1 architecture | Audit project-wide module imports, generated WinRT/XAML dependencies, coroutine suspension ownership and apartment transitions, event revocation, native handle RAII and callback teardown. Avoid changing generated code or third-party headers solely to satisfy module-style rules. |
+| Release validation | Full clean x64 and ARM64 build, startup smoke test, interoperability with legacy peers, installer/updater signature and rollback, service-mode operation and feature regression tests. No clean build or runtime pass established by this audit. |
+
+
+---
+
+## Historical local migration ledger
+
+The following sections preserve the original local work log and baseline-specific findings. Consult the remote audit above for the current PR snapshot.
 
 ## Upstream Windows changes mapped to C++
 
