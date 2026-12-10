@@ -372,6 +372,14 @@ class ControlSettingsPage extends ConsumerWidget {
                           ),
                           const MobileDivider(),
                           _SwitchRow(
+                            title: context.l10n.defaultPrecisionMouseAcceleration,
+                            value: s.precisionMouseAccelerationEnabled,
+                            onChanged: (v) => update(
+                              s.copyWith(precisionMouseAccelerationEnabled: v),
+                            ),
+                          ),
+                          const MobileDivider(),
+                          _SwitchRow(
                             title: context.l10n.precisionMagnifier,
                             value: s.precisionMagnifierEnabled,
                             onChanged: (v) =>

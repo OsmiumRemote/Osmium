@@ -77,6 +77,7 @@ class OsmiumSettings {
   const OsmiumSettings({
     this.controlMode = ControlMode.directTouch,
     this.cursorSensitivity = 1.15,
+    this.precisionMouseAccelerationEnabled = false,
     this.gameLookSpeed = 2.2,
     this.gameLookSensitivity = 1.0,
     this.touchTapMode = false,
@@ -121,6 +122,7 @@ class OsmiumSettings {
 
   final ControlMode controlMode;
   final double cursorSensitivity;
+  final bool precisionMouseAccelerationEnabled;
 
   /// Right-finger look pad: overall slide speed and fine sensitivity.
   final double gameLookSpeed;
@@ -245,6 +247,7 @@ class OsmiumSettings {
   OsmiumSettings copyWith({
     ControlMode? controlMode,
     double? cursorSensitivity,
+    bool? precisionMouseAccelerationEnabled,
     double? gameLookSpeed,
     double? gameLookSensitivity,
     bool? touchTapMode,
@@ -289,6 +292,9 @@ class OsmiumSettings {
     return OsmiumSettings(
       controlMode: controlMode ?? this.controlMode,
       cursorSensitivity: cursorSensitivity ?? this.cursorSensitivity,
+      precisionMouseAccelerationEnabled:
+          precisionMouseAccelerationEnabled ??
+          this.precisionMouseAccelerationEnabled,
       gameLookSpeed: gameLookSpeed ?? this.gameLookSpeed,
       gameLookSensitivity: gameLookSensitivity ?? this.gameLookSensitivity,
       touchTapMode: touchTapMode ?? this.touchTapMode,
@@ -340,6 +346,7 @@ class OsmiumSettings {
   Map<String, dynamic> toJson() => {
     'controlMode': controlMode.index,
     'cursorSensitivity': cursorSensitivity,
+    'precisionMouseAccelerationEnabled': precisionMouseAccelerationEnabled,
     'gameLookSpeed': gameLookSpeed,
     'gameLookSensitivity': gameLookSensitivity,
     'touchTapMode': touchTapMode,
@@ -425,6 +432,8 @@ class OsmiumSettings {
       ),
       cursorSensitivity:
           (json['cursorSensitivity'] as num?)?.toDouble() ?? 1.15,
+      precisionMouseAccelerationEnabled:
+          json['precisionMouseAccelerationEnabled'] == true,
       gameLookSpeed:
           ((json['gameLookSpeed'] as num?)?.toDouble() ?? 2.2).clamp(0.4, 3.0),
       gameLookSensitivity:

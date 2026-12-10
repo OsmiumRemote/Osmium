@@ -64,6 +64,7 @@ class TouchControlLayer extends StatefulWidget {
     required this.videoReveal,
     required this.controlMode,
     required this.sensitivity,
+    required this.precisionMouseAccelerationEnabled,
     this.cursorScale = 1.0,
     required this.magnifierEnabled,
     this.showPrecisionDock = true,
@@ -86,6 +87,7 @@ class TouchControlLayer extends StatefulWidget {
   final Animation<double> videoReveal;
   final ControlMode controlMode;
   final double sensitivity;
+  final bool precisionMouseAccelerationEnabled;
   final double cursorScale;
   final bool magnifierEnabled;
   final bool showPrecisionDock;
@@ -670,14 +672,14 @@ class TouchControlLayerState extends State<TouchControlLayer>
     widget.controller.sendAbsoluteMouse(norm.dx, norm.dy);
   }
 
-  /// Moves the precision cursor by a finger step, slowed down for tiny steps so
-  /// small Windows targets stay hittable.
   void _moveCursorBy(Offset step, Size viewport, Duration elapsed) {
     final videoRect = _computeVideoRect(viewport);
-    final elapsedUs = elapsed.inMicroseconds.clamp(4000, 32000);
-    final speed = step.distance * Duration.microsecondsPerSecond / elapsedUs;
-    final acceleration = (0.45 + (speed - 60.0) / 510.0).clamp(0.45, 1.9);
-    final gain = widget.sensitivity * acceleration;
+    var gain = widget.sensitivity;
+    if (widget.precisionMouseAccelerationEnabled) {
+      final elapsedUs = elapsed.inMicroseconds.clamp(4000, 32000);
+      final speed = step.distance * Duration.microsecondsPerSecond / elapsedUs;
+      gain *= (0.45 + (speed - 60.0) / 510.0).clamp(0.45, 1.9);
+    }
     final current = _cursorNorm.value;
     final next = Offset(
       (current.dx + step.dx * gain / math.max(1.0, videoRect.width)).clamp(

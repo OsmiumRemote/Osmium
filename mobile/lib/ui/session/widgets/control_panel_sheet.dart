@@ -749,6 +749,14 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
                     ),
                   ),
                   _panelDivider(),
+                  SessionToggleRow(
+                    label: context.l10n.precisionMouseAcceleration,
+                    value: s.precisionMouseAccelerationEnabled,
+                    onChanged: (v) => widget.onSettingsChanged(
+                      s.copyWith(precisionMouseAccelerationEnabled: v),
+                    ),
+                  ),
+                  _panelDivider(),
                   SessionSliderRow(
                     label: context.l10n.pointerSpeed,
                     valueText: '${s.cursorSensitivity.toStringAsFixed(2)}x',

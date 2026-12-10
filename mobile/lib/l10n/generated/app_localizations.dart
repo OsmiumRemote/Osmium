@@ -218,6 +218,8 @@ abstract class AppLocalizations {
   /// **'Show buttons'**
   String get showButtons;
 
+  String get hideButtons;
+
   /// No description provided for @gameMode.
   ///
   /// In en, this message translates to:
@@ -520,6 +522,8 @@ abstract class AppLocalizations {
   /// **'Combo'**
   String get comboKey;
 
+  String get touchComboHint;
+
   /// No description provided for @mouse.
   ///
   /// In en, this message translates to:
@@ -549,6 +553,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Right button'**
   String get mouseRight;
+
+  String get touchWheelUp;
+
+  String get touchWheelDown;
+
+  String get touchToggleButtons;
 
   /// No description provided for @shortMouseLeft.
   ///
@@ -2513,6 +2523,10 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Precision mouse'**
   String get precisionMouse;
+
+  String get precisionMouseAcceleration;
+
+  String get defaultPrecisionMouseAcceleration;
 
   /// No description provided for @precisionMagnifier.
   ///
