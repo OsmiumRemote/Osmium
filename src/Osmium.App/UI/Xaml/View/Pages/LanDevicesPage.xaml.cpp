@@ -83,13 +83,11 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         if (name.empty()) co_return;
 
         const std::array arguments{ name };
-        Microsoft::UI::Xaml::Controls::TextBlock content;
-        content.Text(hstring(LocalizationService::Format(L"Lan_ForgetPromptFmt", arguments)));
-        content.TextWrapping(Microsoft::UI::Xaml::TextWrapping::Wrap);
         Microsoft::UI::Xaml::Controls::ContentDialog dialog;
         dialog.XamlRoot(XamlRoot());
         dialog.Title(box_value(hstring(LocalizationService::GetString(L"Lan_Forget"))));
-        dialog.Content(content);
+        dialog.Content(box_value(hstring(LocalizationService::Format(L"Lan_ForgetPromptFmt", arguments))));
+        dialog.ContentTemplate(Resources().Lookup(L"LanDialogMessageTemplate").as<Microsoft::UI::Xaml::DataTemplate>());
         dialog.PrimaryButtonText(LocalizationService::GetString(controller ? L"Lan_Revoke" : L"Lan_Forget"));
         dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
         dialog.DefaultButton(Microsoft::UI::Xaml::Controls::ContentDialogButton::Close);
@@ -107,12 +105,10 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
             co_return ContentDialogResult::None;
 
         ContentDialog dialog;
-        TextBlock content;
-        content.Text(message);
-        content.TextWrapping(Microsoft::UI::Xaml::TextWrapping::Wrap);
         dialog.XamlRoot(XamlRoot());
         dialog.Title(box_value(hstring(LocalizationService::GetString(L"Lan_PairTitle"))));
-        dialog.Content(content);
+        dialog.Content(box_value(message));
+        dialog.ContentTemplate(Resources().Lookup(L"LanDialogMessageTemplate").as<Microsoft::UI::Xaml::DataTemplate>());
         dialog.PrimaryButtonText(hstring(LocalizationService::GetString(L"Lan_MatchingCodes")));
         dialog.CloseButtonText(hstring(LocalizationService::GetString(L"Dialog_Cancel")));
         dialog.DefaultButton(ContentDialogButton::Close);

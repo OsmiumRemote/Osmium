@@ -15,6 +15,7 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 - The SettingsPage's fixed startup-window-mode and host-display-behavior options, plus general, host-video/power, capture-permission, driver-approval, alert, popup and host-session-lock labels, now use XAML with matching English/Chinese resource keys. Their index semantics are unchanged; broader page-layout parity remains open.
 - After the SettingsPage options moved to XAML, no caller remained for `LocalizationService::SetComboItems`; the unused control-building API and its WinUI Controls module dependency were removed from Core.
 - Remote Home extended-display card text, active-count badge, action buttons, and rows now use XAML resource keys and an `ItemsControl` template backed by `IVectorView<ListEntry>`; `ListEntry.Id` still carries the session ID for the existing disconnect action. Static comparison only; no build/runtime verification.
+- LAN forget/pair confirmation message controls now come from a shared XAML `DataTemplate`; C++ retains dialog ownership, XamlRoot affinity, cancellation, deadline, and result handling.
 - Static source review only. No compilation or runtime validation was performed. The page-by-page visual comparison and code-behind extraction are tracked in [UI_CODEBEHIND_MIGRATION_PLAN.md](UI_CODEBEHIND_MIGRATION_PLAN.md).
 
 
