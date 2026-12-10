@@ -765,36 +765,21 @@ namespace winrt::Osmium::implementation
         {
             const auto root = m_window.Content().as<FrameworkElement>().XamlRoot();
             if (!root) co_return;
-            TextBox name, local, address, port;
-            name.Header(box_value(hstring(LocalizationService::GetString(L"PortMapping_Name"))));
-            name.Text(rule.Name);
-            name.MaxLength(80);
-            local.Header(box_value(hstring(LocalizationService::GetString(L"PortMapping_LocalPort"))));
-            if (edit) local.Text(std::to_wstring(rule.LocalPort));
-            address.Header(box_value(hstring(LocalizationService::GetString(L"PortMapping_TargetAddress"))));
-            address.Text(rule.TargetAddress);
-            port.Header(box_value(hstring(LocalizationService::GetString(L"PortMapping_TargetPort"))));
-            if (edit) port.Text(std::to_wstring(rule.TargetPort));
-            TextBlock message;
-            message.TextWrapping(TextWrapping::Wrap);
-            StackPanel fields;
-            fields.Spacing(10);
-            fields.MinWidth(300);
-            fields.Children().Append(name);
-            fields.Children().Append(local);
-            fields.Children().Append(address);
-            fields.Children().Append(port);
-            fields.Children().Append(message);
+            winrt::Osmium::ViewModels::PortMappingRuleDialogViewModel viewModel(
+                hstring(rule.Name), edit ? hstring(std::to_wstring(rule.LocalPort)) : hstring{},
+                hstring(rule.TargetAddress), edit ? hstring(std::to_wstring(rule.TargetPort)) : hstring{});
             ContentDialog dialog;
             dialog.XamlRoot(root);
             dialog.RequestedTheme(m_window.Content().as<FrameworkElement>().ActualTheme());
             dialog.Title(box_value(hstring(LocalizationService::GetString(edit ? L"PortMapping_EditMapping" : L"PortMapping_AddMapping"))));
-            dialog.Content(fields);
+            dialog.Content(viewModel);
+            dialog.ContentTemplate(Application::Current().Resources().Lookup(
+                box_value(L"PortMappingRuleDialogContentTemplate")).as<DataTemplate>());
             dialog.PrimaryButtonText(LocalizationService::GetString(L"PortMapping_Save"));
             dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
             dialog.DefaultButton(ContentDialogButton::Primary);
             auto saved = std::make_shared<std::optional<PortMappingRule>>();
-            dialog.PrimaryButtonClick([rule, name, local, address, port, message, saved](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
+            dialog.PrimaryButtonClick([rule, viewModel, saved](ContentDialog const&, ContentDialogButtonClickEventArgs const& args)
                                       {
                                           const auto trim = [](std::wstring_view value)
                                               {
@@ -807,20 +792,22 @@ namespace winrt::Osmium::implementation
                                                   for (const auto ch : trim(value))
                                                   {
                                                       if (ch < L'0' || ch > L'9') return 0;
-                                                      result = result * 10 + ch - L'0';
-                                                      if (result > 65535) return 0;
+                                                      const int digit = ch - L'0';
+                                                      // Check before multiplying so very long input cannot overflow the port accumulator.
+                                                      if (result > (65535 - digit) / 10) return 0;
+                                                      result = result * 10 + digit;
                                                   }
                                                   return result;
                                               };
                                           auto candidate = rule;
-                                          candidate.Name = trim(name.Text());
-                                          candidate.LocalPort = parsePort(local.Text());
-                                          candidate.TargetAddress = trim(address.Text());
-                                          candidate.TargetPort = parsePort(port.Text());
+                                          candidate.Name = trim(viewModel.Name());
+                                          candidate.LocalPort = parsePort(viewModel.LocalPort());
+                                          candidate.TargetAddress = trim(viewModel.TargetAddress());
+                                          candidate.TargetPort = parsePort(viewModel.TargetPort());
                                           if (candidate.Name.empty() || !candidate.LocalPort || !candidate.TargetPort || !::Osmium::Core::IsValidPortMappingAddress(candidate.TargetAddress))
                                           {
                                               args.Cancel(true);
-                                              message.Text(LocalizationService::GetString(L"PortMapping_InvalidRule"));
+                                              viewModel.ErrorText(hstring(LocalizationService::GetString(L"PortMapping_InvalidRule")));
                                               return;
                                           }
                                           *saved = std::move(candidate);

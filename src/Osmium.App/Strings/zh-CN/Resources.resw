@@ -6221,4 +6221,13 @@
   <data name="Xaml_SessionVirtualDisplayDialog.CloseButtonText" xml:space="preserve">
     <value>取消</value>
   </data>
+  <data name="Xaml_PortMappingRule_Name_Header.Header" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="Xaml_PortMappingRule_TargetAddress_Header.Header" xml:space="preserve">
+    <value>目标地址</value>
+  </data>
+  <data name="Xaml_PortMappingRule_TargetPort_Header.Header" xml:space="preserve">
+    <value>目标端口</value>
+  </data>
 </root>

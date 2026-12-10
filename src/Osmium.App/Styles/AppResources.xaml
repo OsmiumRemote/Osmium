@@ -34,6 +34,20 @@
                        Visibility="{x:Bind ErrorVisibility, Mode=OneWay}" />
         </StackPanel>
     </DataTemplate>
+    <DataTemplate x:Key="PortMappingRuleDialogContentTemplate" x:DataType="vm:PortMappingRuleDialogViewModel">
+        <StackPanel Spacing="10" MinWidth="300">
+            <TextBox x:Uid="Xaml_PortMappingRule_Name_Header" MaxLength="80"
+                     Text="{x:Bind Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBox x:Uid="Xaml_PortMapping_LocalPort_Header"
+                     Text="{x:Bind LocalPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBox x:Uid="Xaml_PortMappingRule_TargetAddress_Header"
+                     Text="{x:Bind TargetAddress, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBox x:Uid="Xaml_PortMappingRule_TargetPort_Header"
+                     Text="{x:Bind TargetPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock Text="{x:Bind ErrorText, Mode=OneWay}" TextWrapping="Wrap"
+                       Visibility="{x:Bind ErrorVisibility, Mode=OneWay}" />
+        </StackPanel>
+    </DataTemplate>
     <DataTemplate x:Key="OsmiumExtendedDisplayProgressTemplate">
         <StackPanel Spacing="12">
             <ProgressRing IsActive="True" HorizontalAlignment="Left" />
