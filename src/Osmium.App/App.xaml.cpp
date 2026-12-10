@@ -16,6 +16,8 @@ import winrt.Windows.Data.Json;
 import winrt.Microsoft.Windows.AppLifecycle;
 import winrt.Microsoft.Windows.Storage.Pickers;
 import winrt.WinUI3Package;
+import winrt.Microsoft.UI.Xaml;
+import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Osmium.ViewModels;
 import Osmium.Core.Engine;
 import Osmium.Core.AppVersionInfo;
@@ -2866,15 +2868,13 @@ namespace winrt::Osmium::implementation
         const winrt::apartment_context uiThread;
         auto showMessage = [root, page](std::wstring_view title, std::wstring_view message) -> ContentDialog
             {
-                TextBlock body;
-                body.Text(message);
-                body.TextWrapping(TextWrapping::Wrap);
-                body.MaxWidth(420);
                 ContentDialog dialog;
                 dialog.XamlRoot(root);
                 dialog.RequestedTheme(page.ActualTheme());
                 dialog.Title(box_value(hstring{ title }));
-                dialog.Content(body);
+                dialog.Content(box_value(hstring{ message }));
+                dialog.ContentTemplate(Application::Current().Resources().Lookup(
+                    box_value(L"OsmiumDialogMessageMax420Template")).as<DataTemplate>());
                 dialog.CloseButtonText(LocalizationService::GetString(L"Assist_OkBtn"));
                 dialog.DefaultButton(ContentDialogButton::Close);
                 return dialog;
@@ -3049,15 +3049,13 @@ namespace winrt::Osmium::implementation
             };
         const auto createDialog = [&](std::wstring_view message)
             {
-                TextBlock body;
-                body.Text(message);
-                body.TextWrapping(TextWrapping::Wrap);
-                body.MaxWidth(400);
                 ContentDialog dialog;
                 dialog.XamlRoot(root);
                 dialog.RequestedTheme(page.ActualTheme());
                 dialog.Title(box_value(hstring(LocalizationService::GetString(L"Peer_RemoteUpdate"))));
-                dialog.Content(body);
+                dialog.Content(box_value(hstring{ message }));
+                dialog.ContentTemplate(Application::Current().Resources().Lookup(
+                    box_value(L"OsmiumDialogMessageMax400Template")).as<DataTemplate>());
                 dialog.CloseButtonText(LocalizationService::GetString(L"Assist_OkBtn"));
                 dialog.DefaultButton(ContentDialogButton::Close);
                 return dialog;
@@ -3531,10 +3529,9 @@ namespace winrt::Osmium::implementation
             dialog.RequestedTheme(m_window.Content().as<FrameworkElement>().ActualTheme());
             dialog.Title(box_value(hstring(LocalizationService::GetString(L"QL_DeleteTitle"))));
             const std::array args{ std::wstring(item.Name()) };
-            TextBlock message;
-            message.Text(LocalizationService::Format(L"QL_DeleteConfirmFmt", args));
-            message.TextWrapping(TextWrapping::Wrap);
-            dialog.Content(message);
+            dialog.Content(box_value(hstring(LocalizationService::Format(L"QL_DeleteConfirmFmt", args))));
+            dialog.ContentTemplate(Application::Current().Resources().Lookup(
+                box_value(L"OsmiumDialogMessageTemplate")).as<DataTemplate>());
             dialog.PrimaryButtonText(LocalizationService::GetString(L"QL_MenuDelete"));
             dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
             dialog.DefaultButton(ContentDialogButton::Close);

@@ -9,6 +9,12 @@
     <DataTemplate x:Key="OsmiumDialogMessageTemplate">
         <TextBlock Text="{Binding}" TextWrapping="Wrap" />
     </DataTemplate>
+    <DataTemplate x:Key="OsmiumDialogMessageMax400Template">
+        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="400" />
+    </DataTemplate>
+    <DataTemplate x:Key="OsmiumDialogMessageMax420Template">
+        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="420" />
+    </DataTemplate>
     <DataTemplate x:Key="OsmiumDialogNarrowMessageTemplate">
         <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="380" />
     </DataTemplate>

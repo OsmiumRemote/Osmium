@@ -18,6 +18,7 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 - LAN forget/pair confirmation message controls now come from a shared XAML `DataTemplate`; C++ retains dialog ownership, XamlRoot affinity, cancellation, deadline, and result handling.
 - AppResources now provides shared wrapped-message, progress, and extended-display target-row templates used by LAN confirmation, shell approval, and extension invites. C++ still owns the selector and invite workflow.
 - The local Quick Launch confirmation no longer constructs its message `TextBlock` in `MainWindow.xaml.cpp`; it uses a shared XAML template while retaining the existing title, buttons, XamlRoot, theme, and result flow.
+- Peer power/restart, remote-update confirmation, and Quick Launch delete messages now use shared XAML templates for their wrapped text; App retains the action checks and dialog semantics.
 - Static source review only. No compilation or runtime validation was performed. The page-by-page visual comparison and code-behind extraction are tracked in [UI_CODEBEHIND_MIGRATION_PLAN.md](UI_CODEBEHIND_MIGRATION_PLAN.md).
 
 ## Local follow-up — advanced settings runtime wiring (2026-12-11)
