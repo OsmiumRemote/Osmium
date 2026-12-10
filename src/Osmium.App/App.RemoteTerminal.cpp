@@ -140,11 +140,11 @@ namespace winrt::Osmium::implementation
                     dialog.XamlRoot(root);
                     dialog.Title(winrt::box_value(hstring(::Osmium::Core::LocalizationService::GetString(L"Shell_ApprovalTitle"))));
                     const std::array<std::wstring, 1> values{ std::move(peerName) };
-                    winrt::Microsoft::UI::Xaml::Controls::TextBlock message;
-                    message.Text(hstring(::Osmium::Core::LocalizationService::Format(
-                        direct ? L"Shell_DirectApprovalMessageFmt" : L"Shell_ApprovalMessageFmt", values)));
-                    message.TextWrapping(winrt::Microsoft::UI::Xaml::TextWrapping::Wrap);
-                    dialog.Content(message);
+                    dialog.Content(winrt::box_value(hstring(::Osmium::Core::LocalizationService::Format(
+                        direct ? L"Shell_DirectApprovalMessageFmt" : L"Shell_ApprovalMessageFmt", values))));
+                    dialog.ContentTemplate(winrt::Microsoft::UI::Xaml::Application::Current().Resources().Lookup(
+                        winrt::box_value(hstring(L"OsmiumDialogMessageTemplate")))
+                        .as<winrt::Microsoft::UI::Xaml::DataTemplate>());
                     dialog.PrimaryButtonText(hstring(::Osmium::Core::LocalizationService::GetString(L"Dialog_Allow")));
                     dialog.CloseButtonText(hstring(::Osmium::Core::LocalizationService::GetString(L"Dialog_Cancel")));
                     dialog.DefaultButton(winrt::Microsoft::UI::Xaml::Controls::ContentDialogButton::Close);

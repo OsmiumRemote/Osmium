@@ -11,13 +11,13 @@ Static source inspection found UI construction mixed into application orchestrat
 
 | Area | Current C++ location | Candidate extraction |
 | --- | --- | --- |
-| Extended-display picker and progress dialog | `src/Osmium.App/App.ExtendedDisplay.cpp` | XAML dialog and an `ItemsControl` template for display choices; retain invitation/cancellation orchestration in App/service code |
+| Extended-display picker and progress dialog | `src/Osmium.App/App.ExtendedDisplay.cpp` | The empty message and progress content now use shared AppResources templates; the device-choice `ListView` is still created in C++ and remains a candidate |
 | Local device rename and validation | `src/Osmium.App/App.LocalDevice.cpp` | Reusable rename dialog XAML with bound input/error state; keep identity update in the existing account/device service path |
 | Port-mapping rule editor and approval dialogs | `src/Osmium.App/App.xaml.cpp` | Dialog XAML for rule fields and approval prompts; move persistence/validation out of the visual event handler |
 | Account-device rename and removal dialogs | `src/Osmium.App/App.xaml.cpp` | Dialog XAML with explicit local/account-device variants and bound validation feedback |
 | Session virtual-display configuration | `src/Osmium.App/UI/Xaml/View/Windows/RemoteSessionWindow.xaml.cpp` | XAML dialog for width, height, refresh rate, limits, and validation; keep request/timeout handling in the session coordinator/view model |
 | Remote Home extended-display card and rows | `src/Osmium.App/App.ExtendedDisplay.cpp`, `src/Osmium.App/UI/Xaml/View/Pages/RemoteHomePage.xaml.cpp` | Completed in the current batch: an `IVectorView<ListEntry>` carries session ID, device label, and detail fields; XAML owns the card header, active-count badge, action buttons, and row template. Runtime review remains pending |
-| LAN pair/forget confirmation content | `src/Osmium.App/UI/Xaml/View/Pages/LanDevicesPage.xaml.cpp` | A shared XAML `DataTemplate` now renders the dynamic message string; dialog ownership, cancellation, timeout, and action handling remain in C++ |
+| LAN pair/forget confirmation content | `src/Osmium.App/UI/Xaml/View/Pages/LanDevicesPage.xaml.cpp` | A shared AppResources `DataTemplate` now renders the dynamic message string; dialog ownership, cancellation, timeout, and action handling remain in C++ |
 | Settings option collections | `src/Osmium.App/UI/Xaml/View/Pages/SettingsPage.xaml.cpp` | Fixed startup-window-mode and host-display-behavior choices now use XAML `ComboBoxItem` elements and matching locale `x:Uid` keys; keep capability-dependent choices data-driven and audit the remaining rows |
 | Device and audio menu items | `RemoteSessionWindow.HostDisplaySettings.cpp`, `RemoteSessionWindow.AudioVolume.cpp` | Consider data-bound menu items where the control supports the needed template/command behavior; retain code that depends on live OS device enumeration |
 
@@ -26,6 +26,8 @@ The SettingsPage batches restore the legacy standalone icon row for startup wind
 The Remote Home batch moves the virtual-display card's fixed labels, active-count badge, action buttons, and dynamic rows into XAML. `ListEntry.Id` remains the session ID used by the disconnect action, while the row model carries the device name and formatted output detail separately. XAML renders the legacy title/subtitle hierarchy, count badge, two-line row typography, border, spacing, and disconnect button. Runtime review remains pending.
 
 The LAN devices page now uses one XAML message template for the forget-confirmation and pairing dialogs. C++ supplies each localized or remote message as the template data and retains the dialog `XamlRoot`, pairing deadline, cancellation, and result handling.
+
+The shared `AppResources.xaml` now contains message and progress dialog templates. LAN messages, shell approval, and extended-display empty/progress content supply text as data; their event, approval, timeout, and cancellation flows remain in their current owners.
 
 The largest visual code-behind files are `RemoteSessionWindow.xaml.cpp`, `ShellAssistanceWindow.xaml.cpp`, and `MainWindow.xaml.cpp`. File size alone is not a reason to split them: first move static visual structure and bindable state, then split remaining behavior by domain.
 

@@ -6,6 +6,19 @@
         <ResourceDictionary Source="ms-appx:///Styles/OsmiumDesignSystem.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
+    <DataTemplate x:Key="OsmiumDialogMessageTemplate">
+        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+    </DataTemplate>
+    <DataTemplate x:Key="OsmiumDialogNarrowMessageTemplate">
+        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="380" />
+    </DataTemplate>
+    <DataTemplate x:Key="OsmiumExtendedDisplayProgressTemplate">
+        <StackPanel Spacing="12">
+            <ProgressRing IsActive="True" HorizontalAlignment="Left" />
+            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+        </StackPanel>
+    </DataTemplate>
+
     <FontFamily x:Key="AppGlobalFont">/Assets/zh-cn-l.ttf#SDK_SC_Web</FontFamily>
 
     <StaticResource x:Key="ContentControlThemeFontFamily" ResourceKey="AppGlobalFont" />
