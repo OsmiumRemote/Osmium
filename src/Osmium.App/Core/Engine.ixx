@@ -519,10 +519,27 @@ export namespace Osmium::Core
             return start(transport.handle, &profile, &negotiated, nullptr, onEnded, context, &host) == 1 ? host : nullptr;
         }
 
+        void* StartHostSessionWithDriverConfirmContext(Transport const& transport, OsmiumHostConfig const& profile,
+                                                       OsmiumClientConfig const& negotiated,
+                                                       OsmiumHostDriverConfirmContextCallback onConfirmDriverAction,
+                                                       void* context) const
+        {
+            if (!transport.handle) return nullptr;
+            void* host{};
+            OsmiumHostCallbacks callbacks{};
+            callbacks.onAuxData = &AuxDataCallback;
+            const auto start = Export<decltype(&Osmium_StartHostSessionWithDriverConfirmContext)>(
+                "Osmium_StartHostSessionWithDriverConfirmContext");
+            return start(transport.handle, &profile, &negotiated, &callbacks, onConfirmDriverAction, context, &host) == 1
+                ? host : nullptr;
+        }
+
         void* StartHostSession(Transport const& transport, LocalProfile const& settings,
                                OsmiumSettings const& preferences, OsmiumClientConfig const& negotiatedProfile,
                                bool viewOnly, bool webClient,
-                               OsmiumVirtualDisplayInfo const* displayBehavior = nullptr) const
+                               OsmiumVirtualDisplayInfo const* displayBehavior = nullptr,
+                               OsmiumHostDriverConfirmContextCallback onConfirmDriverAction = nullptr,
+                               void* driverConfirmContext = nullptr) const
         {
             OsmiumHostConfig config{};
             std::string gpuId;
@@ -532,7 +549,10 @@ export namespace Osmium::Core
                 config.displayIndex = displayBehavior->displayIndex;
                 config.targetDisplayDeviceName = displayBehavior->deviceName;
             }
-            void* host = StartHostSession(transport, config, negotiatedProfile);
+            void* host = onConfirmDriverAction
+                ? StartHostSessionWithDriverConfirmContext(transport, config, negotiatedProfile,
+                                                           onConfirmDriverAction, driverConfirmContext)
+                : StartHostSession(transport, config, negotiatedProfile);
             if (!host) return nullptr;
             Export<decltype(&Osmium_HostSetVirtualKeyboardPermission)>("Osmium_HostSetVirtualKeyboardPermission")(
                 host, settings.hostAllowVirtualKeyboard ? 1 : 0);

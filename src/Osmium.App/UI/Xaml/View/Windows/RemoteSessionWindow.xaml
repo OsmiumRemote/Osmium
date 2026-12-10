@@ -127,6 +127,7 @@
                             <MenuFlyoutSubItem x:Uid="Xaml_Tools_Text" IsEnabled="{x:Bind ViewModel.InputEnabled, Mode=OneWay}">
                                 <MenuFlyoutItem x:Uid="Xaml_Session_CtrlAltDel_Text" Tag="1" Click="SystemAction_Click" />
                                 <MenuFlyoutItem x:Uid="Xaml_Session_TaskManagerBtn_Text" Tag="2" Click="SystemAction_Click" />
+                                <MenuFlyoutItem x:Name="ShellAssistanceMenuItem" Click="OpenRemoteTerminal_Click" />
                                 <MenuFlyoutItem x:Uid="Xaml_Install_host_drivers_Text" x:Name="InstallHostDriversItem" Tag="4" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
                                 <MenuFlyoutItem x:Uid="Xaml_Uninstall_host_drivers_Text" x:Name="UninstallHostDriversItem" Tag="5" IsEnabled="{x:Bind ViewModel.DriverManagementAllowed, Mode=OneWay}" Click="SystemAction_Click" />
                                 <ToggleMenuFlyoutItem x:Uid="Xaml_Privacy_screen_Text" IsEnabled="{x:Bind ViewModel.HostPrivacyAllowed, Mode=OneWay}" IsChecked="{x:Bind ViewModel.HostPrivacyActive, Mode=OneWay}" Click="PrivacyScreen_Click" />

@@ -51,7 +51,7 @@ namespace Osmium::Core
         if (packet.size() < 5 || packet.size() > MaxPortPacketBytes) return std::nullopt;
         const auto command = std::to_integer<std::uint8_t>(packet[0]);
         if (command < static_cast<std::uint8_t>(PortMappingCommand::Allow) ||
-            command > static_cast<std::uint8_t>(PortMappingCommand::AllowShell)) return std::nullopt;
+            command > static_cast<std::uint8_t>(PortMappingCommand::TerminalClosed)) return std::nullopt;
         const std::uint32_t id = std::to_integer<std::uint32_t>(packet[1]) |
             (std::to_integer<std::uint32_t>(packet[2]) << 8) |
             (std::to_integer<std::uint32_t>(packet[3]) << 16) |

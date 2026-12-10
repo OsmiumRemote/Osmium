@@ -124,5 +124,31 @@
                 <Frame x:Name="PageFrame" Margin="24" Visibility="{x:Bind SectionVisibility('Gamepad', SelectedSection), Mode=OneWay}" />
             </Grid>
         </NavigationView>
+        <Grid x:Name="RemoteLockOverlay" Grid.RowSpan="2" Visibility="Collapsed"
+              Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20" MaxWidth="460">
+                <TextBlock x:Name="RemoteLockTitleText" FontSize="24" FontWeight="SemiBold"
+                           HorizontalAlignment="Center" TextAlignment="Center" />
+                <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="24,20">
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="18" RowSpacing="12">
+                        <TextBlock x:Name="RemoteLockControllerLabelText" Grid.Row="0" Grid.Column="0"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="RemoteLockControllerValueText" Grid.Row="0" Grid.Column="1"
+                                   FontWeight="SemiBold" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="RemoteLockModeLabelText" Grid.Row="1" Grid.Column="0"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="RemoteLockModeValueText" Grid.Row="1" Grid.Column="1"
+                                   FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <TextBlock x:Name="RemoteLockDurationLabelText" Grid.Row="2" Grid.Column="0"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="RemoteLockDurationValueText" Grid.Row="2" Grid.Column="1"
+                                   FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+                <Button x:Name="HostLockDisconnectButton" HorizontalAlignment="Center" MinWidth="260" Height="48"
+                        Click="HostLockDisconnect_Click" />
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

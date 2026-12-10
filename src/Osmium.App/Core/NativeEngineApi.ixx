@@ -251,6 +251,7 @@ export
     using OsmiumHostEndedCallback = void (*)(std::int32_t reasonCode, const char* reasonMessage);
     using OsmiumHostEndedContextCallback = void (*)(void* context, std::int32_t reasonCode, const char* reasonMessage);
     using OsmiumHostDriverConfirmCallback = std::int32_t(*)(std::int32_t actionType);
+    using OsmiumHostDriverConfirmContextCallback = std::int32_t(*)(void* context, std::int32_t actionType);
     using OsmiumAuxDataCallback = void (*)(const std::uint8_t* data, std::int32_t length);
     using OsmiumRelaySendContextCallback = std::int32_t(*)(void* context, const std::uint8_t* data, std::int32_t length, std::int32_t dropGroupId);
 
@@ -446,6 +447,15 @@ export
             const OsmiumClientConfig* negotiatedClientProfile,
             const OsmiumHostCallbacks* callbacks,
             OsmiumHostEndedContextCallback onEnded,
+            void* context,
+            void** outHostHandle);
+
+        __declspec(dllimport) std::int32_t Osmium_StartHostSessionWithDriverConfirmContext(
+            void* transport,
+            const OsmiumHostConfig* config,
+            const OsmiumClientConfig* negotiatedClientProfile,
+            const OsmiumHostCallbacks* callbacks,
+            OsmiumHostDriverConfirmContextCallback onConfirmDriverAction,
             void* context,
             void** outHostHandle);
 

@@ -20,6 +20,8 @@ namespace winrt::Osmium::ViewModels::implementation
         int32_t ThemeIndex() const { return m_themeIndex; }
         void ThemeIndex(int32_t value);
         int32_t ConnectionModeIndex() const { return m_connectionModeIndex; }
+        int32_t UiDisplayModeIndex() const { return m_uiDisplayModeIndex; }
+        void UiDisplayModeIndex(int32_t value);
         int32_t HostDisplayBehaviorIndex() const { return m_hostDisplayBehaviorIndex; }
         void HostDisplayBehaviorIndex(int32_t value);
         bool HostDisplayBehaviorEnabled() const noexcept { return m_hostDisplayBehaviorEnabled; }
@@ -37,6 +39,8 @@ namespace winrt::Osmium::ViewModels::implementation
         void CloseToTray(bool value);
         bool HideToTrayOnMinimize() const { return m_hideToTrayOnMinimize; }
         void HideToTrayOnMinimize(bool value);
+        bool KeepAwake() const { return m_keepAwake; }
+        void KeepAwake(bool value);
         bool ShowSameAccountDevicesInSidebar() const { return m_showSameAccountDevicesInSidebar; }
         void ShowSameAccountDevicesInSidebar(bool value);
         bool ShowLocalDeviceInSidebar() const { return m_showLocalDeviceInSidebar; }
@@ -53,6 +57,16 @@ namespace winrt::Osmium::ViewModels::implementation
         void RequireApproval(bool value);
         bool EnableEncryption() const { return m_enableEncryption; }
         void EnableEncryption(bool value);
+        bool HostCaptureAudio() const { return m_hostCaptureAudio; }
+        void HostCaptureAudio(bool value);
+        bool HostAllowInputControl() const { return m_hostAllowInputControl; }
+        void HostAllowInputControl(bool value);
+        bool HostCaptureCursor() const { return m_hostCaptureCursor; }
+        void HostCaptureCursor(bool value);
+        bool HostAllowRemoteDriverMgmt() const { return m_hostAllowRemoteDriverMgmt; }
+        void HostAllowRemoteDriverMgmt(bool value);
+        bool HostRequireDriverConfirm() const { return m_hostRequireDriverConfirm; }
+        void HostRequireDriverConfirm(bool value);
         bool HostAllowRemotePower() const { return m_hostAllowRemotePower; }
         void HostAllowRemotePower(bool value);
         bool HostAllowQuickLaunch() const { return m_hostAllowQuickLaunch; }
@@ -61,6 +75,20 @@ namespace winrt::Osmium::ViewModels::implementation
         void HostAllowFileTransfer(bool value);
         bool HostAllowVirtualKeyboard() const { return m_hostAllowVirtualKeyboard; }
         void HostAllowVirtualKeyboard(bool value);
+        bool HostWakeDisplayOnConnect() const { return m_hostWakeDisplayOnConnect; }
+        void HostWakeDisplayOnConnect(bool value);
+        bool HostDisableEnergySaver() const { return m_hostDisableEnergySaver; }
+        void HostDisableEnergySaver(bool value);
+        bool HostNotifyOnConnect() const { return m_hostNotifyOnConnect; }
+        void HostNotifyOnConnect(bool value);
+        bool HostFlashTaskbarOnConnect() const { return m_hostFlashTaskbarOnConnect; }
+        void HostFlashTaskbarOnConnect(bool value);
+        bool HostLockWindowDuringRemote() const { return m_hostLockWindowDuringRemote; }
+        void HostLockWindowDuringRemote(bool value);
+        bool HostPopupWindowOnConnect() const { return m_hostPopupWindowOnConnect; }
+        void HostPopupWindowOnConnect(bool value);
+        bool HostPopupWindowOnlyNonSameAccount() const { return m_hostPopupWindowOnlyNonSameAccount; }
+        void HostPopupWindowOnlyNonSameAccount(bool value);
         bool HostUsePrivacyWallpaper() const { return m_hostUsePrivacyWallpaper; }
         void HostUsePrivacyWallpaper(bool value);
         bool EnableSharedClipboard() const { return m_enableSharedClipboard; }
@@ -137,6 +165,7 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_languageRestartRequired{};
         int32_t m_themeIndex{};
         int32_t m_connectionModeIndex{};
+        int32_t m_uiDisplayModeIndex{};
         int32_t m_hostDisplayBehaviorIndex{};
         bool m_hostDisplayBehaviorEnabled{};
         bool m_automaticRelayFallback{true};
@@ -145,6 +174,7 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_allowRemoteControl{};
         bool m_closeToTray{};
         bool m_hideToTrayOnMinimize{};
+        bool m_keepAwake{true};
         bool m_showSameAccountDevicesInSidebar{true};
         bool m_showLocalDeviceInSidebar{true};
         hstring m_showSameAccountDevicesLabel{L"Show same-account devices in sidebar"};
@@ -153,10 +183,22 @@ namespace winrt::Osmium::ViewModels::implementation
         bool m_serviceAutoStart{};
         bool m_requireApproval{};
         bool m_enableEncryption{};
+        bool m_hostCaptureAudio{true};
+        bool m_hostAllowInputControl{true};
+        bool m_hostCaptureCursor{true};
+        bool m_hostAllowRemoteDriverMgmt{true};
+        bool m_hostRequireDriverConfirm{};
         bool m_hostAllowRemotePower{};
         bool m_hostAllowQuickLaunch{};
         bool m_hostAllowFileTransfer{};
         bool m_hostAllowVirtualKeyboard{};
+        bool m_hostWakeDisplayOnConnect{true};
+        bool m_hostDisableEnergySaver{true};
+        bool m_hostNotifyOnConnect{true};
+        bool m_hostFlashTaskbarOnConnect{true};
+        bool m_hostLockWindowDuringRemote{};
+        bool m_hostPopupWindowOnConnect{};
+        bool m_hostPopupWindowOnlyNonSameAccount{};
         bool m_hostUsePrivacyWallpaper{};
         bool m_enableSharedClipboard{};
         bool m_sharedClipboardImages{};

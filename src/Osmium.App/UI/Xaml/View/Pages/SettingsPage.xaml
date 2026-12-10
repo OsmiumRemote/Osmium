@@ -1,4 +1,4 @@
-<Page
+﻿<Page
     x:Class="Osmium.UI.Xaml.View.Pages.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -52,6 +52,11 @@
                                     <ComboBoxItem x:Uid="Xaml_System_Content" />
                                 </ComboBox>
                             </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="UiDisplayModeRow" IsGrouped="True" ShowIcon="False">
+                                <ComboBox x:Name="UiDisplayModeCombo" Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                          SelectedIndex="{x:Bind ViewModel.UiDisplayModeIndex, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
@@ -81,6 +86,10 @@
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
                             <controls:SettingsRowCard x:Uid="Xaml_Keep_remote_hosting_available_without_the_desktop_app_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.ServiceAutoStart, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="KeepAwakeRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.KeepAwake, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                         </StackPanel>
                     </Border>
@@ -127,10 +136,46 @@
                             <Button x:Uid="Xaml_Generate_a_new_temporary_code_Content" x:Name="regenerateAccessCodeButton"  Tag="RegenerateAccessCode" Click="{x:Bind ViewModel.RequestAction}" />
                         </StackPanel>
                     </Border>
+                    <TextBlock x:Name="HostPermissionsTitle" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                        <StackPanel>
+                            <controls:SettingsRowCard x:Name="HostCaptureAudioRow" IsGrouped="True" Glyph="&#xE995;">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostCaptureAudio, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="HostAllowInputControlRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowInputControl, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="HostCaptureCursorRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostCaptureCursor, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="HostWakeDisplayOnConnectRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostWakeDisplayOnConnect, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="HostDisableEnergySaverRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostDisableEnergySaver, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="HostAllowRemoteDriverMgmtRow" IsGrouped="True" Glyph="&#xEAD1;">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowRemoteDriverMgmt, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="HostRequireDriverConfirmRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
+                                              IsEnabled="{x:Bind ViewModel.HostAllowRemoteDriverMgmt, Mode=OneWay}"
+                                              IsOn="{x:Bind ViewModel.HostRequireDriverConfirm, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
                         <StackPanel>
                             <controls:SettingsRowCard x:Uid="Xaml_Allow_privacy_screen_Title" IsGrouped="True" Glyph="&#xE72E;">
-                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowPrivacyScreen, Mode=TwoWay}" />
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
+                                              IsEnabled="{x:Bind ViewModel.HostAllowInputControl, Mode=OneWay}"
+                                              IsOn="{x:Bind ViewModel.HostAllowPrivacyScreen, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
                             <controls:SettingsRowCard x:Uid="Xaml_Use_a_privacy_wallpaper_Title" IsGrouped="True" ShowIcon="False">
@@ -142,6 +187,31 @@
                                     <Button x:Uid="Xaml_Choose_privacy_wallpaper_Content" x:Name="choosePrivacyWallpaperButton"  Tag="ChoosePrivacyWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
                                     <Button x:Uid="Xaml_Reset_privacy_wallpaper_Content" x:Name="resetPrivacyWallpaperButton"  Tag="ResetPrivacyWallpaper" Click="{x:Bind ViewModel.RequestAction}" />
                                 </StackPanel>
+                            </controls:SettingsRowCard>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock x:Name="HostAlertsTitle" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
+                        <StackPanel>
+                            <controls:SettingsRowCard x:Name="HostNotifyOnConnectRow" IsGrouped="True" Glyph="&#xF588;">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostNotifyOnConnect, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="HostFlashTaskbarOnConnectRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostFlashTaskbarOnConnect, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="HostPopupWindowOnConnectRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostPopupWindowOnConnect, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="HostPopupWindowOnlyNonSameAccountRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
+                                              IsOn="{x:Bind ViewModel.HostPopupWindowOnlyNonSameAccount, Mode=TwoWay}" />
+                            </controls:SettingsRowCard>
+                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                            <controls:SettingsRowCard x:Name="HostLockWindowDuringRemoteRow" IsGrouped="True" ShowIcon="False">
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostLockWindowDuringRemote, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                         </StackPanel>
                     </Border>
@@ -226,7 +296,9 @@
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
                             <controls:SettingsRowCard x:Uid="Xaml_Allow_virtual_keyboard_input_Title" IsGrouped="True" ShowIcon="False">
-                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HostAllowVirtualKeyboard, Mode=TwoWay}" />
+                                <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
+                                              IsEnabled="{x:Bind ViewModel.HostAllowInputControl, Mode=OneWay}"
+                                              IsOn="{x:Bind ViewModel.HostAllowVirtualKeyboard, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                         </StackPanel>
                     </Border>

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Window x:Uid="Xaml_Secure_Shell_Title"
     x:Class="Osmium.UI.Xaml.View.Windows.ShellAssistanceWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -23,6 +23,11 @@
                 <Button x:Uid="Xaml_Home_DisconnectBtn_Content" x:Name="DisconnectButton" Click="DisconnectButton_Click" IsEnabled="False" />
             </StackPanel>
             <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel x:Name="RemoteTerminalPanel" Grid.Row="0" Padding="16,12" Spacing="4" Visibility="Collapsed">
+            <TextBlock x:Name="RemoteTerminalTitle" FontSize="18" />
+            <TextBlock x:Name="RemoteTerminalDevice" TextWrapping="Wrap" />
+            <TextBlock x:Name="RemoteTerminalStatus" TextWrapping="Wrap" />
         </StackPanel>
         <WebView2 x:Name="TerminalView" Grid.Row="1" Source="about:blank" Visibility="Collapsed" />
     </Grid>

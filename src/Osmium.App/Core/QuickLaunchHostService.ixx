@@ -18,6 +18,7 @@ export namespace Osmium::Core
 
         void UpdatePolicy(std::wstring userId, std::wstring localDeviceId, bool allowQuickLaunch, bool allowRemote);
         void HandleMessage(winrt::Windows::Data::Json::JsonObject const& message);
+        bool HasActiveSessionGuard() const;
         void Stop() noexcept;
 
     private:

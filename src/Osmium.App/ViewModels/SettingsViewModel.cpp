@@ -43,6 +43,14 @@ namespace winrt::Osmium::ViewModels::implementation
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ConnectionModeIndex"});
     }
 
+    void SettingsViewModel::UiDisplayModeIndex(int32_t value)
+    {
+        value = std::clamp(value, 0, 2);
+        if (m_uiDisplayModeIndex == value) return;
+        m_uiDisplayModeIndex = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"UiDisplayModeIndex"});
+    }
+
     void SettingsViewModel::HostDisplayBehaviorIndex(int32_t value)
     {
         value = std::clamp(value, 0, 3);
@@ -98,6 +106,13 @@ namespace winrt::Osmium::ViewModels::implementation
         if (m_hideToTrayOnMinimize == value) return;
         m_hideToTrayOnMinimize = value;
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HideToTrayOnMinimize"});
+    }
+
+    void SettingsViewModel::KeepAwake(bool value)
+    {
+        if (m_keepAwake == value) return;
+        m_keepAwake = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"KeepAwake"});
     }
 
     void SettingsViewModel::ShowSameAccountDevicesInSidebar(bool value)
@@ -156,6 +171,41 @@ namespace winrt::Osmium::ViewModels::implementation
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"EnableEncryption"});
     }
 
+    void SettingsViewModel::HostCaptureAudio(bool value)
+    {
+        if (m_hostCaptureAudio == value) return;
+        m_hostCaptureAudio = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostCaptureAudio"});
+    }
+
+    void SettingsViewModel::HostAllowInputControl(bool value)
+    {
+        if (m_hostAllowInputControl == value) return;
+        m_hostAllowInputControl = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostAllowInputControl"});
+    }
+
+    void SettingsViewModel::HostCaptureCursor(bool value)
+    {
+        if (m_hostCaptureCursor == value) return;
+        m_hostCaptureCursor = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostCaptureCursor"});
+    }
+
+    void SettingsViewModel::HostAllowRemoteDriverMgmt(bool value)
+    {
+        if (m_hostAllowRemoteDriverMgmt == value) return;
+        m_hostAllowRemoteDriverMgmt = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostAllowRemoteDriverMgmt"});
+    }
+
+    void SettingsViewModel::HostRequireDriverConfirm(bool value)
+    {
+        if (m_hostRequireDriverConfirm == value) return;
+        m_hostRequireDriverConfirm = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostRequireDriverConfirm"});
+    }
+
     void SettingsViewModel::HostAllowRemotePower(bool value)
     {
         if (m_hostAllowRemotePower == value) return;
@@ -182,6 +232,65 @@ namespace winrt::Osmium::ViewModels::implementation
         if (m_hostAllowVirtualKeyboard == value) return;
         m_hostAllowVirtualKeyboard = value;
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostAllowVirtualKeyboard"});
+    }
+
+    void SettingsViewModel::HostWakeDisplayOnConnect(bool value)
+    {
+        if (m_hostWakeDisplayOnConnect == value) return;
+        m_hostWakeDisplayOnConnect = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostWakeDisplayOnConnect"});
+    }
+
+    void SettingsViewModel::HostDisableEnergySaver(bool value)
+    {
+        if (m_hostDisableEnergySaver == value) return;
+        m_hostDisableEnergySaver = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostDisableEnergySaver"});
+    }
+
+    void SettingsViewModel::HostNotifyOnConnect(bool value)
+    {
+        if (m_hostNotifyOnConnect == value) return;
+        m_hostNotifyOnConnect = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostNotifyOnConnect"});
+    }
+
+    void SettingsViewModel::HostFlashTaskbarOnConnect(bool value)
+    {
+        if (m_hostFlashTaskbarOnConnect == value) return;
+        m_hostFlashTaskbarOnConnect = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostFlashTaskbarOnConnect"});
+    }
+
+    void SettingsViewModel::HostLockWindowDuringRemote(bool value)
+    {
+        if (m_hostLockWindowDuringRemote == value) return;
+        m_hostLockWindowDuringRemote = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostLockWindowDuringRemote"});
+    }
+
+    void SettingsViewModel::HostPopupWindowOnConnect(bool value)
+    {
+        if (m_hostPopupWindowOnConnect == value) return;
+        m_hostPopupWindowOnConnect = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostPopupWindowOnConnect"});
+        if (!value && m_hostPopupWindowOnlyNonSameAccount)
+        {
+            m_hostPopupWindowOnlyNonSameAccount = false;
+            m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostPopupWindowOnlyNonSameAccount"});
+        }
+    }
+
+    void SettingsViewModel::HostPopupWindowOnlyNonSameAccount(bool value)
+    {
+        if (m_hostPopupWindowOnlyNonSameAccount == value) return;
+        m_hostPopupWindowOnlyNonSameAccount = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostPopupWindowOnlyNonSameAccount"});
+        if (value && !m_hostPopupWindowOnConnect)
+        {
+            m_hostPopupWindowOnConnect = true;
+            m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HostPopupWindowOnConnect"});
+        }
     }
 
     void SettingsViewModel::HostUsePrivacyWallpaper(bool value)

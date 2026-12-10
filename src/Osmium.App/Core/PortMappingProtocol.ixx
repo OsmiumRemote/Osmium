@@ -7,7 +7,8 @@ export namespace Osmium::Core
 {
     enum class PortMappingCommand : std::uint8_t
     {
-        Allow = 1, Allowed, Stop, Open, Opened, Data, End, Reset, AllowShell
+        Allow = 1, Allowed, Stop, Open, Opened, Data, End, Reset, AllowShell,
+        OpenTerminal, TerminalOpened, TerminalInput, TerminalOutput, TerminalResize, TerminalClosed
     };
 
     struct PortMappingPacket final

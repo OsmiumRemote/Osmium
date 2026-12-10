@@ -1,4 +1,4 @@
-import "ViewModels/RemoteSessionViewModel.idl";
+﻿import "ViewModels/RemoteSessionViewModel.idl";
 
 namespace Osmium.UI.Xaml.View.Windows
 {
@@ -11,6 +11,7 @@ namespace Osmium.UI.Xaml.View.Windows
         void ReportConnectionStage(String stage);
         void ShowConnectionFailure(String message);
         void SetBossKeyHidden(Boolean hidden);
-        Osmium.ViewModels.RemoteSessionViewModel ViewModel { get; };
+        event Windows.Foundation.EventHandler<Object> RemoteTerminalRequested;
+        Osmium.ViewModels.RemoteSessionViewModel ViewModel{ get; };
     }
 }

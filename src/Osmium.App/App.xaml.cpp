@@ -54,6 +54,7 @@ import Osmium.Core.ServiceBootHostSupervisor;
 import Osmium.Core.ServiceHostRuntime;
 import Osmium.Core.SystemServiceControl;
 import Osmium.Core.TaskbarFlashController;
+import Osmium.Core.WindowsPowerManagement;
 import Osmium.Core.LocalizationService;
 import Osmium.Core.WindowManagerService;
 import Osmium.Core.QrCodeBitmap;
@@ -85,6 +86,13 @@ namespace winrt::Osmium::implementation
 
     App::~App()
     {
+        auto remoteTerminalWindows = std::move(m_remoteTerminalWindows);
+        m_remoteTerminalWindows.clear();
+        for (auto& entry : remoteTerminalWindows)
+        {
+            try { entry.second.Close(); }
+            catch (...) { }
+        }
         if (m_lanRemote) m_lanRemote->Shutdown();
         CloseAnnouncementWindow();
         RemoveTrayIcon();
@@ -99,6 +107,7 @@ namespace winrt::Osmium::implementation
 
     void App::BindViewModels()
     {
+        BindHostSessionUi();
 
 
         m_overviewViewModel = m_window.OverviewViewModel();
@@ -1433,6 +1442,7 @@ namespace winrt::Osmium::implementation
         const auto dispatcher = m_window.DispatcherQueue();
         winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow connectionWindow;
         connectionWindow.BeginConnection(hstring(targetName));
+        PrepareRemoteSessionWindow(connectionWindow);
         m_remoteSessionWindow = connectionWindow;
         connectionWindow.Closed([weak = get_weak()](auto const& sender, auto const&)
                                 {
@@ -1624,6 +1634,7 @@ namespace winrt::Osmium::implementation
     void App::RequestExit()
     {
         if (m_exiting) return;
+        ResetHostSessionUi();
         m_exiting = true;
         m_activationRevoker.revoke();
         m_connectWorker.request_stop();
@@ -2031,7 +2042,9 @@ namespace winrt::Osmium::implementation
         {
             const std::array arguments{ prompt.PeerName, prompt.PeerAddress, prompt.Code };
             const auto message = ::Osmium::Core::LocalizationService::Format(L"Lan_PairIncomingFmt", arguments);
-            approved = co_await self->m_window.ConfirmLanPairingAsync(hstring(message));
+            auto* window = winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::MainWindow>(self->m_window);
+            approved = co_await window->ConfirmLanPairingAsync(
+                hstring(message), prompt.Cancellation, prompt.Expires);
         }
         catch (...)
         {
@@ -4569,16 +4582,31 @@ namespace winrt::Osmium::implementation
             RefreshLocalizedState();
             m_settingsModel.UiTheme = m_settingsViewModel.ThemeIndex() == 1 ? ::Osmium::Core::AppThemePreference::Dark :
                 m_settingsViewModel.ThemeIndex() == 2 ? ::Osmium::Core::AppThemePreference::System : ::Osmium::Core::AppThemePreference::Light;
+            m_settingsModel.UiDisplayMode = static_cast<::Osmium::Core::UiWindowDisplayMode>(
+                std::clamp(m_settingsViewModel.UiDisplayModeIndex(), 0, 2));
             m_settingsModel.ConnectionMode = static_cast<::Osmium::Core::RemoteConnectionMode>(std::clamp(m_settingsViewModel.ConnectionModeIndex(), 0, 3));
             m_settingsModel.CloseToTray = m_settingsViewModel.CloseToTray();
             m_settingsModel.HideToTrayOnMinimize = m_settingsViewModel.HideToTrayOnMinimize();
             m_settingsModel.AllowRemoteControl = m_settingsViewModel.AllowRemoteControl();
             m_settingsModel.RequireApprovalDialog = m_settingsViewModel.RequireApproval();
             m_settingsModel.EnableEncryption = m_settingsViewModel.EnableEncryption();
+            m_settingsModel.HostCaptureAudio = m_settingsViewModel.HostCaptureAudio();
+            m_settingsModel.HostAllowInputControl = m_settingsViewModel.HostAllowInputControl();
+            m_settingsModel.HostCaptureCursor = m_settingsViewModel.HostCaptureCursor();
+            m_settingsModel.HostAllowRemoteDriverMgmt = m_settingsViewModel.HostAllowRemoteDriverMgmt();
+            m_settingsModel.HostRequireDriverConfirm = m_settingsViewModel.HostRequireDriverConfirm();
             m_settingsModel.HostAllowRemotePower = m_settingsViewModel.HostAllowRemotePower();
             m_settingsModel.HostAllowQuickLaunch = m_settingsViewModel.HostAllowQuickLaunch();
             m_settingsModel.HostAllowFileTransfer = m_settingsViewModel.HostAllowFileTransfer();
             m_settingsModel.HostAllowVirtualKeyboard = m_settingsViewModel.HostAllowVirtualKeyboard();
+            m_settingsModel.HostWakeDisplayOnConnect = m_settingsViewModel.HostWakeDisplayOnConnect();
+            m_settingsModel.HostDisableEnergySaverDuringSession = m_settingsViewModel.HostDisableEnergySaver();
+            m_settingsModel.KeepAwake = m_settingsViewModel.KeepAwake();
+            m_settingsModel.HostNotifyOnConnect = m_settingsViewModel.HostNotifyOnConnect();
+            m_settingsModel.HostFlashTaskbarOnConnect = m_settingsViewModel.HostFlashTaskbarOnConnect();
+            m_settingsModel.HostLockWindowDuringRemote = m_settingsViewModel.HostLockWindowDuringRemote();
+            m_settingsModel.HostPopupWindowOnConnect = m_settingsViewModel.HostPopupWindowOnConnect();
+            m_settingsModel.HostPopupWindowOnlyNonSameAccount = m_settingsViewModel.HostPopupWindowOnlyNonSameAccount();
             m_settingsModel.HostUsePrivacyWallpaper = m_settingsViewModel.HostUsePrivacyWallpaper();
             m_settingsModel.EnableSharedClipboard = m_settingsViewModel.EnableSharedClipboard();
             m_settingsModel.SharedClipboardSyncImages = m_settingsViewModel.SharedClipboardImages();
@@ -4604,6 +4632,9 @@ namespace winrt::Osmium::implementation
             m_settingsModel.HostMaxFps = std::clamp(readNumber(m_settingsViewModel.HostMaxFps(), m_settingsModel.HostMaxFps), 10, 460);
             m_settingsModel.HostMaxBitrateKbps = std::clamp(readNumber(m_settingsViewModel.HostMaxBitrate(), m_settingsModel.HostMaxBitrateKbps), 1000, 500000);
             settings.SaveSettings(m_settingsModel);
+            if (m_sleepPrevention) m_sleepPrevention->SetEnabled(m_settingsModel.KeepAwake);
+            ApplyUiDisplayMode();
+            m_uiDisplayModeInitialized = true;
             UpdateQuickLaunchPolicy();
             if (m_remotePower) m_remotePower->UpdateSettings(m_settingsModel);
             const winrt::hstring policy = m_settingsViewModel.RefreshPolicyIndex() == 0 ? L"ManualOnly" :
@@ -4687,6 +4718,28 @@ namespace winrt::Osmium::implementation
             const auto profile = settings.ReadLocalProfile();
             if (m_lanRemote) m_lanRemote->UpdateLocalName(std::wstring(profile.deviceName.c_str(), profile.deviceName.size()));
             m_settingsModel = settings.ReadSettings();
+            if (!m_uiDisplayModeInitialized)
+            {
+                ApplyUiDisplayMode();
+                m_uiDisplayModeInitialized = true;
+            }
+            if (!m_energySaverRestoreDone)
+            {
+                ::Osmium::Core::WindowsEnergySaverSession::RestorePending(settings.DataDirectory(), *m_logging);
+                m_energySaverRestoreDone = true;
+            }
+            if (!m_sleepPrevention)
+            {
+                try
+                {
+                    m_sleepPrevention = std::make_unique<::Osmium::Core::WindowsSleepPrevention>(L"Osmium", *m_logging);
+                    m_sleepPrevention->SetEnabled(m_settingsModel.KeepAwake);
+                }
+                catch (std::exception const& error)
+                {
+                    m_logging->Warn(std::format("Could not start sleep prevention: {}", error.what()));
+                }
+            }
             m_fileTransferViewModel.ParallelismIndex(std::clamp(m_settingsModel.ParallelFileTransfers, 1, ::Osmium::Core::FileWorkspaceQueue::MaxParallelFiles) - 1);
             RefreshRecentSessions();
             RefreshLocalizedState();
@@ -4726,6 +4779,7 @@ namespace winrt::Osmium::implementation
                 EnsureWallpaperStore();
                 m_remoteSessions = std::make_unique<::Osmium::Core::RemoteSessionCoordinator>(
                     *m_engine, *m_signaling, *m_account, settings, *m_logging, *m_wallpapers);
+                ConfigureHostDriverApproval();
                 m_lanRemote = std::make_shared<::Osmium::Core::LanRemoteService>(
                     ::Osmium::Core::ExecutableDirectory(), settings.DataDirectory(), *m_remoteSessions, *m_logging,
                     std::wstring(profile.deviceName.c_str(), profile.deviceName.size()));
@@ -4816,7 +4870,11 @@ namespace winrt::Osmium::implementation
                                                                                                                 app->m_remoteConnectionWindowPending;
                                                                                                             winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow window =
                                                                                                                 usePrimaryWindow ? app->m_remoteSessionWindow : nullptr;
-                                                                                                            if (!window) window = winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow{};
+                                            if (!window)
+                                            {
+                                                window = winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow{};
+                                                app->PrepareRemoteSessionWindow(window);
+                                            }
                                                                                                             try
                                                                                                             {
                                                                                                                 if (!window.AttachSession(winrt::hstring(id)))
@@ -4831,6 +4889,9 @@ namespace winrt::Osmium::implementation
                                                                                                                     app->m_remoteSessionWindow = window;
                                                                                                                 }
                                                                                                                 else app->m_lanSessionWindows.insert_or_assign(id, window);
+                                                if (session->IsLan() && app->m_window)
+                                                    winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::MainWindow>(app->m_window)
+                                                        ->LanClientWindowOpened(session->DeviceId());
                                                                                                                 if (app->m_bossKeyHidden)
                                                                                                                 {
                                                                                                                     window.SetBossKeyHidden(true);
@@ -4842,6 +4903,7 @@ namespace winrt::Osmium::implementation
                                                                                                                               {
                                                                                                                                   if (auto owner = weak.get())
                                                                                                                                   {
+                                                                                                                                  owner->CloseRemoteTerminal(id);
                                                                                                                                       const auto found = owner->m_lanSessionWindows.find(id);
                                                                                                                                       if (found != owner->m_lanSessionWindows.end() && found->second == sender)
                                                                                                                                           owner->m_lanSessionWindows.erase(found);
@@ -4884,6 +4946,7 @@ namespace winrt::Osmium::implementation
                                                                                                      {
                                                                                                          if (auto app = weak.get(); app && !app->m_exiting)
                                                                                                          {
+                                                                                                            app->CloseRemoteTerminal(id);
                                                                                                              if (app->m_activeConnectSessionId == id)
                                                                                                              {
                                                                                                                  app->m_activeConnectSessionId.clear();
@@ -4903,14 +4966,7 @@ namespace winrt::Osmium::implementation
                                                                                                     if (app->m_remoteConnectionWindowPending && app->m_remoteSessionWindow)
                                                                                                         app->m_remoteSessionWindow.ReportConnectionStage(hstring(state));
                                                                                                     if (app->m_trayIcon) app->m_trayIcon.SetTooltip(L"Osmium · " + state);
-                                                                                                    if (app->m_taskbarFlash)
-                                                                                                    {
-                                                                                                        const auto hwnd = winrt::Microsoft::UI::GetWindowFromWindowId(app->m_window.AppWindow().Id());
-                                                                                                        if (state == L"Hosting an authenticated remote session")
-                                                                                                            app->m_taskbarFlash->SetSolidRed(reinterpret_cast<std::uintptr_t>(hwnd));
-                                                                                                        else if (state == L"Remote session ended")
-                                                                                                            app->m_taskbarFlash->Clear(reinterpret_cast<std::uintptr_t>(hwnd));
-                                                                                                    }
+                                                                                                    app->UpdateHostSessionUi();
                                                                                                 }
                                                                                             });
                                                   });
@@ -4957,6 +5013,38 @@ namespace winrt::Osmium::implementation
                             if (cancellation.stop_requested() || std::chrono::steady_clock::now() >= deadline) return false;
                         return future.get();
                     });
+                m_remoteSessions->SetShellApprovalHandler([weak = get_weak(), dispatcher](
+                    std::wstring const& peerName, bool direct, std::stop_token cancellation)
+                    {
+                        if (!dispatcher || cancellation.stop_requested()) return false;
+                        std::stop_source approval;
+                        std::stop_callback cancelRequest(cancellation, [&approval] { approval.request_stop(); });
+                        auto result = std::make_shared<std::promise<bool>>();
+                        auto future = result->get_future();
+                        const auto approvalToken = approval.get_token();
+                        if (!dispatcher.TryEnqueue([weak, peerName, direct, approvalToken, result]
+                                                   {
+                                                       if (auto app = weak.get())
+                                                           app->ShowShellApproval(peerName, direct, approvalToken, result);
+                                                       else try
+                                                       {
+                                                           result->set_value(false);
+                                                       }
+                                                       catch (...)
+                                                       {
+                                                       }
+                                                   })) return false;
+                        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(55);
+                        while (future.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready)
+                        {
+                            if (cancellation.stop_requested() || std::chrono::steady_clock::now() >= deadline)
+                            {
+                                approval.request_stop();
+                                return false;
+                            }
+                        }
+                        return future.get() && !cancellation.stop_requested();
+                    });
                 m_remotePower = std::make_unique<::Osmium::Core::RemotePowerService>(m_settingsModel, *m_account, *m_logging,
                                                                                      [weak = get_weak()]
                                                                                      {
@@ -4976,6 +5064,7 @@ namespace winrt::Osmium::implementation
             else m_window.ApplyTheme(winrt::Microsoft::UI::Xaml::ElementTheme::Default);
             m_settingsViewModel.LanguageIndex(profile.language == L"zh-CN" ? 1 : profile.language == L"en-US" ? 2 : 0);
             m_settingsViewModel.ThemeIndex(profile.theme == L"Dark" ? 1 : profile.theme == L"System" ? 2 : 0);
+            m_settingsViewModel.UiDisplayModeIndex(static_cast<std::int32_t>(m_settingsModel.UiDisplayMode));
             m_settingsModel = settings.ReadSettings();
             if (m_remotePower) m_remotePower->UpdateSettings(m_settingsModel);
             if (m_remoteSessions) m_remoteSessions->UpdateSettings(m_settingsModel);
@@ -4993,10 +5082,24 @@ namespace winrt::Osmium::implementation
             m_settingsViewModel.AllowRemoteControl(m_settingsModel.AllowRemoteControl);
             m_settingsViewModel.RequireApproval(m_settingsModel.RequireApprovalDialog);
             m_settingsViewModel.EnableEncryption(m_settingsModel.EnableEncryption);
+            m_settingsViewModel.HostCaptureAudio(m_settingsModel.HostCaptureAudio);
+            m_settingsViewModel.HostAllowInputControl(m_settingsModel.HostAllowInputControl);
+            m_settingsViewModel.HostCaptureCursor(m_settingsModel.HostCaptureCursor);
+            m_settingsViewModel.HostAllowRemoteDriverMgmt(m_settingsModel.HostAllowRemoteDriverMgmt);
+            m_settingsViewModel.HostRequireDriverConfirm(m_settingsModel.HostRequireDriverConfirm);
             m_settingsViewModel.HostAllowRemotePower(m_settingsModel.HostAllowRemotePower);
             m_settingsViewModel.HostAllowQuickLaunch(m_settingsModel.HostAllowQuickLaunch);
             m_settingsViewModel.HostAllowFileTransfer(m_settingsModel.HostAllowFileTransfer);
             m_settingsViewModel.HostAllowVirtualKeyboard(m_settingsModel.HostAllowVirtualKeyboard);
+            m_settingsViewModel.HostWakeDisplayOnConnect(m_settingsModel.HostWakeDisplayOnConnect);
+            m_settingsViewModel.HostDisableEnergySaver(m_settingsModel.HostDisableEnergySaverDuringSession);
+            m_settingsViewModel.KeepAwake(m_settingsModel.KeepAwake);
+            m_settingsViewModel.HostNotifyOnConnect(m_settingsModel.HostNotifyOnConnect);
+            m_settingsViewModel.HostFlashTaskbarOnConnect(m_settingsModel.HostFlashTaskbarOnConnect);
+            m_settingsViewModel.HostLockWindowDuringRemote(m_settingsModel.HostLockWindowDuringRemote);
+            m_settingsViewModel.HostPopupWindowOnConnect(m_settingsModel.HostPopupWindowOnConnect);
+            m_settingsViewModel.HostPopupWindowOnlyNonSameAccount(
+                m_settingsModel.HostPopupWindowOnConnect && m_settingsModel.HostPopupWindowOnlyNonSameAccount);
             m_settingsViewModel.HostUsePrivacyWallpaper(m_settingsModel.HostUsePrivacyWallpaper);
             m_settingsViewModel.EnableSharedClipboard(m_settingsModel.EnableSharedClipboard);
             m_settingsViewModel.SharedClipboardImages(m_settingsModel.SharedClipboardSyncImages);

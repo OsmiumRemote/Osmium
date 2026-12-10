@@ -26,6 +26,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         Microsoft::UI::Xaml::Visibility SectionVisibility(hstring const& section, hstring const& selectedSection) const noexcept;
         void NavigateTo(hstring const& section);
         void SetLanRemoteService(std::shared_ptr<::Osmium::Core::LanRemoteService> service);
+        void LanClientWindowOpened(std::wstring_view deviceId);
         void ApplySidebarVisibility(bool showLocalDevice, winrt::Windows::Foundation::Collections::IVectorView<hstring> const& visibleDeviceIds);
         void UpdatePeerNavigation(winrt::Windows::Foundation::Collections::IVectorView<winrt::Osmium::ViewModels::RemoteDeviceEntry> const& devices, hstring const& localDeviceId);
         hstring SelectedPeerDeviceId() const
@@ -37,11 +38,19 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void PeerDeviceSelected(event_token const& token) noexcept;
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmRemoteSessionAsync(hstring const& message);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLanPairingAsync(hstring const& message);
+        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLanPairingAsync(
+            hstring const& message, std::stop_token cancellation, std::chrono::steady_clock::time_point deadline);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLanAccessAsync(hstring const& message,
                                                                                 std::stop_token cancellation, std::chrono::steady_clock::time_point deadline);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmPortMappingAsync(hstring const& message);
+        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmDriverActionAsync(
+            hstring const& title, hstring const& message, std::stop_token cancellation,
+            std::chrono::steady_clock::time_point deadline);
         winrt::Windows::Foundation::IAsyncAction ShowErrorAsync(hstring const& message);
         void ApplyTheme(Microsoft::UI::Xaml::ElementTheme theme);
+        void EnterHostRemoteLock(std::wstring sessionId, std::wstring controllerName, bool viewOnly,
+                                 std::chrono::steady_clock::time_point startedAt);
+        void ExitHostRemoteLock() noexcept;
         void InitializeChrome();
         void StartLaunchAnimation();
         void Root_PointerPressed(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
@@ -56,6 +65,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         winrt::Osmium::ViewModels::TouchLayoutsViewModel TouchLayoutsViewModel();
         winrt::Osmium::ViewModels::PortMappingViewModel PortMappingViewModel();
         void Navigation_SelectionChanged(Microsoft::UI::Xaml::Controls::NavigationView const&, Microsoft::UI::Xaml::Controls::NavigationViewSelectionChangedEventArgs const&);
+        void HostLockDisconnect_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        event_token HostLockDisconnectRequested(winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable> const& handler);
+        void HostLockDisconnectRequested(event_token const& token) noexcept;
         event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler);
         void PropertyChanged(event_token const& token) noexcept;
         event_token GamepadSettingsChanged(winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable> const& handler);
@@ -69,6 +81,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void AdvanceLaunchAnimation();
         void DismissLaunchAnimation() noexcept;
         void ApplySelection(hstring const& tag);
+        void UpdateHostLockDisplay();
         bool m_chromeInitialized{};
         winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> m_userInteraction;
         hstring m_selectedSection{ L"Overview" };
@@ -80,6 +93,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         std::chrono::steady_clock::time_point m_launchSplashStarted{};
         int m_launchSplashFrame{ -1 };
         winrt::Osmium::UI::Xaml::View::Pages::GamepadMapperPage m_gamepadPage{ nullptr };
+        std::wstring m_hostLockSessionId, m_hostLockControllerName;
+        std::chrono::steady_clock::time_point m_hostLockStartedAt{};
+        bool m_hostWindowLocked{}, m_hostLockDisconnecting{}, m_hostLockViewOnly{};
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_hostLockTimer{ nullptr };
+        winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> m_hostLockDisconnectRequested;
         winrt::event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
         winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> m_gamepadSettingsChanged;
         winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> m_settingsOpened;

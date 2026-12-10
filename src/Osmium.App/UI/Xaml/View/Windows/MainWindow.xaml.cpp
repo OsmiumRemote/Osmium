@@ -7,6 +7,8 @@
 #endif
 
 import std;
+import winrt_base;
+import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml.Media;
 import winrt.Microsoft.UI.Xaml.Media.Imaging;
 import winrt.Windows.Foundation;
@@ -30,6 +32,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     MainWindow::MainWindow()
     {
         InitializeComponent();
+        AppWindow().Closing([weak = get_weak()](auto const&, auto const& args)
+                            {
+                                if (auto self = weak.get(); self && self->m_hostWindowLocked) args.Cancel(true);
+                            });
         LaunchSplashAtlasImage().ImageFailed([weak = get_weak()](auto const&, auto const&)
                                              {
                                                  if (auto self = weak.get()) self->DismissLaunchAnimation();
@@ -63,6 +69,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (m_selectedSection == L"Lan") static_cast<void>(viewModel.RefreshAsync());
     }
 
+    void MainWindow::LanClientWindowOpened(std::wstring_view deviceId)
+    {
+        const auto viewModel = LanDevicesPage().ViewModel();
+        winrt::get_self<winrt::Osmium::ViewModels::implementation::LanDevicesViewModel>(viewModel)
+            ->ConnectionWindowOpened(deviceId);
+    }
+
     winrt::Windows::Foundation::IAsyncOperation<ContentDialog> MainWindow::PrepareDialogAsync(hstring key, hstring message)
     {
         auto root = Root();
@@ -94,16 +107,68 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmLanPairingAsync(hstring const& message)
     {
+        co_return co_await ConfirmLanPairingAsync(message, {}, std::chrono::steady_clock::time_point::max());
+    }
+
+    winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmLanPairingAsync(
+        hstring const& message, std::stop_token cancellation, std::chrono::steady_clock::time_point deadline)
+    {
         auto lifetime = get_strong();
+        if (cancellation.stop_requested() || std::chrono::steady_clock::now() >= deadline) co_return false;
         AppWindow().Show();
         Activate();
         auto dialog = co_await PrepareDialogAsync(L"lanPairingDialog", message);
-        if (!dialog) co_return false;
+        if (!dialog || cancellation.stop_requested() || std::chrono::steady_clock::now() >= deadline) co_return false;
         dialog.Title(box_value(hstring(LocalizationService::GetString(L"Lan_PairTitle"))));
-        dialog.PrimaryButtonText(LocalizationService::GetString(L"Lan_MatchingCodes"));
-        dialog.CloseButtonText(LocalizationService::GetString(L"Dialog_Cancel"));
+        dialog.PrimaryButtonText(hstring(LocalizationService::GetString(L"Lan_MatchingCodes")));
+        dialog.CloseButtonText(hstring(LocalizationService::GetString(L"Dialog_Cancel")));
         dialog.DefaultButton(ContentDialogButton::Close);
-        co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
+
+        auto dispatcher = DispatcherQueue();
+        if (!dispatcher) co_return false;
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer timeout{ nullptr };
+        if (deadline != std::chrono::steady_clock::time_point::max())
+        {
+            const auto interval = std::chrono::duration_cast<std::chrono::milliseconds>(
+                deadline - std::chrono::steady_clock::now());
+            if (interval <= std::chrono::milliseconds::zero()) co_return false;
+            timeout = dispatcher.CreateTimer();
+            timeout.Interval(interval);
+            timeout.IsRepeating(false);
+            timeout.Tick([dialog](auto const&, auto const&)
+                         {
+                             try { dialog.Hide(); } catch (...) {}
+                         });
+            timeout.Start();
+        }
+
+        auto operation = dialog.ShowAsync();
+        std::stop_callback cancel(cancellation, [dispatcher, dialog]
+                                  {
+                                      dispatcher.TryEnqueue([dialog]
+                                                            {
+                                                                try { dialog.Hide(); } catch (...) {}
+                                                            });
+                                  });
+        if (cancellation.stop_requested())
+            dispatcher.TryEnqueue([dialog]
+                                  {
+                                      try { dialog.Hide(); } catch (...) {}
+                                  });
+
+        winrt::Microsoft::UI::Xaml::Controls::ContentDialogResult result{};
+        try
+        {
+            result = co_await operation;
+        }
+        catch (...)
+        {
+            if (timeout) timeout.Stop();
+            co_return false;
+        }
+        if (timeout) timeout.Stop();
+        co_return result == ContentDialogResult::Primary && !cancellation.stop_requested() &&
+            std::chrono::steady_clock::now() < deadline;
     }
 
     winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmLanAccessAsync(hstring const& message,
@@ -184,6 +249,64 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         auto dialog = co_await PrepareDialogAsync(L"portMappingApprovalDialog", message);
         if (!dialog) co_return false;
         co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
+    }
+
+    winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmDriverActionAsync(
+        hstring const& title, hstring const& message, std::stop_token cancellation,
+        std::chrono::steady_clock::time_point deadline)
+    {
+        auto lifetime = get_strong();
+        if (cancellation.stop_requested() || std::chrono::steady_clock::now() >= deadline) co_return false;
+        AppWindow().Show();
+        Activate();
+        auto dialog = co_await PrepareDialogAsync(L"approvalDialog", message);
+        if (!dialog || cancellation.stop_requested() || std::chrono::steady_clock::now() >= deadline) co_return false;
+
+        dialog.Title(box_value(title));
+        dialog.PrimaryButtonText(winrt::hstring(LocalizationService::GetString(L"Dialog_Allow")));
+        dialog.CloseButtonText(winrt::hstring(LocalizationService::GetString(L"Dialog_Deny")));
+        dialog.DefaultButton(ContentDialogButton::Close);
+
+        auto dispatcher = DispatcherQueue();
+        if (!dispatcher) co_return false;
+        auto timeout = dispatcher.CreateTimer();
+        auto interval = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (interval <= std::chrono::milliseconds::zero()) co_return false;
+        timeout.Interval(interval);
+        timeout.IsRepeating(false);
+        timeout.Tick([dialog](auto const&, auto const&)
+                     {
+                         try { dialog.Hide(); } catch (...) {}
+                     });
+        timeout.Start();
+
+        auto operation = dialog.ShowAsync();
+        std::stop_callback cancel(cancellation, [dispatcher, dialog]
+                                  {
+                                      dispatcher.TryEnqueue([dialog]
+                                                            {
+                                                                try { dialog.Hide(); } catch (...) {}
+                                                            });
+                                  });
+        if (cancellation.stop_requested())
+            dispatcher.TryEnqueue([dialog]
+                                  {
+                                      try { dialog.Hide(); } catch (...) {}
+                                  });
+
+        winrt::Microsoft::UI::Xaml::Controls::ContentDialogResult result{};
+        try
+        {
+            result = co_await operation;
+        }
+        catch (...)
+        {
+            timeout.Stop();
+            co_return false;
+        }
+        timeout.Stop();
+        co_return result == ContentDialogResult::Primary && !cancellation.stop_requested() &&
+            std::chrono::steady_clock::now() < deadline;
     }
 
     winrt::Windows::Foundation::IAsyncAction MainWindow::ShowErrorAsync(hstring const& message)
@@ -514,7 +637,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         m_selectedSection = section;
         m_propertyChanged(*this, PropertyChangedEventArgs{ L"SelectedSection" });
         if (section == L"Lan") static_cast<void>(LanDevicesPage().ViewModel().RefreshAsync());
-        else LanDevicesPage().ViewModel().CancelRefresh();
+        else
+        {
+            const auto lanViewModel = LanDevicesPage().ViewModel();
+            lanViewModel.CancelRefresh();
+            winrt::get_self<winrt::Osmium::ViewModels::implementation::LanDevicesViewModel>(lanViewModel)->LeavePeerDetails();
+        }
         if (peer) m_peerDeviceSelected(*this, box_value(peerId));
         if (section == L"Settings") m_settingsOpened(*this, nullptr);
     }

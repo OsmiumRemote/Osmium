@@ -7,17 +7,22 @@
         <StackPanel Padding="24,16,24,24" Spacing="16">
             <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{StaticResource OsmiumPageTitleStyle}" />
             <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
-                <StackPanel Spacing="12">
+                <Grid>
+                    <StackPanel x:Name="ManagePanel" Spacing="12"
+                                Visibility="{x:Bind ViewModel.ManagementVisibility, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <Button Content="{x:Bind ViewModel.RefreshLabel, Mode=OneWay}" Click="Refresh_Click" />
                         <Button Content="{x:Bind ViewModel.PairLabel, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanPair, Mode=OneWay}" Click="Pair_Click" />
                         <Button Content="{x:Bind ViewModel.ConnectLabel, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanConnect, Mode=OneWay}" Click="Connect_Click" />
+                        <Button Content="{x:Bind ViewModel.CancelLabel, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.CancelVisibility, Mode=OneWay}" Click="Cancel_Click" />
                         <ProgressRing IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" Width="24" Height="24" />
                     </StackPanel>
                     <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" />
                     <ToggleSwitch Header="{x:Bind ViewModel.AllowHostingLabel, Mode=OneWay}"
                                   OnContent="{x:Bind ViewModel.HostEnabledLabel, Mode=OneWay}"
                                   OffContent="{x:Bind ViewModel.HostDisabledLabel, Mode=OneWay}"
+                                  IsEnabled="{x:Bind ViewModel.CanChangeHosting, Mode=OneWay}"
                                   IsOn="{x:Bind ViewModel.IsHosting, Mode=TwoWay}" />
                     <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
@@ -25,8 +30,10 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBox Header="{x:Bind ViewModel.ListenPortLabel, Mode=OneWay}"
+                                 IsEnabled="{x:Bind ViewModel.CanChangeHosting, Mode=OneWay}"
                                  Text="{x:Bind ViewModel.ListenPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <Button Grid.Column="1" Content="{x:Bind ViewModel.ApplyPortLabel, Mode=OneWay}"
+                                IsEnabled="{x:Bind ViewModel.CanChangeHosting, Mode=OneWay}"
                                 Click="ApplyPort_Click" VerticalAlignment="Bottom" />
                     </Grid>
                     <Button Content="{x:Bind ViewModel.OpenPairingLabel, Mode=OneWay}"
@@ -56,10 +63,28 @@
                     <TextBlock Text="{x:Bind ViewModel.AuthorizedTitle, Mode=OneWay}" FontWeight="SemiBold" />
                     <TextBlock Text="{x:Bind ViewModel.AuthorizedStatus, Mode=OneWay}" TextWrapping="Wrap" />
                     <ListView ItemsSource="{x:Bind ViewModel.AuthorizedControllers, Mode=OneWay}"
-                              SelectedIndex="{x:Bind ViewModel.AuthorizedSelectedIndex, Mode=TwoWay}" MinHeight="72" />
+                              SelectedIndex="{x:Bind ViewModel.AuthorizedSelectedIndex, Mode=TwoWay}"
+                              IsHitTestVisible="{x:Bind ViewModel.CanChangeHosting, Mode=OneWay}" MinHeight="72" />
                     <Button Content="{x:Bind ViewModel.RevokeLabel, Mode=OneWay}"
                             IsEnabled="{x:Bind ViewModel.CanRevoke, Mode=OneWay}" Click="Revoke_Click" />
-                </StackPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="PeerPanel" Spacing="12"
+                                Visibility="{x:Bind ViewModel.PeerDetailVisibility, Mode=OneWay}">
+                        <Button Content="{x:Bind ViewModel.BackToDevicesLabel, Mode=OneWay}"
+                                HorizontalAlignment="Left" Click="BackToDevices_Click" />
+                        <TextBlock Text="{x:Bind ViewModel.SelectedPeerDetails, Mode=OneWay}" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind ViewModel.SelectedPeerHint, Mode=OneWay}" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind ViewModel.Feedback, Mode=OneWay}" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Content="{x:Bind ViewModel.PeerActionLabel, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.CanPeerAction, Mode=OneWay}" Click="PeerAction_Click" />
+                            <Button Content="{x:Bind ViewModel.ForgetLabel, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.CanForget, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.PeerForgetVisibility, Mode=OneWay}" Click="Forget_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
             </Border>
         </StackPanel>
     </ScrollViewer>

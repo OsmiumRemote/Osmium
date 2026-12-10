@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 import std;
 import winrt.Windows.Foundation;
@@ -25,6 +25,7 @@ namespace winrt::Osmium::UI::Shell::implementation
         void Show();
         void Remove() noexcept;
         void SetTooltip(hstring const& text);
+        void ShowNotification(hstring const& title, hstring const& message);
 
         void OpenMainWindow();
         void TrayMenu_Opening(Windows::Foundation::IInspectable const&, Windows::Foundation::IInspectable const&);
@@ -42,5 +43,7 @@ namespace winrt::Osmium::UI::Shell::implementation
 
 namespace winrt::Osmium::UI::Shell::factory_implementation
 {
-    struct NotifyIconXamlHostWindow : NotifyIconXamlHostWindowT<NotifyIconXamlHostWindow, implementation::NotifyIconXamlHostWindow> {};
+    struct NotifyIconXamlHostWindow : NotifyIconXamlHostWindowT<NotifyIconXamlHostWindow, implementation::NotifyIconXamlHostWindow>
+    {
+    };
 }

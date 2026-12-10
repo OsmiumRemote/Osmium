@@ -11,7 +11,6 @@
     <ProjectName>Osmium</ProjectName>
     <RootNamespace>Osmium</RootNamespace>
     <DefaultLanguage>en-US</DefaultLanguage>
-    <AppxBundleAutoResourcePackageQualifiers>Language</AppxBundleAutoResourcePackageQualifiers>
     <!--
       $(TargetName) should be same as $(RootNamespace) so that the produced binaries (.exe/.pri/etc.)
       have a name that matches the .winmd
@@ -23,6 +22,7 @@
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
     <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
     <WindowsPackageType>None</WindowsPackageType>
+    <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <WindowsAppSdkAutoInitialize>true</WindowsAppSdkAutoInitialize>
     <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
@@ -78,7 +78,7 @@
   <ItemDefinitionGroup>
     <ClCompile>
       <LanguageStandard>stdcpp23</LanguageStandard>
-      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <LanguageStandard_C>stdclatest</LanguageStandard_C>
       <BuildStlModules>true</BuildStlModules>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -121,6 +121,8 @@
     <ClCompile Include="App.Announcements.cpp" />
     <ClCompile Include="App.FileWorkspace.cpp" />
     <ClCompile Include="App.LocalDevice.cpp" />
+    <ClCompile Include="App.RemoteTerminal.cpp" />
+    <ClCompile Include="App.HostSession.cpp" />
     <ClCompile Include="App.ExtendedDisplay.cpp" />
     <ClCompile Include="App.TouchLayouts.cpp" />
     <ClCompile Include="App.BossKey.cpp" />
@@ -183,6 +185,8 @@
     <ClCompile Include="Core\DpapiStorage.cpp" />
     <ClCompile Include="Core\WindowsCompatibility.ixx" />
     <ClCompile Include="Core\WindowsCompatibility.cpp" />
+    <ClCompile Include="Core\WindowsPowerManagement.ixx" />
+    <ClCompile Include="Core\WindowsPowerManagement.cpp" />
     <ClCompile Include="Core\ServerAnnouncement.ixx" />
     <ClCompile Include="Core\ServerAnnouncement.cpp" />
     <ClCompile Include="Core\PortMappingTypes.ixx" />
@@ -253,6 +257,9 @@
     <ClCompile Include="Core\FileWorkspaceClient.cpp" />
     <ClCompile Include="Core\SshTerminalSession.ixx" />
     <ClCompile Include="Core\SshTerminalSession.cpp" />
+    <ClCompile Include="Core\WindowsPseudoConsole.ixx" />
+    <ClCompile Include="Core\WindowsPseudoConsole.cpp" />
+    <ClCompile Include="Core\ScopeGuard.ixx" />
     <ClCompile Include="Core\DirectRelayRecovery.ixx" />
     <ClCompile Include="Core\CloudRelayTransport.ixx" />
     <ClCompile Include="Core\CloudRelayTransport.cpp" />
@@ -526,12 +533,14 @@
     <ClCompile Include="UI\Xaml\View\Windows\MainWindow.xaml.cpp">
       <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>
     </ClCompile>
+    <ClCompile Include="UI\Xaml\View\Windows\MainWindow.HostSession.cpp" />
     <Midl Include="ViewModels\RemoteSessionViewModel.idl" />
     <ClInclude Include="ViewModels\RemoteSessionViewModel.h" />
     <ClCompile Include="ViewModels\RemoteSessionViewModel.cpp" />
     <Page Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml" />
     <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.NetworkOsd.cpp" />
     <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.Immersive.cpp" />
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.KeyboardHook.cpp" />
     <Midl Include="UI\Xaml\View\Windows\RemoteSessionWindow.idl">
       <DependentUpon>UI\Xaml\View\Windows\RemoteSessionWindow.xaml</DependentUpon>
     </Midl>
@@ -561,6 +570,7 @@
     <ClCompile Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml.cpp">
       <DependentUpon>UI\Xaml\View\Windows\ShellAssistanceWindow.xaml</DependentUpon>
     </ClCompile>
+    <ClCompile Include="UI\Xaml\View\Windows\ShellAssistanceWindow.RemoteTerminal.cpp" />
     <Content Include="..\..\assets\launch\osmium-launch-atlas.png">
       <Link>Assets\launch\osmium-launch-atlas.png</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -605,5 +615,20 @@
         <ForcedIncludeFiles>windows.h;$(MSBuildProjectDirectory)\XamlGeneratedWorkaround.h</ForcedIncludeFiles>
       </ClCompile>
     </ItemGroup>
+  </Target>
+  <!-- The MSIX PRI task extends ProjectRoot with \\?\ while its .resfiles entries remain DOS paths. MakePri can then treat a two-letter ancestor directory (for example, OR) as a language qualifier. Use the task's unmodified .intermediate lists and give every absolute entry the same path form as ProjectRoot. -->
+  <Target Name="NormalizeOsmiumPriResfilesForExtendedRoot" BeforeTargets="_GenerateProjectPriFileCore" DependsOnTargets="_GenerateProjectPriConfigurationFiles" Condition="'$(AppxGeneratePriEnabled)' == 'true'">
+    <ReadLinesFromFile File="$(_FilteredLayoutResfilesPath)$(AppxIntermediateExtension)">
+      <Output TaskParameter="Lines" ItemName="_OsmiumFilteredLayoutResfile" />
+    </ReadLinesFromFile>
+    <WriteLinesToFile File="$(_FilteredLayoutResfilesPath)" Lines="@(_OsmiumFilteredLayoutResfile->'\\?\%(Identity)')" Overwrite="true" Encoding="UTF-8" />
+    <ReadLinesFromFile File="$(_ResourcesResfilesPath)$(AppxIntermediateExtension)">
+      <Output TaskParameter="Lines" ItemName="_OsmiumResourceResfile" />
+    </ReadLinesFromFile>
+    <WriteLinesToFile File="$(_ResourcesResfilesPath)" Lines="@(_OsmiumResourceResfile->'\\?\%(Identity)')" Overwrite="true" Encoding="UTF-8" />
+    <ReadLinesFromFile File="$(_PriResfilesPath)$(AppxIntermediateExtension)">
+      <Output TaskParameter="Lines" ItemName="_OsmiumPriResfile" />
+    </ReadLinesFromFile>
+    <WriteLinesToFile File="$(_PriResfilesPath)" Lines="@(_OsmiumPriResfile->'\\?\%(Identity)')" Overwrite="true" Encoding="UTF-8" />
   </Target>
 </Project>

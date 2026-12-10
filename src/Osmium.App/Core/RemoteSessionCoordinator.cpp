@@ -20,6 +20,7 @@ import Osmium.Core.FileWorkspaceStorage;
 import Osmium.Core.DirectRelayRecovery;
 import Osmium.Core.WindowsWallpaper;
 import Osmium.Core.WindowsCompatibility;
+import Osmium.Core.WindowsPowerManagement;
 import Osmium.Core.NativeEngineApi;
 import Osmium.Core.AccountModels;
 import Osmium.Core.LanMediaOffer;
@@ -256,10 +257,12 @@ namespace Osmium::Core
         std::atomic_bool finished{};
         std::stop_source cancellation;
         std::atomic<void*> nativeHost{};
+        RemoteSessionCoordinator::DriverApprovalHandler driverApprovalHandler;
         std::shared_ptr<AuxTransferChannel> aux;
         std::shared_ptr<PortMappingBridge> portMapping;
         std::shared_ptr<FileWorkspaceHost> fileWorkspace;
         std::shared_ptr<DirectRelayRecovery> relay;
+        std::unique_ptr<WindowsEnergySaverSession> energySaver; // protected by coordinator mutex
         std::jthread wallpaperSender;
     };
 
@@ -282,6 +285,22 @@ namespace Osmium::Core
         std::atomic_bool notifyPeer{ true };
         std::jthread worker;
     };
+
+    std::int32_t RemoteSessionCoordinator::ConfirmDriverAction(void* context, std::int32_t actionType) noexcept
+    {
+        auto* session = static_cast<PendingHostSession*>(context);
+        if (!session || session->cancelled || (actionType != 1 && actionType != 2)) return 0;
+        try
+        {
+            return session->driverApprovalHandler &&
+                session->driverApprovalHandler(session->clientName, actionType == 1, session->cancellation.get_token())
+                ? 1 : 0;
+        }
+        catch (...)
+        {
+            return 0;
+        }
+    }
 
     RemoteSessionCoordinator::RemoteSessionCoordinator(Engine& engine, SignalingClient& signaling,
                                                        AccountService& account, SettingsService const& settings, LoggingService& logging,
@@ -895,6 +914,7 @@ namespace Osmium::Core
             channel.Expect(LanMessage::Ready, 0, operation, setupDeadline);
             if (!EffectiveAllowRemoteControl() || !identities.Find(fingerprint, true))
                 throw LanRemoteException(L"Lan_ErrorNotPaired");
+            BeginHostEnergySaver(session);
             channel.Send(LanMessage::Established, operation, setupDeadline);
             established = true;
             channel.WaitForClose(operation);
@@ -1061,6 +1081,18 @@ namespace Osmium::Core
     {
         std::lock_guard lock(mutex_);
         portMappingApprovalHandler_ = std::move(handler);
+    }
+
+    void RemoteSessionCoordinator::SetShellApprovalHandler(ShellApprovalHandler handler)
+    {
+        std::lock_guard lock(mutex_);
+        shellApprovalHandler_ = std::move(handler);
+    }
+
+    void RemoteSessionCoordinator::SetDriverApprovalHandler(DriverApprovalHandler handler)
+    {
+        std::lock_guard lock(mutex_);
+        driverApprovalHandler_ = std::move(handler);
     }
 
     void RemoteSessionCoordinator::SetLanAccessApprovalHandler(LanAccessApprovalHandler handler)
@@ -1967,9 +1999,14 @@ namespace Osmium::Core
                 }
                 if (session->cancelled) throw std::runtime_error("Host session cancelled");
             }
+            {
+                std::lock_guard lock(mutex_);
+                session->driverApprovalHandler = driverApprovalHandler_;
+            }
             const auto nativeHost = engine_.StartHostSession(session->transport, profile, preferences, negotiated,
                                                              session->viewOnly, session->webClient,
-                                                             displayBehavior ? &*displayBehavior : nullptr);
+                                                             displayBehavior ? &*displayBehavior : nullptr,
+                                                             &ConfirmDriverAction, session.get());
             {
                 std::lock_guard lock(mutex_);
                 session->startedAt = std::chrono::steady_clock::now();
@@ -1992,10 +2029,12 @@ namespace Osmium::Core
                                                                 });
             session->aux->SetHostFileTransferPolicy(preferences.HostAllowFileTransfer);
             PortMappingApprovalHandler approvePort;
+            ShellApprovalHandler approveShell;
             LocalProfile portMappingProfile;
             {
                 std::lock_guard lock(mutex_);
                 approvePort = portMappingApprovalHandler_;
+                approveShell = shellApprovalHandler_;
             }
             {
                 std::lock_guard lock(profileMutex_); portMappingProfile = profile_;
@@ -2006,6 +2045,16 @@ namespace Osmium::Core
                     return false;
                 };
             std::weak_ptr<AuxTransferChannel> weakAux = session->aux;
+            PortMappingBridge::ShellApproval shellApproval;
+            if (approveShell)
+            {
+                const auto clientName = session->clientName;
+                shellApproval = [approveShell = std::move(approveShell), clientName]
+                    (bool direct, std::stop_token cancellation)
+                    {
+                        return approveShell(clientName, direct, cancellation);
+                    };
+            }
             session->portMapping = std::make_shared<PortMappingBridge>(true,
                                                                        [weakAux](std::span<std::byte const> packet)
                                                                        {
@@ -2014,7 +2063,7 @@ namespace Osmium::Core
                                                                                channel->SendPortPacket(packet); return true;
                                                                            }
                                                                            return false;
-                                                                       }, std::move(approvePort));
+                                                                       }, std::move(approvePort), std::move(shellApproval));
             std::weak_ptr<AuxTransferChannel> workspaceAux = session->aux;
             session->fileWorkspace = std::make_shared<FileWorkspaceHost>(DefaultReceivedFilesDirectory(),
                                                                          [workspaceAux](std::span<std::byte const> packet)
@@ -2115,6 +2164,7 @@ namespace Osmium::Core
             engine_.SetHostPrivacyScreen(session->nativeHost, profile, dataDirectory_);
             signaling_.SendSessionConfirm(session->id);
             session->relay->Start();
+            BeginHostEnergySaver(session);
             SetState(L"Hosting an authenticated remote session");
             {
                 std::lock_guard lock(mutex_);
@@ -2198,14 +2248,17 @@ namespace Osmium::Core
         }
         void* nativeHost{};
         std::optional<std::uint32_t> hostDisplayBehaviorSlot;
+        std::unique_ptr<WindowsEnergySaverSession> energySaver;
         {
             std::lock_guard lock(mutex_);
             nativeHost = session->nativeHost.exchange(nullptr);
             hostDisplayBehaviorSlot = session->hostDisplayBehaviorSlot;
             session->hostDisplayBehaviorSlot.reset();
             session->virtualDisplayGranted = false;
+            energySaver = std::move(session->energySaver);
         }
         engine_.StopHostSession(nativeHost);
+        energySaver.reset();
         if (hostDisplayBehaviorSlot && !engine_.EndHostDisplayBehavior(*hostDisplayBehaviorSlot))
             logging_.Warn("Could not restore the host display behavior");
         engine_.DestroyTransport(session->transport);
@@ -2213,6 +2266,22 @@ namespace Osmium::Core
             std::lock_guard lock(mutex_); hostSessions_.erase(session->id);
         }
         SetState(L"Remote session ended");
+    }
+
+    void RemoteSessionCoordinator::BeginHostEnergySaver(
+        std::shared_ptr<PendingHostSession> const& session)
+    {
+        {
+            std::lock_guard lock(profileMutex_);
+            if (!appSettings_.HostDisableEnergySaverDuringSession) return;
+        }
+        auto energySaver = WindowsEnergySaverSession::TryStart(dataDirectory_, logging_);
+        if (!energySaver) return;
+        {
+            std::lock_guard lock(mutex_);
+            if (session->cancelled.load(std::memory_order_acquire) || session->finished.load(std::memory_order_acquire)) return;
+            session->energySaver = std::move(energySaver);
+        }
     }
 
     void RemoteSessionCoordinator::DisconnectLanController(std::wstring_view fingerprint)
@@ -2317,7 +2386,8 @@ namespace Osmium::Core
         for (auto const& [id, session] : hostSessions_)
         {
             if (session && session->nativeHost.load() && !session->cancelled.load())
-                return ActiveHostSession{ id, session->clientDeviceId, session->clientName, session->startedAt, session->sameAccount };
+                return ActiveHostSession{ id, session->clientDeviceId, session->clientName, session->startedAt,
+                                          session->sameAccount, session->viewOnly };
         }
         return std::nullopt;
     }
@@ -2410,6 +2480,18 @@ namespace Osmium::Core
         const auto session = sessions_.find(m_activeWorkspaceSessionId);
         if (session == sessions_.end() || session->second->cancelled) return {};
         if (!target.empty() && session->second->targetDeviceId != target) return {};
+        return session->second->portMapping;
+    }
+
+    std::shared_ptr<PortMappingBridge> RemoteSessionCoordinator::ClientPortMappingBridgeForSession(
+        std::wstring_view sessionId) const
+    {
+        if (sessionId.empty()) return {};
+        std::lock_guard lock(mutex_);
+        if (stopping_) return {};
+        const auto session = sessions_.find(sessionId);
+        if (session == sessions_.end() || session->second->cancelled || !session->second->embedded ||
+            !session->second->portMapping) return {};
         return session->second->portMapping;
     }
 

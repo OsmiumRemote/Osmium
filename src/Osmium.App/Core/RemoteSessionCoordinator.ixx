@@ -38,6 +38,7 @@ export namespace Osmium::Core
         std::wstring ClientName;
         std::chrono::steady_clock::time_point StartedAt;
         bool SameAccount{};
+        bool ViewOnly{};
     };
 
     struct ActiveExtendedDisplay final
@@ -52,6 +53,8 @@ export namespace Osmium::Core
     public:
         using ApprovalHandler = std::function<bool(std::wstring const& deviceName, std::wstring const& deviceId)>;
         using PortMappingApprovalHandler = std::function<bool(std::wstring_view address, int port, std::stop_token cancellation)>;
+        using ShellApprovalHandler = std::function<bool(std::wstring const& deviceName, bool direct, std::stop_token cancellation)>;
+        using DriverApprovalHandler = std::function<bool(std::wstring const& deviceName, bool install, std::stop_token cancellation)>;
         using LanAccessApprovalHandler = std::function<bool(std::wstring const& peerName,
                                                             std::wstring const& peerAddress, LanDeadline deadline, std::stop_token cancellation)>;
         RemoteSessionCoordinator(Engine& engine, SignalingClient& signaling,
@@ -68,6 +71,8 @@ export namespace Osmium::Core
         void UpdateSettings(OsmiumSettings settings);
         void SetApprovalHandler(ApprovalHandler handler);
         void SetPortMappingApprovalHandler(PortMappingApprovalHandler handler);
+        void SetShellApprovalHandler(ShellApprovalHandler handler);
+        void SetDriverApprovalHandler(DriverApprovalHandler handler);
         void SetLanAccessApprovalHandler(LanAccessApprovalHandler handler);
         bool EffectiveAllowRemoteControl() const;
         bool HasActiveHostPipeline() const;
@@ -114,6 +119,8 @@ export namespace Osmium::Core
         int PortMappingRoute() const;
         bool IsPortMappingActive(PortMappingRule const& rule) const;
         bool IsPortMappingPending(PortMappingRule const& rule) const;
+        std::shared_ptr<PortMappingBridge> ClientPortMappingBridge(std::wstring_view deviceId = {}) const;
+        std::shared_ptr<PortMappingBridge> ClientPortMappingBridgeForSession(std::wstring_view sessionId) const;
         std::wstring LastState() const;
         void SetStateHandler(std::function<void(std::wstring const&)> handler);
         void SetClientWindowHandler(std::function<bool(std::wstring const&)> handler);
@@ -144,12 +151,13 @@ export namespace Osmium::Core
                                  winrt::Windows::Data::Json::JsonObject const& authMessage);
         void CloseHostSession(std::wstring_view sessionId);
         void FinishHostSession(std::shared_ptr<PendingHostSession> const& session);
+        void BeginHostEnergySaver(std::shared_ptr<PendingHostSession> const& session);
+        static std::int32_t ConfirmDriverAction(void* context, std::int32_t actionType) noexcept;
         void HandleAuxData(std::span<std::uint8_t const> data) noexcept;
         void HandleRelayFallback(RelayFallbackRoute const& route);
         bool HandleReceivedAux(AuxTransferType type, std::filesystem::path const& payload,
                                std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant);
         std::shared_ptr<FileWorkspaceClient> WorkspaceClientForSession(std::wstring_view sessionId) const;
-        std::shared_ptr<PortMappingBridge> ClientPortMappingBridge(std::wstring_view deviceId = {}) const;
         void SetState(std::wstring state);
         void NotifyClientFinished(std::wstring const& id);
 
@@ -179,6 +187,8 @@ export namespace Osmium::Core
         std::function<void(std::wstring const&)> clientFinishedHandler_;
         ApprovalHandler approvalHandler_;
         PortMappingApprovalHandler portMappingApprovalHandler_;
+        ShellApprovalHandler shellApprovalHandler_;
+        DriverApprovalHandler driverApprovalHandler_;
         LanAccessApprovalHandler lanAccessApprovalHandler_;
         std::shared_ptr<AuxTransferChannel> activeAux_;
         std::shared_ptr<PortMappingBridge> activePortMapping_;

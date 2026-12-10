@@ -11,6 +11,7 @@ import winrt.Microsoft.UI.Xaml.Input;
 import winrt.Microsoft.UI.Xaml.Shapes;
 import winrt.Osmium.ViewModels;
 import winrt.Osmium.UI.Xaml.Control;
+import Osmium.Core.BossKeyController;
 import Osmium.Core.EmbeddedClientSession;
 import Osmium.Core.OsmiumSettings;
 import Osmium.Core.NativeEngineApi;
@@ -25,12 +26,17 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     struct RemoteSessionWindow : RemoteSessionWindowT<RemoteSessionWindow>
     {
         RemoteSessionWindow();
+        ~RemoteSessionWindow() noexcept;
         bool AttachSession(hstring const& sessionId);
         void BeginConnection(hstring const& targetName);
         void ReportConnectionStage(hstring const& stage);
         void ShowConnectionFailure(hstring const& message);
         void CancelConnection_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void SetBossKeyHidden(bool hidden);
+        void SetBossKeyController(::Osmium::Core::BossKeyController* controller) noexcept;
+        winrt::event_token RemoteTerminalRequested(
+            winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable> const& handler);
+        void RemoteTerminalRequested(winrt::event_token const& token);
         winrt::Osmium::ViewModels::RemoteSessionViewModel ViewModel() const
         {
             return m_viewModel;
@@ -57,6 +63,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void VirtualAudio_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void KeyboardMapping_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void VirtualKeyboard_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
+        void OpenRemoteTerminal_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void SystemAction_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void AutomaticRelayFallback_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
         void NetworkOsdToggle_Click(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
@@ -82,6 +89,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void Input_LostFocus(winrt::Windows::Foundation::IInspectable const&, Microsoft::UI::Xaml::RoutedEventArgs const&);
 
     private:
+        struct SessionKeyboardHook;
+        struct SessionKeyboardHookDeleter
+        {
+            void operator()(SessionKeyboardHook* hook) const noexcept;
+        };
         struct DesktopPairLayout
         {
             int X{}, Y{}, Width{}, Height{};
@@ -124,7 +136,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void ApplyRemoteCursor();
         void RestoreSmartCursor();
         void ApplyMouseMode();
-        bool HandleShortcut(std::uint16_t key, bool down);
+        bool HandleShortcut(std::uint16_t key, std::uint16_t keyId, bool down);
         bool HasInputFocus();
         void ForwardPointer(Microsoft::UI::Xaml::Input::PointerRoutedEventArgs const&);
         void ForwardKey(Microsoft::UI::Xaml::Input::KeyRoutedEventArgs const&, bool down);
@@ -146,8 +158,26 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool ContinuePan(winrt::Windows::Foundation::Point point);
         void ResetPan();
         bool CanInput() const noexcept;
+        bool CanUseLocalKeyboardShortcuts();
+        void SyncKeyboardCapture();
+        void StopKeyboardCapture() noexcept;
+        void RecoverKeyboardCapture();
+        bool WasInjectedKeyboardEdge(std::uint16_t vk, bool down, std::uint32_t time) const noexcept;
+        bool IsControlDown() const noexcept;
+        void ReleaseSessionKeyboard();
+        bool ForwardKeyboardEdge(std::uint16_t scan, std::uint16_t vk, bool down);
+        void RunKeyboardShortcut(std::uint16_t vk);
+        static std::uint16_t NormalizeKeyboardScan(std::uint16_t vk, std::uint16_t scan) noexcept;
+        static std::uint16_t KeyboardKeyId(std::uint16_t scan, std::uint16_t vk) noexcept;
+        static std::uint32_t ReadWindowShortcutModifiers() noexcept;
+        static bool IsLocalSessionShortcut(std::uint16_t vk, std::uint32_t modifiers) noexcept;
+        bool CanForwardKeyboardInput() const noexcept;
 
         winrt::Osmium::ViewModels::RemoteSessionViewModel m_viewModel;
+        std::unique_ptr<SessionKeyboardHook, SessionKeyboardHookDeleter> m_keyboardHook;
+        // App owns the controller; Stop joins the hook thread before clearing this borrowed pointer.
+        ::Osmium::Core::BossKeyController* m_bossKeyController{};
+        winrt::event<winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable>> m_remoteTerminalRequested;
         std::shared_ptr<::Osmium::Core::EmbeddedClientSession> m_session;
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_timer{ nullptr };
         ::Osmium::Core::Engine::ClientProfile m_profile;
@@ -168,6 +198,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         int m_cursorShape{ -1 }, m_appliedCursorShape{ -2 };
         bool m_capturePaused{}, m_captureVisualActive{}, m_firstFrame{}, m_linkInterrupted{};
         bool m_bossKeyHidden{};
+        std::uint64_t m_nextKeyboardHookAttempt{};
         std::string m_lastHostStatus, m_lastSystemDisplay;
         ::Osmium::Core::HostSessionStatus m_hostStatus;
         std::optional<::Osmium::Core::HostSystemDisplayStatus> m_systemDisplay;
@@ -228,6 +259,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         std::optional<std::chrono::steady_clock::time_point> m_fullscreenBarHideAt;
         std::optional<::Osmium::Core::RemoteSessionWindowSize> m_lastWindowPlacement;
         bool m_physicalKeyboard{};
+        bool m_keyboardTouched{};
+        bool m_keyboardTextDialogOpen{};
         bool m_preferVirtualKeyboard{};
     };
 }

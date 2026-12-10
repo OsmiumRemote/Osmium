@@ -11,6 +11,7 @@ import Osmium.Core.RemoteSessionCoordinator;
 import Osmium.Core.ServiceAutoStart;
 import Osmium.Core.SettingsService;
 import Osmium.Core.SignalingClient;
+import Osmium.Core.WindowsPowerManagement;
 
 namespace Osmium::Core
 {
@@ -80,6 +81,9 @@ namespace Osmium::Core
         {
             SettingsService settings(ExecutableDirectory(), dataDirectory, true);
             LoggingService logging(dataDirectory);
+            WindowsEnergySaverSession::RestorePending(settings.DataDirectory(), logging);
+            WindowsSleepPrevention sleepPrevention(L"Osmium remote host", logging);
+            sleepPrevention.SetEnabled(settings.ReadSettings().KeepAwake);
             AccountService account(settings);
             if (account.IsLoggedIn() && account.CurrentLtoken().empty()) account.RefreshLtoken();
             Engine engine;

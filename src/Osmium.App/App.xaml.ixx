@@ -23,6 +23,7 @@ import Osmium.Core.QuickLaunchHostService;
 import Osmium.Core.FileWorkspaceQueue;
 import Osmium.Core.DeviceWallpaperStore;
 import Osmium.Core.LoggingService;
+import Osmium.Core.WindowsPowerManagement;
 import Osmium.Core.ShellCredentialStore;
 import Osmium.Core.OsmiumSettings;
 import Osmium.Core.ServerAnnouncement;
@@ -154,6 +155,14 @@ export namespace winrt::Osmium::implementation
                                                            std::shared_ptr<std::promise<bool>> result);
         winrt::fire_and_forget ShowPortMappingApproval(std::wstring address, int port,
                                                        std::shared_ptr<std::promise<bool>> result);
+        winrt::fire_and_forget ShowShellApproval(std::wstring peerName, bool direct, std::stop_token cancellation,
+                                                  std::shared_ptr<std::promise<bool>> result);
+        winrt::fire_and_forget ShowDriverActionApproval(std::wstring clientName, bool install,
+                                                        std::stop_token cancellation,
+                                                        std::shared_ptr<std::promise<bool>> result);
+        void PrepareRemoteSessionWindow(winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow const& window);
+        void OpenRemoteTerminal(std::wstring sessionId);
+        void CloseRemoteTerminal(std::wstring_view sessionId);
         void RefreshExtendedDisplays();
         bool HandleExtendedDisplayAction(std::wstring_view action);
         winrt::fire_and_forget PickExtendedDisplay();
@@ -172,6 +181,7 @@ export namespace winrt::Osmium::implementation
         void RefreshSidebarNavigation();
         void SaveSidebarPreference(hstring const& propertyName);
         void SaveHostDisplayBehavior();
+        void ConfigureHostDriverApproval();
         void RefreshPeerActions();
         void HandlePeerAction(hstring const& action);
         winrt::fire_and_forget RunPeerManagement(hstring action);
@@ -246,6 +256,11 @@ export namespace winrt::Osmium::implementation
         void WakeDevice();
         void OnSettingsOpened();
         void SavePreferences();
+        void ApplyUiDisplayMode();
+        void BindHostSessionUi();
+        void UpdateHostSessionUi();
+        void ResetHostSessionUi();
+        winrt::fire_and_forget StopHostSessionFromUi(std::wstring sessionId);
         void CopyDeviceId();
         void HandleLocalDeviceAction(hstring const& action);
         void UpdateLocalDeviceCard(::Osmium::Core::LocalProfile const& profile);
@@ -261,6 +276,8 @@ export namespace winrt::Osmium::implementation
         std::unique_ptr<::Osmium::Core::AccountService> m_account;
         std::unique_ptr<::Osmium::UI::Xaml::View::Windows::AccountChallengePresenter> m_captchaPresenter;
         std::unique_ptr<::Osmium::Core::LoggingService> m_logging;
+        std::unique_ptr<::Osmium::Core::WindowsSleepPrevention> m_sleepPrevention;
+        bool m_energySaverRestoreDone{};
         std::unique_ptr<::Osmium::Core::SignalingClient> m_signaling;
         std::unique_ptr<::Osmium::Core::DeviceWallpaperStore> m_wallpapers;
         std::unique_ptr<::Osmium::Core::RemoteSessionCoordinator> m_remoteSessions;
@@ -291,6 +308,7 @@ export namespace winrt::Osmium::implementation
         winrt::Osmium::ViewModels::RemoteConnectViewModel m_remoteConnectViewModel{ nullptr };
         std::jthread m_connectWorker;
         std::wstring m_activeConnectSessionId;
+        std::wstring m_hostUiSessionId;
         bool m_connectCancelRequested{}, m_remoteConnectionWindowPending{};
         std::optional<std::wstring> m_touchLayoutCursor, m_touchLayoutNext;
         std::vector<std::optional<std::wstring>> m_touchLayoutHistory;
@@ -305,6 +323,7 @@ export namespace winrt::Osmium::implementation
         bool m_homeRenameBusy{};
         bool m_homeHostActionBusy{};
         bool m_homeServiceReady{};
+        bool m_uiDisplayModeInitialized{};
         std::chrono::steady_clock::time_point m_homeNextServiceCheck{};
         bool m_peerManagementBusy{};
         bool m_peerRemoteUpdateBusy{};
@@ -348,6 +367,7 @@ export namespace winrt::Osmium::implementation
         bool m_portMappingRefreshing{};
         bool m_portMappingEditing{};
         std::vector<std::pair<winrt::guid, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow>> m_shellWindows;
+        std::map<std::wstring, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow, std::less<>> m_remoteTerminalWindows;
         bool m_identityInitialized{};
         bool m_ltokenRefreshStarted{};
         bool m_oauthLookupStarted{};

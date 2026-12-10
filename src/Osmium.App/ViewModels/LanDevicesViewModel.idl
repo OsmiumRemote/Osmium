@@ -5,6 +5,14 @@
     {
         LanDevicesViewModel();
         String Title{ get; };
+        String BackToDevicesLabel{ get; };
+        String SelectedPeerDetails{ get; };
+        String SelectedPeerHint{ get; };
+        String PeerActionLabel{ get; };
+        Microsoft.UI.Xaml.Visibility PeerForgetVisibility{ get; };
+        Boolean CanPeerAction{ get; };
+        Microsoft.UI.Xaml.Visibility ManagementVisibility{ get; };
+        Microsoft.UI.Xaml.Visibility PeerDetailVisibility{ get; };
         String RefreshLabel{ get; };
         String PairLabel{ get; };
         String ConnectLabel{ get; };
@@ -24,12 +32,15 @@
         String AddressLabel{ get; };
         String PortLabel{ get; };
         String ProbeLabel{ get; };
+        String CancelLabel{ get; };
         String AddressText{ get; set; };
         String PortText{ get; set; };
         String ListenPortText{ get; set; };
         String Status{ get; };
         Boolean IsBusy{ get; };
+        Microsoft.UI.Xaml.Visibility CancelVisibility{ get; };
         Boolean IsHosting;
+        Boolean CanChangeHosting{ get; };
         Boolean CanOpenPairing{ get; };
         Boolean CanPair{ get; };
         Boolean CanConnect{ get; };

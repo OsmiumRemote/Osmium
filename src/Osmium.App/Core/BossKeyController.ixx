@@ -31,18 +31,24 @@ export namespace Osmium::Core
         {
             if (!attached_ || !IsValid(modifiers, key)) return false;
             const std::uint32_t shortcut = (modifiers << 16) | key;
-            if (shortcut == shortcut_ && registration_) return true;
+            if (shortcut == shortcut_.load(std::memory_order_acquire) && registration_) return true;
             const int next = registration_ == FirstId ? SecondId : FirstId;
             if (!RegisterHotKey(window_, next, modifiers | ModNoRepeat, key)) return false;
             if (registration_) UnregisterHotKey(window_, registration_);
             registration_ = next;
-            shortcut_ = shortcut;
+            shortcut_.store(shortcut, std::memory_order_release);
             return true;
         }
 
         bool Matches(std::uint16_t key, std::uint32_t modifiers) const noexcept
         {
-            return shortcut_ == ((modifiers << 16) | key);
+            return shortcut_.load(std::memory_order_acquire) == ((modifiers << 16) | key);
+        }
+
+        // Invoke on the window thread; the remote keyboard hook dispatches here through its queue.
+        void Trigger() const noexcept
+        {
+            if (attached_ && callback_) callback_(context_);
         }
 
         static bool IsValid(std::uint32_t modifiers, std::uint32_t key) noexcept
@@ -97,7 +103,7 @@ export namespace Osmium::Core
             if (!attached_) return;
             if (registration_) UnregisterHotKey(window_, registration_);
             registration_ = 0;
-            shortcut_ = 0;
+            shortcut_.store(0, std::memory_order_release);
             RemoveWindowSubclass(window_, &Subclass, reinterpret_cast<UINT_PTR>(this));
             attached_ = false;
         }
@@ -134,7 +140,8 @@ export namespace Osmium::Core
         void* context_{};
         Callback callback_{};
         int registration_{};
-        std::uint32_t shortcut_{};
+        // RemoteSessionWindow reads this packed shortcut from its dedicated hook thread.
+        std::atomic<std::uint32_t> shortcut_{};
         bool attached_{};
     };
 }

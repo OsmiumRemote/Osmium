@@ -5,11 +5,17 @@
 #include "UI/Xaml/View/Windows/RemoteSessionWindow.g.cpp"
 #endif
 
+import std;
+import winrt_base;
 import winrt.Microsoft.UI;
 import winrt.Microsoft.UI.Input;
 import winrt.Microsoft.UI.Windowing;
 import winrtplus.Microsoft.UI.Interop;
+import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Automation;
+import winrt.Microsoft.UI.Xaml.Controls;
+import winrt.Microsoft.UI.Xaml.Controls.Primitives;
+import winrt.Microsoft.UI.Xaml.Input;
 import winrt.Windows.Foundation;
 import winrt.Windows.Graphics;
 import winrt.Windows.System;
@@ -113,6 +119,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                       {
                           self->m_focused = args.WindowActivationState() != WindowActivationState::Deactivated;
                           if (!self->m_focused) self->ReleaseInput();
+                          self->SyncKeyboardCapture();
                       }
                   });
         AppWindow().Changed([weak = get_weak()](auto const&, Microsoft::UI::Windowing::AppWindowChangedEventArgs const& args)
@@ -308,6 +315,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ApplyMouseMode();
         Resize();
         InputSurface().Focus(FocusState::Programmatic);
+        SyncKeyboardCapture();
         m_timer.Start();
         if (m_profile.windowMode == 0) Fullscreen_Click(nullptr, nullptr);
     }
@@ -331,6 +339,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         catch (...)
         {
         }
+        StopKeyboardCapture();
         m_mouseCapture.Release();
         try
         {
@@ -377,8 +386,12 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (m_hostStatus.NativeWidth <= 0 || m_hostStatus.NativeHeight <= 0)
             UpdateNativeResolution(snapshot.stats.nativeWidth, snapshot.stats.nativeHeight);
         const bool interrupted = snapshot.stats.linkSilentMs > 2500;
-        if (!m_linkInterrupted && interrupted) ReleaseInput();
-        m_linkInterrupted = interrupted;
+        if (m_linkInterrupted != interrupted)
+        {
+            if (interrupted) ReleaseInput();
+            m_linkInterrupted = interrupted;
+            SyncKeyboardCapture();
+        }
         m_cursorShape = snapshot.cursorShape;
         if (snapshot.cursorImageRevision != m_cursorImageRevision)
         {
@@ -471,6 +484,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         m_menuOpen = true;
         m_fullscreenBarHideAt.reset();
         ReleaseInput();
+        SyncKeyboardCapture();
         RefreshHostMenus();
         AutomaticRelayFallbackItem().Text(Core::LocalizationService::GetString(L"Session_AutomaticRelayFallback"));
         AutomaticRelayFallbackItem().IsChecked(m_automaticRelayFallback);
@@ -487,6 +501,25 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         PhysicalItem().IsEnabled(m_physicalKeyboard);
         LayoutItem().IsEnabled(m_physicalKeyboard);
         VirtualKeyboardItem().IsEnabled(m_physicalKeyboard && m_hostStatus.VirtualKeyboardAllowed);
+        ShellAssistanceMenuItem().Text(hstring(Core::LocalizationService::GetString(L"Shell_MenuAction")));
+        ShellAssistanceMenuItem().IsEnabled(m_session && !m_isLan);
+    }
+
+    winrt::event_token RemoteSessionWindow::RemoteTerminalRequested(
+        winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable> const& handler)
+    {
+        return m_remoteTerminalRequested.add(handler);
+    }
+
+    void RemoteSessionWindow::RemoteTerminalRequested(winrt::event_token const& token)
+    {
+        m_remoteTerminalRequested.remove(token);
+    }
+
+    void RemoteSessionWindow::OpenRemoteTerminal_Click(IInspectable const&, RoutedEventArgs const&)
+    {
+        if (!m_session || m_isLan) return;
+        m_remoteTerminalRequested(*this, winrt::box_value(hstring(m_session->Id())));
     }
 
     void RemoteSessionWindow::DisplayMode_Click(IInspectable const& sender, RoutedEventArgs const&)
@@ -713,6 +746,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             ReleaseMouseCapture();
         }
         ApplyVolume();
+        SyncKeyboardCapture();
     }
 
     void RemoteSessionWindow::Volume_Changed(IInspectable const&, Controls::Primitives::RangeBaseValueChangedEventArgs const& args)
@@ -1003,6 +1037,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         auto strong = get_strong();
         if (!m_session || m_session->ViewOnly()) co_return;
+        m_keyboardTextDialogOpen = true;
+        SyncKeyboardCapture();
         try
         {
             TextBox input;
@@ -1014,13 +1050,21 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             dialog.Content(input);
             dialog.PrimaryButtonText(L"Send");
             dialog.CloseButtonText(L"Cancel");
-            if (co_await dialog.ShowAsync() != ContentDialogResult::Primary || !m_session || m_closed) co_return;
-            const auto text = to_string(input.Text());
-            if (!text.empty()) m_session->Invoke<decltype(&Osmium_ClientSendUnicodeText)>("Osmium_ClientSendUnicodeText",
-                                                                                          reinterpret_cast<uint8_t const*>(text.data()), static_cast<int>(text.size()));
+            if (co_await dialog.ShowAsync() == ContentDialogResult::Primary && m_session && !m_closed)
+            {
+                const auto text = to_string(input.Text());
+                if (!text.empty()) m_session->Invoke<decltype(&Osmium_ClientSendUnicodeText)>("Osmium_ClientSendUnicodeText",
+                                                                                              reinterpret_cast<uint8_t const*>(text.data()), static_cast<int>(text.size()));
+            }
         }
         catch (...)
         {
+        }
+        m_keyboardTextDialogOpen = false;
+        if (!m_closed)
+        {
+            InputSurface().Focus(FocusState::Programmatic);
+            SyncKeyboardCapture();
         }
     }
 
@@ -1078,14 +1122,13 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (!CanInput()) return;
         InputSurface().Focus(FocusState::Programmatic);
+        SyncKeyboardCapture();
         if (m_mouseCapture.Active())
         {
             args.Handled(true); return;
         }
         const auto point = args.GetCurrentPoint(InputSurface());
-        using winrt::Windows::UI::Core::CoreVirtualKeyStates;
-        const auto ctrl = Microsoft::UI::Input::InputKeyboardSource::GetKeyStateForCurrentThread(winrt::Windows::System::VirtualKey::Control);
-        if ((ctrl & CoreVirtualKeyStates::Down) == CoreVirtualKeyStates::Down &&
+        if (IsControlDown() &&
             point.Properties().IsLeftButtonPressed() && BeginPan(point.Position()))
         {
             InputSurface().CapturePointer(args.Pointer());
@@ -1144,48 +1187,26 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     void RemoteSessionWindow::Input_LostFocus(IInspectable const&, RoutedEventArgs const&)
     {
         ReleaseInput();
+        SyncKeyboardCapture();
     }
 
     void RemoteSessionWindow::ForwardKey(KeyRoutedEventArgs const& args, bool down)
     {
-        const auto key = static_cast<std::uint16_t>(args.Key());
-        if (HandleShortcut(key, down))
-        {
-            args.Handled(true); return;
-        }
-        if (!CanInput() || !HasInputFocus()) return;
+        SyncKeyboardCapture();
+        auto vk = static_cast<std::uint16_t>(args.Key());
+        if (vk == 0 || vk == 0xE5 || vk == 0xE7 || vk >= 255) return;
         const auto status = args.KeyStatus();
-        auto vk = key;
-        if (vk == 0 || vk >= 255 || vk == 0x5B || vk == 0x5C) return;
         auto scan = static_cast<uint16_t>((status.ScanCode & 0xff) | (status.IsExtendedKey ? 0xE000 : 0));
         vk = Core::SessionMouseCapture::ExactVirtualKey(vk, scan);
+        scan = NormalizeKeyboardScan(vk, scan);
         if (scan == 0xE02A || scan == 0xE036) return;
-        if (vk == 0x13) scan = 0xE145;
-        else if (vk == 0x2C) scan = 0xE037;
-        else if (vk == 0x90) scan = 0xE045;
-        const auto id = scan ? scan : static_cast<uint16_t>(0x300 + vk);
-        auto found = m_pressedKeys.find(id);
-        if (!down && found == m_pressedKeys.end()) return;
-        if (down && found != m_pressedKeys.end() && ((vk >= 0xA0 && vk <= 0xA5) || vk == 0x14 || vk == 0x90 || vk == 0x91))
-        {
-            args.Handled(true); return;
-        }
-        const int edge = down ? (found == m_pressedKeys.end() ? 1 : 3) : 2;
-        if (down) m_pressedKeys.try_emplace(id, scan, vk);
-        else
-        {
-            scan = found->second.first; vk = found->second.second; m_pressedKeys.erase(found);
-        }
-        if (m_physicalKeyboard)
-            m_session->Invoke<decltype(&Osmium_ClientSendKeyboardKey)>("Osmium_ClientSendKeyboardKey", scan, vk, edge, m_keyboardMapping);
-        else
-            m_session->Invoke<decltype(&Osmium_ClientSendKey)>("Osmium_ClientSendKey", vk, static_cast<uint16_t>(scan & 0xff), down ? 1 : 0, scan >> 8 == 0xE0 ? 1 : 0);
-        if (down && vk == 0x13)
-        {
-            if (m_physicalKeyboard) m_session->Invoke<decltype(&Osmium_ClientSendKeyboardKey)>("Osmium_ClientSendKeyboardKey", scan, vk, 2, m_keyboardMapping);
-            else m_session->Invoke<decltype(&Osmium_ClientSendKey)>("Osmium_ClientSendKey", vk, static_cast<uint16_t>(scan & 0xff), 0, 1);
-            m_pressedKeys.erase(id);
-        }
+        if (WasInjectedKeyboardEdge(vk, down, static_cast<std::uint32_t>(GetMessageTime()))) return;
+        const auto id = KeyboardKeyId(scan, vk);
+        if ((!down || !m_pressedKeys.contains(id)) && HandleShortcut(vk, id, down)) { args.Handled(true); return; }
+        if (!CanUseLocalKeyboardShortcuts() || !CanForwardKeyboardInput()) return;
+        if (down) RecoverKeyboardCapture();
+        if (!down && vk == 0x2C && !m_pressedKeys.contains(id)) ForwardKeyboardEdge(scan, vk, true);
+        ForwardKeyboardEdge(scan, vk, down);
         args.Handled(true);
     }
 
@@ -1202,10 +1223,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         m_panning = false;
         ReleaseMouseCapture();
-        m_pressedKeys.clear();
-        if (!m_session || !m_started) return;
+        if (!m_session || !m_started)
+        {
+            m_pressedKeys.clear();
+            m_keyboardTouched = false;
+            return;
+        }
         m_session->Invoke<decltype(&Osmium_ClientReleaseHeldInput)>("Osmium_ClientReleaseHeldInput", 1);
-        m_session->Invoke<decltype(&Osmium_ClientResetKeyboard)>("Osmium_ClientResetKeyboard");
+        ReleaseSessionKeyboard();
     }
 
     void RemoteSessionWindow::SaveProfile(bool rememberLocalMic, bool rememberScale) noexcept
@@ -1276,6 +1301,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
         if ((wasAllowed && !m_hostStatus.InputAllowed) || (!wasSecure && m_hostStatus.RequiresSecureDesktopInput())) ReleaseInput();
         m_viewModel.InputEnabled(m_hostStatus.InputAllowed && !m_session->ViewOnly());
+        SyncKeyboardCapture();
         m_viewModel.SecureDesktopText(m_hostStatus.ScreenLocked ? L"Host locked" :
                                       m_hostStatus.SecureDesktopActive ? L"Secure desktop" : L"");
         if (actionChanged)
@@ -1351,6 +1377,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             co_return;
         }
         m_virtualDisplayDialogOpen = true;
+        SyncKeyboardCapture();
         try
         {
             m_fullscreenBarHideAt.reset();
@@ -1418,6 +1445,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         {
             SyncSessionVirtualDisplayMenu();
             if (!m_menuOpen) InputSurface().Focus(FocusState::Programmatic);
+            SyncKeyboardCapture();
             ScheduleFullscreenBarHide();
         }
     }
@@ -1650,6 +1678,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             if (!m_fullscreen || !m_pointerInFullscreenBar) InputSurface().Focus(FocusState::Programmatic);
             ScheduleFullscreenBarHide();
         }
+        SyncKeyboardCapture();
     }
 
     Rect RemoteSessionWindow::VideoViewport()
@@ -1764,26 +1793,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         return focused == InputSurface();
     }
 
-    bool RemoteSessionWindow::HandleShortcut(std::uint16_t key, bool down)
+    bool RemoteSessionWindow::HandleShortcut(std::uint16_t key, std::uint16_t keyId, bool down)
     {
-        if (!down) return m_shortcutKeys.erase(key) != 0;
-        if (m_shortcutKeys.contains(key)) return true;
-        if (!m_focused || m_menuOpen || m_virtualDisplayDialogOpen || !HasInputFocus() ||
-            !Core::SessionMouseCapture::KeyDown(0x11) || !Core::SessionMouseCapture::KeyDown(0x12) ||
-            !Core::SessionMouseCapture::KeyDown(0x10)) return false;
-        if (key != 'M' && key != 'Q' && key != 'F' && key != 'O') return false;
-        m_shortcutKeys.insert(key);
-        ReleaseInput();
-        switch (key)
-        {
-            case 'M': ToggleCapture_Click(nullptr, nullptr); break;
-            case 'Q': DispatcherQueue().TryEnqueue([weak = get_weak()]
-                                                   {
-                                                       if (auto self = weak.get()) self->Close();
-                                                   }); break;
-            case 'F': Fullscreen_Click(nullptr, nullptr); break;
-            case 'O': m_viewModel.ShowStats(!m_viewModel.ShowStats()); break;
-        }
+        if (!down) return m_shortcutKeys.erase(keyId) != 0;
+        if (m_shortcutKeys.contains(keyId)) return true;
+        if (m_pressedKeys.contains(keyId)) return false;
+        if (!CanUseLocalKeyboardShortcuts() || !IsLocalSessionShortcut(key, ReadWindowShortcutModifiers())) return false;
+        m_shortcutKeys.insert(keyId);
+        RunKeyboardShortcut(key);
         return true;
     }
 
@@ -1818,6 +1835,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         ForwardPointer(args);
         UpdateMouseCapture();
+        SyncKeyboardCapture();
     }
 
     void RemoteSessionWindow::UpdateMouseCapture()

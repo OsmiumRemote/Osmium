@@ -24,6 +24,8 @@ export namespace Osmium::Core
         std::wstring PeerAddress;
         std::wstring Code;
         bool Incoming{};
+        std::chrono::steady_clock::time_point Expires{};
+        std::stop_token Cancellation;
     };
 
     class LanRemoteService final

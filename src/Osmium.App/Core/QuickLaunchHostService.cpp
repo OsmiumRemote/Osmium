@@ -142,6 +142,26 @@ namespace Osmium::Core
             if (worker_.joinable()) worker_.join();
         }
 
+        bool HasActiveSessionGuard() const
+        {
+            std::scoped_lock lock(mutex_);
+            return launchGuardActive_;
+        }
+
+        void ClearLaunch()
+        {
+            launch_.reset();
+            std::scoped_lock lock(mutex_);
+            launchGuardActive_ = false;
+        }
+
+        void SetLaunch(Launch launch)
+        {
+            launch_ = std::move(launch);
+            std::scoped_lock lock(mutex_);
+            launchGuardActive_ = true;
+        }
+
         Policy ReadPolicy() const
         {
             std::scoped_lock lock(mutex_);
@@ -265,7 +285,7 @@ namespace Osmium::Core
                 }
                 catch (...) {}
             }
-            launch_.reset();
+            ClearLaunch();
         }
 
         void Process(Request const& request)
@@ -276,7 +296,7 @@ namespace Osmium::Core
                 // Cancellation belongs to the same authenticated requester and request ID.
                 if (launch_ && launch_->Original.Id == request.Id && launch_->Original.Requester == request.Requester &&
                     !launch_->HostSessionId)
-                    launch_.reset();
+                    ClearLaunch();
                 return;
             }
             if (!EqualOrdinal(request.UserId, policy.UserId))
@@ -348,7 +368,7 @@ namespace Osmium::Core
                 if (launch.Processes.contains(candidate) || !EqualOrdinal(ProcessPath(candidate), launch.ExePath)) continue;
                 if (auto handle = OpenTrackedProcess(candidate)) launch.Processes.emplace(candidate, std::move(handle));
             }
-            launch_ = std::move(launch);
+            SetLaunch(std::move(launch));
         }
 
         void TickLaunch()
@@ -358,7 +378,7 @@ namespace Osmium::Core
             const auto policy = ReadPolicy();
             if (launch.PolicyGeneration != policy.Generation || !policy.AllowQuickLaunch || !policy.AllowRemote)
             {
-                launch_.reset();
+                ClearLaunch();
                 return;
             }
 
@@ -413,7 +433,7 @@ namespace Osmium::Core
                 if (now - launch.Started > std::chrono::seconds(35))
                 {
                     Fail(launch.Original, policy, OsmiumErrorCode::InternalError, L"FOREGROUND_TIMEOUT");
-                    launch_.reset();
+                    ClearLaunch();
                 }
                 return;
             }
@@ -421,13 +441,13 @@ namespace Osmium::Core
             const auto activeSession = coordinator_.HostSessionIdForDevice(launch.Original.Requester);
             if (launch.HostSessionId && launch.HostSessionId != activeSession)
             {
-                launch_.reset();
+                ClearLaunch();
                 return;
             }
             if (activeSession) launch.HostSessionId = activeSession;
             else if (now - launch.ReadyAt > std::chrono::seconds(60))
             {
-                launch_.reset();
+                ClearLaunch();
                 return;
             }
             if (std::ranges::any_of(launch.Processes, [](auto const& entry) { return Alive(entry.second); }))
@@ -435,7 +455,7 @@ namespace Osmium::Core
             else if (++launch.DeadTicks >= 2)
             {
                 auto sessionId = launch.HostSessionId;
-                launch_.reset();
+                ClearLaunch();
                 if (sessionId) coordinator_.StopHostSessionById(*sessionId);
             }
         }
@@ -448,6 +468,7 @@ namespace Osmium::Core
         Policy policy_;
         std::deque<Request> queue_;
         std::optional<Launch> launch_; // worker-owned
+        bool launchGuardActive_{}; // read by the UI through mutex_
         std::set<std::wstring> seenStarts_;
         std::jthread worker_;
     };
@@ -462,6 +483,10 @@ namespace Osmium::Core
     void QuickLaunchHostService::HandleMessage(winrt::Windows::Data::Json::JsonObject const& message)
     {
         impl_->HandleMessage(message);
+    }
+    bool QuickLaunchHostService::HasActiveSessionGuard() const
+    {
+        return impl_->HasActiveSessionGuard();
     }
     void QuickLaunchHostService::Stop() noexcept { impl_->Stop(); }
 }

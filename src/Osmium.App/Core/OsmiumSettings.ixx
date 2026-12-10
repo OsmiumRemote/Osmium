@@ -113,6 +113,7 @@ export namespace Osmium::Core
         bool HostAllowInputControl{ true };
         bool HostCaptureCursor{ true };
         bool HostAllowPrivacyScreen{ true };
+        bool HostDisableEnergySaverDuringSession{ true };
         bool HostUsePrivacyWallpaper{};
         bool HostAllowRemoteDriverMgmt{ true };
         bool HostRequireDriverConfirm{};

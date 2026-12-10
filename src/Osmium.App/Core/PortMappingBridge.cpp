@@ -6,9 +6,12 @@ module Osmium.Core.PortMappingBridge;
 
 import std;
 import Osmium.Core.AuxTransferTypes;
+import Osmium.Core.ScopeGuard;
 import winrt_base;
+import winrt.Windows.Foundation;
 import Osmium.Core.PortMappingProtocol;
 import Osmium.Core.PortMappingTypes;
+import Osmium.Core.WindowsPseudoConsole;
 
 namespace Osmium::Core
 {
@@ -59,10 +62,31 @@ namespace Osmium::Core
             bool WriteEnded{};
         };
 
+        struct ClientTerminal final
+        {
+            std::uint32_t Id{};
+            std::mutex Mutex;
+            std::condition_variable_any Changed;
+            std::deque<std::vector<std::byte>> Output;
+            std::optional<PortMappingError> Result;
+            bool Closed{};
+        };
+
+        struct TerminalRequest final
+        {
+            std::uint32_t Id{};
+            std::stop_source Cancellation;
+            std::mutex Mutex;
+            std::condition_variable_any Changed;
+            std::deque<std::pair<PortMappingCommand, std::vector<std::byte>>> Input;
+            std::shared_ptr<WindowsPseudoConsole> Console;
+            bool Opened{};
+        };
+
         struct HostRule final { std::wstring Address; int Port{}; bool Shell{}; };
         struct Worker final { std::shared_ptr<std::atomic_bool> Done; std::jthread Thread; };
 
-        Impl(bool host, PacketSender send, Approval approve, Approval approveShell)
+        Impl(bool host, PacketSender send, Approval approve, ShellApproval approveShell)
             : IsHost(host), Send(std::move(send)), Approve(std::move(approve)), ApproveShell(std::move(approveShell)), NextId(host ? 2u : 1u)
         {
             EnsureWinsock();
@@ -71,14 +95,17 @@ namespace Osmium::Core
         bool IsHost{};
         PacketSender Send;
         Approval Approve;
-        Approval ApproveShell;
+        ShellApproval ApproveShell;
         mutable std::mutex Mutex;
         std::vector<std::shared_ptr<Mapping>> Mappings;
         std::unordered_map<std::uint32_t, std::shared_ptr<Mapping>> ClientMappings;
         std::unordered_map<std::uint32_t, HostRule> HostRules;
         std::unordered_map<std::uint32_t, std::shared_ptr<Connection>> Connections;
+        std::shared_ptr<ClientTerminal> ClientTerminalSession;
+        std::shared_ptr<TerminalRequest> HostTerminal;
         std::vector<Worker> Workers;
         std::uint32_t NextId{};
+        std::uint32_t LastTerminalId{};
         std::optional<std::uint32_t> PendingApproval;
         std::optional<std::uint32_t> ShellRule;
         bool ApprovalVisible{};
@@ -99,10 +126,10 @@ namespace Osmium::Core
             catch (...) { return false; }
         }
 
-        void AddWorker(std::function<void(std::stop_token)> body)
+        bool AddWorker(std::function<void(std::stop_token)> body)
         {
             std::scoped_lock lock(Mutex);
-            if (Stopped) return;
+            if (Stopped) return false;
             std::erase_if(Workers, [](Worker const& worker) { return worker.Done->load(std::memory_order_acquire); });
             auto done = std::make_shared<std::atomic_bool>();
             std::jthread thread([task = std::move(body), done](std::stop_token stop)
@@ -112,6 +139,7 @@ namespace Osmium::Core
                 done->store(true, std::memory_order_release);
             });
             Workers.push_back({std::move(done), std::move(thread)});
+            return true;
         }
 
         std::shared_ptr<Mapping> FindMapping(winrt::guid const& id) const
@@ -341,8 +369,313 @@ namespace Osmium::Core
             });
         }
 
+        void CancelHostTerminal(std::shared_ptr<TerminalRequest> const& request) noexcept
+        {
+            request->Cancellation.request_stop();
+            request->Changed.notify_all();
+            std::shared_ptr<WindowsPseudoConsole> console;
+            {
+                std::lock_guard lock(request->Mutex);
+                console = request->Console;
+            }
+            if (console) console->Stop();
+        }
+
+        void RunHostTerminal(std::shared_ptr<TerminalRequest> const& request, std::stop_token workerStop)
+        {
+            const auto cancellation = request->Cancellation.get_token();
+            std::shared_ptr<WindowsPseudoConsole> console;
+            bool opened{};
+            const ScopeGuard cleanup{[&]
+                {
+                    if (console) console->Stop();
+                    request->Cancellation.request_stop();
+                    {
+                        std::lock_guard lock(request->Mutex);
+                        request->Console.reset();
+                        request->Input.clear();
+                    }
+                    request->Changed.notify_all();
+                    bool stopped{};
+                    {
+                        std::lock_guard lock(Mutex);
+                        stopped = Stopped;
+                        if (HostTerminal == request) HostTerminal.reset();
+                        if (PendingApproval == request->Id)
+                        {
+                            PendingApproval.reset();
+                            ApprovalVisible = false;
+                        }
+                    }
+                    if (opened && !stopped) SendCommand(PortMappingCommand::TerminalClosed, request->Id);
+                }};
+            auto reject = [&](std::uint8_t status)
+                {
+                    if (!cancellation.stop_requested()) SendCommand(PortMappingCommand::TerminalOpened,
+                        request->Id, StatusPayload(status));
+                };
+            try
+            {
+                if (!WindowsPseudoConsole::CanStart())
+                {
+                    reject(3);
+                    return;
+                }
+                if (!ApproveShell)
+                {
+                    reject(3);
+                    return;
+                }
+                if (cancellation.stop_requested()) return;
+                if (!ApproveShell(true, cancellation))
+                {
+                    reject(1);
+                    return;
+                }
+                if (cancellation.stop_requested()) return;
+
+                console = std::shared_ptr<WindowsPseudoConsole>(WindowsPseudoConsole::Open());
+                if (cancellation.stop_requested() || workerStop.stop_requested()) return;
+                {
+                    std::lock_guard lock(request->Mutex);
+                    request->Console = console;
+                    request->Opened = true;
+                }
+                if (cancellation.stop_requested() || workerStop.stop_requested()) return;
+                {
+                    std::lock_guard lock(Mutex);
+                    if (PendingApproval == request->Id)
+                    {
+                        PendingApproval.reset();
+                        ApprovalVisible = false;
+                    }
+                }
+                opened = true;
+                if (!SendCommand(PortMappingCommand::TerminalOpened, request->Id, StatusPayload(0)))
+                    request->Cancellation.request_stop();
+
+                std::stop_source transferStop;
+                const auto transferToken = transferStop.get_token();
+                auto stopTransfer = [&]
+                    {
+                        transferStop.request_stop();
+                        request->Changed.notify_all();
+                        console->Stop();
+                    };
+                std::stop_callback sessionCancellation(cancellation, stopTransfer);
+                std::stop_callback workerCancellation(workerStop, [&]
+                    {
+                        request->Cancellation.request_stop();
+                        request->Changed.notify_all();
+                    });
+
+                {
+                    std::jthread reader([&](std::stop_token localStop)
+                        {
+                            std::array<std::byte, 8192> buffer{};
+                            while (!localStop.stop_requested() && !transferToken.stop_requested())
+                            {
+                                const auto count = console->Read(buffer);
+                                if (!count || !SendCommand(PortMappingCommand::TerminalOutput, request->Id,
+                                                           std::span<std::byte const>(buffer.data(), count))) break;
+                            }
+                            stopTransfer();
+                        });
+                    std::jthread writer([&](std::stop_token localStop)
+                        {
+                            while (!localStop.stop_requested() && !transferToken.stop_requested())
+                            {
+                                std::pair<PortMappingCommand, std::vector<std::byte>> item;
+                                {
+                                    std::unique_lock lock(request->Mutex);
+                                    request->Changed.wait_for(lock, std::chrono::milliseconds(50), [&]
+                                        {
+                                            return localStop.stop_requested() || transferToken.stop_requested() ||
+                                                !request->Input.empty();
+                                        });
+                                    if (localStop.stop_requested() || transferToken.stop_requested()) return;
+                                    if (request->Input.empty()) continue;
+                                    item = std::move(request->Input.front());
+                                    request->Input.pop_front();
+                                }
+                                if (item.first == PortMappingCommand::TerminalResize)
+                                {
+                                    const auto columns = static_cast<std::uint16_t>(
+                                        std::to_integer<std::uint8_t>(item.second[0]) |
+                                        (std::to_integer<std::uint8_t>(item.second[1]) << 8));
+                                    const auto rows = static_cast<std::uint16_t>(
+                                        std::to_integer<std::uint8_t>(item.second[2]) |
+                                        (std::to_integer<std::uint8_t>(item.second[3]) << 8));
+                                    if (!console->Resize(columns, rows)) break;
+                                }
+                                else if (!console->Write(item.second)) break;
+                            }
+                            stopTransfer();
+                        });
+                    std::jthread desktop([&](std::stop_token localStop)
+                        {
+                            while (!localStop.stop_requested() && !transferToken.stop_requested())
+                            {
+                                std::this_thread::sleep_for(std::chrono::seconds(1));
+                                if (!localStop.stop_requested() && !transferToken.stop_requested() &&
+                                    !WindowsPseudoConsole::IsInteractiveDesktop()) break;
+                            }
+                            stopTransfer();
+                        });
+                    while (!transferToken.stop_requested()) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                    stopTransfer();
+                }
+            }
+            catch (...)
+            {
+                if (!opened) reject(3);
+            }
+
+        }
+
+        bool ReceiveHostTerminal(PortMappingPacket const& packet)
+        {
+            if (packet.Command == PortMappingCommand::OpenTerminal)
+            {
+                if (!packet.Payload.empty()) return false;
+                std::shared_ptr<TerminalRequest> request;
+                std::uint8_t status = 2;
+                {
+                    std::lock_guard lock(Mutex);
+                    if (LastTerminalId != 0 && static_cast<std::int32_t>(packet.Id - LastTerminalId) <= 0) return true;
+                    if (!ApproveShell) status = 3;
+                    else if (!Stopped && !ApprovalVisible && !ShellRule && !HostTerminal)
+                    {
+                        request = std::make_shared<TerminalRequest>();
+                        request->Id = packet.Id;
+                        HostTerminal = request;
+                        LastTerminalId = packet.Id;
+                        PendingApproval = packet.Id;
+                        ApprovalVisible = true;
+                    }
+                }
+                if (!request)
+                {
+                    SendCommand(PortMappingCommand::TerminalOpened, packet.Id, StatusPayload(status));
+                    return true;
+                }
+                if (!AddWorker([this, request](std::stop_token stop) { RunHostTerminal(request, stop); }))
+                {
+                    {
+                        std::lock_guard lock(Mutex);
+                        if (HostTerminal == request) HostTerminal.reset();
+                        if (PendingApproval == packet.Id)
+                        {
+                            PendingApproval.reset();
+                            ApprovalVisible = false;
+                        }
+                    }
+                    SendCommand(PortMappingCommand::TerminalOpened, packet.Id, StatusPayload(3));
+                }
+                return true;
+            }
+            if (packet.Command != PortMappingCommand::TerminalInput &&
+                packet.Command != PortMappingCommand::TerminalResize &&
+                packet.Command != PortMappingCommand::TerminalClosed) return false;
+
+            std::shared_ptr<TerminalRequest> request;
+            {
+                std::lock_guard lock(Mutex);
+                request = HostTerminal;
+            }
+            if (!request || request->Id != packet.Id) return packet.Command == PortMappingCommand::TerminalClosed;
+            if (packet.Command == PortMappingCommand::TerminalClosed)
+            {
+                if (!packet.Payload.empty()) return false;
+                CancelHostTerminal(request);
+                return true;
+            }
+
+            bool cancel{};
+            {
+                std::lock_guard lock(request->Mutex);
+                if (!request->Opened || packet.Payload.empty() ||
+                    (packet.Command == PortMappingCommand::TerminalResize && packet.Payload.size() != 4) ||
+                    request->Input.size() >= 32)
+                    cancel = true;
+                else
+                    request->Input.emplace_back(packet.Command, packet.Payload);
+            }
+            request->Changed.notify_all();
+            if (cancel) CancelHostTerminal(request);
+            return !cancel;
+        }
+
+        void CloseClientTerminal(std::shared_ptr<ClientTerminal> const& terminal, bool notifyPeer) noexcept
+        {
+            if (!terminal) return;
+            bool stopped{};
+            {
+                std::lock_guard lock(Mutex);
+                if (ClientTerminalSession == terminal) ClientTerminalSession.reset();
+                stopped = Stopped;
+            }
+            bool alreadyClosed{};
+            {
+                std::lock_guard lock(terminal->Mutex);
+                alreadyClosed = terminal->Closed;
+                terminal->Closed = true;
+                if (!terminal->Result) terminal->Result = PortMappingError::SessionEnded;
+                terminal->Output.clear();
+            }
+            terminal->Changed.notify_all();
+            if (notifyPeer && !stopped && !alreadyClosed) SendCommand(PortMappingCommand::TerminalClosed, terminal->Id);
+        }
+
+        bool ReceiveClientTerminal(PortMappingPacket const& packet)
+        {
+            if (packet.Command != PortMappingCommand::TerminalOpened &&
+                packet.Command != PortMappingCommand::TerminalOutput &&
+                packet.Command != PortMappingCommand::TerminalClosed) return false;
+
+            std::shared_ptr<ClientTerminal> terminal;
+            {
+                std::lock_guard lock(Mutex);
+                terminal = ClientTerminalSession;
+            }
+            if (!terminal || terminal->Id != packet.Id) return packet.Command == PortMappingCommand::TerminalClosed;
+            if (packet.Command == PortMappingCommand::TerminalClosed)
+            {
+                if (!packet.Payload.empty()) return false;
+                CloseClientTerminal(terminal, false);
+                return true;
+            }
+
+            bool overflow{};
+            {
+                std::lock_guard lock(terminal->Mutex);
+                if (terminal->Closed) return packet.Command == PortMappingCommand::TerminalOpened;
+                if (packet.Command == PortMappingCommand::TerminalOpened)
+                {
+                    if (packet.Payload.size() != 1) return false;
+                    if (terminal->Result) return true;
+                    switch (std::to_integer<std::uint8_t>(packet.Payload[0]))
+                    {
+                    case 0: terminal->Result = PortMappingError::None; break;
+                    case 1: terminal->Result = PortMappingError::ShellDenied; break;
+                    case 2: terminal->Result = PortMappingError::ShellBusy; break;
+                    default: terminal->Result = PortMappingError::ShellUnavailable; break;
+                    }
+                }
+                else if (packet.Payload.empty() || !terminal->Result ||
+                         *terminal->Result != PortMappingError::None || terminal->Output.size() >= 16)
+                    overflow = true;
+                else
+                    terminal->Output.push_back(packet.Payload);
+            }
+            terminal->Changed.notify_all();
+            if (overflow) CloseClientTerminal(terminal, true);
+            return !overflow;
+        }
+
         void ReceiveHost(PortMappingPacket const& packet)
         {
+            if (ReceiveHostTerminal(packet)) return;
             switch (packet.Command)
             {
             case PortMappingCommand::Allow:
@@ -365,14 +698,14 @@ namespace Osmium::Core
                 {
                     std::scoped_lock lock(Mutex);
                     admit = !Stopped && !ApprovalVisible && HostRules.size() < 32 && !HostRules.contains(packet.Id) &&
-                        (!shell || (!ShellRule && ApproveShell));
+                        (!shell || (!ShellRule && !HostTerminal && ApproveShell));
                     if (admit) { ApprovalVisible = true; PendingApproval = packet.Id; }
                 }
                 if (!admit) { SendCommand(PortMappingCommand::Allowed, packet.Id, StatusPayload(2)); return; }
                 AddWorker([this, packetId = packet.Id, address = std::move(address), port, shell](std::stop_token stop)
                 {
                     bool allowed{};
-                    try { allowed = shell ? (ApproveShell && ApproveShell(address, port, stop)) : (Approve && Approve(address, port, stop)); }
+                    try { allowed = shell ? (ApproveShell && ApproveShell(false, stop)) : (Approve && Approve(address, port, stop)); }
                     catch (...) { allowed = false; }
                     {
                         std::scoped_lock lock(Mutex);
@@ -418,6 +751,7 @@ namespace Osmium::Core
 
         void ReceiveClient(PortMappingPacket const& packet)
         {
+            if (ReceiveClientTerminal(packet)) return;
             if (packet.Command == PortMappingCommand::Allowed && packet.Payload.size() == 1)
             {
                 std::shared_ptr<Mapping> mapping;
@@ -482,13 +816,19 @@ namespace Osmium::Core
         {
             std::vector<std::shared_ptr<Mapping>> mappings;
             std::vector<std::uint32_t> connectionIds;
+            std::shared_ptr<TerminalRequest> hostTerminal;
+            std::shared_ptr<ClientTerminal> clientTerminal;
             {
                 std::scoped_lock lock(Mutex);
                 if (Stopped) return;
                 Stopped = true;
+                hostTerminal = std::exchange(HostTerminal, {});
+                clientTerminal = std::exchange(ClientTerminalSession, {});
                 mappings = Mappings;
                 for (auto const& [id, connection] : Connections) connectionIds.push_back(id);
             }
+            if (hostTerminal) CancelHostTerminal(hostTerminal);
+            if (clientTerminal) CloseClientTerminal(clientTerminal, false);
             for (auto const& mapping : mappings) StopMapping(mapping, false);
             for (auto id : connectionIds) CloseConnection(id, false);
             for (auto& worker : Workers) worker.Thread.request_stop();
@@ -496,7 +836,7 @@ namespace Osmium::Core
         }
     };
 
-    PortMappingBridge::PortMappingBridge(bool isHost, PacketSender sender, Approval approve, Approval approveShell)
+    PortMappingBridge::PortMappingBridge(bool isHost, PacketSender sender, Approval approve, ShellApproval approveShell)
         : impl_(std::make_unique<Impl>(isHost, std::move(sender), std::move(approve), std::move(approveShell))) { }
     PortMappingBridge::~PortMappingBridge() { Stop(); }
 
@@ -590,6 +930,115 @@ namespace Osmium::Core
         if (boundLocalPort) *boundLocalPort = ntohs(address.sin_port);
         state.StartAcceptLoop(mapping);
         return PortMappingError::None;
+    }
+
+    PortMappingError PortMappingBridge::OpenTerminal(std::stop_token cancellation)
+    {
+        auto& state = *impl_;
+        if (state.IsHost) return PortMappingError::SessionEnded;
+        if (cancellation.stop_requested()) return PortMappingError::MappingClosed;
+        auto terminal = std::make_shared<Impl::ClientTerminal>();
+        terminal->Id = state.AllocateId();
+        {
+            std::lock_guard lock(state.Mutex);
+            if (state.Stopped) return PortMappingError::SessionEnded;
+            if (state.ClientTerminalSession) return PortMappingError::ShellBusy;
+            state.ClientTerminalSession = terminal;
+        }
+        if (!state.SendCommand(PortMappingCommand::OpenTerminal, terminal->Id))
+        {
+            state.CloseClientTerminal(terminal, false);
+            return PortMappingError::ShellUnavailable;
+        }
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(65);
+        std::stop_callback cancellationWake(cancellation, [terminal] { terminal->Changed.notify_all(); });
+        std::unique_lock lock(terminal->Mutex);
+        while (!terminal->Result && !terminal->Closed && !cancellation.stop_requested() &&
+               std::chrono::steady_clock::now() < deadline)
+            terminal->Changed.wait_for(lock, std::chrono::milliseconds(50));
+        if (cancellation.stop_requested())
+        {
+            lock.unlock();
+            state.CloseClientTerminal(terminal, true);
+            return PortMappingError::MappingClosed;
+        }
+        if (!terminal->Result && !terminal->Closed)
+        {
+            lock.unlock();
+            state.CloseClientTerminal(terminal, true);
+            return PortMappingError::ApprovalTimeout;
+        }
+        auto error = terminal->Result.value_or(PortMappingError::SessionEnded);
+        if (!terminal->Result && !terminal->Closed) error = PortMappingError::ShellUnavailable;
+        if (terminal->Closed && error == PortMappingError::None) error = PortMappingError::SessionEnded;
+        lock.unlock();
+        if (error != PortMappingError::None) state.CloseClientTerminal(terminal, true);
+        return error;
+    }
+
+    bool PortMappingBridge::ReadTerminalOutput(std::vector<std::byte>& output, std::stop_token cancellation)
+    {
+        std::shared_ptr<Impl::ClientTerminal> terminal;
+        {
+            std::lock_guard lock(impl_->Mutex);
+            terminal = impl_->ClientTerminalSession;
+        }
+        if (!terminal) return false;
+        std::stop_callback cancellationWake(cancellation, [terminal] { terminal->Changed.notify_all(); });
+        std::unique_lock lock(terminal->Mutex);
+        while (terminal->Output.empty() && !terminal->Closed && !cancellation.stop_requested())
+            terminal->Changed.wait_for(lock, std::chrono::milliseconds(50));
+        if (cancellation.stop_requested() || terminal->Output.empty()) return false;
+        output = std::move(terminal->Output.front());
+        terminal->Output.pop_front();
+        return true;
+    }
+
+    bool PortMappingBridge::WriteTerminalInput(std::span<std::byte const> input) noexcept
+    {
+        if (input.empty() || input.size() > MaxPortPacketBytes - 5) return false;
+        std::shared_ptr<Impl::ClientTerminal> terminal;
+        {
+            std::lock_guard lock(impl_->Mutex);
+            terminal = impl_->ClientTerminalSession;
+        }
+        if (!terminal) return false;
+        {
+            std::lock_guard lock(terminal->Mutex);
+            if (terminal->Closed || terminal->Result != PortMappingError::None) return false;
+        }
+        return impl_->SendCommand(PortMappingCommand::TerminalInput, terminal->Id, input);
+    }
+
+    bool PortMappingBridge::ResizeTerminal(std::uint32_t columns, std::uint32_t rows) noexcept
+    {
+        std::shared_ptr<Impl::ClientTerminal> terminal;
+        {
+            std::lock_guard lock(impl_->Mutex);
+            terminal = impl_->ClientTerminalSession;
+        }
+        if (!terminal) return false;
+        {
+            std::lock_guard lock(terminal->Mutex);
+            if (terminal->Closed || terminal->Result != PortMappingError::None) return false;
+        }
+        const auto width = static_cast<std::uint16_t>(std::clamp(columns, 2u, 1000u));
+        const auto height = static_cast<std::uint16_t>(std::clamp(rows, 2u, 600u));
+        const std::array payload{
+            static_cast<std::byte>(width & 0xff), static_cast<std::byte>(width >> 8),
+            static_cast<std::byte>(height & 0xff), static_cast<std::byte>(height >> 8)};
+        return impl_->SendCommand(PortMappingCommand::TerminalResize, terminal->Id, payload);
+    }
+
+    void PortMappingBridge::CloseTerminal(bool notifyPeer) noexcept
+    {
+        std::shared_ptr<Impl::ClientTerminal> terminal;
+        {
+            std::lock_guard lock(impl_->Mutex);
+            terminal = impl_->ClientTerminalSession;
+        }
+        if (terminal) impl_->CloseClientTerminal(terminal, notifyPeer);
     }
 
     void PortMappingBridge::StopMapping(winrt::guid const& ruleId) noexcept

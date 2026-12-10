@@ -356,7 +356,7 @@ namespace Osmium::Core
             ReadInteger(json, JsonFieldKey(L"HostDisplayBehavior"), static_cast<long long>(settings.HostDisplayBehaviorMode)), 0LL, 3LL));
         READ_BOOL(HostLimitVideoRates); READ_BOOL(HostFixedFrameRate); READ_INT(HostMaxFps); READ_INT(HostMaxBitrateKbps);
         READ_BOOL(HostCaptureAudio); READ_BOOL(HostAllowInputControl); READ_BOOL(HostCaptureCursor); READ_BOOL(HostWakeDisplayOnConnect);
-        READ_BOOL(HostAllowPrivacyScreen); READ_BOOL(HostUsePrivacyWallpaper); READ_BOOL(HostAllowRemoteDriverMgmt);
+        READ_BOOL(HostAllowPrivacyScreen); READ_BOOL(HostDisableEnergySaverDuringSession); READ_BOOL(HostUsePrivacyWallpaper); READ_BOOL(HostAllowRemoteDriverMgmt);
         READ_BOOL(HostRequireDriverConfirm); READ_INT(SettingsSchemaVersion); READ_INT(TargetWidth); READ_INT(TargetHeight);
         READ_INT(Fps); READ_INT(BitrateKbps); READ_BOOL(UnlockBitrate); READ_BOOL(AutoAdjustBitrate); READ_INT(PacketSize);
         READ_STRING(PreferredEncoderGpuId); READ_STRING(PreferredEncoderGpuName);
@@ -531,7 +531,7 @@ namespace Osmium::Core
         WriteNumber(json, JsonFieldKey(L"HostDisplayBehavior"), static_cast<int>(settings.HostDisplayBehaviorMode));
         WRITE_BOOL(HostLimitVideoRates); WRITE_BOOL(HostFixedFrameRate); WRITE_INT(HostMaxFps); WRITE_INT(HostMaxBitrateKbps);
         WRITE_BOOL(HostCaptureAudio); WRITE_BOOL(HostAllowInputControl); WRITE_BOOL(HostCaptureCursor); WRITE_BOOL(HostWakeDisplayOnConnect);
-        WRITE_BOOL(HostAllowPrivacyScreen); WRITE_BOOL(HostUsePrivacyWallpaper); WRITE_BOOL(HostAllowRemoteDriverMgmt);
+        WRITE_BOOL(HostAllowPrivacyScreen); WRITE_BOOL(HostDisableEnergySaverDuringSession); WRITE_BOOL(HostUsePrivacyWallpaper); WRITE_BOOL(HostAllowRemoteDriverMgmt);
         WRITE_BOOL(HostRequireDriverConfirm); WRITE_INT(SettingsSchemaVersion); WRITE_INT(TargetWidth); WRITE_INT(TargetHeight);
         WRITE_INT(Fps); WRITE_INT(BitrateKbps); WRITE_BOOL(UnlockBitrate); WRITE_BOOL(AutoAdjustBitrate); WRITE_INT(PacketSize);
         WRITE_STRING(PreferredEncoderGpuId); WRITE_STRING(PreferredEncoderGpuName);

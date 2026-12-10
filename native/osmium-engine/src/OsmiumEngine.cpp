@@ -365,6 +365,8 @@ namespace
         bool isExtendedDisplay = false;
         OsmiumHostEndedContextCallback onEndedWithContext{};
         void* endedContext{};
+        OsmiumHostDriverConfirmContextCallback onConfirmDriverActionWithContext{};
+        void* driverConfirmContext{};
 
         void NotifyEnded(int32_t code, const char* reason) const
         {
@@ -1619,9 +1621,22 @@ namespace
                     continue;
                 }
 
-                if (ctx->config.requireLocalDriverConfirm != 0 && ctx->callbacks.onConfirmDriverAction)
+                if (ctx->config.requireLocalDriverConfirm != 0)
                 {
-                    int32_t allowed = ctx->callbacks.onConfirmDriverAction(isInstall ? 1 : 2);
+                    const auto actionType = isInstall ? 1 : 2;
+                    int32_t allowed{};
+                    try
+                    {
+                        allowed = ctx->onConfirmDriverActionWithContext
+                            ? ctx->onConfirmDriverActionWithContext(ctx->driverConfirmContext, actionType)
+                            : ctx->callbacks.onConfirmDriverAction
+                                ? ctx->callbacks.onConfirmDriverAction(actionType)
+                                : 0;
+                    }
+                    catch (...)
+                    {
+                        allowed = 0;
+                    }
                     if (allowed == 0)
                     {
                         std::lock_guard<std::mutex> lock(ctx->cfgMutex);
@@ -7051,6 +7066,17 @@ OSMIUM_API int32_t Osmium_WaitClientAuthHost(
     return 0;
 }
 
+static int32_t StartHostSessionCore(
+    void* transport,
+    const OsmiumHostConfig* config,
+    const OsmiumClientConfig* negotiatedClientProfile,
+    const OsmiumHostCallbacks* callbacks,
+    OsmiumHostEndedContextCallback onEnded,
+    void* endedContext,
+    OsmiumHostDriverConfirmContextCallback onConfirmDriverAction,
+    void* driverConfirmContext,
+    void** outHostHandle);
+
 OSMIUM_API int32_t Osmium_StartHostSession(
     void* transport,
     const OsmiumHostConfig* config,
@@ -7058,8 +7084,8 @@ OSMIUM_API int32_t Osmium_StartHostSession(
     const OsmiumHostCallbacks* callbacks,
     void** outHostHandle)
 {
-    return Osmium_StartHostSessionWithContext(transport, config, negotiatedClientProfile, callbacks,
-                                              nullptr, nullptr, outHostHandle);
+    return StartHostSessionCore(transport, config, negotiatedClientProfile, callbacks,
+                                nullptr, nullptr, nullptr, nullptr, outHostHandle);
 }
 
 OSMIUM_API int32_t Osmium_StartHostSessionWithContext(
@@ -7070,16 +7096,47 @@ OSMIUM_API int32_t Osmium_StartHostSessionWithContext(
     OsmiumHostEndedContextCallback onEnded,
     void* context,
     void** outHostHandle)
+{
+    return StartHostSessionCore(transport, config, negotiatedClientProfile, callbacks,
+                                onEnded, context, nullptr, nullptr, outHostHandle);
+}
+
+OSMIUM_API int32_t Osmium_StartHostSessionWithDriverConfirmContext(
+    void* transport,
+    const OsmiumHostConfig* config,
+    const OsmiumClientConfig* negotiatedClientProfile,
+    const OsmiumHostCallbacks* callbacks,
+    OsmiumHostDriverConfirmContextCallback onConfirmDriverAction,
+    void* context,
+    void** outHostHandle)
+{
+    return StartHostSessionCore(transport, config, negotiatedClientProfile, callbacks,
+                                nullptr, nullptr, onConfirmDriverAction, context, outHostHandle);
+}
+
+static int32_t StartHostSessionCore(
+    void* transport,
+    const OsmiumHostConfig* config,
+    const OsmiumClientConfig* negotiatedClientProfile,
+    const OsmiumHostCallbacks* callbacks,
+    OsmiumHostEndedContextCallback onEnded,
+    void* endedContext,
+    OsmiumHostDriverConfirmContextCallback onConfirmDriverAction,
+    void* driverConfirmContext,
+    void** outHostHandle)
     try
     {
         if (!outHostHandle) return 0;
         *outHostHandle = nullptr;
-        if (!transport || !config || (onEnded && !context)) return 0;
+        if (!transport || !config || (onEnded && !endedContext) ||
+            (onConfirmDriverAction && !driverConfirmContext)) return 0;
 
         auto session = std::make_unique<HostSessionContext>();
         auto* ctx = session.get();
         ctx->onEndedWithContext = onEnded;
-        ctx->endedContext = context;
+        ctx->endedContext = endedContext;
+        ctx->onConfirmDriverActionWithContext = onConfirmDriverAction;
+        ctx->driverConfirmContext = driverConfirmContext;
         ctx->transport = static_cast<OsmiumTransport*>(transport);
         ctx->clientSupportsFec.store((ctx->transport->GetPeerCaps() & proto::kPeerCapVideoFec) != 0);
         ctx->config = *config;
