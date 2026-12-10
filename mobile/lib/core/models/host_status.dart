@@ -79,6 +79,7 @@ class HostSessionStatusDto {
     this.streamWidth = 1920,
     this.streamHeight = 1080,
     this.fps = 60,
+    this.windowsFpsLimit,
     this.transportRoute = 0,
     this.bitrateCeilingKbps,
     this.encoderBitrateKbps,
@@ -107,6 +108,7 @@ class HostSessionStatusDto {
   final int streamWidth;
   final int streamHeight;
   final int fps;
+  final ({int requested, int max})? windowsFpsLimit;
   final int transportRoute;
   final int? bitrateCeilingKbps;
   final int? encoderBitrateKbps;
@@ -149,6 +151,11 @@ class HostSessionStatusDto {
       streamWidth: (json['streamWidth'] as num?)?.toInt() ?? 1920,
       streamHeight: (json['streamHeight'] as num?)?.toInt() ?? 1080,
       fps: (json['fps'] as num?)?.toInt() ?? 60,
+      windowsFpsLimit: switch (json['windowsFpsLimit']) {
+        {'requested': final int requested, 'max': final int max}
+            when max > 0 && requested > max => (requested: requested, max: max),
+        _ => null,
+      },
       transportRoute: (json['transportRoute'] as num?)?.toInt() ?? 0,
       bitrateCeilingKbps: (json['bitrateKbps'] as num?)?.toInt(),
       encoderBitrateKbps: (json['encoderBitrateKbps'] as num?)?.toInt(),

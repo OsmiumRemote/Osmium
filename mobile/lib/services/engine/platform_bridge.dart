@@ -66,8 +66,8 @@ class NativePointerButtonEvent extends NativeInputEvent {
 
 class NativePointerWheelEvent extends NativeInputEvent {
   const NativePointerWheelEvent(this.dx, this.dy);
-  final int dx;
-  final int dy;
+  final double dx;
+  final double dy;
 }
 
 class NativePhysicalKeyEvent extends NativeInputEvent {
@@ -329,8 +329,8 @@ class PlatformBridge {
         );
       case 'pointer_wheel':
         return NativePointerWheelEvent(
-          (raw['dx'] as num?)?.toInt() ?? 0,
-          (raw['dy'] as num?)?.toInt() ?? 0,
+          (raw['dx'] as num?)?.toDouble() ?? 0,
+          (raw['dy'] as num?)?.toDouble() ?? 0,
         );
       case 'physical_key':
         final deviceId = raw['deviceId'];

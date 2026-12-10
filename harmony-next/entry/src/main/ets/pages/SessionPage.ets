@@ -164,6 +164,14 @@ struct SessionPage {
     ctrl.onVideoFrame = (data: Uint8Array, isKey: boolean, captureTimeUs: number) => {
       this.pushVideoFrame(data, isKey);
     };
+    ctrl.onWindowsFpsLimit = (requested: number, max: number) => {
+      if (this.controller !== ctrl) return;
+      promptAction.showToast({
+        message: this.trf('串流帧率设为{0}帧/秒，超过被控Windows端的{1}帧/秒上限。',
+          requested.toString(), max.toString()),
+        duration: 4000
+      });
+    };
     ctrl.onError = (message: string) => {
       this.errorText = this.friendlyError(message);
       this.connecting = false;
