@@ -132,6 +132,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         void RefreshLocalMicMenu();
         void SaveOutputVolumePreference() noexcept;
         void ApplyVideoOptions();
+        static ::Osmium::Core::HostSessionVirtualDisplayStatus const* GetViewedSessionVirtualDisplay(
+            ::Osmium::Core::HostSessionStatus const& status) noexcept;
         void RefreshFrameRateMenu();
         void RefreshResolutionMenu();
         void UpdateNativeResolution(int width, int height);
@@ -252,7 +254,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool m_nativeResolutionKnown{};
         bool m_hasFpsOverride{};
         bool m_autoAdjustBitrate{};
+        bool m_videoParamsUsesRelay{};
         int m_preferredBitrateKbps{};
+        int m_relayBitrateLimitKbps{ 16000 };
         int m_localRefreshRate{};
         std::chrono::steady_clock::time_point m_localRefreshUntil{};
         float m_lastScale{};

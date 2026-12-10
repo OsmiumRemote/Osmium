@@ -149,6 +149,12 @@ namespace Osmium::Core
             wolReady_ = powerProfile.wolReady;
             wolMacs_ = powerProfile.macAddresses;
             wolBroadcasts_ = powerProfile.broadcastAddresses;
+            lastRegisterDeviceId_.clear();
+            previousRegisterDeviceId_.clear();
+            lastRegisterLtoken_.clear();
+            rejectedAuthDeviceId_.clear();
+            registerInFlight_ = false;
+            authUpdatePending_ = false;
             connected_ = false;
             m_guestControllerPolicy = false;
             m_accountAuthenticated = false;
@@ -183,6 +189,37 @@ namespace Osmium::Core
     bool SignalingClient::IsAccountAuthenticated() const noexcept
     {
         return connected_.load() && m_accountAuthenticated.load();
+    }
+
+    bool SignalingClient::WaitForAccountAuth(std::chrono::milliseconds timeout)
+    {
+        std::unique_lock lock(mutex_);
+        authChanged_.wait_for(lock, timeout, [this]
+        {
+            const bool identityRejected = !rejectedAuthDeviceId_.empty() && rejectedAuthDeviceId_ == deviceId_;
+            return !connected_.load() || m_accountAuthenticated.load() || identityRejected;
+        });
+        return connected_.load() && m_accountAuthenticated.load();
+    }
+
+    bool SignalingClient::IsAccountAuthUpdatePending() const
+    {
+        std::lock_guard lock(mutex_);
+        return authUpdatePending_;
+    }
+
+    bool SignalingClient::IsAccountDeviceIdentityRejected() const
+    {
+        std::lock_guard lock(mutex_);
+        // A server reassignment invalidates the rejection for the old ID; compare against the active identity.
+        // 设备 ID 重分配后，旧 ID 的拒绝记录不应阻断新 ID 的账号认证。
+        return !rejectedAuthDeviceId_.empty() && rejectedAuthDeviceId_ == deviceId_;
+    }
+
+    std::pair<std::wstring, std::wstring> SignalingClient::DeviceIdentitySnapshot() const
+    {
+        std::lock_guard lock(mutex_);
+        return { deviceId_, deviceSecret_ };
     }
 
     std::pair<std::wstring, std::uint16_t> SignalingClient::StunEndpoint() const
@@ -363,16 +400,25 @@ namespace Osmium::Core
         bool enableEncryption, bool sameAccountConnect, bool viewOnly, bool relayOnly)
     {
         using namespace winrt::Windows::Data::Json;
+        std::wstring clientName;
+        std::wstring ltoken;
+        {
+            std::lock_guard lock(mutex_);
+            // Snapshot the client name and token together because token refresh can race this request.
+            // 令牌轮换（token rotation）期间在同一锁内取得请求快照，避免并发读取可变成员。
+            clientName = deviceName_;
+            ltoken = ltoken_;
+        }
         JsonObject request;
         request.Insert(L"type", JsonValue::CreateStringValue(L"connect_request"));
         request.Insert(L"sessionId", JsonValue::CreateStringValue(sessionId));
         request.Insert(L"targetDeviceId", JsonValue::CreateStringValue(targetDeviceId));
-        request.Insert(L"clientName", JsonValue::CreateStringValue(deviceName_));
+        request.Insert(L"clientName", JsonValue::CreateStringValue(clientName));
         request.Insert(L"clientPublicKey", JsonValue::CreateStringValue(clientPublicKey));
         request.Insert(L"localCandidates", candidates);
         request.Insert(L"boundAuth", JsonValue::CreateBooleanValue(true));
         request.Insert(L"enableEncryption", JsonValue::CreateBooleanValue(enableEncryption));
-        request.Insert(L"ltoken", JsonValue::CreateStringValue(ltoken_));
+        request.Insert(L"ltoken", JsonValue::CreateStringValue(ltoken));
         request.Insert(L"sameAccountConnect", JsonValue::CreateBooleanValue(sameAccountConnect));
         request.Insert(L"viewOnly", JsonValue::CreateBooleanValue(viewOnly));
         request.Insert(L"relayOnly", JsonValue::CreateBooleanValue(relayOnly));
@@ -508,18 +554,52 @@ namespace Osmium::Core
 
     void SignalingClient::UpdateAuthToken(std::wstring_view ltoken)
     {
+        bool sendUpdate{};
         {
             std::lock_guard lock(mutex_);
-            if (ltoken_ != ltoken) m_accountAuthenticated = false;
+            const bool tokenChanged = ltoken_ != ltoken;
+            if (!tokenChanged && (!connected_ || m_accountAuthenticated || registerInFlight_ || authUpdatePending_)) return;
+            if (tokenChanged) m_accountAuthenticated = false;
+            if (ltoken.empty()) rejectedAuthDeviceId_.clear();
             ltoken_ = ltoken;
+            sendUpdate = connected_ && !registerInFlight_;
+            authUpdatePending_ = sendUpdate;
         }
-        if (connected_)
+        if (sendUpdate)
         {
             winrt::Windows::Data::Json::JsonObject message;
             message.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"auth_update"));
             message.Insert(L"ltoken", winrt::Windows::Data::Json::JsonValue::CreateStringValue(ltoken));
-            SendJson(message.Stringify().c_str());
+            if (!SendJson(message.Stringify().c_str()))
+            {
+                std::lock_guard lock(mutex_);
+                authUpdatePending_ = false;
+            }
         }
+    }
+
+    void SignalingClient::UpdateDeviceIdentity(std::wstring_view deviceId, std::wstring_view deviceSecret)
+    {
+        const auto normalized = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (normalized.size() < 6 || normalized.size() > 12) return;
+        bool idChanged{};
+        {
+            std::lock_guard lock(mutex_);
+            idChanged = deviceId_ != normalized;
+            deviceId_ = normalized;
+            if (deviceSecret.size() >= 16) deviceSecret_ = std::wstring(deviceSecret);
+            if (idChanged)
+            {
+                m_accountAuthenticated = false;
+                rejectedAuthDeviceId_.clear();
+            }
+        }
+        if (!idChanged || !connected_) return;
+        {
+            std::lock_guard lock(mutex_);
+            fallbackDeviceSecret_ = DeviceIdentity::GenerateDeviceSecret();
+        }
+        if (!SendJson(RegistrationMessage())) Log("Could not re-register the updated device identity");
     }
 
     void SignalingClient::SendQuickLaunchBrowseRequest(std::wstring_view requestId,
@@ -650,6 +730,8 @@ namespace Osmium::Core
         std::wstring_view deviceName, std::vector<std::wstring> wolMacs,
         std::vector<std::wstring> wolBroadcasts, bool wolReady)
     {
+        using namespace winrt::Windows::Data::Json;
+        std::optional<JsonObject> message;
         {
             std::lock_guard lock(mutex_);
             allowRemote_ = allowRemote;
@@ -659,31 +741,41 @@ namespace Osmium::Core
             wolMacs_ = std::move(wolMacs);
             wolBroadcasts_ = std::move(wolBroadcasts);
             wolReady_ = wolReady;
-        }
-        if (connected_)
-        {
-            winrt::Windows::Data::Json::JsonObject message;
-            message.Insert(L"type", winrt::Windows::Data::Json::JsonValue::CreateStringValue(L"update_status"));
-            message.Insert(L"allowRemote", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowRemote_));
-            message.Insert(L"allowQuickLaunch", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowQuickLaunch_));
-            message.Insert(L"deviceName", winrt::Windows::Data::Json::JsonValue::CreateStringValue(deviceName_));
-            winrt::Windows::Data::Json::JsonObject power;
-            power.Insert(L"allowRemotePower", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowRemotePower_));
-            winrt::Windows::Data::Json::JsonArray macs;
-            if (allowRemotePower_) for (auto const& mac : wolMacs_) macs.Append(winrt::Windows::Data::Json::JsonValue::CreateStringValue(mac));
-            winrt::Windows::Data::Json::JsonArray broadcasts;
-            if (allowRemotePower_) for (auto const& address : wolBroadcasts_) broadcasts.Append(winrt::Windows::Data::Json::JsonValue::CreateStringValue(address));
+            if (!connected_) return;
+
+            // Serialize one consistent status snapshot while protected; release mutex_ before SendJson takes socketMutex_.
+            // 状态快照（status snapshot）避免并发设置更新拼出混合状态，也避免锁嵌套到网络发送。
+            message.emplace();
+            message->Insert(L"type", JsonValue::CreateStringValue(L"update_status"));
+            message->Insert(L"allowRemote", JsonValue::CreateBooleanValue(allowRemote_));
+            message->Insert(L"allowQuickLaunch", JsonValue::CreateBooleanValue(allowQuickLaunch_));
+            message->Insert(L"deviceName", JsonValue::CreateStringValue(deviceName_));
+            JsonObject power;
+            power.Insert(L"allowRemotePower", JsonValue::CreateBooleanValue(allowRemotePower_));
+            JsonArray macs;
+            if (allowRemotePower_)
+                for (auto const& mac : wolMacs_) macs.Append(JsonValue::CreateStringValue(mac));
+            JsonArray broadcasts;
+            if (allowRemotePower_)
+                for (auto const& address : wolBroadcasts_) broadcasts.Append(JsonValue::CreateStringValue(address));
             power.Insert(L"wolMacs", macs);
             power.Insert(L"wolBroadcasts", broadcasts);
-            power.Insert(L"wolReady", winrt::Windows::Data::Json::JsonValue::CreateBooleanValue(allowRemotePower_ && wolReady_));
-            message.Insert(L"powerProfile", power);
-            SendJson(message.Stringify().c_str());
+            power.Insert(L"wolReady", JsonValue::CreateBooleanValue(allowRemotePower_ && wolReady_));
+            message->Insert(L"powerProfile", power);
         }
+        if (message) SendJson(message->Stringify().c_str());
     }
 
-    std::wstring SignalingClient::RegistrationMessage() const
+    std::wstring SignalingClient::RegistrationMessage()
     {
         std::lock_guard lock(mutex_);
+        // Record the identity/token pair so a late registered reply can be distinguished from this registration attempt.
+        // 注册请求代次（registration generation）用于识别重连时延迟到达的旧确认。
+        previousRegisterDeviceId_ = std::move(lastRegisterDeviceId_);
+        lastRegisterDeviceId_ = deviceId_;
+        lastRegisterLtoken_ = ltoken_;
+        registerInFlight_ = true;
+        authUpdatePending_ = false;
         using namespace winrt::Windows::Data::Json;
         JsonObject message;
         message.Insert(L"type", JsonValue::CreateStringValue(L"register"));
@@ -840,6 +932,7 @@ namespace Osmium::Core
                 m_accountAuthenticated = false;
                 {
                     std::lock_guard lock(mutex_);
+                    authUpdatePending_ = false;
                     fallbackDeviceSecret_ = DeviceIdentity::GenerateDeviceSecret();
                 }
                 const auto registration = Utf8(RegistrationMessage());
@@ -879,21 +972,76 @@ namespace Osmium::Core
                     {
                         const auto json = winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(message));
                         const auto kind = json.GetNamedString(L"type", L"");
+                        bool suppressHandlers{};
                         if (kind == L"registered")
                         {
-                            m_guestControllerPolicy = json.GetNamedBoolean(L"guestControllerEnabled", false);
-                            m_accountAuthenticated = json.GetNamedBoolean(L"accountAuthenticated", false);
-                            connected_ = true;
-                            supportsSessionEndAck_ = json.GetNamedBoolean(L"sessionEndAck", false);
-                            const auto stunHost = json.GetNamedString(L"stunHost", L"");
-                            const auto stunPort = json.GetNamedNumber(L"stunPort", 3478);
+                            const auto assignedId = DeviceIdentity::NormalizeDeviceId(json.GetNamedString(L"deviceId", L""));
+                            const bool deviceIdReassigned = json.GetNamedBoolean(L"deviceIdReassigned", false);
+                            const bool useFallbackSecret = json.GetNamedBoolean(L"useFallbackSecret", false);
+                            const bool accountAuthenticated = json.GetNamedBoolean(L"accountAuthenticated", false);
+                            std::wstring tokenChangedInFlight;
+                            bool hasTokenChangedInFlight{};
+                            bool serverReassigned{};
+                            bool staleAcknowledgement{};
                             {
                                 std::lock_guard lock(mutex_);
-                                stunHost_ = stunHost;
-                                stunPort_ = static_cast<std::uint16_t>(std::clamp(stunPort, 1.0, 65535.0));
+                                const auto& requestedId = lastRegisterDeviceId_;
+                                staleAcknowledgement = !deviceIdReassigned && assignedId.size() >= 6 && assignedId.size() <= 12 &&
+                                    assignedId != deviceId_ && assignedId != requestedId && assignedId == previousRegisterDeviceId_;
+                                if (!staleAcknowledgement)
+                                {
+                                    serverReassigned = assignedId.size() >= 6 && assignedId.size() <= 12 &&
+                                        (deviceIdReassigned || (!requestedId.empty() && assignedId != requestedId));
+                                    if (serverReassigned)
+                                    {
+                                        // Adopt only the server-acknowledged identity; a fallback secret rotates with that identity.
+                                        // 同步服务器分配的 ID 与回退密钥，否则该设备会在账户设备列表中继续显示离线。
+                                        if (!requestedId.empty() && !lastRegisterLtoken_.empty() && !accountAuthenticated)
+                                            rejectedAuthDeviceId_ = requestedId;
+                                        deviceId_ = assignedId;
+                                        if (useFallbackSecret && fallbackDeviceSecret_.size() >= 16)
+                                            deviceSecret_ = fallbackDeviceSecret_;
+                                    }
+                                    if (accountAuthenticated)
+                                    {
+                                        rejectedAuthDeviceId_.clear();
+                                    }
+                                    authUpdatePending_ = false;
+                                    registerInFlight_ = false;
+                                    hasTokenChangedInFlight = ltoken_ != lastRegisterLtoken_;
+                                    if (hasTokenChangedInFlight) tokenChangedInFlight = ltoken_;
+                                }
                             }
-                            Log("Registered with signaling server");
-                            RestoreSessionState();
+                            if (staleAcknowledgement)
+                            {
+                                suppressHandlers = true;
+                                Log("Ignored stale signaling registration acknowledgement");
+                            }
+                            else
+                            {
+                                m_guestControllerPolicy = json.GetNamedBoolean(L"guestControllerEnabled", false);
+                                m_accountAuthenticated = accountAuthenticated;
+                                connected_ = true;
+                                supportsSessionEndAck_ = json.GetNamedBoolean(L"sessionEndAck", false);
+                                const auto stunHost = json.GetNamedString(L"stunHost", L"");
+                                const auto stunPort = json.GetNamedNumber(L"stunPort", 3478);
+                                {
+                                    std::lock_guard lock(mutex_);
+                                    stunHost_ = stunHost;
+                                    stunPort_ = static_cast<std::uint16_t>(std::clamp(stunPort, 1.0, 65535.0));
+                                }
+                                if (serverReassigned) Log("Signaling server assigned a new device identity");
+                                Log("Registered with signaling server");
+                                RestoreSessionState();
+                                if (hasTokenChangedInFlight)
+                                {
+                                    // The acknowledgement is for the ltoken captured by RegistrationMessage, not the newer token.
+                                    // The same-account auth handshake needs a fresh auth_updated response for this token.
+                                    m_accountAuthenticated = false;
+                                    UpdateAuthToken(tokenChangedInFlight);
+                                }
+                                authChanged_.notify_all();
+                            }
                         }
                         else if (kind == L"service_policy")
                         {
@@ -949,7 +1097,11 @@ namespace Osmium::Core
                             route.Replacement = json.GetNamedBoolean(L"replacement", false);
                             if (json.HasKey(L"bitrateKbps") &&
                                 json.GetNamedValue(L"bitrateKbps").ValueType() == winrt::Windows::Data::Json::JsonValueType::Number)
-                                route.InitialBitrateKbps = static_cast<int>(json.GetNamedNumber(L"bitrateKbps"));
+                            {
+                                const double bitrate = json.GetNamedNumber(L"bitrateKbps");
+                                if (std::isfinite(bitrate) && bitrate >= 1 && bitrate <= 100'000 && std::trunc(bitrate) == bitrate)
+                                    route.InitialBitrateKbps = static_cast<int>(bitrate);
+                            }
                             if (json.HasKey(L"relayNode") &&
                                 json.GetNamedValue(L"relayNode").ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
                             {
@@ -1018,8 +1170,44 @@ namespace Osmium::Core
                         }
                         else if (kind == L"auth_updated")
                         {
-                            m_accountAuthenticated = json.GetNamedBoolean(L"accountAuthenticated", false);
+                            const bool accountAuthenticated = json.GetNamedBoolean(L"accountAuthenticated", false);
+                            m_accountAuthenticated = accountAuthenticated;
+                            {
+                                std::lock_guard lock(mutex_);
+                                authUpdatePending_ = false;
+                                if (accountAuthenticated) rejectedAuthDeviceId_.clear();
+                            }
+                            authChanged_.notify_all();
                             Log("Signaling account authentication updated");
+                        }
+                        else if (kind == L"account_devices_sync")
+                        {
+                            bool hasAccountToken{};
+                            {
+                                std::lock_guard lock(mutex_);
+                                hasAccountToken = !ltoken_.empty();
+                            }
+                            if (hasAccountToken)
+                            {
+                                m_accountAuthenticated = true;
+                                std::lock_guard lock(mutex_);
+                                rejectedAuthDeviceId_.clear();
+                                authUpdatePending_ = false;
+                            }
+                            authChanged_.notify_all();
+                        }
+                        else if (kind == L"account_revoked")
+                        {
+                            m_accountAuthenticated = false;
+                            {
+                                std::lock_guard lock(mutex_);
+                                if (!ltoken_.empty()) SecureZeroMemory(ltoken_.data(), ltoken_.size() * sizeof(wchar_t));
+                                ltoken_.clear();
+                                authUpdatePending_ = false;
+                                rejectedAuthDeviceId_.clear();
+                            }
+                            authChanged_.notify_all();
+                            Log("Signaling server revoked the account session");
                         }
                         else if (kind == L"error")
                         {
@@ -1030,11 +1218,12 @@ namespace Osmium::Core
                             std::lock_guard lock(mutex_);
                             handlers = messageHandlers_;
                         }
-                        for (auto const& handler : handlers)
-                        {
-                            try { handler(json); }
-                            catch (...) { Log("Signaling message handler failed"); }
-                        }
+                        if (!suppressHandlers)
+                            for (auto const& handler : handlers)
+                            {
+                                try { handler(json); }
+                                catch (...) { Log("Signaling message handler failed"); }
+                            }
                     }
                     catch (winrt::hresult_error const&) {}
                     message.clear();
@@ -1044,6 +1233,11 @@ namespace Osmium::Core
                 connected_ = false;
                 m_guestControllerPolicy = false;
                 m_accountAuthenticated = false;
+                {
+                    std::lock_guard lock(mutex_);
+                    authUpdatePending_ = false;
+                }
+                authChanged_.notify_all();
                 {
                     std::lock_guard lock(socketMutex_);
                     socket_ = nullptr;
@@ -1055,6 +1249,11 @@ namespace Osmium::Core
                 connected_ = false;
                 m_guestControllerPolicy = false;
                 m_accountAuthenticated = false;
+                {
+                    std::lock_guard lock(mutex_);
+                    authUpdatePending_ = false;
+                }
+                authChanged_.notify_all();
                 {
                     std::lock_guard lock(socketMutex_);
                     socket_ = nullptr;

@@ -225,6 +225,13 @@ namespace Osmium::Core
         std::wstring id;
         std::wstring targetDeviceId;
         std::wstring accessCode;
+        // The request mode comes from its UI/API entry point; being signed in alone does not make a manual-code request same-account.
+        // 连接模式必须由入口显式决定，不能仅根据本机是否登录来推断。
+        bool sameAccountConnect{};
+        // Matches the C# 16 Mbps fallback; both route ID and quota are protected by coordinator mutex_.
+        // 每个会话单独维护中继路线和配额，避免不同窗口共用限速状态。
+        std::wstring relayBitrateRouteId;
+        int relayBitrateLimitKbps{ 16000 };
         std::array<std::uint8_t, 16> token{};
         std::optional<EcdhKeyPair> keyPair;
         Engine::Transport transport;
@@ -412,16 +419,49 @@ namespace Osmium::Core
     }
 
     RemoteConnectResult RemoteSessionCoordinator::Connect(std::wstring_view targetDeviceId,
-                                                          std::wstring_view accessCode, bool viewOnly, bool relayOnly)
+                                                          std::wstring_view accessCode, bool viewOnly, bool relayOnly,
+                                                          bool sameAccountConnect)
     {
-        if (!signaling_.IsConnected()) return { false,{}, L"Signaling is not connected" };
-        if (account_.IsLocked() || (!account_.IsLoggedIn() && !signaling_.GuestControllerEnabled()))
-            return { false,{}, LocalizationService::GetString(L"Conn_AccountRequired") };
-        if (const auto remaining = RemainingConnectCooldownMs(); remaining > 0)
-            return { false,{}, L"Connection cooldown: " + std::to_wstring((static_cast<std::int64_t>(remaining) + 999) / 1000) + L" s" };
         const auto target = DeviceIdentity::NormalizeDeviceId(targetDeviceId);
         if (target.size() < 6 || target.size() > 12) return { false,{}, L"Invalid device ID" };
-        if (accessCode.empty() && !account_.IsLoggedIn()) return { false,{}, L"Enter an access code" };
+        const bool hasAccessCode = std::ranges::any_of(accessCode, [](wchar_t character)
+        {
+            return !std::iswspace(character);
+        });
+        if (!sameAccountConnect && !hasAccessCode)
+            return { false,{}, LocalizationService::GetString(L"Conn_InvalidCode") };
+        if (!signaling_.IsConnected()) return { false,{}, L"Signaling is not connected" };
+        if (!account_.IsLoggedIn() && !signaling_.GuestControllerEnabled())
+            return { false,{}, LocalizationService::GetString(L"Conn_AccountRequired") };
+        if (sameAccountConnect && !account_.IsLoggedIn())
+            return { false,{}, LocalizationService::GetString(L"Conn_AccountRequired") };
+        if (account_.IsLoggedIn())
+        {
+            // C# refreshes an expiring ltoken or repairs a stale signaling auth before it sends
+            // a connect request; the 3-second wait lets the server bind this socket to the account.
+            // ltoken（登录令牌）有效并不代表信令 WebSocket 已完成同账户认证。
+            if (account_.IsLtokenExpiringSoon() || !signaling_.IsAccountAuthenticated())
+            {
+                if (signaling_.IsAccountDeviceIdentityRejected())
+                    return { false,{}, LocalizationService::GetString(L"Acc_ErrAuthRequired") };
+
+                const auto refreshed = account_.RefreshLtoken();
+                const auto token = account_.CurrentLtoken();
+                if (refreshed.ok && !token.empty())
+                {
+                    signaling_.UpdateAuthToken(token);
+                    if (signaling_.IsConnected() && !signaling_.IsAccountAuthenticated())
+                        static_cast<void>(signaling_.WaitForAccountAuth(std::chrono::seconds(3)));
+                }
+            }
+
+            if (!account_.IsLoggedIn() || account_.CurrentLtoken().empty() ||
+                (signaling_.IsAccountDeviceIdentityRejected() && !signaling_.IsAccountAuthenticated()))
+                return { false,{}, LocalizationService::GetString(L"Acc_ErrAuthRequired") };
+        }
+        if (account_.IsLocked()) return { false,{}, LocalizationService::GetString(L"Acc_ErrLocked") };
+        if (const auto remaining = RemainingConnectCooldownMs(); remaining > 0)
+            return { false,{}, L"Connection cooldown: " + std::to_wstring((static_cast<std::int64_t>(remaining) + 999) / 1000) + L" s" };
         enum class Conflict
         {
             None,
@@ -487,6 +527,7 @@ namespace Osmium::Core
             session->id = ToHex(session->token);
             session->targetDeviceId = target;
             session->accessCode = accessCode;
+            session->sameAccountConnect = sameAccountConnect;
             session->viewOnly = viewOnly;
             session->automaticRelayFallback->store(preferences.AutomaticRelayFallback, std::memory_order_relaxed);
             session->relayOnly = relayOnly;
@@ -529,7 +570,7 @@ namespace Osmium::Core
             try
             {
                 signaling_.SendConnectRequest(session->id, target, winrt::to_hstring(Base64Encode(session->publicKey)),
-                                              candidates, preferences.EnableEncryption, account_.IsLoggedIn(), viewOnly, relayOnly);
+                                              candidates, preferences.EnableEncryption, sameAccountConnect, viewOnly, relayOnly);
                 SetState(L"Connection request sent");
             }
             catch (...)
@@ -1283,6 +1324,36 @@ namespace Osmium::Core
         else if (type == L"connect_challenge") HandleChallenge(message);
         else if (type == L"bridge_ready") HandleBridgeReady(message);
         else if (type == L"connect_reject") Cancel(JsonString(message, L"sessionId"));
+        else if (type == L"relay_quota")
+        {
+            // Ignore stale quota pushes after a route replacement or session teardown.
+            // 只接受当前会话、当前路线的配额，避免旧中继消息覆盖新状态。
+            using namespace winrt::Windows::Data::Json;
+            if (!message.HasKey(L"bitrateKbps") ||
+                message.GetNamedValue(L"bitrateKbps").ValueType() != JsonValueType::Number) return;
+            const double value = message.GetNamedNumber(L"bitrateKbps");
+            if (!std::isfinite(value) || value < 1 || value > 100'000 || std::trunc(value) != value) return;
+            auto id = JsonString(message, L"sessionId");
+            std::ranges::transform(id, id.begin(), [](wchar_t character)
+            {
+                return static_cast<wchar_t>(std::towupper(character));
+            });
+            const auto routeId = JsonString(message, L"routeId");
+            if (id.empty() || routeId.empty()) return;
+            std::shared_ptr<EmbeddedClientSession> embedded;
+            const auto bitrateLimit = static_cast<int>(value);
+            {
+                std::lock_guard lock(mutex_);
+                if (const auto found = sessions_.find(id); found != sessions_.end() &&
+                    found->second->relayBitrateRouteId == routeId &&
+                    found->second->relayBitrateLimitKbps != bitrateLimit)
+                {
+                    found->second->relayBitrateLimitKbps = bitrateLimit;
+                    embedded = found->second->embedded;
+                }
+            }
+            if (embedded) embedded->SetRelayBitrateLimitKbps(bitrateLimit);
+        }
     }
 
     bool RemoteSessionCoordinator::SupportsExtendedDisplayTarget(AccountDevice const& device)
@@ -1424,9 +1495,11 @@ namespace Osmium::Core
         return active;
     }
 
-    std::wstring_view RemoteSessionCoordinator::LastExtendedDisplayError() const
+    std::wstring RemoteSessionCoordinator::LastExtendedDisplayError() const
     {
         std::lock_guard lock(mutex_);
+        // Return an owned snapshot: the worker updates this code concurrently with the UI refresh timer.
+        // 拷贝短错误码可避免锁释放后读取共享字符串时的数据竞争。
         return m_lastExtendedDisplayError;
     }
 
@@ -2155,11 +2228,13 @@ namespace Osmium::Core
                 session->startedAt = std::chrono::steady_clock::now();
                 session->nativeHost = nativeHost;
                 if (nativeHost && !session->cancelled && session->sameAccount && session->encryptionEnabled &&
-                    profile.hostAllowInputControl && !session->viewOnly && SupportsVirtualDisplay() &&
+                    profile.hostAllowInputControl && !session->viewOnly && !session->webClient && SupportsVirtualDisplay() &&
                     preferences.HostDisplayBehaviorMode != HostDisplayBehavior::Only &&
                     signaling_.IsAccountAuthenticated() && !m_virtualDisplayAccountId.empty() &&
                     session->controllerUserId == m_virtualDisplayAccountId)
                 {
+                    // The legacy C# coordinator excludes web clients even when account-authenticated.
+                    // Web 客户端没有桌面扩展屏控制通道，不能获得普通远控的虚拟显示权限。
                     session->virtualDisplayGranted = engine_.SetHostSessionVirtualDisplayPermission(nativeHost, true);
                 }
             }
@@ -2906,7 +2981,14 @@ namespace Osmium::Core
                 throw std::runtime_error("Peer declined required encryption");
             session->encryptionEnabled = JsonBool(message, L"enableEncryption", true);
             const auto sameAccountSecret = JsonString(message, L"sameAccountAuthSecret");
-            const auto authCode = account_.IsLoggedIn() && !sameAccountSecret.empty() ? sameAccountSecret : session->accessCode;
+            const auto authCode = session->sameAccountConnect && !sameAccountSecret.empty()
+                ? sameAccountSecret : session->accessCode;
+            if (std::ranges::none_of(authCode, [](wchar_t character) { return !std::iswspace(character); }))
+            {
+                SetState(LocalizationService::GetString(L"Conn_InvalidCode"));
+                Cancel(session->id);
+                return;
+            }
             session->sessionKey = session->keyPair->DeriveSessionKey(hostKey, session->token);
             session->authTag = ComputeAccessAuthTag(authCode, session->token, nonce, session->publicKey, hostKey);
             if (session->boundAuth) session->authTag = BindSignalingAuthTag(session->sessionKey, session->authTag);
@@ -2927,15 +3009,48 @@ namespace Osmium::Core
 
     void RemoteSessionCoordinator::HandleRelayFallback(RelayFallbackRoute const& route)
     {
+        auto sessionId = route.SessionId;
+        std::ranges::transform(sessionId, sessionId.begin(), [](wchar_t character)
+        {
+            return static_cast<wchar_t>(std::towupper(character));
+        });
         std::shared_ptr<DirectRelayRecovery> relay;
+        std::shared_ptr<EmbeddedClientSession> embedded;
+        std::optional<int> bitrateLimit;
         {
             std::lock_guard lock(mutex_);
-            if (auto it = sessions_.find(route.SessionId); it != sessions_.end()) relay = it->second->relay;
-            else if (auto host = hostSessions_.find(route.SessionId); host != hostSessions_.end()) relay = host->second->relay;
-            else if (auto display = m_extendedDisplays.find(route.SessionId);
+            if (auto it = sessions_.find(sessionId); it != sessions_.end())
+            {
+                const auto& session = it->second;
+                relay = session->relay;
+                if (route.Channel == L"video" && !route.Queued)
+                {
+                    // Initialize the cap from the offered route; later relay_quota messages must name this same route.
+                    // 首个视频中继分配建立路线 ID，后续动态额度只接受该路线的更新。
+                    if (route.Unavailable && !session->relayBitrateRouteId.empty())
+                    {
+                        session->relayBitrateRouteId.clear();
+                        session->relayBitrateLimitKbps = 16000;
+                        bitrateLimit = session->relayBitrateLimitKbps;
+                    }
+                    else if (!route.Unavailable && !route.Replacement && !route.RouteId.empty() &&
+                             route.InitialBitrateKbps >= 1 && route.InitialBitrateKbps <= 100'000 &&
+                             (session->relayBitrateRouteId != route.RouteId ||
+                              session->relayBitrateLimitKbps != route.InitialBitrateKbps))
+                    {
+                        session->relayBitrateRouteId = route.RouteId;
+                        session->relayBitrateLimitKbps = route.InitialBitrateKbps;
+                        bitrateLimit = session->relayBitrateLimitKbps;
+                    }
+                    embedded = session->embedded;
+                }
+            }
+            else if (auto host = hostSessions_.find(sessionId); host != hostSessions_.end()) relay = host->second->relay;
+            else if (auto display = m_extendedDisplays.find(sessionId);
                      display != m_extendedDisplays.end() && display->second->relay)
                 display->second->relay->Offer(route);
         }
+        if (embedded && bitrateLimit) embedded->SetRelayBitrateLimitKbps(*bitrateLimit);
         if (relay) relay->Offer(route);
     }
 
@@ -2998,7 +3113,19 @@ namespace Osmium::Core
                     std::lock_guard lock(profileMutex_); preferences = appSettings_;
                 }
                 engine_.SetAutomaticRelayFallback(session->transport, preferences.AutomaticRelayFallback);
-                const auto profile = BuildClientProfile(preferences, session->targetDeviceId);
+                auto profile = BuildClientProfile(preferences, session->targetDeviceId);
+                const auto transportRoute = engine_.TransportRoute(session->transport);
+                if (transportRoute == 4)
+                {
+                    int relayBitrateLimit{};
+                    {
+                        std::lock_guard lock(mutex_);
+                        relayBitrateLimit = session->relayBitrateLimitKbps;
+                    }
+                    // Match C#'s pre-auth clamp so a relay handshake never starts above its allocated quota.
+                    // 云中继认证配置先应用该会话额度，窗口启动后的配额变更再更新嵌入客户端。
+                    profile.bitrateKbps = std::min(profile.bitrateKbps, relayBitrateLimit);
+                }
                 if (stop.stop_requested() || session->cancelled) throw std::runtime_error("Connection cancelled");
                 if (!engine_.AuthenticateClient(session->transport, session->authTag, profile, 15000))
                     SetState(L"The host rejected the access code");
@@ -3014,9 +3141,11 @@ namespace Osmium::Core
                     {
                         embedded = std::make_shared<EmbeddedClientSession>(engine_, session->id, session->targetDeviceId,
                                                                            session->transport, profile, preferences, session->viewOnly, session->automaticRelayFallback);
+                        embedded->SetInitialTransportRoute(transportRoute);
                         if (!embedded->Register()) throw std::runtime_error("Another embedded session is active");
                         {
                             std::lock_guard lock(mutex_);
+                            embedded->SetRelayBitrateLimitKbps(session->relayBitrateLimitKbps);
                             session->embedded = embedded;
                         }
                         if (stop.stop_requested() || session->cancelled) embedded->RequestStop();

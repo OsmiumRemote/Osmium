@@ -58,7 +58,7 @@ namespace Osmium::Core
     AccountApiResult AccountService::SendAuthenticatedRequest(std::wstring_view method, std::wstring_view path,
         std::optional<JsonObject> body)
     {
-        if (CurrentLtoken().empty() && !RefreshLtoken().ok) return {false, 403, std::nullopt, OsmiumErrorCode::InvalidResponse};
+        if (!EnsureLtoken().ok) return {false, 403, std::nullopt, OsmiumErrorCode::InvalidResponse};
         const auto response = http_.SendAuthenticated(method, path, CurrentLtoken(), body ? body->Stringify().c_str() : L"", false);
         return ParseAccountResponse(response.statusCode, response.body, response.retryAfterSeconds);
     }
@@ -88,10 +88,17 @@ namespace Osmium::Core
         if (result.ok && result.data && result.data.ValueType() == winrt::Windows::Data::Json::JsonValueType::Object)
         {
             auto data = result.data.GetObject();
+            std::optional<std::wstring> username;
+            std::optional<std::wstring> avatarData;
             if (data.HasKey(L"username") && data.GetNamedValue(L"username").ValueType() == winrt::Windows::Data::Json::JsonValueType::String)
-                username_ = data.GetNamedString(L"username");
+                username = data.GetNamedString(L"username");
             if (data.HasKey(L"avatar_data") && data.GetNamedValue(L"avatar_data").ValueType() == winrt::Windows::Data::Json::JsonValueType::String)
-                avatarData_ = data.GetNamedString(L"avatar_data");
+                avatarData = data.GetNamedString(L"avatar_data");
+            {
+                std::lock_guard lock(tokenMutex_);
+                if (username) username_ = std::move(*username);
+                if (avatarData) avatarData_ = std::move(*avatarData);
+            }
             PersistSession();
         }
         return result;
@@ -102,7 +109,7 @@ namespace Osmium::Core
         JsonObject body;
         PutString(body, L"password", password);
         auto result = SendAuthenticatedRequest(L"POST", L"/api/account/delete", body);
-        if (result.ok) Logout();
+        if (result.ok) ClearSessionState(true);
         return result;
     }
 
@@ -179,7 +186,14 @@ namespace Osmium::Core
         PutString(body, L"setup_token", Trim(setupToken));
         PutString(body, L"code", Trim(code));
         auto result = SendAuthenticatedRequest(L"POST", L"/api/account/2fa/setup/confirm", body);
-        if (result.ok) { twoFaEnabled_ = true; PersistSession(); }
+        if (result.ok)
+        {
+            {
+                std::lock_guard lock(tokenMutex_);
+                twoFaEnabled_ = true;
+            }
+            PersistSession();
+        }
         return result;
     }
 
@@ -188,7 +202,14 @@ namespace Osmium::Core
         JsonObject body;
         PutString(body, L"password", password);
         auto result = SendAuthenticatedRequest(L"POST", L"/api/account/2fa/remove", body);
-        if (result.ok) { twoFaEnabled_ = false; PersistSession(); }
+        if (result.ok)
+        {
+            {
+                std::lock_guard lock(tokenMutex_);
+                twoFaEnabled_ = false;
+            }
+            PersistSession();
+        }
         return result;
     }
 

@@ -23,6 +23,9 @@ export namespace Osmium::Core
             std::string endReason;
             std::optional<AuxTransferProgress> transferProgress;
             std::uint64_t transferRevision{};
+            // Signaling relay quota is per session; the client window reads it with the rest of this snapshot.
+            // 中继码率上限属于单个会话，和该会话的统计快照一起交给窗口读取。
+            int relayBitrateLimitKbps{16000};
             bool firstFrame{};
             int cursorShape{ -1 };
             int cursorImageShape{ -1 }, cursorImageWidth{}, cursorImageHeight{}, cursorImageHotX{}, cursorImageHotY{};
@@ -169,6 +172,19 @@ export namespace Osmium::Core
         {
             std::scoped_lock lock(snapshotMutex_);
             return snapshot_;
+        }
+
+        void SetInitialTransportRoute(int route)
+        {
+            std::scoped_lock lock(snapshotMutex_);
+            snapshot_.stats.transportRoute = route;
+        }
+
+        void SetRelayBitrateLimitKbps(int value)
+        {
+            if (value < 1 || value > 100'000) return;
+            std::scoped_lock lock(snapshotMutex_);
+            snapshot_.relayBitrateLimitKbps = value;
         }
 
         bool Start(void* panel, int width, int height, float scale)

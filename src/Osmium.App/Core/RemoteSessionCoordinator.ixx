@@ -65,7 +65,7 @@ export namespace Osmium::Core
         RemoteSessionCoordinator& operator=(RemoteSessionCoordinator const&) = delete;
 
         RemoteConnectResult Connect(std::wstring_view targetDeviceId, std::wstring_view accessCode,
-                                    bool viewOnly = false, bool relayOnly = false);
+                                    bool viewOnly = false, bool relayOnly = false, bool sameAccountConnect = false);
         void Cancel(std::wstring_view sessionId);
         void UpdateProfile(LocalProfile profile);
         void UpdateSessionVirtualDisplayAccount(std::wstring_view userId);
@@ -98,7 +98,7 @@ export namespace Osmium::Core
         std::vector<AccountDevice> ExtendedDisplayTargets() const;
         ExtendedDisplayInviteReply InviteExtendedDisplay(std::wstring_view deviceId, std::stop_token cancellation);
         std::vector<ActiveExtendedDisplay> ActiveExtendedDisplays() const;
-        std::wstring_view LastExtendedDisplayError() const;
+        std::wstring LastExtendedDisplayError() const;
         void DisconnectExtendedDisplay(std::wstring_view sessionId, bool notifyPeer = true);
         std::optional<AuxFeatureState> ReadAuxFeatures(std::wstring_view sessionId) const;
         bool SendClipboardText(std::wstring_view sessionId, std::wstring_view text);
@@ -192,7 +192,7 @@ export namespace Osmium::Core
         std::map<std::wstring, PendingExtendedDisplayInvite, std::less<>> m_extendedDisplayInvites;
         std::map<std::wstring, std::wstring, std::less<>> m_startingExtendedDisplayClients;
         std::wstring lastState_;
-        std::wstring_view m_lastExtendedDisplayError;
+        std::wstring m_lastExtendedDisplayError;
         std::function<void(std::wstring const&)> stateHandler_;
         std::function<bool(std::wstring const&)> clientWindowHandler_;
         std::function<void(std::wstring const&)> clientFinishedHandler_;

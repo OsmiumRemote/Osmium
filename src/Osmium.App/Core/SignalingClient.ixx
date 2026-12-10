@@ -51,12 +51,17 @@ export namespace Osmium::Core
         void Stop();
         void RequestReconnect() noexcept;
         void UpdateAuthToken(std::wstring_view ltoken);
+        void UpdateDeviceIdentity(std::wstring_view deviceId, std::wstring_view deviceSecret);
         void UpdateStatus(bool allowRemote, bool allowRemotePower, bool allowQuickLaunch,
             std::wstring_view deviceName, std::vector<std::wstring> wolMacs = {},
             std::vector<std::wstring> wolBroadcasts = {}, bool wolReady = false);
         bool IsConnected() const noexcept;
         bool GuestControllerEnabled() const noexcept;
         bool IsAccountAuthenticated() const noexcept;
+        bool WaitForAccountAuth(std::chrono::milliseconds timeout);
+        bool IsAccountAuthUpdatePending() const;
+        bool IsAccountDeviceIdentityRejected() const;
+        std::pair<std::wstring, std::wstring> DeviceIdentitySnapshot() const;
         ExtendedDisplayInviteReply InviteExtendedDisplay(std::wstring_view inviteId, std::wstring_view targetDeviceId,
             std::wstring_view hostDeviceName, std::stop_token cancellation = {});
         std::pair<std::wstring, std::uint16_t> StunEndpoint() const;
@@ -104,7 +109,7 @@ export namespace Osmium::Core
         void FlushSessionEnds();
         void SendSessionEndNotice(std::wstring const& sessionId);
         std::vector<std::wstring> GetLiveSessionIds();
-        std::wstring RegistrationMessage() const;
+        std::wstring RegistrationMessage();
         void Log(std::string const& message);
 
         struct SessionEndNotice final
@@ -117,18 +122,22 @@ export namespace Osmium::Core
         LoggingService& logging_;
         std::jthread worker_;
         mutable std::mutex mutex_;
+        std::condition_variable authChanged_;
         std::wstring serverUrl_;
         std::wstring deviceId_;
         std::wstring deviceSecret_;
         std::wstring fallbackDeviceSecret_;
         std::wstring deviceName_;
         std::wstring ltoken_;
+        std::wstring lastRegisterDeviceId_, previousRegisterDeviceId_, lastRegisterLtoken_, rejectedAuthDeviceId_;
         std::wstring stunHost_;
         std::uint16_t stunPort_{3478};
         bool allowRemote_{true};
         bool allowRemotePower_{};
         bool allowQuickLaunch_{};
         bool wolReady_{};
+        bool registerInFlight_{};
+        bool authUpdatePending_{};
         bool m_bypassProxy{true};
         std::vector<std::wstring> wolMacs_;
         std::vector<std::wstring> wolBroadcasts_;

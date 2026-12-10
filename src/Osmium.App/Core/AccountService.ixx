@@ -11,6 +11,9 @@ export namespace Osmium::Core
     class AccountService final
     {
     public:
+        // One real observer keeps signaling authentication in step with token rotations made by account API calls.
+        using LtokenChangedHandler = std::function<void(std::wstring_view)>;
+
         explicit AccountService(SettingsService const& settings);
         AccountApiResult Login(std::wstring_view email, std::wstring_view password);
         AccountApiResult GetRegistrationConfig();
@@ -43,6 +46,7 @@ export namespace Osmium::Core
         AccountApiResult LoginWithKey(std::wstring_view loginKey);
         AccountApiResult VerifyTwoFaLogin(std::wstring_view token, std::wstring_view code);
         AccountApiResult RefreshLtoken();
+        bool IsLtokenExpiringSoon() const;
         AccountApiResult RefreshDevices();
         AccountApiResult RefreshAccountStatus();
         AccountApiResult LogoutRemote(bool revokeAll = false);
@@ -97,21 +101,31 @@ export namespace Osmium::Core
         bool ApplyDeviceSync(winrt::Windows::Data::Json::JsonObject const& message);
         RemotePowerResult SendRemotePower(std::wstring_view deviceId, std::wstring_view action);
         void Logout();
-        bool IsLoggedIn() const noexcept;
-        bool IsLocked() const noexcept;
-        bool IsProfileComplete() const noexcept;
-        std::wstring const& Email() const noexcept;
-        std::wstring const& Username() const noexcept;
-        std::wstring const& UserId() const noexcept;
-        std::wstring const& CurrentLtoken() const noexcept;
-        bool HasEmail() const noexcept;
-        bool HasPassword() const noexcept;
-        bool TwoFaEnabled() const noexcept;
-        std::wstring const& RecoveryEmail() const noexcept;
+        void HandleRemoteRevoked();
+        void UpdateLocalIdentity(std::wstring deviceId, std::wstring deviceSecret);
+        bool IsLoggedIn() const;
+        // Session/profile snapshots are synchronized because token refresh and signaling revocation can run on worker threads.
+        // 账户会话字段会被后台刷新/撤销流程修改，因此公开读取返回锁保护的值快照。
+        bool IsLocked() const;
+        bool IsProfileComplete() const;
+        std::wstring Email() const;
+        std::wstring Username() const;
+        std::wstring UserId() const;
+        std::wstring CurrentLtoken() const;
+        bool HasEmail() const;
+        bool HasPassword() const;
+        bool TwoFaEnabled() const;
+        std::wstring RecoveryEmail() const;
+        void SetLtokenChangedHandler(LtokenChangedHandler handler);
 
     private:
         AccountApiResult SendAuthenticatedRequest(std::wstring_view method, std::wstring_view path,
             std::optional<winrt::Windows::Data::Json::JsonObject> body = std::nullopt);
+        AccountApiResult EnsureLtoken();
+        AccountApiResult RefreshLtokenCore();
+        LocalProfile ProfileSnapshot() const;
+        void NotifyLtokenChanged();
+        void ClearSessionState(bool clearAccountDetails);
         void LoadPersistedSession();
         bool ApplyLoginSession(winrt::Windows::Data::Json::JsonObject const& loginData);
         void PersistSession();
@@ -120,6 +134,11 @@ export namespace Osmium::Core
         bool serviceHostMode_{};
         LocalProfile profile_;
         AccountHttpClient http_;
+        mutable std::mutex tokenMutex_;
+        std::mutex ltokenRefreshMutex_;
+        std::mutex ltokenChangedMutex_;
+        LtokenChangedHandler ltokenChangedHandler_;
+        std::uint64_t authSessionRevision_{};
         std::wstring userId_;
         std::wstring email_;
         std::wstring username_;

@@ -121,7 +121,7 @@ export namespace winrt::Osmium::implementation
         void RefreshConnectCooldown(bool refreshLabel = false);
         void RefreshLocalizedState();
         void RestartForLanguage();
-        void ConnectSelectedDevice();
+        void ConnectSelectedDevice(bool sameAccountConnect = false);
         void CancelClientConnect();
         void RefreshRecentSessions();
         void RememberRemoteSession(std::wstring const& id);
@@ -271,6 +271,8 @@ export namespace winrt::Osmium::implementation
         void SaveDeviceName();
         void Refresh();
         void StartLtokenRefresh();
+        void RefreshSignalingAuthIfNeeded();
+        void SyncSignalingDeviceIdentity();
         std::unique_ptr<::Osmium::Core::Engine> m_engine;
         std::unique_ptr<::Osmium::Core::BossKeyController> m_bossKey;
         std::vector<HWND> m_bossKeyWindows;
@@ -338,6 +340,7 @@ export namespace winrt::Osmium::implementation
         winrt::hstring m_selectedAccountDevice;
         winrt::Osmium::ViewModels::QuickLaunchViewModel m_quickLaunchViewModel{ nullptr };
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_uiStateTimer{ nullptr };
+        winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_ltokenRefreshTimer{ nullptr };
         std::optional<PendingQuickLaunch> m_pendingQuickLaunch;
         std::wstring m_validatedQuickLaunchTarget, m_validatedQuickLaunchPath, m_validatedQuickLaunchIcon;
         std::wstring m_twoFaToken;
@@ -376,6 +379,8 @@ export namespace winrt::Osmium::implementation
         std::map<std::wstring, winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow, std::less<>> m_remoteTerminalWindows;
         bool m_identityInitialized{};
         bool m_ltokenRefreshStarted{};
+        bool m_ltokenRefreshInProgress{};
+        std::uint64_t m_lastWsAuthRotateTickMs{};
         bool m_oauthLookupStarted{};
         bool m_checkingForUpdates{};
         bool m_exiting{};

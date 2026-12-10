@@ -215,6 +215,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         {
             m_session.reset(); return false;
         }
+        const auto initialSnapshot = m_session->ReadSnapshot();
+        m_videoParamsUsesRelay = initialSnapshot.stats.transportRoute == 4;
+        m_relayBitrateLimitKbps = initialSnapshot.relayBitrateLimitKbps;
         m_isLan = m_session->IsLan();
         m_profile = m_session->Profile();
         const auto& preferences = m_session->Preferences();
@@ -397,6 +400,14 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             Close();
             return;
         }
+        const bool usesRelay = snapshot.stats.transportRoute == 4;
+        const bool relayRouteChanged = usesRelay != m_videoParamsUsesRelay;
+        const bool relayQuotaChanged = snapshot.relayBitrateLimitKbps != m_relayBitrateLimitKbps;
+        m_videoParamsUsesRelay = usesRelay;
+        m_relayBitrateLimitKbps = snapshot.relayBitrateLimitKbps;
+        // Mirror C#'s RelayBitrateChanged and RefreshVideoParamsForRoute notifications using the session snapshot.
+        // 使用会话快照检测中继路线/额度变化，并及时更新编码参数。
+        if (relayRouteChanged || (usesRelay && relayQuotaChanged)) ApplyVideoOptions();
         UpdateTitleNetworkStats(snapshot.stats, !snapshot.endReason.empty());
         if (m_fpsPreference == Core::OsmiumSettings::LocalDisplayFps && std::chrono::steady_clock::now() >= m_localRefreshUntil)
             UpdateEffectiveFps();
@@ -609,16 +620,36 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (m_session) m_session->Invoke<decltype(&Osmium_ClientSetVsync)>("Osmium_ClientSetVsync", m_profile.enableVsync ? 1 : 0);
     }
 
+    Core::HostSessionVirtualDisplayStatus const* RemoteSessionWindow::GetViewedSessionVirtualDisplay(
+        Core::HostSessionStatus const& status) noexcept
+    {
+        // The session display can exist without being the current stream source; only its active index sizes this stream.
+        // 会话虚拟屏可能已创建但未选中；码率应按当前实际采集的显示器计算。
+        const auto& display = status.SessionVirtualDisplay;
+        return display && display->Index >= 0 && display->Index == status.ActiveDisplayIndex ? &*display : nullptr;
+    }
+
     void RemoteSessionWindow::ApplyVideoOptions()
     {
         if (!m_session || !m_started || m_closed) return;
         const bool useNative = m_profile.targetWidth <= 0 || m_profile.targetHeight <= 0;
         const auto [effectiveWidth, effectiveHeight] = FitVideoSize(m_nativeWidth, m_nativeHeight, m_profile.targetWidth, m_profile.targetHeight);
         if (m_autoAdjustBitrate)
-            m_profile.bitrateKbps = Core::OsmiumSettings::GetDefaultBitrateKbps(effectiveWidth, effectiveHeight, m_profile.fps, m_profile.enableYuv444);
+        {
+            const auto* display = GetViewedSessionVirtualDisplay(m_hostStatus);
+            const int bitrateWidth = display ? display->Width : effectiveWidth;
+            const int bitrateHeight = display ? display->Height : effectiveHeight;
+            const int bitrateFps = display ? display->RefreshRate : m_profile.fps;
+            m_profile.bitrateKbps = Core::OsmiumSettings::GetDefaultBitrateKbps(
+                bitrateWidth, bitrateHeight, bitrateFps, m_profile.enableYuv444);
+        }
         else if (m_preferredBitrateKbps > 0)
             m_profile.bitrateKbps = m_preferredBitrateKbps;
-        const int maxBitrate = m_session->Preferences().UnlockBitrate ? 500000 : 150000;
+        int maxBitrate = m_session->Preferences().UnlockBitrate ? 500000 : 150000;
+        if (m_videoParamsUsesRelay)
+            // A cloud-relay quota can be lower than the user's local bitrate ceiling.
+            // 云中继配额优先于本机解锁的码率上限。
+            maxBitrate = std::min(maxBitrate, std::max(500, m_relayBitrateLimitKbps));
         m_profile.bitrateKbps = std::clamp(m_profile.bitrateKbps, 500, maxBitrate);
         m_session->Invoke<decltype(&Osmium_ClientUpdateVideoParams)>("Osmium_ClientUpdateVideoParams",
                                                                      useNative ? 0 : effectiveWidth, useNative ? 0 : effectiveHeight, m_profile.fps, m_profile.bitrateKbps,
@@ -1223,6 +1254,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         const bool wasAllowed = m_hostStatus.InputAllowed;
         const bool wasSecure = m_hostStatus.RequiresSecureDesktopInput();
+        const bool nativeSizeChanged = status.NativeWidth != m_hostStatus.NativeWidth ||
+            status.NativeHeight != m_hostStatus.NativeHeight;
         const bool keyboardChanged = !m_hostStatusReceived || status.PhysicalKeyboard != m_physicalKeyboard;
         const bool actionChanged = !status.LastAction.empty() &&
             (status.LastActionSequence != m_hostStatus.LastActionSequence || status.LastAction != m_hostStatus.LastAction);
@@ -1232,12 +1265,34 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             m_smartMouseReceived = std::chrono::steady_clock::now();
         }
         ObserveSessionVirtualDisplayStatus(status);
+        if (m_pendingDisplayIndex >= 0)
+        {
+            if (status.ActiveDisplayIndex == m_pendingDisplayIndex ||
+                std::chrono::steady_clock::now() - m_displaySwitchStarted > std::chrono::milliseconds(1200))
+                m_pendingDisplayIndex = -1;
+            else
+                // Keep the requested display selected until the host acknowledges or the switch timeout expires.
+                // 显示切换待确认期间先沿用目标索引，避免旧状态覆盖用户刚选的屏幕。
+                status.ActiveDisplayIndex = m_pendingDisplayIndex;
+        }
+        const auto* previousVirtual = GetViewedSessionVirtualDisplay(m_hostStatus);
+        const auto* currentVirtual = GetViewedSessionVirtualDisplay(status);
+        const bool virtualModeChanged = (previousVirtual == nullptr) != (currentVirtual == nullptr) ||
+            (previousVirtual && currentVirtual &&
+                (previousVirtual->Width != currentVirtual->Width || previousVirtual->Height != currentVirtual->Height ||
+                 previousVirtual->RefreshRate != currentVirtual->RefreshRate));
+        const int previousNativeWidth = m_nativeWidth;
+        const int previousNativeHeight = m_nativeHeight;
+        const int previousFps = m_profile.fps;
         m_hostStatus = std::move(status);
         m_hostStatusReceived = true;
         UpdateNativeResolution(m_hostStatus.NativeWidth, m_hostStatus.NativeHeight);
         UpdateEffectiveFps();
-        if (m_pendingDisplayIndex >= 0 && m_pendingDisplayIndex == m_hostStatus.ActiveDisplayIndex)
-            m_pendingDisplayIndex = -1;
+        // Native-size and FPS changes already call ApplyVideoOptions; a virtual-only mode transition still needs a bitrate refresh.
+        // 虚拟显示器切换（virtual-display transition）即使分辨率/FPS没变，也会改变自动码率的目标尺寸。
+        const bool videoInputsChanged = previousNativeWidth != m_nativeWidth || previousNativeHeight != m_nativeHeight ||
+            previousFps != m_profile.fps;
+        if ((nativeSizeChanged || virtualModeChanged) && !videoInputsChanged) ApplyVideoOptions();
         RefreshDisplayTabs();
         if (keyboardChanged)
         {
@@ -1510,6 +1565,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         if (!m_session || m_closed || m_hostStatus.ExtendedDisplay ||
             std::ranges::find(m_hostStatus.Displays, index, &Core::HostDisplayStatus::Index) == m_hostStatus.Displays.end()) return;
+        const bool wasViewingVirtual = GetViewedSessionVirtualDisplay(m_hostStatus) != nullptr;
         ReleaseInput();
         ResetPan();
         m_pendingDisplayIndex = index;
@@ -1525,6 +1581,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         }
         UpdateHostControlState();
         m_session->Invoke<decltype(&Osmium_ClientSwitchDisplay)>("Osmium_ClientSwitchDisplay", index);
+        m_hostStatus.ActiveDisplayIndex = index;
+        if (wasViewingVirtual != (GetViewedSessionVirtualDisplay(m_hostStatus) != nullptr) && m_autoAdjustBitrate)
+            ApplyVideoOptions();
         if (rememberDisplay) SaveProfile();
         m_viewModel.HostNotice(L"Switching remote display " + to_hstring(index + 1));
         m_noticeExpires = std::chrono::steady_clock::now() + std::chrono::seconds(3);

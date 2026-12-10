@@ -880,6 +880,38 @@ namespace Osmium::Core
         SaveIdentity(identity, IdentityFilePath(), serviceHostMode_);
     }
 
+    bool SettingsService::AdoptAssignedDeviceId(std::wstring_view deviceId, std::wstring_view deviceSecret) const
+    {
+        const auto normalized = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (normalized.size() < 6 || normalized.size() > 12) return false;
+
+        auto identity = ReadEncryptedIdentity(IdentityFilePath());
+        if (!identity) identity = Parse(ReadFile(dataDirectory_ / L"identity.json"));
+        if (!identity) identity = JsonObject{};
+
+        bool changed{};
+        if (DeviceIdentity::NormalizeDeviceId(ReadString(identity, L"deviceId")) != normalized)
+        {
+            identity.Insert(L"deviceId", winrt::Windows::Data::Json::JsonValue::CreateStringValue(normalized));
+            changed = true;
+        }
+        std::wstring secret(deviceSecret);
+        while (!secret.empty() && std::iswspace(secret.front())) secret.erase(secret.begin());
+        while (!secret.empty() && std::iswspace(secret.back())) secret.pop_back();
+        if (secret.size() >= 16 && ReadString(identity, L"deviceSecret") != secret)
+        {
+            identity.Insert(L"deviceSecret", winrt::Windows::Data::Json::JsonValue::CreateStringValue(secret));
+            changed = true;
+        }
+        if (!changed) return false;
+
+        // Persist the server-assigned identity through the same encrypted path as normal settings edits.
+        // 同步到服务身份文件由 SaveIdentity 处理，避免主程序和后台服务继续使用不同设备 ID。
+        SaveIdentity(identity, IdentityFilePath(), serviceHostMode_);
+        DeleteFileW((dataDirectory_ / L"identity.json").c_str());
+        return true;
+    }
+
     void SettingsService::SavePreferences(winrt::hstring const& language, winrt::hstring const& theme) const
     {
         if (language != L"auto" && language != L"en-US" && language != L"zh-CN") winrt::throw_hresult(E_INVALIDARG);

@@ -301,7 +301,17 @@ namespace winrt::Osmium::implementation
                                                      auto self = weak.get();
                                                      if (!self) return;
                                                      const auto action = winrt::unbox_value<winrt::hstring>(argument);
-                                                     if (action == L"Connect") self->ConnectSelectedDevice();
+                                                     if (action == L"Connect")
+                                                     {
+                                                         const auto selected = self->m_remoteConnectViewModel.SelectedAccountDevice();
+                                                         // Keep the connection mode tied to the selected account-device entry, as the C# caller did.
+                                                         // 登录状态只说明本机有账户，不代表手动输入的目标也应走同账户认证。
+                                                         const bool sameAccountConnect = selected &&
+                                                             self->m_remoteConnectViewModel.AccessCode().empty() &&
+                                                             ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(selected.DeviceId()) ==
+                                                             ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(self->m_remoteConnectViewModel.TargetDeviceId());
+                                                         self->ConnectSelectedDevice(sameAccountConnect);
+                                                     }
                                                      else if (action == L"SignIn") self->m_window.NavigateTo(L"Account");
                                                      else if (action == L"Cancel") self->CancelClientConnect();
                                                      else if (action == L"Refresh") self->RefreshAccountDevices();
@@ -1283,7 +1293,7 @@ namespace winrt::Osmium::implementation
         m_remoteConnectViewModel.ViewOnly(false);
         m_remoteConnectViewModel.RelayOnly(false);
         m_window.NavigateTo(L"RemoteConnect");
-        ConnectSelectedDevice();
+        ConnectSelectedDevice(true);
     }
 
     void App::HandleAccountAction(winrt::hstring const& action)
@@ -1574,7 +1584,7 @@ namespace winrt::Osmium::implementation
         }
     }
 
-    void App::ConnectSelectedDevice()
+    void App::ConnectSelectedDevice(bool sameAccountConnect)
     {
         RefreshConnectCooldown();
         if (!m_remoteConnectViewModel.CanConnect()) return;
@@ -1630,7 +1640,7 @@ namespace winrt::Osmium::implementation
         }
         else connectionWindow.Activate();
         if (m_connectWorker.joinable()) m_connectWorker.join();
-        m_connectWorker = std::jthread([weak = get_weak(), dispatcher, target, code, viewOnly, relayOnly](std::stop_token stop)
+        m_connectWorker = std::jthread([weak = get_weak(), dispatcher, target, code, viewOnly, relayOnly, sameAccountConnect](std::stop_token stop)
                                        {
                                            ::Osmium::Core::RemoteConnectResult result;
                                            try
@@ -1638,7 +1648,7 @@ namespace winrt::Osmium::implementation
                                                winrt::init_apartment(winrt::apartment_type::multi_threaded);
                                                if (auto app = weak.get(); app && !stop.stop_requested())
                                                {
-                                                   result = app->m_remoteSessions->Connect(target, code, viewOnly, relayOnly);
+                                                   result = app->m_remoteSessions->Connect(target, code, viewOnly, relayOnly, sameAccountConnect);
                                                    if (stop.stop_requested() && result.accepted) app->m_remoteSessions->Cancel(result.sessionId);
                                                }
                                                winrt::uninit_apartment();
@@ -1777,10 +1787,65 @@ namespace winrt::Osmium::implementation
         }
     }
 
+    void App::SyncSignalingDeviceIdentity()
+    {
+        if (m_exiting || !m_signaling) return;
+        const auto [assignedId, assignedSecret] = m_signaling->DeviceIdentitySnapshot();
+        const auto normalized = ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(assignedId);
+        if (normalized.size() < 6 || normalized.size() > 12) return;
+
+        try
+        {
+            const ::Osmium::Core::SettingsService settings(::Osmium::Core::ExecutableDirectory());
+            const auto current = settings.ReadLocalProfile();
+            if (::Osmium::Core::DeviceIdentity::NormalizeDeviceId(std::wstring(current.deviceId)) == normalized &&
+                std::wstring(current.deviceSecret) == assignedSecret && std::wstring(m_deviceId) == normalized) return;
+
+            // The registration acknowledgement is authoritative for server-assigned identity; persist it before updating dependent services.
+            // server 分配的设备 ID 和回退密钥必须同步到账户、协调器和快速启动主机模型。
+            static_cast<void>(settings.AdoptAssignedDeviceId(normalized, assignedSecret));
+            const auto profile = settings.ReadLocalProfile();
+            m_deviceId = profile.deviceId;
+            m_overviewViewModel.HasDeviceId(!profile.deviceId.empty());
+            m_overviewViewModel.DeviceName(profile.deviceName);
+            m_settingsViewModel.WallpaperDeviceId(profile.deviceId);
+            UpdateLocalDeviceCard(profile);
+            if (m_account) m_account->UpdateLocalIdentity(std::wstring(profile.deviceId), std::wstring(profile.deviceSecret));
+            if (m_remoteSessions)
+            {
+                m_remoteSessions->UpdateProfile(profile);
+                const auto userId = m_account && m_account->IsLoggedIn() && !m_account->IsLocked()
+                    ? m_account->UserId() : std::wstring{};
+                m_remoteSessions->UpdateSessionVirtualDisplayAccount(userId);
+            }
+            if (m_quickLaunchHost)
+            {
+                const auto userId = m_account && m_account->IsLoggedIn() && !m_account->IsLocked()
+                    ? m_account->UserId() : std::wstring{};
+                m_quickLaunchHost->UpdatePolicy(userId, std::wstring(profile.deviceId),
+                    m_settingsModel.HostAllowQuickLaunch, profile.allowRemoteControl);
+            }
+            if (m_lanRemote) m_lanRemote->UpdateLocalName(std::wstring(profile.deviceName));
+            m_signaling->UpdateDeviceIdentity(std::wstring(profile.deviceId), std::wstring(profile.deviceSecret));
+            UpdateQuickLaunchPolicy();
+            RefreshQuickLaunchEligibleHosts();
+            RefreshSidebarNavigation();
+            RefreshPeerActions();
+        }
+        catch (winrt::hresult_error const& error)
+        {
+            if (m_logging) m_logging->Warn("Could not persist the signaling-assigned device identity: " + winrt::to_string(error.message()));
+        }
+        catch (std::exception const& error)
+        {
+            if (m_logging) m_logging->Warn(std::string("Could not persist signaling-assigned device identity: ") + error.what());
+        }
+    }
+
     void App::OnAccountAuthenticated()
     {
         m_accountViewModel.IsSignedIn(m_account && m_account->IsLoggedIn());
-        if (m_signaling && m_account) m_signaling->UpdateAuthToken(m_account->CurrentLtoken());
+        StartLtokenRefresh();
         RefreshConnectCooldown();
         UpdateQuickLaunchPolicy();
         if (m_account && m_account->IsLoggedIn())
@@ -1790,6 +1855,11 @@ namespace winrt::Osmium::implementation
             RefreshQuickLaunchApps();
             RefreshBlacklist();
             RefreshAccountHistory();
+        }
+        else
+        {
+            ++m_deviceListRevision;
+            ApplyAccountDeviceList({});
         }
     }
 
@@ -1878,6 +1948,9 @@ namespace winrt::Osmium::implementation
         }
         if (m_clipboardSyncTimer) m_clipboardSyncTimer.Stop();
         m_clipboardSyncTimer = nullptr;
+        if (m_ltokenRefreshTimer) m_ltokenRefreshTimer.Stop();
+        m_ltokenRefreshTimer = nullptr;
+        if (m_account) m_account->SetLtokenChangedHandler({});
         if (m_uiStateTimer) m_uiStateTimer.Stop();
         m_uiStateTimer = nullptr;
         CloseAnnouncementWindow();
@@ -2709,7 +2782,7 @@ namespace winrt::Osmium::implementation
             m_remoteConnectViewModel.ViewOnly(action == L"ViewOnly");
             m_remoteConnectViewModel.RelayOnly(false);
             m_window.NavigateTo(L"RemoteConnect");
-            ConnectSelectedDevice();
+            ConnectSelectedDevice(true);
         }
         else if (action == L"Disconnect" || action == L"Blacklist")
         {
@@ -4355,7 +4428,6 @@ namespace winrt::Osmium::implementation
                                                                       {
                                                                           app->m_quickLaunchSigningOut = false;
                                                                           app->m_accountViewModel.IsSignedIn(app->m_account->IsLoggedIn());
-                                                                          if (app->m_signaling) app->m_signaling->UpdateAuthToken(app->m_account->CurrentLtoken());
                                                                       }
                                                                       app->UpdateQuickLaunchPolicy();
                                                                       app->m_accountViewModel.AccountSecurityStatus(ok ? success :
@@ -5126,6 +5198,16 @@ namespace winrt::Osmium::implementation
             {
                 m_signaling = std::make_unique<::Osmium::Core::SignalingClient>(*m_logging);
                 const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+                m_account->SetLtokenChangedHandler([weak = get_weak(), dispatcher](std::wstring_view token)
+                                                    {
+                                                        if (!dispatcher) return;
+                                                        std::wstring snapshot(token);
+                                                        static_cast<void>(dispatcher.TryEnqueue([weak, token = std::move(snapshot)]
+                                                                                                {
+                                                                                                    if (auto app = weak.get(); app && !app->m_exiting && app->m_signaling)
+                                                                                                        app->m_signaling->UpdateAuthToken(token);
+                                                                                                }));
+                                                    });
                 m_signaling->SetMessageHandler([weak = get_weak(), dispatcher](
                     winrt::Windows::Data::Json::JsonObject const& message)
                     {
@@ -5138,8 +5220,39 @@ namespace winrt::Osmium::implementation
                                                   {
                                                       if (type == L"announcement_push") app->HandleAnnouncementMessage(message);
                                                       else if (type == L"quick_launch_browse_req" || type == L"quick_launch_validate_req" || type == L"quick_launch_start_req" || type == L"quick_launch_cancel") app->HandleQuickLaunchMessage(message);
-                                                      else if (type == L"registered") app->m_accountViewModel.AccountStatus(L"Connected to signaling server");
-                                                      else if (type == L"auth_updated") app->m_accountViewModel.AccountStatus(L"Account authentication updated");
+                                                      else if (type == L"registered")
+                                                      {
+                                                          app->SyncSignalingDeviceIdentity();
+                                                          app->m_accountViewModel.AccountStatus(L"Connected to signaling server");
+                                                          if (app->m_signaling && app->m_signaling->IsAccountAuthenticated()) app->RefreshAccountDevices();
+                                                          else app->RefreshSignalingAuthIfNeeded();
+                                                      }
+                                                      else if (type == L"auth_updated")
+                                                      {
+                                                          app->m_accountViewModel.AccountStatus(L"Account authentication updated");
+                                                          if (app->m_signaling && app->m_signaling->IsAccountAuthenticated()) app->RefreshAccountDevices();
+                                                          else app->RefreshSignalingAuthIfNeeded();
+                                                      }
+                                                      else if (type == L"account_revoked")
+                                                      {
+                                                          if (app->m_account)
+                                                          {
+                                                              try { app->m_account->HandleRemoteRevoked(); }
+                                                              catch (std::exception const& error)
+                                                              {
+                                                                  if (app->m_logging) app->m_logging->Warn(
+                                                                      "Could not persist the revoked account session: " + std::string(error.what()));
+                                                              }
+                                                              catch (...)
+                                                              {
+                                                                  if (app->m_logging) app->m_logging->Warn("Could not persist the revoked account session");
+                                                              }
+                                                          }
+                                                          app->OnAccountAuthenticated();
+                                                          app->m_accountViewModel.AccountStatus(
+                                                              LocalizationService::GetString(L"Acc_ErrAuthRequired"));
+                                                          if (app->m_logging) app->m_logging->Warn("Signaling account was revoked by the server");
+                                                      }
                                                       else if (type == L"connect_challenge") app->m_accountViewModel.AccountStatus(L"Incoming remote connection challenge");
                                                       else if (type == L"connect_reject") app->m_accountViewModel.AccountStatus(L"Remote connection rejected");
                                                       else if (type == L"bridge_ready") app->m_accountViewModel.AccountStatus(L"Remote transport bridge ready");
@@ -5474,6 +5587,7 @@ namespace winrt::Osmium::implementation
                                                                                          if (auto app = weak.get(); app && app->m_remoteSessions) app->m_remoteSessions->StopHostSessions();
                                                                                      });
                 m_signaling->Start(settings, m_account->CurrentLtoken());
+                RefreshSignalingAuthIfNeeded();
                 FetchStartupAnnouncements();
             }
             else if (m_signaling->IsConnected())
@@ -5581,30 +5695,85 @@ namespace winrt::Osmium::implementation
 
     void App::StartLtokenRefresh()
     {
-        if (!m_account->IsLoggedIn() || m_ltokenRefreshStarted) return;
+        if (m_ltokenRefreshStarted || !m_window) return;
         m_ltokenRefreshStarted = true;
-        const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
+        const auto dispatcher = m_window.DispatcherQueue();
+        if (!dispatcher)
+        {
+            m_ltokenRefreshStarted = false;
+            return;
+        }
+        // Recheck the account token periodically, matching EngineService's six-minute refresh cadence.
+        // 定时刷新避免登录令牌过期后信令连接仍在线但失去同账户认证。
+        m_ltokenRefreshTimer = dispatcher.CreateTimer();
+        m_ltokenRefreshTimer.Interval(std::chrono::minutes(6));
+        m_ltokenRefreshTimer.IsRepeating(true);
+        m_ltokenRefreshTimer.Tick([weak = get_weak()](auto const&, auto const&)
+                                  {
+                                      if (auto self = weak.get()) self->RefreshSignalingAuthIfNeeded();
+                                  });
+        m_ltokenRefreshTimer.Start();
+    }
+
+    void App::RefreshSignalingAuthIfNeeded()
+    {
+        if (m_exiting || m_ltokenRefreshInProgress || !m_account || !m_signaling ||
+            !m_account->IsLoggedIn() || m_account->IsLocked()) return;
+        if (m_signaling->IsAccountDeviceIdentityRejected()) return;
+
+        const bool signalingUnauthenticated = m_signaling->IsConnected() && !m_signaling->IsAccountAuthenticated();
+        if (signalingUnauthenticated && m_signaling->IsAccountAuthUpdatePending()) return;
+        if (!m_account->IsLtokenExpiringSoon() && !signalingUnauthenticated) return;
+
+        const auto now = GetTickCount64();
+        if (signalingUnauthenticated && m_lastWsAuthRotateTickMs && now - m_lastWsAuthRotateTickMs < 15000) return;
+        m_lastWsAuthRotateTickMs = now;
+        m_ltokenRefreshInProgress = true;
+        const auto dispatcher = m_window.DispatcherQueue();
+        if (!dispatcher)
+        {
+            m_ltokenRefreshInProgress = false;
+            return;
+        }
+
+        // AccountApiClient performs synchronous I/O; rotate off the UI thread, then update SignalingClient on the UI dispatcher.
+        // ltoken（登录令牌）过期或 WebSocket 认证失效时都要刷新，恢复设备在线推送和同账户认证。
         std::thread([weak = get_weak(), dispatcher]
                     {
-                        bool refreshed = false;
+                        bool refreshed{};
                         if (auto self = weak.get())
                         {
                             try
                             {
-                                refreshed = self->m_account->RefreshLtoken().ok;
+                                const WorkerApartment apartment;
+                                const auto result = self->m_account->RefreshLtoken();
+                                refreshed = result.ok && self->m_account->IsLoggedIn();
+                            }
+                            catch (std::exception const& error)
+                            {
+                                if (self->m_logging) self->m_logging->Warn(std::string("Signaling auth refresh failed: ") + error.what());
                             }
                             catch (...)
                             {
+                                if (self->m_logging) self->m_logging->Warn("Signaling auth refresh failed with an unknown error");
                             }
                         }
-                        if (dispatcher) dispatcher.TryEnqueue([weak, refreshed]
-                                                              {
-                                                                  if (auto self = weak.get())
-                                                                  {
-                                                                      if (refreshed) self->OnAccountAuthenticated();
-                                                                      self->m_accountViewModel.AccountStatus(refreshed ? L"Account session restored" : L"Sign in again to restore the account session");
-                                                                  }
-                                                              });
+
+                        static_cast<void>(dispatcher.TryEnqueue([weak, refreshed]
+                                                                {
+                                                                    if (auto app = weak.get())
+                                                                    {
+                                                                        app->m_ltokenRefreshInProgress = false;
+                                                                        if (app->m_exiting) return;
+                                                                        if (!app->m_account || !app->m_account->IsLoggedIn())
+                                                                        {
+                                                                            app->OnAccountAuthenticated();
+                                                                            return;
+                                                                        }
+                                                                        if (!refreshed || app->m_account->CurrentLtoken().empty()) return;
+                                                                        app->RefreshAccountDevices();
+                                                                    }
+                                                                }));
                     }).detach();
     }
 }

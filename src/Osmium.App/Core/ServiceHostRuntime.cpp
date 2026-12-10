@@ -1,3 +1,7 @@
+module;
+
+#include <wil/resource.h>
+
 module Osmium.Core.ServiceHostRuntime;
 
 import std;
@@ -87,19 +91,51 @@ namespace Osmium::Core
             AccountService account(settings);
             if (account.IsLoggedIn() && account.CurrentLtoken().empty()) account.RefreshLtoken();
             Engine engine;
+            // The signaling receive thread only posts revocation; this service loop owns AccountService mutations.
+            // 信令线程只发出撤销通知，由服务主循环更新账号状态，避免并发改写账户字段。
+            std::atomic_bool accountRevokedPending{};
             SignalingClient signaling(logging);
             DeviceWallpaperStore wallpapers(settings.DataDirectory(), &logging);
             RemoteSessionCoordinator coordinator(engine, signaling, account, settings, logging, wallpapers);
             coordinator.UpdateSessionVirtualDisplayAccount(account.IsLoggedIn() && !account.IsLocked() ? account.UserId() : std::wstring{});
             RemotePowerService power(settings.ReadSettings(), account, logging,
                 [&coordinator] { coordinator.StopHostSessions(); });
-            signaling.AddMessageHandler([&power](winrt::Windows::Data::Json::JsonObject const& message)
-                { DispatchPowerMessage(message, power); });
+            bool signalingStopped{};
+            // Stop the receive worker before the stack objects captured by its handlers are destroyed.
+            // 先停止信令接收线程，再释放其消息处理器引用的服务对象。
+            auto stopSignaling{ wil::scope_exit([&signaling, &signalingStopped]
+            {
+                if (!signalingStopped) signaling.Stop();
+            }) };
+            signaling.AddMessageHandler([&power, &accountRevokedPending](winrt::Windows::Data::Json::JsonObject const& message)
+                {
+                    if (message.GetNamedString(L"type", L"") == L"account_revoked")
+                        accountRevokedPending.store(true);
+                    DispatchPowerMessage(message, power);
+                });
             signaling.Start(settings, account.CurrentLtoken());
+
+            const auto applyAccountRevocation = [&]
+            {
+                if (!accountRevokedPending.exchange(false)) return;
+                try { account.HandleRemoteRevoked(); }
+                catch (std::exception const& error)
+                {
+                    logging.Warn(std::string("Could not persist the revoked account session: ") + error.what());
+                }
+                catch (...)
+                {
+                    logging.Warn("Could not persist the revoked account session");
+                }
+                signaling.UpdateAuthToken(account.CurrentLtoken());
+                coordinator.UpdateSessionVirtualDisplayAccount(
+                    account.IsLoggedIn() && !account.IsLocked() ? account.UserId() : std::wstring{});
+            };
 
             bool wasStreaming = false;
             while (!IsNativeEventSignaled(stopEvent.value) && !IsNativeEventSignaled(forceYieldEvent.value))
             {
+                applyAccountRevocation();
                 coordinator.UpdateSessionVirtualDisplayAccount(account.IsLoggedIn() && !account.IsLocked() ? account.UserId() : std::wstring{});
                 const bool streaming = coordinator.IsHostStreaming() || !coordinator.ActiveExtendedDisplays().empty();
                 if (streaming != wasStreaming)
@@ -114,6 +150,8 @@ namespace Osmium::Core
             coordinator.StopHostSessions();
             SetNativeEventState(streamingEvent.value, false);
             signaling.Stop();
+            signalingStopped = true;
+            applyAccountRevocation();
             return 0;
         }
         catch (winrt::hresult_error const& error)
