@@ -144,10 +144,6 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
         (d.controllerUserId ?? '').toLowerCase() == uid.toLowerCase();
     final supportsPower = d.isComputerDevice && d.allowRemotePower;
     final canPower = !hostStreaming && app.isLoggedIn;
-    final canDisconnect = d.isOnline && controlled && app.isLoggedIn &&
-        d.activeSessionId?.isNotEmpty == true;
-    final canBlacklist = canDisconnect && !selfController &&
-        d.controllerUserId?.isNotEmpty == true;
     final canUpdate = d.isOnline && d.supportsRemoteUpdate &&
         d.deviceId != app.identity.deviceId && app.isLoggedIn && app.account?.locked == false;
 
@@ -179,17 +175,6 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
         ),
       );
     }
-    Future<void> disconnect() async {
-      app.forceDisconnectDevice(deviceId);
-      await app.refreshAccountDevices();
-    }
-
-    Future<void> blacklist() async {
-      if (selfController) return;
-      app.signaling.sendBlacklistUser(deviceId);
-      await app.refreshAccountDevices();
-    }
-
     Future<void> rename() async {
       final name = await showOsmiumTextInput(
         context,
@@ -343,10 +328,6 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
                 danger: true,
               ),
             ],
-            if (canDisconnect)
-              DockAction(CupertinoIcons.xmark_circle, '立即断开', disconnect),
-            if (canBlacklist)
-              DockAction(CupertinoIcons.nosign, '拉黑控制方', blacklist),
           ],
           more: [
             MacosPulldownMenuItem(
@@ -367,15 +348,6 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
             ),
           ],
         ),
-        if (title != null && canDisconnect)
-          DeviceSessionBanner(
-            title: title,
-            subtitle: d.controllerDeviceId?.isNotEmpty == true
-                ? DeviceIdentity.formatDeviceId(d.controllerDeviceId!)
-                : null,
-            onDisconnect: disconnect,
-            onBlock: canBlacklist ? blacklist : null,
-          ),
         OsmiumCard(
           child: Row(
             children: [

@@ -149,25 +149,6 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
             ],
           ),
         ),
-        ListenableBuilder(
-          listenable: host,
-          builder: (context, _) {
-            final request = host.controllerRequest;
-            if (!host.streaming || request == null) {
-              return const SizedBox.shrink();
-            }
-            final canBlock =
-                app.isLoggedIn &&
-                (request.controllerUserId ?? '').isNotEmpty &&
-                !app.isSameAccountController(request);
-            return DeviceSessionBanner(
-              title: _headline(app, request),
-              subtitle: DeviceIdentity.formatDeviceId(request.clientId),
-              onDisconnect: host.disconnect,
-              onBlock: canBlock ? app.blacklistHostController : null,
-            );
-          },
-        ),
         FutureBuilder(
           future: _wallpaper,
           builder: (context, wallpaper) => ListenableBuilder(

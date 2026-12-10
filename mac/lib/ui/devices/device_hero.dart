@@ -69,64 +69,6 @@ class DeviceHeader extends StatelessWidget {
   }
 }
 
-class DeviceSessionBanner extends StatelessWidget {
-  const DeviceSessionBanner({
-    super.key,
-    required this.title,
-    this.subtitle,
-    required this.onDisconnect,
-    this.onBlock,
-  });
-
-  final String title;
-  final String? subtitle;
-  final VoidCallback onDisconnect;
-  final VoidCallback? onBlock;
-
-  @override
-  Widget build(BuildContext context) => OsmiumCard(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-    child: Row(
-      spacing: 8,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 2,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: OsmiumMacTheme.secondaryText(context),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        OsmiumButton(
-          secondary: true,
-          onPressed: onDisconnect,
-          child: const Text('立即断开'),
-        ),
-        if (onBlock != null)
-          OsmiumButton(
-            secondary: true,
-            onPressed: onBlock,
-            child: const Text('拉黑控制方'),
-          ),
-      ],
-    ),
-  );
-}
-
 class DockAction {
   const DockAction(
     this.icon,
