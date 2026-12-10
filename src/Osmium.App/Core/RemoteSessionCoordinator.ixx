@@ -86,6 +86,7 @@ export namespace Osmium::Core
         std::optional<ActiveHostSession> ReadActiveHostSession() const;
         bool HasActiveSessions() const;
         std::optional<std::wstring> HostSessionIdForDevice(std::wstring_view deviceId) const;
+        bool IsControlledByDevice(std::wstring_view deviceId) const;
         bool IsControllingDevice(std::wstring_view deviceId) const;
         bool ForceDisconnectAccountDevice(std::wstring_view deviceId);
         bool BlacklistControllerOnDevice(std::wstring_view deviceId);

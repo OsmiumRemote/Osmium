@@ -405,6 +405,41 @@ namespace Osmium::Core
         const auto target = DeviceIdentity::NormalizeDeviceId(targetDeviceId);
         if (target.size() < 6 || target.size() > 12) return { false,{}, L"Invalid device ID" };
         if (accessCode.empty() && !account_.IsLoggedIn()) return { false,{}, L"Enter an access code" };
+        enum class Conflict
+        {
+            None,
+            AlreadyControlling,
+            ReverseSession
+        };
+        const auto findConflict = [&]
+        {
+            if (std::ranges::any_of(sessions_, [&](auto const& entry)
+                                    {
+                                        return entry.second && !entry.second->cancelled.load() &&
+                                               entry.second->targetDeviceId == target;
+                                    }))
+                return Conflict::AlreadyControlling;
+            if (std::ranges::any_of(hostSessions_, [&](auto const& entry)
+                                    {
+                                        return entry.second && !entry.second->cancelled.load() &&
+                                               DeviceIdentity::NormalizeDeviceId(entry.second->clientDeviceId) == target;
+                                    }))
+                return Conflict::ReverseSession;
+            if (std::ranges::any_of(m_extendedDisplays, [&](auto const& entry)
+                                    {
+                                        return entry.second && !entry.second->finished && entry.second->clientId == target;
+                                    }))
+                return Conflict::ReverseSession;
+            return Conflict::None;
+        };
+        const auto conflictResult = [](Conflict conflict)
+        {
+            if (conflict == Conflict::AlreadyControlling)
+                return RemoteConnectResult{ false, {}, LocalizationService::GetString(L"Conn_AlreadyControlling") };
+            if (conflict == Conflict::ReverseSession)
+                return RemoteConnectResult{ false, {}, LocalizationService::GetString(L"Conn_ReverseSession") };
+            return RemoteConnectResult{};
+        };
         try
         {
             OsmiumSettings preferences;
@@ -412,11 +447,15 @@ namespace Osmium::Core
                 std::lock_guard lock(profileMutex_); preferences = appSettings_;
             }
             relayOnly = relayOnly || preferences.ConnectionMode == RemoteConnectionMode::RelayOnly;
+            bool stopping{};
+            Conflict conflict{ Conflict::None };
             {
                 std::lock_guard lock(mutex_);
-                if (stopping_ || !sessions_.empty() || !hostSessions_.empty())
-                    return { false,{}, L"Another remote session is active" };
+                stopping = stopping_;
+                if (!stopping) conflict = findConflict();
             }
+            if (stopping) return { false,{}, L"Session coordinator is stopping" };
+            if (conflict != Conflict::None) return conflictResult(conflict);
             auto session = std::make_shared<PendingSession>();
             session->keyPair.emplace();
             session->token = CreateSessionToken();
@@ -440,14 +479,24 @@ namespace Osmium::Core
             session->relay = std::make_shared<DirectRelayRecovery>(engine_, signaling_, logging_, session->transport,
                                                                    session->id, session->token, 1, preferences, session->automaticRelayFallback);
             const auto candidates = winrt::Windows::Data::Json::JsonArray::Parse(session->transport.candidatesJson);
+            bool inserted{};
             {
                 std::lock_guard lock(mutex_);
-                if (stopping_ || !sessions_.empty() || !hostSessions_.empty())
+                stopping = stopping_;
+                if (!stopping) conflict = findConflict();
+                if (!stopping && conflict == Conflict::None)
                 {
-                    engine_.DestroyTransport(session->transport);
-                    return { false,{}, L"Another remote session is active" };
+                    inserted = sessions_.emplace(session->id, session).second;
                 }
-                sessions_[session->id] = session;
+            }
+            if (stopping || conflict != Conflict::None || !inserted)
+            {
+                session->relay->Stop();
+                session->relay.reset();
+                engine_.DestroyTransport(session->transport);
+                if (stopping) return { false,{}, L"Session coordinator is stopping" };
+                if (conflict != Conflict::None) return conflictResult(conflict);
+                return { false,{}, L"Could not reserve a remote session" };
             }
             signaling_.SendConnectRequest(session->id, target, winrt::to_hstring(Base64Encode(session->publicKey)),
                                           candidates, preferences.EnableEncryption, account_.IsLoggedIn(), viewOnly, relayOnly);
@@ -581,10 +630,6 @@ namespace Osmium::Core
                                                                                        {
                                                                                            return entry.second && entry.second->isLan;
                                                                                        }));
-            const bool hasOtherClient = std::ranges::any_of(sessions_, [](auto const& entry)
-                                                            {
-                                                                return entry.second && !entry.second->isLan;
-                                                            });
             const bool duplicateTarget = std::ranges::any_of(sessions_, [&](auto const& entry)
                                                              {
                                                                  return entry.second && entry.second->targetDeviceId == targetDeviceId;
@@ -593,7 +638,7 @@ namespace Osmium::Core
                                                            {
                                                                return entry.second && entry.second->clientDeviceId == targetDeviceId;
                                                            });
-            if (stopping_ || lanClientCount >= MaxLanClientSessions || hasOtherClient || duplicateTarget || duplicateHost)
+            if (stopping_ || lanClientCount >= MaxLanClientSessions || duplicateTarget || duplicateHost)
                 throw LanRemoteException(L"Lan_ErrorBusy");
             session->bridgeStarted = true;
             if (!sessions_.emplace(session->id, session).second)
@@ -801,15 +846,11 @@ namespace Osmium::Core
         bool reserved{};
         {
             std::lock_guard lock(mutex_);
-            const bool hasOtherClient = std::ranges::any_of(sessions_, [](auto const& entry)
-                                                            {
-                                                                return entry.second && !entry.second->isLan;
-                                                            });
             const bool duplicateClient = std::ranges::any_of(sessions_, [&](auto const& entry)
                                                              {
                                                                  return entry.second && entry.second->targetDeviceId == session->clientDeviceId;
                                                              });
-            reserved = !stopping_ && !hasOtherClient && !duplicateClient && hostSessions_.empty();
+            reserved = !stopping_ && !duplicateClient && hostSessions_.empty();
             if (reserved)
             {
                 session->setupInProgress = true;
@@ -1797,13 +1838,27 @@ namespace Osmium::Core
         const auto id = JsonString(message, L"sessionId");
         const auto clientId = JsonString(message, L"clientDeviceId");
         if (id.empty() || clientId.empty()) return;
+        const auto normalizedClientId = DeviceIdentity::NormalizeDeviceId(clientId);
         bool busy{};
+        bool alreadyControlling{};
         {
             std::lock_guard lock(mutex_);
-            busy = stopping_ || !hostSessions_.empty() || std::ranges::any_of(sessions_, [](auto const& entry)
-                                                                              {
-                                                                                  return entry.second && !entry.second->isLan;
-                                                                              });
+            busy = stopping_ || !hostSessions_.empty();
+            alreadyControlling = std::ranges::any_of(sessions_, [&](auto const& entry)
+                                                      {
+                                                          return entry.second && !entry.second->cancelled.load() &&
+                                                                 entry.second->targetDeviceId == normalizedClientId;
+                                                      });
+            alreadyControlling = alreadyControlling || std::ranges::any_of(m_extendedDisplays, [&](auto const& entry)
+                                                                            {
+                                                                                return entry.second && !entry.second->finished &&
+                                                                                       entry.second->clientId == normalizedClientId;
+                                                                            });
+        }
+        if (alreadyControlling)
+        {
+            signaling_.SendConnectRejected(id, clientId, L"REVERSE_SESSION", L"This device is already being controlled");
+            return;
         }
         if (busy)
         {
@@ -1878,7 +1933,7 @@ namespace Osmium::Core
                                                                    session->id, session->token, 2, preferences);
             {
                 std::lock_guard lock(mutex_);
-                if (stopping_ || !sessions_.empty() || !hostSessions_.empty())
+                if (stopping_ || !hostSessions_.empty())
                 {
                     engine_.DestroyTransport(session->transport);
                     return;
@@ -2321,6 +2376,23 @@ namespace Osmium::Core
         for (auto const& [id, session] : hostSessions_)
             if (session->nativeHost.load() && DeviceIdentity::NormalizeDeviceId(session->clientDeviceId) == target) return id;
         return std::nullopt;
+    }
+
+    bool RemoteSessionCoordinator::IsControlledByDevice(std::wstring_view deviceId) const
+    {
+        const auto target = DeviceIdentity::NormalizeDeviceId(deviceId);
+        if (target.empty()) return false;
+        std::lock_guard lock(mutex_);
+        if (std::ranges::any_of(hostSessions_, [&](auto const& entry)
+                                {
+                                    return entry.second && !entry.second->cancelled.load() &&
+                                           DeviceIdentity::NormalizeDeviceId(entry.second->clientDeviceId) == target;
+                                }))
+            return true;
+        return std::ranges::any_of(m_extendedDisplays, [&](auto const& entry)
+                                   {
+                                       return entry.second && !entry.second->finished && entry.second->clientId == target;
+                                   });
     }
 
     bool RemoteSessionCoordinator::IsControllingDevice(std::wstring_view deviceId) const

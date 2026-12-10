@@ -137,11 +137,11 @@ namespace Osmium::Core
 
         struct PendingPairing final
         {
-            std::shared_ptr<LanChannel> Channel;
+            std::unique_ptr<LanChannel> Channel;
             LanPeer Peer;
             std::wstring HostName;
             std::chrono::steady_clock::time_point Expires;
-            std::shared_ptr<PairingMonitor> Monitor;
+            std::unique_ptr<PairingMonitor> Monitor;
         };
 
         struct PairingMonitor final
@@ -168,61 +168,31 @@ namespace Osmium::Core
                                                LanDeadline deadline, std::condition_variable* wake = nullptr)
         {
             monitor.Worker = std::jthread([&channel, &monitor, deadline, wake](std::stop_token workerStop)
-                                           {
-                                               std::stop_callback stopWorker(workerStop, [&monitor]
-                                                                             {
-                                                                                 monitor.PeerMonitorCancellation.request_stop();
-                                                                             });
-                                               try
-                                               {
-                                                   channel.Expect(LanMessage::PairApproved, 0,
-                                                                  monitor.PeerMonitorCancellation.get_token(), deadline);
-                                                   std::lock_guard lock(monitor.Gate);
-                                                   monitor.Acknowledged = true;
-                                               }
-                                               catch (...)
-                                               {
-                                                   if (!monitor.PeerMonitorCancellation.stop_requested())
-                                                   {
-                                                       {
-                                                           std::lock_guard lock(monitor.Gate);
-                                                           monitor.Failure = std::current_exception();
-                                                       }
-                                                       monitor.DialogCancellation.request_stop();
-                                                   }
-                                               }
-                                               if (wake) wake->notify_all();
-                                           });
-        }
-
-        static void MonitorPairingConfirmation(std::shared_ptr<LanChannel> channel, PairingMonitor& monitor,
-                                               LanDeadline deadline)
-        {
-            monitor.Worker = std::jthread([channel = std::move(channel), &monitor, deadline](std::stop_token workerStop)
-                                           {
-                                               std::stop_callback stopWorker(workerStop, [&monitor]
-                                                                             {
-                                                                                 monitor.PeerMonitorCancellation.request_stop();
-                                                                             });
-                                               try
-                                               {
-                                                   channel->Expect(LanMessage::PairApproved, 0,
-                                                                   monitor.PeerMonitorCancellation.get_token(), deadline);
-                                                   std::lock_guard lock(monitor.Gate);
-                                                   monitor.Acknowledged = true;
-                                               }
-                                               catch (...)
-                                               {
-                                                   if (!monitor.PeerMonitorCancellation.stop_requested())
-                                                   {
-                                                       {
-                                                           std::lock_guard lock(monitor.Gate);
-                                                           monitor.Failure = std::current_exception();
-                                                       }
-                                                       monitor.DialogCancellation.request_stop();
-                                                   }
-                                               }
-                                           });
+                                          {
+                                              std::stop_callback stopWorker(workerStop, [&monitor]
+                                                                            {
+                                                                                monitor.PeerMonitorCancellation.request_stop();
+                                                                            });
+                                              try
+                                              {
+                                                  channel.Expect(LanMessage::PairApproved, 0,
+                                                                 monitor.PeerMonitorCancellation.get_token(), deadline);
+                                                  std::lock_guard lock(monitor.Gate);
+                                                  monitor.Acknowledged = true;
+                                              }
+                                              catch (...)
+                                              {
+                                                  if (!monitor.PeerMonitorCancellation.stop_requested())
+                                                  {
+                                                      {
+                                                          std::lock_guard lock(monitor.Gate);
+                                                          monitor.Failure = std::current_exception();
+                                                      }
+                                                      monitor.DialogCancellation.request_stop();
+                                                  }
+                                              }
+                                              if (wake) wake->notify_all();
+                                          });
         }
 
         static std::exception_ptr PairingMonitorFailure(PairingMonitor& monitor)
@@ -244,7 +214,13 @@ namespace Osmium::Core
             monitor.Worker.request_stop();
             if (monitor.Worker.joinable() && monitor.Worker.get_id() != std::this_thread::get_id())
             {
-                try { monitor.Worker.join(); } catch (...) {}
+                try
+                {
+                    monitor.Worker.join();
+                }
+                catch (...)
+                {
+                }
             }
         }
 
@@ -599,17 +575,16 @@ namespace Osmium::Core
                 auto code = ExchangeLanPairingCode(channel, identity, false, operation, deadline);
                 const auto remote = channel.Remote();
                 const auto expires = std::chrono::steady_clock::now() + std::chrono::seconds(90);
-                auto monitor = std::make_shared<PairingMonitor>();
-                PendingPairing pending{ std::make_shared<LanChannel>(std::move(channel)),
-                    std::move(peer), std::move(*hostName), expires, monitor };
+                PendingPairing pending{ std::make_unique<LanChannel>(std::move(channel)),
+                    std::move(peer), std::move(*hostName), expires, std::make_unique<PairingMonitor>() };
                 LanPairingPrompt prompt{ pending.HostName, FormatAddress(remote.Address) + L":" +
-                    std::to_wstring(remote.Port), code, false, expires, monitor->DialogCancellation.get_token() };
-                MonitorPairingConfirmation(pending.Channel, *monitor, expires);
+                    std::to_wstring(remote.Port), code, false, expires, pending.Monitor->DialogCancellation.get_token() };
+                MonitorPairingConfirmation(*pending.Channel, *pending.Monitor, expires);
                 {
                     std::lock_guard lock(gate);
                     if (operation.stop_requested())
                     {
-                        StopPairingMonitor(*monitor);
+                        StopPairingMonitor(*pending.Monitor);
                         throw std::system_error(std::make_error_code(std::errc::operation_canceled),
                                                 "LAN pairing cancelled");
                     }
@@ -664,9 +639,9 @@ namespace Osmium::Core
             std::stop_callback shutdownCallback(shutdownStop.get_token(), propagateStop);
             const auto operation = combinedSource.get_token();
             auto& state = *pending;
-            std::stop_callback stopPeerMonitor(operation, [monitor = state.Monitor]
+            std::stop_callback stopPeerMonitor(operation, [monitor = state.Monitor.get()]
                                                {
-                                                   monitor->PeerMonitorCancellation.request_stop();
+                                                   if (monitor) monitor->PeerMonitorCancellation.request_stop();
                                                });
             if (operation.stop_requested()) throw std::system_error(
                 std::make_error_code(std::errc::operation_canceled), "LAN pairing cancelled");

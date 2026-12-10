@@ -109,7 +109,7 @@ export namespace winrt::Osmium::implementation
         static std::vector<::Osmium::Core::QuickLaunchBrowseEntry> ReadQuickLaunchEntries(winrt::Windows::Data::Json::JsonObject const& message, winrt::hstring const& key);
         void HandleQuickLaunchBrowseResponse(winrt::Windows::Data::Json::JsonObject const& message);
         void HandleQuickLaunchValidateResponse(winrt::Windows::Data::Json::JsonObject const& message);
-        void StartQuickLaunch(std::wstring const& target, std::wstring const& appId, std::wstring const& path, std::wstring const& name);
+        winrt::fire_and_forget StartQuickLaunch(std::wstring target, std::wstring appId, std::wstring path, std::wstring name);
         void HandleQuickLaunchStartResponse(winrt::Windows::Data::Json::JsonObject const& message);
         void HandleAccountAction(winrt::hstring const& action);
         void HandleSettingsAction(winrt::hstring const& action);

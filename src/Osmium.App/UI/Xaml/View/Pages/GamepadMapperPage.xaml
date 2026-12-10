@@ -1,14 +1,18 @@
-<Page
+﻿<Page
     x:Class="Osmium.UI.Xaml.View.Pages.GamepadMapperPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Osmium.UI.Xaml.Control"
-    NavigationCacheMode="Required"
-    Loaded="Page_Loaded" Unloaded="Page_Unloaded" ActualThemeChanged="Page_ActualThemeChanged">
+    ActualThemeChanged="Page_ActualThemeChanged"
+    Loaded="Page_Loaded"
+    Unloaded="Page_Unloaded">
 
     <Page.Resources>
         <ContentDialog x:Key="ResetMappingDialog" DefaultButton="Close">
-            <TextBlock FontSize="13" TextWrapping="Wrap" MinWidth="280" />
+            <TextBlock
+                MinWidth="280"
+                FontSize="13"
+                TextWrapping="Wrap" />
         </ContentDialog>
         <Style x:Key="GamepadNodeButtonStyle" TargetType="Button">
             <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
@@ -24,7 +28,10 @@
     </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="14" HorizontalAlignment="Stretch" Padding="0,0,4,12">
+        <StackPanel
+            Padding="0,0,4,12"
+            HorizontalAlignment="Stretch"
+            Spacing="14">
 
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -32,32 +39,61 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock x:Name="GamepadTitleText" Text="{x:Bind ViewModel.Localize('Gamepad_HeaderTitle', ViewModel.LanguageRevision), Mode=OneWay}"
-                           Style="{StaticResource OsmiumPageTitleStyle}"
-                           VerticalAlignment="Center" />
+                <TextBlock
+                    x:Name="GamepadTitleText"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource OsmiumPageTitleStyle}"
+                    Text="{x:Bind ViewModel.Localize('Gamepad_HeaderTitle', ViewModel.LanguageRevision), Mode=OneWay}" />
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button Click="ResetMapping_Click" CornerRadius="6" Padding="12,6">
-                        <TextBlock x:Name="ResetMappingBtnText" Text="{x:Bind ViewModel.Localize('Gamepad_PresetXboxBtn', ViewModel.LanguageRevision), Mode=OneWay}" FontSize="13" />
+                <StackPanel
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="8">
+                    <Button
+                        Padding="12,6"
+                        Click="ResetMapping_Click"
+                        CornerRadius="6">
+                        <TextBlock
+                            x:Name="ResetMappingBtnText"
+                            FontSize="13"
+                            Text="{x:Bind ViewModel.Localize('Gamepad_PresetXboxBtn', ViewModel.LanguageRevision), Mode=OneWay}" />
                     </Button>
-                    <Button Click="RefreshGamepads_Click" CornerRadius="6" Padding="12,6">
+                    <Button
+                        Padding="12,6"
+                        Click="RefreshGamepads_Click"
+                        CornerRadius="6">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF13E;" FontSize="16"
-                                      Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                            <TextBlock x:Name="RefreshGamepadBtnText" Text="{x:Bind ViewModel.Localize('Gamepad_RefreshBtn', ViewModel.LanguageRevision), Mode=OneWay}" FontSize="13" VerticalAlignment="Center" />
+                            <FontIcon
+                                FontFamily="{StaticResource FluentIconsFont}"
+                                FontSize="16"
+                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                Glyph="&#xF13E;" />
+                            <TextBlock
+                                x:Name="RefreshGamepadBtnText"
+                                VerticalAlignment="Center"
+                                FontSize="13"
+                                Text="{x:Bind ViewModel.Localize('Gamepad_RefreshBtn', ViewModel.LanguageRevision), Mode=OneWay}" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
 
 
-            <controls:SettingsRowCard x:Name="RowGamepadSelect" Description="{x:Bind ViewModel.SelectedGamepadDescription, Mode=OneWay}" Title="{x:Bind ViewModel.Localize('Gamepad_RowSelect', ViewModel.LanguageRevision), Mode=OneWay}" Glyph="&#xEEB9;">
-                <ComboBox x:Name="GamepadSelector" SelectedIndex="{x:Bind ViewModel.SelectedIndex, Mode=TwoWay}" ItemsSource="{x:Bind ViewModel.Gamepads, Mode=OneWay}"
-                          Style="{StaticResource OsmiumRowComboBoxStyle}" />
+            <controls:SettingsRowCard
+                x:Name="RowGamepadSelect"
+                Title="{x:Bind ViewModel.Localize('Gamepad_RowSelect', ViewModel.LanguageRevision), Mode=OneWay}"
+                Description="{x:Bind ViewModel.SelectedGamepadDescription, Mode=OneWay}"
+                Glyph="&#xEEB9;">
+                <ComboBox
+                    x:Name="GamepadSelector"
+                    ItemsSource="{x:Bind ViewModel.Gamepads, Mode=OneWay}"
+                    SelectedIndex="{x:Bind ViewModel.SelectedIndex, Mode=TwoWay}"
+                    Style="{StaticResource OsmiumRowComboBoxStyle}" />
             </controls:SettingsRowCard>
 
 
-            <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,16">
+            <Border Padding="18,16" Style="{StaticResource OsmiumCardContainerStyle}">
                 <StackPanel Spacing="12">
 
                     <Grid ColumnSpacing="10">
@@ -66,343 +102,661 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                            <TextBlock x:Name="VisualCardTitle" Text="{x:Bind ViewModel.Localize('Gamepad_VisualTitle', ViewModel.LanguageRevision), Mode=OneWay}" FontSize="14" FontWeight="SemiBold"
-                                       VerticalAlignment="Center" />
-                            <Border x:Name="SwapActiveBadge"
-                                    Visibility="{x:Bind ViewModel.SwapVisibility, Mode=OneWay}"
-                                    Background="{ThemeResource OsmiumSubtlePillBrush}"
-                                    CornerRadius="10"
-                                    Padding="9,3"
-                                    VerticalAlignment="Center">
-                                <TextBlock x:Name="SwapActiveBadgeText" Text="{x:Bind ViewModel.Localize('Gamepad_SwapBadge', ViewModel.LanguageRevision), Mode=OneWay}" FontSize="11" FontWeight="SemiBold" />
+                        <StackPanel
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="10">
+                            <TextBlock
+                                x:Name="VisualCardTitle"
+                                VerticalAlignment="Center"
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{x:Bind ViewModel.Localize('Gamepad_VisualTitle', ViewModel.LanguageRevision), Mode=OneWay}" />
+                            <Border
+                                x:Name="SwapActiveBadge"
+                                Padding="9,3"
+                                VerticalAlignment="Center"
+                                Background="{ThemeResource OsmiumSubtlePillBrush}"
+                                CornerRadius="10"
+                                Visibility="{x:Bind ViewModel.SwapVisibility, Mode=OneWay}">
+                                <TextBlock
+                                    x:Name="SwapActiveBadgeText"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Text="{x:Bind ViewModel.Localize('Gamepad_SwapBadge', ViewModel.LanguageRevision), Mode=OneWay}" />
                             </Border>
                         </StackPanel>
 
-                        <StackPanel x:Name="BindControlBar"
-                                    Grid.Column="1"
-                                    Orientation="Horizontal"
-                                    Spacing="8"
-                                    Visibility="{x:Bind ViewModel.ListeningVisibility, Mode=OneWay}">
-                            <Button x:Name="ClearBindBtn" Content="{x:Bind ViewModel.Localize('Gamepad_ClearBindBtn', ViewModel.LanguageRevision), Mode=OneWay}" CornerRadius="6" Padding="10,4" Click="ClearBinding_Click" />
-                            <Button x:Name="CancelBindBtn" Content="{x:Bind ViewModel.Localize('Gamepad_CancelBindBtn', ViewModel.LanguageRevision), Mode=OneWay}" CornerRadius="6" Padding="10,4" Click="CancelBinding_Click" />
+                        <StackPanel
+                            x:Name="BindControlBar"
+                            Grid.Column="1"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            Visibility="{x:Bind ViewModel.ListeningVisibility, Mode=OneWay}">
+                            <Button
+                                x:Name="ClearBindBtn"
+                                Padding="10,4"
+                                Click="ClearBinding_Click"
+                                Content="{x:Bind ViewModel.Localize('Gamepad_ClearBindBtn', ViewModel.LanguageRevision), Mode=OneWay}"
+                                CornerRadius="6" />
+                            <Button
+                                x:Name="CancelBindBtn"
+                                Padding="10,4"
+                                Click="CancelBinding_Click"
+                                Content="{x:Bind ViewModel.Localize('Gamepad_CancelBindBtn', ViewModel.LanguageRevision), Mode=OneWay}"
+                                CornerRadius="6" />
                         </StackPanel>
                     </Grid>
 
-                    <Border Background="{ThemeResource OsmiumCardSubtleBrush}"
-                            BorderBrush="{ThemeResource OsmiumCardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="12,8">
-                        <TextBlock x:Name="BindHintText" Text="{x:Bind ViewModel.BindingHint, Mode=OneWay}"
-                                   FontSize="12"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap" />
+                    <Border
+                        Padding="12,8"
+                        Background="{ThemeResource OsmiumCardSubtleBrush}"
+                        BorderBrush="{ThemeResource OsmiumCardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <TextBlock
+                            x:Name="BindHintText"
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.BindingHint, Mode=OneWay}"
+                            TextWrapping="Wrap" />
                     </Border>
 
 
-                    <Viewbox MaxHeight="306" HorizontalAlignment="Center" Stretch="Uniform">
+                    <Viewbox
+                        MaxHeight="306"
+                        HorizontalAlignment="Center"
+                        Stretch="Uniform">
                         <Canvas Width="640" Height="308">
 
-                            <Button x:Name="BtnLT" Tag="lefttrigger" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('lefttrigger', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('lefttrigger', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('lefttrigger', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="96" Canvas.Top="4" Width="88" Height="30" CornerRadius="6">
+                            <Button
+                                x:Name="BtnLT"
+                                Canvas.Left="96"
+                                Canvas.Top="4"
+                                Width="88"
+                                Height="30"
+                                Background="{x:Bind ViewModel.PartBackground('lefttrigger', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('lefttrigger', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="6"
+                                Foreground="{x:Bind ViewModel.PartForeground('lefttrigger', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="lefttrigger">
                                 <Grid Width="84" Height="26">
-                                    <Border x:Name="LtFillBar"
-                                            HorizontalAlignment="Left"
-                                            Width="{x:Bind ViewModel.LeftTriggerWidth, Mode=OneWay}"
-                                            CornerRadius="4"
-                                            Background="{ThemeResource OsmiumBrandBrush}"
-                                            Opacity="0.32" />
-                                    <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center"
-                                                VerticalAlignment="Center">
-                                        <TextBlock x:Name="PadLabelLT" Text="{x:Bind ViewModel.Localize('Gamepad_LabelLT', ViewModel.LanguageRevision), Mode=OneWay}" FontSize="11" FontWeight="SemiBold" />
-                                        <TextBlock x:Name="Tag_lefttrigger" Text="{x:Bind ViewModel.TokenLabel('lefttrigger', ViewModel.BindingRevision), Mode=OneWay}" FontSize="10" Opacity="0.65" />
+                                    <Border
+                                        x:Name="LtFillBar"
+                                        Width="{x:Bind ViewModel.LeftTriggerWidth, Mode=OneWay}"
+                                        HorizontalAlignment="Left"
+                                        Background="{ThemeResource OsmiumBrandBrush}"
+                                        CornerRadius="4"
+                                        Opacity="0.32" />
+                                    <StackPanel
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal"
+                                        Spacing="5">
+                                        <TextBlock
+                                            x:Name="PadLabelLT"
+                                            FontSize="11"
+                                            FontWeight="SemiBold"
+                                            Text="{x:Bind ViewModel.Localize('Gamepad_LabelLT', ViewModel.LanguageRevision), Mode=OneWay}" />
+                                        <TextBlock
+                                            x:Name="Tag_lefttrigger"
+                                            FontSize="10"
+                                            Opacity="0.65"
+                                            Text="{x:Bind ViewModel.TokenLabel('lefttrigger', ViewModel.BindingRevision), Mode=OneWay}" />
                                     </StackPanel>
                                 </Grid>
                             </Button>
 
 
-                            <Button x:Name="BtnLB" Tag="leftshoulder" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('leftshoulder', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('leftshoulder', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('leftshoulder', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="86" Canvas.Top="38" Width="108" Height="28" CornerRadius="8">
+                            <Button
+                                x:Name="BtnLB"
+                                Canvas.Left="86"
+                                Canvas.Top="38"
+                                Width="108"
+                                Height="28"
+                                Background="{x:Bind ViewModel.PartBackground('leftshoulder', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('leftshoulder', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="8"
+                                Foreground="{x:Bind ViewModel.PartForeground('leftshoulder', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="leftshoulder">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <TextBlock x:Name="PadLabelLB" Text="{x:Bind ViewModel.Localize('Gamepad_LabelLB', ViewModel.LanguageRevision), Mode=OneWay}" FontSize="11" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="Tag_leftshoulder" Text="{x:Bind ViewModel.TokenLabel('leftshoulder', ViewModel.BindingRevision), Mode=OneWay}" FontSize="10" Opacity="0.65" />
+                                    <TextBlock
+                                        x:Name="PadLabelLB"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Bind ViewModel.Localize('Gamepad_LabelLB', ViewModel.LanguageRevision), Mode=OneWay}" />
+                                    <TextBlock
+                                        x:Name="Tag_leftshoulder"
+                                        FontSize="10"
+                                        Opacity="0.65"
+                                        Text="{x:Bind ViewModel.TokenLabel('leftshoulder', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
 
 
-                            <Button x:Name="BtnRT" Tag="righttrigger" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('righttrigger', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('righttrigger', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('righttrigger', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="456" Canvas.Top="4" Width="88" Height="30" CornerRadius="6">
+                            <Button
+                                x:Name="BtnRT"
+                                Canvas.Left="456"
+                                Canvas.Top="4"
+                                Width="88"
+                                Height="30"
+                                Background="{x:Bind ViewModel.PartBackground('righttrigger', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('righttrigger', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="6"
+                                Foreground="{x:Bind ViewModel.PartForeground('righttrigger', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="righttrigger">
                                 <Grid Width="84" Height="26">
-                                    <Border x:Name="RtFillBar"
-                                            HorizontalAlignment="Left"
-                                            Width="{x:Bind ViewModel.RightTriggerWidth, Mode=OneWay}"
-                                            CornerRadius="4"
-                                            Background="{ThemeResource OsmiumBrandBrush}"
-                                            Opacity="0.32" />
-                                    <StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center"
-                                                VerticalAlignment="Center">
-                                        <TextBlock x:Name="PadLabelRT" Text="{x:Bind ViewModel.Localize('Gamepad_LabelRT', ViewModel.LanguageRevision), Mode=OneWay}" FontSize="11" FontWeight="SemiBold" />
-                                        <TextBlock x:Name="Tag_righttrigger" Text="{x:Bind ViewModel.TokenLabel('righttrigger', ViewModel.BindingRevision), Mode=OneWay}" FontSize="10" Opacity="0.65" />
+                                    <Border
+                                        x:Name="RtFillBar"
+                                        Width="{x:Bind ViewModel.RightTriggerWidth, Mode=OneWay}"
+                                        HorizontalAlignment="Left"
+                                        Background="{ThemeResource OsmiumBrandBrush}"
+                                        CornerRadius="4"
+                                        Opacity="0.32" />
+                                    <StackPanel
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal"
+                                        Spacing="5">
+                                        <TextBlock
+                                            x:Name="PadLabelRT"
+                                            FontSize="11"
+                                            FontWeight="SemiBold"
+                                            Text="{x:Bind ViewModel.Localize('Gamepad_LabelRT', ViewModel.LanguageRevision), Mode=OneWay}" />
+                                        <TextBlock
+                                            x:Name="Tag_righttrigger"
+                                            FontSize="10"
+                                            Opacity="0.65"
+                                            Text="{x:Bind ViewModel.TokenLabel('righttrigger', ViewModel.BindingRevision), Mode=OneWay}" />
                                     </StackPanel>
                                 </Grid>
                             </Button>
 
 
-                            <Button x:Name="BtnRB" Tag="rightshoulder" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('rightshoulder', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('rightshoulder', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('rightshoulder', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="446" Canvas.Top="38" Width="108" Height="28" CornerRadius="8">
+                            <Button
+                                x:Name="BtnRB"
+                                Canvas.Left="446"
+                                Canvas.Top="38"
+                                Width="108"
+                                Height="28"
+                                Background="{x:Bind ViewModel.PartBackground('rightshoulder', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('rightshoulder', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="8"
+                                Foreground="{x:Bind ViewModel.PartForeground('rightshoulder', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="rightshoulder">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <TextBlock x:Name="PadLabelRB" Text="{x:Bind ViewModel.Localize('Gamepad_LabelRB', ViewModel.LanguageRevision), Mode=OneWay}" FontSize="11" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="Tag_rightshoulder" Text="{x:Bind ViewModel.TokenLabel('rightshoulder', ViewModel.BindingRevision), Mode=OneWay}" FontSize="10" Opacity="0.65" />
+                                    <TextBlock
+                                        x:Name="PadLabelRB"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Bind ViewModel.Localize('Gamepad_LabelRB', ViewModel.LanguageRevision), Mode=OneWay}" />
+                                    <TextBlock
+                                        x:Name="Tag_rightshoulder"
+                                        FontSize="10"
+                                        Opacity="0.65"
+                                        Text="{x:Bind ViewModel.TokenLabel('rightshoulder', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
 
 
-                            <Path Fill="{ThemeResource OsmiumCardSubtleBrush}"
-                                  Stroke="{ThemeResource OsmiumCardBorderBrush}"
-                                  StrokeThickness="1.5"
-                                  IsHitTestVisible="False"
-                                  Data="M 124,72 L 516,72 C 572,72 596,120 594,195 C 592,262 562,298 532,294 C 504,290 482,258 452,246 L 188,246 C 158,258 136,290 108,294 C 78,298 48,262 46,195 C 44,120 68,72 124,72 Z" />
+                            <Path
+                                Data="M 124,72 L 516,72 C 572,72 596,120 594,195 C 592,262 562,298 532,294 C 504,290 482,258 452,246 L 188,246 C 158,258 136,290 108,294 C 78,298 48,262 46,195 C 44,120 68,72 124,72 Z"
+                                Fill="{ThemeResource OsmiumCardSubtleBrush}"
+                                IsHitTestVisible="False"
+                                Stroke="{ThemeResource OsmiumCardBorderBrush}"
+                                StrokeThickness="1.5" />
 
 
-                            <Border Canvas.Left="102" Canvas.Top="90" Width="84" Height="84"
-                                    CornerRadius="42"
-                                    Background="{ThemeResource OsmiumCardBrush}"
-                                    BorderBrush="{ThemeResource OsmiumCardBorderBrush}"
-                                    BorderThickness="1.5" />
-                            <Button x:Name="BtnLS" Tag="leftstick" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('leftstick', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('leftstick', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('leftstick', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="121" Canvas.Top="109" Width="46" Height="46" CornerRadius="23"
-                                    RenderTransformOrigin="0.5,0.5">
+                            <Border
+                                Canvas.Left="102"
+                                Canvas.Top="90"
+                                Width="84"
+                                Height="84"
+                                Background="{ThemeResource OsmiumCardBrush}"
+                                BorderBrush="{ThemeResource OsmiumCardBorderBrush}"
+                                BorderThickness="1.5"
+                                CornerRadius="42" />
+                            <Button
+                                x:Name="BtnLS"
+                                Canvas.Left="121"
+                                Canvas.Top="109"
+                                Width="46"
+                                Height="46"
+                                Background="{x:Bind ViewModel.PartBackground('leftstick', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('leftstick', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="23"
+                                Foreground="{x:Bind ViewModel.PartForeground('leftstick', ViewModel.VisualRevision), Mode=OneWay}"
+                                RenderTransformOrigin="0.5,0.5"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="leftstick">
                                 <Button.RenderTransform>
                                     <TranslateTransform x:Name="LeftStickDotTransform" X="{x:Bind ViewModel.LeftStickX, Mode=OneWay}" Y="{x:Bind ViewModel.LeftStickY, Mode=OneWay}" />
                                 </Button.RenderTransform>
                                 <StackPanel Spacing="0">
-                                    <TextBlock x:Name="PadLabelL3" Text="{x:Bind ViewModel.Localize('Gamepad_LabelL3', ViewModel.LanguageRevision), Mode=OneWay}" FontSize="11" FontWeight="SemiBold"
-                                               HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="Tag_leftstick" Text="{x:Bind ViewModel.TokenLabel('leftstick', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" Opacity="0.65"
-                                               HorizontalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="PadLabelL3"
+                                        HorizontalAlignment="Center"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Bind ViewModel.Localize('Gamepad_LabelL3', ViewModel.LanguageRevision), Mode=OneWay}" />
+                                    <TextBlock
+                                        x:Name="Tag_leftstick"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9"
+                                        Opacity="0.65"
+                                        Text="{x:Bind ViewModel.TokenLabel('leftstick', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
 
 
-                            <Border Canvas.Left="196" Canvas.Top="162" Width="76" Height="76"
-                                    CornerRadius="38"
-                                    Background="{ThemeResource OsmiumCardBrush}"
-                                    BorderBrush="{ThemeResource OsmiumCardBorderBrush}"
-                                    BorderThickness="1"
-                                    Opacity="0.65"
-                                    IsHitTestVisible="False" />
-                            <Button x:Name="BtnDpUp" Tag="dpup" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('dpup', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('dpup', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('dpup', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="221" Canvas.Top="162" Width="26" Height="26" CornerRadius="5">
-                                <TextBlock x:Name="Tag_dpup" Text="{x:Bind ViewModel.TokenLabel('dpup', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" />
+                            <Border
+                                Canvas.Left="196"
+                                Canvas.Top="162"
+                                Width="76"
+                                Height="76"
+                                Background="{ThemeResource OsmiumCardBrush}"
+                                BorderBrush="{ThemeResource OsmiumCardBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="38"
+                                IsHitTestVisible="False"
+                                Opacity="0.65" />
+                            <Button
+                                x:Name="BtnDpUp"
+                                Canvas.Left="221"
+                                Canvas.Top="162"
+                                Width="26"
+                                Height="26"
+                                Background="{x:Bind ViewModel.PartBackground('dpup', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('dpup', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="5"
+                                Foreground="{x:Bind ViewModel.PartForeground('dpup', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="dpup">
+                                <TextBlock
+                                    x:Name="Tag_dpup"
+                                    FontSize="9"
+                                    Text="{x:Bind ViewModel.TokenLabel('dpup', ViewModel.BindingRevision), Mode=OneWay}" />
                             </Button>
-                            <Button x:Name="BtnDpDown" Tag="dpdown" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('dpdown', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('dpdown', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('dpdown', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="221" Canvas.Top="212" Width="26" Height="26" CornerRadius="5">
-                                <TextBlock x:Name="Tag_dpdown" Text="{x:Bind ViewModel.TokenLabel('dpdown', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" />
+                            <Button
+                                x:Name="BtnDpDown"
+                                Canvas.Left="221"
+                                Canvas.Top="212"
+                                Width="26"
+                                Height="26"
+                                Background="{x:Bind ViewModel.PartBackground('dpdown', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('dpdown', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="5"
+                                Foreground="{x:Bind ViewModel.PartForeground('dpdown', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="dpdown">
+                                <TextBlock
+                                    x:Name="Tag_dpdown"
+                                    FontSize="9"
+                                    Text="{x:Bind ViewModel.TokenLabel('dpdown', ViewModel.BindingRevision), Mode=OneWay}" />
                             </Button>
-                            <Button x:Name="BtnDpLeft" Tag="dpleft" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('dpleft', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('dpleft', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('dpleft', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="196" Canvas.Top="187" Width="26" Height="26" CornerRadius="5">
-                                <TextBlock x:Name="Tag_dpleft" Text="{x:Bind ViewModel.TokenLabel('dpleft', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" />
+                            <Button
+                                x:Name="BtnDpLeft"
+                                Canvas.Left="196"
+                                Canvas.Top="187"
+                                Width="26"
+                                Height="26"
+                                Background="{x:Bind ViewModel.PartBackground('dpleft', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('dpleft', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="5"
+                                Foreground="{x:Bind ViewModel.PartForeground('dpleft', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="dpleft">
+                                <TextBlock
+                                    x:Name="Tag_dpleft"
+                                    FontSize="9"
+                                    Text="{x:Bind ViewModel.TokenLabel('dpleft', ViewModel.BindingRevision), Mode=OneWay}" />
                             </Button>
-                            <Button x:Name="BtnDpRight" Tag="dpright" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('dpright', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('dpright', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('dpright', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="246" Canvas.Top="187" Width="26" Height="26" CornerRadius="5">
-                                <TextBlock x:Name="Tag_dpright" Text="{x:Bind ViewModel.TokenLabel('dpright', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" />
+                            <Button
+                                x:Name="BtnDpRight"
+                                Canvas.Left="246"
+                                Canvas.Top="187"
+                                Width="26"
+                                Height="26"
+                                Background="{x:Bind ViewModel.PartBackground('dpright', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('dpright', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="5"
+                                Foreground="{x:Bind ViewModel.PartForeground('dpright', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="dpright">
+                                <TextBlock
+                                    x:Name="Tag_dpright"
+                                    FontSize="9"
+                                    Text="{x:Bind ViewModel.TokenLabel('dpright', ViewModel.BindingRevision), Mode=OneWay}" />
                             </Button>
 
 
-                            <Button x:Name="BtnBack" Tag="back" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('back', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('back', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('back', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="246" Canvas.Top="118" Width="34" Height="34" CornerRadius="17">
+                            <Button
+                                x:Name="BtnBack"
+                                Canvas.Left="246"
+                                Canvas.Top="118"
+                                Width="34"
+                                Height="34"
+                                Background="{x:Bind ViewModel.PartBackground('back', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('back', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="17"
+                                Foreground="{x:Bind ViewModel.PartForeground('back', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="back">
                                 <StackPanel Spacing="0">
-                                    <TextBlock Text="≡" FontSize="11" FontWeight="SemiBold"
-                                               HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="Tag_back" Text="{x:Bind ViewModel.TokenLabel('back', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" Opacity="0.65"
-                                               HorizontalAlignment="Center" />
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Text="≡" />
+                                    <TextBlock
+                                        x:Name="Tag_back"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9"
+                                        Opacity="0.65"
+                                        Text="{x:Bind ViewModel.TokenLabel('back', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
 
-                            <Button x:Name="BtnGuide" Tag="guide" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('guide', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('guide', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('guide', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="299" Canvas.Top="106" Width="42" Height="42" CornerRadius="21">
+                            <Button
+                                x:Name="BtnGuide"
+                                Canvas.Left="299"
+                                Canvas.Top="106"
+                                Width="42"
+                                Height="42"
+                                Background="{x:Bind ViewModel.PartBackground('guide', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('guide', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="21"
+                                Foreground="{x:Bind ViewModel.PartForeground('guide', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="guide">
                                 <StackPanel Spacing="0">
-                                    <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xEEB9;"
-                                              FontSize="17" />
-                                    <TextBlock x:Name="Tag_guide" Text="{x:Bind ViewModel.TokenLabel('guide', ViewModel.BindingRevision), Mode=OneWay}" FontSize="8" Opacity="0.65"
-                                               HorizontalAlignment="Center" />
+                                    <FontIcon
+                                        FontFamily="{StaticResource FluentIconsFont}"
+                                        FontSize="17"
+                                        Glyph="&#xEEB9;" />
+                                    <TextBlock
+                                        x:Name="Tag_guide"
+                                        HorizontalAlignment="Center"
+                                        FontSize="8"
+                                        Opacity="0.65"
+                                        Text="{x:Bind ViewModel.TokenLabel('guide', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
 
-                            <Button x:Name="BtnStart" Tag="start" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('start', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('start', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('start', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="360" Canvas.Top="118" Width="34" Height="34" CornerRadius="17">
+                            <Button
+                                x:Name="BtnStart"
+                                Canvas.Left="360"
+                                Canvas.Top="118"
+                                Width="34"
+                                Height="34"
+                                Background="{x:Bind ViewModel.PartBackground('start', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('start', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="17"
+                                Foreground="{x:Bind ViewModel.PartForeground('start', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="start">
                                 <StackPanel Spacing="0">
-                                    <TextBlock Text="☰" FontSize="11" FontWeight="SemiBold"
-                                               HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="Tag_start" Text="{x:Bind ViewModel.TokenLabel('start', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" Opacity="0.65"
-                                               HorizontalAlignment="Center" />
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Text="☰" />
+                                    <TextBlock
+                                        x:Name="Tag_start"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9"
+                                        Opacity="0.65"
+                                        Text="{x:Bind ViewModel.TokenLabel('start', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
 
 
-                            <Border Canvas.Left="366" Canvas.Top="158" Width="84" Height="84"
-                                    CornerRadius="42"
-                                    Background="{ThemeResource OsmiumCardBrush}"
-                                    BorderBrush="{ThemeResource OsmiumCardBorderBrush}"
-                                    BorderThickness="1.5" />
-                            <Button x:Name="BtnRS" Tag="rightstick" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('rightstick', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('rightstick', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('rightstick', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="385" Canvas.Top="177" Width="46" Height="46" CornerRadius="23"
-                                    RenderTransformOrigin="0.5,0.5">
+                            <Border
+                                Canvas.Left="366"
+                                Canvas.Top="158"
+                                Width="84"
+                                Height="84"
+                                Background="{ThemeResource OsmiumCardBrush}"
+                                BorderBrush="{ThemeResource OsmiumCardBorderBrush}"
+                                BorderThickness="1.5"
+                                CornerRadius="42" />
+                            <Button
+                                x:Name="BtnRS"
+                                Canvas.Left="385"
+                                Canvas.Top="177"
+                                Width="46"
+                                Height="46"
+                                Background="{x:Bind ViewModel.PartBackground('rightstick', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('rightstick', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="23"
+                                Foreground="{x:Bind ViewModel.PartForeground('rightstick', ViewModel.VisualRevision), Mode=OneWay}"
+                                RenderTransformOrigin="0.5,0.5"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="rightstick">
                                 <Button.RenderTransform>
                                     <TranslateTransform x:Name="RightStickDotTransform" X="{x:Bind ViewModel.RightStickX, Mode=OneWay}" Y="{x:Bind ViewModel.RightStickY, Mode=OneWay}" />
                                 </Button.RenderTransform>
                                 <StackPanel Spacing="0">
-                                    <TextBlock x:Name="PadLabelR3" Text="{x:Bind ViewModel.Localize('Gamepad_LabelR3', ViewModel.LanguageRevision), Mode=OneWay}" FontSize="11" FontWeight="SemiBold"
-                                               HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="Tag_rightstick" Text="{x:Bind ViewModel.TokenLabel('rightstick', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" Opacity="0.65"
-                                               HorizontalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="PadLabelR3"
+                                        HorizontalAlignment="Center"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Bind ViewModel.Localize('Gamepad_LabelR3', ViewModel.LanguageRevision), Mode=OneWay}" />
+                                    <TextBlock
+                                        x:Name="Tag_rightstick"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9"
+                                        Opacity="0.65"
+                                        Text="{x:Bind ViewModel.TokenLabel('rightstick', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
 
 
-                            <Button x:Name="BtnY" Tag="y" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('y', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('y', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('y', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="478" Canvas.Top="84" Width="38" Height="38" CornerRadius="19">
+                            <Button
+                                x:Name="BtnY"
+                                Canvas.Left="478"
+                                Canvas.Top="84"
+                                Width="38"
+                                Height="38"
+                                Background="{x:Bind ViewModel.PartBackground('y', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('y', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="19"
+                                Foreground="{x:Bind ViewModel.PartForeground('y', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="y">
                                 <StackPanel Spacing="0">
-                                    <TextBlock x:Name="FaceLabelY" Text="{x:Bind ViewModel.FaceLabel('Y', ViewModel.SwapFaceButtons, ViewModel.LanguageRevision), Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
-                                               HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="Tag_y" Text="{x:Bind ViewModel.TokenLabel('y', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" Opacity="0.65"
-                                               HorizontalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="FaceLabelY"
+                                        HorizontalAlignment="Center"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Bind ViewModel.FaceLabel('Y', ViewModel.SwapFaceButtons, ViewModel.LanguageRevision), Mode=OneWay}" />
+                                    <TextBlock
+                                        x:Name="Tag_y"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9"
+                                        Opacity="0.65"
+                                        Text="{x:Bind ViewModel.TokenLabel('y', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
 
-                            <Button x:Name="BtnX" Tag="x" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('x', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('x', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('x', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="442" Canvas.Top="118" Width="38" Height="38" CornerRadius="19">
+                            <Button
+                                x:Name="BtnX"
+                                Canvas.Left="442"
+                                Canvas.Top="118"
+                                Width="38"
+                                Height="38"
+                                Background="{x:Bind ViewModel.PartBackground('x', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('x', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="19"
+                                Foreground="{x:Bind ViewModel.PartForeground('x', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="x">
                                 <StackPanel Spacing="0">
-                                    <TextBlock x:Name="FaceLabelX" Text="{x:Bind ViewModel.FaceLabel('X', ViewModel.SwapFaceButtons, ViewModel.LanguageRevision), Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
-                                               HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="Tag_x" Text="{x:Bind ViewModel.TokenLabel('x', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" Opacity="0.65"
-                                               HorizontalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="FaceLabelX"
+                                        HorizontalAlignment="Center"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Bind ViewModel.FaceLabel('X', ViewModel.SwapFaceButtons, ViewModel.LanguageRevision), Mode=OneWay}" />
+                                    <TextBlock
+                                        x:Name="Tag_x"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9"
+                                        Opacity="0.65"
+                                        Text="{x:Bind ViewModel.TokenLabel('x', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
 
-                            <Button x:Name="BtnB" Tag="b" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('b', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('b', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('b', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="514" Canvas.Top="118" Width="38" Height="38" CornerRadius="19">
+                            <Button
+                                x:Name="BtnB"
+                                Canvas.Left="514"
+                                Canvas.Top="118"
+                                Width="38"
+                                Height="38"
+                                Background="{x:Bind ViewModel.PartBackground('b', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('b', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="19"
+                                Foreground="{x:Bind ViewModel.PartForeground('b', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="b">
                                 <StackPanel Spacing="0">
-                                    <TextBlock x:Name="FaceLabelB" Text="{x:Bind ViewModel.FaceLabel('B', ViewModel.SwapFaceButtons, ViewModel.LanguageRevision), Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
-                                               HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="Tag_b" Text="{x:Bind ViewModel.TokenLabel('b', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" Opacity="0.65"
-                                               HorizontalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="FaceLabelB"
+                                        HorizontalAlignment="Center"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Bind ViewModel.FaceLabel('B', ViewModel.SwapFaceButtons, ViewModel.LanguageRevision), Mode=OneWay}" />
+                                    <TextBlock
+                                        x:Name="Tag_b"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9"
+                                        Opacity="0.65"
+                                        Text="{x:Bind ViewModel.TokenLabel('b', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
 
-                            <Button x:Name="BtnA" Tag="a" Click="PadPart_Click"
-                                    Background="{x:Bind ViewModel.PartBackground('a', ViewModel.VisualRevision), Mode=OneWay}"
-                                    BorderBrush="{x:Bind ViewModel.PartBorder('a', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Foreground="{x:Bind ViewModel.PartForeground('a', ViewModel.VisualRevision), Mode=OneWay}"
-                                    Style="{StaticResource GamepadNodeButtonStyle}"
-                                    Canvas.Left="478" Canvas.Top="152" Width="38" Height="38" CornerRadius="19">
+                            <Button
+                                x:Name="BtnA"
+                                Canvas.Left="478"
+                                Canvas.Top="152"
+                                Width="38"
+                                Height="38"
+                                Background="{x:Bind ViewModel.PartBackground('a', ViewModel.VisualRevision), Mode=OneWay}"
+                                BorderBrush="{x:Bind ViewModel.PartBorder('a', ViewModel.VisualRevision), Mode=OneWay}"
+                                Click="PadPart_Click"
+                                CornerRadius="19"
+                                Foreground="{x:Bind ViewModel.PartForeground('a', ViewModel.VisualRevision), Mode=OneWay}"
+                                Style="{StaticResource GamepadNodeButtonStyle}"
+                                Tag="a">
                                 <StackPanel Spacing="0">
-                                    <TextBlock x:Name="FaceLabelA" Text="{x:Bind ViewModel.FaceLabel('A', ViewModel.SwapFaceButtons, ViewModel.LanguageRevision), Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
-                                               HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="Tag_a" Text="{x:Bind ViewModel.TokenLabel('a', ViewModel.BindingRevision), Mode=OneWay}" FontSize="9" Opacity="0.65"
-                                               HorizontalAlignment="Center" />
+                                    <TextBlock
+                                        x:Name="FaceLabelA"
+                                        HorizontalAlignment="Center"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Text="{x:Bind ViewModel.FaceLabel('A', ViewModel.SwapFaceButtons, ViewModel.LanguageRevision), Mode=OneWay}" />
+                                    <TextBlock
+                                        x:Name="Tag_a"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9"
+                                        Opacity="0.65"
+                                        Text="{x:Bind ViewModel.TokenLabel('a', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
 
 
-                            <StackPanel Canvas.Left="192" Canvas.Top="264" Width="256"
-                                        Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                                <Button x:Name="BtnLeftX" Tag="leftx" Click="PadPart_Click"
+                            <StackPanel
+                                Canvas.Left="192"
+                                Canvas.Top="264"
+                                Width="256"
+                                HorizontalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <Button
+                                    x:Name="BtnLeftX"
+                                    Width="58"
+                                    Height="28"
                                     Background="{x:Bind ViewModel.PartBackground('leftx', ViewModel.VisualRevision), Mode=OneWay}"
                                     BorderBrush="{x:Bind ViewModel.PartBorder('leftx', ViewModel.VisualRevision), Mode=OneWay}"
+                                    Click="PadPart_Click"
+                                    CornerRadius="6"
                                     Foreground="{x:Bind ViewModel.PartForeground('leftx', ViewModel.VisualRevision), Mode=OneWay}"
-                                        Style="{StaticResource GamepadNodeButtonStyle}"
-                                        Width="58" Height="28" CornerRadius="6">
-                                    <TextBlock x:Name="Tag_leftx" Text="{x:Bind ViewModel.TokenLabel('leftx', ViewModel.BindingRevision), Mode=OneWay}" FontSize="11" />
+                                    Style="{StaticResource GamepadNodeButtonStyle}"
+                                    Tag="leftx">
+                                    <TextBlock
+                                        x:Name="Tag_leftx"
+                                        FontSize="11"
+                                        Text="{x:Bind ViewModel.TokenLabel('leftx', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </Button>
-                                <Button x:Name="BtnLeftY" Tag="lefty" Click="PadPart_Click"
+                                <Button
+                                    x:Name="BtnLeftY"
+                                    Width="58"
+                                    Height="28"
                                     Background="{x:Bind ViewModel.PartBackground('lefty', ViewModel.VisualRevision), Mode=OneWay}"
                                     BorderBrush="{x:Bind ViewModel.PartBorder('lefty', ViewModel.VisualRevision), Mode=OneWay}"
+                                    Click="PadPart_Click"
+                                    CornerRadius="6"
                                     Foreground="{x:Bind ViewModel.PartForeground('lefty', ViewModel.VisualRevision), Mode=OneWay}"
-                                        Style="{StaticResource GamepadNodeButtonStyle}"
-                                        Width="58" Height="28" CornerRadius="6">
-                                    <TextBlock x:Name="Tag_lefty" Text="{x:Bind ViewModel.TokenLabel('lefty', ViewModel.BindingRevision), Mode=OneWay}" FontSize="11" />
+                                    Style="{StaticResource GamepadNodeButtonStyle}"
+                                    Tag="lefty">
+                                    <TextBlock
+                                        x:Name="Tag_lefty"
+                                        FontSize="11"
+                                        Text="{x:Bind ViewModel.TokenLabel('lefty', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </Button>
-                                <Button x:Name="BtnRightX" Tag="rightx" Click="PadPart_Click"
+                                <Button
+                                    x:Name="BtnRightX"
+                                    Width="58"
+                                    Height="28"
                                     Background="{x:Bind ViewModel.PartBackground('rightx', ViewModel.VisualRevision), Mode=OneWay}"
                                     BorderBrush="{x:Bind ViewModel.PartBorder('rightx', ViewModel.VisualRevision), Mode=OneWay}"
+                                    Click="PadPart_Click"
+                                    CornerRadius="6"
                                     Foreground="{x:Bind ViewModel.PartForeground('rightx', ViewModel.VisualRevision), Mode=OneWay}"
-                                        Style="{StaticResource GamepadNodeButtonStyle}"
-                                        Width="58" Height="28" CornerRadius="6">
-                                    <TextBlock x:Name="Tag_rightx" Text="{x:Bind ViewModel.TokenLabel('rightx', ViewModel.BindingRevision), Mode=OneWay}" FontSize="11" />
+                                    Style="{StaticResource GamepadNodeButtonStyle}"
+                                    Tag="rightx">
+                                    <TextBlock
+                                        x:Name="Tag_rightx"
+                                        FontSize="11"
+                                        Text="{x:Bind ViewModel.TokenLabel('rightx', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </Button>
-                                <Button x:Name="BtnRightY" Tag="righty" Click="PadPart_Click"
+                                <Button
+                                    x:Name="BtnRightY"
+                                    Width="58"
+                                    Height="28"
                                     Background="{x:Bind ViewModel.PartBackground('righty', ViewModel.VisualRevision), Mode=OneWay}"
                                     BorderBrush="{x:Bind ViewModel.PartBorder('righty', ViewModel.VisualRevision), Mode=OneWay}"
+                                    Click="PadPart_Click"
+                                    CornerRadius="6"
                                     Foreground="{x:Bind ViewModel.PartForeground('righty', ViewModel.VisualRevision), Mode=OneWay}"
-                                        Style="{StaticResource GamepadNodeButtonStyle}"
-                                        Width="58" Height="28" CornerRadius="6">
-                                    <TextBlock x:Name="Tag_righty" Text="{x:Bind ViewModel.TokenLabel('righty', ViewModel.BindingRevision), Mode=OneWay}" FontSize="11" />
+                                    Style="{StaticResource GamepadNodeButtonStyle}"
+                                    Tag="righty">
+                                    <TextBlock
+                                        x:Name="Tag_righty"
+                                        FontSize="11"
+                                        Text="{x:Bind ViewModel.TokenLabel('righty', ViewModel.BindingRevision), Mode=OneWay}" />
                                 </Button>
                             </StackPanel>
                         </Canvas>
@@ -418,57 +772,95 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock x:Name="MappingPreviewLabel" Text="{x:Bind ViewModel.Localize('Gamepad_AdvancedRawLabel', ViewModel.LanguageRevision), Mode=OneWay}"
-                                   FontSize="12"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   VerticalAlignment="Center" />
+                        <TextBlock
+                            x:Name="MappingPreviewLabel"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{x:Bind ViewModel.Localize('Gamepad_AdvancedRawLabel', ViewModel.LanguageRevision), Mode=OneWay}" />
 
-                        <TextBox x:Name="MappingInputBox" Text="{x:Bind ViewModel.MappingText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 Grid.Column="1"
-                                 FontSize="12"
-                                 CornerRadius="6"
-                                 VerticalAlignment="Center" />
+                        <TextBox
+                            x:Name="MappingInputBox"
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            CornerRadius="6"
+                            FontSize="12"
+                            Text="{x:Bind ViewModel.MappingText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-                        <Button x:Name="ApplyMappingBtn" Content="{x:Bind ViewModel.Localize('Gamepad_ApplyBtn', ViewModel.LanguageRevision), Mode=OneWay}"
-                                Grid.Column="2"
-                                Style="{StaticResource AccentButtonStyle}"
-                                CornerRadius="6"
-                                Padding="14,6"
-                                Click="ApplyMapping_Click" />
+                        <Button
+                            x:Name="ApplyMappingBtn"
+                            Grid.Column="2"
+                            Padding="14,6"
+                            Click="ApplyMapping_Click"
+                            Content="{x:Bind ViewModel.Localize('Gamepad_ApplyBtn', ViewModel.LanguageRevision), Mode=OneWay}"
+                            CornerRadius="6"
+                            Style="{StaticResource AccentButtonStyle}" />
                     </Grid>
 
-                    <TextBlock x:Name="MappingStatusText" Text="{x:Bind ViewModel.Status, Mode=OneWay}"
-                               FontSize="12"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               Visibility="{x:Bind ViewModel.StatusVisibility, Mode=OneWay}" />
+                    <TextBlock
+                        x:Name="MappingStatusText"
+                        FontSize="12"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind ViewModel.Status, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.StatusVisibility, Mode=OneWay}" />
                 </StackPanel>
             </Border>
 
 
-            <TextBlock x:Name="QuickSettingsHeaderText" Text="{x:Bind ViewModel.Localize('Gamepad_QuickSettingsTitle', ViewModel.LanguageRevision), Mode=OneWay}" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+            <TextBlock
+                x:Name="QuickSettingsHeaderText"
+                Style="{StaticResource OsmiumSectionHeaderStyle}"
+                Text="{x:Bind ViewModel.Localize('Gamepad_QuickSettingsTitle', ViewModel.LanguageRevision), Mode=OneWay}" />
             <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
                 <StackPanel>
-                    <controls:SettingsRowCard x:Name="RowMultiGamepad" Title="{x:Bind ViewModel.Localize('Set_MultiGamepad', ViewModel.LanguageRevision), Mode=OneWay}" IsGrouped="True" Glyph="&#xEEB9;">
-                        <ToggleSwitch x:Name="MultiControllerSwitch" IsOn="{x:Bind ViewModel.MultiController, Mode=TwoWay}" Style="{StaticResource OsmiumCompactToggleStyle}" />
+                    <controls:SettingsRowCard
+                        x:Name="RowMultiGamepad"
+                        Title="{x:Bind ViewModel.Localize('Set_MultiGamepad', ViewModel.LanguageRevision), Mode=OneWay}"
+                        Glyph="&#xEEB9;"
+                        IsGrouped="True">
+                        <ToggleSwitch
+                            x:Name="MultiControllerSwitch"
+                            IsOn="{x:Bind ViewModel.MultiController, Mode=TwoWay}"
+                            Style="{StaticResource OsmiumCompactToggleStyle}" />
                     </controls:SettingsRowCard>
 
                     <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
 
-                    <controls:SettingsRowCard x:Name="RowSwapFace" Title="{x:Bind ViewModel.Localize('Set_SwapFace', ViewModel.LanguageRevision), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
-                        <ToggleSwitch x:Name="SwapFaceButtonsSwitch" IsOn="{x:Bind ViewModel.SwapFaceButtons, Mode=TwoWay}" Style="{StaticResource OsmiumCompactToggleStyle}" />
+                    <controls:SettingsRowCard
+                        x:Name="RowSwapFace"
+                        Title="{x:Bind ViewModel.Localize('Set_SwapFace', ViewModel.LanguageRevision), Mode=OneWay}"
+                        IsGrouped="True"
+                        ShowIcon="False">
+                        <ToggleSwitch
+                            x:Name="SwapFaceButtonsSwitch"
+                            IsOn="{x:Bind ViewModel.SwapFaceButtons, Mode=TwoWay}"
+                            Style="{StaticResource OsmiumCompactToggleStyle}" />
                     </controls:SettingsRowCard>
 
                     <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
 
-                    <controls:SettingsRowCard x:Name="RowGamepadMouse" Title="{x:Bind ViewModel.Localize('Set_GamepadMouse', ViewModel.LanguageRevision), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
-                        <ToggleSwitch x:Name="GamepadMouseSwitch" IsOn="{x:Bind ViewModel.GamepadMouse, Mode=TwoWay}" Style="{StaticResource OsmiumCompactToggleStyle}" />
+                    <controls:SettingsRowCard
+                        x:Name="RowGamepadMouse"
+                        Title="{x:Bind ViewModel.Localize('Set_GamepadMouse', ViewModel.LanguageRevision), Mode=OneWay}"
+                        IsGrouped="True"
+                        ShowIcon="False">
+                        <ToggleSwitch
+                            x:Name="GamepadMouseSwitch"
+                            IsOn="{x:Bind ViewModel.GamepadMouse, Mode=TwoWay}"
+                            Style="{StaticResource OsmiumCompactToggleStyle}" />
                     </controls:SettingsRowCard>
 
                     <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
 
-                    <controls:SettingsRowCard x:Name="RowBgGamepad" Title="{x:Bind ViewModel.Localize('Set_BgGamepad', ViewModel.LanguageRevision), Mode=OneWay}" IsGrouped="True" ShowIcon="False">
-                        <ToggleSwitch x:Name="BackgroundGamepadSwitch" IsOn="{x:Bind ViewModel.BackgroundGamepad, Mode=TwoWay}"
-                                      Style="{StaticResource OsmiumCompactToggleStyle}" />
+                    <controls:SettingsRowCard
+                        x:Name="RowBgGamepad"
+                        Title="{x:Bind ViewModel.Localize('Set_BgGamepad', ViewModel.LanguageRevision), Mode=OneWay}"
+                        IsGrouped="True"
+                        ShowIcon="False">
+                        <ToggleSwitch
+                            x:Name="BackgroundGamepadSwitch"
+                            IsOn="{x:Bind ViewModel.BackgroundGamepad, Mode=TwoWay}"
+                            Style="{StaticResource OsmiumCompactToggleStyle}" />
                     </controls:SettingsRowCard>
                 </StackPanel>
             </Border>

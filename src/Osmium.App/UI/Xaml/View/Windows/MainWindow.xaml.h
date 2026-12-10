@@ -37,6 +37,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         event_token PeerDeviceSelected(winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable> const& handler);
         void PeerDeviceSelected(event_token const& token) noexcept;
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmRemoteSessionAsync(hstring const& message);
+        winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLocalQuickLaunchAsync(hstring const& appName, hstring const& message);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLanPairingAsync(hstring const& message);
         winrt::Windows::Foundation::IAsyncOperation<bool> ConfirmLanPairingAsync(
             hstring const& message, std::stop_token cancellation, std::chrono::steady_clock::time_point deadline);

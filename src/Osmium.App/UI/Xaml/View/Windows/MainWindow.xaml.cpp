@@ -105,6 +105,31 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
     }
 
+    winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmLocalQuickLaunchAsync(
+        hstring const& appName, hstring const& message)
+    {
+        auto lifetime = get_strong();
+        AppWindow().Show();
+        Activate();
+
+        const auto xamlRoot = Root().XamlRoot();
+        if (!xamlRoot) co_return false;
+        ContentDialog dialog;
+        dialog.XamlRoot(xamlRoot);
+        dialog.RequestedTheme(Root().ActualTheme());
+        dialog.Title(box_value(appName));
+        TextBlock body;
+        body.Text(message);
+        body.FontSize(13);
+        body.TextWrapping(TextWrapping::Wrap);
+        body.MaxWidth(400);
+        dialog.Content(body);
+        dialog.PrimaryButtonText(hstring(LocalizationService::GetString(L"QL_MenuLaunchLocal")));
+        dialog.CloseButtonText(hstring(LocalizationService::GetString(L"Dialog_Cancel")));
+        dialog.DefaultButton(ContentDialogButton::Primary);
+        co_return co_await dialog.ShowAsync() == ContentDialogResult::Primary;
+    }
+
     winrt::Windows::Foundation::IAsyncOperation<bool> MainWindow::ConfirmLanPairingAsync(hstring const& message)
     {
         co_return co_await ConfirmLanPairingAsync(message, {}, std::chrono::steady_clock::time_point::max());

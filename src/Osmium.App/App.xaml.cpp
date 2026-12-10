@@ -90,8 +90,13 @@ namespace winrt::Osmium::implementation
         m_remoteTerminalWindows.clear();
         for (auto& entry : remoteTerminalWindows)
         {
-            try { entry.second.Close(); }
-            catch (...) { }
+            try
+            {
+                entry.second.Close();
+            }
+            catch (...)
+            {
+            }
         }
         if (m_lanRemote) m_lanRemote->Shutdown();
         CloseAnnouncementWindow();
@@ -250,7 +255,7 @@ namespace winrt::Osmium::implementation
                                     self->RefreshFileWorkspaceQueue();
                                     self->RefreshPortMappings();
                                     const bool hostStreaming = (self->m_remoteSessions && self->m_remoteSessions->IsHostStreaming()) ||
-                                                               ::Osmium::Core::IsServiceHostStreaming();
+                                        ::Osmium::Core::IsServiceHostStreaming();
                                     self->m_overviewViewModel.UpdateHostState(self->m_signaling && self->m_signaling->IsConnected(),
                                                                               hostStreaming);
                                     self->m_settingsViewModel.HostDisplayBehaviorEnabled(
@@ -1098,24 +1103,103 @@ namespace winrt::Osmium::implementation
         }
     }
 
-    void App::StartQuickLaunch(std::wstring const& target, std::wstring const& appId, std::wstring const& path, std::wstring const& name)
+    winrt::fire_and_forget App::StartQuickLaunch(std::wstring target, std::wstring appId, std::wstring path, std::wstring name)
     {
+        using ::Osmium::Core::LocalizationService;
+        auto lifetime = get_strong();
+        if (!appId.empty() && (!m_account || !m_account->IsLoggedIn() || m_account->IsLocked() || m_quickLaunchSigningOut)) co_return;
         if (path.empty() || target.empty())
         {
-            m_quickLaunchViewModel.Status(L"Choose an executable and device."); return;
+            m_quickLaunchViewModel.Status(L"Choose an executable and device.");
+            co_return;
         }
         if (IsLocalQuickLaunchTarget(target))
         {
+            if (!appId.empty())
+            {
+                if (!m_window) co_return;
+                bool accepted{};
+                try
+                {
+                    accepted = co_await m_window.ConfirmLocalQuickLaunchAsync(
+                        winrt::hstring(name), winrt::hstring(::Osmium::Core::LocalizationService::GetString(L"QL_SelfDevicePrompt")));
+                }
+                catch (winrt::hresult_error const& error)
+                {
+                    if (!m_exiting) ShowErrorDialog(error.message());
+                    co_return;
+                }
+                if (!accepted || m_exiting) co_return;
+            }
             std::wstring error;
-            m_quickLaunchViewModel.Status(::Osmium::Core::LaunchLocalExecutable(path, nullptr, nullptr, &error) ? L"Application launched." : error);
-            return;
+            if (::Osmium::Core::LaunchLocalExecutable(path, nullptr, nullptr, &error))
+                m_quickLaunchViewModel.Status(L"Application launched.");
+            else
+                ShowErrorDialog(error);
+            co_return;
         }
-        if (!m_remoteSessions || m_remoteConnectViewModel.IsConnecting() || m_remoteSessions->HasActiveSessions())
+        if (!m_account || !m_account->IsLoggedIn() || m_account->IsLocked() || m_quickLaunchSigningOut)
         {
-            m_quickLaunchViewModel.Status(L"Close the current remote session first.");
-            return;
+            m_quickLaunchViewModel.Status(LocalizationService::GetString(L"Acc_ErrAuthRequired"));
+            co_return;
         }
-        if (!BeginQuickLaunch(QuickLaunchOperation::Launch, target)) return;
+        if (!m_remoteSessions)
+        {
+            m_quickLaunchViewModel.Status(L"The remote session service is not ready.");
+            co_return;
+        }
+        if (m_remoteSessions->IsControlledByDevice(target))
+        {
+            ShowErrorDialog(LocalizationService::GetString(L"Conn_ReverseSession"));
+            co_return;
+        }
+        if (m_remoteSessions->IsControllingDevice(target))
+        {
+            ShowErrorDialog(LocalizationService::GetString(L"Conn_AlreadyControlling"));
+            co_return;
+        }
+        if (const auto remaining = m_remoteSessions->RemainingConnectCooldownMs(); remaining > 0)
+        {
+            const std::array arguments{ std::to_wstring((static_cast<std::int64_t>(remaining) + 999) / 1000) };
+            ShowErrorDialog(LocalizationService::Format(L"Assist_ConnectCooldownFmt", arguments));
+            co_return;
+        }
+        const auto devices = m_account->Devices();
+        const auto peer = std::ranges::find_if(devices, [&](auto const& device)
+                                               {
+                                                   return ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(device.deviceId) == target;
+                                               });
+        if (peer == devices.end())
+        {
+            ShowErrorDialog(LocalizationService::GetString(L"QL_ErrNotOwnDevice"));
+            co_return;
+        }
+        if (!peer->online)
+        {
+            ShowErrorDialog(LocalizationService::GetString(L"QL_ErrDeviceOffline"));
+            co_return;
+        }
+        if (!peer->allowQuickLaunch)
+        {
+            ShowErrorDialog(LocalizationService::GetString(L"QL_ErrDisabled"));
+            co_return;
+        }
+        if (!peer->allowRemote)
+        {
+            ShowErrorDialog(LocalizationService::GetString(L"QL_ErrRemoteDisabled"));
+            co_return;
+        }
+        if (peer->isBeingControlled)
+        {
+            ShowErrorDialog(LocalizationService::GetString(L"QL_ErrHostBusy"));
+            co_return;
+        }
+        if (m_remoteConnectViewModel.IsConnecting())
+        {
+            m_quickLaunchViewModel.Status(L"Another connection is in progress.");
+            co_return;
+        }
+        if (!BeginQuickLaunch(QuickLaunchOperation::Launch, target)) co_return;
         try
         {
             m_signaling->SendQuickLaunchStartRequest(m_pendingQuickLaunch->Id, target, appId, path, name);
@@ -1141,9 +1225,10 @@ namespace winrt::Osmium::implementation
         }
         if (status != L"ready") return;
         const auto target = m_pendingQuickLaunch->Target;
-        if (!m_remoteSessions || m_remoteConnectViewModel.IsConnecting() || m_remoteSessions->HasActiveSessions())
+        if (!m_remoteSessions || m_remoteConnectViewModel.IsConnecting() ||
+            m_remoteSessions->IsControlledByDevice(target) || m_remoteSessions->IsControllingDevice(target))
         {
-            CancelQuickLaunch(L"Another remote session is active.");
+            CancelQuickLaunch(L"A remote session is already active for this device.");
             return;
         }
         CompleteQuickLaunch(L"Application ready. Connecting...");
@@ -1640,10 +1725,44 @@ namespace winrt::Osmium::implementation
         m_connectWorker.request_stop();
         if (m_connectWorker.joinable()) m_connectWorker.join();
         CloseRemoteSessionWindow();
+        if (m_lanRemote) m_lanRemote->Shutdown();
         if (m_remoteSessions) m_remoteSessions->StopClientSessions();
-        if (m_captchaPresenter) m_captchaPresenter->CloseAll();
+        if (m_remoteSessions) m_remoteSessions->StopHostSessions();
+        auto shellWindows = std::move(m_shellWindows);
+        m_shellWindows.clear();
+        for (auto& entry : shellWindows)
+        {
+            try
+            {
+                entry.second.Close();
+            }
+            catch (...)
+            {
+            }
+        }
+        shellWindows.clear();
+        auto remoteTerminalWindows = std::move(m_remoteTerminalWindows);
+        m_remoteTerminalWindows.clear();
+        for (auto& entry : remoteTerminalWindows)
+        {
+            try
+            {
+                entry.second.Close();
+            }
+            catch (...)
+            {
+            }
+        }
+        remoteTerminalWindows.clear();
+        if (m_captchaPresenter)
+        {
+            m_captchaPresenter->CloseAll();
+            m_captchaPresenter.reset();
+        }
         if (m_clipboardSyncTimer) m_clipboardSyncTimer.Stop();
+        m_clipboardSyncTimer = nullptr;
         if (m_uiStateTimer) m_uiStateTimer.Stop();
+        m_uiStateTimer = nullptr;
         CloseAnnouncementWindow();
         CancelQuickLaunch(L"Application exiting.");
         m_extendedDisplayInviteCancellation.request_stop();
@@ -1661,14 +1780,15 @@ namespace winrt::Osmium::implementation
         if (m_taskbarFlash) m_taskbarFlash->Clear();
         if (m_quickLaunchHost) m_quickLaunchHost->Stop();
         if (m_signaling) m_signaling->Stop();
-        if (m_remoteSessions) m_remoteSessions->StopHostSessions();
+        auto window = std::exchange(m_window, nullptr);
         try
         {
-            m_window.Close();
+            if (window) window.Close();
         }
         catch (...)
         {
         }
+        window = nullptr;
         try
         {
             winrt::Microsoft::UI::Xaml::Application::Current().Exit();
@@ -4688,7 +4808,10 @@ namespace winrt::Osmium::implementation
             m_settingsModel.HostDisplayBehaviorMode = mode;
             if (m_remoteSessions)
             {
-                try { m_remoteSessions->UpdateSettings(settings); }
+                try
+                {
+                    m_remoteSessions->UpdateSettings(settings);
+                }
                 catch (...)
                 {
                     if (m_logging) m_logging->Warn("Could not update the remote session host display behavior");
@@ -4870,11 +4993,11 @@ namespace winrt::Osmium::implementation
                                                                                                                 app->m_remoteConnectionWindowPending;
                                                                                                             winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow window =
                                                                                                                 usePrimaryWindow ? app->m_remoteSessionWindow : nullptr;
-                                            if (!window)
-                                            {
-                                                window = winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow{};
-                                                app->PrepareRemoteSessionWindow(window);
-                                            }
+                                                                                                            if (!window)
+                                                                                                            {
+                                                                                                                window = winrt::Osmium::UI::Xaml::View::Windows::RemoteSessionWindow{};
+                                                                                                                app->PrepareRemoteSessionWindow(window);
+                                                                                                            }
                                                                                                             try
                                                                                                             {
                                                                                                                 if (!window.AttachSession(winrt::hstring(id)))
@@ -4889,9 +5012,9 @@ namespace winrt::Osmium::implementation
                                                                                                                     app->m_remoteSessionWindow = window;
                                                                                                                 }
                                                                                                                 else app->m_lanSessionWindows.insert_or_assign(id, window);
-                                                if (session->IsLan() && app->m_window)
-                                                    winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::MainWindow>(app->m_window)
-                                                        ->LanClientWindowOpened(session->DeviceId());
+                                                                                                                if (session->IsLan() && app->m_window)
+                                                                                                                    winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::MainWindow>(app->m_window)
+                                                                                                                    ->LanClientWindowOpened(session->DeviceId());
                                                                                                                 if (app->m_bossKeyHidden)
                                                                                                                 {
                                                                                                                     window.SetBossKeyHidden(true);
@@ -4903,7 +5026,7 @@ namespace winrt::Osmium::implementation
                                                                                                                               {
                                                                                                                                   if (auto owner = weak.get())
                                                                                                                                   {
-                                                                                                                                  owner->CloseRemoteTerminal(id);
+                                                                                                                                      owner->CloseRemoteTerminal(id);
                                                                                                                                       const auto found = owner->m_lanSessionWindows.find(id);
                                                                                                                                       if (found != owner->m_lanSessionWindows.end() && found->second == sender)
                                                                                                                                           owner->m_lanSessionWindows.erase(found);
@@ -4946,7 +5069,7 @@ namespace winrt::Osmium::implementation
                                                                                                      {
                                                                                                          if (auto app = weak.get(); app && !app->m_exiting)
                                                                                                          {
-                                                                                                            app->CloseRemoteTerminal(id);
+                                                                                                             app->CloseRemoteTerminal(id);
                                                                                                              if (app->m_activeConnectSessionId == id)
                                                                                                              {
                                                                                                                  app->m_activeConnectSessionId.clear();
@@ -5018,7 +5141,10 @@ namespace winrt::Osmium::implementation
                     {
                         if (!dispatcher || cancellation.stop_requested()) return false;
                         std::stop_source approval;
-                        std::stop_callback cancelRequest(cancellation, [&approval] { approval.request_stop(); });
+                        std::stop_callback cancelRequest(cancellation, [&approval]
+                                                         {
+                                                             approval.request_stop();
+                                                         });
                         auto result = std::make_shared<std::promise<bool>>();
                         auto future = result->get_future();
                         const auto approvalToken = approval.get_token();
