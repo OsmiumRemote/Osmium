@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
 import 'package:osmium_clipboard/clipboard_source.dart';
