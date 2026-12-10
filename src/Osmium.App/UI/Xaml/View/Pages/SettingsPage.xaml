@@ -72,11 +72,11 @@
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.HideToTrayOnMinimize, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="LaunchAnimationRow">
+                            <controls:SettingsRowCard x:Uid="Xaml_Set_ShowLaunchAnimation_Title">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.ShowLaunchAnimation, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="BossKeyRow">
+                            <controls:SettingsRowCard x:Uid="Xaml_Set_BossKey_Title">
                                 <controls:SettingsRowCard.ActionContent>
                                     <Button Content="{x:Bind ViewModel.BossKeyText, Mode=OneWay}" Tag="ConfigureBossKey"
                                             Click="{x:Bind ViewModel.RequestAction}" />
@@ -91,7 +91,7 @@
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.ServiceAutoStart, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="KeepAwakeRow" IsGrouped="True" ShowIcon="False">
+                            <controls:SettingsRowCard x:Uid="Xaml_Set_KeepAwake_Title" IsGrouped="True" ShowIcon="False">
                                 <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}" IsOn="{x:Bind ViewModel.KeepAwake, Mode=TwoWay}" />
                             </controls:SettingsRowCard>
                         </StackPanel>
@@ -270,7 +270,7 @@
                             <ComboBoxItem x:Uid="Xaml_Relay_only_Content" />
                         </ComboBox>
                     </controls:SettingsRowCard>
-                    <controls:SettingsRowCard x:Name="AutomaticRelayFallbackRow">
+                    <controls:SettingsRowCard x:Uid="Xaml_Session_AutomaticRelayFallback_Title">
                         <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
                                       IsOn="{x:Bind ViewModel.AutomaticRelayFallback, Mode=TwoWay}" />
                     </controls:SettingsRowCard>

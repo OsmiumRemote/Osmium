@@ -5618,6 +5618,24 @@ Pairing code {2}</value>
   <data name="Xaml_ExtDisplay_AddBtn_Content.Content" xml:space="preserve">
     <value>Add Display Device</value>
   </data>
+  <data name="Xaml_Set_ShowLaunchAnimation_Title.Title" xml:space="preserve">
+    <value>Launch Animation</value>
+  </data>
+  <data name="Xaml_Set_KeepAwake_Title.Title" xml:space="preserve">
+    <value>Prevent Computer Sleep</value>
+  </data>
+  <data name="Xaml_Set_KeepAwake_Title.Description" xml:space="preserve">
+    <value>Keep this PC available for remote access by preventing automatic sleep while Osmium is running</value>
+  </data>
+  <data name="Xaml_Set_BossKey_Title.Title" xml:space="preserve">
+    <value>Quick hide shortcut</value>
+  </data>
+  <data name="Xaml_Session_AutomaticRelayFallback_Title.Title" xml:space="preserve">
+    <value>Switch to relay during a session</value>
+  </data>
+  <data name="Xaml_Session_AutomaticRelayFallback_Title.Description" xml:space="preserve">
+    <value>Switch automatically if a direct internet connection remains unusable. Relay can still be used if a new connection fails.</value>
+  </data>
   <data name="Xaml_Host_DisplayBehavior_Title.Title" xml:space="preserve">
     <value>Display behavior when streaming</value>
   </data>
