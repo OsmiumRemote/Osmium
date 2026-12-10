@@ -730,9 +730,9 @@
   <data name="Set_DeviceRenameCleared" xml:space="preserve"><value>Restored default device name</value></data>
   <data name="Host_AlertConnectedTitle" xml:space="preserve"><value>Remote Control Connected</value></data>
   <data name="Host_AlertConnectedBodyFmt" xml:space="preserve"><value>{0} is now remotely controlling this computer</value></data>
-  <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>Clipboard &amp; File Transfer</value></data>
+  <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>Clipboard</value></data>
   <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>Shared Clipboard (Controller → Host)</value></data>
-  <data name="Session_FileTransferHeader" xml:space="preserve"><value>File Transfer (Copy &amp; Paste)</value></data>
+  <data name="Session_FileTransferHeader" xml:space="preserve"><value>Clipboard file paste</value></data>
   <data name="Session_ToastSharedClipboardOn" xml:space="preserve"><value>Shared clipboard enabled (Controller → Host)</value></data>
   <data name="Session_ToastSharedClipboardOff" xml:space="preserve"><value>Shared clipboard disabled</value></data>
   <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>File transfer enabled; copy and paste files directly</value></data>

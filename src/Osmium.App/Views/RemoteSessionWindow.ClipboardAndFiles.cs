@@ -18,8 +18,6 @@ public sealed partial class RemoteSessionWindow : Window
     private AuxTransferChannel? _auxChannel;
     private PortMappingClient? _portMapping;
     private ShellAssistanceWindow? _shellAssistance;
-    private FileWorkspace? _fileWorkspace;
-    private FileWorkspaceQueue? _workspaceQueue;
     private int _uploadRoute;
     internal string MappingDeviceId => _launchArgs.TargetDeviceId;
     internal string MappingDeviceName => string.IsNullOrEmpty(_launchArgs.TargetDeviceName)
@@ -29,9 +27,6 @@ public sealed partial class RemoteSessionWindow : Window
     internal PortMappingClient? PortMapping => TransferSessionReady && !_launchArgs.IsLan ? _portMapping : null;
     private PortMappingClient? ShellMapping => TransferSessionReady ? _portMapping : null;
     internal bool IsDirectTransferRoute => TransferSessionReady && Volatile.Read(ref _uploadRoute) is >= 1 and <= 3;
-    internal bool WorkspaceFileTransferEnabled => _fileTransferEnabled;
-    internal FileWorkspace? TransferWorkspace => TransferSessionReady ? _fileWorkspace : null;
-    internal FileWorkspaceQueue? TransferQueue => TransferSessionReady ? _workspaceQueue : null;
     private bool _clipboardListenerRegistered;
 
     private bool _sharedClipboardEnabled;
@@ -233,13 +228,6 @@ public sealed partial class RemoteSessionWindow : Window
         if (_launchArgs.Encrypted)
         {
             _portMapping = new PortMappingClient(channel);
-            _fileWorkspace = new FileWorkspace(channel, () => IsDirectTransferRoute,
-                () => _fileTransferEnabled && _hostAllowsFileTransfer &&
-                    App.Engine.SettingsService.Settings.FileTransferDirection != FileTransferDirection.ControllerToHostOnly,
-                () => _fileTransferEnabled && _hostAllowsFileTransfer &&
-                    App.Engine.SettingsService.Settings.FileTransferDirection != FileTransferDirection.HostToControllerOnly);
-            _workspaceQueue = new FileWorkspaceQueue(_fileWorkspace,
-                App.Engine.SettingsService.Settings.ParallelFileTransfers);
         }
         Volatile.Write(ref _auxChannel, channel);
     }
@@ -263,8 +251,6 @@ public sealed partial class RemoteSessionWindow : Window
             else DispatcherQueue.TryEnqueue(shell.Close);
         }
         Interlocked.Exchange(ref _portMapping, null)?.Dispose();
-        Interlocked.Exchange(ref _workspaceQueue, null)?.Dispose();
-        Interlocked.Exchange(ref _fileWorkspace, null)?.Dispose();
         var ch = Interlocked.Exchange(ref _auxChannel, null);
         if (ch != null)
         {
@@ -404,15 +390,6 @@ public sealed partial class RemoteSessionWindow : Window
             !_hasHostFilePolicy || !_hostAllowsFileTransfer) return false;
         var dir = App.Engine.SettingsService.Settings.FileTransferDirection;
         return dir == FileTransferDirection.Bidirectional || dir == FileTransferDirection.ControllerToHostOnly;
-    }
-
-    internal void EnableWorkspaceFileTransfer()
-    {
-        if (_fileTransferEnabled || TransferWorkspace == null) return;
-        _fileTransferEnabled = true;
-        FileTransferMenuItem.IsChecked = true;
-        SendAuxFeatureConfig();
-        UpdateTransferStatusHintUi();
     }
 
     private void TriggerControllerClipboardCheck(bool forceClipboardSync, bool isActivationTrigger)

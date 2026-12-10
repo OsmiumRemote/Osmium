@@ -730,9 +730,9 @@
   <data name="Set_DeviceRenameCleared" xml:space="preserve"><value>已恢复设备默认名称</value></data>
   <data name="Host_AlertConnectedTitle" xml:space="preserve"><value>远程控制已连接</value></data>
   <data name="Host_AlertConnectedBodyFmt" xml:space="preserve"><value>{0}正在远程控制本计算机</value></data>
-  <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>剪切板与文件传输</value></data>
+  <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>剪贴板</value></data>
   <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>共享剪切板</value></data>
-  <data name="Session_FileTransferHeader" xml:space="preserve"><value>文件双向复制粘贴</value></data>
+  <data name="Session_FileTransferHeader" xml:space="preserve"><value>剪贴板文件粘贴</value></data>
   <data name="Session_ToastSharedClipboardOn" xml:space="preserve"><value>已开启共享剪切板</value></data>
   <data name="Session_ToastSharedClipboardOff" xml:space="preserve"><value>已关闭共享剪切板</value></data>
   <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>已开启文件传输，可直接复制粘贴文件</value></data>

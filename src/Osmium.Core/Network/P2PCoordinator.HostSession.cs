@@ -1117,19 +1117,6 @@ public sealed partial class P2PCoordinator : IDisposable
                 auxChannel.GetHostAllowsFileTransfer = () =>
                     !_hostViewOnlySession && _settings.Settings.HostAllowFileTransfer;
 
-                int fileRoute = transportRoute;
-                bool WorkspaceAllowed() => !_hostViewOnlySession && _settings.Settings.HostAllowFileTransfer &&
-                                           _hostRemoteFileTransferEnabled;
-                if (hostEncrypt && !viewOnly)
-                {
-                    auxChannel.EnableFileWorkspaceHost(
-                        () => Volatile.Read(ref fileRoute) is >= 1 and <= 3,
-                        () => WorkspaceAllowed() && (FileTransferDirection)_hostRemoteFileTransferDirection !=
-                            FileTransferDirection.HostToControllerOnly,
-                        () => WorkspaceAllowed() && (FileTransferDirection)_hostRemoteFileTransferDirection !=
-                            FileTransferDirection.ControllerToHostOnly);
-                }
-
                 auxChannel.ValidateIncomingTransfer = (type, totalBytes) =>
                 {
                     if (_hostViewOnlySession) return AuxTransferRejectReason.Disabled;
@@ -1208,7 +1195,6 @@ public sealed partial class P2PCoordinator : IDisposable
 
                 _hostStatsDelegate = (in OsmiumHostStats stats) =>
                 {
-                    if (stats.TransportRoute > 0) Volatile.Write(ref fileRoute, stats.TransportRoute);
                     RecordHostVideoStats(in stats);
                 };
                 _hostEndedDelegate = (code, msg) =>
