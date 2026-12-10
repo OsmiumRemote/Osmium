@@ -24,7 +24,6 @@ namespace Osmium.UI.Xaml.View.Windows
         Osmium.UI.Xaml.View.Pages.PeerDevicePage PeerDetails { get; };
         event Windows.Foundation.EventHandler<Object> PeerDeviceSelected;
         Windows.Foundation.IAsyncOperation<Boolean> ConfirmRemoteSessionAsync(String message);
-        Windows.Foundation.IAsyncOperation<Boolean> ConfirmLocalQuickLaunchAsync(String appName, String message);
         Windows.Foundation.IAsyncOperation<Boolean> ConfirmLanPairingAsync(String message);
         Windows.Foundation.IAsyncOperation<Boolean> ConfirmPortMappingAsync(String message);
         Windows.Foundation.IAsyncAction ShowErrorAsync(String message);

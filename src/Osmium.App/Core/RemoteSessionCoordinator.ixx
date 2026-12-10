@@ -99,11 +99,11 @@ export namespace Osmium::Core
         std::vector<ActiveExtendedDisplay> ActiveExtendedDisplays() const;
         std::wstring_view LastExtendedDisplayError() const;
         void DisconnectExtendedDisplay(std::wstring_view sessionId, bool notifyPeer = true);
-        std::optional<AuxFeatureState> ReadAuxFeatures() const;
-        bool SendClipboardText(std::wstring_view text);
-        bool SendClipboardImage(std::span<std::uint8_t const> dib);
-        bool SendFiles(std::span<std::filesystem::path const> files);
-        std::uint32_t LastRemoteClipboardSequence() const noexcept;
+        std::optional<AuxFeatureState> ReadAuxFeatures(std::wstring_view sessionId) const;
+        bool SendClipboardText(std::wstring_view sessionId, std::wstring_view text);
+        bool SendClipboardImage(std::wstring_view sessionId, std::span<std::uint8_t const> dib);
+        bool SendFiles(std::wstring_view sessionId, std::span<std::filesystem::path const> files);
+        std::uint32_t LastRemoteClipboardSequence(std::wstring_view sessionId) const;
         std::wstring WorkspaceSessionId(std::wstring_view targetDeviceId = {}) const;
         WorkspaceFolderPage ListWorkspace(std::wstring_view sessionId, std::wstring_view path, int offset = 0, std::stop_token cancellation = {});
         void CreateWorkspaceFolderRemote(std::wstring_view sessionId, std::wstring_view path, std::stop_token cancellation = {});
@@ -115,13 +115,13 @@ export namespace Osmium::Core
                                                     std::optional<std::wstring_view> destinationName = std::nullopt);
         PortMappingError StartPortMapping(PortMappingRule rule, std::uint16_t* boundPort = nullptr,
                                           std::stop_token cancellation = {});
-        void StopPortMapping(winrt::guid const& ruleId) noexcept;
-        std::wstring PortMappingDeviceId() const;
-        int PortMappingRoute() const;
+        void StopPortMapping(winrt::guid const& ruleId, std::wstring_view deviceId) noexcept;
+        std::wstring PortMappingDeviceId(std::wstring_view deviceId) const;
+        int PortMappingRoute(std::wstring_view deviceId) const;
         bool IsPortMappingActive(PortMappingRule const& rule) const;
         bool IsPortMappingPending(PortMappingRule const& rule) const;
-        std::shared_ptr<PortMappingBridge> ClientPortMappingBridge(std::wstring_view deviceId = {}) const;
         std::shared_ptr<PortMappingBridge> ClientPortMappingBridgeForSession(std::wstring_view sessionId) const;
+        std::shared_ptr<PortMappingBridge> ClientPortMappingBridge(std::wstring_view deviceId) const;
         std::wstring LastState() const;
         void SetStateHandler(std::function<void(std::wstring const&)> handler);
         void SetClientWindowHandler(std::function<bool(std::wstring const&)> handler);
@@ -156,8 +156,10 @@ export namespace Osmium::Core
         static std::int32_t ConfirmDriverAction(void* context, std::int32_t actionType) noexcept;
         void HandleAuxData(std::span<std::uint8_t const> data) noexcept;
         void HandleRelayFallback(RelayFallbackRoute const& route);
+        std::shared_ptr<AuxTransferChannel> ClientAuxForSession(std::wstring_view sessionId) const;
         bool HandleReceivedAux(AuxTransferType type, std::filesystem::path const& payload,
-                               std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant);
+                               std::wstring_view summary, std::int32_t itemCount, std::uint32_t workspaceGrant,
+                               std::uint32_t* clipboardSequence = nullptr);
         std::shared_ptr<FileWorkspaceClient> WorkspaceClientForSession(std::wstring_view sessionId) const;
         void SetState(std::wstring state);
         void NotifyClientFinished(std::wstring const& id);
@@ -192,12 +194,8 @@ export namespace Osmium::Core
         ShellApprovalHandler shellApprovalHandler_;
         DriverApprovalHandler driverApprovalHandler_;
         LanAccessApprovalHandler lanAccessApprovalHandler_;
-        std::shared_ptr<AuxTransferChannel> activeAux_;
-        std::shared_ptr<PortMappingBridge> activePortMapping_;
-        std::shared_ptr<FileWorkspaceClient> activeWorkspaceClient_;
-        std::wstring m_activeWorkspaceSessionId;
+        std::weak_ptr<AuxTransferChannel> activeHostAux_;
         std::wstring m_virtualDisplayAccountId; // protected by mutex_
-        std::atomic<std::uint32_t> lastRemoteClipboardSequence_{};
         std::atomic<std::uint64_t> connectCooldownUntil_{};
         bool stopping_{};
     };

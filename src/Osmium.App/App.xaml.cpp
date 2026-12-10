@@ -456,8 +456,21 @@ namespace winrt::Osmium::implementation
 
     void App::SynchronizeClipboard()
     {
-        if (!m_remoteSessions) return;
-        const auto features = m_remoteSessions->ReadAuxFeatures();
+        if (!m_remoteSessions || m_activeClipboardSessionId.empty())
+        {
+            m_clipboardSyncSessionId.clear();
+            m_lastClipboardSequence = 0;
+            m_lastClipboardConfigSequence = 0;
+            return;
+        }
+        if (m_clipboardSyncSessionId != m_activeClipboardSessionId)
+        {
+            m_clipboardSyncSessionId = m_activeClipboardSessionId;
+            m_lastClipboardSequence = 0;
+            m_lastClipboardConfigSequence = 0;
+        }
+        const auto sessionId = m_activeClipboardSessionId;
+        const auto features = m_remoteSessions->ReadAuxFeatures(sessionId);
         if (!features)
         {
             m_lastClipboardSequence = 0;
@@ -471,20 +484,21 @@ namespace winrt::Osmium::implementation
         }
         if (!features->CanSendClipboard() && !features->CanSendFiles()) return;
         const auto sequence = ::Osmium::Core::ClipboardService::SequenceNumber();
-        if (!sequence || sequence == m_lastClipboardSequence || sequence == m_remoteSessions->LastRemoteClipboardSequence()) return;
+        if (!sequence || sequence == m_lastClipboardSequence ||
+            sequence == m_remoteSessions->LastRemoteClipboardSequence(sessionId)) return;
         bool sent{};
         if (features->CanSendFiles() && ::Osmium::Core::ClipboardService::HasDropFiles())
         {
-            if (auto files = ::Osmium::Core::ClipboardService::ReadDropFiles()) sent = m_remoteSessions->SendFiles(*files);
+            if (auto files = ::Osmium::Core::ClipboardService::ReadDropFiles()) sent = m_remoteSessions->SendFiles(sessionId, *files);
         }
         else if (features->CanSendClipboard())
         {
             if (auto text = ::Osmium::Core::ClipboardService::ReadText())
-                sent = m_remoteSessions->SendClipboardText(*text);
+                sent = m_remoteSessions->SendClipboardText(sessionId, *text);
             else if (m_settingsModel.SharedClipboardSyncImages && ::Osmium::Core::ClipboardService::HasDibImage())
             {
                 if (auto dib = ::Osmium::Core::ClipboardService::ReadDib(64 * 1024 * 1024))
-                    sent = m_remoteSessions->SendClipboardImage(*dib);
+                    sent = m_remoteSessions->SendClipboardImage(sessionId, *dib);
             }
         }
         if (sent) m_lastClipboardSequence = sequence;
@@ -506,9 +520,20 @@ namespace winrt::Osmium::implementation
         using winrt::Osmium::ViewModels::RemoteDeviceEntry;
         using winrt::Osmium::ViewModels::PortMappingEntry;
         auto vm = m_portMappingViewModel;
-        const auto connected = m_remoteSessions ? m_remoteSessions->PortMappingDeviceId() : std::wstring{};
+        std::wstring connected;
+        if (m_remoteSessions && !m_activeClipboardSessionId.empty())
+            if (const auto session = ::Osmium::Core::EmbeddedClientSession::Find(m_activeClipboardSessionId))
+                connected = m_remoteSessions->PortMappingDeviceId(session->DeviceId());
         std::map<std::wstring, std::wstring> names;
         if (!connected.empty()) names.emplace(connected, DeviceIdentity::FormatDeviceId(connected));
+        if (m_remoteSessions)
+            for (auto const& entry : m_clientSessionWindows)
+                if (const auto session = ::Osmium::Core::EmbeddedClientSession::Find(entry.first);
+                    session && !session->IsLan())
+                {
+                    const auto deviceId = DeviceIdentity::NormalizeDeviceId(session->DeviceId());
+                    if (!deviceId.empty()) names.try_emplace(deviceId, DeviceIdentity::FormatDeviceId(deviceId));
+                }
         for (auto const& rule : m_settingsModel.PortMappingRules)
         {
             const auto id = DeviceIdentity::NormalizeDeviceId(rule.DeviceId);
@@ -523,7 +548,7 @@ namespace winrt::Osmium::implementation
         auto devices = vm.Devices();
         std::vector<RemoteDeviceEntry> nextDevices;
         for (auto const& [id, name] : names)
-            nextDevices.emplace_back(hstring(id), hstring(name), hstring(name), id == connected);
+            nextDevices.emplace_back(hstring(id), hstring(name), hstring(name), m_remoteSessions && static_cast<bool>(m_remoteSessions->ClientPortMappingBridge(id)));
         std::ranges::sort(nextDevices, [](auto const& left, auto const& right)
                           {
                               return left.Name() < right.Name();
@@ -548,8 +573,9 @@ namespace winrt::Osmium::implementation
             vm.SelectedDevice(found != nextDevices.end() ? *found : nextDevices.empty() ? RemoteDeviceEntry{ nullptr } : nextDevices.front());
         }
         const auto target = std::wstring(vm.TargetDeviceId());
-        const bool ready = !connected.empty() && connected == target;
-        const auto route = ready ? m_remoteSessions->PortMappingRoute() : 0;
+        const bool ready = !target.empty() && m_remoteSessions &&
+            static_cast<bool>(m_remoteSessions->ClientPortMappingBridge(target));
+        const auto route = ready ? m_remoteSessions->PortMappingRoute(target) : 0;
         vm.UpdateConnection(ready, LocalizationService::GetString(!ready ? L"PortMapping_ConnectFirst" :
                                                                   route == 4 ? L"PortMapping_ConnectedRelay" : route >= 1 && route <= 3 ? L"PortMapping_ConnectedDirect" : L"PortMapping_ConnectFirst"));
         std::vector<PortMappingEntry> nextRules;
@@ -642,17 +668,18 @@ namespace winrt::Osmium::implementation
                                                     return entry.first == id;
                                                 }); job != m_pendingPortMappings.end())
                 job->second.request_stop();
-            else if (m_remoteSessions) m_remoteSessions->StopPortMapping(id);
+            else if (m_remoteSessions) m_remoteSessions->StopPortMapping(id, found->DeviceId);
             m_portMappingViewModel.Status(L"");
         }
         else if (action == L"Delete" && !selected.Pending())
         {
+            const auto deviceId = found->DeviceId;
             auto next = rules;
             std::erase_if(next, [&](auto const& rule)
                           {
                               return rule.Id == id;
                           });
-            if (SavePortMappingRules(std::move(next)) && m_remoteSessions) m_remoteSessions->StopPortMapping(id);
+            if (SavePortMappingRules(std::move(next)) && m_remoteSessions) m_remoteSessions->StopPortMapping(id, deviceId);
         }
         RefreshPortMappings();
     }
@@ -771,8 +798,8 @@ namespace winrt::Osmium::implementation
             }
             else next.push_back(**saved);
             if (!SavePortMappingRules(std::move(next))) co_return;
-            if (edit && m_remoteSessions) m_remoteSessions->StopPortMapping(rule.Id);
-            if (!edit && m_remoteSessions && m_remoteSessions->PortMappingDeviceId() == target) StartSavedPortMapping(**saved);
+            if (edit && m_remoteSessions) m_remoteSessions->StopPortMapping(rule.Id, rule.DeviceId);
+            if (!edit && m_remoteSessions && m_remoteSessions->ClientPortMappingBridge(target)) StartSavedPortMapping(**saved);
             RefreshPortMappings();
         }
         catch (winrt::hresult_error const& error)
@@ -788,7 +815,7 @@ namespace winrt::Osmium::implementation
     void App::StartSavedPortMapping(::Osmium::Core::PortMappingRule rule)
     {
         using ::Osmium::Core::PortMappingError;
-        if (!m_remoteSessions || m_remoteSessions->PortMappingDeviceId() != ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(rule.DeviceId))
+        if (!m_remoteSessions || !m_remoteSessions->ClientPortMappingBridge(rule.DeviceId))
         {
             m_portMappingViewModel.Status(::Osmium::Core::LocalizationService::GetString(L"PortMapping_ConnectFirst"));
             return;
@@ -814,7 +841,7 @@ namespace winrt::Osmium::implementation
                                                   if (!cancellation.stop_requested()) error = coordinator->StartPortMapping(rule, nullptr, cancellation.get_token());
                                                   if (cancellation.stop_requested() && error == PortMappingError::None)
                                                   {
-                                                      coordinator->StopPortMapping(rule.Id);
+                                                      coordinator->StopPortMapping(rule.Id, rule.DeviceId);
                                                       error = PortMappingError::MappingClosed;
                                                   }
                                               }
@@ -881,11 +908,11 @@ namespace winrt::Osmium::implementation
                                                                         }
                                                                         winrt::Osmium::UI::Xaml::View::Windows::ShellAssistanceWindow window;
                                                                         window.SetTunnel(localPort, winrt::hstring(deviceId));
-                                                                        window.Closed([weak, ruleId](auto&&, auto&&)
+                                                                        window.Closed([weak, ruleId, deviceId](auto&&, auto&&)
                                                                                       {
                                                                                           if (auto app = weak.get())
                                                                                           {
-                                                                                              if (app->m_remoteSessions) app->m_remoteSessions->StopPortMapping(ruleId);
+                                                                                              if (app->m_remoteSessions) app->m_remoteSessions->StopPortMapping(ruleId, deviceId);
                                                                                               std::erase_if(app->m_shellWindows, [ruleId](auto const& entry)
                                                                                                             {
                                                                                                                 return entry.first == ruleId;
@@ -1106,7 +1133,7 @@ namespace winrt::Osmium::implementation
     winrt::fire_and_forget App::StartQuickLaunch(std::wstring target, std::wstring appId, std::wstring path, std::wstring name)
     {
         using ::Osmium::Core::LocalizationService;
-        auto lifetime = get_strong();
+        const auto weak = get_weak();
         if (!appId.empty() && (!m_account || !m_account->IsLoggedIn() || m_account->IsLocked() || m_quickLaunchSigningOut)) co_return;
         if (path.empty() || target.empty())
         {
@@ -1121,15 +1148,24 @@ namespace winrt::Osmium::implementation
                 bool accepted{};
                 try
                 {
-                    accepted = co_await m_window.ConfirmLocalQuickLaunchAsync(
+                    accepted = co_await winrt::get_self<winrt::Osmium::UI::Xaml::View::Windows::implementation::MainWindow>(m_window)
+                        ->ConfirmLocalQuickLaunchAsync(
                         winrt::hstring(name), winrt::hstring(::Osmium::Core::LocalizationService::GetString(L"QL_SelfDevicePrompt")));
                 }
                 catch (winrt::hresult_error const& error)
                 {
-                    if (!m_exiting) ShowErrorDialog(error.message());
+                    if (auto app = weak.get(); app && !app->m_exiting) app->ShowErrorDialog(error.message());
                     co_return;
                 }
-                if (!accepted || m_exiting) co_return;
+                if (!accepted) co_return;
+                const auto app = weak.get();
+                if (!app || app->m_exiting) co_return;
+                std::wstring error;
+                if (::Osmium::Core::LaunchLocalExecutable(path, nullptr, nullptr, &error))
+                    app->m_quickLaunchViewModel.Status(L"Application launched.");
+                else
+                    app->ShowErrorDialog(error);
+                co_return;
             }
             std::wstring error;
             if (::Osmium::Core::LaunchLocalExecutable(path, nullptr, nullptr, &error))
@@ -1716,6 +1752,8 @@ namespace winrt::Osmium::implementation
     {
         const auto primary = std::exchange(m_remoteSessionWindow, nullptr);
         const auto pending = std::exchange(m_pendingRemoteConnectionWindow, nullptr);
+        m_activeClipboardSessionId.clear();
+        m_clipboardSyncSessionId.clear();
         m_remoteConnectionWindowPending = false;
         auto windows = std::move(m_clientSessionWindows);
         m_clientSessionWindows.clear();
@@ -3035,16 +3073,16 @@ namespace winrt::Osmium::implementation
         if (!m_quickLaunchViewModel || m_exiting) return;
         m_quickLaunchPageSyncing = true;
         const bool signedIn = m_account && m_account->IsLoggedIn() && !m_account->IsLocked() && !m_quickLaunchSigningOut;
-        const bool busy = (m_remoteSessions && m_remoteSessions->HasActiveSessions()) || ::Osmium::Core::IsServiceHostStreaming();
+        const bool hostBusy = (m_remoteSessions && m_remoteSessions->HasActiveHostPipeline()) || ::Osmium::Core::IsServiceHostStreaming();
         m_quickLaunchViewModel.UpdatePageState(signedIn, m_quickLaunchAppsLoading || m_quickLaunchDeleting,
-                                               m_settingsModel.HostAllowQuickLaunch, m_identityInitialized && !busy);
+                                               m_settingsModel.HostAllowQuickLaunch, m_identityInitialized && !hostBusy);
         m_quickLaunchPageSyncing = false;
     }
 
     void App::SaveQuickLaunchHostPolicy()
     {
         if (m_quickLaunchPageSyncing || m_exiting || !m_identityInitialized) return;
-        if ((m_remoteSessions && m_remoteSessions->HasActiveSessions()) || ::Osmium::Core::IsServiceHostStreaming())
+        if ((m_remoteSessions && m_remoteSessions->HasActiveHostPipeline()) || ::Osmium::Core::IsServiceHostStreaming())
         {
             RefreshQuickLaunchPageState();
             return;
@@ -5065,11 +5103,34 @@ namespace winrt::Osmium::implementation
                                                                                                                     app->m_bossKeyWindows.push_back(
                                                                                                                         winrt::Microsoft::UI::GetWindowFromWindowId(window.AppWindow().Id()));
                                                                                                                 }
+                                                                                                                window.Activated([weak, id](auto const&,
+                                                                                                                                            winrt::Microsoft::UI::Xaml::WindowActivatedEventArgs const& args)
+                                                                                                                                {
+                                                                                                                                    if (auto owner = weak.get())
+                                                                                                                                    {
+                                                                                                                                        if (args.WindowActivationState() == winrt::Microsoft::UI::Xaml::WindowActivationState::Deactivated)
+                                                                                                                                        {
+                                                                                                                                            if (owner->m_activeClipboardSessionId == id)
+                                                                                                                                            {
+                                                                                                                                                owner->m_activeClipboardSessionId.clear();
+                                                                                                                                                owner->m_clipboardSyncSessionId.clear();
+                                                                                                                                                owner->m_lastClipboardSequence = 0;
+                                                                                                                                                owner->m_lastClipboardConfigSequence = 0;
+                                                                                                                                            }
+                                                                                                                                        }
+                                                                                                                                        else owner->m_activeClipboardSessionId = id;
+                                                                                                                                    }
+                                                                                                                                });
                                                                                                                 window.Closed([weak, id](auto const& sender, auto const&)
                                                                                                                               {
                                                                                                                                   if (auto owner = weak.get())
                                                                                                                                   {
                                                                                                                                       owner->CloseRemoteTerminal(id);
+                                                                                                                                      if (owner->m_activeClipboardSessionId == id)
+                                                                                                                                      {
+                                                                                                                                          owner->m_activeClipboardSessionId.clear();
+                                                                                                                                          owner->m_clipboardSyncSessionId.clear();
+                                                                                                                                      }
                                                                                                                                   const auto found = owner->m_clientSessionWindows.find(id);
                                                                                                                                   if (found != owner->m_clientSessionWindows.end() && found->second == sender)
                                                                                                                                       owner->m_clientSessionWindows.erase(found);
@@ -5113,6 +5174,11 @@ namespace winrt::Osmium::implementation
                                                                                                          if (auto app = weak.get(); app && !app->m_exiting)
                                                                                                          {
                                                                                                              app->CloseRemoteTerminal(id);
+                                                                                                             if (app->m_activeClipboardSessionId == id)
+                                                                                                             {
+                                                                                                                 app->m_activeClipboardSessionId.clear();
+                                                                                                                 app->m_clipboardSyncSessionId.clear();
+                                                                                                             }
                                                                                                              if (app->m_activeConnectSessionId == id)
                                                                                                              {
                                                                                                                  app->m_activeConnectSessionId.clear();
