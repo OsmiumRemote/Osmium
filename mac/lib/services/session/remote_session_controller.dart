@@ -310,6 +310,9 @@ class RemoteSessionController extends ChangeNotifier {
 
   int? _textureId;
   int? get textureId => _textureId;
+  NativeVideoGeometryEvent? _videoGeometry;
+  NativeVideoGeometryEvent? get videoGeometry => _videoGeometry;
+
 
   int _surfaceHandleId = 0;
 
@@ -1851,6 +1854,13 @@ class RemoteSessionController extends ChangeNotifier {
   void _handleNativeInput(NativeInputEvent event) {
     if (_sessionHandle == null) return;
     switch (event) {
+      case NativeVideoGeometryEvent(:final textureId, :final generation, :final width, :final height):
+        if (textureId == _textureId && width > 0 && height > 0 &&
+            (_videoGeometry?.textureId != textureId || _videoGeometry?.generation != generation)) {
+          _videoGeometry = event;
+          notifyListeners();
+        }
+        break;
       case NativeSurfaceChangedEvent(:final surfaceHandleId):
         _surfaceHandleId = surfaceHandleId;
         engine.updateSurface(_sessionHandle, surfaceHandleId);
@@ -2557,6 +2567,7 @@ class RemoteSessionController extends ChangeNotifier {
 
     if (_textureId != null) {
       _textureId = null;
+      _videoGeometry = null;
       _surfaceHandleId = 0;
       await platformBridge.destroySurface();
     }
