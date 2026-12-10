@@ -517,6 +517,7 @@
   <data name="Session_EndedByHost" xml:space="preserve"><value>被控端已主动断开连接</value></data>
   <data name="Session_EndedFmt" xml:space="preserve"><value>连接已断开: {0}</value></data>
   <data name="Session_EndedHostCaptureFailed" xml:space="preserve"><value>被控端屏幕采集初始化失败</value></data>
+  <data name="Session_EndedHostVideoStalled" xml:space="preserve"><value>被控端视频停止输出，串流自动恢复失败</value></data>
   <data name="Session_EndedHostRelayBlocked" xml:space="preserve"><value>被控端当前连接方式不允许使用云端中继</value></data>
   <data name="Session_EndedHostHwEncoderUnavailable" xml:space="preserve"><value>被控端硬件编码不可用，请改用自动编码或检查显卡驱动</value></data>
   <data name="Session_EndedHostHwEncoderUnavailableFmt" xml:space="preserve"><value>被控端不支持或无法启动{0}硬件编码，请切换编码格式或改用自动编码</value></data>
@@ -526,6 +527,7 @@
   <data name="Session_EndedHostEncoderFailedFmt" xml:space="preserve"><value>被控端{0}视频编码器初始化失败</value></data>
   <data name="Session_ToastLinkInterruptedFmt" xml:space="preserve"><value>网络波动，正在恢复连接…（已中断{0}秒）</value></data>
   <data name="Session_ToastLinkRestored" xml:space="preserve"><value>连接已恢复</value></data>
+  <data name="Session_ToastWindowsFpsLimitFmt" xml:space="preserve"><value>串流帧率设为{0}帧/秒，超过被控Windows端的{1}帧/秒上限。</value></data>
   <data name="Session_LinkLostReason" xml:space="preserve"><value>{0}秒内未能恢复连接</value></data>
   <data name="Session_ToastCursorCaptured" xml:space="preserve"><value>已捕获光标至被控端虚拟鼠标 - 按Ctrl+Alt+Shift+M退出锁定</value></data>
   <data name="Session_ToastSmartCursorCaptured" xml:space="preserve"><value>鼠标已切换至相对位移，按Ctrl+Alt+Shift+M释放</value></data>
@@ -535,6 +537,7 @@
   <data name="Session_NoticeSasSent" xml:space="preserve"><value>已向被控端发送Ctrl + Alt + Del</value></data>
   <data name="Session_NoticeSasNeedsAdmin" xml:space="preserve"><value>Ctrl+Alt+Del需要被控端管理员或服务权限</value></data>
   <data name="Session_NoticeTaskMgrOpened" xml:space="preserve"><value>已在被控端打开任务管理器</value></data>
+  <data name="Session_NoticeHostVideoEncoderRecovered" xml:space="preserve"><value>被控端视频编码已恢复</value></data>
   <data name="Session_NoticeDriverInstalled" xml:space="preserve"><value>已在被控端成功安装虚拟外设驱动</value></data>
   <data name="Session_NoticeDriverInstallFailed" xml:space="preserve"><value>被控端虚拟外设驱动安装失败或未通过UAC授权</value></data>
   <data name="Session_NoticeDriverUninstalled" xml:space="preserve"><value>已在被控端成功卸载虚拟外设驱动</value></data>

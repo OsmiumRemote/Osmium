@@ -24,6 +24,11 @@ namespace osmium::mobile
         constexpr int kMicSampleRate = 48000;
         constexpr int kMicChannels = 1;
         constexpr int kMicFrameSamples = 960;
+#if defined(OSMIUM_MOBILE_ANDROID)
+        constexpr double kMinimumLatencyEstimateUs = 1'000.0;
+#else
+        constexpr double kMinimumLatencyEstimateUs = 10'000.0;
+#endif
 
         inline int32_t SeqDiff(uint32_t a, uint32_t b)
         {
@@ -162,7 +167,7 @@ namespace osmium::mobile
         StopPlayback();
     }
 
-    void AndroidAudioEngine::StopPlayback()
+    void AndroidAudioEngine::ClosePlaybackStream()
     {
         if (m_PlayStream)
         {
@@ -170,20 +175,10 @@ namespace osmium::mobile
             AAudioStream_close(m_PlayStream);
             m_PlayStream = nullptr;
         }
-        if (m_Decoder)
-        {
-            opus_decoder_destroy(m_Decoder);
-            m_Decoder = nullptr;
-        }
-        m_PlaySampleRate = 0;
-        m_PlayChannels.store(2, std::memory_order_relaxed);
-        m_RingReadFrame.store(0, std::memory_order_relaxed);
-        m_RingWriteFrame.store(0, std::memory_order_relaxed);
-        m_PendingRingReset.store(false, std::memory_order_relaxed);
+        m_StreamNeedsRebuild.store(false, std::memory_order_release);
         m_PendingTrimKeepFrames.store(0, std::memory_order_relaxed);
         m_OutputCallbackFrames.store(0, std::memory_order_relaxed);
         m_PlayingPcm.store(false, std::memory_order_relaxed);
-        m_DrainPlayback.store(false, std::memory_order_relaxed);
         m_HadUnderrun.store(false, std::memory_order_relaxed);
         m_FracPos = 0.0;
         m_PrevOutSample[0] = 0.0f;
@@ -194,6 +189,29 @@ namespace osmium::mobile
         m_HasRingPrev = false;
         m_PlaybackRate.store(1.0, std::memory_order_relaxed);
         m_SmoothedRate = 1.0;
+#if defined(OSMIUM_MOBILE_ANDROID)
+        m_LastOutputCallbackUs.store(0, std::memory_order_relaxed);
+        m_SmoothedRingUs = -1.0;
+        m_RebufferingPcm = false;
+#endif
+    }
+
+    void AndroidAudioEngine::StopPlayback()
+    {
+        ClosePlaybackStream();
+        if (m_Decoder)
+        {
+            opus_decoder_destroy(m_Decoder);
+            m_Decoder = nullptr;
+        }
+        m_NextOutputRetryUs = 0;
+        m_OutputRetryUs = 250'000;
+        m_PlaySampleRate = 0;
+        m_PlayChannels.store(2, std::memory_order_relaxed);
+        m_RingReadFrame.store(0, std::memory_order_relaxed);
+        m_RingWriteFrame.store(0, std::memory_order_relaxed);
+        m_PendingRingReset.store(false, std::memory_order_relaxed);
+        m_DrainPlayback.store(false, std::memory_order_relaxed);
         std::fill_n(m_OutputClipMemory, 2, 0.0f);
         m_NeedFadeIn = true;
     }
@@ -203,34 +221,34 @@ namespace osmium::mobile
         if (sampleRate == 0) sampleRate = kDefaultSampleRate;
         if (channels == 0 || channels > 2) channels = 2;
 
-        const bool needRebuild = m_StreamNeedsRebuild.exchange(false, std::memory_order_acq_rel);
-        if (!needRebuild && m_PlayStream && m_Decoder &&
-            m_PlaySampleRate == sampleRate &&
-            m_PlayChannels.load(std::memory_order_relaxed) == channels)
+        if (!m_Decoder || m_PlaySampleRate != sampleRate ||
+            m_PlayChannels.load(std::memory_order_relaxed) != channels)
         {
-            return true;
+            StopPlayback();
+            int err = 0;
+            m_Decoder = opus_decoder_create(sampleRate, channels, &err);
+            if (!m_Decoder || err != OPUS_OK)
+            {
+                LOGE("opus_decoder_create failed: %d", err);
+                StopPlayback();
+                return false;
+            }
+            m_PcmRing.resize(static_cast<size_t>(kRingFrames) * 2);
+            m_DecodeScratch.resize(5760 * channels);
+            m_PlaySampleRate = sampleRate;
+            m_PlayChannels.store(channels, std::memory_order_release);
         }
 
-        StopPlayback();
+        if (!m_PlayStream) OpenPlaybackStream();
+        return true;
+    }
 
-        int err = 0;
-        m_Decoder = opus_decoder_create(sampleRate, channels, &err);
-        if (!m_Decoder || err != OPUS_OK)
-        {
-            LOGE("opus_decoder_create failed: %d", err);
-            return false;
-        }
-
-        m_PcmRing.assign(static_cast<size_t>(kRingFrames) * 2, 0.0f);
-        m_RingReadFrame.store(0, std::memory_order_relaxed);
-        m_RingWriteFrame.store(0, std::memory_order_relaxed);
-        m_FracPos = 0.0;
-        m_PrevOutSample[0] = 0.0f;
-        m_PrevOutSample[1] = 0.0f;
-        m_PlayChannels.store(channels, std::memory_order_release);
-        m_DecodeScratch.resize(5760 * channels);
-
-        auto tryOpenStream = [&](aaudio_format_t fmt) -> bool
+    bool AndroidAudioEngine::OpenPlaybackStream()
+    {
+        if (MobileTransport::NowMicros() < m_NextOutputRetryUs) return false;
+        const auto sampleRate = m_PlaySampleRate;
+        const auto channels = m_PlayChannels.load(std::memory_order_relaxed);
+        const auto tryStartStream = [&](aaudio_format_t format, int32_t requestedMode) -> bool
         {
             AAudioStreamBuilder* builder = nullptr;
             if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK || !builder)
@@ -238,75 +256,117 @@ namespace osmium::mobile
                 return false;
             }
 
-            // CRITICAL: Keep AAUDIO_PERFORMANCE_MODE_NONE + AAUDIO_USAGE_MEDIA + AAUDIO_CONTENT_TYPE_MUSIC
-            // to prevent OEM Game-Audio DSP/Wi-Fi coexistence from starving 2.4GHz Wi-Fi IRQs.
             AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
             AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
             AAudioStreamBuilder_setSampleRate(builder, sampleRate);
             AAudioStreamBuilder_setChannelCount(builder, channels);
-            AAudioStreamBuilder_setFormat(builder, fmt);
-            AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_NONE);
+            AAudioStreamBuilder_setFormat(builder, format);
+            AAudioStreamBuilder_setPerformanceMode(builder, requestedMode);
             using SetInt32Fn = void (*)(AAudioStreamBuilder*, int32_t);
             if (auto fn = reinterpret_cast<SetInt32Fn>(dlsym(RTLD_DEFAULT, "AAudioStreamBuilder_setUsage")))
             {
                 fn(builder, AAUDIO_USAGE_MEDIA);
             }
+#if !defined(OSMIUM_MOBILE_ANDROID)
             if (auto fn = reinterpret_cast<SetInt32Fn>(dlsym(RTLD_DEFAULT, "AAudioStreamBuilder_setContentType")))
             {
                 fn(builder, AAUDIO_CONTENT_TYPE_MUSIC);
             }
+#endif
             AAudioStreamBuilder_setDataCallback(builder, &AndroidAudioEngine::PlaybackCallback, this);
             AAudioStreamBuilder_setErrorCallback(builder, &AndroidAudioEngine::PlaybackErrorCallback, this);
 
-            aaudio_result_t res = AAudioStreamBuilder_openStream(builder, &m_PlayStream);
+            AAudioStream* stream = nullptr;
+            auto result = AAudioStreamBuilder_openStream(builder, &stream);
             AAudioStreamBuilder_delete(builder);
-            if (res != AAUDIO_OK || !m_PlayStream)
+            if (result != AAUDIO_OK || !stream)
             {
-                m_PlayStream = nullptr;
                 return false;
             }
+
+            const int32_t reportedBurst = AAudioStream_getFramesPerBurst(stream);
+            const int32_t burst = std::max(1, reportedBurst);
+            const int32_t capacity = AAudioStream_getBufferCapacityInFrames(stream);
+            int32_t minimumBuffer = sampleRate / 20;
+#if defined(OSMIUM_MOBILE_ANDROID)
+            const int32_t mode = AAudioStream_getPerformanceMode(stream);
+            const bool shortBurst = reportedBurst > 0 && reportedBurst <= sampleRate / 50;
+            if (AAudioStream_getSampleRate(stream) != sampleRate ||
+                AAudioStream_getChannelCount(stream) != channels ||
+                AAudioStream_getFormat(stream) != format ||
+                (requestedMode == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY &&
+                    (mode != AAUDIO_PERFORMANCE_MODE_LOW_LATENCY || !shortBurst)))
+            {
+                AAudioStream_close(stream);
+                return false;
+            }
+            if (mode == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY && shortBurst)
+            {
+                minimumBuffer = sampleRate / 100;
+            }
+#endif
+            const auto targetFrames = static_cast<int32_t>(std::clamp<int64_t>(
+                std::max<int64_t>(static_cast<int64_t>(burst) * 3, minimumBuffer),
+                burst, std::max(burst, capacity)));
+            AAudioStream_setBufferSizeInFrames(stream, targetFrames);
+            const int32_t actualBuffer = AAudioStream_getBufferSizeInFrames(stream);
+            const bool useFloat = format == AAUDIO_FORMAT_PCM_FLOAT;
+            m_UseFloatOutput.store(useFloat, std::memory_order_release);
+            m_PlayStream = stream;
+            m_LastHardwareXRunCount = 0;
+            m_LastHwTimestampQueryUs = 0;
+            m_HwDacLatencyUs = 45000.0;
+#if defined(OSMIUM_MOBILE_ANDROID)
+            m_OutputCallbackFrames.store(std::min<uint32_t>(burst, kRingFrames / 2), std::memory_order_relaxed);
+            m_OutputDeviceId = AAudioStream_getDeviceId(stream);
+            m_OutputBufferFloorFrames = actualBuffer > 0 ? actualBuffer : targetFrames;
+            m_LastHardwareAdjustmentUs = MobileTransport::NowMicros();
+            m_LastOutputCallbackUs.store(m_LastHardwareAdjustmentUs, std::memory_order_relaxed);
+            m_HwDacLatencyUs = std::clamp(m_OutputBufferFloorFrames * 1'000'000.0 / sampleRate, 1'000.0, 350'000.0);
+            {
+                std::lock_guard<std::mutex> lock(m_QueueMutex);
+                m_PlaybackReserve = audio::PlaybackReserve{};
+                m_TargetRingMs.store(ComputeMinSafeRingMsLocked(sampleRate), std::memory_order_relaxed);
+            }
+            m_PendingTrimKeepFrames.store(TargetRingFrames(sampleRate), std::memory_order_relaxed);
+#endif
+            result = AAudioStream_requestStart(stream);
+            if (result != AAUDIO_OK)
+            {
+                LOGW("AAudio start output failed (mode=%d, fmt=%d, result=%d)", requestedMode, format, result);
+                ClosePlaybackStream();
+                return false;
+            }
+
+            m_NextOutputRetryUs = 0;
+            m_OutputRetryUs = 250'000;
+#if defined(OSMIUM_MOBILE_ANDROID)
+            LOGI("AAudio output started (%u Hz, %u ch, fmt=%s, perf=%d, burst=%d, buf=%d, cap=%d, device=%d, ringTargetMs=%d)",
+                 sampleRate, channels, useFloat ? "F32" : "I16", mode, burst, actualBuffer, capacity,
+                 m_OutputDeviceId, m_TargetRingMs.load(std::memory_order_relaxed));
+#else
+            LOGI("AAudio output started (%u Hz, %u ch, fmt=%s, burst=%d, buf=%d)",
+                 sampleRate, channels, useFloat ? "F32" : "I16", burst, actualBuffer);
+#endif
             return true;
         };
 
-        bool useFloat = true;
-        if (!tryOpenStream(AAUDIO_FORMAT_PCM_FLOAT))
+#if defined(OSMIUM_MOBILE_ANDROID)
+        if (tryStartStream(AAUDIO_FORMAT_PCM_FLOAT, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY) ||
+            tryStartStream(AAUDIO_FORMAT_PCM_I16, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY))
         {
-            useFloat = false;
-            if (!tryOpenStream(AAUDIO_FORMAT_PCM_I16))
-            {
-                LOGE("AAudio open output stream failed for both FLOAT and I16");
-                StopPlayback();
-                return false;
-            }
+            return true;
         }
-        m_UseFloatOutput.store(useFloat, std::memory_order_release);
-
-        // Set AAudio internal buffer to >=3 bursts (~50-60ms) to avoid AudioFlinger HAL
-        // underruns under concurrent HW video decoding while keeping latency measurable.
-        const int32_t burst = std::max<int32_t>(1, AAudioStream_getFramesPerBurst(m_PlayStream));
-        const int32_t capacity = AAudioStream_getBufferCapacityInFrames(m_PlayStream);
-        const int32_t targetFrames = std::clamp<int32_t>(
-            std::max<int32_t>(burst * 3, static_cast<int32_t>(sampleRate) / 20),
-            burst,
-            std::max<int32_t>(burst, capacity));
-        AAudioStream_setBufferSizeInFrames(m_PlayStream, targetFrames);
-
-        m_PlaySampleRate = sampleRate;
-        m_LastHardwareXRunCount = 0;
-        aaudio_result_t startRes = AAudioStream_requestStart(m_PlayStream);
-        if (startRes != AAUDIO_OK)
+#endif
+        if (tryStartStream(AAUDIO_FORMAT_PCM_FLOAT, AAUDIO_PERFORMANCE_MODE_NONE) ||
+            tryStartStream(AAUDIO_FORMAT_PCM_I16, AAUDIO_PERFORMANCE_MODE_NONE))
         {
-            LOGE("AAudio start output stream failed: %d", startRes);
-            StopPlayback();
-            return false;
+            return true;
         }
-
-        m_NeedFadeIn = true;
-        m_HwDacLatencyUs = 45000.0;
-        m_LastHwTimestampQueryUs = 0;
-        LOGI("AAudio output started (%u Hz, %u ch, fmt=%s, media mode, burst=%d, buf=%d)",
-             sampleRate, channels, useFloat ? "F32" : "I16", burst, AAudioStream_getBufferSizeInFrames(m_PlayStream));
-        return true;
+        m_NextOutputRetryUs = MobileTransport::NowMicros() + m_OutputRetryUs;
+        m_OutputRetryUs = std::min(m_OutputRetryUs * 2, 2'000'000U);
+        LOGW("AAudio output unavailable; retry scheduled");
+        return false;
     }
 
     void AndroidAudioEngine::PlaybackErrorCallback(
@@ -315,9 +375,11 @@ namespace osmium::mobile
         aaudio_result_t error)
     {
         auto* self = static_cast<AndroidAudioEngine*>(userData);
-        LOGW("AAudio output stream error/disconnected (%d); scheduling rebuild", static_cast<int>(error));
-        self->m_StreamNeedsRebuild.store(true, std::memory_order_release);
-        self->m_QueueCv.notify_one();
+        if (!self->m_StreamNeedsRebuild.exchange(true, std::memory_order_acq_rel))
+        {
+            LOGW("AAudio output stream error (%d), scheduling rebuild", static_cast<int>(error));
+            self->m_QueueCv.notify_one();
+        }
     }
 
     aaudio_data_callback_result_t AndroidAudioEngine::PlaybackCallback(
@@ -333,6 +395,14 @@ namespace osmium::mobile
         const bool isFloat = self->m_UseFloatOutput.load(std::memory_order_acquire);
         auto* outF = static_cast<float*>(audioData);
         auto* outI16 = static_cast<int16_t*>(audioData);
+        const auto callbackFrames = std::min(static_cast<uint32_t>(numFrames), kRingFrames / 2);
+        if (callbackFrames > self->m_OutputCallbackFrames.load(std::memory_order_relaxed))
+        {
+            self->m_OutputCallbackFrames.store(callbackFrames, std::memory_order_relaxed);
+        }
+#if defined(OSMIUM_MOBILE_ANDROID)
+        self->m_LastOutputCallbackUs.store(MobileTransport::NowMicros(), std::memory_order_relaxed);
+#endif
 
         uint32_t r = self->m_RingReadFrame.load(std::memory_order_relaxed);
         const bool reset = self->m_PendingRingReset.exchange(false, std::memory_order_acq_rel);
@@ -350,12 +420,16 @@ namespace osmium::mobile
             self->m_FadeAnchorSample[0] = self->m_PrevOutSample[0];
             self->m_FadeAnchorSample[1] = self->m_PrevOutSample[1];
             self->m_CallbackFadeInLeft = 192;
+#if defined(OSMIUM_MOBILE_ANDROID)
+            self->m_RebufferingPcm = false;
+#endif
         }
         else
         {
-            const uint32_t trimKeep = self->m_PendingTrimKeepFrames.exchange(0, std::memory_order_acq_rel);
-            if (trimKeep > 0)
+            const uint32_t requestedKeep = self->m_PendingTrimKeepFrames.exchange(0, std::memory_order_acq_rel);
+            if (requestedKeep > 0)
             {
+                const uint32_t trimKeep = std::max(requestedKeep, self->TargetRingFrames(self->m_PlaySampleRate));
                 const uint32_t availNow = w - r;
                 if (availNow > trimKeep)
                 {
@@ -373,21 +447,32 @@ namespace osmium::mobile
         const bool muted = self->m_Muted.load(std::memory_order_relaxed);
         const double rate = std::clamp(self->m_PlaybackRate.load(std::memory_order_relaxed), 0.96, 1.04);
         const bool ringReady = self->m_PcmRing.size() >= static_cast<size_t>(kRingFrames) * 2;
-        const auto callbackFrames = static_cast<uint32_t>(numFrames);
-        if (callbackFrames > self->m_OutputCallbackFrames.load(std::memory_order_relaxed))
-        {
-            self->m_OutputCallbackFrames.store(callbackFrames, std::memory_order_relaxed);
-        }
         bool playing = self->m_PlayingPcm.load(std::memory_order_relaxed);
         const bool draining = self->m_DrainPlayback.load(std::memory_order_acquire);
-        if (!playing && !muted && ringReady &&
-            (w - r >= self->TargetRingFrames(self->m_PlaySampleRate) || (draining && w != r)))
+        if (!playing && !muted && ringReady)
         {
-            playing = true;
-            self->m_PlayingPcm.store(true, std::memory_order_relaxed);
-            self->m_FadeAnchorSample[0] = self->m_PrevOutSample[0];
-            self->m_FadeAnchorSample[1] = self->m_PrevOutSample[1];
-            self->m_CallbackFadeInLeft = 192;
+            auto startFrames = self->TargetRingFrames(self->m_PlaySampleRate);
+#if defined(OSMIUM_MOBILE_ANDROID)
+            const auto renderFrames = std::min(kRingFrames / 2,
+                static_cast<uint32_t>(std::ceil(callbackFrames * std::max(rate, 1.0))) + 2U);
+            if (self->m_RebufferingPcm && callbackFrames >= self->m_PlaySampleRate / 25U)
+            {
+                const auto headroom = std::max(callbackFrames / 4U, self->m_PlaySampleRate / 200U);
+                startFrames = std::min(startFrames, renderFrames + headroom);
+            }
+            startFrames = std::max(startFrames, renderFrames);
+#endif
+            if (w - r >= startFrames || (draining && w != r))
+            {
+                playing = true;
+                self->m_PlayingPcm.store(true, std::memory_order_relaxed);
+#if defined(OSMIUM_MOBILE_ANDROID)
+                self->m_RebufferingPcm = false;
+#endif
+                self->m_FadeAnchorSample[0] = self->m_PrevOutSample[0];
+                self->m_FadeAnchorSample[1] = self->m_PrevOutSample[1];
+                self->m_CallbackFadeInLeft = 192;
+            }
         }
 
         if (muted || !ringReady || !playing)
@@ -398,6 +483,9 @@ namespace osmium::mobile
                 self->m_FracPos = 0.0;
                 self->m_HasRingPrev = false;
                 self->m_PlayingPcm.store(false, std::memory_order_relaxed);
+#if defined(OSMIUM_MOBILE_ANDROID)
+                self->m_RebufferingPcm = false;
+#endif
             }
             // Smooth exponential fade-out to silence (~2ms) instead of hard-zero click!
             for (int32_t i = 0; i < numFrames; ++i)
@@ -535,6 +623,9 @@ namespace osmium::mobile
                     if (!self->m_DrainPlayback.load(std::memory_order_acquire))
                     {
                         self->m_HadUnderrun.store(true, std::memory_order_release);
+#if defined(OSMIUM_MOBILE_ANDROID)
+                        self->m_RebufferingPcm = true;
+#endif
                     }
                 }
                 for (uint8_t c = 0; c < ch; ++c)
@@ -561,22 +652,61 @@ namespace osmium::mobile
         return AAUDIO_CALLBACK_RESULT_CONTINUE;
     }
 
-    int AndroidAudioEngine::ComputeMinSafeRingMsLocked() const
+    int AndroidAudioEngine::ComputeMinSafeRingMsLocked(uint32_t sampleRate) const
     {
+#if defined(OSMIUM_MOBILE_ANDROID)
+        const auto deviceMs = static_cast<int>((DeviceReserveFrames(sampleRate) * 1000 + sampleRate - 1) / sampleRate);
+        return m_PlaybackReserve.TargetMs(m_JitterUs, m_PeakExcursionUs, deviceMs);
+#else
+        static_cast<void>(sampleRate);
         return m_PlaybackReserve.TargetMs(m_JitterUs, m_PeakExcursionUs);
+#endif
+    }
+
+    uint32_t AndroidAudioEngine::DeviceReserveFrames(uint32_t sampleRate) const
+    {
+        const uint32_t callbackFrames = m_OutputCallbackFrames.load(std::memory_order_relaxed);
+        auto headroom = sampleRate / 50;
+#if defined(OSMIUM_MOBILE_ANDROID)
+        headroom = std::max(headroom, callbackFrames / 2);
+#endif
+        return std::min(kRingFrames / 2, callbackFrames + headroom);
     }
 
     uint32_t AndroidAudioEngine::TargetRingFrames(uint32_t sampleRate) const
     {
         const auto targetMs = static_cast<uint32_t>(m_TargetRingMs.load(std::memory_order_relaxed));
-        const uint32_t callbackFrames = m_OutputCallbackFrames.load(std::memory_order_relaxed);
-        const uint32_t targetFrames = std::max(sampleRate * targetMs / 1000, callbackFrames + sampleRate / 50);
+        const uint32_t targetFrames = std::max(sampleRate * targetMs / 1000, DeviceReserveFrames(sampleRate));
         return std::min(targetFrames, kRingFrames / 2);
     }
 
     bool AndroidAudioEngine::CanFeedRing(uint32_t bufferedFrames, uint32_t sampleRate) const
     {
-        return bufferedFrames < TargetRingFrames(sampleRate) + sampleRate / 50;
+        auto headroom = sampleRate / 50;
+#if defined(OSMIUM_MOBILE_ANDROID)
+        headroom = std::max(headroom, m_OutputCallbackFrames.load(std::memory_order_relaxed) / 2);
+#endif
+        return bufferedFrames < TargetRingFrames(sampleRate) + headroom;
+    }
+
+    bool AndroidAudioEngine::NeedsConcealmentSoon(uint32_t bufferedFrames, uint32_t sampleRate, uint64_t nowUs) const
+    {
+        const auto callbackFrames = m_OutputCallbackFrames.load(std::memory_order_relaxed);
+        if (!m_PlayingPcm.load(std::memory_order_relaxed) || bufferedFrames > callbackFrames + sampleRate / 200)
+        {
+            return false;
+        }
+#if defined(OSMIUM_MOBILE_ANDROID)
+        const auto last = m_LastOutputCallbackUs.load(std::memory_order_relaxed);
+        if (callbackFrames >= sampleRate / 25U && last != 0 && nowUs >= last)
+        {
+            const auto intervalUs = static_cast<uint64_t>(callbackFrames) * 1'000'000 / sampleRate;
+            return nowUs - last + 10'000 >= intervalUs;
+        }
+#else
+        static_cast<void>(nowUs);
+#endif
+        return true;
     }
 
     void AndroidAudioEngine::EnsureDecodeThreadLocked()
@@ -649,7 +779,7 @@ namespace osmium::mobile
                     {
                         m_PeakExcursionUs *= 0.985;
                     }
-                    m_TargetRingMs.store(ComputeMinSafeRingMsLocked(), std::memory_order_relaxed);
+                    m_TargetRingMs.store(ComputeMinSafeRingMsLocked(sr), std::memory_order_relaxed);
                     m_TelemetryJitterMs.store(
                         static_cast<uint16_t>(std::clamp(std::max(m_JitterUs, m_PeakExcursionUs * 0.5) / 1000.0, 0.0, 500.0)),
                         std::memory_order_relaxed);
@@ -711,7 +841,7 @@ namespace osmium::mobile
                 m_JitterMap.insert_or_assign(sequence, std::move(slot));
             }
 
-            if (audio::TrimBacklog(m_JitterMap, ComputeMinSafeRingMsLocked(), m_ExpectedSeq))
+            if (audio::TrimBacklog(m_JitterMap, ComputeMinSafeRingMsLocked(sr), m_ExpectedSeq))
             {
                 m_DecodeResetRequested = true;
             }
@@ -742,7 +872,11 @@ namespace osmium::mobile
         const uint32_t rate = m_PlaySampleRate > 0 ? m_PlaySampleRate : kDefaultSampleRate;
 
         const auto targetFrames = TargetRingFrames(rate);
-        if (used + frameCount > targetFrames + rate * 60 / 1000)
+        auto trimHeadroom = rate * 60 / 1000;
+#if defined(OSMIUM_MOBILE_ANDROID)
+        trimHeadroom = std::max(trimHeadroom, m_OutputCallbackFrames.load(std::memory_order_relaxed));
+#endif
+        if (used + frameCount > targetFrames + trimHeadroom)
         {
             m_PendingTrimKeepFrames.store(targetFrames, std::memory_order_release);
         }
@@ -781,18 +915,55 @@ namespace osmium::mobile
         m_LastHwTimestampQueryUs = nowUs;
 
 #if defined(OSMIUM_MOBILE_ANDROID)
-        const int32_t xruns = AAudioStream_getXRunCount(m_PlayStream);
-        if (xruns > m_LastHardwareXRunCount)
+        const int32_t deviceId = AAudioStream_getDeviceId(m_PlayStream);
+        const bool deviceChanged = deviceId > 0 && m_OutputDeviceId > 0 && deviceId != m_OutputDeviceId;
+        const auto callbackFrames = m_OutputCallbackFrames.load(std::memory_order_relaxed);
+        const auto lastCallbackUs = m_LastOutputCallbackUs.load(std::memory_order_relaxed);
+        const auto callbackTimeoutUs = std::max<uint64_t>(1'500'000,
+            static_cast<uint64_t>(callbackFrames) * 4'000'000 / m_PlaySampleRate);
+        const auto bufferedFrames = m_RingWriteFrame.load(std::memory_order_relaxed) -
+            m_RingReadFrame.load(std::memory_order_acquire);
+        const bool callbackStalled = bufferedFrames > 0 && lastCallbackUs != 0 &&
+            nowUs > lastCallbackUs && nowUs - lastCallbackUs >= callbackTimeoutUs;
+        if (deviceChanged || callbackStalled || AAudioStream_getState(m_PlayStream) == AAUDIO_STREAM_STATE_DISCONNECTED)
         {
-            m_LastHardwareXRunCount = xruns;
-            const int32_t burst = AAudioStream_getFramesPerBurst(m_PlayStream);
-            const int32_t current = AAudioStream_getBufferSizeInFrames(m_PlayStream);
-            const int32_t limit = std::min(AAudioStream_getBufferCapacityInFrames(m_PlayStream),
-                std::max(burst * 4, static_cast<int32_t>(m_PlaySampleRate) / 10));
-            if (burst > 0 && current > 0 && current < limit)
+            if (!m_StreamNeedsRebuild.exchange(true, std::memory_order_acq_rel))
             {
-                const auto actual = AAudioStream_setBufferSizeInFrames(m_PlayStream, std::min(current + burst, limit));
-                if (actual > current) LOGI("AAudio output buffer grew after xruns (%d -> %d frames)", current, actual);
+                LOGW("AAudio output needs rebuild (device=%d, next=%d, stalled=%d)",
+                     m_OutputDeviceId, deviceId, callbackStalled);
+            }
+            return;
+        }
+        if (deviceId > 0) m_OutputDeviceId = deviceId;
+
+        const int32_t xruns = AAudioStream_getXRunCount(m_PlayStream);
+        const int32_t burst = AAudioStream_getFramesPerBurst(m_PlayStream);
+        const int32_t current = AAudioStream_getBufferSizeInFrames(m_PlayStream);
+        if (burst > 0 && current > 0 && xruns >= 0)
+        {
+            const bool underrun = xruns > m_LastHardwareXRunCount;
+            m_LastHardwareXRunCount = xruns;
+            if (underrun)
+            {
+                m_LastHardwareAdjustmentUs = nowUs;
+                const auto limit = std::min<int64_t>(AAudioStream_getBufferCapacityInFrames(m_PlayStream),
+                    std::max<int64_t>(static_cast<int64_t>(burst) * 4, m_PlaySampleRate / 10));
+                const auto target = static_cast<int32_t>(std::min(static_cast<int64_t>(current) + burst, limit));
+                if (target > current)
+                {
+                    const auto actual = AAudioStream_setBufferSizeInFrames(m_PlayStream, target);
+                    if (actual > current) LOGI("AAudio buffer grew after underruns (%d -> %d frames)", current, actual);
+                }
+            }
+            else if (current > m_OutputBufferFloorFrames && nowUs - m_LastHardwareAdjustmentUs >= 15'000'000)
+            {
+                m_LastHardwareAdjustmentUs = nowUs;
+                const auto target = std::max(m_OutputBufferFloorFrames, current - burst);
+                const auto actual = AAudioStream_setBufferSizeInFrames(m_PlayStream, target);
+                if (actual > 0 && actual < current)
+                {
+                    LOGI("AAudio buffer recovered (%d -> %d frames)", current, actual);
+                }
             }
         }
 #endif
@@ -810,7 +981,7 @@ namespace osmium::mobile
                 const double estUs =
                     (static_cast<double>(pendingFrames) * 1000000.0) / static_cast<double>(m_PlaySampleRate) -
                     static_cast<double>(deltaTimeUs);
-                if (estUs >= 10000.0 && estUs <= 350000.0)
+                if (estUs >= kMinimumLatencyEstimateUs && estUs <= 350'000.0)
                 {
                     m_HwDacLatencyUs = m_HwDacLatencyUs * 0.80 + estUs * 0.20;
                 }
@@ -820,11 +991,26 @@ namespace osmium::mobile
 
     void AndroidAudioEngine::UpdateAvSyncRate(uint64_t audioCaptureTimeUs, uint32_t ringFramesAvail)
     {
-        if (!m_PlaySampleRate) return;
-        UpdateHardwareLatencyEstimate();
+        if (!m_PlayStream || !m_PlaySampleRate) return;
         const uint64_t nowUs = MobileTransport::NowMicros();
         const int64_t bufferedUs = ringFramesAvail * 1'000'000LL / m_PlaySampleRate;
-        const int64_t targetUs = TargetRingFrames(m_PlaySampleRate) * 1'000'000LL / m_PlaySampleRate;
+        int64_t targetUs = TargetRingFrames(m_PlaySampleRate) * 1'000'000LL / m_PlaySampleRate;
+        auto controlBufferUs = bufferedUs;
+#if defined(OSMIUM_MOBILE_ANDROID)
+        if (!m_PlayingPcm.load(std::memory_order_relaxed) || m_DrainPlayback.load(std::memory_order_relaxed))
+        {
+            m_SmoothedRingUs = -1.0;
+            m_SmoothedRate = 1.0;
+            m_PlaybackRate.store(1.0, std::memory_order_relaxed);
+            return;
+        }
+        const int64_t callbackUs = m_OutputCallbackFrames.load(std::memory_order_relaxed) * 1'000'000LL / m_PlaySampleRate;
+        const auto meanOffsetUs = std::min(targetUs / 2, (callbackUs + static_cast<int64_t>(audio::kFrameUs)) / 2);
+        targetUs -= meanOffsetUs;
+        if (m_SmoothedRingUs < 0) m_SmoothedRingUs = static_cast<double>(targetUs);
+        m_SmoothedRingUs += (static_cast<double>(bufferedUs) - m_SmoothedRingUs) * 0.125;
+        controlBufferUs = static_cast<int64_t>(m_SmoothedRingUs);
+#endif
         int64_t targetOffsetUs = 0;
         bool haveSyncRef = false;
         {
@@ -842,7 +1028,7 @@ namespace osmium::mobile
         }
         const int64_t mismatchUs = static_cast<int64_t>(nowUs) + bufferedUs +
             static_cast<int64_t>(m_HwDacLatencyUs) - static_cast<int64_t>(audioCaptureTimeUs) - targetOffsetUs;
-        const double rate = audio::PlaybackRate(bufferedUs, targetUs, haveSyncRef, mismatchUs);
+        const double rate = audio::PlaybackRate(controlBufferUs, targetUs, haveSyncRef, mismatchUs);
         m_SmoothedRate += (rate - m_SmoothedRate) * 0.20;
         if (std::abs(m_SmoothedRate - 1.0) < 0.00005) m_SmoothedRate = 1.0;
         m_PlaybackRate.store(m_SmoothedRate, std::memory_order_relaxed);
@@ -876,14 +1062,14 @@ namespace osmium::mobile
         PrepareOutput(m_DecodeScratch.data(), decodedFrames, ch);
         const bool silenceEnd = (slot.flags & osmium::proto::kAudioFlagSilenceEnd) != 0;
         if (!silenceEnd) m_DrainPlayback.store(false, std::memory_order_release);
-        WriteFloatFrames(m_DecodeScratch.data(), static_cast<uint32_t>(decodedFrames), ch);
+        if (m_PlayStream) WriteFloatFrames(m_DecodeScratch.data(), static_cast<uint32_t>(decodedFrames), ch);
         if (silenceEnd) m_DrainPlayback.store(true, std::memory_order_release);
         m_ConsecutivePlc = 0;
     }
 
     void AndroidAudioEngine::ConcealMissingFrame(const JitterSlot& following)
     {
-        if (!m_PlayStream || !m_Decoder || m_Muted.load(std::memory_order_relaxed)) return;
+        if (!m_Decoder || m_Muted.load(std::memory_order_relaxed)) return;
 
         const uint8_t ch = m_PlayChannels.load(std::memory_order_relaxed);
         const int plcFrames = m_PlaySampleRate / 50;
@@ -925,7 +1111,7 @@ namespace osmium::mobile
                 }
             }
             PrepareOutput(m_DecodeScratch.data(), decoded, ch);
-            WriteFloatFrames(m_DecodeScratch.data(), static_cast<uint32_t>(decoded), ch);
+            if (m_PlayStream) WriteFloatFrames(m_DecodeScratch.data(), static_cast<uint32_t>(decoded), ch);
         }
         m_ConsecutivePlc = recovered ? 0 : m_ConsecutivePlc + 1;
     }
@@ -941,6 +1127,7 @@ namespace osmium::mobile
             bool doDecode = false;
             bool doPlc = false;
             bool shouldCloseIdle = false;
+            bool shouldRebuildOutput = false;
 
             {
                 std::unique_lock<std::mutex> ql(m_QueueMutex);
@@ -953,7 +1140,7 @@ namespace osmium::mobile
                     }
                     if (m_Muted.load(std::memory_order_acquire))
                     {
-                        return m_PlayStream != nullptr;
+                        return m_Decoder != nullptr;
                     }
                     if (!m_HasExpectedSeq)
                     {
@@ -999,23 +1186,23 @@ namespace osmium::mobile
                 {
                     if (m_PlaybackReserve.OnUnderrun(nowUs))
                     {
-                        const int targetMs = ComputeMinSafeRingMsLocked();
+                        const int targetMs = ComputeMinSafeRingMsLocked(srWait);
                         m_TargetRingMs.store(targetMs, std::memory_order_relaxed);
                         LOGI("Audio playback reserve grew to %d ms after PCM underrun", targetMs);
                     }
                 }
                 else if (m_PlayingPcm.load(std::memory_order_relaxed) && m_PlaybackReserve.Recover(nowUs))
                 {
-                    m_TargetRingMs.store(ComputeMinSafeRingMsLocked(), std::memory_order_relaxed);
+                    m_TargetRingMs.store(ComputeMinSafeRingMsLocked(srWait), std::memory_order_relaxed);
                 }
 
                 if (m_Muted.load(std::memory_order_acquire))
                 {
-                    shouldCloseIdle = (m_PlayStream != nullptr);
+                    shouldCloseIdle = (m_Decoder != nullptr);
                 }
                 else if (m_StreamNeedsRebuild.exchange(false, std::memory_order_acq_rel))
                 {
-                    shouldCloseIdle = true;
+                    shouldRebuildOutput = (m_PlayStream != nullptr);
                 }
                 else
                 {
@@ -1050,7 +1237,7 @@ namespace osmium::mobile
 
                     if (!m_HasExpectedSeq)
                     {
-                        if (m_PlayStream && m_LastPacketReceivedUs > 0 &&
+                        if (m_Decoder && m_LastPacketReceivedUs > 0 &&
                             (nowUs - m_LastPacketReceivedUs) >= kIdleKeepAliveUs)
                         {
                             shouldCloseIdle = true;
@@ -1098,9 +1285,7 @@ namespace osmium::mobile
                         }
                         else if (CanFeedRing(ringFrames, sr))
                         {
-                            const uint32_t callbackFrames = m_OutputCallbackFrames.load(std::memory_order_relaxed);
-                            const bool aboutToUnderrun = m_PlayingPcm.load(std::memory_order_relaxed) &&
-                                ringFrames <= callbackFrames + sr / 200;
+                            const bool aboutToUnderrun = NeedsConcealmentSoon(ringFrames, sr, nowUs);
                             const uint64_t gapBudgetUs = audio::GapWaitUs(m_JitterUs, m_PeakExcursionUs);
                             if (aboutToUnderrun || nowUs - oldest->second.arrivalUs >= gapBudgetUs)
                             {
@@ -1119,13 +1304,19 @@ namespace osmium::mobile
             {
                 StopPlayback();
             }
-            else if (doDecode)
+            else if (shouldRebuildOutput)
             {
-                DecodeSlot(toDecode);
+                ClosePlaybackStream();
+                if (!m_Muted.load(std::memory_order_acquire) && !OpenPlaybackStream())
+                {
+                    m_RingReadFrame.store(m_RingWriteFrame.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                }
             }
-            else if (doPlc)
+            else
             {
-                ConcealMissingFrame(fecSource);
+                UpdateHardwareLatencyEstimate();
+                if (doDecode) DecodeSlot(toDecode);
+                else if (doPlc) ConcealMissingFrame(fecSource);
             }
         }
     }
