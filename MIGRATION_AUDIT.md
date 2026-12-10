@@ -21,6 +21,7 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 - Peer power/restart, remote-update confirmation, and Quick Launch delete messages now use shared XAML templates for their wrapped text; App retains the action checks and dialog semantics.
 - Local and account-device rename entry points now share a XAML form/ViewModel. The 24-character limit, original-name hint, friendly error feedback, optional clear action, account/session authorization and device refresh are preserved in the existing app/service path. Static review only; no build/runtime verification.
 - Port-mapping add/edit fields now use a typed XAML template and ViewModel; App keeps trimming, port parsing, address validation, rule persistence, stopping replaced mappings and starting new mappings. Static review only; no build/runtime verification.
+- Touch Layout rename input now binds through the existing `TouchLayoutsViewModel`, and delete confirmation uses the shared XAML message template; revision/owner checks and account calls remain in App. Other Touch Layout import/export/editor flows remain unaudited.
 - Static source review only. No compilation or runtime validation was performed. The page-by-page visual comparison and code-behind extraction are tracked in [UI_CODEBEHIND_MIGRATION_PLAN.md](UI_CODEBEHIND_MIGRATION_PLAN.md).
 
 ## Local follow-up — advanced settings runtime wiring (2026-12-11)

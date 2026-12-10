@@ -6230,4 +6230,7 @@
   <data name="Xaml_PortMappingRule_TargetPort_Header.Header" xml:space="preserve">
     <value>目标端口</value>
   </data>
+  <data name="Xaml_TouchLayout_Name_Header.Header" xml:space="preserve">
+    <value>模板名称</value>
+  </data>
 </root>

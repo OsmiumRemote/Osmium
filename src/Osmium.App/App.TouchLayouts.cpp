@@ -4,7 +4,11 @@
 
 module Osmium.App;
 
+import std;
 import winrt.Windows.Data.Json;
+import winrt.Microsoft.UI.Xaml;
+import winrt.Microsoft.UI.Xaml.Controls;
+import winrt.Osmium.ViewModels;
 import Osmium.Core.AccountService;
 import Osmium.Core.AccountModels;
 import Osmium.Core.LocalizationService;
@@ -207,26 +211,30 @@ namespace winrt::Osmium::implementation
             if (!root) co_return;
             ContentDialog dialog;
             dialog.XamlRoot(root);
+            dialog.RequestedTheme(m_window.Content().as<FrameworkElement>().ActualTheme());
             dialog.Title(box_value(hstring(LocalizationService::GetString(remove ? L"Layouts_Delete" : L"Layouts_Rename"))));
             dialog.PrimaryButtonText(LocalizationService::GetString(remove ? L"Layouts_Delete" : L"Acc_SaveBtn"));
             dialog.CloseButtonText(LocalizationService::GetString(L"Assist_CancelBtn"));
             dialog.DefaultButton(remove ? ContentDialogButton::Close : ContentDialogButton::Primary);
-            TextBox name;
             if (remove)
+            {
                 dialog.Content(box_value(hstring(LocalizationService::GetString(L"Layouts_DeletePrompt"))));
+                dialog.ContentTemplate(Application::Current().Resources().Lookup(
+                    box_value(L"OsmiumDialogMessageTemplate")).as<DataTemplate>());
+            }
             else
             {
-                name.Text(item.DisplayText());
-                name.Header(box_value(hstring(LocalizationService::GetString(L"Layouts_Name"))));
-                name.MaxLength(48);
-                dialog.Content(name);
+                m_touchLayoutsViewModel.TouchLayoutName(item.DisplayText());
+                dialog.Content(m_touchLayoutsViewModel);
+                dialog.ContentTemplate(Application::Current().Resources().Lookup(
+                    box_value(L"TouchLayoutRenameDialogTemplate")).as<DataTemplate>());
             }
             if (co_await dialog.ShowAsync() != ContentDialogResult::Primary || m_exiting ||
                 owner != m_account->UserId() || m_quickLaunchSigningOut) co_return;
 
             if (!remove)
             {
-                auto title = std::wstring(name.Text());
+                auto title = std::wstring(m_touchLayoutsViewModel.TouchLayoutName());
                 const auto first = title.find_first_not_of(L" \t\r\n");
                 if (first == std::wstring::npos) co_return;
                 title = title.substr(first, title.find_last_not_of(L" \t\r\n") - first + 1);

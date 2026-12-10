@@ -6230,4 +6230,7 @@ Pairing code {2}</value>
   <data name="Xaml_PortMappingRule_TargetPort_Header.Header" xml:space="preserve">
     <value>Target port</value>
   </data>
+  <data name="Xaml_TouchLayout_Name_Header.Header" xml:space="preserve">
+    <value>Layout name</value>
+  </data>
 </root>

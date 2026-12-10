@@ -22,6 +22,8 @@ namespace winrt::Osmium::ViewModels::implementation
         void TouchLayoutSearch(hstring const& value);
         hstring TouchLayoutStatus() const { return m_touchLayoutStatus; }
         void TouchLayoutStatus(hstring const& value);
+        hstring TouchLayoutName() const { return m_touchLayoutName; }
+        void TouchLayoutName(hstring const& value);
         Entries Layouts() const { return m_layouts; }
         Entry SelectedLayouts() const { return m_selectedLayouts; }
         void SelectedLayouts(Entry const& value);
@@ -39,7 +41,7 @@ namespace winrt::Osmium::ViewModels::implementation
 
     private:
         int32_t m_touchLayoutModeIndex{};
-        hstring m_touchLayoutSearch{};
+        hstring m_touchLayoutSearch{}, m_touchLayoutName{};
         hstring m_touchLayoutStatus{};
         winrt::Osmium::ViewModels::PageActionViewModel m_actions;
         Entries m_layouts{single_threaded_observable_vector<Entry>()};

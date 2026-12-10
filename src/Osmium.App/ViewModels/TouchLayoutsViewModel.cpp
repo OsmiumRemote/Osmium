@@ -27,6 +27,13 @@ namespace winrt::Osmium::ViewModels::implementation
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"TouchLayoutStatus"});
     }
 
+    void TouchLayoutsViewModel::TouchLayoutName(hstring const& value)
+    {
+        if (m_touchLayoutName == value) return;
+        m_touchLayoutName = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"TouchLayoutName"});
+    }
+
     void TouchLayoutsViewModel::SelectedLayouts(Entry const& value)
     {
         if (m_selectedLayouts == value) return;

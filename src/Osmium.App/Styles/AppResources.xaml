@@ -48,6 +48,10 @@
                        Visibility="{x:Bind ErrorVisibility, Mode=OneWay}" />
         </StackPanel>
     </DataTemplate>
+    <DataTemplate x:Key="TouchLayoutRenameDialogTemplate" x:DataType="vm:TouchLayoutsViewModel">
+        <TextBox x:Uid="Xaml_TouchLayout_Name_Header" MaxLength="48"
+                 Text="{x:Bind TouchLayoutName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+    </DataTemplate>
     <DataTemplate x:Key="OsmiumExtendedDisplayProgressTemplate">
         <StackPanel Spacing="12">
             <ProgressRing IsActive="True" HorizontalAlignment="Left" />

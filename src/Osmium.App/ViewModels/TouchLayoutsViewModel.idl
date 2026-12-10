@@ -10,6 +10,7 @@ namespace Osmium.ViewModels
         Int32 TouchLayoutModeIndex;
         String TouchLayoutSearch;
         String TouchLayoutStatus;
+        String TouchLayoutName;
         Windows.Foundation.Collections.IObservableVector<ListEntry> Layouts { get; };
         ListEntry SelectedLayouts;
         void RequestAction(Object sender, Microsoft.UI.Xaml.RoutedEventArgs args);
