@@ -20,6 +20,8 @@ export namespace Osmium::UI::Xaml::View::Windows
         // Called by account workers; only the presentation is dispatched to the UI thread.
         Osmium::Core::AccountApiResult Resolve(Osmium::Core::AccountService& account,
             Osmium::Core::AccountApiResult initial, bool applyLoginSession = false);
+        // Keep active challenge windows aligned with an appearance preference change on the UI dispatcher.
+        void UpdateTheme(winrt::Microsoft::UI::Xaml::ElementTheme theme);
         void CloseAll() noexcept;
 
     private:

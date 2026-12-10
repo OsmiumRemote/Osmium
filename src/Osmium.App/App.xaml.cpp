@@ -219,6 +219,7 @@ namespace winrt::Osmium::implementation
         ::Osmium::Core::SyncExecutablePathIfEnabled();
         m_active = this;
         m_settingsModel = ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).ReadSettings();
+        m_languagePreferenceAtStartup = m_settingsModel.Language;
         m_window = winrt::Osmium::UI::Xaml::View::Windows::MainWindow{};
         m_window.ApplyTheme(::Osmium::UI::Xaml::Services::WindowThemeService::ResolveTheme(m_settingsModel.UiTheme));
         try
@@ -1545,122 +1546,6 @@ namespace winrt::Osmium::implementation
                                                   }
                                               });
                     }).detach();
-    }
-
-    void App::RefreshLocalizedState()
-    {
-        using ::Osmium::Core::LocalizationService;
-        m_settingsViewModel.LanguageRestartRequired(
-            LocalizationService::ResolveLanguage(m_settingsModel.Language) != LocalizationService::ActiveLanguage());
-        m_remoteConnectViewModel.DeviceDetailsButtonText(LocalizationService::GetString(L"Peer_DeviceDetails"));
-        m_settingsViewModel.ShowSameAccountDevicesLabel(LocalizationService::GetString(L"Set_ShowSidebarDevices"));
-        m_settingsViewModel.ShowLocalDeviceLabel(LocalizationService::GetString(L"Set_ShowLocalDevice"));
-        RefreshConnectCooldown(true);
-    }
-
-    void App::SaveLanguagePreference()
-    {
-        if (!m_appearancePreferencesInitialized || m_exiting) return;
-        const auto index = std::clamp(m_settingsViewModel.LanguageIndex(), 0, 2);
-        const std::wstring language = index == 1 ? L"zh-CN" : index == 2 ? L"en-US" : L"auto";
-        if (language == m_settingsModel.Language)
-        {
-            RefreshLocalizedState();
-            return;
-        }
-
-        try
-        {
-            ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).SaveLanguagePreference(winrt::hstring{ language });
-            m_settingsModel.Language = language;
-            RefreshLocalizedState();
-        }
-        catch (winrt::hresult_error const& error)
-        {
-            const auto currentIndex = m_settingsModel.Language == L"zh-CN" ? 1 : m_settingsModel.Language == L"en-US" ? 2 : 0;
-            m_settingsViewModel.LanguageIndex(currentIndex);
-            ShowErrorDialog(error.message());
-        }
-        catch (std::exception const& error)
-        {
-            const auto currentIndex = m_settingsModel.Language == L"zh-CN" ? 1 : m_settingsModel.Language == L"en-US" ? 2 : 0;
-            m_settingsViewModel.LanguageIndex(currentIndex);
-            ShowErrorDialog(winrt::to_hstring(error.what()));
-        }
-    }
-
-    void App::SaveThemePreference()
-    {
-        if (!m_appearancePreferencesInitialized || m_exiting) return;
-        const auto index = std::clamp(m_settingsViewModel.ThemeIndex(), 0, 2);
-        const auto preference = index == 1 ? ::Osmium::Core::AppThemePreference::Dark :
-            index == 2 ? ::Osmium::Core::AppThemePreference::System : ::Osmium::Core::AppThemePreference::Light;
-        if (preference == m_settingsModel.UiTheme) return;
-        const auto previous = m_settingsModel.UiTheme;
-        const auto previousIndex = previous == ::Osmium::Core::AppThemePreference::Dark ? 1 :
-            previous == ::Osmium::Core::AppThemePreference::System ? 2 : 0;
-        const winrt::hstring value = index == 1 ? L"Dark" : index == 2 ? L"System" : L"Light";
-
-        try
-        {
-            ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).SaveThemePreference(value);
-            m_settingsModel.UiTheme = preference;
-            ApplyThemeToManagedWindows();
-        }
-        catch (winrt::hresult_error const& error)
-        {
-            m_settingsViewModel.ThemeIndex(previousIndex);
-            ShowErrorDialog(error.message());
-        }
-        catch (std::exception const& error)
-        {
-            m_settingsViewModel.ThemeIndex(previousIndex);
-            ShowErrorDialog(winrt::to_hstring(error.what()));
-        }
-    }
-
-    void App::ApplyThemeToWindow(winrt::Microsoft::UI::Xaml::Window const& window)
-    {
-        ::Osmium::UI::Xaml::Services::WindowThemeService::Apply(
-            window, ::Osmium::UI::Xaml::Services::WindowThemeService::ResolveTheme(m_settingsModel.UiTheme));
-    }
-
-    void App::ApplyThemeToManagedWindows()
-    {
-        const auto theme = ::Osmium::UI::Xaml::Services::WindowThemeService::ResolveTheme(m_settingsModel.UiTheme);
-        if (m_window) m_window.ApplyTheme(theme);
-
-        // App already owns these window projections; reusing those collections keeps theme refresh in sync with
-        // window lifetime without introducing another registry of strong XAML references.
-        // App 已持有这些窗口的生命周期；直接遍历现有集合，避免额外维护一份强引用窗口注册表。
-        ApplyThemeToWindow(m_remoteSessionWindow);
-        ApplyThemeToWindow(m_pendingRemoteConnectionWindow);
-        for (auto const& [sessionId, window] : m_clientSessionWindows) ApplyThemeToWindow(window);
-        ApplyThemeToWindow(m_announcementWindow);
-        ApplyThemeToWindow(m_trayIcon);
-        for (auto const& [ruleId, window] : m_shellWindows) ApplyThemeToWindow(window);
-        for (auto const& [sessionId, window] : m_remoteTerminalWindows) ApplyThemeToWindow(window);
-    }
-
-    void App::RestartForLanguage()
-    {
-        if (m_exiting || !m_settingsViewModel.LanguageRestartRequired()) return;
-        using ::Osmium::Core::LocalizationService;
-        if (m_remoteConnectViewModel.IsConnecting() || (m_remoteSessions && m_remoteSessions->HasActiveSessions()))
-        {
-            ShowErrorDialog(hstring{ LocalizationService::GetString(L"Settings_LanguageRestartActiveSession") });
-            return;
-        }
-        try
-        {
-            // A successful restart does not return.
-            winrt::Microsoft::Windows::AppLifecycle::AppInstance::Restart(L"");
-            ShowErrorDialog(hstring{ LocalizationService::GetString(L"Settings_LanguageRestartFailed") });
-        }
-        catch (winrt::hresult_error const& error)
-        {
-            ShowErrorDialog(error.message());
-        }
     }
 
     void App::RefreshConnectCooldown(bool refreshLabel)

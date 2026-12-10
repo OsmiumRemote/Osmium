@@ -11,6 +11,7 @@ namespace Osmium.UI.Xaml.View.Windows
         Microsoft.UI.Xaml.ElementTheme WindowTheme { get; };
         Microsoft.UI.Xaml.Visibility TitleBarVisibility { get; };
         void Configure(Windows.Foundation.Uri captchaUri, Microsoft.UI.Xaml.ElementTheme theme);
+        void UpdateTheme(Microsoft.UI.Xaml.ElementTheme theme);
         event Windows.Foundation.EventHandler<Object> ResultNotification;
     }
 }

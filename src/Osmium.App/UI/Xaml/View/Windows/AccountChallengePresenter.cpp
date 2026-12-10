@@ -200,6 +200,12 @@ namespace Osmium::UI::Xaml::View::Windows
         return result;
     }
 
+    void AccountChallengePresenter::UpdateTheme(winrt::Microsoft::UI::Xaml::ElementTheme theme)
+    {
+        if (!state_ || state_->closing || !state_->dispatcher || !state_->dispatcher.HasThreadAccess()) return;
+        for (auto const& entry : state_->windows) entry.second.UpdateTheme(theme);
+    }
+
     void AccountChallengePresenter::CloseAll() noexcept
     {
         if (!state_ || !state_->dispatcher || !state_->dispatcher.HasThreadAccess()) return;

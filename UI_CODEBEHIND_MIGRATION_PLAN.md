@@ -1,7 +1,7 @@
 # UI XAML and code-behind migration plan
 
 Updated: 2026-12-11  
-Reference: local `feat/cpp` worktree at `b913d80` plus the appearance-preference batch and current SettingsPage XAML changes.
+Reference: local `feat/cpp` worktree at `63f88ca` plus the current appearance-preference and Advanced Settings changes.
 
 This plan covers visual controls that are currently assembled in C++ code-behind and the remaining screen-by-screen layout parity review. It does not treat all code-behind as a problem: Win32 integration, window lifetime, pointer/input hooks, native capture setup, and event adapters still belong in C++ where they express platform behavior.
 
@@ -19,6 +19,7 @@ Static source inspection found UI construction mixed into application orchestrat
 | Remote Home extended-display card and rows | `src/Osmium.App/App.ExtendedDisplay.cpp`, `src/Osmium.App/UI/Xaml/View/Pages/RemoteHomePage.xaml.cpp` | Completed in the current batch: an `IVectorView<ListEntry>` carries session ID, device label, and detail fields; XAML owns the card header, active-count badge, action buttons, and row template. Runtime review remains pending |
 | LAN pair/forget confirmation content | `src/Osmium.App/UI/Xaml/View/Pages/LanDevicesPage.xaml.cpp` | A shared AppResources `DataTemplate` now renders the dynamic message string; dialog ownership, cancellation, timeout, and action handling remain in C++ |
 | Settings option collections | `src/Osmium.App/UI/Xaml/View/Pages/SettingsPage.xaml.cpp` | Fixed startup-window-mode and host-display-behavior choices now use XAML `ComboBoxItem` elements and matching locale `x:Uid` keys; keep capability-dependent choices data-driven and audit the remaining rows |
+| Appearance preferences and window theme refresh | `App.xaml.cpp`, `Core/LocalizationService.cpp`, `AccountChallengePresenter.cpp`, `CloudCaptchaWindow.xaml.cpp`, `WindowThemeService.cpp` | Preference persistence/restart policy and app-owned window refresh now live in `App.Appearance.cpp`; `auto` leaves the new process language override unset, while explicit languages are applied before XAML startup. Active CAPTCHA windows follow the selected theme; the native frame reads the root's `ActualTheme`, and caption button colors are reset for `System` |
 | Device and audio menu items | `RemoteSessionWindow.HostDisplaySettings.cpp`, `RemoteSessionWindow.AudioVolume.cpp` | Consider data-bound menu items where the control supports the needed template/command behavior; retain code that depends on live OS device enumeration |
 
 The SettingsPage batches restore the legacy standalone icon row for startup window mode and the host-display selector's icon and 240–360 DIP width limits. Fixed startup/host choices and the launch-animation, keep-awake, boss-key, automatic-relay, fixed-frame-rate, wake-display, energy-saver, capture-permission, driver-approval, host-alert, popup, and host-session-lock labels now live in XAML resources. Remaining settings handlers and layout still need review.
@@ -29,7 +30,7 @@ The LAN devices page now uses one XAML message template for the forget-confirmat
 
 The shared `AppResources.xaml` now contains message, progress, and extended-display target-row templates. LAN messages, shell approval, and extended-display empty/progress/candidate content supply data; their event, approval, timeout, selected-index, and cancellation flows remain in their current owners.
 
-The largest visual code-behind files are `RemoteSessionWindow.xaml.cpp`, `ShellAssistanceWindow.xaml.cpp`, and `MainWindow.xaml.cpp`. File size alone is not a reason to split them: first move static visual structure and bindable state, then split remaining behavior by domain.
+The largest visual code-behind files are `RemoteSessionWindow.xaml.cpp`, `ShellAssistanceWindow.xaml.cpp`, and `MainWindow.xaml.cpp`. Appearance policy has been split from `App.xaml.cpp` into `App.Appearance.cpp`; this removes preference and window-refresh orchestration from the application entry implementation without moving platform window operations into XAML. File size alone is not a reason to split the remaining files: first move static visual structure and bindable state, then split behavior by domain.
 
 ## Migration rules
 

@@ -1,6 +1,6 @@
 # Windows C# → C++/WinRT Migration Audit
 
-Updated: 2026-12-10
+Updated: 2026-12-11
 Branch: `feat/cpp`
 Historical local HEAD: `9e93ae0`
 Historical local integration base: `db839fb`
@@ -9,9 +9,9 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 
 ## Local follow-up — appearance preferences and UI extraction (2026-12-11)
 
-- The active local change makes language and theme selectors persist on selection. `language` and `uiTheme` are read from and written to `settings.json`; the old local-profile copies no longer initialize those controls.
-- Theme changes now apply to the main window, open remote-session windows, shell/terminal windows, and the announcement window. `System` maps to `ElementTheme::Default`, allowing the OS theme to remain authoritative.
-- Language remains a restart-applied preference for this unpackaged app. `main.cpp` restores `PrimaryLanguageOverride` from the persisted preference before `Application::Start`; string lookup now uses the default MRT `ResourceLoader`, matching the local OpenNet implementation and XAML's resource context.
+- Language and theme selectors persist to `settings.json`; the old local-profile copies no longer initialize those controls. The preference handlers and window updates now live in `App.Appearance.cpp` instead of the large `App.xaml.cpp` implementation.
+- Theme changes apply to the main window, open remote-session windows, shell/terminal windows, announcements, tray host, and active CAPTCHA windows. Explicit light/dark choices also update caption button colors; `System` clears those overrides so Windows can track later OS changes. The CAPTCHA frame follows its root element's `ActualTheme`.
+- Language remains restart-applied for this unpackaged app. `main.cpp` sets only explicit `en-US`/`zh-CN` overrides before `Application::Start`; `auto` leaves the fresh process override unset so MRT can use the system language priority. The SDK setter rejects an empty language tag, but a new process already starts without an override, so `auto` does not need an empty-string workaround. The restart banner compares the chosen preference with the preference used at launch, so `auto` and an explicit tag remain distinct even when they currently resolve to the same locale. String lookup uses the default MRT `ResourceLoader`, matching OpenNet's lookup path and XAML's resource context.
 - The SettingsPage's fixed startup-window-mode and host-display-behavior options, plus general, host-video/power, capture-permission, driver-approval, alert, popup and host-session-lock labels, now use XAML with matching English/Chinese resource keys. Their index semantics are unchanged; broader page-layout parity remains open.
 - After the SettingsPage options moved to XAML, no caller remained for `LocalizationService::SetComboItems`; the unused control-building API and its WinUI Controls module dependency were removed from Core.
 - Remote Home extended-display card text, active-count badge, action buttons, and rows now use XAML resource keys and an `ItemsControl` template backed by `IVectorView<ListEntry>`; `ListEntry.Id` still carries the session ID for the existing disconnect action. Static comparison only; no build/runtime verification.

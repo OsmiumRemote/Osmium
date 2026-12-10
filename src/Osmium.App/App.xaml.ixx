@@ -365,6 +365,7 @@ export namespace winrt::Osmium::implementation
         std::wstring m_qrPollSecret;
         std::jthread m_qrWorker;
         ::Osmium::Core::OsmiumSettings m_settingsModel;
+        std::wstring m_languagePreferenceAtStartup{ L"auto" };
         winrt::Microsoft::UI::Dispatching::DispatcherQueueTimer m_clipboardSyncTimer{ nullptr };
         std::wstring m_activeClipboardSessionId, m_clipboardSyncSessionId;
         std::uint32_t m_lastClipboardSequence{};

@@ -3,6 +3,7 @@
 module Osmium.Core.LocalizationService;
 
 import std;
+import winrt.Windows.Foundation.Collections;
 import winrt.Microsoft.Windows.ApplicationModel.Resources;
 import winrt.Microsoft.Windows.Globalization;
 
@@ -10,32 +11,38 @@ namespace Osmium::Core
 {
     namespace
     {
-        std::wstring SystemLanguage()
+        std::wstring SystemResourceLanguage()
         {
-            return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE ? L"zh-CN" : L"en-US";
+            const auto languages = winrt::Microsoft::Windows::Globalization::ApplicationLanguages::Languages();
+            // The embedded shell shares the app's two locales; this reports its best supported system choice without
+            // setting a process override or changing MRT's own qualifier fallback.
+            // 内嵌终端只带中英文；这里只给它选匹配语言，不改 MRT 的自动资源选择。
+            for (auto const& language : languages)
+            {
+                if (language.size() < 2) continue;
+                const auto first = language[0] | 0x20;
+                const auto second = language[1] | 0x20;
+                if (first == L'z' && second == L'h') return L"zh-CN";
+                if (first == L'e' && second == L'n') return L"en-US";
+            }
+            return L"en-US";
         }
-    }
-
-    std::wstring LocalizationService::ResolveLanguage(std::wstring_view preferredLanguage)
-    {
-        if (preferredLanguage == L"en-US") return L"en-US";
-        if (preferredLanguage == L"zh-CN") return L"zh-CN";
-        return SystemLanguage();
     }
 
     void LocalizationService::InitializeUiLanguage(std::wstring_view preferredLanguage)
     {
-        auto language = ResolveLanguage(preferredLanguage);
-        // The unpackaged override is process-local. Restore it from settings on
-        // every UI launch, before Application::Start. Resolve auto to a supported
-        // nonempty tag; older MRT Core releases reject an empty override.
-        winrt::Microsoft::Windows::Globalization::ApplicationLanguages::PrimaryLanguageOverride(winrt::hstring(language));
+        if (preferredLanguage != L"en-US" && preferredLanguage != L"zh-CN") return;
+
+        // The override is process-local in an unpackaged app, so explicit choices are restored before XAML starts.
+        // `auto` is represented by leaving the fresh process override unset; the SDK setter rejects an empty tag.
+        // 非打包应用每次启动都是新进程；`auto` 保持默认空 override，让 MRT 按系统语言顺序选择资源。
+        winrt::Microsoft::Windows::Globalization::ApplicationLanguages::PrimaryLanguageOverride(winrt::hstring(preferredLanguage));
     }
 
     std::wstring LocalizationService::ActiveLanguage()
     {
         const auto language = winrt::Microsoft::Windows::Globalization::ApplicationLanguages::PrimaryLanguageOverride();
-        return language.empty() ? SystemLanguage() : std::wstring(language);
+        return language.empty() ? SystemResourceLanguage() : std::wstring(language);
     }
 
     std::wstring LocalizationService::GetString(std::wstring_view key) noexcept

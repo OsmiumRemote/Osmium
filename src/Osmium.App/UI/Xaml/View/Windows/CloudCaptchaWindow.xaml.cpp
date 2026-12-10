@@ -14,6 +14,7 @@ import Osmium.Core.Engine;
 import Osmium.Core.ImmersiveWindowService;
 import Osmium.Core.LocalizationService;
 import Osmium.Core.WindowManagerService;
+import Osmium.UI.Xaml.Services.WindowThemeService;
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 {
@@ -42,6 +43,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
     {
         InitializeComponent();
         Title(Caption());
+        RootGrid().ActualThemeChanged([weak = get_weak()](auto const&, auto const&)
+        {
+            if (auto self = weak.get()) self->UpdateImmersiveFrameTheme();
+        });
         Closed([weak = get_weak()](auto const&, auto const&)
         {
             if (auto self = weak.get()) self->m_closed = true;
@@ -100,8 +105,6 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         if (!captchaUri || Lower(captchaUri.SchemeName()) != L"https")
             throw winrt::hresult_invalid_argument(L"Captcha URL must use HTTPS");
         m_captchaUri = captchaUri;
-        m_theme = theme;
-        Notify(L"WindowTheme");
         ExtendsContentIntoTitleBar(true);
         SetTitleBar(AppTitleBar());
         Notify(L"TitleBarVisibility");
@@ -112,11 +115,29 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         ::Osmium::Core::CenterWindowOnScreen(appWindow, 480, 560);
         try { SystemBackdrop(Media::MicaBackdrop{}); }
         catch (winrt::hresult_error const&) {}
-        const bool dark = theme == ElementTheme::Dark ||
-            (theme == ElementTheme::Default && Application::Current().RequestedTheme() == ApplicationTheme::Dark);
-        const auto hwnd = Microsoft::UI::GetWindowFromWindowId(appWindow.Id());
-        ::Osmium::Core::ApplyImmersiveWindowFrame(reinterpret_cast<void*>(hwnd), dark);
+        UpdateTheme(theme);
         if (CaptchaWebView().IsLoaded()) CaptchaWebView_Loaded(nullptr, nullptr);
+    }
+
+    void CloudCaptchaWindow::UpdateTheme(ElementTheme theme)
+    {
+        if (m_closed) return;
+        m_theme = theme;
+        Notify(L"WindowTheme");
+        ::Osmium::UI::Xaml::Services::WindowThemeService::Apply(
+            get_strong().as<winrt::Microsoft::UI::Xaml::Window>(), theme);
+        UpdateImmersiveFrameTheme();
+    }
+
+    void CloudCaptchaWindow::UpdateImmersiveFrameTheme()
+    {
+        if (m_closed) return;
+        const auto appWindow = AppWindow();
+        if (!appWindow) return;
+        const auto hwnd = Microsoft::UI::GetWindowFromWindowId(appWindow.Id());
+        // ActualTheme is the resolved XAML theme; Application::RequestedTheme does not represent a per-window System choice.
+        ::Osmium::Core::ApplyImmersiveWindowFrame(
+            reinterpret_cast<void*>(hwnd), RootGrid().ActualTheme() == ElementTheme::Dark);
     }
 
     void CloudCaptchaWindow::CaptchaWebView_Loaded(IInspectable const&, RoutedEventArgs const&)

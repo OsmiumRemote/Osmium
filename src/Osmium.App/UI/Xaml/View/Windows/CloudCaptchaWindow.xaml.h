@@ -22,6 +22,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         Microsoft::UI::Xaml::ElementTheme WindowTheme() const noexcept;
         Microsoft::UI::Xaml::Visibility TitleBarVisibility() const;
         void Configure(winrt::Windows::Foundation::Uri const& captchaUri, Microsoft::UI::Xaml::ElementTheme theme);
+        void UpdateTheme(Microsoft::UI::Xaml::ElementTheme theme);
         winrt::event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler);
         void PropertyChanged(winrt::event_token const& token) noexcept;
         winrt::event_token ResultNotification(winrt::Windows::Foundation::EventHandler<winrt::Windows::Foundation::IInspectable> const& handler);
@@ -34,6 +35,7 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         bool IsAllowedNavigationUri(winrt::Windows::Foundation::Uri const& uri) const;
         void OnNavigationStarting(Microsoft::Web::WebView2::Core::CoreWebView2NavigationStartingEventArgs const& args);
         void SetStatus(std::wstring_view key, bool loading);
+        void UpdateImmersiveFrameTheme();
         void Notify(winrt::hstring const& name);
         winrt::Windows::Foundation::Uri m_captchaUri{nullptr};
         winrt::hstring m_status;
