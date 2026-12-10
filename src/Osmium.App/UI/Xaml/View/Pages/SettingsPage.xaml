@@ -52,13 +52,16 @@
                                     <ComboBoxItem x:Uid="Xaml_System_Content" />
                                 </ComboBox>
                             </controls:SettingsRowCard>
-                            <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
-                            <controls:SettingsRowCard x:Name="UiDisplayModeRow" IsGrouped="True" ShowIcon="False">
-                                <ComboBox x:Name="UiDisplayModeCombo" Style="{StaticResource OsmiumRowComboBoxStyle}"
-                                          SelectedIndex="{x:Bind ViewModel.UiDisplayModeIndex, Mode=TwoWay}" />
-                            </controls:SettingsRowCard>
                         </StackPanel>
                     </Border>
+                    <controls:SettingsRowCard x:Uid="Xaml_Set_UiMode_Title" Glyph="&#xEE5E;">
+                        <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                  SelectedIndex="{x:Bind ViewModel.UiDisplayModeIndex, Mode=TwoWay}">
+                            <ComboBoxItem x:Uid="Xaml_Set_UiWindowed_Content" />
+                            <ComboBoxItem x:Uid="Xaml_Set_UiMaximized_Content" />
+                            <ComboBoxItem x:Uid="Xaml_Set_UiFullscreen_Content" />
+                        </ComboBox>
+                    </controls:SettingsRowCard>
                     <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
                         <StackPanel>
                             <controls:SettingsRowCard x:Uid="Xaml_Set_CloseToTray_Title" IsGrouped="True" Glyph="&#xE8BB;">
@@ -239,11 +242,15 @@
                         <ToggleSwitch Style="{StaticResource OsmiumCompactToggleStyle}"
                                       IsOn="{x:Bind ViewModel.HostFixedFrameRate, Mode=TwoWay}" />
                     </controls:SettingsRowCard>
-                    <controls:SettingsRowCard x:Name="HostDisplayBehaviorRow">
-                        <ComboBox x:Name="HostDisplayBehaviorCombo"
-                                  Style="{StaticResource OsmiumRowComboBoxStyle}"
+                    <controls:SettingsRowCard x:Uid="Xaml_Host_DisplayBehavior_Title" Glyph="&#xF35A;">
+                        <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}" MinWidth="240" MaxWidth="360"
                                   IsEnabled="{x:Bind ViewModel.HostDisplayBehaviorEnabled, Mode=OneWay}"
-                                  SelectedIndex="{x:Bind ViewModel.HostDisplayBehaviorIndex, Mode=TwoWay}" />
+                                  SelectedIndex="{x:Bind ViewModel.HostDisplayBehaviorIndex, Mode=TwoWay}">
+                            <ComboBoxItem x:Uid="Xaml_Host_DisplayBehaviorUnchanged_Content" />
+                            <ComboBoxItem x:Uid="Xaml_Host_DisplayBehaviorExtend_Content" />
+                            <ComboBoxItem x:Uid="Xaml_Host_DisplayBehaviorPrimary_Content" />
+                            <ComboBoxItem x:Uid="Xaml_Host_DisplayBehaviorOnly_Content" />
+                        </ComboBox>
                     </controls:SettingsRowCard>
                     <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">
                         <StackPanel Spacing="10">

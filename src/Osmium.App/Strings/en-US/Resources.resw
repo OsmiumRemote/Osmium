@@ -5591,6 +5591,33 @@ Pairing code {2}</value>
   <data name="Xaml_Set_Theme_Title.Title" xml:space="preserve">
     <value>Appearance</value>
   </data>
+  <data name="Xaml_Set_UiMode_Title.Title" xml:space="preserve">
+    <value>Startup Window Mode</value>
+  </data>
+  <data name="Xaml_Set_UiWindowed_Content.Content" xml:space="preserve">
+    <value>Windowed</value>
+  </data>
+  <data name="Xaml_Set_UiMaximized_Content.Content" xml:space="preserve">
+    <value>Maximized</value>
+  </data>
+  <data name="Xaml_Set_UiFullscreen_Content.Content" xml:space="preserve">
+    <value>Fullscreen</value>
+  </data>
+  <data name="Xaml_Host_DisplayBehavior_Title.Title" xml:space="preserve">
+    <value>Display behavior when streaming</value>
+  </data>
+  <data name="Xaml_Host_DisplayBehaviorUnchanged_Content.Content" xml:space="preserve">
+    <value>Do not change</value>
+  </data>
+  <data name="Xaml_Host_DisplayBehaviorExtend_Content.Content" xml:space="preserve">
+    <value>Activate this display</value>
+  </data>
+  <data name="Xaml_Host_DisplayBehaviorPrimary_Content.Content" xml:space="preserve">
+    <value>Make this the primary display</value>
+  </data>
+  <data name="Xaml_Host_DisplayBehaviorOnly_Content.Content" xml:space="preserve">
+    <value>Use only this display</value>
+  </data>
   <data name="Xaml_Set_UiFullscreen_Text.Text" xml:space="preserve">
     <value>Fullscreen</value>
   </data>

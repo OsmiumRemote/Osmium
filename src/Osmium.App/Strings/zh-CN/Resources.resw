@@ -5591,6 +5591,33 @@
   <data name="Xaml_Set_Theme_Title.Title" xml:space="preserve">
     <value>外观主题</value>
   </data>
+  <data name="Xaml_Set_UiMode_Title.Title" xml:space="preserve">
+    <value>启动窗口模式</value>
+  </data>
+  <data name="Xaml_Set_UiWindowed_Content.Content" xml:space="preserve">
+    <value>标准窗口</value>
+  </data>
+  <data name="Xaml_Set_UiMaximized_Content.Content" xml:space="preserve">
+    <value>最大化</value>
+  </data>
+  <data name="Xaml_Set_UiFullscreen_Content.Content" xml:space="preserve">
+    <value>全屏</value>
+  </data>
+  <data name="Xaml_Host_DisplayBehavior_Title.Title" xml:space="preserve">
+    <value>串流后显示器行为</value>
+  </data>
+  <data name="Xaml_Host_DisplayBehaviorUnchanged_Content.Content" xml:space="preserve">
+    <value>不更改</value>
+  </data>
+  <data name="Xaml_Host_DisplayBehaviorExtend_Content.Content" xml:space="preserve">
+    <value>激活此显示器</value>
+  </data>
+  <data name="Xaml_Host_DisplayBehaviorPrimary_Content.Content" xml:space="preserve">
+    <value>设为主显示器</value>
+  </data>
+  <data name="Xaml_Host_DisplayBehaviorOnly_Content.Content" xml:space="preserve">
+    <value>仅使用此显示器</value>
+  </data>
   <data name="Xaml_Set_UiFullscreen_Text.Text" xml:space="preserve">
     <value>全屏</value>
   </data>

@@ -12,6 +12,7 @@ This is a working coverage ledger for the Windows migration. A mapped implementa
 - The active local change makes language and theme selectors persist on selection. `language` and `uiTheme` are read from and written to `settings.json`; the old local-profile copies no longer initialize those controls.
 - Theme changes now apply to the main window, open remote-session windows, shell/terminal windows, and the announcement window. `System` maps to `ElementTheme::Default`, allowing the OS theme to remain authoritative.
 - Language remains a restart-applied preference for this unpackaged app. `main.cpp` restores `PrimaryLanguageOverride` from the persisted preference before `Application::Start`; string lookup now uses the default MRT `ResourceLoader`, matching the local OpenNet implementation and XAML's resource context.
+- The SettingsPage's fixed startup-window-mode and host-display-behavior options now use XAML items and matching English/Chinese resource keys. Their index semantics are unchanged; broader page-layout parity remains open.
 - Static source review only. No compilation or runtime validation was performed. The page-by-page visual comparison and code-behind extraction are tracked in [UI_CODEBEHIND_MIGRATION_PLAN.md](UI_CODEBEHIND_MIGRATION_PLAN.md).
 
 
