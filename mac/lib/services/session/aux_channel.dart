@@ -334,14 +334,12 @@ class AuxTransferChannel {
     bool isHost = false,
     Future<Uint8List>? clipboardSource,
   }) : _isHost = isHost,
+       _clipboardSource = clipboardSource,
        _nextId = isHost ? 2 : 1,
        _startRetransmitMs = reliableUnderlyingTransport ? 600 : 200,
        _chunkRetransmitMs = reliableUnderlyingTransport ? 600 : 140,
        _maxBurst = reliableUnderlyingTransport ? 20 : 10 {
     _sendRaw = sendRaw;
-    unawaited(_loadClipboardIdentity(
-      clipboardSource ?? clipboardSourceUuid(getApplicationSupportDirectory),
-    ));
     _pumpTimer = Timer.periodic(
       const Duration(milliseconds: 20),
       (_) => _pump(),
@@ -401,6 +399,10 @@ class AuxTransferChannel {
       (publishClipboardFileOffer != null ? _nativeDemandClipboardCapability : 0);
   int _peerAuxCapabilities = 0;
   int _localInlineMiB = _defaultInlineMiB;
+  final Future<Uint8List>? _clipboardSource;
+  late final Future<void> _clipboardIdentity = _loadClipboardIdentity(
+    _clipboardSource ?? clipboardSourceUuid(getApplicationSupportDirectory),
+  );
   Uint8List? _localClipboardUuid;
   ClipboardPeer? _peerClipboardInfo;
   ClipboardSourceLease? _clipboardSourceLease;
@@ -636,6 +638,8 @@ class AuxTransferChannel {
     int clipboardInlineLimitBytes = _defaultInlineMiB * _mebibyte,
   }) {
     if (_disposed) return;
+    // A file-only AUX channel does not negotiate or initialize the clipboard.
+    unawaited(_clipboardIdentity);
     _clipboardEnabled = sharedClipboard;
     _fileEnabled = fileTransfer;
     if (!_isHost) _fileDirection = direction;
