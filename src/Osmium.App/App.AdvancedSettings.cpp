@@ -1,4 +1,4 @@
-module;
+﻿module;
 
 #include "XamlWorkaround.h"
 
@@ -191,7 +191,7 @@ namespace winrt::Osmium::implementation
             dialog.RequestedTheme(content.ActualTheme());
         dialog.Title(box_value(hstring(::Osmium::Core::LocalizationService::GetString(L"Adv_WarnDialogTitle"))));
         dialog.Content(box_value(hstring{}));
-        dialog.ContentTemplate(Application::Current().Resources().Lookup(
+        dialog.ContentTemplate(winrt::Microsoft::UI::Xaml::Application::Current().Resources().Lookup(
             box_value(hstring(L"AdvancedSettingsWarningTemplate"))).as<winrt::Microsoft::UI::Xaml::DataTemplate>());
         dialog.CloseButtonText(::Osmium::Core::LocalizationService::GetString(L"Dialog_Cancel"));
         dialog.DefaultButton(ContentDialogButton::Close);

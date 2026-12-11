@@ -1,0 +1,8 @@
+﻿namespace Osmium.Styles
+{
+    [default_interface]
+    runtimeclass AppResources : Microsoft.UI.Xaml.ResourceDictionary
+    {
+        AppResources();
+    }
+}

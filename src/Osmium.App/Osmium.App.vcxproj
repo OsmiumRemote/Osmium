@@ -110,6 +110,10 @@
     </PRIResource>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Styles\AppResources.xaml.h">
+      <DependentUpon>Styles\AppResources.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClInclude>
     <ClInclude Include="XamlGeneratedWorkaround.h" />
     <ApplicationDefinition Include="App.xaml" />
     <ClCompile Include="App.xaml.ixx">
@@ -284,13 +288,26 @@
     <ClCompile Include="Core\QuickLaunchHostService.ixx" />
     <ClCompile Include="Core\QuickLaunchHostService.cpp" />
     <ClCompile Include="Core\QuickLaunchLocalCatalog.cpp" />
+    <ClInclude Include="XamlWorkaround.h" />
+    <Page Include="Styles\AppResources.xaml">
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Themes\Generic.xaml" />
     <Page Include="UI\Shell\NotifyIconXamlHostWindow.xaml" />
+    <Midl Include="Styles\AppResources.idl">
+      <DependentUpon>Styles\AppResources.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Midl>
     <Midl Include="UI\Shell\NotifyIconXamlHostWindow.idl">
       <DependentUpon>UI\Shell\NotifyIconXamlHostWindow.xaml</DependentUpon>
     </Midl>
     <ClInclude Include="UI\Shell\NotifyIconXamlHostWindow.xaml.h">
       <DependentUpon>UI\Shell\NotifyIconXamlHostWindow.xaml</DependentUpon>
     </ClInclude>
+    <ClCompile Include="Styles\AppResources.xaml.cpp">
+      <DependentUpon>Styles\AppResources.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClCompile>
     <ClCompile Include="UI\Shell\NotifyIconXamlHostWindow.xaml.cpp">
       <DependentUpon>UI\Shell\NotifyIconXamlHostWindow.xaml</DependentUpon>
     </ClCompile>
@@ -353,7 +370,6 @@
     <ClInclude Include="UI\Xaml\Control\VolumeSliderMenuItem.h" />
     <ClCompile Include="UI\Xaml\Control\VolumeSliderMenuItem.cpp" />
     <Page Include="Styles\OsmiumDesignSystem.xaml" />
-    <Page Include="Styles\AppResources.xaml" />
     <ClCompile Include="UI\Xaml\View\Windows\AccountChallengePresenter.ixx" />
     <ClCompile Include="UI\Xaml\View\Windows\AccountChallengePresenter.cpp" />
     <Page Include="UI\Xaml\View\Windows\CloudCaptchaWindow.xaml" />

@@ -1803,7 +1803,7 @@ namespace winrt::Osmium::implementation
                 const auto userId = m_account && m_account->IsLoggedIn() && !m_account->IsLocked()
                     ? m_account->UserId() : std::wstring{};
                 m_quickLaunchHost->UpdatePolicy(userId, std::wstring(profile.deviceId),
-                    m_settingsModel.HostAllowQuickLaunch, profile.allowRemoteControl);
+                                                m_settingsModel.HostAllowQuickLaunch, profile.allowRemoteControl);
             }
             if (m_lanRemote) m_lanRemote->UpdateLocalName(std::wstring(profile.deviceName));
             m_signaling->UpdateDeviceIdentity(std::wstring(profile.deviceId), std::wstring(profile.deviceSecret));
@@ -5168,15 +5168,15 @@ namespace winrt::Osmium::implementation
                 m_signaling = std::make_unique<::Osmium::Core::SignalingClient>(*m_logging);
                 const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
                 m_account->SetLtokenChangedHandler([weak = get_weak(), dispatcher](std::wstring_view token)
-                                                    {
-                                                        if (!dispatcher) return;
-                                                        std::wstring snapshot(token);
-                                                        static_cast<void>(dispatcher.TryEnqueue([weak, token = std::move(snapshot)]
-                                                                                                {
-                                                                                                    if (auto app = weak.get(); app && !app->m_exiting && app->m_signaling)
-                                                                                                        app->m_signaling->UpdateAuthToken(token);
-                                                                                                }));
-                                                    });
+                                                   {
+                                                       if (!dispatcher) return;
+                                                       std::wstring snapshot(token);
+                                                       static_cast<void>(dispatcher.TryEnqueue([weak, token = std::move(snapshot)]
+                                                                                               {
+                                                                                                   if (auto app = weak.get(); app && !app->m_exiting && app->m_signaling)
+                                                                                                       app->m_signaling->UpdateAuthToken(token);
+                                                                                               }));
+                                                   });
                 m_signaling->SetMessageHandler([weak = get_weak(), dispatcher](
                     winrt::Windows::Data::Json::JsonObject const& message)
                     {
@@ -5206,7 +5206,10 @@ namespace winrt::Osmium::implementation
                                                       {
                                                           if (app->m_account)
                                                           {
-                                                              try { app->m_account->HandleRemoteRevoked(); }
+                                                              try
+                                                              {
+                                                                  app->m_account->HandleRemoteRevoked();
+                                                              }
                                                               catch (std::exception const& error)
                                                               {
                                                                   if (app->m_logging) app->m_logging->Warn(
@@ -5219,7 +5222,7 @@ namespace winrt::Osmium::implementation
                                                           }
                                                           app->OnAccountAuthenticated();
                                                           app->m_accountViewModel.AccountStatus(
-                                                              LocalizationService::GetString(L"Acc_ErrAuthRequired"));
+                                                              ::Osmium::Core::LocalizationService::GetString(L"Acc_ErrAuthRequired"));
                                                           if (app->m_logging) app->m_logging->Warn("Signaling account was revoked by the server");
                                                       }
                                                       else if (type == L"connect_challenge") app->m_accountViewModel.AccountStatus(L"Incoming remote connection challenge");
@@ -5345,7 +5348,7 @@ namespace winrt::Osmium::implementation
                                                                                                                 const auto remoteWindow = winrt::Microsoft::UI::GetWindowFromWindowId(window.AppWindow().Id());
                                                                                                                 if (app->m_remoteSessions)
                                                                                                                     app->m_remoteSessions->SetClientSessionWindowHandle(id,
-                                                                                                                        reinterpret_cast<std::uintptr_t>(remoteWindow));
+                                                                                                                                                                        reinterpret_cast<std::uintptr_t>(remoteWindow));
                                                                                                                 app->m_clientSessionWindows.insert_or_assign(id, window);
                                                                                                                 if (usePendingWindow)
                                                                                                                 {
@@ -5377,8 +5380,8 @@ namespace winrt::Osmium::implementation
                                                                                                                                      {
                                                                                                                                          if (args.WindowActivationState() == winrt::Microsoft::UI::Xaml::WindowActivationState::Deactivated)
                                                                                                                                          {
-                                                                                                                                         if (owner->m_remoteSessions)
-                                                                                                                                             owner->m_remoteSessions->RememberClientClipboardDeactivation(id);
+                                                                                                                                             if (owner->m_remoteSessions)
+                                                                                                                                                 owner->m_remoteSessions->RememberClientClipboardDeactivation(id);
                                                                                                                                              if (owner->m_activeClipboardSessionId == id)
                                                                                                                                              {
                                                                                                                                                  owner->m_activeClipboardSessionId.clear();
