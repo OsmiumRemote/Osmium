@@ -3,7 +3,12 @@
     x:Class="Osmium.UI.Xaml.View.Windows.ShellAssistanceWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid RowDefinitions="Auto,*">
+    <Grid x:Name="Root" RowDefinitions="Auto,*">
+        <Grid.Resources>
+            <ContentDialog x:Key="hostKeyDialog" x:Uid="Xaml_Shell_HostKeyDialog" DefaultButton="Close">
+                <TextBlock TextWrapping="Wrap" />
+            </ContentDialog>
+        </Grid.Resources>
         <StackPanel x:Name="LoginPanel" Grid.Row="0" Padding="20" Spacing="10" MaxWidth="720">
             <TextBlock x:Uid="Xaml_Secure_Shell_Text" FontSize="24" />
             <TextBlock x:Name="DeviceText" TextWrapping="Wrap" />

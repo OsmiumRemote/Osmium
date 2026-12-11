@@ -6245,4 +6245,13 @@
   <data name="Xaml_BossKeyDialog_Prompt.PlaceholderText" xml:space="preserve">
     <value>按住修饰键，再按字母、数字或功能键</value>
   </data>
+  <data name="Xaml_Shell_HostKeyDialog.Title" xml:space="preserve">
+    <value>确认被控机SSH主机密钥</value>
+  </data>
+  <data name="Xaml_Shell_HostKeyDialog.PrimaryButtonText" xml:space="preserve">
+    <value>信任此指纹</value>
+  </data>
+  <data name="Xaml_Shell_HostKeyDialog.CloseButtonText" xml:space="preserve">
+    <value>取消</value>
+  </data>
 </root>

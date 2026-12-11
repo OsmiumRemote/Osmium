@@ -61,13 +61,10 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
         InitializeComponent();
         if (!m_remoteTerminalMode) Title(L"Secure shell");
         m_dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        m_hostKeyDialog = winrt::Microsoft::UI::Xaml::Controls::ContentDialog{};
-        m_hostKeyDialog.Title(winrt::box_value(L"Verify SSH host key"));
-        m_hostKeyDialog.PrimaryButtonText(L"Trust and connect");
-        m_hostKeyDialog.CloseButtonText(L"Cancel");
-        m_hostKeyFingerprintText = winrt::Microsoft::UI::Xaml::Controls::TextBlock{};
-        m_hostKeyFingerprintText.TextWrapping(winrt::Microsoft::UI::Xaml::TextWrapping::Wrap);
-        m_hostKeyDialog.Content(m_hostKeyFingerprintText);
+        // Keep the trust prompt's fixed visual structure and localized button labels in XAML.
+        m_hostKeyDialog = Root().Resources().Lookup(winrt::box_value(L"hostKeyDialog")).as<
+            winrt::Microsoft::UI::Xaml::Controls::ContentDialog>();
+        m_hostKeyFingerprintText = m_hostKeyDialog.Content().as<winrt::Microsoft::UI::Xaml::Controls::TextBlock>();
         TerminalView().EnsureCoreWebView2Async().Completed([weak = get_weak()](auto const& action, auto const& status)
                                                            {
                                                                auto self = weak.get();
@@ -358,8 +355,11 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                                          }
                                          try
                                          {
-                                             self->m_hostKeyFingerprintText.Text(L"Server fingerprint: " + value);
-                                             self->m_hostKeyDialog.XamlRoot(self->Content().as<winrt::Microsoft::UI::Xaml::FrameworkElement>().XamlRoot());
+                                             const std::array arguments{ value };
+                                             self->m_hostKeyFingerprintText.Text(winrt::hstring(
+                                                 ::Osmium::Core::LocalizationService::Format(L"Shell_VerifyFingerprintFmt", arguments)));
+                                             self->m_hostKeyDialog.XamlRoot(self->Root().XamlRoot());
+                                             self->m_hostKeyDialog.RequestedTheme(self->Root().ActualTheme());
                                              self->m_hostKeyDialog.ShowAsync().Completed([accepted](auto const& operation, auto const& status)
                                                                                          {
                                                                                              try
