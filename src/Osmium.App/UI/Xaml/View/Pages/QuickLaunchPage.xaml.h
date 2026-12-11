@@ -3,7 +3,6 @@
 import std;
 import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Microsoft.UI.Xaml;
-import winrt.Microsoft.UI.Xaml.Media.Animation;
 import winrt.Microsoft.UI.Xaml.Media.Imaging;
 import winrt.Windows.Foundation;
 import winrt.Osmium.ViewModels;
@@ -40,9 +39,7 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         void ApplyInitialPresentation();
         void TransitionPage(bool open);
         void TransitionWizardStep(std::int32_t step);
-        void ResetPageTransforms();
-        void ResetStepTransforms();
-        static void StopStoryboard(winrt::Microsoft::UI::Xaml::Media::Animation::Storyboard& storyboard);
+        void SetNavigationVisualState(winrt::hstring const& state, bool useTransitions);
         void StartIconLoad(Microsoft::UI::Xaml::Controls::Image const& image);
         static winrt::fire_and_forget LoadIconAsync(
             winrt::weak_ref<QuickLaunchPage> page, winrt::hstring expectedDataUri, bool grayscale);
@@ -57,12 +54,6 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         std::unordered_map<std::wstring, winrt::Microsoft::UI::Xaml::Media::Imaging::BitmapImage> m_iconCache;
         std::unordered_map<std::wstring, winrt::Microsoft::UI::Xaml::Media::Imaging::BitmapImage> m_grayscaleIconCache;
         std::set<std::pair<std::wstring, bool>> m_pendingIconLoads;
-        // Page and stage animations may overlap, so stopping one transition must not cancel the other.
-        // 页面切换与向导步骤切换可短暂重叠，因此分别持有 Storyboard（动画时间线）。
-        winrt::Microsoft::UI::Xaml::Media::Animation::Storyboard m_pageTransition{ nullptr };
-        winrt::Microsoft::UI::Xaml::Media::Animation::Storyboard m_stepTransition{ nullptr };
-        std::uint64_t m_pageTransitionGeneration{};
-        std::uint64_t m_stepTransitionGeneration{};
         std::int32_t m_displayedWizardStep{};
         bool m_isWizardOpen{};
         bool m_viewModelPropertyChangedSubscribed{};

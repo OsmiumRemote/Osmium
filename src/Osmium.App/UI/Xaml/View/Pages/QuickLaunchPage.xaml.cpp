@@ -8,71 +8,20 @@
 import std;
 import winrt.Windows.Foundation;
 import winrt.Microsoft.UI.Xaml.Media;
-import winrt.Microsoft.UI.Xaml.Media.Animation;
 import Osmium.UI.Xaml.Services.QuickLaunchIconService;
 
 namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 {
     using namespace Microsoft::UI::Xaml;
     using namespace Microsoft::UI::Xaml::Controls;
-    namespace Animation = Microsoft::UI::Xaml::Media::Animation;
 
     namespace
     {
-        template<typename Completion>
-        void AnimateHorizontalSwap(
-            Microsoft::UI::Xaml::Media::Animation::Storyboard& activeStoryboard,
-            UIElement const& outgoing, Microsoft::UI::Xaml::Media::TranslateTransform const& outgoingTransform,
-            UIElement const& incoming, Microsoft::UI::Xaml::Media::TranslateTransform const& incomingTransform,
-            bool forward, Completion&& completed)
+        winrt::hstring WizardVisualStateName(std::int32_t step)
         {
-            using namespace Microsoft::UI::Xaml::Media::Animation;
-
-            // Match the legacy wizard: the old panel leaves immediately; the new panel slides and fades in.
-            // 向导面板切换（wizard transition）复刻旧版的进入滑动和淡入效果。
-            outgoing.Visibility(Visibility::Collapsed);
-            outgoing.Opacity(1.0);
-            outgoing.IsHitTestVisible(true);
-            outgoingTransform.X(0.0);
-
-            const double startX = forward ? 48.0 : -48.0;
-            incoming.Visibility(Visibility::Visible);
-            incoming.IsHitTestVisible(true);
-            incomingTransform.X(startX);
-            incoming.Opacity(0.0);
-
-            Storyboard storyboard;
-            DoubleAnimation slide;
-            slide.From(startX);
-            slide.To(0.0);
-            slide.Duration(Duration{ std::chrono::milliseconds(260), DurationType::TimeSpan });
-            slide.FillBehavior(FillBehavior::Stop);
-            ExponentialEase slideEase;
-            slideEase.Exponent(5.0);
-            slideEase.EasingMode(EasingMode::EaseOut);
-            slide.EasingFunction(slideEase);
-            Storyboard::SetTarget(slide, incomingTransform);
-            Storyboard::SetTargetProperty(slide, L"X");
-
-            DoubleAnimation fade;
-            fade.From(0.0);
-            fade.To(1.0);
-            fade.Duration(Duration{ std::chrono::milliseconds(210), DurationType::TimeSpan });
-            fade.FillBehavior(FillBehavior::Stop);
-            CubicEase fadeEase;
-            fadeEase.EasingMode(EasingMode::EaseOut);
-            fade.EasingFunction(fadeEase);
-            Storyboard::SetTarget(fade, incoming);
-            Storyboard::SetTargetProperty(fade, L"Opacity");
-
-            storyboard.Children().Append(slide);
-            storyboard.Children().Append(fade);
-            storyboard.Completed([completed = std::forward<Completion>(completed)](auto const&, auto const&) mutable
-            {
-                completed();
-            });
-            activeStoryboard = std::move(storyboard);
-            activeStoryboard.Begin();
+            if (step <= 0) return winrt::hstring{ L"WizardHost" };
+            if (step == 1) return winrt::hstring{ L"WizardPath" };
+            return winrt::hstring{ L"WizardConfirm" };
         }
     }
 
@@ -99,8 +48,6 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     {
         if (m_viewModelPropertyChangedSubscribed && m_viewModel)
             m_viewModel.PropertyChanged(m_viewModelPropertyChangedToken);
-        StopStoryboard(m_pageTransition);
-        StopStoryboard(m_stepTransition);
     }
 
     void QuickLaunchPage::OnViewModelPropertyChanged(hstring const& propertyName)
@@ -113,8 +60,6 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
             else
             {
                 m_displayedWizardStep = step;
-                StopStoryboard(m_stepTransition);
-                ResetStepTransforms();
             }
         }
         else if (propertyName == L"IsAddWizardOpen")
@@ -131,116 +76,28 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
     {
         m_isWizardOpen = m_viewModel.IsAddWizardOpen();
         m_displayedWizardStep = m_viewModel.WizardStep();
-        LauncherMainView().Visibility(m_isWizardOpen ? Visibility::Collapsed : Visibility::Visible);
-        AddWizardView().Visibility(m_isWizardOpen ? Visibility::Visible : Visibility::Collapsed);
-        ResetPageTransforms();
-        ResetStepTransforms();
+        SetNavigationVisualState(m_isWizardOpen ? WizardVisualStateName(m_displayedWizardStep) : winrt::hstring{ L"Launcher" }, false);
     }
 
     void QuickLaunchPage::TransitionPage(bool open)
     {
-        StopStoryboard(m_pageTransition);
-        StopStoryboard(m_stepTransition);
-        ++m_pageTransitionGeneration;
-        ++m_stepTransitionGeneration;
-        ResetPageTransforms();
-        ResetStepTransforms();
-
-        const auto generation = m_pageTransitionGeneration;
-        const auto weak = get_weak();
-        if (open)
-        {
-            AnimateHorizontalSwap(m_pageTransition, LauncherMainView(), LauncherMainTransform(), AddWizardView(),
-                AddWizardTransform(), true, [weak, generation, target = AddWizardView(), transform = AddWizardTransform()]
-                {
-                    if (auto self = weak.get(); self && self->m_pageTransitionGeneration == generation)
-                    {
-                        transform.X(0.0);
-                        target.Opacity(1.0);
-                        self->m_pageTransition = nullptr;
-                    }
-                });
-        }
-        else
-        {
-            AnimateHorizontalSwap(m_pageTransition, AddWizardView(), AddWizardTransform(), LauncherMainView(),
-                LauncherMainTransform(), false, [weak, generation, target = LauncherMainView(), transform = LauncherMainTransform()]
-                {
-            if (auto self = weak.get(); self && self->m_pageTransitionGeneration == generation)
-                    {
-                        transform.X(0.0);
-                        target.Opacity(1.0);
-                        self->m_pageTransition = nullptr;
-                    }
-                });
-        }
+        m_isWizardOpen = open;
+        SetNavigationVisualState(open ? WizardVisualStateName(m_displayedWizardStep) : winrt::hstring{ L"Launcher" }, true);
     }
 
     void QuickLaunchPage::TransitionWizardStep(std::int32_t step)
     {
         step = std::clamp(step, 0, 2);
         if (step == m_displayedWizardStep) return;
-
-        StopStoryboard(m_stepTransition);
-        ResetStepTransforms();
-        const auto previous = m_displayedWizardStep;
         m_displayedWizardStep = step;
-        const auto panel = [this](std::int32_t index) -> UIElement
-        {
-            if (index == 0) return StepPanelSelectHost();
-            if (index == 1) return StepPanelSelectPath();
-            return StepPanelConfirmAdd();
-        };
-        const auto transform = [this](std::int32_t index) -> Microsoft::UI::Xaml::Media::TranslateTransform
-        {
-            if (index == 0) return StepSelectHostTransform();
-            if (index == 1) return StepSelectPathTransform();
-            return StepConfirmAddTransform();
-        };
-
-        const auto generation = ++m_stepTransitionGeneration;
-        const bool forward = step > previous;
-        const auto incoming = panel(step);
-        const auto incomingTransform = transform(step);
-        const auto weak = get_weak();
-        AnimateHorizontalSwap(m_stepTransition, panel(previous), transform(previous), incoming, incomingTransform,
-            forward, [weak, generation, incoming, incomingTransform]
-            {
-                if (auto self = weak.get(); self && self->m_stepTransitionGeneration == generation)
-                {
-                    incomingTransform.X(0.0);
-                    incoming.Opacity(1.0);
-                    self->m_stepTransition = nullptr;
-                }
-            });
+        if (m_isWizardOpen) SetNavigationVisualState(WizardVisualStateName(step), true);
     }
 
-    void QuickLaunchPage::ResetPageTransforms()
+    void QuickLaunchPage::SetNavigationVisualState(winrt::hstring const& state, bool useTransitions)
     {
-        LauncherMainTransform().X(0.0);
-        AddWizardTransform().X(0.0);
-        LauncherMainView().Opacity(1.0);
-        AddWizardView().Opacity(1.0);
-    }
-
-    void QuickLaunchPage::ResetStepTransforms()
-    {
-        StepSelectHostTransform().X(0.0);
-        StepSelectPathTransform().X(0.0);
-        StepConfirmAddTransform().X(0.0);
-        StepPanelSelectHost().Opacity(1.0);
-        StepPanelSelectPath().Opacity(1.0);
-        StepPanelConfirmAdd().Opacity(1.0);
-        StepPanelSelectHost().Visibility(m_displayedWizardStep == 0 ? Visibility::Visible : Visibility::Collapsed);
-        StepPanelSelectPath().Visibility(m_displayedWizardStep == 1 ? Visibility::Visible : Visibility::Collapsed);
-        StepPanelConfirmAdd().Visibility(m_displayedWizardStep == 2 ? Visibility::Visible : Visibility::Collapsed);
-    }
-
-    void QuickLaunchPage::StopStoryboard(Animation::Storyboard& storyboard)
-    {
-        if (!storyboard) return;
-        storyboard.Stop();
-        storyboard = nullptr;
+        // XAML owns the timelines; the state manager stops an interrupted transition before applying the next state.
+        if (!VisualStateManager::GoToState(*this, state, useTransitions))
+            winrt::throw_hresult(E_UNEXPECTED);
     }
 
     void QuickLaunchPage::AppIcon_Loaded(winrt::Windows::Foundation::IInspectable const& sender, RoutedEventArgs const&)

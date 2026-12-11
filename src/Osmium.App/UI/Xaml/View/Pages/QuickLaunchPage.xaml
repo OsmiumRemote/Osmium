@@ -91,7 +91,148 @@
         </DataTemplate>
     </Page.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <!-- GoToState resolves a Control's implementation root; keep this group on the Page's direct content root. -->
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="QuickLaunchNavigation">
+                <VisualState x:Name="Launcher">
+                    <VisualState.Setters>
+                        <Setter Target="LauncherMainView.Visibility" Value="Visible" />
+                        <Setter Target="AddWizardView.Visibility" Value="Collapsed" />
+                        <Setter Target="StepPanelSelectHost.Visibility" Value="Collapsed" />
+                        <Setter Target="StepPanelSelectPath.Visibility" Value="Collapsed" />
+                        <Setter Target="StepPanelConfirmAdd.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WizardHost">
+                    <VisualState.Setters>
+                        <Setter Target="LauncherMainView.Visibility" Value="Collapsed" />
+                        <Setter Target="AddWizardView.Visibility" Value="Visible" />
+                        <Setter Target="StepPanelSelectHost.Visibility" Value="Visible" />
+                        <Setter Target="StepPanelSelectPath.Visibility" Value="Collapsed" />
+                        <Setter Target="StepPanelConfirmAdd.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WizardPath">
+                    <VisualState.Setters>
+                        <Setter Target="LauncherMainView.Visibility" Value="Collapsed" />
+                        <Setter Target="AddWizardView.Visibility" Value="Visible" />
+                        <Setter Target="StepPanelSelectHost.Visibility" Value="Collapsed" />
+                        <Setter Target="StepPanelSelectPath.Visibility" Value="Visible" />
+                        <Setter Target="StepPanelConfirmAdd.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WizardConfirm">
+                    <VisualState.Setters>
+                        <Setter Target="LauncherMainView.Visibility" Value="Collapsed" />
+                        <Setter Target="AddWizardView.Visibility" Value="Visible" />
+                        <Setter Target="StepPanelSelectHost.Visibility" Value="Collapsed" />
+                        <Setter Target="StepPanelSelectPath.Visibility" Value="Collapsed" />
+                        <Setter Target="StepPanelConfirmAdd.Visibility" Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualStateGroup.Transitions>
+                    <VisualTransition To="Launcher">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="LauncherMainTransform" Storyboard.TargetProperty="X"
+                                             From="-48" To="0" Duration="0:0:0.26" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><ExponentialEase Exponent="5" EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="LauncherMainView" Storyboard.TargetProperty="Opacity"
+                                             From="0" To="1" Duration="0:0:0.21" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </VisualTransition>
+                    <VisualTransition From="Launcher" To="WizardHost">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="AddWizardTransform" Storyboard.TargetProperty="X"
+                                             From="48" To="0" Duration="0:0:0.26" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><ExponentialEase Exponent="5" EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="AddWizardView" Storyboard.TargetProperty="Opacity"
+                                             From="0" To="1" Duration="0:0:0.21" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </VisualTransition>
+                    <VisualTransition From="WizardPath" To="WizardHost">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="StepSelectHostTransform" Storyboard.TargetProperty="X"
+                                             From="-48" To="0" Duration="0:0:0.26" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><ExponentialEase Exponent="5" EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="StepPanelSelectHost" Storyboard.TargetProperty="Opacity"
+                                             From="0" To="1" Duration="0:0:0.21" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </VisualTransition>
+                    <VisualTransition From="WizardConfirm" To="WizardHost">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="StepSelectHostTransform" Storyboard.TargetProperty="X"
+                                             From="-48" To="0" Duration="0:0:0.26" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><ExponentialEase Exponent="5" EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="StepPanelSelectHost" Storyboard.TargetProperty="Opacity"
+                                             From="0" To="1" Duration="0:0:0.21" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </VisualTransition>
+                    <VisualTransition From="WizardHost" To="WizardPath">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="StepSelectPathTransform" Storyboard.TargetProperty="X"
+                                             From="48" To="0" Duration="0:0:0.26" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><ExponentialEase Exponent="5" EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="StepPanelSelectPath" Storyboard.TargetProperty="Opacity"
+                                             From="0" To="1" Duration="0:0:0.21" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </VisualTransition>
+                    <VisualTransition From="WizardConfirm" To="WizardPath">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="StepSelectPathTransform" Storyboard.TargetProperty="X"
+                                             From="-48" To="0" Duration="0:0:0.26" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><ExponentialEase Exponent="5" EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="StepPanelSelectPath" Storyboard.TargetProperty="Opacity"
+                                             From="0" To="1" Duration="0:0:0.21" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </VisualTransition>
+                    <VisualTransition From="WizardPath" To="WizardConfirm">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="StepConfirmAddTransform" Storyboard.TargetProperty="X"
+                                             From="48" To="0" Duration="0:0:0.26" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><ExponentialEase Exponent="5" EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="StepPanelConfirmAdd" Storyboard.TargetProperty="Opacity"
+                                             From="0" To="1" Duration="0:0:0.21" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </VisualTransition>
+                    <VisualTransition From="WizardHost" To="WizardConfirm">
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="StepConfirmAddTransform" Storyboard.TargetProperty="X"
+                                             From="48" To="0" Duration="0:0:0.26" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><ExponentialEase Exponent="5" EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                            <DoubleAnimation Storyboard.TargetName="StepPanelConfirmAdd" Storyboard.TargetProperty="Opacity"
+                                             From="0" To="1" Duration="0:0:0.21" FillBehavior="Stop">
+                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                            </DoubleAnimation>
+                        </Storyboard>
+                    </VisualTransition>
+                </VisualStateGroup.Transitions>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <Grid>
+            <!-- Page and wizard-stage visibility and transition timelines are owned by this XAML state group. -->
+
         <StackPanel x:Name="LauncherMainView" Padding="24,16,24,24" Spacing="16">
             <StackPanel.RenderTransform>
                 <TranslateTransform x:Name="LauncherMainTransform" />

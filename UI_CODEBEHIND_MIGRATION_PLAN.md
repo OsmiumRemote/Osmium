@@ -1,7 +1,7 @@
 # UI XAML and code-behind migration plan
 
 Updated: 2026-12-11  
-Reference: local `feat/cpp` worktree at `d209209`, with the subsequent Remote Session title-tab batch tracked below.
+Reference: local `feat/cpp` worktree at `b6a80af`, with the current Quick Launch XAML transition extraction tracked below.
 
 This plan covers visual controls that are currently assembled in C++ code-behind and the remaining screen-by-screen layout parity review. It does not treat all code-behind as a problem: Win32 integration, window lifetime, pointer/input hooks, native capture setup, and event adapters still belong in C++ where they express platform behavior.
 
@@ -27,7 +27,7 @@ Static source inspection found UI construction mixed into application orchestrat
 | Appearance preferences and window theme refresh | `App.xaml.cpp`, `Core/LocalizationService.cpp`, `AccountChallengePresenter.cpp`, `CloudCaptchaWindow.xaml.cpp`, `WindowThemeService.cpp` | Preference persistence/restart policy and app-owned window refresh now live in `App.Appearance.cpp`; `auto` leaves the new process language override unset, while explicit languages are applied before XAML startup. Active CAPTCHA windows follow the selected theme; the native frame reads the root's `ActualTheme`, and caption button colors are reset for `System` |
 | Boss-key capture dialog | `MainWindow.xaml`, `App.BossKey.cpp` | The dialog and read-only capture TextBox now live in MainWindow XAML; C++ retains modifier/key capture and hotkey registration. An event revoker removes the capture handler when the dialog closes |
 | SSH host-key trust prompt | `ShellAssistanceWindow.xaml`, `ShellAssistanceWindow.xaml.cpp` | The ContentDialog and fingerprint text block now live in XAML with localized title/actions; C++ still owns the fingerprint comparison, cancellation/deadline, trust decision and session lifecycle |
-| Quick Launch page and wizard transitions | `QuickLaunchPage.xaml`, `QuickLaunchPage.xaml.cpp` | The three-stage page, host/browser/preview templates, stepper, transforms and content layout are in XAML. C++ still constructs the page/step Storyboards and their `DoubleAnimation`/easing objects because the outgoing/incoming targets and direction vary and transitions are cancelled by generation. See the focused extraction plan below |
+| Quick Launch page and wizard transitions | `QuickLaunchPage.xaml`, `QuickLaunchPage.xaml.cpp` | The three-stage page, host/browser/preview templates, stepper, transforms and content layout are in XAML. Page/stage state transitions, slide/fade timings and easing now live in XAML VisualState resources; C++ only selects the named state and checks that it exists. Rapid interruption and unload behavior still need runtime verification |
 | Device and audio menu items | `RemoteSessionWindow.HostDisplaySettings.cpp`, `RemoteSessionWindow.AudioVolume.cpp` | Consider data-bound menu items where the control supports the needed template/command behavior; retain code that depends on live OS device enumeration |
 
 The SettingsPage batches restore the legacy standalone icon row for startup window mode and the host-display selector's icon and 240–360 DIP width limits. Fixed startup/host choices and the launch-animation, keep-awake, boss-key, automatic-relay, fixed-frame-rate, wake-display, energy-saver, capture-permission, driver-approval, host-alert, popup, and host-session-lock labels now live in XAML resources. Remaining settings handlers and layout still need review.
@@ -73,13 +73,11 @@ Compare the local C# baseline and C++ XAML for Main Window/navigation, Remote Ho
 
 After each view's controls and state are bound, split large remaining C++ files only along stable behavior boundaries (for example audio, display settings, keyboard hooks, or terminal lifetime). Keep generated XAML connector methods and required event handlers intact. Re-run the per-file crosswalk and resolve every `partial`, `missing`, or `candidate` entry before calling the UI migration complete.
 
-### Quick Launch transition extraction plan
+### Quick Launch transition implementation and verification
 
-The legacy wizard already uses the same 260 ms horizontal slide, 210 ms opacity fade, exponential slide ease, cubic fade ease, and separate page/stage transitions. The C++ page currently creates those animation objects dynamically so it can switch among the main page and three stage panels, choose forward/backward offsets, stop an in-flight transition, and ignore stale completion callbacks.
+The three-stage host → browse → review wizard now uses named `VisualState` states and `VisualTransition` storyboards in `QuickLaunchPage.xaml`. XAML defines the 48-DIP offsets, 260 ms slide, 210 ms opacity fade, exponential slide ease, cubic fade ease, and the main-page/stage targets. The state group is attached to the Page's direct ScrollViewer content root because WinUI resolves `GoToState` through the Control implementation root. C++ maps the current ViewModel page/step to `Launcher`, `WizardHost`, `WizardPath`, or `WizardConfirm`; `VisualStateManager` owns and interrupts the XAML timelines, replacing the previous runtime `Storyboard` construction and completion-generation callbacks.
 
-Move the animation definitions into named XAML `Storyboard` resources with explicit targets for the page enter/exit pair and each wizard-stage transition direction. Keep a thin page adapter that selects the resource from `(transition kind, source step, destination step)`, sets visibility/input state, stops the previous storyboard, and retains the generation check before finalizing transforms. Do not let a storyboard completion callback capture an unowned page or an obsolete target. Verify repeated `Begin`/`Stop` behavior for a resource in the current WinUI version before sharing one resource instance; if reuse is not supported, use separate XAML storyboard instances per direction.
-
-Acceptance: C++ no longer constructs `Storyboard`, `DoubleAnimation`, `ExponentialEase`, or `CubicEase`; the slide distance, duration, easing, and targets are inspectable in XAML; opening, closing, back/next navigation, rapid repeated step changes, and page destruction preserve the current generation and cleanup behavior. Runtime verification is pending because the local Visual Studio toolchain is unavailable.
+Static inspection confirms there are no `Storyboard`, `DoubleAnimation`, or easing objects constructed in `QuickLaunchPage.xaml.cpp`. Runtime verification is still required for opening/closing the wizard, forward/back navigation, direct state changes, rapid repeated transitions, and page unload/destruction; the local Visual Studio toolchain remains unavailable.
 
 ### Account device management parity plan
 
