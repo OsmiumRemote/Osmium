@@ -859,7 +859,9 @@ public sealed partial class SettingsPage : Page
         AboutPlatformWindowsText.Text = LocalizationService.GetString("About_PlatformWindows");
         AboutPlatformAndroidText.Text = LocalizationService.GetString("About_PlatformAndroid");
         AboutPlatformMacText.Text = LocalizationService.GetString("About_PlatformMac");
-        AboutPlatformIosText.Text = LocalizationService.GetString("About_PlatformIos");
+        var iosLabel = LocalizationService.GetString("About_PlatformIos");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(AboutPlatformIosLogo, iosLabel);
+        ToolTipService.SetToolTip(AboutPlatformIosLogo, iosLabel);
         AboutFooterCopyrightText.Text = LocalizationService.GetString("About_Copyright");
         AboutVersionText.Text = LocalizationService.Format("About_VersionFmt", AppVersionInfo.Current);
         RowAboutVersion.Title = LocalizationService.GetString("About_RowVersion");
