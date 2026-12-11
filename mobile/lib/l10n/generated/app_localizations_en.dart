@@ -2996,4 +2996,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cropAvatarConfirm => 'Confirm & upload';
+  @override
+  String get editDeviceAnnotations => 'Note and color tag';
+
+  @override
+  String get deviceNote => 'Device note';
+
+  @override
+  String get deviceTagColor => 'Tag color';
+
+  @override
+  String get deviceAnnotationsSaveFailed => 'Could not save. Try again later.';
+
+  @override
+  String get deviceTagNone => 'Default color';
+
+  @override
+  String get deviceTagBlue => 'Blue';
+
+  @override
+  String get deviceTagGreen => 'Green';
+
+  @override
+  String get deviceTagOrange => 'Orange';
+
+  @override
+  String get deviceTagRed => 'Red';
+
+  @override
+  String get deviceTagPurple => 'Purple';
+
+  @override
+  String deviceNoteLimit(int limit) => 'The note can contain up to $limit characters';
 }

@@ -4,6 +4,7 @@ import { C, TextStyles } from '../common/Theme';
 import { AppIcon } from '../common/Icons';
 import { Layout } from '../common/Layout';
 import { T } from '../common/I18n';
+import { deviceAnnotationTags, deviceNoteLimit, deviceTagLabel, deviceTagTint } from '../common/DeviceAnnotations';
 import {
   AccountSession,
   Device,
@@ -54,6 +55,10 @@ struct Index {
   @State renaming: boolean = false;
   @State requestingRemoteUpdate: boolean = false;
   @State renameText: string = '';
+  @State editingAnnotations: boolean = false;
+  @State savingAnnotations: boolean = false;
+  @State annotationNote: string = '';
+  @State annotationColor: string = '';
   @State showSplash: boolean = true;
   @State vpWidth: number = 360;
 
@@ -243,6 +248,7 @@ struct Index {
   private openActions(device: Device): void {
     this.actionDevice = device;
     this.renaming = false;
+    this.editingAnnotations = false;
     this.renameText = device.displayName();
     this.showActions = true;
   }
@@ -306,6 +312,43 @@ struct Index {
         }
       }
     });
+  }
+
+  private async saveDeviceAnnotations(): Promise<void> {
+    const session = this.session;
+    if (session === null || session.isDemo || this.savingAnnotations) return;
+    const deviceId = this.actionDevice.deviceId;
+    const note = this.annotationNote.replace(/\r\n?/g, '\n').trim();
+    if (Array.from(note).length > deviceNoteLimit) {
+      this.toast(this.trf('备注最多{0}个字符', deviceNoteLimit.toString()));
+      return;
+    }
+    const color = this.annotationColor;
+    this.savingAnnotations = true;
+    try {
+      const result = await OsmiumApi.updateDeviceAnnotations(session, deviceId, note, color);
+      if (this.session?.userId !== session.userId) return;
+      if (!result.ok) {
+        this.toast(this.tr(result.message));
+        return;
+      }
+      this.devices = this.devices.map((device: Device): Device => {
+        if (device.deviceId === deviceId) {
+          device.note = note;
+          device.tagColor = color;
+        }
+        return device;
+      });
+      if (this.actionDevice.deviceId === deviceId) {
+        this.actionDevice.note = note;
+        this.actionDevice.tagColor = color;
+        this.editingAnnotations = false;
+      }
+    } catch (_) {
+      if (this.session?.userId === session.userId) this.toast(this.tr('保存失败，请稍后重试'));
+    } finally {
+      this.savingAnnotations = false;
+    }
   }
 
   private async applyRename(): Promise<void> {
@@ -526,7 +569,55 @@ struct Index {
         .strokeWidth(0.7)
         .color(C.line(this.isDark))
 
-      if (this.renaming) {
+      if (this.editingAnnotations) {
+        Column({ space: 12 }) {
+          TextArea({ text: this.annotationNote, placeholder: this.tr('设备备注') })
+            .fontSize(TextStyles.body2)
+            .fontColor(C.text(this.isDark))
+            .backgroundColor(C.fill(this.isDark))
+            .borderRadius(C.radiusSmall)
+            .maxLength(deviceNoteLimit * 2)
+            .height(90)
+            .enabled(!this.savingAnnotations)
+            .onChange((value: string) => { this.annotationNote = value; })
+          Text(this.tr('标签颜色'))
+            .fontColor(C.text(this.isDark))
+            .fontSize(TextStyles.body2)
+            .width('100%')
+          Row({ space: 8 }) {
+            ForEach(deviceAnnotationTags, (tag: string) => {
+              Stack() {
+                Circle()
+                  .width(20)
+                  .height(20)
+                  .fill(deviceTagTint(tag, this.isDark, Color.Transparent))
+              }
+              .width(36)
+              .height(36)
+              .borderRadius(18)
+              .border({ width: tag === this.annotationColor ? 2 : 1,
+                color: tag === this.annotationColor ? C.brand : C.line(this.isDark) })
+              .accessibilityText(this.tr(deviceTagLabel(tag)))
+              .onClick(() => {
+                if (!this.savingAnnotations) this.annotationColor = tag;
+              })
+            }, (tag: string) => tag + (this.annotationColor === tag ? ':selected' : ''))
+          }
+          .width('100%')
+          Row({ space: 10 }) {
+            Button(this.tr('取消'))
+              .enabled(!this.savingAnnotations)
+              .onClick(() => { this.editingAnnotations = false; })
+            Button(this.tr('保存'))
+              .enabled(!this.savingAnnotations)
+              .onClick(() => { this.saveDeviceAnnotations(); })
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.End)
+        }
+        .width('100%')
+        .padding({ top: 10, bottom: 6 })
+      } else if (this.renaming) {
         Column({ space: 12 }) {
           Row() {
             Text(this.tr('重命名设备'))
@@ -582,6 +673,13 @@ struct Index {
         this.sheetAction('edit', '重命名设备', '仅修改本账号中的显示名称', C.brand, false, () => {
           this.renaming = true;
         })
+        if (this.session !== null && !this.session.isDemo) {
+          this.sheetAction('edit', '备注和颜色标签', '', C.brand, false, () => {
+            this.annotationNote = this.actionDevice.note;
+            this.annotationColor = this.actionDevice.tagColor;
+            this.editingAnnotations = true;
+          })
+        }
         if (this.actionDevice.allowRemotePower) {
           this.sheetAction('power', this.actionDevice.isOnline ? '远程关机' : '远程开机',
             '通过主机端执行电源操作', C.brand, false, () => {

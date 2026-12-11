@@ -953,5 +953,23 @@
   "cropAvatarRotate": "Rotate",
   "cropAvatarReset": "Reset",
   "cropAvatarCancel": "Cancel",
-  "cropAvatarConfirm": "Confirm & upload"
+  "cropAvatarConfirm": "Confirm & upload",
+  "editDeviceAnnotations": "Note and color tag",
+  "deviceNote": "Device note",
+  "deviceTagColor": "Tag color",
+  "deviceAnnotationsSaveFailed": "Could not save. Try again later.",
+  "deviceTagNone": "Default color",
+  "deviceTagBlue": "Blue",
+  "deviceTagGreen": "Green",
+  "deviceTagOrange": "Orange",
+  "deviceTagRed": "Red",
+  "deviceTagPurple": "Purple",
+  "deviceNoteLimit": "The note can contain up to {limit} characters",
+  "@deviceNoteLimit": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  }
 }

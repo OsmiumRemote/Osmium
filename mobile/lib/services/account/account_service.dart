@@ -2268,6 +2268,27 @@ class AccountService {
     }
   }
 
+  Future<AccountApiResult<Map<String, dynamic>>> updateDeviceAnnotations(
+    String deviceId,
+    String note,
+    String? tagColor,
+  ) async {
+    try {
+      final response = await _sendAuthed(
+        'POST',
+        '/api/account/devices/annotations',
+        body: {
+          'device_id': DeviceIdentity.normalizeDeviceId(deviceId),
+          'note': note,
+          'tag_color': tagColor,
+        },
+      );
+      return _parseEnvelope(response, (data) => data);
+    } on DioException {
+      return const AccountApiResult(ok: false, httpStatusCode: 0);
+    }
+  }
+
   Future<AccountApiResult<List<AccountDeviceDto>>> renameDevice(
     String deviceId,
     String customName,

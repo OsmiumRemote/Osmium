@@ -952,5 +952,23 @@
   "cropAvatarRotate": "旋转",
   "cropAvatarReset": "重置",
   "cropAvatarCancel": "取消",
-  "cropAvatarConfirm": "确认并上传"
+  "cropAvatarConfirm": "确认并上传",
+  "editDeviceAnnotations": "备注和颜色标签",
+  "deviceNote": "设备备注",
+  "deviceTagColor": "标签颜色",
+  "deviceAnnotationsSaveFailed": "保存失败，请稍后重试",
+  "deviceTagNone": "默认颜色",
+  "deviceTagBlue": "蓝色",
+  "deviceTagGreen": "绿色",
+  "deviceTagOrange": "橙色",
+  "deviceTagRed": "红色",
+  "deviceTagPurple": "紫色",
+  "deviceNoteLimit": "备注最多{limit}个字符",
+  "@deviceNoteLimit": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  }
 }

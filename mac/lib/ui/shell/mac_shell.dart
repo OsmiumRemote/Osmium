@@ -23,6 +23,7 @@ import '../account/account_page.dart';
 import '../connect/connect_page.dart';
 import '../devices/peer_device_page.dart';
 import '../devices/local_device_page.dart';
+import '../devices/device_annotations.dart';
 import '../files/file_transfer_windows.dart';
 import '../gamepad/gamepad_page.dart';
 import '../quick_launch/quick_launch_page.dart';
@@ -415,7 +416,7 @@ class _MacShellState extends ConsumerState<MacShell>
 
   /// Startup / post-session update notice; each version is announced once.
   Future<void> _checkForUpdate() async {
-    if (_checkingUpdate || Platform.isLinux) return;
+    if (_checkingUpdate) return;
     _checkingUpdate = true;
     try {
       final app = ref.read(appControllerProvider);
@@ -745,6 +746,9 @@ class _SidebarList extends ConsumerWidget {
     final localName = ref.watch(
       appControllerProvider.select((app) => app.identity.deviceName),
     );
+    final localTag = ref.watch(
+      appControllerProvider.select((app) => app.localAccountDevice?.tagColor),
+    );
     return ListView(
       controller: scrollController,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -753,6 +757,7 @@ class _SidebarList extends ConsumerWidget {
         SidebarTile(
           icon: CupertinoIcons.desktopcomputer,
           label: localName,
+          tagColor: localTag,
           deviceOnline: online,
           trailing: const _SidebarDeviceTag('本机', outlined: true),
           selected: destination == ShellDestination.localDevice,
@@ -763,6 +768,7 @@ class _SidebarList extends ConsumerWidget {
             SidebarTile(
               icon: CupertinoIcons.desktopcomputer,
               label: p.displayName,
+              tagColor: p.tagColor,
               deviceOnline: p.isOnline,
               tooltip: '${p.displayName} - ${p.isOnline ? '在线' : '离线'}',
               dimmed: !p.isOnline,
@@ -911,6 +917,7 @@ class SidebarTile extends StatefulWidget {
     this.deviceOnline,
     this.alignDeviceIcon = false,
     this.dimmed = false,
+    this.tagColor,
   });
 
   final IconData icon;
@@ -922,6 +929,7 @@ class SidebarTile extends StatefulWidget {
   final bool? deviceOnline;
   final bool alignDeviceIcon;
   final bool dimmed;
+  final String? tagColor;
 
   @override
   State<SidebarTile> createState() => _SidebarTileState();
@@ -945,6 +953,7 @@ class _SidebarTileState extends State<SidebarTile> {
         ? const Color(0x0FFFFFFF)
         : const Color(0x0A000000);
     final fg = theme.typography.body.color;
+    final taggedNameColor = deviceAnnotationTint(widget.tagColor, isDark);
 
     Widget tile = MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -999,7 +1008,7 @@ class _SidebarTileState extends State<SidebarTile> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.typography.body.copyWith(
-                      color: fg,
+                      color: taggedNameColor ?? fg,
                       fontWeight: widget.selected
                           ? FontWeight.w600
                           : FontWeight.w400,

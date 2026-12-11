@@ -4823,6 +4823,28 @@ abstract class AppLocalizations {
   String get cropAvatarReset;
   String get cropAvatarCancel;
   String get cropAvatarConfirm;
+
+  String get editDeviceAnnotations;
+
+  String get deviceNote;
+
+  String get deviceTagColor;
+
+  String get deviceAnnotationsSaveFailed;
+
+  String get deviceTagNone;
+
+  String get deviceTagBlue;
+
+  String get deviceTagGreen;
+
+  String get deviceTagOrange;
+
+  String get deviceTagRed;
+
+  String get deviceTagPurple;
+
+  String deviceNoteLimit(int limit);
 }
 
 class _AppLocalizationsDelegate

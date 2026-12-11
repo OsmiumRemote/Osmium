@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import '../../core/constants/osmium_constants.dart';
@@ -11,7 +12,11 @@ class MacUpdate {
   final String notes;
   final Uri? download;
 
-  static MacUpdate? fromManifest(Object? manifest, String installed) {
+  static MacUpdate? fromManifest(
+    Object? manifest,
+    String installed, {
+    bool linux = false,
+  }) {
     if (manifest is! Map || manifest['ok'] != true) {
       throw const FormatException('Invalid update response');
     }
@@ -43,7 +48,9 @@ class MacUpdate {
     if (comparison <= 0) return null;
     final downloads = data['downloads'];
     final raw = downloads is Map
-        ? downloads['dmg'] ?? downloads['installer']
+        ? (linux
+              ? downloads['deb']
+              : downloads['dmg'] ?? downloads['pkg'] ?? downloads['installer'])
         : null;
     final uri = raw is String ? Uri.tryParse(raw) : null;
     return MacUpdate(
@@ -88,9 +95,22 @@ class MacUpdate {
     if (effectiveBase.isEmpty) {
       effectiveBase = OsmiumConstants.defaultApiBaseUrl;
     }
+    final linux = Platform.isLinux;
+    final architecture = switch (Abi.current()) {
+      Abi.linuxX64 => 'x64',
+      Abi.linuxArm64 => 'arm64',
+      _ => null,
+    };
+    if (linux && architecture == null) return null;
     final endpoint = Uri.parse(effectiveBase).replace(
       path: '/api/update',
-      queryParameters: const {'platform': 'macos', 'lang': 'zh-CN'},
+      queryParameters: {
+        'platform': linux ? 'linux' : 'macos',
+        'lang': Platform.localeName.toLowerCase().startsWith('en')
+            ? 'en-US'
+            : 'zh-CN',
+        if (architecture != null) 'arch': architecture,
+      },
     );
     final request = await client.getUrl(endpoint);
     request.followRedirects = false;
@@ -107,6 +127,6 @@ class MacUpdate {
       }
       bytes.addAll(chunk);
     }
-    return fromManifest(jsonDecode(utf8.decode(bytes)), installed);
+    return fromManifest(jsonDecode(utf8.decode(bytes)), installed, linux: linux);
   }
 }

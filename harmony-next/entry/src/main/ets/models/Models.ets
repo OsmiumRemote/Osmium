@@ -8,6 +8,8 @@ export interface DeviceJson {
   raw_device_name?: string;
   custom_name?: string;
   customName?: string;
+  note?: string | null;
+  tag_color?: string | null;
   os_version?: string;
   osVersion?: string;
   last_ip?: string;
@@ -220,6 +222,8 @@ export class Device {
   deviceId: string = '';
   deviceName: string = '';
   customName: string = '';
+  note: string = '';
+  tagColor: string = '';
   osVersion: string = 'Windows';
   lastIp: string = '';
   isOnline: boolean = false;
@@ -300,6 +304,8 @@ export class Device {
     // The server sends null for an unset custom name, so guard both null and
     // undefined before calling toString().
     device.customName = custom === undefined || custom === null ? '' : custom.toString();
+    device.note = json.note ?? '';
+    device.tagColor = json.tag_color ?? '';
     const os = json.os_version !== undefined ? json.os_version : json.osVersion;
     device.osVersion = os === undefined || os === null ? 'Windows' : os.toString();
     const ip = json.last_ip !== undefined ? json.last_ip : json.lastIp;

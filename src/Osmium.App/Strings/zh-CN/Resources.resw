@@ -1569,4 +1569,14 @@
   <data name="FileTransfer_StandaloneDeniedWindows" xml:space="preserve"><value>请在目标 Windows 的「设置 → 常规 → 文件传输」中开启独立文件传输。</value></data>
   <data name="FileTransfer_StandaloneDeniedMac" xml:space="preserve"><value>请在目标 Mac 的本机页授权文件访问，或在「设置 → 文件传输」中开启。</value></data>
   <data name="FileTransfer_EditPath" xml:space="preserve"><value>输入路径，按回车访问</value></data>
+  <data name="DeviceAnnotation_Edit" xml:space="preserve"><value>备注和颜色标签</value></data>
+  <data name="DeviceAnnotation_Note" xml:space="preserve"><value>设备备注</value></data>
+  <data name="DeviceAnnotation_Color" xml:space="preserve"><value>标签颜色</value></data>
+  <data name="DeviceAnnotation_NoteLimit" xml:space="preserve"><value>备注最多{0}个字符</value></data>
+  <data name="DeviceAnnotation_NoColor" xml:space="preserve"><value>默认颜色</value></data>
+  <data name="DeviceAnnotation_Blue" xml:space="preserve"><value>蓝色</value></data>
+  <data name="DeviceAnnotation_Green" xml:space="preserve"><value>绿色</value></data>
+  <data name="DeviceAnnotation_Orange" xml:space="preserve"><value>橙色</value></data>
+  <data name="DeviceAnnotation_Red" xml:space="preserve"><value>红色</value></data>
+  <data name="DeviceAnnotation_Purple" xml:space="preserve"><value>紫色</value></data>
 </root>

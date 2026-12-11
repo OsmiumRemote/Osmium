@@ -199,6 +199,8 @@ class AppController extends ChangeNotifier {
 
   List<AccountDeviceDto> _accountDevices = const [];
   List<AccountDeviceDto> get accountDevices => _accountDevices;
+  AccountDeviceDto? _localAccountDevice;
+  AccountDeviceDto? get localAccountDevice => isLoggedIn ? _localAccountDevice : null;
 
   List<QuickLaunchAppDto> _quickLaunchApps = const [];
   List<QuickLaunchAppDto> get quickLaunchApps => _quickLaunchApps;
@@ -424,9 +426,7 @@ class AppController extends ChangeNotifier {
     });
 
     _sigDevicesSub = signaling.accountDevicesStream.listen((devices) {
-      _accountDevices = devices
-          .where((d) => d.deviceId != _identity.deviceId)
-          .toList();
+      _applyAccountDevices(devices);
       notifyListeners();
     });
 
@@ -472,7 +472,7 @@ class AppController extends ChangeNotifier {
       } else {
         host.disconnectAllExtendedDisplays();
         host.disconnectStandaloneFiles();
-        _accountDevices = const [];
+        _applyAccountDevices(const []);
         _quickLaunchApps = const [];
         _oauthBindings = null;
         _oauthBindingsLoading = false;
@@ -950,6 +950,19 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  void _applyAccountDevices(List<AccountDeviceDto> devices) {
+    _localAccountDevice = null;
+    final peers = <AccountDeviceDto>[];
+    for (final device in devices) {
+      if (device.deviceId == _identity.deviceId) {
+        _localAccountDevice = device;
+      } else {
+        peers.add(device);
+      }
+    }
+    _accountDevices = peers;
+  }
+
   Future<void> refreshAccountDevices({bool silent = false}) async {
     if (!accountService.isLoggedIn) return;
     if (_devicesFetchInFlight) {
@@ -965,9 +978,7 @@ class AppController extends ChangeNotifier {
     try {
       final res = await accountService.fetchDevices();
       if (res.ok && res.data != null) {
-        _accountDevices = res.data!
-            .where((d) => d.deviceId != _identity.deviceId)
-            .toList();
+        _applyAccountDevices(res.data!);
       }
     } finally {
       _devicesFetchInFlight = false;
@@ -1222,13 +1233,25 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<bool> updateDeviceAnnotations(
+    String deviceId,
+    String note,
+    String? tagColor,
+  ) async {
+    final userId = account?.userId;
+    if (userId == null || !isLoggedIn || account?.locked == true) return false;
+    final result = await accountService.updateDeviceAnnotations(deviceId, note, tagColor);
+    if (result.ok && account?.userId == userId) {
+      await refreshAccountDevices(silent: true);
+    }
+    return result.ok;
+  }
+
   Future<bool> renameRemoteDevice(String deviceId, String customName) async {
     final res = await accountService.renameDevice(deviceId, customName);
     if (res.ok) {
       if (res.data != null) {
-        _accountDevices = res.data!
-            .where((d) => d.deviceId != _identity.deviceId)
-            .toList();
+        _applyAccountDevices(res.data!);
         notifyListeners();
       } else {
         await refreshAccountDevices();
@@ -1242,9 +1265,7 @@ class AppController extends ChangeNotifier {
     if (res.ok) {
       final normalized = DeviceIdentity.normalizeDeviceId(deviceId);
       if (res.data != null) {
-        _accountDevices = res.data!
-            .where((d) => d.deviceId != _identity.deviceId)
-            .toList();
+        _applyAccountDevices(res.data!);
       } else {
         _accountDevices = _accountDevices
             .where(
@@ -1407,7 +1428,7 @@ class AppController extends ChangeNotifier {
       deviceId: _identity.deviceId,
       revokeAll: revokeAll,
     );
-    _accountDevices = const [];
+    _applyAccountDevices(const []);
     _quickLaunchApps = const [];
     _oauthBindings = null;
     _oauthBindingsLoading = false;

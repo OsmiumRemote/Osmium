@@ -23,6 +23,7 @@ import '../widgets/osmium_card.dart';
 import '../widgets/osmium_dialogs.dart';
 import '../widgets/osmium_page.dart';
 import 'device_hero.dart';
+import 'device_annotations.dart';
 
 /// Mirrors the Windows RemoteHomePage: header, wallpaper hero with the host
 /// dock, and the quick-launch shortcut box.
@@ -106,6 +107,7 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(appControllerProvider);
+    final device = app.localAccountDevice;
     final host = app.host;
     final s = app.settings;
     final shell = ShellScope.of(context);
@@ -145,6 +147,12 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
                 },
               ),
               const MacosPulldownMenuDivider(),
+              if (device != null)
+                MacosPulldownMenuItem(
+                  title: const OsmiumText('备注和颜色标签'),
+                  enabled: !host.streaming && app.account?.locked == false,
+                  onTap: () => editDeviceAnnotations(context, app, device),
+                ),
               MacosPulldownMenuItem(
                 title: const OsmiumText('重新连接设备'),
                 onTap: app.retrySignaling,
@@ -228,6 +236,8 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
             ),
           ),
         ),
+        if (device?.note case final note? when note.isNotEmpty)
+          OsmiumText(note, style: TextStyle(color: OsmiumMacTheme.secondaryText(context))),
         ListenableBuilder(
           listenable: host,
           builder: (context, _) {

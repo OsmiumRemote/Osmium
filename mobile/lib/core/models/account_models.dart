@@ -367,6 +367,8 @@ class AccountDeviceDto {
     required this.deviceName,
     this.rawDeviceName,
     this.customName,
+    this.note,
+    this.tagColor,
     this.osVersion = 'Windows',
     this.lastIp = '',
     this.isOnline = false,
@@ -388,6 +390,8 @@ class AccountDeviceDto {
   final String deviceName;
   final String? rawDeviceName;
   final String? customName;
+  final String? note;
+  final String? tagColor;
   final String osVersion;
   final String lastIp;
   final bool isOnline;
@@ -454,6 +458,8 @@ class AccountDeviceDto {
       rawDeviceName:
           (json['raw_device_name'] ?? json['rawDeviceName']) as String?,
       customName: (json['custom_name'] ?? json['customName']) as String?,
+      note: json['note'] is String ? json['note'] as String : null,
+      tagColor: json['tag_color'] is String ? json['tag_color'] as String : null,
       osVersion: (json['os_version'] ?? json['osVersion'] ?? 'Windows')
           .toString(),
       lastIp: (json['last_ip'] ?? json['lastIp'] ?? '').toString(),

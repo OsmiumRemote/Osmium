@@ -13,6 +13,7 @@ import 'package:osmium_mobile/state/app_controller.dart';
 import 'package:osmium_mobile/ui/auth/login_page.dart';
 import 'package:osmium_mobile/ui/auth/qr_scanner_page.dart';
 import 'package:osmium_mobile/ui/devices/device_detail_page.dart';
+import 'package:osmium_mobile/ui/devices/device_annotations.dart';
 import 'package:osmium_mobile/ui/shared/home_widgets.dart';
 import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 import 'package:osmium_mobile/ui/shared/osmium_ui_kit.dart';
@@ -888,7 +889,7 @@ class _DeviceWallpaperCard extends StatelessWidget {
                                                   fontSize: 17.0 - 2.5 * t,
                                                   fontWeight: FontWeight.w600,
                                                   height: 1.22,
-                                                  color: titleColor,
+                                                  color: deviceAnnotationTint(device.tagColor, isDark) ?? titleColor,
                                                 ),
                                               ),
                                               SizedBox(height: 5.0 - 1.0 * t),

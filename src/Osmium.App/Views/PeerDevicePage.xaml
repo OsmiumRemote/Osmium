@@ -51,6 +51,7 @@
                             <MenuFlyoutItem x:Name="MenuRemoteUpdateItem" Click="RemoteUpdate_Click" Visibility="Collapsed" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="MenuRenameItem" Click="RenamePeerDevice_Click" />
+                            <MenuFlyoutItem x:Name="MenuDeviceAnnotationsItem" Click="EditDeviceAnnotations_Click" />
                             <MenuFlyoutItem x:Name="MenuCopyIdItem" Click="CopyDeviceId_Click" />
                             <MenuFlyoutItem x:Name="MenuRefreshItem" Click="RefreshDevice_Click" />
                         </MenuFlyout>
@@ -357,6 +358,9 @@
                         IsHitTestVisible="False" />
             </Grid>
 
+
+            <TextBlock x:Name="DeviceNoteText" Visibility="Collapsed" TextWrapping="Wrap"
+                       IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
             <Button x:Name="FileTransferButton" Click="FileTransfer_Click" HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal" Spacing="8">

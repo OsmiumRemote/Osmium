@@ -2485,6 +2485,20 @@ class AccountService {
     return _accountOperation('GET', '$path$query');
   }
 
+  Future<AccountApiResult<Map<String, dynamic>>> updateDeviceAnnotations(
+    String deviceId,
+    String note,
+    String? tagColor,
+  ) => _accountOperation(
+    'POST',
+    '/api/account/devices/annotations',
+    body: {
+      'device_id': DeviceIdentity.normalizeDeviceId(deviceId),
+      'note': note,
+      'tag_color': tagColor,
+    },
+  );
+
   Future<AccountApiResult<Map<String, dynamic>>> fetchDevicesPage(int offset) =>
       _accountOperation('GET', '/api/account/devices?offset=$offset');
 

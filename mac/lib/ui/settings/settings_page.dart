@@ -1852,7 +1852,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         await showOsmiumAlert(
           context,
           title: '发现新版本 ${update.version}',
-          message: '当前没有可用的 macOS 下载链接。',
+          message: '当前没有可用的下载链接。',
         );
       } else if (await showOsmiumConfirm(
             context,
@@ -1917,20 +1917,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ),
         ],
       ),
-      if (!Platform.isLinux)
-        _Group(
-          children: [
-            _Row(
-              icon: CupertinoIcons.arrow_down_circle,
-              title: '软件更新',
-              trailing: OsmiumButton(
-                secondary: true,
-                onPressed: _checkingUpdate ? null : _checkForUpdate,
-                child: OsmiumText(_checkingUpdate ? '正在检查…' : '检查更新'),
-              ),
+      _Group(
+        children: [
+          _Row(
+            icon: CupertinoIcons.arrow_down_circle,
+            title: '软件更新',
+            trailing: OsmiumButton(
+              secondary: true,
+              onPressed: _checkingUpdate ? null : _checkForUpdate,
+              child: OsmiumText(_checkingUpdate ? '正在检查…' : '检查更新'),
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
       _Group(
         children: [
           _Row(

@@ -1569,4 +1569,14 @@
   <data name="FileTransfer_StandaloneDeniedWindows" xml:space="preserve"><value>On the target Windows device, enable standalone file transfer in Settings → General → File Transfer.</value></data>
   <data name="FileTransfer_StandaloneDeniedMac" xml:space="preserve"><value>On the target Mac, grant folder access from the local device page or enable file transfer in Settings.</value></data>
   <data name="FileTransfer_EditPath" xml:space="preserve"><value>Enter a path and press Enter</value></data>
+  <data name="DeviceAnnotation_Edit" xml:space="preserve"><value>Note and color tag</value></data>
+  <data name="DeviceAnnotation_Note" xml:space="preserve"><value>Device note</value></data>
+  <data name="DeviceAnnotation_Color" xml:space="preserve"><value>Tag color</value></data>
+  <data name="DeviceAnnotation_NoteLimit" xml:space="preserve"><value>The note can contain up to {0} characters</value></data>
+  <data name="DeviceAnnotation_NoColor" xml:space="preserve"><value>Default color</value></data>
+  <data name="DeviceAnnotation_Blue" xml:space="preserve"><value>Blue</value></data>
+  <data name="DeviceAnnotation_Green" xml:space="preserve"><value>Green</value></data>
+  <data name="DeviceAnnotation_Orange" xml:space="preserve"><value>Orange</value></data>
+  <data name="DeviceAnnotation_Red" xml:space="preserve"><value>Red</value></data>
+  <data name="DeviceAnnotation_Purple" xml:space="preserve"><value>Purple</value></data>
 </root>

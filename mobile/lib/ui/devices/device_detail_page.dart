@@ -13,6 +13,7 @@ import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/services/session/remote_session_controller.dart';
 import 'package:osmium_mobile/state/app_controller.dart';
+import 'package:osmium_mobile/ui/devices/device_annotations.dart';
 import 'package:osmium_mobile/ui/devices/device_more_tools_page.dart';
 import 'package:osmium_mobile/ui/quick_launch/quick_launch_tab.dart';
 import 'package:osmium_mobile/ui/shared/extended_display_invite_dialog.dart';
@@ -162,6 +163,15 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _renameDevice(device);
+                },
+              ),
+              const MobileDivider(indent: 52),
+              MobileListTile(
+                icon: Icons.label_outline,
+                title: context.l10n.editDeviceAnnotations,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  editDeviceAnnotations(context, app, device);
                 },
               ),
               const MobileDivider(indent: 52),
@@ -632,6 +642,14 @@ class _DeviceDetailPageState extends ConsumerState<DeviceDetailPage> {
                             ),
                           ),
 
+                          if (device.note case final note? when note.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8, left: 2, right: 2),
+                              child: Text(
+                                note,
+                                style: TextStyle(color: OsmiumColors.textSecondary(isDark)),
+                              ),
+                            ),
                           const SizedBox(height: 24),
                           Padding(
                             padding: const EdgeInsets.only(left: 2, bottom: 14),

@@ -331,6 +331,14 @@ public sealed partial class PeerDevicePage : Page
         }
     }
 
+    private async void EditDeviceAnnotations_Click(object sender, RoutedEventArgs e)
+    {
+        var account = App.Engine.AccountService;
+        if (XamlRoot is { } root && account.IsLoggedIn && !account.IsLocked &&
+            !App.Engine.Coordinator.IsHostStreaming && account.FindPeerDevice(_targetDeviceId) is { } device)
+            await DeviceAnnotationDialogHelper.ShowAsync(root, ActualTheme, device);
+    }
+
     private void CopyDeviceId_Click(object sender, RoutedEventArgs e)
     {
         var dp = new DataPackage();

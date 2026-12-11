@@ -2868,4 +2868,36 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cropAvatarConfirm => '确认并上传';
+  @override
+  String get editDeviceAnnotations => '备注和颜色标签';
+
+  @override
+  String get deviceNote => '设备备注';
+
+  @override
+  String get deviceTagColor => '标签颜色';
+
+  @override
+  String get deviceAnnotationsSaveFailed => '保存失败，请稍后重试';
+
+  @override
+  String get deviceTagNone => '默认颜色';
+
+  @override
+  String get deviceTagBlue => '蓝色';
+
+  @override
+  String get deviceTagGreen => '绿色';
+
+  @override
+  String get deviceTagOrange => '橙色';
+
+  @override
+  String get deviceTagRed => '红色';
+
+  @override
+  String get deviceTagPurple => '紫色';
+
+  @override
+  String deviceNoteLimit(int limit) => '备注最多$limit个字符';
 }

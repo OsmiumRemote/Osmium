@@ -219,7 +219,9 @@ public sealed partial class MainWindow : Window
 
         string localDisplay = App.Engine.AccountService.GetEffectiveLocalDeviceName();
         bool localOnline = App.Engine.Signaling.State == SignalingConnectionState.Connected;
-        NavOverviewLabel.Update(localDisplay, localOnline, isLocal: true);
+        var account = App.Engine.AccountService;
+        var local = account.FindPeerDevice(App.Engine.SettingsService.Identity.DeviceId);
+        NavOverviewLabel.Update(localDisplay, localOnline, isLocal: true, tagColor: account.IsLoggedIn ? local?.TagColor : null);
         ToolTipService.SetToolTip(NavOverviewItem,
             $"{localDisplay} - {LocalizationService.GetString(localOnline ? "Status_Online" : "Status_Offline")}");
 
@@ -295,14 +297,14 @@ public sealed partial class MainWindow : Window
             if (_peerDeviceNavItems.TryGetValue(devId, out var existingItem))
             {
                 if (existingItem.Content is DevicePresenceLabel label)
-                    label.Update(displayText, peer.IsOnline);
+                    label.Update(displayText, peer.IsOnline, tagColor: peer.TagColor);
 
                 ToolTipService.SetToolTip(existingItem, tooltipText);
             }
             else
             {
                 var labelBlock = new DevicePresenceLabel();
-                labelBlock.Update(displayText, peer.IsOnline);
+                labelBlock.Update(displayText, peer.IsOnline, tagColor: peer.TagColor);
 
                 var navItem = new NavigationViewItem
                 {
@@ -369,8 +371,10 @@ public sealed partial class MainWindow : Window
         var account = App.Engine.AccountService;
         var menu = new MenuFlyout();
         var rename = new MenuFlyoutItem();
+        var annotations = new MenuFlyoutItem();
         var remove = new MenuFlyoutItem();
         menu.Items.Add(rename);
+        menu.Items.Add(annotations);
         menu.Items.Add(remove);
 
         AccountDeviceDto? FindDevice() => account.SameAccountDevices.FirstOrDefault(
@@ -380,6 +384,8 @@ public sealed partial class MainWindow : Window
         menu.Opening += (_, _) =>
         {
             rename.Text = LocalizationService.GetString("Set_DeviceRenameBtn");
+            annotations.Text = LocalizationService.GetString("DeviceAnnotation_Edit");
+            annotations.IsEnabled = CanManage() && !account.IsLocked && FindDevice() != null;
             remove.Text = LocalizationService.GetString("Acc_RemoveDeviceBtn");
             rename.IsEnabled = remove.IsEnabled = CanManage();
         };
@@ -396,6 +402,11 @@ public sealed partial class MainWindow : Window
             if (device == null) return;
             var (updated, _) = await DeviceRenameDialogHelper.ShowAsync(RootShellGrid.XamlRoot, RootShellGrid.ActualTheme, device);
             if (updated) SyncSameAccountPeerNavItems();
+        };
+        annotations.Click += async (_, _) =>
+        {
+            if (CanManage() && !account.IsLocked && FindDevice() is { } device)
+                await DeviceAnnotationDialogHelper.ShowAsync(RootShellGrid.XamlRoot, RootShellGrid.ActualTheme, device);
         };
         remove.Click += async (_, _) =>
         {

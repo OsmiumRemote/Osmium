@@ -44,6 +44,8 @@
                             <MenuFlyoutItem x:Name="MenuOpenHostItem" Click="OpenHostSettings_Click" />
                             <MenuFlyoutItem x:Name="MenuRenameLocalDeviceItem" Click="RenameLocalDevice_Click"
                                             Visibility="Collapsed" />
+                            <MenuFlyoutItem x:Name="MenuLocalDeviceAnnotationsItem" Click="EditLocalDeviceAnnotations_Click"
+                                            Visibility="Collapsed" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="MenuReconnectItem" Click="ReconnectDevice_Click" />
                         </MenuFlyout>
@@ -238,6 +240,9 @@
                         IsHitTestVisible="False" />
             </Grid>
 
+
+            <TextBlock x:Name="LocalDeviceNoteText" Visibility="Collapsed" TextWrapping="Wrap"
+                       IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
             <Border x:Name="ExtendedDisplaysCard"
                     Style="{StaticResource OsmiumCardContainerStyle}"

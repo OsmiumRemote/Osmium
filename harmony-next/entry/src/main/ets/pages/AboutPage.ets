@@ -1,10 +1,11 @@
-import { common } from '@kit.AbilityKit';
+import { bundleManager, common } from '@kit.AbilityKit';
 import { promptAction, router } from '@kit.ArkUI';
 import { C, TextStyles } from '../common/Theme';
 import { AppIcon } from '../common/Icons';
 import { Layout } from '../common/Layout';
 import { T } from '../common/I18n';
 import { IconButton, SectionHeader } from '../components/Basics';
+import { OsmiumApi } from '../services/OsmiumApi';
 
 @Entry
 @Component
@@ -20,6 +21,46 @@ struct AboutPage {
     return T.fl(key, this.lang, a, b, c);
   }
   @State pageWidth: number = 360;
+  @State checkingUpdate: boolean = false;
+  private pageVisible: boolean = false;
+
+  aboutToAppear(): void {
+    this.pageVisible = true;
+  }
+
+  aboutToDisappear(): void {
+    this.pageVisible = false;
+  }
+
+  private async checkForUpdate(): Promise<void> {
+    if (this.checkingUpdate) return;
+    this.checkingUpdate = true;
+    try {
+      const installed = await bundleManager.getBundleInfoForSelf(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      const update = await OsmiumApi.checkForUpdate(this.lang);
+      if (!this.pageVisible) return;
+      if (update === null || update.versionCode <= installed.versionCode) {
+        const message = update === null ? '暂无可下载的版本' : '已是最新版本';
+        promptAction.showToast({ message: this.tr(message) });
+        return;
+      }
+      const download = OsmiumApi.updateDownload(update);
+      if (download.length === 0) {
+        promptAction.showToast({ message: this.tr('暂无可下载的版本') });
+        return;
+      }
+      AlertDialog.show({
+        title: this.trf('发现新版本{0}', update.version),
+        message: typeof update.notes === 'string' ? update.notes : '',
+        primaryButton: { value: this.tr('取消'), action: () => {} },
+        secondaryButton: { value: this.tr('下载更新'), action: () => this.openUrl(download) }
+      });
+    } catch (e) {
+      if (this.pageVisible) promptAction.showToast({ message: this.tr('无法检查更新') });
+    } finally {
+      this.checkingUpdate = false;
+    }
+  }
 
   private openUrl(url: string): void {
     const context = getContext(this) as common.UIAbilityContext;
@@ -275,6 +316,18 @@ struct AboutPage {
               .strokeWidth(0.7)
               .color(C.line(this.isDark))
             this.versionRow('构建日期', '2026年12月6日')
+            Divider()
+              .strokeWidth(0.7)
+              .color(C.line(this.isDark))
+            Button(this.tr(this.checkingUpdate ? '正在检查更新' : '检查更新'))
+              .type(ButtonType.Normal)
+              .enabled(!this.checkingUpdate)
+              .borderRadius(10)
+              .backgroundColor(C.brand)
+              .margin({ top: 8, bottom: 12 })
+              .onClick(() => {
+                this.checkForUpdate();
+              })
           }
           .width('100%')
           .padding({ left: 14, right: 14 })

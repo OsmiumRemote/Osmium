@@ -1,11 +1,13 @@
 import { C, TextStyles } from '../common/Theme';
 import { AppIcon } from '../common/Icons';
+import { deviceTagTint } from '../common/DeviceAnnotations';
 import { T } from '../common/I18n';
 import { DeviceIdentity } from '../services/DeviceIdentity';
 
 @Component
 export struct DeviceCard {
   @Prop name: string = '';
+  @Prop tagColor: string = '';
   @Prop os: string = '';
   @Prop deviceId: string = '';
   @Prop online: boolean = false;
@@ -70,7 +72,7 @@ export struct DeviceCard {
           Text(this.name)
             .fontSize(TextStyles.body)
             .fontWeight(FontWeight.Medium)
-            .fontColor(C.text(this.isDark))
+            .fontColor(deviceTagTint(this.tagColor, this.isDark, C.text(this.isDark)))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .layoutWeight(1)

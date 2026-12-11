@@ -28,6 +28,7 @@ public sealed partial class RemoteHomePage : Page
         MenuGoAssistItem.Text = LocalizationService.GetString("Home_MenuGoAssist");
         MenuOpenHostItem.Text = LocalizationService.GetString("Nav_HostControl");
         MenuRenameLocalDeviceItem.Text = LocalizationService.GetString("Set_DeviceRenameTitle");
+        MenuLocalDeviceAnnotationsItem.Text = LocalizationService.GetString("DeviceAnnotation_Edit");
         MenuReconnectItem.Text = LocalizationService.GetString("Home_MenuReconnect");
 
         FlyoutToggleApproval.Text = LocalizationService.GetString("Flyout_ToggleApproval");

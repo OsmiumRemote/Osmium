@@ -1,4 +1,5 @@
 import { http } from '@kit.NetworkKit';
+import { url } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { Store } from './Store';
 import {
@@ -49,6 +50,18 @@ class HttpOutcome {
   error: string = '';
 }
 
+interface UpdateDownloads {
+  hap?: string;
+  app?: string;
+}
+
+export interface ClientUpdate {
+  version: string;
+  versionCode: number;
+  notes: string;
+  downloads: UpdateDownloads;
+}
+
 export class OsmiumApi {
   // When the server rate-limits the token refresh endpoint, hammering it on
   // every reload only extends the ban. Keep a short local cooldown instead and
@@ -62,6 +75,32 @@ export class OsmiumApi {
 
   static baseUrl(): string {
     return BASE_URL;
+  }
+
+  static async checkForUpdate(language: string): Promise<ClientUpdate | null> {
+    const lang = language === 'zh-Hans' || language === 'zh-Hant' ? 'zh-CN' : 'en-US';
+    const reply = await OsmiumApi.send('/api/update?platform=harmonyos&lang=' + lang, http.RequestMethod.GET, '', null);
+    const envelope = OsmiumApi.envelope(reply.body);
+    if (reply.code !== 200 || envelope?.ok !== true) throw new Error('Invalid update response');
+    if (envelope.data === null || envelope.data === undefined) return null;
+    const data = envelope.data as ClientUpdate;
+    if (typeof data.version !== 'string' || !/^(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){2,3}$/.test(data.version) ||
+        !Number.isSafeInteger(data.versionCode) || data.versionCode < 1 || data.versionCode > 2147483647) {
+      throw new Error('Invalid update version');
+    }
+    return data;
+  }
+
+  static updateDownload(update: ClientUpdate): string {
+    const link = update.downloads?.hap ?? update.downloads?.app;
+    if (typeof link !== 'string' || link.length > 4096) return '';
+    try {
+      const parsed = url.URL.parseURL(link);
+      return parsed.protocol === 'https:' && parsed.hostname.length > 0 && !parsed.username && !parsed.password
+        ? parsed.toString() : '';
+    } catch (e) {
+      return '';
+    }
   }
 
   private static baseHeaders(): Record<string, string> {
@@ -554,6 +593,17 @@ export class OsmiumApi {
     return OsmiumApi.action('/api/account/devices/rename', payload, session, '重命名失败');
   }
 
+  static async updateDeviceAnnotations(session: AccountSession, deviceId: string, note: string,
+    tagColor: string): Promise<ActionResult> {
+    if (session.isDemo) return ActionResult.failure('保存失败，请稍后重试');
+    const payload: Record<string, string | null> = {
+      'device_id': deviceId,
+      'note': note,
+      'tag_color': tagColor.length > 0 ? tagColor : null
+    };
+    return OsmiumApi.action('/api/account/devices/annotations', payload, session, '保存失败，请稍后重试');
+  }
+
   static async removeDevice(session: AccountSession, deviceId: string): Promise<ActionResult> {
     if (session.isDemo) {
       return ActionResult.success();
@@ -586,7 +636,7 @@ export class OsmiumApi {
     return OsmiumApi.action('/api/account/devices/power', payload, session, '电源操作失败');
   }
 
-  private static async action(path: string, payload: Record<string, string>,
+  private static async action(path: string, payload: Record<string, string | null>,
     session: AccountSession, fallback: string): Promise<ActionResult> {
     const res = await OsmiumApi.authedSend(path, http.RequestMethod.POST, JSON.stringify(payload), session);
     if (!res.reachable) {

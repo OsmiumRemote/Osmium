@@ -164,6 +164,7 @@ public sealed partial class PeerDevicePage : Page
         AutomationProperties.SetName(WallpaperConnectBtn, WallpaperConnectLabel.Text);
         MenuViewOnlyItem.Text = LocalizationService.GetString("Peer_ViewOnlyAction");
         MenuRenameItem.Text = LocalizationService.GetString("Set_DeviceRenameTitle");
+        MenuDeviceAnnotationsItem.Text = LocalizationService.GetString("DeviceAnnotation_Edit");
         MenuCopyIdItem.Text = LocalizationService.GetString("Peer_CopyIdAction");
         MenuRefreshItem.Text = LocalizationService.GetString("Gamepad_RefreshBtn");
         MenuRemoteUpdateItem.Text = FlyoutRemoteUpdate.Text = LocalizationService.GetString("Peer_RemoteUpdate");
@@ -261,6 +262,9 @@ public sealed partial class PeerDevicePage : Page
     {
         var dev = App.Engine.AccountService.FindPeerDevice(_targetDeviceId);
         UpdateRemoteUpdateMenu(dev);
+        DeviceAnnotationDialogHelper.ShowNote(DeviceNoteText, dev?.Note);
+        MenuDeviceAnnotationsItem.IsEnabled = dev != null && App.Engine.AccountService.IsLoggedIn &&
+            !App.Engine.AccountService.IsLocked && !App.Engine.Coordinator.IsHostStreaming;
         FileTransferButton.Visibility = dev?.IsComputerDevice == true
             ? Visibility.Visible
             : Visibility.Collapsed;

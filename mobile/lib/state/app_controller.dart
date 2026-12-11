@@ -909,6 +909,20 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  Future<bool> updateDeviceAnnotations(
+    String deviceId,
+    String note,
+    String? tagColor,
+  ) async {
+    final userId = account?.userId;
+    if (userId == null || !isLoggedIn || account?.locked == true) return false;
+    final result = await accountService.updateDeviceAnnotations(deviceId, note, tagColor);
+    if (result.ok && account?.userId == userId) {
+      await refreshAccountDevices(silent: true);
+    }
+    return result.ok;
+  }
+
   Future<bool> renameRemoteDevice(String deviceId, String customName) async {
     final res = await accountService.renameDevice(deviceId, customName);
     if (res.ok) {

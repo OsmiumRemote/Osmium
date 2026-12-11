@@ -719,6 +719,12 @@ public sealed class AccountDeviceDto
         set;
     }
 
+    [JsonPropertyName("note")]
+    public string? Note { get; set; }
+
+    [JsonPropertyName("tag_color")]
+    public string? TagColor { get; set; }
+
     [JsonPropertyName("os_version")]
     public string OsVersion
     {
@@ -872,6 +878,15 @@ public sealed class AccountDeviceDto
     public string LastActiveText => LastActiveAt > 0
         ? DateTimeOffset.FromUnixTimeMilliseconds(LastActiveAt).ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
         : "-";
+}
+
+public sealed class AccountDeviceAnnotationsData
+{
+    [JsonPropertyName("note")]
+    public string? Note { get; set; }
+
+    [JsonPropertyName("tag_color")]
+    public string? TagColor { get; set; }
 }
 
 public sealed class AccountDeviceUpdateResultData

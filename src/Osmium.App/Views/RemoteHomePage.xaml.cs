@@ -323,10 +323,23 @@ public sealed partial class RemoteHomePage : Page
 
     private void UpdateDeviceHeader()
     {
-        DeviceNameText.Text = App.Engine.AccountService.GetEffectiveLocalDeviceName();
-        bool loggedIn = App.Engine.AccountService.IsLoggedIn;
+        var account = App.Engine.AccountService;
+        DeviceNameText.Text = account.GetEffectiveLocalDeviceName();
+        bool loggedIn = account.IsLoggedIn;
+        var device = loggedIn ? account.FindPeerDevice(App.Engine.SettingsService.Identity.DeviceId) : null;
+        DeviceAnnotationDialogHelper.ShowNote(LocalDeviceNoteText, device?.Note);
+        MenuLocalDeviceAnnotationsItem.Visibility = device != null ? Visibility.Visible : Visibility.Collapsed;
+        MenuLocalDeviceAnnotationsItem.IsEnabled = !account.IsLocked && !App.Engine.Coordinator.IsHostStreaming;
         MenuRenameLocalDeviceItem.Visibility = loggedIn ? Visibility.Visible : Visibility.Collapsed;
         MenuRenameLocalDeviceItem.IsEnabled = loggedIn && !App.Engine.Coordinator.IsHostStreaming;
+    }
+
+    private async void EditLocalDeviceAnnotations_Click(object sender, RoutedEventArgs e)
+    {
+        var account = App.Engine.AccountService;
+        if (XamlRoot is { } root && account.IsLoggedIn && !account.IsLocked && !App.Engine.Coordinator.IsHostStreaming &&
+            account.FindPeerDevice(App.Engine.SettingsService.Identity.DeviceId) is { } device)
+            await DeviceAnnotationDialogHelper.ShowAsync(root, ActualTheme, device);
     }
 
     private void UpdateHostControllingHeadline()

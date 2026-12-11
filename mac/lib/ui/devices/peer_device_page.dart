@@ -14,6 +14,7 @@ import '../widgets/osmium_card.dart';
 import '../widgets/osmium_dialogs.dart';
 import '../widgets/osmium_page.dart';
 import 'device_hero.dart';
+import 'device_annotations.dart';
 
 /// Mirrors the Windows PeerDevicePage: header, active-session banner,
 /// wallpaper hero with action dock, and the OS / IP / last-active strip.
@@ -266,6 +267,11 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
               enabled: !hostStreaming,
               onTap: rename,
             ),
+            MacosPulldownMenuItem(
+              title: const OsmiumText('备注和颜色标签'),
+              enabled: !hostStreaming && app.account?.locked == false,
+              onTap: () => editDeviceAnnotations(context, app, d),
+            ),
             MacosPulldownMenuItem(title: const OsmiumText('复制识别码'), onTap: copyId),
             MacosPulldownMenuItem(
               title: const OsmiumText('刷新'),
@@ -364,6 +370,8 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
             ),
           ],
         ),
+        if (d.note case final note? when note.isNotEmpty)
+          OsmiumText(note, style: TextStyle(color: OsmiumMacTheme.secondaryText(context))),
         OsmiumCard(
           child: Row(
             children: [
