@@ -5261,6 +5261,21 @@ Pairing code {2}</value>
   <data name="Xaml_Nav_SectionRemoteAssist_Content.Content" xml:space="preserve">
     <value>Remote Assist</value>
   </data>
+  <data name="Xaml_RemoteLock_Title_Text.Text" xml:space="preserve">
+    <value>Remote Control Active</value>
+  </data>
+  <data name="Xaml_RemoteLock_ControllerLabel_Text.Text" xml:space="preserve">
+    <value>Controller</value>
+  </data>
+  <data name="Xaml_RemoteLock_ModeLabel_Text.Text" xml:space="preserve">
+    <value>Mode</value>
+  </data>
+  <data name="Xaml_RemoteLock_DurationLabel_Text.Text" xml:space="preserve">
+    <value>Duration</value>
+  </data>
+  <data name="Xaml_RemoteLock_DisconnectBtn_Content.Content" xml:space="preserve">
+    <value>Disconnect</value>
+  </data>
   <data name="Xaml_Nav_Settings_Content.Content" xml:space="preserve">
     <value>Settings</value>
   </data>

@@ -217,6 +217,7 @@
         </NavigationView>
         <Grid
             x:Name="RemoteLockOverlay"
+            Grid.Row="0"
             Grid.RowSpan="2"
             Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
             Visibility="Collapsed">
@@ -224,67 +225,112 @@
                 MaxWidth="460"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Spacing="20">
-                <TextBlock
-                    x:Name="RemoteLockTitleText"
-                    HorizontalAlignment="Center"
-                    FontSize="24"
-                    FontWeight="SemiBold"
-                    TextAlignment="Center" />
-                <Border Padding="24,20" Style="{StaticResource OsmiumCardContainerStyle}">
-                    <Grid
-                        ColumnDefinitions="Auto,*"
-                        ColumnSpacing="18"
-                        RowDefinitions="Auto,Auto,Auto"
-                        RowSpacing="12">
+                Spacing="24"
+                Padding="24">
+                <StackPanel HorizontalAlignment="Center" Spacing="14">
+                    <Border Width="64" Height="64" CornerRadius="32" HorizontalAlignment="Center"
+                            Background="#1AC42B1C">
+                        <FontIcon Glyph="&#xF35A;" FontFamily="{StaticResource FluentIconsFont}" FontSize="28"
+                                  Foreground="#C42B1C" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock
+                        x:Name="RemoteLockTitleText"
+                        x:Uid="Xaml_RemoteLock_Title_Text"
+                        FontFamily="{StaticResource AppGlobalFont}"
+                        FontSize="24"
+                        FontWeight="SemiBold"
+                        HorizontalAlignment="Center"
+                        TextAlignment="Center" />
+                </StackPanel>
+
+                <Border MinWidth="360" CornerRadius="12" Padding="22,18"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <Grid RowSpacing="12" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <TextBlock
                             x:Name="RemoteLockControllerLabelText"
-                            Grid.Row="0"
-                            Grid.Column="0"
+                            x:Uid="Xaml_RemoteLock_ControllerLabel_Text"
+                            Grid.Row="0" Grid.Column="0"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="13.5"
                             VerticalAlignment="Center"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBlock
                             x:Name="RemoteLockControllerValueText"
-                            Grid.Row="0"
-                            Grid.Column="1"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
+                            Grid.Row="0" Grid.Column="1"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="14"
                             FontWeight="SemiBold"
-                            TextTrimming="CharacterEllipsis" />
+                            HorizontalAlignment="Right"
+                            TextTrimming="CharacterEllipsis"
+                            VerticalAlignment="Center" />
                         <TextBlock
                             x:Name="RemoteLockModeLabelText"
-                            Grid.Row="1"
-                            Grid.Column="0"
+                            x:Uid="Xaml_RemoteLock_ModeLabel_Text"
+                            Grid.Row="1" Grid.Column="0"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="13.5"
                             VerticalAlignment="Center"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBlock
                             x:Name="RemoteLockModeValueText"
-                            Grid.Row="1"
-                            Grid.Column="1"
+                            Grid.Row="1" Grid.Column="1"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="14"
+                            FontWeight="SemiBold"
                             HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            FontWeight="SemiBold" />
+                            VerticalAlignment="Center" />
                         <TextBlock
                             x:Name="RemoteLockDurationLabelText"
-                            Grid.Row="2"
-                            Grid.Column="0"
+                            x:Uid="Xaml_RemoteLock_DurationLabel_Text"
+                            Grid.Row="2" Grid.Column="0"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="13.5"
                             VerticalAlignment="Center"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBlock
                             x:Name="RemoteLockDurationValueText"
-                            Grid.Row="2"
-                            Grid.Column="1"
+                            Grid.Row="2" Grid.Column="1"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="14"
+                            FontWeight="SemiBold"
                             HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            FontWeight="SemiBold" />
+                            VerticalAlignment="Center" />
                     </Grid>
                 </Border>
-                <Button
-                    x:Name="HostLockDisconnectButton"
-                    Height="48"
-                    MinWidth="260"
-                    HorizontalAlignment="Center"
-                    Click="HostLockDisconnect_Click" />
+
+                <StackPanel HorizontalAlignment="Center" Spacing="12">
+                    <Button
+                        x:Name="HostLockDisconnectButton"
+                        x:Uid="Xaml_RemoteLock_DisconnectBtn_Content"
+                        Height="52"
+                        MinWidth="260"
+                        HorizontalAlignment="Center"
+                        CornerRadius="10"
+                        FontFamily="{StaticResource AppGlobalFont}"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Background="#C42B1C"
+                        Foreground="White"
+                        BorderThickness="0"
+                        Click="HostLockDisconnect_Click">
+                        <Button.Resources>
+                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#A92316" />
+                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#8E1D12" />
+                            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
+                            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFF" />
+                        </Button.Resources>
+                    </Button>
+                </StackPanel>
             </StackPanel>
         </Grid>
     </Grid>

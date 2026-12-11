@@ -125,15 +125,9 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
 
     void MainWindow::UpdateHostLockDisplay()
     {
-        RemoteLockTitleText().Text(winrt::hstring(LocalizationService::GetString(L"RemoteLock_Title")));
-        RemoteLockControllerLabelText().Text(winrt::hstring(LocalizationService::GetString(L"RemoteLock_ControllerLabel")));
         RemoteLockControllerValueText().Text(winrt::hstring(m_hostLockControllerName));
-        RemoteLockModeLabelText().Text(winrt::hstring(LocalizationService::GetString(L"RemoteLock_ModeLabel")));
         RemoteLockModeValueText().Text(winrt::hstring(LocalizationService::GetString(
             m_hostLockViewOnly ? L"RemoteLock_ModeViewOnly" : L"RemoteLock_ModeFull")));
-        RemoteLockDurationLabelText().Text(winrt::hstring(LocalizationService::GetString(L"RemoteLock_DurationLabel")));
-        HostLockDisconnectButton().Content(winrt::box_value(
-            winrt::hstring(LocalizationService::GetString(L"RemoteLock_DisconnectBtn"))));
         const auto elapsed = std::max<std::int64_t>(0,
                                                     std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - m_hostLockStartedAt).count());
         const auto hours = elapsed / 3600;
