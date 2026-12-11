@@ -329,7 +329,7 @@ public sealed partial class MainWindow : Window
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var selectedContainer = args.SelectedItemContainer ?? args.SelectedItem as NavigationViewItemBase;
-        if (selectedContainer?.Tag is not string tag) return;
+        if (selectedContainer is not { Tag: string tag }) return;
 
         Type? pageType = tag switch
         {
@@ -368,7 +368,7 @@ public sealed partial class MainWindow : Window
             parameter = tag["LanDevice:".Length..];
         }
 
-        ContentFrame.Navigate(pageType, parameter, new SuppressNavigationTransitionInfo());
+        NavigateSidebarPage(selectedContainer, pageType, parameter);
     }
 
     public void NavigateToLocalHome()
@@ -381,7 +381,7 @@ public sealed partial class MainWindow : Window
             }
             else if (ContentFrame.Content is not RemoteHomePage)
             {
-                ContentFrame.Navigate(typeof(RemoteHomePage), null, new SuppressNavigationTransitionInfo());
+                NavigateSidebarPage(NavOverviewItem, typeof(RemoteHomePage), null);
             }
             return;
         }
@@ -389,7 +389,7 @@ public sealed partial class MainWindow : Window
         NavView.SelectedItem = null;
         if (ContentFrame.Content is not RemoteHomePage)
         {
-            ContentFrame.Navigate(typeof(RemoteHomePage), null, new SuppressNavigationTransitionInfo());
+            NavigateSidebarPage(NavOverviewItem, typeof(RemoteHomePage), null);
         }
     }
 

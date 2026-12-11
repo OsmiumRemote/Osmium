@@ -107,6 +107,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             (LaunchSplashHost.Child as LaunchSplashControl)?.Dismiss();
+            StopSidebarTransition();
             StopLanNavigation();
             _remoteLockTimer?.Stop();
             _remoteLockTimer = null;

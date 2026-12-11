@@ -88,7 +88,7 @@ public sealed partial class MessageCenterPage : Page
 
     private MessageRow CreateRow(InboxMessage message, bool unread)
     {
-        var secondary = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var secondaryTextStyle = (Style)Application.Current.Resources["OsmiumSecondaryTextStyle"];
         var title = new TextBlock
         {
             Text = message.Title,
@@ -106,8 +106,8 @@ public sealed partial class MessageCenterPage : Page
         };
         var time = new TextBlock
         {
+            Style = secondaryTextStyle,
             Text = DateTimeOffset.FromUnixTimeMilliseconds(message.PublishedAt).ToLocalTime().ToString("g"),
-            Foreground = secondary,
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -129,11 +129,10 @@ public sealed partial class MessageCenterPage : Page
         {
             content.Children.Add(new TextBlock
             {
+                Style = secondaryTextStyle,
                 Text = message.Preview,
-                Foreground = secondary,
                 FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
-                TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxLines = 2
             });
         }

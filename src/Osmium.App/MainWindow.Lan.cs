@@ -2,7 +2,6 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Osmium.App.Services;
 using Osmium.App.Views;
 using Osmium.Core.Network;
@@ -111,7 +110,7 @@ public sealed partial class MainWindow
         if (_lanNavItems.TryGetValue(peer.Fingerprint, out var item) && NavView.SelectedItem != item)
             NavView.SelectedItem = item;
         else
-            ContentFrame.Navigate(typeof(LanDevicesPage), peer, new SuppressNavigationTransitionInfo());
+            NavigateSidebarPage(item ?? NavLanItem, typeof(LanDevicesPage), peer);
     }
 
     private Task<bool> ConfirmLanPairingOnUiAsync(LanPairingPrompt pairing, CancellationToken cancellation) =>

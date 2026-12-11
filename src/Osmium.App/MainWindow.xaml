@@ -186,6 +186,9 @@
 
             <Grid x:Name="ContentViewport" SizeChanged="ContentViewport_SizeChanged">
                 <Frame x:Name="ContentFrame" Padding="24,16,24,20">
+                    <Frame.RenderTransform>
+                        <TranslateTransform x:Name="SidebarContentTranslate" />
+                    </Frame.RenderTransform>
                     <Frame.ContentTransitions>
                         <TransitionCollection />
                     </Frame.ContentTransitions>

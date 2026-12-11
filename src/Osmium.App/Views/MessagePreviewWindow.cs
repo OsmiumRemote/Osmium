@@ -33,9 +33,8 @@ internal sealed partial class MessagePreviewWindow : Window
         };
         var date = new TextBlock
         {
-            Text = DateTimeOffset.FromUnixTimeMilliseconds(message.PublishedAt).ToLocalTime().ToString("g"),
-            FontFamily = _font,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+            Style = (Style)Application.Current.Resources["OsmiumSecondaryTextStyle"],
+            Text = DateTimeOffset.FromUnixTimeMilliseconds(message.PublishedAt).ToLocalTime().ToString("g")
         };
         var header = new StackPanel { Padding = new Thickness(24, 20, 24, 10), Spacing = 5, Children = { heading, date } };
         var scroll = new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

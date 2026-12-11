@@ -113,6 +113,12 @@
         <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
     </Style>
 
+    <Style x:Key="OsmiumSecondaryTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
     <Style x:Key="OsmiumPageTitleStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
         <Setter Property="FontSize" Value="24" />
