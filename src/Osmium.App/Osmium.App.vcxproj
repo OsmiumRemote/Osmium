@@ -134,6 +134,15 @@
     <ClCompile Include="App.TouchLayouts.cpp" />
     <ClCompile Include="App.BossKey.cpp" />
     <ClCompile Include="Core\BossKeyController.ixx" />
+    <ClCompile Include="Core\Utils\Message.cpp" />
+    <ClCompile Include="Core\Utils\Message.ixx" />
+    <ClCompile Include="UI\Xaml\Control\Dialog\ContentDialogFactory.ixx" />
+    <ClCompile Include="UI\Xaml\Control\Dialog\OperationProgressDialog.cpp" />
+    <ClCompile Include="UI\Xaml\Control\Dialog\OperationProgressDialog.ixx" />
+    <ClCompile Include="Helpers\ThemeHelper.cpp" />
+    <ClCompile Include="Helpers\ThemeHelper.ixx" />
+    <ClCompile Include="Helpers\WindowHelper.cpp" />
+    <ClCompile Include="Helpers\WindowHelper.ixx" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Core\AppRuntime.ixx" />
     <ClCompile Include="Core\SettingsService.ixx" />
@@ -363,6 +372,16 @@
     </ClInclude>
     <ClCompile Include="UI\Xaml\Control\SettingsRowCard.xaml.cpp">
       <DependentUpon>UI\Xaml\Control\SettingsRowCard.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml" />
+    <Midl Include="UI\Xaml\Control\Dialog\OperationProgressDialogContent.idl">
+      <DependentUpon>UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml.h">
+      <DependentUpon>UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml.cpp">
+      <DependentUpon>UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml</DependentUpon>
     </ClCompile>
     <Midl Include="UI\Xaml\Control\CursorLockGrid.idl" />
     <ClInclude Include="UI\Xaml\Control\CursorLockGrid.h" />

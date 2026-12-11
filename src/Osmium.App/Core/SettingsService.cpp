@@ -163,6 +163,15 @@ namespace Osmium::Core
             return static_cast<Integer>(number);
         }
 
+        double ReadReal(JsonObject const& object, winrt::hstring const& key, double fallback)
+        {
+            if (!object || !object.HasKey(key)) return fallback;
+            const auto value = object.GetNamedValue(key);
+            if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Number) return fallback;
+            const double number = value.GetNumber();
+            return std::isfinite(number) ? number : fallback;
+        }
+
         std::optional<winrt::Windows::Foundation::DateTime> ParseRecentSessionTimestamp(std::wstring_view text)
         {
             // Parse the ISO-8601 DateTimeOffset strings written by System.Text.Json, including their UTC offset.
@@ -633,6 +642,33 @@ namespace Osmium::Core
             {{L"Windowed", UiWindowDisplayMode::Windowed}, {L"Maximized", UiWindowDisplayMode::Maximized}, {L"Fullscreen", UiWindowDisplayMode::Fullscreen}});
         settings.UiTheme = ReadEnum(json, L"uiTheme", settings.UiTheme,
             {{L"Light", AppThemePreference::Light}, {L"Dark", AppThemePreference::Dark}, {L"System", AppThemePreference::System}});
+        // Accept the snake_case names used by the earlier appearance helper while writing only the
+        // canonical Osmium settings.json keys. This keeps migrated values without retaining a second store.
+        const auto backgroundType = ReadInteger(json, L"uiBackgroundType",
+            ReadInteger(json, L"background_type", static_cast<std::int32_t>(settings.BackgroundType)));
+        settings.BackgroundType = static_cast<UiBackgroundType>(std::clamp<long long>(backgroundType, 0LL, 4LL));
+        const auto micaType = ReadInteger(json, L"uiMicaType",
+            ReadInteger(json, L"mica_type", static_cast<std::int32_t>(settings.MicaType)));
+        settings.MicaType = static_cast<UiMicaKind>(std::clamp<long long>(micaType, 0LL, 1LL));
+        const auto acrylicType = ReadInteger(json, L"uiAcrylicType",
+            ReadInteger(json, L"acrylic_type", static_cast<std::int32_t>(settings.AcrylicType)));
+        settings.AcrylicType = static_cast<UiAcrylicKind>(std::clamp<long long>(acrylicType, 0LL, 2LL));
+        settings.BackdropUseFallback = ReadBoolean(json, L"uiBackdropUseFallback",
+            ReadBoolean(json, L"backdrop_use_fallback", settings.BackdropUseFallback));
+        const auto fallbackColor = ReadInteger(json, L"uiBackdropFallbackColor",
+            ReadInteger(json, L"backdrop_fallback_color", static_cast<long long>(settings.BackdropFallbackColor)));
+        settings.BackdropFallbackColor = static_cast<std::uint32_t>(std::clamp(fallbackColor, 0LL, 0xFFFFFFFFLL));
+        const auto tintColor = ReadInteger(json, L"uiBackdropTintColor",
+            ReadInteger(json, L"backdrop_tint_color", static_cast<long long>(settings.BackdropTintColor)));
+        settings.BackdropTintColor = static_cast<std::uint32_t>(std::clamp(tintColor, 0LL, 0xFFFFFFFFLL));
+        settings.BackdropLuminosityOpacity = std::clamp(ReadReal(json, L"uiBackdropLuminosityOpacity",
+            ReadReal(json, L"backdrop_luminosity_opacity", settings.BackdropLuminosityOpacity)), 0.0, 1.0);
+        settings.BackdropTintOpacity = std::clamp(ReadReal(json, L"uiBackdropTintOpacity",
+            ReadReal(json, L"backdrop_tint_opacity", settings.BackdropTintOpacity)), 0.0, 1.0);
+        settings.BackdropEnableWhenInactive = ReadBoolean(json, L"uiBackdropEnableWhenInactive",
+            ReadBoolean(json, L"backdrop_enable_when_inactive", settings.BackdropEnableWhenInactive));
+        settings.ApplyBackgroundToSecondaryWindows = ReadBoolean(json, L"applyBackgroundToSecondaryWindows",
+            ReadBoolean(json, L"apply_background_to_secondary_windows", settings.ApplyBackgroundToSecondaryWindows));
         settings.FileTransferDirection = ReadEnum(json, L"fileTransferDirection", settings.FileTransferDirection,
             {{L"Bidirectional", FileTransferDirection::Bidirectional}, {L"ControllerToHostOnly", FileTransferDirection::ControllerToHostOnly},
              {L"HostToControllerOnly", FileTransferDirection::HostToControllerOnly}});
@@ -797,6 +833,16 @@ namespace Osmium::Core
             {{L"Windowed", UiWindowDisplayMode::Windowed}, {L"Maximized", UiWindowDisplayMode::Maximized}, {L"Fullscreen", UiWindowDisplayMode::Fullscreen}})));
         json.Insert(L"uiTheme", JsonValue::CreateStringValue(WriteEnum(settings.UiTheme,
             {{L"Light", AppThemePreference::Light}, {L"Dark", AppThemePreference::Dark}, {L"System", AppThemePreference::System}})));
+        json.Insert(L"uiBackgroundType", JsonValue::CreateNumberValue(static_cast<std::int32_t>(settings.BackgroundType)));
+        json.Insert(L"uiMicaType", JsonValue::CreateNumberValue(static_cast<std::int32_t>(settings.MicaType)));
+        json.Insert(L"uiAcrylicType", JsonValue::CreateNumberValue(static_cast<std::int32_t>(settings.AcrylicType)));
+        json.Insert(L"uiBackdropUseFallback", JsonValue::CreateBooleanValue(settings.BackdropUseFallback));
+        json.Insert(L"uiBackdropFallbackColor", JsonValue::CreateNumberValue(static_cast<double>(settings.BackdropFallbackColor)));
+        json.Insert(L"uiBackdropTintColor", JsonValue::CreateNumberValue(static_cast<double>(settings.BackdropTintColor)));
+        json.Insert(L"uiBackdropLuminosityOpacity", JsonValue::CreateNumberValue(settings.BackdropLuminosityOpacity));
+        json.Insert(L"uiBackdropTintOpacity", JsonValue::CreateNumberValue(settings.BackdropTintOpacity));
+        json.Insert(L"uiBackdropEnableWhenInactive", JsonValue::CreateBooleanValue(settings.BackdropEnableWhenInactive));
+        json.Insert(L"applyBackgroundToSecondaryWindows", JsonValue::CreateBooleanValue(settings.ApplyBackgroundToSecondaryWindows));
         json.Insert(L"fileTransferDirection", JsonValue::CreateStringValue(WriteEnum(settings.FileTransferDirection,
             {{L"Bidirectional", FileTransferDirection::Bidirectional}, {L"ControllerToHostOnly", FileTransferDirection::ControllerToHostOnly}, {L"HostToControllerOnly", FileTransferDirection::HostToControllerOnly}})));
 #undef WRITE_BOOL
@@ -948,12 +994,21 @@ namespace Osmium::Core
         SaveIdentity(identity, IdentityFilePath(), serviceHostMode_);
     }
 
-    void SettingsService::RegenerateTemporaryAccessCode() const
+    std::wstring SettingsService::RegenerateTemporaryAccessCode() const
     {
         auto identity = ReadEncryptedIdentity(IdentityFilePath());
         if (!identity) identity = Parse(ReadFile(dataDirectory_ / L"identity.json"));
         if (!identity) identity = JsonObject{};
-        identity.Insert(L"temporaryAccessCode", winrt::Windows::Data::Json::JsonValue::CreateStringValue(DeviceIdentity::GenerateAccessCode()));
+        const auto previous = ReadString(identity, L"temporaryAccessCode");
+        std::wstring next;
+        int attempt{};
+        do
+        {
+            next = DeviceIdentity::GenerateAccessCode();
+        }
+        while (next == previous && attempt++ < 4);
+        identity.Insert(L"temporaryAccessCode", winrt::Windows::Data::Json::JsonValue::CreateStringValue(next));
         SaveIdentity(identity, IdentityFilePath(), serviceHostMode_);
+        return next;
     }
 }

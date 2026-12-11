@@ -1279,6 +1279,12 @@ namespace Osmium::Core
         driverApprovalHandler_ = std::move(handler);
     }
 
+    void RemoteSessionCoordinator::SetTemporaryAccessCodeChangedHandler(TemporaryAccessCodeChangedHandler handler)
+    {
+        std::lock_guard lock(mutex_);
+        temporaryAccessCodeChangedHandler_ = std::move(handler);
+    }
+
     void RemoteSessionCoordinator::SetLanAccessApprovalHandler(LanAccessApprovalHandler handler)
     {
         std::lock_guard lock(mutex_);
@@ -1307,6 +1313,66 @@ namespace Osmium::Core
             state = lastState_;
         }
         if (handler) handler(state);
+    }
+
+    void RemoteSessionCoordinator::HandleHostSessionConfirmed(std::wstring_view sessionId)
+    {
+        std::shared_ptr<PendingHostSession> session;
+        bool sameAccount{};
+        {
+            std::lock_guard lock(mutex_);
+            const auto found = hostSessions_.find(sessionId);
+            if (found == hostSessions_.end() || !found->second->nativeHost.load() ||
+                found->second->cancelled || found->second->finished || found->second->established) return;
+            session = found->second;
+            session->established = true;
+            session->startedAt = std::chrono::steady_clock::now();
+            sameAccount = session->sameAccount;
+        }
+
+        // Rotate only after peer confirmation and only for external sessions configured for
+        // AfterEachSession. Failed challenges, declined prompts, and same-account sessions retain the code.
+        if (sameAccount) return;
+        try
+        {
+            auto profile = settingsService_.ReadLocalProfile();
+            if (profile.refreshPolicy != L"AfterEachSession") return;
+            profile.temporaryAccessCode = winrt::hstring(settingsService_.RegenerateTemporaryAccessCode());
+            {
+                std::lock_guard lock(profileMutex_);
+                profile_ = profile;
+            }
+
+            TemporaryAccessCodeChangedHandler handler;
+            {
+                std::lock_guard lock(mutex_);
+                handler = temporaryAccessCodeChangedHandler_;
+            }
+            if (handler)
+            {
+                try
+                {
+                    handler(profile);
+                }
+                catch (std::exception const& error)
+                {
+                    logging_.Warn(std::string("Could not publish the refreshed temporary access code: ") + error.what());
+                }
+                catch (...)
+                {
+                    logging_.Warn("Could not publish the refreshed temporary access code");
+                }
+            }
+            logging_.Info("Temporary access code rotated after an externally verified host session");
+        }
+        catch (std::exception const& error)
+        {
+            logging_.Warn(std::string("Could not rotate the temporary access code after host confirmation: ") + error.what());
+        }
+        catch (...)
+        {
+            logging_.Warn("Could not rotate the temporary access code after host confirmation");
+        }
     }
 
     void RemoteSessionCoordinator::OnMessage(winrt::Windows::Data::Json::JsonObject const& message)
@@ -1342,18 +1408,7 @@ namespace Osmium::Core
         else if (type == L"connect_auth") HandleHostAuth(message);
         else if (type == L"session_confirm")
         {
-            const auto id = JsonString(message, L"sessionId");
-            std::lock_guard lock(mutex_);
-            const auto session = hostSessions_.find(id);
-            if (session != hostSessions_.end() && session->second->nativeHost.load() &&
-                !session->second->cancelled && !session->second->finished && !session->second->established)
-            {
-                // A native host handle exists during setup, so only the controller's mutual confirmation
-                // marks the session as established for teardown policy and elapsed-time reporting.
-                // 双方确认（mutual confirmation）将“已创建原生句柄”与“会话已建立”区分开。
-                session->second->established = true;
-                session->second->startedAt = std::chrono::steady_clock::now();
-            }
+            HandleHostSessionConfirmed(JsonString(message, L"sessionId"));
         }
         else if (type == L"session_end")
         {

@@ -17,6 +17,9 @@ export namespace Osmium::Core
     enum class UiWindowDisplayMode { Windowed = 0, Maximized = 1, Fullscreen = 2 };
     enum class RemoteDisplayMode { Fit = 0, Stretch = 1, Original = 2, Fill = 3, Expand = 4, Tile = 5 };
     enum class AppThemePreference { Light = 0, Dark = 1, System = 2 };
+    enum class UiBackgroundType : std::int32_t { None = 0, NativeMica = 1, CustomMica = 2, NativeAcrylic = 3, CustomAcrylic = 4 };
+    enum class UiMicaKind : std::int32_t { Base = 0, BaseAlt = 1 };
+    enum class UiAcrylicKind : std::int32_t { Default = 0, Base = 1, Thin = 2 };
     enum class NetworkOsdSize { Small, Medium, Large };
     enum class OsdDetailLevel { Compact = 0, Standard = 1, Detailed = 2 };
     enum class RemoteMouseMode { ControllerMouse = 0, VirtualMouse = 1, SmartMode = 2 };
@@ -159,6 +162,17 @@ export namespace Osmium::Core
         bool BackgroundGamepad{};
         UiWindowDisplayMode UiDisplayMode{ UiWindowDisplayMode::Windowed };
         AppThemePreference UiTheme{ AppThemePreference::Light };
+        // Appearance preferences are stored in settings.json with the rest of Osmium's UI settings.
+        UiBackgroundType BackgroundType{ UiBackgroundType::NativeMica };
+        UiMicaKind MicaType{ UiMicaKind::BaseAlt };
+        UiAcrylicKind AcrylicType{ UiAcrylicKind::Default };
+        bool BackdropUseFallback{ true };
+        std::uint32_t BackdropFallbackColor{ 0xFF202020u };
+        std::uint32_t BackdropTintColor{ 0xFF202020u };
+        double BackdropLuminosityOpacity{ 0.8 };
+        double BackdropTintOpacity{ 0.8 };
+        bool BackdropEnableWhenInactive{ true };
+        bool ApplyBackgroundToSecondaryWindows{ true };
         bool KeepAwake{ true };
         bool CloseToTray{};
         bool HideToTrayOnMinimize{};

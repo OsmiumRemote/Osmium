@@ -56,6 +56,7 @@ export namespace Osmium::Core
         using PortMappingApprovalHandler = std::function<bool(std::wstring_view address, int port, std::stop_token cancellation)>;
         using ShellApprovalHandler = std::function<bool(std::wstring const& deviceName, bool direct, std::stop_token cancellation)>;
         using DriverApprovalHandler = std::function<bool(std::wstring const& deviceName, bool install, std::stop_token cancellation)>;
+        using TemporaryAccessCodeChangedHandler = std::function<void(LocalProfile)>;
         using LanAccessApprovalHandler = std::function<bool(std::wstring const& peerName,
                                                             std::wstring const& peerAddress, LanDeadline deadline, std::stop_token cancellation)>;
         RemoteSessionCoordinator(Engine& engine, SignalingClient& signaling,
@@ -75,6 +76,7 @@ export namespace Osmium::Core
         void SetPortMappingApprovalHandler(PortMappingApprovalHandler handler);
         void SetShellApprovalHandler(ShellApprovalHandler handler);
         void SetDriverApprovalHandler(DriverApprovalHandler handler);
+        void SetTemporaryAccessCodeChangedHandler(TemporaryAccessCodeChangedHandler handler);
         void SetLanAccessApprovalHandler(LanAccessApprovalHandler handler);
         bool EffectiveAllowRemoteControl() const;
         bool HasActiveHostPipeline() const;
@@ -151,6 +153,7 @@ export namespace Osmium::Core
         void CompleteBridge(std::shared_ptr<PendingSession> session, std::wstring candidates, std::stop_token stop);
         void FinishLanClientSession(std::shared_ptr<PendingSession> const& session) noexcept;
         void HandleIncomingConnect(winrt::Windows::Data::Json::JsonObject const& message);
+        void HandleHostSessionConfirmed(std::wstring_view sessionId);
         void HandleHostAuth(winrt::Windows::Data::Json::JsonObject const& message);
         void CompleteHostSession(std::shared_ptr<PendingHostSession> session,
                                  winrt::Windows::Data::Json::JsonObject const& authMessage);
@@ -201,6 +204,7 @@ export namespace Osmium::Core
         PortMappingApprovalHandler portMappingApprovalHandler_;
         ShellApprovalHandler shellApprovalHandler_;
         DriverApprovalHandler driverApprovalHandler_;
+        TemporaryAccessCodeChangedHandler temporaryAccessCodeChangedHandler_;
         LanAccessApprovalHandler lanAccessApprovalHandler_;
         std::weak_ptr<AuxTransferChannel> activeHostAux_;
         std::wstring m_virtualDisplayAccountId; // protected by mutex_

@@ -6275,4 +6275,22 @@
   <data name="Xaml_Shell_HostKeyDialog.CloseButtonText" xml:space="preserve">
     <value>取消</value>
   </data>
+  <data name="MBInfo" xml:space="preserve">
+    <value>信息</value>
+  </data>
+  <data name="MBWarn" xml:space="preserve">
+    <value>警告</value>
+  </data>
+  <data name="MBError" xml:space="preserve">
+    <value>错误</value>
+  </data>
+  <data name="OperationProgressDialog_ProgressFmt" xml:space="preserve">
+    <value>进度：{0}/{1}（{2}%）</value>
+  </data>
+  <data name="OperationProgressDialogCompleted" xml:space="preserve">
+    <value>操作已完成。</value>
+  </data>
+  <data name="OperationProgressDialogFailed" xml:space="preserve">
+    <value>操作失败。</value>
+  </data>
 </root>

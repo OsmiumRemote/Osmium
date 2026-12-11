@@ -6275,4 +6275,22 @@ Pairing code {2}</value>
   <data name="Xaml_Shell_HostKeyDialog.CloseButtonText" xml:space="preserve">
     <value>Cancel</value>
   </data>
+  <data name="MBInfo" xml:space="preserve">
+    <value>Information</value>
+  </data>
+  <data name="MBWarn" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="MBError" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="OperationProgressDialog_ProgressFmt" xml:space="preserve">
+    <value>Progress: {0}/{1} ({2}%)</value>
+  </data>
+  <data name="OperationProgressDialogCompleted" xml:space="preserve">
+    <value>Operation completed.</value>
+  </data>
+  <data name="OperationProgressDialogFailed" xml:space="preserve">
+    <value>Operation failed.</value>
+  </data>
 </root>

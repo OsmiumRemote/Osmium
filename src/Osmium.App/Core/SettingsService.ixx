@@ -64,7 +64,7 @@ export namespace Osmium::Core
         void SaveThemePreference(winrt::hstring const& theme) const;
         void SaveAccessCodeSettings(winrt::hstring const& fixedCode, bool useFixedCode,
             winrt::hstring const& refreshPolicy) const;
-        void RegenerateTemporaryAccessCode() const;
+        std::wstring RegenerateTemporaryAccessCode() const;
 
     private:
         void SaveStringPreference(wchar_t const* key, winrt::hstring const& value) const;

@@ -60,6 +60,8 @@ import Osmium.Core.SystemServiceControl;
 import Osmium.Core.TaskbarFlashController;
 import Osmium.Core.WindowsPowerManagement;
 import Osmium.Core.LocalizationService;
+import Osmium.Helpers.ThemeHelper;
+import Osmium.Helpers.WindowHelper;
 import Osmium.UI.Xaml.Services.WindowThemeService;
 import Osmium.Core.WindowManagerService;
 import Osmium.Core.QrCodeBitmap;
@@ -230,7 +232,11 @@ namespace winrt::Osmium::implementation
         m_active = this;
         m_settingsModel = ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).ReadSettings();
         m_languagePreferenceAtStartup = m_settingsModel.Language;
+        ::Osmium::Helpers::ThemeHelper::Initialize(
+            ::Osmium::UI::Xaml::Services::WindowThemeService::ResolveTheme(m_settingsModel.UiTheme));
         m_window = winrt::Osmium::UI::Xaml::View::Windows::MainWindow{};
+        ::Osmium::Helpers::WinUIWindowHelper::WindowHelper::SetMainWindow(
+            m_window.as<winrt::WinUI3Package::WindowEx>());
         m_window.ApplyTheme(::Osmium::UI::Xaml::Services::WindowThemeService::ResolveTheme(m_settingsModel.UiTheme));
         try
         {
@@ -5482,6 +5488,17 @@ namespace winrt::Osmium::implementation
                                                                                                 }
                                                                                             });
                                                   });
+                m_remoteSessions->SetTemporaryAccessCodeChangedHandler(
+                    [weak = get_weak(), dispatcher](::Osmium::Core::LocalProfile profile)
+                    {
+                        // The coordinator refreshes its own profile on the signaling worker; only the
+                        // overview view model crosses back to the UI dispatcher.
+                        if (dispatcher) dispatcher.TryEnqueue([weak, profile = std::move(profile)]
+                                                              {
+                                                                  if (auto app = weak.get())
+                                                                      app->UpdateLocalDeviceCard(profile);
+                                                              });
+                    });
                 m_remoteSessions->SetApprovalHandler([weak = get_weak(), dispatcher](
                     std::wstring const& deviceName, std::wstring const& deviceId)
                     {

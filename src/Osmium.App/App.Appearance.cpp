@@ -16,6 +16,8 @@ import Osmium.Core.LocalizationService;
 import Osmium.Core.OsmiumSettings;
 import Osmium.Core.RemoteSessionCoordinator;
 import Osmium.Core.SettingsService;
+import Osmium.Helpers.ThemeHelper;
+import Osmium.Helpers.WindowHelper;
 import Osmium.UI.Xaml.Services.WindowThemeService;
 import Osmium.UI.Xaml.View.Windows.AccountChallengePresenter;
 
@@ -82,11 +84,10 @@ namespace winrt::Osmium::implementation
         const auto previous = m_settingsModel.UiTheme;
         const auto previousIndex = previous == ::Osmium::Core::AppThemePreference::Dark ? 1 :
             previous == ::Osmium::Core::AppThemePreference::System ? 2 : 0;
-        const winrt::hstring value = index == 1 ? L"Dark" : index == 2 ? L"System" : L"Light";
-
         try
         {
-            ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).SaveThemePreference(value);
+            ::Osmium::Helpers::ThemeHelper::RootTheme(
+                ::Osmium::UI::Xaml::Services::WindowThemeService::ResolveTheme(preference));
         }
         catch (winrt::hresult_error const& error)
         {
@@ -105,6 +106,7 @@ namespace winrt::Osmium::implementation
         m_settingsModel.UiTheme = preference;
         try
         {
+            ::Osmium::Helpers::WinUIWindowHelper::WindowHelper::RefreshWindowThemes();
             // Theme is safe to apply in place; WindowThemeService updates the main window and each window
             // already owned by App, while System mode returns caption colors to Windows.
             ApplyThemeToManagedWindows();
@@ -121,6 +123,7 @@ namespace winrt::Osmium::implementation
 
     void App::ApplyThemeToWindow(winrt::Microsoft::UI::Xaml::Window const& window)
     {
+        ::Osmium::Helpers::WinUIWindowHelper::WindowHelper::TrackWindow(window);
         ::Osmium::UI::Xaml::Services::WindowThemeService::Apply(
             window, ::Osmium::UI::Xaml::Services::WindowThemeService::ResolveTheme(m_settingsModel.UiTheme));
     }
