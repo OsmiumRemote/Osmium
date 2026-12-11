@@ -429,8 +429,18 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
                           setState(() => _onlineExpanded = !_onlineExpanded);
                         },
                       ),
-                      if (_onlineExpanded) ..._buildDeviceItems(app, onlineDevices),
-                      const SizedBox(height: 8),
+                      if (_onlineExpanded)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: _AnimatedDeviceGroupLayout(
+                            devices: onlineDevices,
+                            gridMode: _gridMode,
+                            wallpaperPathFor: app.wallpaperPathFor,
+                            onTapDevice: _openDeviceDetail,
+                          ),
+                        )
+                      else
+                        const SizedBox(height: 8),
                     ],
 
                     // Offline devices group
@@ -444,7 +454,16 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
                           setState(() => _offlineExpanded = !_offlineExpanded);
                         },
                       ),
-                      if (_offlineExpanded) ..._buildDeviceItems(app, offlineDevices),
+                      if (_offlineExpanded)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: _AnimatedDeviceGroupLayout(
+                            devices: offlineDevices,
+                            gridMode: _gridMode,
+                            wallpaperPathFor: app.wallpaperPathFor,
+                            onTapDevice: _openDeviceDetail,
+                          ),
+                        ),
                     ],
                   ],
                 ],
@@ -455,51 +474,74 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
       ),
     );
   }
+}
 
-  List<Widget> _buildDeviceItems(
-    AppController app,
-    List<AccountDeviceDto> devices,
-  ) {
-    Widget cardFor(AccountDeviceDto device) => _DeviceWallpaperCard(
-      key: ValueKey(device.deviceId),
-      device: device,
-      wallpaperPath: app.wallpaperPathFor(device.deviceId),
-      compact: _gridMode,
-      onTap: () => _openDeviceDetail(device),
-    );
+/// Morphs device cards smoothly between the 2-column grid view and the
+/// 1-column list view, animating each card's position, size, and group height
+/// along the shared critically damped spring.
+class _AnimatedDeviceGroupLayout extends StatelessWidget {
+  const _AnimatedDeviceGroupLayout({
+    required this.devices,
+    required this.gridMode,
+    required this.wallpaperPathFor,
+    required this.onTapDevice,
+  });
 
-    if (!_gridMode) {
-      return [
-        for (final device in devices)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: cardFor(device),
-          ),
-      ];
-    }
+  final List<AccountDeviceDto> devices;
+  final bool gridMode;
+  final String? Function(String deviceId) wallpaperPathFor;
+  final ValueChanged<AccountDeviceDto> onTapDevice;
 
-    final rows = <Widget>[];
-    for (var i = 0; i < devices.length; i += 2) {
-      final first = devices[i];
-      final second = i + 1 < devices.length ? devices[i + 1] : null;
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Row(
+  @override
+  Widget build(BuildContext context) {
+    if (devices.isEmpty) return const SizedBox.shrink();
+    final shortViewport = MediaQuery.sizeOf(context).height < 500;
+    final duration = OsmiumMotion.durationOr(context, OsmiumMotion.pagePush);
+    final curve = OsmiumMotion.curveOr(context, OsmiumMotion.pushCurve);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth;
+        final double gap = gridMode ? 12.0 : 14.0;
+        final double itemWidth = gridMode
+            ? ((availableWidth - gap) / 2).clamp(1.0, double.infinity)
+            : availableWidth;
+        final double itemHeight = gridMode
+            ? (shortViewport ? 136.0 : (itemWidth * 0.92).clamp(156.0, 184.0))
+            : (shortViewport ? 152.0 : (itemWidth / 1.62).clamp(192.0, 232.0));
+        final int cols = gridMode ? 2 : 1;
+        final int rows = (devices.length + cols - 1) ~/ cols;
+        final double totalHeight = rows * itemHeight + (rows - 1) * gap;
+
+        return AnimatedContainer(
+          duration: duration,
+          curve: curve,
+          height: totalHeight,
+          width: availableWidth,
+          child: Stack(
+            clipBehavior: Clip.none,
             children: [
-              Expanded(child: cardFor(first)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: second != null
-                    ? cardFor(second)
-                    : const SizedBox.shrink(),
-              ),
+              for (var i = 0; i < devices.length; i++)
+                AnimatedPositioned(
+                  key: ValueKey(devices[i].deviceId),
+                  duration: duration,
+                  curve: curve,
+                  left: (i % cols) * (itemWidth + gap),
+                  top: (i ~/ cols) * (itemHeight + gap),
+                  width: itemWidth,
+                  height: itemHeight,
+                  child: _DeviceWallpaperCard(
+                    device: devices[i],
+                    wallpaperPath: wallpaperPathFor(devices[i].deviceId),
+                    compact: gridMode,
+                    onTap: () => onTapDevice(devices[i]),
+                  ),
+                ),
             ],
           ),
-        ),
-      );
-    }
-    return rows;
+        );
+      },
+    );
   }
 }
 
@@ -515,6 +557,7 @@ class _ViewModeToggleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final duration = OsmiumMotion.durationOr(context, OsmiumMotion.small);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -528,10 +571,23 @@ class _ViewModeToggleButton extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
-          child: Icon(
-            gridMode ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
-            size: 17.5,
-            color: OsmiumColors.textPrimary(isDark),
+          child: AnimatedSwitcher(
+            duration: duration,
+            switchInCurve: MiuixMotion.standardDecelerate,
+            switchOutCurve: MiuixMotion.standardAccelerate,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.78, end: 1.0).animate(animation),
+                child: child,
+              ),
+            ),
+            child: Icon(
+              gridMode ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
+              key: ValueKey(gridMode),
+              size: 17.5,
+              color: OsmiumColors.textPrimary(isDark),
+            ),
           ),
         ),
       ),
@@ -611,7 +667,6 @@ class _DeviceGroupHeader extends StatelessWidget {
 /// color-to-B&W transition and a tinted frosted-glass footer bar (light/dark).
 class _DeviceWallpaperCard extends StatelessWidget {
   const _DeviceWallpaperCard({
-    super.key,
     required this.device,
     this.wallpaperPath,
     required this.compact,
@@ -640,8 +695,11 @@ class _DeviceWallpaperCard extends StatelessWidget {
                     : idFormatted));
 
     final bool shortViewport = MediaQuery.sizeOf(context).height < 500;
-    final double radius = compact ? 14 : 16;
-    final br = BorderRadius.circular(radius);
+    final layoutDuration = OsmiumMotion.durationOr(
+      context,
+      OsmiumMotion.pagePush,
+    );
+    final layoutCurve = OsmiumMotion.curveOr(context, OsmiumMotion.pushCurve);
 
     // Keep base wallpaper in full color so the outer saturation transition
     // smoothly morphs both the crisp wallpaper and the frosted footer
@@ -678,213 +736,252 @@ class _DeviceWallpaperCard extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final double cardWidth = constraints.maxWidth;
-        final double cardHeight = compact
-            ? (shortViewport ? 136 : (cardWidth * 0.92).clamp(156.0, 184.0))
-            : (shortViewport ? 152 : (cardWidth / 1.62).clamp(192.0, 232.0));
+        final double cardHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : (compact
+                  ? (shortViewport
+                        ? 136
+                        : (cardWidth * 0.92).clamp(156.0, 184.0))
+                  : (shortViewport
+                        ? 152
+                        : (cardWidth / 1.62).clamp(192.0, 232.0)));
 
-        return MiuixPressable(
-          onPressed: onTap,
-          borderRadius: br,
-          feedbackType: MiuixPressFeedbackType.sink,
-          sinkAmount: 0.985,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: OsmiumColors.cardBg(isDark),
-              borderRadius: br,
-              boxShadow: isDark
-                  ? const [
-                      BoxShadow(
-                        color: Color(0x4A000000),
-                        blurRadius: 18,
-                        offset: Offset(0, 6),
-                      ),
-                    ]
-                  : const [
-                      BoxShadow(
-                        color: Color(0x160C1829),
-                        blurRadius: 16,
-                        offset: Offset(0, 5),
-                      ),
-                      BoxShadow(
-                        color: Color(0x0A000000),
-                        blurRadius: 4,
-                        offset: Offset(0, 1),
-                      ),
-                    ],
-            ),
-            child: ClipRRect(
-              borderRadius: br,
-              child: SizedBox(
-                width: cardWidth,
-                height: cardHeight,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(end: online ? 1.0 : 0.0),
-                  duration: OsmiumMotion.durationOr(
-                    context,
-                    OsmiumMotion.small,
-                  ),
-                  curve: MiuixMotion.standardDecelerate,
-                  builder: (context, saturation, _) {
-                    final Widget backdrop = saturation >= 0.999
-                        ? rawWallpaper
-                        : ColorFiltered(
-                            colorFilter: OsmiumColors.saturationFilter(
-                              saturation,
-                            ),
-                            child: rawWallpaper,
-                          );
+        return TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: compact ? 1.0 : 0.0),
+          duration: layoutDuration,
+          curve: layoutCurve,
+          builder: (context, rawCompactT, _) {
+            final double t = rawCompactT.clamp(0.0, 1.0);
+            final double radius = 16.0 - 2.0 * t;
+            final br = BorderRadius.circular(radius);
+            final double chevronFactor = 1.0 - t;
 
-                    return Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Positioned.fill(child: backdrop),
-                        if (online)
-                          Positioned(
-                            top: compact ? 8 : 11,
-                            left: compact ? 10 : 13,
-                            child: MobileOnlineBadge(
-                              online: true,
-                              controlled: controlled,
-                              compact: true,
-                            ),
+            return MiuixPressable(
+              onPressed: onTap,
+              borderRadius: br,
+              feedbackType: MiuixPressFeedbackType.sink,
+              sinkAmount: 0.985,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: OsmiumColors.cardBg(isDark),
+                  borderRadius: br,
+                  boxShadow: isDark
+                      ? const [
+                          BoxShadow(
+                            color: Color(0x4A000000),
+                            blurRadius: 18,
+                            offset: Offset(0, 6),
                           ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: Stack(
-                            children: [
-                              Positioned.fill(
-                                child: RepaintBoundary(
-                                  child: ClipRect(
-                                    child: OverflowBox(
-                                      alignment: Alignment.bottomCenter,
-                                      minWidth: cardWidth,
-                                      maxWidth: cardWidth,
-                                      minHeight: cardHeight,
-                                      maxHeight: cardHeight,
-                                      child: ImageFiltered(
-                                        imageFilter: OsmiumGlass.filter(
-                                          compact ? 18 : 20,
-                                          saturation: online ? 1.5 : 1.0,
+                        ]
+                      : const [
+                          BoxShadow(
+                            color: Color(0x160C1829),
+                            blurRadius: 16,
+                            offset: Offset(0, 5),
+                          ),
+                          BoxShadow(
+                            color: Color(0x0A000000),
+                            blurRadius: 4,
+                            offset: Offset(0, 1),
+                          ),
+                        ],
+                ),
+                child: ClipRRect(
+                  borderRadius: br,
+                  child: SizedBox(
+                    width: cardWidth,
+                    height: cardHeight,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(end: online ? 1.0 : 0.0),
+                      duration: OsmiumMotion.durationOr(
+                        context,
+                        OsmiumMotion.small,
+                      ),
+                      curve: MiuixMotion.standardDecelerate,
+                      builder: (context, saturation, _) {
+                        final Widget backdrop = saturation >= 0.999
+                            ? rawWallpaper
+                            : ColorFiltered(
+                                colorFilter: OsmiumColors.saturationFilter(
+                                  saturation,
+                                ),
+                                child: rawWallpaper,
+                              );
+
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Positioned.fill(child: backdrop),
+                            if (online)
+                              Positioned(
+                                top: 11.0 - 3.0 * t,
+                                left: 13.0 - 3.0 * t,
+                                child: MobileOnlineBadge(
+                                  online: true,
+                                  controlled: controlled,
+                                  compact: true,
+                                ),
+                              ),
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: Stack(
+                                children: [
+                                  Positioned.fill(
+                                    child: RepaintBoundary(
+                                      child: ClipRect(
+                                        child: OverflowBox(
+                                          alignment: Alignment.bottomCenter,
+                                          minWidth: cardWidth,
+                                          maxWidth: cardWidth,
+                                          minHeight: cardHeight,
+                                          maxHeight: cardHeight,
+                                          child: ImageFiltered(
+                                            imageFilter: OsmiumGlass.filter(
+                                              20,
+                                              saturation: online ? 1.5 : 1.0,
+                                            ),
+                                            child: backdrop,
+                                          ),
                                         ),
-                                        child: backdrop,
                                       ),
                                     ),
                                   ),
-                                ),
-                              ),
-                              Container(
-                                padding: compact
-                                    ? const EdgeInsets.fromLTRB(12, 10, 10, 11)
-                                    : const EdgeInsets.fromLTRB(16, 13, 12, 14),
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      online
-                                          ? OsmiumColors.frostedOverlay(isDark)
-                                          : OsmiumColors.frostedOverlayOffline(
-                                              isDark,
-                                            ),
-                                      online
-                                          ? OsmiumColors.frostedOverlayBottom(
-                                              isDark,
-                                            )
-                                          : OsmiumColors
-                                                .frostedOverlayOfflineBottom(
+                                  Container(
+                                    padding: EdgeInsets.fromLTRB(
+                                      16.0 - 4.0 * t,
+                                      13.0 - 3.0 * t,
+                                      12.0 - 2.0 * t,
+                                      14.0 - 3.0 * t,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          online
+                                              ? OsmiumColors.frostedOverlay(
                                                   isDark,
-                                                ),
-                                    ],
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            device.displayName,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontFamily:
-                                                  OsmiumTheme.fontFamily,
-                                              fontSize: compact ? 14.5 : 17,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.22,
-                                              color: titleColor,
-                                            ),
-                                          ),
-                                          SizedBox(height: compact ? 4 : 5),
-                                          Row(
-                                            children: [
-                                              MobileOsBadge(
-                                                osVersion: device.osVersion,
-                                                online: online,
-                                                size: compact ? 15 : 17,
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child: Text(
-                                                  subtitle,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: OsmiumTheme.monoStyle(
-                                                    fontSize: compact
-                                                        ? 11.5
-                                                        : 13,
-                                                    fontWeight: FontWeight.w500,
-                                                    color: subtitleColor,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
+                                                )
+                                              : OsmiumColors
+                                                    .frostedOverlayOffline(
+                                                      isDark,
+                                                    ),
+                                          online
+                                              ? OsmiumColors
+                                                    .frostedOverlayBottom(
+                                                      isDark,
+                                                    )
+                                              : OsmiumColors
+                                                    .frostedOverlayOfflineBottom(
+                                                      isDark,
+                                                    ),
                                         ],
                                       ),
                                     ),
-                                    if (!compact) ...[
-                                      const SizedBox(width: 6),
-                                      Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 20,
-                                        color: chevronColor,
-                                      ),
-                                    ],
-                                  ],
-                                ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                device.displayName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontFamily:
+                                                      OsmiumTheme.fontFamily,
+                                                  fontSize: 17.0 - 2.5 * t,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.22,
+                                                  color: titleColor,
+                                                ),
+                                              ),
+                                              SizedBox(height: 5.0 - 1.0 * t),
+                                              Row(
+                                                children: [
+                                                  MobileOsBadge(
+                                                    osVersion: device.osVersion,
+                                                    online: online,
+                                                    size: 17.0 - 2.0 * t,
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Expanded(
+                                                    child: Text(
+                                                      subtitle,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style:
+                                                          OsmiumTheme.monoStyle(
+                                                            fontSize:
+                                                                13.0 - 1.5 * t,
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                            color:
+                                                                subtitleColor,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (chevronFactor > 0.01)
+                                          ClipRect(
+                                            child: SizedBox(
+                                              width: 26.0 * chevronFactor,
+                                              child: Opacity(
+                                                opacity: chevronFactor,
+                                                child: Align(
+                                                  alignment:
+                                                      Alignment.centerRight,
+                                                  child: Icon(
+                                                    Icons.chevron_right_rounded,
+                                                    size: 20,
+                                                    color: chevronColor,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                        ),
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: br,
-                                border: Border.all(
-                                  color: isDark
-                                      ? Colors.white.withValues(alpha: 0.14)
-                                      : Colors.black.withValues(alpha: 0.07),
-                                  width: 0.75,
+                            ),
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    borderRadius: br,
+                                    border: Border.all(
+                                      color: isDark
+                                          ? Colors.white.withValues(alpha: 0.14)
+                                          : Colors.black.withValues(
+                                              alpha: 0.07,
+                                            ),
+                                      width: 0.75,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                          ],
+                        );
+                      },
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
@@ -1040,17 +1137,19 @@ class _UnloggedDevicesCard extends StatelessWidget {
               onTap: onLogin,
               child: Container(
                 decoration: BoxDecoration(
-                  color: OsmiumColors.brand(isDark),
+                  color: isDark
+                      ? OsmiumColors.brandDark
+                      : OsmiumColors.brandLight,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   context.l10n.signIn2,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: OsmiumTheme.fontFamily,
                     fontSize: 15.5,
                     fontWeight: FontWeight.w600,
-                    color: Colors.white,
+                    color: OsmiumColors.onBrandFor(isDark),
                   ),
                 ),
               ),
@@ -1124,17 +1223,19 @@ class _EmptyDevicesCard extends StatelessWidget {
               onTap: onOpenConnect,
               child: Container(
                 decoration: BoxDecoration(
-                  color: OsmiumColors.brand(isDark),
+                  color: isDark
+                      ? OsmiumColors.brandDark
+                      : OsmiumColors.brandLight,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   context.l10n.connectWithDeviceCode,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: OsmiumTheme.fontFamily,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: Colors.white,
+                    color: OsmiumColors.onBrandFor(isDark),
                   ),
                 ),
               ),

@@ -113,6 +113,7 @@ class OsmiumSettings {
     this.osdPositionLocked = false,
     this.networkOsdSize = NetworkOsdSize.medium,
     this.themePreference = ThemePreference.system,
+    this.themeColorArgb = defaultThemeColorArgb,
     this.languagePreference = AppLanguage.system,
     this.sharedClipboardEnabled = true,
     this.clipboardInlineMb = 5,
@@ -151,6 +152,7 @@ class OsmiumSettings {
   final bool unlockBitrate;
   final VideoCodecPref codecPref;
 
+  static const int defaultThemeColorArgb = 0xFF3FDEB8;
   static const int defaultMaxBitrateKbps = 150000;
   static const int unlockedMaxBitrateKbps = 500000;
   static const double minCursorScale = 0.5;
@@ -236,6 +238,9 @@ class OsmiumSettings {
       : signalingServerOverride.trim();
   final ThemePreference themePreference;
 
+  /// User-selected ARGB accent color (opaque `0xFFRRGGBB`).
+  final int themeColorArgb;
+
   /// Language used by the UI; [AppLanguage.system] follows the OS.
   final AppLanguage languagePreference;
   final bool sharedClipboardEnabled;
@@ -285,6 +290,7 @@ class OsmiumSettings {
     bool? osdPositionLocked,
     NetworkOsdSize? networkOsdSize,
     ThemePreference? themePreference,
+    int? themeColorArgb,
     AppLanguage? languagePreference,
     bool? sharedClipboardEnabled,
     int? clipboardInlineMb,
@@ -337,6 +343,9 @@ class OsmiumSettings {
       osdPositionLocked: osdPositionLocked ?? this.osdPositionLocked,
       networkOsdSize: networkOsdSize ?? this.networkOsdSize,
       themePreference: themePreference ?? this.themePreference,
+      themeColorArgb: themeColorArgb != null
+          ? normalizeThemeColorArgb(themeColorArgb)
+          : this.themeColorArgb,
       languagePreference: languagePreference ?? this.languagePreference,
       sharedClipboardEnabled:
           sharedClipboardEnabled ?? this.sharedClipboardEnabled,
@@ -387,6 +396,7 @@ class OsmiumSettings {
     'osdPositionLocked': osdPositionLocked,
     'networkOsdSize': networkOsdSize.index,
     'themePreference': themePreference.index,
+    'themeColorArgb': themeColorArgb,
     'languagePreference': languagePreference.name,
     'sharedClipboardEnabled': sharedClipboardEnabled,
     'clipboardInlineMb': clipboardInlineMb,
@@ -404,6 +414,22 @@ class OsmiumSettings {
     return json['relayOnly'] == true
         ? RemoteConnectionMode.relayOnly
         : RemoteConnectionMode.auto;
+  }
+
+  /// Ensures stored theme colors are always opaque `0xFFRRGGBB`.
+  static int normalizeThemeColorArgb(int argb) =>
+      0xFF000000 | (argb & 0x00FFFFFF);
+
+  static int _themeColorArgbFromJson(Map<String, dynamic> json) {
+    final raw = json['themeColorArgb'];
+    if (raw is int) return normalizeThemeColorArgb(raw);
+    if (raw is num) return normalizeThemeColorArgb(raw.toInt());
+    if (raw is String) {
+      final cleaned = raw.trim().replaceFirst('#', '');
+      final parsed = int.tryParse(cleaned, radix: 16);
+      if (parsed != null) return normalizeThemeColorArgb(parsed);
+    }
+    return defaultThemeColorArgb;
   }
 
   /// Reads the language choice, falling back to the system locale.
@@ -505,6 +531,7 @@ class OsmiumSettings {
         json['themePreference'],
         ThemePreference.system,
       ),
+      themeColorArgb: _themeColorArgbFromJson(json),
       languagePreference: _languagePreferenceFromJson(json),
       sharedClipboardEnabled: json['sharedClipboardEnabled'] != false,
       clipboardInlineMb:

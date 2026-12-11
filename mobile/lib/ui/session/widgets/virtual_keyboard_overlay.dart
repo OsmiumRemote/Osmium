@@ -645,7 +645,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
                       ),
                       alignment: Alignment.center,
                       child: _comboMode
-                          ? const Icon(
+                          ? Icon(
                               Icons.check_rounded,
                               size: 13,
                               color: OsmiumColors.onBrand,

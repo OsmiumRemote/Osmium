@@ -401,7 +401,10 @@ class MobileSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = darkSurface || Theme.of(context).brightness == Brightness.dark;
-    const activeTrack = OsmiumColors.brandLight;
+    final activeTrack = isDark
+        ? OsmiumColors.brandDark
+        : OsmiumColors.brandLight;
+    final activeThumb = OsmiumColors.onBrandFor(isDark);
     final inactiveTrack = darkSurface
         ? const Color(0xFF363A44)
         : (isDark ? const Color(0xFF343844) : const Color(0xFFE3E6EC));
@@ -435,7 +438,7 @@ class MobileSwitch extends StatelessWidget {
               width: 23,
               height: 23,
               decoration: BoxDecoration(
-                color: value ? OsmiumColors.onBrand : Colors.white,
+                color: value ? activeThumb : Colors.white,
                 shape: BoxShape.circle,
                 boxShadow: const [
                   BoxShadow(

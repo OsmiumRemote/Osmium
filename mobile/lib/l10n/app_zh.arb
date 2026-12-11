@@ -930,5 +930,20 @@
   "clipboardSynced": "剪贴板已同步",
   "clipboardTooLargeToPaste": "剪贴板过大，无法粘贴",
   "clipboardTransferFailed": "剪贴板未同步",
-  "clipboardTransferDisabled": "剪贴板同步已关闭"
+  "clipboardTransferDisabled": "剪贴板同步已关闭",
+  "themeColor": "主题色",
+  "themeColorCustom": "自定义颜色",
+  "themeColorReset": "恢复默认",
+  "themeColorHexHint": "十六进制颜色（如 #3FDEB8）",
+  "themeColorInvalidHex": "请输入 6 位十六进制颜色，例如 #3FDEB8。",
+  "themeColorPreview": "效果预览",
+  "themeColorMint": "薄荷青",
+  "themeColorSkyBlue": "晴空蓝",
+  "themeColorIndigo": "靛青蓝",
+  "themeColorViolet": "星云紫",
+  "themeColorSakura": "樱花粉",
+  "themeColorCoral": "珊瑚红",
+  "themeColorAmber": "琥珀橙",
+  "themeColorEmerald": "翡翠绿",
+  "themeColorSlate": "石板灰"
 }

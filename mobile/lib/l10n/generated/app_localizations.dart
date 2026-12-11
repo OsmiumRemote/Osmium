@@ -4817,6 +4817,21 @@ abstract class AppLocalizations {
   String get clipboardTooLargeToPaste;
   String get clipboardTransferFailed;
   String get clipboardTransferDisabled;
+  String get themeColor;
+  String get themeColorCustom;
+  String get themeColorReset;
+  String get themeColorHexHint;
+  String get themeColorInvalidHex;
+  String get themeColorPreview;
+  String get themeColorMint;
+  String get themeColorSkyBlue;
+  String get themeColorIndigo;
+  String get themeColorViolet;
+  String get themeColorSakura;
+  String get themeColorCoral;
+  String get themeColorAmber;
+  String get themeColorEmerald;
+  String get themeColorSlate;
 }
 
 class _AppLocalizationsDelegate

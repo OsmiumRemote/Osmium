@@ -2803,4 +2803,49 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get clipboardTransferDisabled => '剪贴板同步已关闭';
 
+  @override
+  String get themeColor => '主题色';
+
+  @override
+  String get themeColorCustom => '自定义颜色';
+
+  @override
+  String get themeColorReset => '恢复默认';
+
+  @override
+  String get themeColorHexHint => '十六进制颜色（如 #3FDEB8）';
+
+  @override
+  String get themeColorInvalidHex => '请输入 6 位十六进制颜色，例如 #3FDEB8。';
+
+  @override
+  String get themeColorPreview => '效果预览';
+
+  @override
+  String get themeColorMint => '薄荷青';
+
+  @override
+  String get themeColorSkyBlue => '晴空蓝';
+
+  @override
+  String get themeColorIndigo => '靛青蓝';
+
+  @override
+  String get themeColorViolet => '星云紫';
+
+  @override
+  String get themeColorSakura => '樱花粉';
+
+  @override
+  String get themeColorCoral => '珊瑚红';
+
+  @override
+  String get themeColorAmber => '琥珀橙';
+
+  @override
+  String get themeColorEmerald => '翡翠绿';
+
+  @override
+  String get themeColorSlate => '石板灰';
+
 }

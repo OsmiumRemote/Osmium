@@ -931,5 +931,20 @@
   "clipboardSynced": "Clipboard synced",
   "clipboardTooLargeToPaste": "Clipboard content is too large to paste",
   "clipboardTransferFailed": "Clipboard not synced",
-  "clipboardTransferDisabled": "Clipboard sync disabled"
+  "clipboardTransferDisabled": "Clipboard sync disabled",
+  "themeColor": "Theme color",
+  "themeColorCustom": "Custom color",
+  "themeColorReset": "Reset",
+  "themeColorHexHint": "Hex color (e.g. #3FDEB8)",
+  "themeColorInvalidHex": "Enter a 6-digit hex color such as #3FDEB8.",
+  "themeColorPreview": "Preview",
+  "themeColorMint": "Mint",
+  "themeColorSkyBlue": "Sky Blue",
+  "themeColorIndigo": "Indigo",
+  "themeColorViolet": "Violet",
+  "themeColorSakura": "Sakura",
+  "themeColorCoral": "Coral",
+  "themeColorAmber": "Amber",
+  "themeColorEmerald": "Emerald",
+  "themeColorSlate": "Slate"
 }

@@ -91,6 +91,10 @@ class _OsmiumAppState extends ConsumerState<OsmiumApp> {
     final pref = ref.watch(
       appControllerProvider.select((c) => c.settings.themePreference),
     );
+    final themeColorArgb = ref.watch(
+      appControllerProvider.select((c) => c.settings.themeColorArgb),
+    );
+    OsmiumColors.applyAccentArgb(themeColorArgb);
     final themeMode = _resolveThemeMode(pref);
     final language = ref.watch(
       appControllerProvider.select((c) => c.settings.languagePreference),
@@ -142,7 +146,7 @@ class _OsmiumAppState extends ConsumerState<OsmiumApp> {
         colorScheme: ColorScheme.fromSeed(
           seedColor: OsmiumColors.brandDark,
           primary: OsmiumColors.brandDark,
-          onPrimary: OsmiumColors.onBrand,
+          onPrimary: OsmiumColors.onBrandDark,
           brightness: Brightness.dark,
           surface: OsmiumColors.pageBgDark,
         ),

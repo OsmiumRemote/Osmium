@@ -3,18 +3,180 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 
+class OsmiumThemeColorPreset {
+  const OsmiumThemeColorPreset({
+    required this.id,
+    required this.argb,
+  });
+
+  final String id;
+  final int argb;
+
+  Color get color => Color(argb);
+}
+
+/// Complete light/dark accent palette derived from a single user-selected seed
+/// color while preserving WCAG contrast on light cards, filled buttons, and
+/// dark session HUD surfaces.
+class OsmiumAccentPalette {
+  const OsmiumAccentPalette({
+    required this.seedArgb,
+    required this.brandLight,
+    required this.brandDark,
+    required this.onBrand,
+    required this.onBrandDark,
+    required this.brandTextLight,
+    required this.brandVariant,
+    required this.primaryContainerLight,
+    required this.primaryContainerDark,
+    required this.brandSoftDisabledLight,
+    required this.brandSoftDisabledDark,
+  });
+
+  final int seedArgb;
+  final Color brandLight;
+  final Color brandDark;
+  final Color onBrand;
+  final Color onBrandDark;
+  final Color brandTextLight;
+  final Color brandVariant;
+  final Color primaryContainerLight;
+  final Color primaryContainerDark;
+  final Color brandSoftDisabledLight;
+  final Color brandSoftDisabledDark;
+
+  static const int defaultSeedArgb = 0xFF3FDEB8;
+
+  static const OsmiumAccentPalette defaultPalette = OsmiumAccentPalette(
+    seedArgb: defaultSeedArgb,
+    brandLight: Color(0xFF3FDEB8),
+    brandDark: Color(0xFF3FDEB8),
+    onBrand: Color(0xFF092C23),
+    onBrandDark: Color(0xFF092C23),
+    brandTextLight: Color(0xFF116A56),
+    brandVariant: Color(0xFF2AC8A3),
+    primaryContainerLight: Color(0xFFD6F7EE),
+    primaryContainerDark: Color(0xFF173E33),
+    brandSoftDisabledLight: Color(0xFFBEE8DC),
+    brandSoftDisabledDark: Color(0xFF24453C),
+  );
+
+  static Color _foregroundFor(Color surface, HSLColor hsl) {
+    if (surface.computeLuminance() < 0.36) return Colors.white;
+    return hsl
+        .withLightness(0.11)
+        .withSaturation((hsl.saturation * 0.72).clamp(0.0, 0.75))
+        .toColor();
+  }
+
+  factory OsmiumAccentPalette.fromArgb(int rawArgb) {
+    final argb = 0xFF000000 | (rawArgb & 0x00FFFFFF);
+    if (argb == defaultSeedArgb) return defaultPalette;
+
+    final seed = Color(argb);
+    final hsl = HSLColor.fromColor(seed);
+
+    // Avoid invisible near-white fills on white light-mode surfaces.
+    final brandFill = hsl.lightness > 0.85
+        ? hsl.withLightness(0.85).toColor()
+        : seed;
+    final fillHsl = HSLColor.fromColor(brandFill);
+
+    // Lift overly dark colors in dark mode so accents remain crisp on #101218.
+    final brandDark = fillHsl.lightness < 0.56
+        ? fillHsl
+              .withLightness(
+                (fillHsl.lightness + 0.16).clamp(0.58, 0.72),
+              )
+              .withSaturation(
+                fillHsl.saturation < 0.12
+                    ? fillHsl.saturation
+                    : fillHsl.saturation.clamp(0.45, 0.92),
+              )
+              .toColor()
+        : brandFill;
+    final darkHsl = HSLColor.fromColor(brandDark);
+
+    // Darken bright/yellow-green accents when rendered as text on white cards.
+    final bool brightHue = fillHsl.hue >= 40 && fillHsl.hue <= 175;
+    final double maxTextL = brightHue ? 0.32 : 0.44;
+    final brandTextLight = brandFill.computeLuminance() > 0.20
+        ? fillHsl
+              .withLightness(
+                fillHsl.lightness > maxTextL ? maxTextL : fillHsl.lightness,
+              )
+              .withSaturation((fillHsl.saturation * 0.95).clamp(0.0, 0.92))
+              .toColor()
+        : brandFill;
+
+    final brandVariant = fillHsl
+        .withLightness((fillHsl.lightness - 0.08).clamp(0.12, 0.82))
+        .toColor();
+
+    return OsmiumAccentPalette(
+      seedArgb: argb,
+      brandLight: brandFill,
+      brandDark: brandDark,
+      onBrand: _foregroundFor(brandFill, fillHsl),
+      onBrandDark: _foregroundFor(brandDark, darkHsl),
+      brandTextLight: brandTextLight,
+      brandVariant: brandVariant,
+      primaryContainerLight: Color.lerp(Colors.white, brandFill, 0.16)!,
+      primaryContainerDark: Color.lerp(
+        const Color(0xFF14171F),
+        brandDark,
+        0.22,
+      )!,
+      brandSoftDisabledLight: Color.lerp(Colors.white, brandFill, 0.38)!,
+      brandSoftDisabledDark: Color.lerp(
+        const Color(0xFF1B1E26),
+        brandDark,
+        0.28,
+      )!,
+    );
+  }
+}
+
 class OsmiumColors {
   OsmiumColors._();
 
-  static const Color brandLight = Color(0xFF3FDEB8);
-  static const Color brandDark = brandLight;
-  static const Color onBrand = Color(0xFF092C23);
-  static const Color brandTextLight = Color(0xFF116A56);
-  static const Color brandSoftDisabledLight = Color(0xFFBEE8DC);
-  static const Color brandSoftDisabledDark = Color(0xFF24453C);
+  static const int defaultBrandArgb = OsmiumAccentPalette.defaultSeedArgb;
+
+  static const List<OsmiumThemeColorPreset> themePresets = [
+    OsmiumThemeColorPreset(id: 'mint', argb: 0xFF3FDEB8),
+    OsmiumThemeColorPreset(id: 'skyBlue', argb: 0xFF2F80ED),
+    OsmiumThemeColorPreset(id: 'indigo', argb: 0xFF5B6CFF),
+    OsmiumThemeColorPreset(id: 'violet', argb: 0xFF8B5CF6),
+    OsmiumThemeColorPreset(id: 'sakura', argb: 0xFFEC4899),
+    OsmiumThemeColorPreset(id: 'coral', argb: 0xFFEF5350),
+    OsmiumThemeColorPreset(id: 'amber', argb: 0xFFF59E0B),
+    OsmiumThemeColorPreset(id: 'emerald', argb: 0xFF10B981),
+    OsmiumThemeColorPreset(id: 'slate', argb: 0xFF64748B),
+  ];
+
+  static OsmiumAccentPalette _accent = OsmiumAccentPalette.defaultPalette;
+
+  static OsmiumAccentPalette get accent => _accent;
+
+  static void applyAccentArgb(int argb) {
+    final normalized = 0xFF000000 | (argb & 0x00FFFFFF);
+    if (_accent.seedArgb == normalized) return;
+    _accent = OsmiumAccentPalette.fromArgb(normalized);
+  }
+
+  static String formatHex(int argb) =>
+      '#${(argb & 0x00FFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+  static Color get brandLight => _accent.brandLight;
+  static Color get brandDark => _accent.brandDark;
+  static Color get onBrand => _accent.onBrand;
+  static Color get onBrandDark => _accent.onBrandDark;
+  static Color get brandTextLight => _accent.brandTextLight;
+  static Color get brandSoftDisabledLight => _accent.brandSoftDisabledLight;
+  static Color get brandSoftDisabledDark => _accent.brandSoftDisabledDark;
 
   /// Accent for text, strokes and fills on the always-dark session HUD.
-  static const Color accentOnGlass = brandDark;
+  static Color get accentOnGlass => _accent.brandDark;
 
   // Page & card surfaces
   static const Color pageBgLight = Color(0xFFF4F6FA);
@@ -146,8 +308,8 @@ class OsmiumColors {
   static const Color virtualMouseStroke = Color(0xFF7B8392);
   static const Color virtualMouseWheelBg = Color(0xFFF6F9FE);
 
-  static const Color profileCircleLight = brandLight;
-  static const Color profileCircleDark = brandDark;
+  static Color get profileCircleLight => _accent.brandLight;
+  static Color get profileCircleDark => _accent.brandDark;
 
   static Color pageBg(bool isDark) => isDark ? pageBgDark : pageBgLight;
   static Color cardBg(bool isDark) => isDark ? cardBgDark : cardBgLight;
@@ -161,6 +323,7 @@ class OsmiumColors {
   static Color navBarBorder(bool isDark) =>
       isDark ? navBarBorderDark : navBarBorderLight;
   static Color brand(bool isDark) => isDark ? brandDark : brandTextLight;
+  static Color onBrandFor(bool isDark) => isDark ? onBrandDark : onBrand;
   static Color brandSoftDisabled(bool isDark) =>
       isDark ? brandSoftDisabledDark : brandSoftDisabledLight;
   static Color textPrimary(bool isDark) =>
@@ -244,9 +407,9 @@ class OsmiumTheme {
   static MiuixColors lightColors() => lightColorScheme().copy(
     primary: OsmiumColors.brandLight,
     onPrimary: OsmiumColors.onBrand,
-    primaryVariant: const Color(0xFF2AC8A3),
+    primaryVariant: OsmiumColors.accent.brandVariant,
     onPrimaryVariant: OsmiumColors.onBrand,
-    primaryContainer: const Color(0xFFD6F7EE),
+    primaryContainer: OsmiumColors.accent.primaryContainerLight,
     onPrimaryContainer: OsmiumColors.brandTextLight,
     disabledPrimary: OsmiumColors.brandSoftDisabledLight,
     disabledPrimaryButton: OsmiumColors.brandSoftDisabledLight,
@@ -261,10 +424,10 @@ class OsmiumTheme {
 
   static MiuixColors darkColors() => darkColorScheme().copy(
     primary: OsmiumColors.brandDark,
-    onPrimary: OsmiumColors.onBrand,
-    primaryVariant: const Color(0xFF2AC8A3),
-    onPrimaryVariant: OsmiumColors.onBrand,
-    primaryContainer: const Color(0xFF173E33),
+    onPrimary: OsmiumColors.onBrandDark,
+    primaryVariant: OsmiumColors.accent.brandVariant,
+    onPrimaryVariant: OsmiumColors.onBrandDark,
+    primaryContainer: OsmiumColors.accent.primaryContainerDark,
     onPrimaryContainer: OsmiumColors.brandDark,
     disabledPrimary: OsmiumColors.brandSoftDisabledDark,
     disabledPrimaryButton: OsmiumColors.brandSoftDisabledDark,

@@ -2930,4 +2930,49 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get clipboardTransferDisabled => 'Clipboard sync disabled';
 
+  @override
+  String get themeColor => 'Theme color';
+
+  @override
+  String get themeColorCustom => 'Custom color';
+
+  @override
+  String get themeColorReset => 'Reset';
+
+  @override
+  String get themeColorHexHint => 'Hex color (e.g. #3FDEB8)';
+
+  @override
+  String get themeColorInvalidHex => 'Enter a 6-digit hex color such as #3FDEB8.';
+
+  @override
+  String get themeColorPreview => 'Preview';
+
+  @override
+  String get themeColorMint => 'Mint';
+
+  @override
+  String get themeColorSkyBlue => 'Sky Blue';
+
+  @override
+  String get themeColorIndigo => 'Indigo';
+
+  @override
+  String get themeColorViolet => 'Violet';
+
+  @override
+  String get themeColorSakura => 'Sakura';
+
+  @override
+  String get themeColorCoral => 'Coral';
+
+  @override
+  String get themeColorAmber => 'Amber';
+
+  @override
+  String get themeColorEmerald => 'Emerald';
+
+  @override
+  String get themeColorSlate => 'Slate';
+
 }

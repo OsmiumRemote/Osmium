@@ -17,6 +17,7 @@ import 'package:osmium_mobile/state/app_controller.dart';
 import 'package:osmium_mobile/ui/auth/login_page.dart';
 import 'package:osmium_mobile/ui/me/about_page.dart';
 import 'package:osmium_mobile/ui/me/session_debug_logs_page.dart';
+import 'package:osmium_mobile/ui/me/theme_color_picker.dart';
 import 'package:osmium_mobile/ui/shared/home_widgets.dart';
 import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 import 'package:osmium_mobile/ui/shared/osmium_ui_kit.dart';
@@ -858,6 +859,12 @@ class AppearanceSettingsPage extends ConsumerWidget {
                           ),
                         ],
                       ),
+                    ),
+                    const SizedBox(height: 14),
+                    ThemeColorCard(
+                      selectedArgb: s.themeColorArgb,
+                      onChanged: (argb) =>
+                          update(s.copyWith(themeColorArgb: argb)),
                     ),
                   ],
                 );
