@@ -77,7 +77,7 @@
                 <StackPanel Spacing="16" HorizontalAlignment="Center">
                     <ProgressRing x:Name="ConnectionProgressRing" IsActive="{x:Bind ViewModel.Waiting, Mode=OneWay}" Width="36" Height="36" />
                     <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" TextWrapping="Wrap" />
-                    <Button x:Name="ConnectionCancelButton" Content="Cancel" Click="CancelConnection_Click"
+                    <Button x:Uid="Xaml_Dialog_Cancel_Content" x:Name="ConnectionCancelButton" Click="CancelConnection_Click"
                             HorizontalAlignment="Center" Visibility="Collapsed" />
                 </StackPanel>
             </Border>
