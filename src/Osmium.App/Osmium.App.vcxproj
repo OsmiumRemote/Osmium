@@ -110,6 +110,7 @@
     </PRIResource>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Helpers\ObjectConverter.hpp" />
     <ClInclude Include="Styles\AppResources.xaml.h">
       <DependentUpon>Styles\AppResources.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -136,9 +137,16 @@
     <ClCompile Include="Core\BossKeyController.ixx" />
     <ClCompile Include="Core\Utils\Message.cpp" />
     <ClCompile Include="Core\Utils\Message.ixx" />
+    <ClCompile Include="Core\Utils\Misc.cpp" />
+    <ClCompile Include="Core\Utils\Misc.ixx" />
+    <ClCompile Include="Helpers\WindowExBase.ixx" />
     <ClCompile Include="UI\Xaml\Control\Dialog\ContentDialogFactory.ixx" />
     <ClCompile Include="UI\Xaml\Control\Dialog\OperationProgressDialog.cpp" />
     <ClCompile Include="UI\Xaml\Control\Dialog\OperationProgressDialog.ixx" />
+    <ClCompile Include="Factory\Window\WindowFactory.ixx" />
+    <ClCompile Include="Helpers\EnsureDependencyProperties.ixx" />
+    <ClCompile Include="Helpers\ScopedButtonDisabler.ixx" />
+    <ClCompile Include="Helpers\TemplateControlHelper.ixx" />
     <ClCompile Include="Helpers\ThemeHelper.cpp" />
     <ClCompile Include="Helpers\ThemeHelper.ixx" />
     <ClCompile Include="Helpers\WindowHelper.cpp" />
@@ -586,7 +594,6 @@
     <ClCompile Include="UI\Xaml\View\Windows\MainWindow.xaml.cpp">
       <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>
     </ClCompile>
-    <ClCompile Include="UI\Xaml\WindowExBase.ixx" />
     <ClCompile Include="UI\Xaml\View\Windows\MainWindow.HostSession.cpp" />
     <Midl Include="ViewModels\SessionVirtualDisplayDialogViewModel.idl" />
     <ClInclude Include="ViewModels\SessionVirtualDisplayDialogViewModel.h" />

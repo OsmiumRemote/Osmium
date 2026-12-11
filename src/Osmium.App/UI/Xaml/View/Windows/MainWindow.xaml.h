@@ -2,6 +2,7 @@
 
 import std;
 import Osmium.Core.LanRemoteService;
+import Osmium.UI.Xaml.WindowExBase;
 import winrt_base;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Windows.Foundation;
@@ -12,7 +13,6 @@ import winrt.Microsoft.UI.Xaml.Data;
 import winrt.Microsoft.UI.Xaml.Input;
 import winrt.Osmium.ViewModels;
 import winrt.Osmium.UI.Xaml.View.Pages;
-import Osmium.UI.Xaml.WindowExBase;
 #include "UI/Xaml/View/Windows/MainWindow.g.h"
 
 namespace winrt::Osmium::UI::Xaml::View::Windows::implementation

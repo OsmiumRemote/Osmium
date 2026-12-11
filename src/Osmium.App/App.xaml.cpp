@@ -2721,7 +2721,11 @@ namespace winrt::Osmium::implementation
         auto page = m_window.PeerDetails();
         const auto displays = m_remoteSessions ? m_remoteSessions->ActiveExtendedDisplays() :
             std::vector<::Osmium::Core::ActiveExtendedDisplay>{};
-        const auto active = std::ranges::find(displays, device->deviceId, &::Osmium::Core::ActiveExtendedDisplay::DeviceId);
+        const auto normalizedDeviceId = ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(device->deviceId);
+        const auto active = std::ranges::find_if(displays, [&](::Osmium::Core::ActiveExtendedDisplay const& display)
+                                                 {
+                                                     return ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(display.DeviceId) == normalizedDeviceId;
+                                                 });
         const bool extendedDisplayActive = active != displays.end();
         std::wstring displayStatus;
         if (extendedDisplayActive)
@@ -2767,7 +2771,11 @@ namespace winrt::Osmium::implementation
         else if (action == L"DisconnectExtendedDisplay" && m_remoteSessions)
         {
             const auto displays = m_remoteSessions->ActiveExtendedDisplays();
-            const auto active = std::ranges::find(displays, device->deviceId, &::Osmium::Core::ActiveExtendedDisplay::DeviceId);
+            const auto normalizedDeviceId = ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(device->deviceId);
+            const auto active = std::ranges::find_if(displays, [&](::Osmium::Core::ActiveExtendedDisplay const& display)
+                                                     {
+                                                         return ::Osmium::Core::DeviceIdentity::NormalizeDeviceId(display.DeviceId) == normalizedDeviceId;
+                                                     });
             if (active != displays.end()) m_remoteSessions->DisconnectExtendedDisplay(active->SessionId);
             RefreshExtendedDisplays();
             RefreshPeerActions();

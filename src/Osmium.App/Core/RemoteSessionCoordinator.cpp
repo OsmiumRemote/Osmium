@@ -1463,7 +1463,7 @@ namespace Osmium::Core
 
     std::vector<AccountDevice> RemoteSessionCoordinator::ExtendedDisplayTargets() const
     {
-        if (!signaling_.IsAccountAuthenticated()) return {};
+        if (!account_.IsLoggedIn() || !signaling_.IsAccountAuthenticated()) return {};
         auto devices = account_.Devices();
         const auto localId = [&]
             {
@@ -1501,7 +1501,7 @@ namespace Osmium::Core
                 return result;
             };
         if (target.empty()) return failure(L"INVALID_DEVICE_ID");
-        if (!signaling_.IsAccountAuthenticated()) return failure(L"ACCOUNT_AUTH_REQUIRED");
+        if (!account_.IsLoggedIn() || !signaling_.IsAccountAuthenticated()) return failure(L"ACCOUNT_AUTH_REQUIRED");
         const auto devices = account_.Devices();
         const auto peer = std::ranges::find_if(devices, [&](AccountDevice const& device)
                                                {
@@ -1510,14 +1510,61 @@ namespace Osmium::Core
         if (peer == devices.end() || !peer->online) return failure(L"DEVICE_OFFLINE");
         if (!SupportsExtendedDisplayTarget(*peer)) return failure(L"UNSUPPORTED_TARGET_PLATFORM");
         if (cancellation.stop_requested()) return failure(L"CANCELLED");
-        if (!engine_.EnsureVirtualDisplayDriverInstalled()) return failure(L"DRIVER_UNAVAILABLE");
 
         std::wstring localName;
+        std::wstring localId;
         {
             std::lock_guard lock(profileMutex_);
             localName = profile_.deviceName;
-            if (target == DeviceIdentity::NormalizeDeviceId(profile_.deviceId)) return failure(L"INVALID_DEVICE_ID");
+            localId = DeviceIdentity::NormalizeDeviceId(profile_.deviceId);
         }
+        if (target == localId) return failure(L"INVALID_DEVICE_ID");
+        const auto hasName = [](std::wstring_view value)
+        {
+            return std::ranges::any_of(value, [](wchar_t ch) { return !std::iswspace(ch); });
+        };
+        const auto localDevice = std::ranges::find_if(devices, [&](AccountDevice const& device)
+                                                      {
+                                                          return DeviceIdentity::NormalizeDeviceId(device.deviceId) == localId;
+                                                      });
+        // C# resolves the account-visible custom name first, then the saved local name, then the formatted ID.
+        // 邀请中展示的本机名遵循同账户设备的自定义名称优先级。
+        if (account_.IsLoggedIn() && localDevice != devices.end() && hasName(localDevice->deviceName))
+            localName = localDevice->deviceName;
+        if (!hasName(localName)) localName = DeviceIdentity::FormatDeviceId(localId);
+
+        // Match the C# preflight order: report an existing session or a full host before touching the driver.
+        // 先完成重复会话/容量检查，避免无意义地安装驱动；安装后仍在锁内复核以防并发超额启动。
+        {
+            const auto now = std::chrono::steady_clock::now();
+            std::lock_guard lock(mutex_);
+            if (stopping_) return failure(L"CANCELLED");
+            if (m_virtualDisplayAccountId.empty()) return failure(L"ACCOUNT_AUTH_REQUIRED");
+            std::erase_if(m_extendedDisplayInvites, [&](auto const& item)
+                          {
+                              return item.second.Expires <= now;
+                          });
+            if (m_extendedDisplayInvites.contains(target) || m_startingExtendedDisplayClients.contains(target))
+                return failure(L"INVITE_BUSY");
+            if (std::ranges::any_of(m_extendedDisplays, [&](auto const& entry)
+                                    {
+                                        return !entry.second->finished && entry.second->clientId == target;
+                                    }))
+            {
+                auto result = failure(L"ALREADY_CONNECTED");
+                result.Accepted = true;
+                return result;
+            }
+            const auto active = static_cast<std::size_t>(std::ranges::count_if(m_extendedDisplays,
+                                                                               [](auto const& entry)
+                                                                               {
+                                                                                   return !entry.second->finished;
+                                                                               }));
+            if (active + m_extendedDisplayInvites.size() + m_startingExtendedDisplayClients.size() >= MaxExtendedDisplays)
+                return failure(L"LIMIT_REACHED");
+        }
+
+        if (!engine_.EnsureVirtualDisplayDriverInstalled()) return failure(L"DRIVER_UNAVAILABLE");
         const auto inviteId = ToHex(CreateSessionToken());
         const auto now = std::chrono::steady_clock::now();
         {

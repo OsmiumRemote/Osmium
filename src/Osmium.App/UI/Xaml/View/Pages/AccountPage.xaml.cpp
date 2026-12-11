@@ -1,4 +1,4 @@
-#include "XamlWorkaround.h"
+﻿#include "XamlWorkaround.h"
 #include "UI/Xaml/Control/TogglePasswordBox.xaml.h"
 #include "UI/Xaml/View/Pages/AccountPage.xaml.h"
 #include "Generated Files/UI/Xaml/View/Pages/AccountPage.xaml.g.hpp"
@@ -6,9 +6,12 @@
 #include "UI/Xaml/View/Pages/AccountPage.g.cpp"
 #endif
 
+import winrt.Microsoft.UI.Xaml;
+
 namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
 {
     using Microsoft::UI::Xaml::Visibility;
+    using namespace Microsoft::UI::Xaml;
     using namespace Microsoft::UI::Xaml::Controls;
 
     AccountPage::AccountPage()
