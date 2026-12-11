@@ -201,6 +201,7 @@ namespace winrt::Osmium::ViewModels::implementation
         {
             m_actions.RequestAction(sender, args);
         }
+        void RequestNamedAction(hstring const& action) { m_actions.RequestNamedAction(action); }
         event_token ActionRequested(Windows::Foundation::EventHandler<Windows::Foundation::IInspectable> const& handler)
         {
             return m_actions.ActionRequested(handler);

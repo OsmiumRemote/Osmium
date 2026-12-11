@@ -38,7 +38,9 @@
                     <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
                         <StackPanel>
                             <controls:SettingsRowCard x:Uid="Xaml_Set_Language_Title" IsGrouped="True" Glyph="&#xF834;">
-                                <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}" SelectedIndex="{x:Bind ViewModel.LanguageIndex, Mode=TwoWay}">
+                                <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                          SelectedIndex="{x:Bind ViewModel.LanguageIndex, Mode=TwoWay}"
+                                          SelectionChanged="LanguagePreference_SelectionChanged">
                                     <ComboBoxItem x:Uid="Xaml_Set_LangAuto_Content" />
                                     <ComboBoxItem x:Uid="Xaml_Set_LangZh_Content" />
                                     <ComboBoxItem x:Uid="Xaml_Set_LangEn_Content" />
@@ -46,7 +48,9 @@
                             </controls:SettingsRowCard>
                             <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
                             <controls:SettingsRowCard x:Uid="Xaml_Set_Theme_Title" IsGrouped="True" ShowIcon="False">
-                                <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}" SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}">
+                                <ComboBox Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                          SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}"
+                                          SelectionChanged="ThemePreference_SelectionChanged">
                                     <ComboBoxItem x:Uid="Xaml_Set_ThemeLight_Content" />
                                     <ComboBoxItem x:Uid="Xaml_Set_ThemeDark_Content" />
                                     <ComboBoxItem x:Uid="Xaml_System_Content" />

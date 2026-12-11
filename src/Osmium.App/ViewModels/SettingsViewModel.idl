@@ -102,6 +102,7 @@ namespace Osmium.ViewModels
         Microsoft.UI.Xaml.Visibility UpdatePortableLinkVisibility;
         Windows.Foundation.Uri UpdatePortableLinkUri;
         void RequestAction(Object sender, Microsoft.UI.Xaml.RoutedEventArgs args);
+        void RequestNamedAction(String action);
         event Windows.Foundation.EventHandler<Object> ActionRequested;
     }
 }

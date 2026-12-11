@@ -1368,6 +1368,8 @@ namespace winrt::Osmium::implementation
         else if (action == L"ChoosePrivacyWallpaper") ChoosePrivacyWallpaper();
         else if (action == L"ResetPrivacyWallpaper") ResetPrivacyWallpaper();
         else if (action == L"SavePreferences") SavePreferences();
+        else if (action == L"SaveLanguagePreference") SaveLanguagePreference();
+        else if (action == L"SaveThemePreference") SaveThemePreference();
         else if (action == L"RestartForLanguage") RestartForLanguage();
         else if (action == L"ResetAdvancedDefaults") ResetAdvancedSettings();
         else if (action == L"ShowCachedWallpaper") ShowCachedWallpaper();
@@ -4995,10 +4997,7 @@ namespace winrt::Osmium::implementation
         {
             const auto languageIndex = m_settingsViewModel.LanguageIndex();
             const winrt::hstring language = languageIndex == 1 ? L"zh-CN" : languageIndex == 2 ? L"en-US" : L"auto";
-            const winrt::hstring theme = m_settingsViewModel.ThemeIndex() == 1 ? L"Dark" :
-                m_settingsViewModel.ThemeIndex() == 2 ? L"System" : L"Light";
             const ::Osmium::Core::SettingsService settings(::Osmium::Core::ExecutableDirectory());
-            settings.SavePreferences(language, theme);
             m_settingsModel = settings.ReadSettings();
             m_settingsModel.Language = std::wstring(language);
             RefreshLocalizedState();

@@ -45,6 +45,10 @@ namespace winrt::Osmium::implementation
             return;
         }
 
+        // Osmium is unpackaged: apply PrimaryLanguageOverride in wWinMain before XAML starts so x:Uid and
+        // ResourceLoader share one qualifier. Persist a changed preference here and let a restart create
+        // the consistently localized visual tree instead of mixing old and new controls in this process.
+        // 非打包应用在重启后的 wWinMain 中设置语言，避免已创建控件和新控件显示不同语言。
         try
         {
             ::Osmium::Core::SettingsService(::Osmium::Core::ExecutableDirectory()).SaveLanguagePreference(winrt::hstring{ language });
@@ -101,6 +105,8 @@ namespace winrt::Osmium::implementation
         m_settingsModel.UiTheme = preference;
         try
         {
+            // Theme is safe to apply in place; WindowThemeService updates the main window and each window
+            // already owned by App, while System mode returns caption colors to Windows.
             ApplyThemeToManagedWindows();
         }
         catch (winrt::hresult_error const& error)

@@ -60,7 +60,6 @@ export namespace Osmium::Core
         void SaveExtendedDisplayPlacement(std::wstring_view deviceId, OsmiumVirtualDisplayPlacement const& placement) const;
         void SaveDeviceName(winrt::hstring const& deviceName) const;
         bool AdoptAssignedDeviceId(std::wstring_view deviceId, std::wstring_view deviceSecret) const;
-        void SavePreferences(winrt::hstring const& language, winrt::hstring const& theme) const;
         void SaveLanguagePreference(winrt::hstring const& language) const;
         void SaveThemePreference(winrt::hstring const& theme) const;
         void SaveAccessCodeSettings(winrt::hstring const& fixedCode, bool useFixedCode,
