@@ -57,6 +57,7 @@
   <data name="Nav_Settings" xml:space="preserve"><value>设置</value></data>
   <data name="Title_HostStreaming" xml:space="preserve"><value>正在被远程控制</value></data>
   <data name="Nav_LocalDeviceBadge" xml:space="preserve"><value>本机</value></data>
+  <data name="Nav_LocalControlledBadge" xml:space="preserve"><value>本机被控中</value></data>
   <data name="Nav_ControlledDeviceBadge" xml:space="preserve"><value>被控中</value></data>
   <data name="Status_Online" xml:space="preserve"><value>在线</value></data>
   <data name="Status_Offline" xml:space="preserve"><value>离线</value></data>

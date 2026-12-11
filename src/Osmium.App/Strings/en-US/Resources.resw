@@ -57,6 +57,7 @@
   <data name="Nav_Settings" xml:space="preserve"><value>Settings</value></data>
   <data name="Title_HostStreaming" xml:space="preserve"><value>Remote Session Active</value></data>
   <data name="Nav_LocalDeviceBadge" xml:space="preserve"><value>This device</value></data>
+  <data name="Nav_LocalControlledBadge" xml:space="preserve"><value>Sharing this PC</value></data>
   <data name="Nav_ControlledDeviceBadge" xml:space="preserve"><value>Controlled</value></data>
   <data name="Status_Online" xml:space="preserve"><value>Online</value></data>
   <data name="Status_Offline" xml:space="preserve"><value>Offline</value></data>

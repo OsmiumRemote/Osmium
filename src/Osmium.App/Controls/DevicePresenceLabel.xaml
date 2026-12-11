@@ -5,9 +5,19 @@
     <Grid ColumnSpacing="6" VerticalAlignment="Center">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
-                <VisualState x:Name="DefaultBadge" />
+                <VisualState x:Name="Online">
+                    <VisualState.Setters>
+                        <Setter Target="Dot.Fill" Value="#289D4F" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Offline">
+                    <VisualState.Setters>
+                        <Setter Target="Dot.Fill" Value="#7D7D7D" />
+                    </VisualState.Setters>
+                </VisualState>
                 <VisualState x:Name="ControlledBadge">
                     <VisualState.Setters>
+                        <Setter Target="Dot.Fill" Value="{ThemeResource OsmiumBadgeDangerFg}" />
                         <Setter Target="DeviceBadge.Background" Value="{ThemeResource OsmiumBadgeDangerBg}" />
                         <Setter Target="DeviceBadge.BorderBrush" Value="{ThemeResource OsmiumBadgeDangerFg}" />
                         <Setter Target="DeviceBadgeText.Foreground" Value="{ThemeResource OsmiumBadgeDangerFg}" />
