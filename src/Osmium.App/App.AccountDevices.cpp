@@ -24,6 +24,14 @@ import winrt.Osmium.ViewModels;
 
 namespace winrt::Osmium::implementation
 {
+    using winrt::Microsoft::UI::Xaml::Application;
+    using winrt::Microsoft::UI::Xaml::DataTemplate;
+    using winrt::Microsoft::UI::Xaml::FrameworkElement;
+    using winrt::Microsoft::UI::Xaml::Controls::ContentDialog;
+    using winrt::Microsoft::UI::Xaml::Controls::ContentDialogButton;
+    using winrt::Microsoft::UI::Xaml::Controls::ContentDialogButtonClickEventArgs;
+    using winrt::Microsoft::UI::Xaml::Controls::ContentDialogResult;
+
     namespace Core = ::Osmium::Core;
 
     namespace
