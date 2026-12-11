@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:macos_ui/macos_ui.dart';
 
+import '../theme/osmium_typography.dart';
 import '../theme/osmium_mac_theme.dart';
 
 /// Standard sidebar destination: unified toolbar with the page title and
@@ -32,7 +33,7 @@ class OsmiumPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return MacosScaffold(
       toolBar: ToolBar(
-        title: Text(title),
+        title: OsmiumText(title),
         titleWidth: 260,
         leading: leading,
         automaticallyImplyLeading: false,
@@ -84,7 +85,7 @@ class SectionHeader extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: OsmiumText(
               text,
               style: theme.typography.headline.copyWith(
                 fontWeight: FontWeight.w600,

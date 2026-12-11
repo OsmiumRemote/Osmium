@@ -8,6 +8,7 @@ import 'package:macos_glass/macos_glass.dart'
     show GlassMenuItem, GlassPopupButton, GlassSpinner, showGlassMenu;
 import 'package:macos_ui/macos_ui.dart';
 
+import '../theme/osmium_typography.dart';
 import '../../core/constants/osmium_constants.dart';
 import '../../core/models/account_models.dart';
 import '../../core/models/device_identity.dart';
@@ -362,14 +363,14 @@ class _QuickLaunchPageState extends ConsumerState<QuickLaunchPage> {
             children: [
               Icon(CupertinoIcons.arrow_clockwise, size: 13),
               SizedBox(width: 6),
-              Text('刷新'),
+              OsmiumText('刷新'),
             ],
           ),
         ),
         const SizedBox(width: 8),
         OsmiumButton(
           onPressed: loggedIn ? () => setState(() => _wizard = true) : null,
-          child: const Text('添加程序'),
+          child: const OsmiumText('添加程序'),
         ),
         // Line the right edge up with the page content below.
         const SizedBox(width: 16),
@@ -384,7 +385,7 @@ class _QuickLaunchPageState extends ConsumerState<QuickLaunchPage> {
           title: '请先登录账户',
           action: OsmiumButton(
             controlSize: ControlSize.large,
-            child: const Text('前往登录'),
+            child: const OsmiumText('前往登录'),
             onPressed: () =>
                 ShellScope.of(context).navigate(ShellDestination.account),
           ),
@@ -397,7 +398,7 @@ class _QuickLaunchPageState extends ConsumerState<QuickLaunchPage> {
           children: [
             const GlassSpinner(radius: 13),
             const SizedBox(height: 10),
-            Text(
+            OsmiumText(
               '正在加载程序列表…',
               style: _text(
                 context,
@@ -415,7 +416,7 @@ class _QuickLaunchPageState extends ConsumerState<QuickLaunchPage> {
           action: OsmiumButton(
             controlSize: ControlSize.large,
             onPressed: () => setState(() => _wizard = true),
-            child: const Text('添加程序'),
+            child: const OsmiumText('添加程序'),
           ),
         ),
       );
@@ -508,22 +509,22 @@ class _LaunchDialog extends StatelessWidget {
         width: 56,
         height: 56,
       ),
-      title: Text(s.failed ? _errorTitle : title),
+      title: OsmiumText(s.failed ? _errorTitle : title),
       message: s.failed
-          ? Text(s.text, textAlign: TextAlign.center)
+          ? OsmiumText(s.text, textAlign: TextAlign.center)
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const GlassSpinner(radius: 9),
                 const SizedBox(width: 12),
-                Flexible(child: Text(s.text)),
+                Flexible(child: OsmiumText(s.text)),
               ],
             ),
       primaryButton: PushButton(
         controlSize: ControlSize.large,
         secondary: !s.failed,
         onPressed: onClose,
-        child: Text(s.failed ? '确定' : '取消连接'),
+        child: OsmiumText(s.failed ? '确定' : '取消连接'),
       ),
     ),
   );
@@ -688,7 +689,7 @@ class _AppTileState extends State<_AppTile> {
           const SizedBox(height: 6),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 92),
-            child: Text(
+            child: OsmiumText(
               widget.entry.name,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -701,7 +702,7 @@ class _AppTileState extends State<_AppTile> {
             constraints: const BoxConstraints(maxWidth: 92),
             child: Opacity(
               opacity: 0.62,
-              child: Text(
+              child: OsmiumText(
                 widget.deviceLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -1029,7 +1030,7 @@ class _AddWizardState extends State<_AddWizard> {
     if (hosts.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        child: Text(
+        child: OsmiumText(
           '当前没有在线且已开启快速启动功能的同账户计算机。你可以先开启上方允许快速启动程序开关，或在其他电脑的设置中开启。',
           style: _text(
             context,
@@ -1068,7 +1069,7 @@ class _AddWizardState extends State<_AddWizard> {
           Row(
             children: [
               Expanded(
-                child: Text(
+                child: OsmiumText(
                   _hostName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1078,7 +1079,7 @@ class _AddWizardState extends State<_AddWizard> {
               OsmiumButton(
                 secondary: true,
                 onPressed: _busy ? null : () => _browse(''),
-                child: const Text('磁盘列表'),
+                child: const OsmiumText('磁盘列表'),
               ),
               const SizedBox(width: 6),
               OsmiumButton(
@@ -1086,7 +1087,7 @@ class _AddWizardState extends State<_AddWizard> {
                 onPressed: _busy || _path.text.isEmpty
                     ? null
                     : () => _browse(_parent),
-                child: const Text('上一级'),
+                child: const OsmiumText('上一级'),
               ),
             ],
           ),
@@ -1107,13 +1108,13 @@ class _AddWizardState extends State<_AddWizard> {
                 controlSize: ControlSize.large,
                 secondary: true,
                 onPressed: _busy ? null : _open,
-                child: const Text('打开'),
+                child: const OsmiumText('打开'),
               ),
             ],
           ),
           if (_candidates) ...[
             const SizedBox(height: 10),
-            Text(
+            OsmiumText(
               '该目录包含多个可执行程序，请选择要启动的程序',
               style: _text(
                 context,
@@ -1185,14 +1186,14 @@ class _AddWizardState extends State<_AddWizard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    OsmiumText(
                       _hostName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: _text(context, 13.5, weight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
-                    Text(
+                    OsmiumText(
                       selection?.resolvedExePath ?? '',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1213,7 +1214,7 @@ class _AddWizardState extends State<_AddWizard> {
           child: Row(
             children: [
               Expanded(
-                child: Text(
+                child: OsmiumText(
                   '显示名称',
                   style: _text(context, 14, weight: FontWeight.w500),
                 ),
@@ -1251,7 +1252,7 @@ class _AddWizardState extends State<_AddWizard> {
               children: [
                 Icon(CupertinoIcons.chevron_left, size: 11),
                 SizedBox(width: 6),
-                Text('返回'),
+                OsmiumText('返回'),
               ],
             ),
           ),
@@ -1270,7 +1271,7 @@ class _AddWizardState extends State<_AddWizard> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(_step == 1 ? '下一步' : '确认添加'),
+                    OsmiumText(_step == 1 ? '下一步' : '确认添加'),
                     if (_step == 1) ...const [
                       SizedBox(width: 6),
                       Icon(CupertinoIcons.chevron_right, size: 11),
@@ -1319,7 +1320,7 @@ class _Stepper extends StatelessWidget {
             ),
             child: done
                 ? Icon(CupertinoIcons.checkmark, size: 11, color: onAccent)
-                : Text(
+                : OsmiumText(
                     '${i + 1}',
                     style: _text(
                       context,
@@ -1329,7 +1330,7 @@ class _Stepper extends StatelessWidget {
                   ),
           ),
           const SizedBox(width: 8),
-          Text(
+          OsmiumText(
             _labels[i],
             style: _text(
               context,
@@ -1359,7 +1360,7 @@ class _Stepper extends StatelessWidget {
             node(i),
           ],
           const Spacer(),
-          Text(
+          OsmiumText(
             '${step + 1} / 3',
             style: _text(
               context,
@@ -1393,7 +1394,7 @@ class _ErrorBar extends StatelessWidget {
         children: [
           const Icon(CupertinoIcons.xmark_circle_fill, size: 16, color: red),
           const SizedBox(width: 10),
-          Expanded(child: Text(message, style: _text(context, 13))),
+          Expanded(child: OsmiumText(message, style: _text(context, 13))),
           MacosIconButton(
             icon: MacosIcon(
               CupertinoIcons.xmark,
@@ -1458,7 +1459,7 @@ class _BrowserRowState extends State<_BrowserRow> {
               icon,
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
+                child: OsmiumText(
                   item.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

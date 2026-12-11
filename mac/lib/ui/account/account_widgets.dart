@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 import 'package:macos_ui/macos_ui.dart';
 
+import '../theme/osmium_typography.dart';
 import '../theme/osmium_mac_theme.dart';
 import '../widgets/osmium_card.dart';
 
@@ -61,7 +62,7 @@ class AccountRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
+                  OsmiumText(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -71,7 +72,7 @@ class AccountRow extends StatelessWidget {
                   if (caption case final c? when c.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
-                      child: Text(
+                      child: OsmiumText(
                         c,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -119,7 +120,7 @@ class AccountCardHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-    child: Text(
+    child: OsmiumText(
       text,
       style: accountLabel(context).copyWith(fontWeight: FontWeight.w600),
     ),
@@ -148,7 +149,7 @@ class AccountStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = Text(
+    final label = OsmiumText(
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -173,7 +174,7 @@ TextStyle accountLabel(BuildContext context) =>
 
 /// Text for a destructive bezel button (Windows: critical foreground).
 Widget dangerLabel(String text) =>
-    Text(text, style: const TextStyle(color: OsmiumMacTheme.danger));
+    OsmiumText(text, style: const TextStyle(color: OsmiumMacTheme.danger));
 
 /// "Osmium-XXXXXX", matching Windows AccountService.GenerateRandomUsername.
 String randomAccountUsername() {

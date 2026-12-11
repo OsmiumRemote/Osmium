@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:macos_ui/macos_ui.dart';
 
+import 'osmium_typography.dart';
+
 /// Osmium brand tokens on top of the macos_ui theme. Shared by every page so
 /// cards, pills and live numbers look the same everywhere.
 class OsmiumMacTheme {
@@ -24,17 +26,38 @@ class OsmiumMacTheme {
   static const windowBackdropLight = Color(0xFFF2F2F7);
   static const windowBackdropDark = Color(0xFF1E1E1E);
 
-  static MacosThemeData light() => MacosThemeData.light().copyWith(
-    primaryColor: brandLight,
-    accentColor: AccentColor.blue,
-    canvasColor: windowBackdropLight,
-  );
+  static MacosThemeData light() =>
+      _apply(MacosThemeData.light(), brandLight, windowBackdropLight);
 
-  static MacosThemeData dark() => MacosThemeData.dark().copyWith(
-    primaryColor: brandDark,
-    accentColor: AccentColor.blue,
-    canvasColor: windowBackdropDark,
-  );
+  static MacosThemeData dark() =>
+      _apply(MacosThemeData.dark(), brandDark, windowBackdropDark);
+
+  static MacosThemeData _apply(
+    MacosThemeData base,
+    Color brand,
+    Color backdrop,
+  ) {
+    final type = base.typography;
+    final apply = OsmiumTypography.apply;
+    return base.copyWith(
+      primaryColor: brand,
+      accentColor: AccentColor.blue,
+      canvasColor: backdrop,
+      typography: MacosTypography.raw(
+        largeTitle: apply(type.largeTitle),
+        title1: apply(type.title1),
+        title2: apply(type.title2),
+        title3: apply(type.title3),
+        headline: apply(type.headline),
+        subheadline: apply(type.subheadline),
+        body: apply(type.body),
+        callout: apply(type.callout),
+        footnote: apply(type.footnote),
+        caption1: apply(type.caption1),
+        caption2: apply(type.caption2),
+      ),
+    );
+  }
 
   static bool isDark(BuildContext context) =>
       MacosTheme.brightnessOf(context) == Brightness.dark;

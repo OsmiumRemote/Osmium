@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:macos_glass/macos_glass.dart';
 import 'package:macos_ui/macos_ui.dart';
 
+import '../theme/osmium_typography.dart';
 import '../../core/constants/osmium_constants.dart';
 import '../../core/models/account_models.dart';
 import '../../core/models/device_identity.dart';
@@ -548,7 +549,7 @@ class _MacShellState extends ConsumerState<MacShell>
                         children: [
                           const MacosIcon(CupertinoIcons.desktopcomputer),
                           Expanded(
-                            child: Text(
+                            child: OsmiumText(
                               host.streaming
                                   ? '正在共享屏幕 · $peer'
                                   : '正在连接 · $peer',
@@ -603,7 +604,7 @@ class _MacShellState extends ConsumerState<MacShell>
                             controlSize: ControlSize.regular,
                             secondary: true,
                             onPressed: host.disconnect,
-                            child: const Text('断开'),
+                            child: const OsmiumText('断开'),
                           ),
                         ],
                       ),
@@ -697,7 +698,7 @@ class _SidebarBrand extends StatelessWidget {
             height: 18,
           ),
           const SizedBox(width: 8),
-          Text(
+          OsmiumText(
             'Osmium',
             style: MacosTheme.of(context).typography.headline
                 .copyWith(fontWeight: FontWeight.w600),
@@ -872,7 +873,7 @@ class _SidebarHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-      child: Text(
+      child: OsmiumText(
         text,
         style: MacosTheme.of(context).typography.subheadline.copyWith(
           fontWeight: FontWeight.w600,
@@ -980,7 +981,7 @@ class _SidebarTileState extends State<SidebarTile> {
                 ),
                 const SizedBox(width: 9),
                 Expanded(
-                  child: Text(
+                  child: OsmiumText(
                     widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

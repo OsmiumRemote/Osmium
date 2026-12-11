@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:macos_ui/macos_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../theme/osmium_typography.dart';
 import '../../../core/constants/osmium_constants.dart';
 import '../../../core/models/account_models.dart';
 import '../../../services/account/account_service.dart';
@@ -459,7 +460,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
     controlSize: accountControlSize,
     secondary: !primary,
     onPressed: _busy ? null : action,
-    child: child ?? Text(label),
+    child: child ?? OsmiumText(label),
   );
 
   Widget _field(
@@ -499,7 +500,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
         if (_message case final message?)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(message, style: accountLabel(context)),
+            child: OsmiumText(message, style: accountLabel(context)),
           ),
       ],
     );
@@ -572,7 +573,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
                   children: [
-                    Text(
+                    OsmiumText(
                       '其他登录方式',
                       style: accountLabel(context)
                           .copyWith(fontWeight: FontWeight.w500),
@@ -593,7 +594,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                                     AccountGlyph.provider(id)!,
                                     size: 16,
                                   ),
-                                  Text(label),
+                                  OsmiumText(label),
                                 ],
                               ),
                             ),
@@ -611,7 +612,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                   controlSize: accountControlSize,
                   secondary: true,
                   onPressed: () => setState(_stopOAuth),
-                  child: const Text('取消'),
+                  child: const OsmiumText('取消'),
                 ),
               ),
           ],
@@ -660,7 +661,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                       size: 12,
                       color: MacosColors.white,
                     )
-                  : Text(
+                  : OsmiumText(
                       '${i + 1}',
                       style: TextStyle(
                         fontSize: 12,
@@ -670,7 +671,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                     ),
             ),
             const SizedBox(width: 8),
-            Text(
+            OsmiumText(
               labels[i],
               style: TextStyle(
                 fontSize: 13,
@@ -680,7 +681,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
             ),
           ],
           const Spacer(),
-          Text(
+          OsmiumText(
             '步骤${_step + 1} / ${labels.length}',
             style: accountLabel(context),
           ),
@@ -805,7 +806,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                   spacing: 6,
                   children: [
                     MacosIcon(CupertinoIcons.chevron_left, size: 12),
-                    Text('上一步'),
+                    OsmiumText('上一步'),
                   ],
                 ),
               ),
@@ -821,7 +822,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                     mainAxisSize: MainAxisSize.min,
                     spacing: 6,
                     children: [
-                      Text(primary),
+                      OsmiumText(primary),
                       if (!last)
                         const MacosIcon(
                           CupertinoIcons.chevron_right,
@@ -891,7 +892,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                                     onPressed: _busy
                                         ? null
                                         : () => _run(_beginQr),
-                                    child: const Text('刷新二维码'),
+                                    child: const OsmiumText('刷新二维码'),
                                   )
                                 : Container(
                                     width: 48,
@@ -916,7 +917,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 8,
                 children: [
-                  Text(
+                  OsmiumText(
                     status,
                     style: TextStyle(
                       fontSize: 13,
@@ -924,7 +925,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                     ),
                   ),
                   if (state == 'pending')
-                    Text(
+                    OsmiumText(
                       '${seconds}s',
                       style: TextStyle(
                         fontSize: 13,
@@ -950,7 +951,7 @@ class _AccountAuthState extends ConsumerState<AccountAuthView> {
                   spacing: 6,
                   children: [
                     MacosIcon(CupertinoIcons.chevron_left, size: 12),
-                    Text('上一步'),
+                    OsmiumText('上一步'),
                   ],
                 ),
               ),

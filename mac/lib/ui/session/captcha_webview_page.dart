@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:macos_ui/macos_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../theme/osmium_typography.dart';
 import '../../core/models/account_models.dart';
 import '../widgets/osmium_card.dart';
 import '../../services/account/account_service.dart';
@@ -189,14 +190,14 @@ class _CaptchaWebViewPageState extends State<CaptchaWebViewPage> {
   @override
   Widget build(BuildContext context) => MacosScaffold(
     toolBar: ToolBar(
-      title: const Text('安全验证'),
+      title: const OsmiumText('安全验证'),
       automaticallyImplyLeading: false,
       actions: [
         CustomToolbarItem(
           inToolbarBuilder: (_) => OsmiumButton(
             controlSize: ControlSize.regular,
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
+            child: const OsmiumText('取消'),
           ),
         ),
       ],
@@ -213,12 +214,12 @@ class _CaptchaWebViewPageState extends State<CaptchaWebViewPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('在浏览器中完成验证后，Osmium 会继续登录。'),
+                    const OsmiumText('在浏览器中完成验证后，Osmium 会继续登录。'),
                     const SizedBox(height: 12),
                     OsmiumButton(
                       controlSize: ControlSize.regular,
                       onPressed: _openCaptchaInBrowser,
-                      child: const Text('打开验证页面'),
+                      child: const OsmiumText('打开验证页面'),
                     ),
                   ],
                 ),
@@ -228,7 +229,7 @@ class _CaptchaWebViewPageState extends State<CaptchaWebViewPage> {
             if (_error != null)
               Align(
                 alignment: Alignment.topCenter,
-                child: OsmiumCard(child: Text(_error!)),
+                child: OsmiumCard(child: OsmiumText(_error!)),
               ),
           ],
         ),
