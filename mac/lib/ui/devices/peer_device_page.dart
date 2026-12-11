@@ -166,11 +166,7 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
         fileTransferOnly: true,
       ),
     );
-    final remoteControl = DockAction(
-      CupertinoIcons.desktopcomputer,
-      '远程控制',
-      canConnect ? () => connect(false) : null,
-    );
+    final startRemoteControl = canConnect ? () => connect(false) : null;
 
     void connectAsExtendedDisplay() {
       final spec = RemoteSessionController.resolveNativeExtendedDisplaySpec();
@@ -231,9 +227,9 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
           controlled: controlled,
           menu: [
             MacosPulldownMenuItem(
-              title: OsmiumText(remoteControl.label),
+              title: const OsmiumText('远程控制'),
               enabled: canConnect,
-              onTap: remoteControl.onPressed,
+              onTap: startRemoteControl,
             ),
             MacosPulldownMenuItem(
               title: const OsmiumText('仅观看'),
@@ -282,16 +278,15 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
         DeviceHero(
           wallpaper: app.wallpaperPathFor(deviceId),
           wallpaperAction: DockAction(
-            remoteControl.icon,
+            CupertinoIcons.desktopcomputer,
             '开始远控',
-            remoteControl.onPressed,
+            startRemoteControl,
           ),
           overlayTitle: title,
           overlaySince: d.sessionStartedAt > 0
               ? DateTime.fromMillisecondsSinceEpoch(d.sessionStartedAt)
               : null,
           actions: [
-            remoteControl,
             if (app.isLoggedIn)
               DockAction(
                 CupertinoIcons.folder,

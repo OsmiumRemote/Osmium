@@ -1336,7 +1336,6 @@
   <data name="Lan_ErrorTimeout" xml:space="preserve"><value>The local network request timed out</value></data>
   <data name="Lan_ErrorTrustFull" xml:space="preserve"><value>The pairing list is full. Remove an unused device to continue.</value></data>
   <data name="Lan_ErrorUnavailable" xml:space="preserve"><value>Connection failed. Check that both PCs are on the same local network and local access is enabled on the host.</value></data>
-  <data name="Peer_UploadFilesAction" xml:space="preserve"><value>Upload files</value></data>
   <data name="FileTransfer_Connect" xml:space="preserve"><value>Connect for file transfer</value></data>
   <data name="FileTransfer_ConnectedFmt" xml:space="preserve"><value>Connected to {0}</value></data>
   <data name="FileTransfer_StandaloneDenied" xml:space="preserve"><value>The other device has not authorized standalone file transfer.</value></data>

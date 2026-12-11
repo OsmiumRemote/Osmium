@@ -158,8 +158,8 @@ public sealed partial class PeerDevicePage : Page
 
     private void ApplyLocalization()
     {
-        MenuConnectItem.Text = LocalizationService.GetString("Peer_ConnectAction");
-        FileTransferButtonLabel.Text = LocalizationService.GetString("Peer_UploadFilesAction");
+        DockFileTransferLabel.Text = LocalizationService.GetString("FileTransfer_Title");
+        AutomationProperties.SetName(DockFileTransferBtn, DockFileTransferLabel.Text);
         WallpaperConnectLabel.Text = LocalizationService.GetString("Peer_StartControlAction");
         AutomationProperties.SetName(WallpaperConnectBtn, WallpaperConnectLabel.Text);
         MenuViewOnlyItem.Text = LocalizationService.GetString("Peer_ViewOnlyAction");
@@ -217,34 +217,22 @@ public sealed partial class PeerDevicePage : Page
         // Being controlled by someone else no longer blocks outgoing control (issue #28), but a
         // device that already has its own session window should not be opened twice.
         bool alreadyControlling = App.Engine.Coordinator.IsControllingDevice(_targetDeviceId);
-        bool canConnect = !alreadyControlling && dev is { IsOnline: true, AllowRemote: true } && !_isConnecting;
-        if (alreadyControlling)
-        {
-            if (_cooldownTimer.IsEnabled) _cooldownTimer.Stop();
-            DockConnectLabel.Text = LocalizationService.GetString("Peer_ConnectAction");
-            DockConnectBtn.IsEnabled = false;
-            DockViewOnlyBtn.IsEnabled = false;
-            MenuConnectItem.IsEnabled = false;
-            MenuViewOnlyItem.IsEnabled = false;
-            return;
-        }
-
-        int remMs = App.Engine.Coordinator.RemainingConnectCooldownMs;
+        int remMs = alreadyControlling ? 0 : App.Engine.Coordinator.RemainingConnectCooldownMs;
+        bool canConnect = !alreadyControlling && remMs <= 0 && !_isConnecting &&
+                          dev is { IsComputerDevice: true, IsOnline: true, AllowRemote: true };
         if (remMs > 0)
         {
             int secs = Math.Max(1, (int)Math.Ceiling(remMs / 1000.0));
-            DockConnectLabel.Text = LocalizationService.Format("Assist_ConnectCooldownFmt", secs);
-            DockConnectBtn.IsEnabled = false;
-            DockViewOnlyBtn.IsEnabled = false;
-            MenuConnectItem.IsEnabled = false;
-            MenuViewOnlyItem.IsEnabled = false;
+            MenuConnectItem.Text = LocalizationService.Format("Assist_ConnectCooldownFmt", secs);
             if (!_cooldownTimer.IsEnabled) _cooldownTimer.Start();
-            return;
+        }
+        else
+        {
+            MenuConnectItem.Text = LocalizationService.GetString("Peer_ConnectAction");
+            if (_cooldownTimer.IsEnabled) _cooldownTimer.Stop();
         }
 
-        if (_cooldownTimer.IsEnabled) _cooldownTimer.Stop();
-        DockConnectLabel.Text = LocalizationService.GetString("Peer_ConnectAction");
-        DockConnectBtn.IsEnabled = canConnect;
+        WallpaperConnectBtn.IsEnabled = canConnect;
         DockViewOnlyBtn.IsEnabled = canConnect;
         MenuConnectItem.IsEnabled = canConnect;
         MenuViewOnlyItem.IsEnabled = canConnect;
@@ -265,9 +253,10 @@ public sealed partial class PeerDevicePage : Page
         DeviceAnnotationDialogHelper.ShowNote(DeviceNoteText, dev?.Note);
         MenuDeviceAnnotationsItem.IsEnabled = dev != null && App.Engine.AccountService.IsLoggedIn &&
             !App.Engine.AccountService.IsLocked && !App.Engine.Coordinator.IsHostStreaming;
-        FileTransferButton.Visibility = dev?.IsComputerDevice == true
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        bool showFileTransfer = dev?.IsComputerDevice == true;
+        ColDockFileTransfer.Width = showFileTransfer ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        DockFileTransferBtn.Visibility = showFileTransfer ? Visibility.Visible : Visibility.Collapsed;
+        DockFileTransferDivider.Visibility = DockFileTransferBtn.Visibility;
         bool hostStreaming = App.Engine.Coordinator.IsHostStreaming;
         if (dev == null)
         {
@@ -309,9 +298,6 @@ public sealed partial class PeerDevicePage : Page
         bool canActAsExtDisplay = WindowsCompatibility.SupportsVirtualDisplay && (isMobilePeer || isMacPeer);
         bool showExtDisplayDock = canActAsExtDisplay && isMobilePeer;
 
-        ColDockConnect.Width = isMobilePeer ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        DockConnectBtn.Visibility = isMobilePeer ? Visibility.Collapsed : Visibility.Visible;
-        DockConnectDivider.Visibility = isMobilePeer ? Visibility.Collapsed : Visibility.Visible;
         ColDockViewOnly.Width = isMobilePeer ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         DockViewOnlyBtn.Visibility = isMobilePeer ? Visibility.Collapsed : Visibility.Visible;
         MenuConnectItem.Visibility = isMobilePeer ? Visibility.Collapsed : Visibility.Visible;
