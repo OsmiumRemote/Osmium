@@ -10,30 +10,35 @@ typedef StandaloneFilePacket = ({int status, int packetType, Uint8List payload})
 class StandaloneFileChannel {
   StandaloneFileChannel({
     required bool isHost,
-    required bool reliable,
+    required int Function() route,
     required bool Function(int type, Uint8List bytes) send,
     required StandaloneFilePacket Function(int maxBytes) receive,
     required bool Function() allowed,
     required void Function() onPeerReady,
   }) : _send = send,
        _receive = receive,
+       _route = route,
        _allowed = allowed,
        _onPeerReady = onPeerReady {
     aux = AuxTransferChannel(
       isHost: isHost,
-      reliableUnderlyingTransport: reliable,
-      sendRaw: (bytes) => !_ended.isCompleted && _allowed() && _send(auxData, bytes),
+      reliableUnderlyingTransport: false,
+      sendRaw: (bytes) => !_ended.isCompleted && _allowed() && _sendDirect(bytes),
     );
     aux.enableStandaloneWorkspace();
   }
 
   static const auxData = 0x40;
+  static bool isP2pRoute(int route) => route >= 1 && route <= 3;
   static const _keepaliveMs = 2000;
+  // Zero bytes are a heartbeat. A single zero byte ends the direct channel.
+  static final _closePacket = Uint8List(1);
   static const _idleMs = 20000;
 
   final bool Function(int, Uint8List) _send;
   final StandaloneFilePacket Function(int) _receive;
   final bool Function() _allowed;
+  final int Function() _route;
   final void Function() _onPeerReady;
   final _clock = Stopwatch();
   final _ended = Completer<void>();
@@ -52,8 +57,10 @@ class StandaloneFileChannel {
     _poll();
   }
 
+  bool _sendDirect(Uint8List bytes) => isP2pRoute(_route()) && _send(auxData, bytes);
+
   void _poll() {
-    if (!_allowed()) return close();
+    if (!_allowed() || !isP2pRoute(_route())) return close();
     final now = _clock.elapsedMilliseconds;
     for (var i = 0; i < 48; i++) {
       final packet = _receive(AuxTransferChannel.maxPortPacketBytes);
@@ -61,6 +68,7 @@ class StandaloneFileChannel {
       if (packet.status < 0) return close();
       if (packet.status == 0) break;
       if (packet.packetType != auxData) continue;
+      if (packet.payload.length == 1 && packet.payload[0] == 0) return _finish();
       _lastReceived = now;
       if (!_ready) {
         _ready = true;
@@ -72,11 +80,17 @@ class StandaloneFileChannel {
     if (now - _lastReceived >= _idleMs) return close();
     if (now - _lastSent >= _keepaliveMs) {
       _lastSent = now;
-      _send(auxData, Uint8List(0));
+      _sendDirect(Uint8List(0));
     }
   }
 
   void close() {
+    if (_ended.isCompleted) return;
+    if (_timer != null) _sendDirect(_closePacket);
+    _finish();
+  }
+
+  void _finish() {
     if (_ended.isCompleted) return;
     _ended.complete();
     _timer?.cancel();

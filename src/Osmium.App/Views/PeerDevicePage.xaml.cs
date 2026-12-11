@@ -261,7 +261,7 @@ public sealed partial class PeerDevicePage : Page
     {
         var dev = App.Engine.AccountService.FindPeerDevice(_targetDeviceId);
         UpdateRemoteUpdateMenu(dev);
-        FileTransferButton.Visibility = dev?.IsComputerDevice == true && App.Engine.Signaling.SupportsStandaloneFileTransfer
+        FileTransferButton.Visibility = dev?.IsComputerDevice == true
             ? Visibility.Visible
             : Visibility.Collapsed;
         bool hostStreaming = App.Engine.Coordinator.IsHostStreaming;

@@ -262,10 +262,9 @@ class AppController extends ChangeNotifier {
       _settings.standaloneFileTransferEnabled &&
       standaloneFileDirectoryAvailable;
 
-  void _publishStandaloneFileAvailability() {
+  void _disconnectUnavailableFileSessions() {
     final available = standaloneFileTransferAvailable;
     if (!available) host.disconnectStandaloneFiles();
-    signaling.setAllowStandaloneFileTransfer(available);
   }
 
   Future<void> _refreshStandaloneFileDirectory() async {
@@ -286,7 +285,7 @@ class AppController extends ChangeNotifier {
     }
     host.disconnectStandaloneFiles();
     _accessibleStandaloneFileRoots = List.unmodifiable(available);
-    _publishStandaloneFileAvailability();
+    _disconnectUnavailableFileSessions();
     notifyListeners();
   }
 
@@ -877,7 +876,7 @@ class AppController extends ChangeNotifier {
     }
     if (serverChanged) host.disconnectStandaloneFiles();
     if (standaloneRootChanged || standaloneEnabledChanged) {
-      _publishStandaloneFileAvailability();
+      _disconnectUnavailableFileSessions();
     }
     if (hostInputChanged) unawaited(host.refreshAuthorization());
     if (serverChanged) {

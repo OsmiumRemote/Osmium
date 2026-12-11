@@ -286,7 +286,7 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
               : null,
           actions: [
             remoteControl,
-            if (app.signaling.supportsStandaloneFileTransfer)
+            if (app.isLoggedIn)
               DockAction(
                 CupertinoIcons.folder,
                 '文件传输',

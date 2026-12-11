@@ -172,7 +172,6 @@ public sealed class ExtendedDisplayInviteReplyEventArgs : EventArgs
 
 public sealed class ConnectChallengeEventArgs : EventArgs
 {
-    public bool FileTransferOnly { get; init; }
     public bool BoundAuth { get; init; }
 
     public bool EncryptionRequired
@@ -813,8 +812,6 @@ public sealed partial class SignalingClient : IDisposable
     private readonly string _instanceId = Guid.NewGuid().ToString("N");
     private string _deviceName = Environment.MachineName;
     private bool _allowRemote = true;
-    public bool SupportsStandaloneFileTransfer { get; private set; }
-    internal Func<bool>? AllowStandaloneFileTransfer { get; set; }
     private bool _allowQuickLaunch;
     private string _ltoken = string.Empty;
     private string _registeredLtoken = string.Empty;
@@ -1066,7 +1063,6 @@ public sealed partial class SignalingClient : IDisposable
             allowRemote = _allowRemote,
             allowQuickLaunch = _allowQuickLaunch,
             capabilities = new { remoteUpdate = CanReceiveRemoteUpdate },
-            allowStandaloneFileTransfer = AllowStandaloneFileTransfer?.Invoke() == true,
             clientVersion = AppVersionInfo.Current,
             osVersion = Environment.OSVersion.VersionString,
             ltoken = reqLtoken,
@@ -1196,7 +1192,6 @@ public sealed partial class SignalingClient : IDisposable
         {
             type = "update_status",
             allowRemote,
-            allowStandaloneFileTransfer = AllowStandaloneFileTransfer?.Invoke() == true,
             allowQuickLaunch = _allowQuickLaunch,
             deviceName,
             powerProfile = profile == null
@@ -1237,7 +1232,7 @@ public sealed partial class SignalingClient : IDisposable
             sameAccountConnect,
             viewOnly,
             relayOnly,
-            fileTransferOnly,
+            requestedProfile = fileTransferOnly ? FileWorkspaceSignaling.RequestedProfile : null,
             candidates = candDoc.RootElement
         });
     }
@@ -1299,7 +1294,7 @@ public sealed partial class SignalingClient : IDisposable
         string targetDeviceId,
         string authTagBase64,
         string? candidatesJson = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool fileWorkspace = false)
     {
         if (candidatesJson == null)
         {
@@ -1320,7 +1315,7 @@ public sealed partial class SignalingClient : IDisposable
             targetDeviceId,
             authTag = authTagBase64,
             candidates = candDoc.RootElement,
-            transportCaps = LocalTransportCaps.Where(cap => cap != "audio-sep-v2")
+            transportCaps = fileWorkspace ? Array.Empty<string>() : LocalTransportCaps.Where(cap => cap != "audio-sep-v2")
         }, ct);
     }
 
@@ -1330,7 +1325,7 @@ public sealed partial class SignalingClient : IDisposable
         string hostVersion,
         string? candidatesJson = null,
         string? audioCandidatesJson = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool fileWorkspace = false)
     {
         if (candidatesJson == null)
         {
@@ -1354,12 +1349,12 @@ public sealed partial class SignalingClient : IDisposable
             hostVersion,
             candidates = candDoc.RootElement,
             audioCandidates = audioCandDoc.RootElement,
-            transportCaps = LocalTransportCaps
+            transportCaps = fileWorkspace ? Array.Empty<string>() : LocalTransportCaps
         }, ct);
     }
 
     public async Task<bool> SendBridgeCandidatesAsync(string sessionId, string candidatesJson,
-        string? audioCandidatesJson = null, CancellationToken ct = default)
+        string? audioCandidatesJson = null, CancellationToken ct = default, bool fileWorkspace = false)
     {
         using var candDoc = JsonDocument.Parse(string.IsNullOrWhiteSpace(candidatesJson) ? "[]" : candidatesJson);
         using var audioCandDoc =
@@ -1370,7 +1365,7 @@ public sealed partial class SignalingClient : IDisposable
             sessionId,
             candidates = candDoc.RootElement,
             audioCandidates = audioCandDoc.RootElement,
-            transportCaps = audioCandidatesJson == null
+            transportCaps = fileWorkspace ? Array.Empty<string>() : audioCandidatesJson == null
                 ? LocalTransportCaps.Where(cap => cap != "audio-sep-v2")
                 : LocalTransportCaps
         }, ct);

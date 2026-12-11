@@ -35,7 +35,6 @@ class ConnectChallengeEvent {
     required this.enableEncryption,
     this.relayOnly = false,
     this.boundAuth = false,
-    this.fileTransferOnly = false,
     this.sameAccountAuthSecret,
     required this.stunHost,
     required this.stunPort,
@@ -49,7 +48,6 @@ class ConnectChallengeEvent {
   final bool enableEncryption;
   final bool relayOnly;
   final bool boundAuth;
-  final bool fileTransferOnly;
   final String? sameAccountAuthSecret;
   final String stunHost;
   final int stunPort;
@@ -307,6 +305,16 @@ class QuickLaunchStartResponseEvent {
   final int pid;
 }
 
+// The existing signaling protocol forwards the peer profile and challenge.
+const fileWorkspacePurpose = 'file-workspace-v1';
+const fileWorkspaceChallengePrefix = '$fileWorkspacePurpose:';
+const fileWorkspaceP2pFailure = '无法建立 P2P 直连。文件传输仅支持 P2P。';
+
+bool isFileWorkspaceRequest(Map<String, dynamic> message) {
+  final profile = message['requestedProfile'];
+  return profile is Map && profile['purpose'] == fileWorkspacePurpose;
+}
+
 class IncomingConnectEvent {
   IncomingConnectEvent(Map<String, dynamic> json)
     : sessionId = (json['sessionId'] as String? ?? '').toUpperCase(),
@@ -321,8 +329,8 @@ class IncomingConnectEvent {
       observedClientIp = json['observedClientIp'] as String? ?? '',
       sameAccountVerified = json['sameAccountVerified'] == true,
       clientPublicKey = json['clientPublicKey'] as String? ?? '',
-      fileTransferOnly = json['fileTransferOnly'] == true,
-      encrypted = json['fileTransferOnly'] == true
+      fileTransferOnly = isFileWorkspaceRequest(json),
+      encrypted = isFileWorkspaceRequest(json)
           ? json['enableEncryption'] == true : json['enableEncryption'] != false,
       encryptionRequired = json['encryptionRequired'] == true,
       sameAccountSecret = json['sameAccountVerified'] == true
@@ -372,7 +380,6 @@ class SignalingClient {
     'deviceName': _deviceName,
     'serverUrl': _serverUrl,
     'encryptionRequired': encryptionRequired,
-    'standaloneFiles': supportsStandaloneFileTransfer,
     'accountAuthenticated': isAccountAuthenticated,
     'stunHost': advertisedStunHost,
     'stunPort': advertisedStunPort,
@@ -386,7 +393,6 @@ class SignalingClient {
     advertisedStunPort = state['stunPort'] as int;
     final connection = SignalingConnectionState.values[state['state'] as int];
     _registered = connection == SignalingConnectionState.connected;
-    _supportsStandaloneFileTransfer = state['standaloneFiles'] == true;
     final authenticated = state['accountAuthenticated'] == true;
     if (_accountAuthenticated != authenticated) {
       _accountAuthenticated = authenticated;
@@ -454,9 +460,6 @@ class SignalingClient {
   );
   String _deviceName = 'Mac';
   bool _allowRemote = false;
-  bool _allowStandaloneFileTransfer = false;
-  bool _supportsStandaloneFileTransfer = false;
-  bool get supportsStandaloneFileTransfer => _registered && _supportsStandaloneFileTransfer;
   String _ltoken = '';
   String _registeredLtoken = '';
 
@@ -712,7 +715,6 @@ class SignalingClient {
         'supportsDeviceIdReassign': true,
         'deviceName': _deviceName,
         'allowRemote': _allowRemote,
-        'allowStandaloneFileTransfer': _allowStandaloneFileTransfer,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,
         'clientVersion': OsmiumConstants.protocolVersion,
@@ -886,11 +888,6 @@ class SignalingClient {
     _publishHostStatus();
   }
 
-  void setAllowStandaloneFileTransfer(bool enabled) {
-    if (_allowStandaloneFileTransfer == enabled) return;
-    _allowStandaloneFileTransfer = enabled;
-    _publishHostStatus();
-  }
 
   void setHostAccountActions({
     required bool quickLaunch,
@@ -916,7 +913,6 @@ class SignalingClient {
       sendJson({
         'type': 'update_status',
         'allowRemote': _allowRemote,
-        'allowStandaloneFileTransfer': _allowStandaloneFileTransfer,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,
         'deviceName': _deviceName,
@@ -971,7 +967,6 @@ class SignalingClient {
         'supportsDeviceIdReassign': true,
         'deviceName': _deviceName,
         'allowRemote': _allowRemote,
-        'allowStandaloneFileTransfer': _allowStandaloneFileTransfer,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,
         'clientVersion': OsmiumConstants.protocolVersion,
@@ -1233,7 +1228,6 @@ class SignalingClient {
         break;
 
       case 'registered':
-        _supportsStandaloneFileTransfer = root['standaloneFileTransfer'] == true;
         _requestRelayPathProbe(immediate: true);
         _guestControllerPolicy = root['guestControllerEnabled'] == true;
         encryptionRequired = root['encryptionRequired'] == true;
@@ -1332,9 +1326,7 @@ class SignalingClient {
             hostPublicKeyBase64: (root['hostPublicKey'] ?? '').toString(),
             hostChallengeNonceBase64: (root['hostChallengeNonce'] ?? '')
                 .toString(),
-            enableEncryption: root['fileTransferOnly'] == true
-                ? root['enableEncryption'] == true : root['enableEncryption'] != false,
-            fileTransferOnly: root['fileTransferOnly'] == true,
+            enableEncryption: root['enableEncryption'] != false,
             relayOnly: root['relayOnly'] == true,
             boundAuth: root['boundAuth'] == true,
             sameAccountAuthSecret: root['sameAccountAuthSecret'] as String?,
@@ -1651,9 +1643,8 @@ class SignalingClient {
     bool fileTransferOnly = false,
     Map<String, dynamic>? extendedDisplaySpec,
   }) {
-    // A legacy server must never reinterpret an independent file offer as a desktop session.
     if (fileTransferOnly &&
-        (!supportsStandaloneFileTransfer || !isAccountAuthenticated ||
+        (!isAccountAuthenticated || relayOnly ||
             !sameAccountConnect || !enableEncryption || viewOnly || extendedDisplay)) {
       return false;
     }
@@ -1664,7 +1655,7 @@ class SignalingClient {
       'clientName': _deviceName,
       'clientPublicKey': clientPublicKeyBase64,
       'boundAuth': true,
-      if (fileTransferOnly) 'fileTransferOnly': true,
+      if (fileTransferOnly) 'requestedProfile': {'purpose': fileWorkspacePurpose},
       'enableEncryption': enableEncryption,
       if (relayOnly) 'relayOnly': true,
       'ltoken': ltoken.isNotEmpty ? ltoken : _ltoken,
@@ -1720,6 +1711,7 @@ class SignalingClient {
     required String authTagBase64,
     String? candidatesJson,
     String? audioCandidatesJson,
+    bool fileWorkspace = false,
   }) {
     final payload = <String, dynamic>{
       'type': 'connect_auth',
@@ -1738,7 +1730,7 @@ class SignalingClient {
       } catch (_) {}
       payload['candidates'] = parsed;
       payload['audioCandidates'] = parsedAudio;
-      payload['transportCaps'] = _relayTransportCaps;
+      payload['transportCaps'] = fileWorkspace ? const <String>[] : _relayTransportCaps;
     }
     return sendJson(payload);
   }
@@ -1748,6 +1740,7 @@ class SignalingClient {
     required String targetClientDeviceId,
     String? candidatesJson,
     String? audioCandidatesJson,
+    bool fileWorkspace = false,
     bool independentAudio = true,
   }) {
     final payload = <String, dynamic>{
@@ -1767,7 +1760,9 @@ class SignalingClient {
       } catch (_) {}
       payload['candidates'] = parsed;
       payload['audioCandidates'] = parsedAudio;
-      payload['transportCaps'] = [..._relayTransportCaps, if (independentAudio) 'audio-sep-v2'];
+      payload['transportCaps'] = fileWorkspace
+          ? const <String>[]
+          : [..._relayTransportCaps, if (independentAudio) 'audio-sep-v2'];
     }
     return sendJson(payload);
   }
@@ -1776,6 +1771,7 @@ class SignalingClient {
     required String sessionId,
     required String candidatesJson,
     String audioCandidatesJson = '[]',
+    bool fileWorkspace = false,
     bool independentAudio = true,
   }) {
     dynamic parsed = const <dynamic>[];
@@ -1791,7 +1787,9 @@ class SignalingClient {
       'sessionId': sessionId,
       'candidates': parsed,
       'audioCandidates': parsedAudio,
-      'transportCaps': [..._relayTransportCaps, if (independentAudio) 'audio-sep-v2'],
+      'transportCaps': fileWorkspace
+          ? const <String>[]
+          : [..._relayTransportCaps, if (independentAudio) 'audio-sep-v2'],
     });
   }
 

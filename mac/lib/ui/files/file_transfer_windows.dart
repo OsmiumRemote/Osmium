@@ -126,8 +126,7 @@ class FileTransferWindows {
     if (type == 'connect_request') {
       final owner = _sessions[key];
       if (_app.host.windowLocked ||
-          !_app.signaling.supportsStandaloneFileTransfer ||
-          message['fileTransferOnly'] != true ||
+          !isFileWorkspaceRequest(message) ||
           message['targetDeviceId'] != window.target ||
           (owner != null && !identical(owner, window))) {
         window.client?.send([
@@ -145,8 +144,6 @@ class FileTransferWindows {
     }
     if (!identical(_sessions[key], window)) return;
     switch (type) {
-      case 'session_confirm':
-        _app.signaling.sendSessionConfirm(sessionId: sid);
       case 'session_end':
         _end(
           window,
@@ -158,9 +155,6 @@ class FileTransferWindows {
       case 'connect_request':
       case 'connect_auth':
       case 'bridge_candidates':
-      case 'relay_fallback':
-      case 'relay_auth_verify':
-      case 'relay_route_status':
         _app.signaling.sendJson(message);
     }
   }

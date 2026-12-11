@@ -102,8 +102,14 @@ public sealed partial class P2PCoordinator : IDisposable
         string peerId = pending.PeerId;
         try
         {
-            if (args.FileTransferOnly && (!args.SameAccountVerified || !args.EnableEncryption ||
-                args.WebRtcRequested || args.ExtendedDisplay || !CanHostStandaloneFiles()))
+            if (args.FileTransferOnly && args.RelayOnly)
+            {
+                await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId, "FILE_TRANSFER_P2P_REQUIRED",
+                    "File transfer requires a direct P2P connection");
+                return;
+            }
+            if (args.FileTransferOnly && (!args.SameAccountVerified || string.IsNullOrWhiteSpace(args.SameAccountAuthSecret) ||
+                !args.EnableEncryption || args.WebRtcRequested || args.ViewOnlyRequested || args.ExtendedDisplay || !CanHostStandaloneFiles()))
             {
                 await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId, "FILE_TRANSFER_NOT_ALLOWED",
                     "Standalone file transfer is not authorized");
@@ -138,12 +144,12 @@ public sealed partial class P2PCoordinator : IDisposable
                 }
             }
 
-            bool relayOnly = _settings.Settings.RelayOnly || args.RelayOnly;
+            bool relayOnly = !args.FileTransferOnly && (_settings.Settings.RelayOnly || args.RelayOnly);
             // The host enforces its own connection method too: unless it allows the relay, it will
             // neither honour an explicit relay request nor bind a relay when the controller falls
             // back, so "direct only" really means no relay traffic on this machine.
             var hostMode = _settings.Settings.ConnectionMode;
-            bool hostRelayAllowed = hostMode is RemoteConnectionMode.Auto or RemoteConnectionMode.RelayOnly;
+            bool hostRelayAllowed = !args.FileTransferOnly && (hostMode is RemoteConnectionMode.Auto or RemoteConnectionMode.RelayOnly);
             if (args.RelayOnly && !hostRelayAllowed)
             {
                 await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId, "RELAY_NOT_ALLOWED",
@@ -215,9 +221,10 @@ public sealed partial class P2PCoordinator : IDisposable
             string primaryCode = args.SameAccountVerified && !string.IsNullOrWhiteSpace(args.SameAccountAuthSecret)
                 ? args.SameAccountAuthSecret
                 : id.TemporaryAccessCode;
+            if (args.FileTransferOnly) primaryCode = FileWorkspaceSignaling.AccessCode(primaryCode);
             byte[] tempTag =
                 ComputeAccessAuthTag(primaryCode, sessionToken, challengeNonce, clientPubBytes, hostPubBytes);
-            bool hasFixed = id.UseFixedAccessCode && !string.IsNullOrWhiteSpace(id.FixedAccessCode);
+            bool hasFixed = !args.FileTransferOnly && id.UseFixedAccessCode && !string.IsNullOrWhiteSpace(id.FixedAccessCode);
             byte[] fixedTag = hasFixed
                 ? ComputeAccessAuthTag(id.FixedAccessCode, sessionToken, challengeNonce, clientPubBytes, hostPubBytes)
                 : new byte[32];
@@ -295,7 +302,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
             _signaling.ConnectAuthReceived += OnAuth;
             _signaling.BridgeReady += OnBridgeReady;
-            _signaling.RelayFallbackReceived += OnRelayFallback;
+            if (!args.FileTransferOnly) _signaling.RelayFallbackReceived += OnRelayFallback;
             _signaling.WebRtcOfferReceived += OnWebRtcOffer;
             _signaling.WebRtcIceReceived += OnWebRtcIce;
 
@@ -310,7 +317,7 @@ public sealed partial class P2PCoordinator : IDisposable
                     args.SessionId,
                     args.ClientDeviceId,
                     Convert.ToBase64String(hostPubBytes),
-                    Convert.ToBase64String(challengeNonce),
+                    (args.FileTransferOnly ? FileWorkspaceSignaling.ChallengePrefix : "") + Convert.ToBase64String(challengeNonce),
                     hostEncrypt,
                     relayOnly: relayOnly);
 
@@ -357,7 +364,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
                 byte[] expectedTemp = tempTag;
                 byte[] expectedFixed = fixedTag;
-                if (authMsg.BoundAuth)
+                if (authMsg.BoundAuth || args.FileTransferOnly)
                 {
                     aesKey = DeriveSessionAesKey(hostEcdh, clientPubBytes, sessionToken);
                     expectedTemp = BindSignalingAuthTag(aesKey, tempTag);
@@ -366,7 +373,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 bool tagMatched = receivedTag.Length == 32 &&
                                   (CryptographicOperations.FixedTimeEquals(receivedTag, expectedTemp) ||
                                    (hasFixed && CryptographicOperations.FixedTimeEquals(receivedTag, expectedFixed)));
-                if (!tagMatched || args.FileTransferOnly && !authMsg.BoundAuth)
+                if (!tagMatched)
                 {
                     _log.Warn($"Rejected incoming connection from {args.ClientDeviceId}: invalid access code");
                     await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId, "INVALID_ACCESS_CODE",
@@ -444,10 +451,11 @@ public sealed partial class P2PCoordinator : IDisposable
                         args.ClientDeviceId,
                         AppVersionInfo.Current,
                         args.WebRtcRequested ? null : (relayOnly ? "[]" : localCandidatesJson),
-                        args.WebRtcRequested ? null : (relayOnly ? "[]" : localAudioCandidatesJson)))
+                        args.WebRtcRequested ? null : (relayOnly ? "[]" : localAudioCandidatesJson), fileWorkspace: args.FileTransferOnly))
                 {
                     return;
                 }
+
 
                 bool reliableUnderlying = false;
                 if (args.WebRtcRequested)
@@ -986,8 +994,14 @@ public sealed partial class P2PCoordinator : IDisposable
                         videoPunchDoneTcs.TrySetResult(punched);
                     }
 
-                    bool connected = punched || await SwitchHostToCloudRelayAsync();
+                    bool connected = punched || (!args.FileTransferOnly && await SwitchHostToCloudRelayAsync());
 
+                    if (args.FileTransferOnly && (!connected || !IsFileWorkspaceP2p(transport)))
+                    {
+                        await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId,
+                            "FILE_TRANSFER_P2P_REQUIRED", "File transfer requires a direct P2P connection");
+                        return;
+                    }
                     if (!connected)
                     {
                         _log.Warn(skipDirectVideo
@@ -996,7 +1010,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         return;
                     }
 
-                    bool effectiveKcp = bridge.KcpEnabled && transportRoute != 4 && GetEffectiveKcpAllowed();
+                    bool effectiveKcp = !args.FileTransferOnly && bridge.KcpEnabled && transportRoute != 4 && GetEffectiveKcpAllowed();
                     NativeMethods.Osmium_SetTransportKcpEnabled(transport, effectiveKcp ? 1 : 0);
 
                     int hostAuthTimeoutMs = transportRoute == 4
@@ -1010,7 +1024,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         hostAuthTimeoutMs,
                         out negotiatedProfile);
 
-                    if (authOk == 0 && transportRoute is 2 or 3)
+                    if (!args.FileTransferOnly && authOk == 0 && transportRoute is 2 or 3)
                     {
                         if (await SwitchHostToCloudRelayAsync())
                         {
@@ -1046,11 +1060,11 @@ public sealed partial class P2PCoordinator : IDisposable
                 if (args.FileTransferOnly)
                 {
                     bool Allowed() => CanHostStandaloneFiles();
-                    using var files = CreateFileWorkspaceChannel(transport, controller: false, reliableUnderlying);
+                    if (!IsFileWorkspaceP2p(transport)) return;
+                    using var files = CreateFileWorkspaceChannel(transport, controller: false);
                     using var workspace = FileWorkspace.ForHost(files,
                         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                         () => true, Allowed, Allowed);
-                    await ConfirmClientSessionAsync(args.SessionId);
                     bridgeReadyReached = false;
                     try { await PumpFileWorkspaceAsync(transport, files, Allowed, lifetime); }
                     finally

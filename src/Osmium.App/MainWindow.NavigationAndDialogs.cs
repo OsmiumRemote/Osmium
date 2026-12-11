@@ -402,7 +402,6 @@ public sealed partial class MainWindow : Window
 
     internal void NavigateToFileTransfer(string deviceId)
     {
-        if (!App.Engine.Signaling.SupportsStandaloneFileTransfer) return;
         if (_fileTransferWindows.TryGetValue(deviceId, out var opened))
         {
             opened.Activate();

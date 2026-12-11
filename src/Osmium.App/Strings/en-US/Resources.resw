@@ -1400,6 +1400,7 @@
   <data name="FileTransfer_Transferring" xml:space="preserve"><value>Transferring</value></data>
   <data name="FileTransfer_Saved" xml:space="preserve"><value>Saved</value></data>
   <data name="FileTransfer_Cancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="FileTransfer_P2pRequired" xml:space="preserve"><value>Could not establish a direct P2P connection. File transfer requires P2P.</value></data>
   <data name="FileTransfer_DirectDisconnected" xml:space="preserve"><value>The direct P2P link disconnected.</value></data>
   <data name="FileTransfer_UpdateRemote" xml:space="preserve"><value>Update Osmium on the remote device to use this page.</value></data>
   <data name="FileTransfer_TransferDenied" xml:space="preserve"><value>The file transfer permission or direction is restricted.</value></data>

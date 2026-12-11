@@ -197,8 +197,10 @@ String formatConnectReject(ConnectRejectEvent rej, {String targetOsVersion = ''}
         return '目标设备未授权独立文件传输，请在目标 Mac 的「采集与安全 → 文件访问」中选择目录，并启用独立文件传输。';
       }
       return '目标设备未开启独立文件传输，请在目标设备的设置中检查授权。';
+    case 'FILE_TRANSFER_P2P_REQUIRED':
+      return fileWorkspaceP2pFailure;
     case 'FILE_TRANSFER_UNSUPPORTED':
-      return '目标设备或信令服务不支持独立文件传输';
+      return '目标设备未接受文件通道';
     case 'ENCRYPTION_MISMATCH':
       return '加密传输设置不一致，需被控端与主控端同时开启或关闭';
     case 'INVALID_ACCESS_CODE':
@@ -578,7 +580,7 @@ class RemoteSessionController extends ChangeNotifier {
     }
 
     final epoch = ++_connectEpoch;
-    var relayOnly = _settings.relayOnly;
+    var relayOnly = !req.fileTransferOnly && _settings.relayOnly;
     _cancelling = false;
     _request = req;
     _hostName = req.targetDeviceName;
@@ -618,10 +620,6 @@ class RemoteSessionController extends ChangeNotifier {
       return;
     }
 
-    if (req.fileTransferOnly && !signaling.supportsStandaloneFileTransfer) {
-      _fail('当前信令服务不支持独立文件传输');
-      return;
-    }
     if (req.fileTransferOnly && (!req.sameAccount || req.extendedDisplay || req.viewOnly)) {
       _fail('独立文件传输只支持同账号设备');
       return;
@@ -688,7 +686,7 @@ class RemoteSessionController extends ChangeNotifier {
           bridgeComp.complete(e);
         }
       }),
-      signaling.relayFallbackStream.listen((e) {
+      if (!req.fileTransferOnly) signaling.relayFallbackStream.listen((e) {
         if (e.sessionId == sid &&
             e.channel != 'audio' &&
             !relayFallbackComp.isCompleted) {
@@ -845,12 +843,18 @@ class RemoteSessionController extends ChangeNotifier {
         return;
       }
       if (challenge == null) return;
-      if (challenge.fileTransferOnly != req.fileTransferOnly ||
+      final encodedNonce = challenge.hostChallengeNonceBase64;
+      final fileChallenge = encodedNonce.startsWith(fileWorkspaceChallengePrefix);
+      if (req.fileTransferOnly && challenge.relayOnly) {
+        _fail(fileWorkspaceP2pFailure);
+        return;
+      }
+      if (fileChallenge != req.fileTransferOnly ||
           (req.fileTransferOnly &&
-              (!challenge.boundAuth || challenge.sameAccountAuthSecret?.trim().isNotEmpty != true ||
+              (challenge.sameAccountAuthSecret?.trim().isNotEmpty != true ||
                   DeviceIdentity.normalizeDeviceId(challenge.hostDeviceId) !=
                       DeviceIdentity.normalizeDeviceId(req.targetDeviceId)))) {
-        _fail('目标设备未确认独立文件传输，请确认两端及信令服务均已更新');
+        _fail('目标设备未接受文件通道');
         return;
       }
 
@@ -868,7 +872,9 @@ class RemoteSessionController extends ChangeNotifier {
       _setPhase(SessionPhase.authenticating, '正在验证安全密钥');
       relayOnly = relayOnly || challenge.relayOnly;
       final peerPubBytes = base64Decode(challenge.hostPublicKeyBase64);
-      final nonceBytes = base64Decode(challenge.hostChallengeNonceBase64);
+      final nonceBytes = base64Decode(fileChallenge
+          ? encodedNonce.substring(fileWorkspaceChallengePrefix.length)
+          : encodedNonce);
       final effectiveCode =
           (req.sameAccount &&
               (challenge.sameAccountAuthSecret?.isNotEmpty ?? false))
@@ -884,7 +890,7 @@ class RemoteSessionController extends ChangeNotifier {
         peerPubSpkiDer: peerPubBytes,
         sessionToken16: sessionToken,
         challengeNonce: nonceBytes,
-        accessCode: effectiveCode,
+        accessCode: fileChallenge ? "$fileWorkspaceChallengePrefix$effectiveCode" : effectiveCode,
       );
       engine.destroyKeyPair(_keyPair!.handle);
       _keyPair = null;
@@ -965,7 +971,8 @@ class RemoteSessionController extends ChangeNotifier {
       final authSent = signaling.sendConnectAuth(
         sessionId: sid,
         targetDeviceId: req.targetDeviceId,
-        authTagBase64: challenge.boundAuth
+        fileWorkspace: req.fileTransferOnly,
+        authTagBase64: (challenge.boundAuth || req.fileTransferOnly)
             ? base64Encode(material.bindSignalingAuthTag())
             : material.authTagBase64,
         candidatesJson: relayOnly ? '[]' : localCandidatesJson,
@@ -981,6 +988,7 @@ class RemoteSessionController extends ChangeNotifier {
             sessionId: sid,
             candidatesJson: relayOnly ? '[]' : localCandidatesJson,
             independentAudio: false,
+            fileWorkspace: req.fileTransferOnly,
           );
         }
       });
@@ -1020,6 +1028,7 @@ class RemoteSessionController extends ChangeNotifier {
               sessionId: sid,
               candidatesJson: localCandidatesJson,
               independentAudio: false,
+              fileWorkspace: req.fileTransferOnly,
             );
           }
           final attemptStartMs = DateTime.now().millisecondsSinceEpoch;
@@ -1179,7 +1188,7 @@ class RemoteSessionController extends ChangeNotifier {
 
       engine.configureTransportP2pUpgrade(
         transport: _transportHandle!,
-        enabled: !relayOnly,
+        enabled: !req.fileTransferOnly && !relayOnly,
         stunHost: relayOnly ? null : stunHost,
         stunPort: relayOnly ? 0 : stunPort,
         initialDelayMs: 1000,
@@ -1189,6 +1198,11 @@ class RemoteSessionController extends ChangeNotifier {
       var usedRelay = false;
       final punched = await tryDirectVideo();
       if (aborted()) return;
+      if (req.fileTransferOnly &&
+          (!punched || !StandaloneFileChannel.isP2pRoute(engine.getTransportRoute(transportPtr)))) {
+        _fail(fileWorkspaceP2pFailure);
+        return;
+      }
       if (!punched) {
         usedRelay = await switchToRelay();
         if (aborted()) return;
@@ -1213,7 +1227,7 @@ class RemoteSessionController extends ChangeNotifier {
 
       engine.setTransportKcpEnabled(
         transport: _transportHandle!,
-        enabled: bridge.kcpEnabled && !usedRelay,
+        enabled: !req.fileTransferOnly && bridge.kcpEnabled && !usedRelay,
       );
 
       OsmiumSettings authSettingsFor(bool relay) {
@@ -1240,7 +1254,7 @@ class RemoteSessionController extends ChangeNotifier {
       var authOutcome = await authenticate(relay: usedRelay);
       if (aborted()) return;
 
-      if (authOutcome.$1 == 0 && !usedRelay && _relayAttempts == 0) {
+      if (!req.fileTransferOnly && authOutcome.$1 == 0 && !usedRelay && _relayAttempts == 0) {
         if (await switchToRelay()) {
           usedRelay = true;
           engine.setTransportKcpEnabled(
@@ -1258,7 +1272,9 @@ class RemoteSessionController extends ChangeNotifier {
       if (aborted()) return;
       _reliableAuxTransport = usedRelay || bridge.kcpEnabled;
       if (authOutcome.$1 <= 0) {
-        _fail(authOutcome.$2.isNotEmpty ? authOutcome.$2 : '流媒体鉴权失败');
+        _fail(req.fileTransferOnly && authOutcome.$1 == 0
+            ? fileWorkspaceP2pFailure
+            : authOutcome.$2.isNotEmpty ? authOutcome.$2 : '流媒体鉴权失败');
         return;
       }
 
@@ -1268,16 +1284,15 @@ class RemoteSessionController extends ChangeNotifier {
         final ready = Completer<bool>();
         final fileChannel = _standaloneFileChannel = StandaloneFileChannel(
           isHost: false,
-          reliable: _reliableAuxTransport,
           send: (type, bytes) => engine.sendTransportPacket(transportPtr, type, bytes),
           receive: (limit) => engine.receiveTransportPacket(transportPtr, limit, 0),
           allowed: () => !aborted(),
+          route: () => engine.getTransportRoute(transportPtr),
           onPeerReady: () => ready.complete(true),
         );
-        signaling.sendSessionConfirm(sessionId: sid);
         fileChannel.start();
         if (!await Future.any([ready.future, fileChannel.ended.then((_) => false)])) {
-          if (!aborted()) _fail('目标设备未响应文件通道');
+          if (!aborted()) _fail(fileWorkspaceP2pFailure);
           return;
         }
         if (aborted()) return;

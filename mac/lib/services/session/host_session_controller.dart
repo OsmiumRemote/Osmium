@@ -769,12 +769,14 @@ class HostSessionController extends ChangeNotifier {
         selectedRoots.isNotEmpty &&
         listEquals(_standaloneFileRoots(), selectedRoots);
     if (fileOnly) {
+      if (request.relayOnly) {
+        return _reject(request, 'FILE_TRANSFER_P2P_REQUIRED', fileWorkspaceP2pFailure);
+      }
       if (!_engine.supportsStandaloneFileHost ||
-          !_signaling.supportsStandaloneFileTransfer ||
           !_signaling.isAccountAuthenticated ||
           !request.sameAccountVerified ||
           request.sameAccountSecret?.trim().isNotEmpty != true ||
-          !request.encrypted || request.extendedDisplay || request.webRtc) {
+          !request.encrypted || request.viewOnly || request.extendedDisplay || request.webRtc) {
         return _reject(request, 'FILE_TRANSFER_UNSUPPORTED', 'Invalid standalone file session');
       }
       if (!filesAllowed()) {
@@ -813,7 +815,7 @@ class HostSessionController extends ChangeNotifier {
             (!previous.handshakeStarted || previous.request.clientId != request.clientId)))) {
       return _reject(request, 'HOST_BUSY', 'Mac host is busy');
     }
-    final relayOnly = settings.relayOnly || request.relayOnly;
+    final relayOnly = !fileOnly && (settings.relayOnly || request.relayOnly);
     final viewOnly = request.viewOnly || !settings.hostAllowInputControl;
     final attempt = _HostAttempt(request);
     if (fileOnly) {
@@ -918,7 +920,9 @@ class HostSessionController extends ChangeNotifier {
           peerPubSpkiDer: peerKey,
           sessionToken16: token,
           challengeNonce: nonce,
-          accessCode: secret != null && secret.isNotEmpty ? secret : _code,
+          accessCode: fileOnly
+              ? "$fileWorkspaceChallengePrefix$secret"
+              : secret != null && secret.isNotEmpty ? secret : _code,
           localIsHost: true,
         );
         // Windows accepts the fixed code alongside the temporary one; the
@@ -951,9 +955,8 @@ class HostSessionController extends ChangeNotifier {
         'sessionId': sid,
         'targetClientDeviceId': request.clientId,
         'hostPublicKey': key.publicKeyBase64,
-        'hostChallengeNonce': base64Encode(nonce),
+        'hostChallengeNonce': (fileOnly ? fileWorkspaceChallengePrefix : '') + base64Encode(nonce),
         'boundAuth': true,
-        if (fileOnly) 'fileTransferOnly': true,
         'enableEncryption': request.encrypted,
         'webrtcSupported': false,
         'relayOnly': relayOnly,
@@ -962,10 +965,10 @@ class HostSessionController extends ChangeNotifier {
       }
       final proof = await auth;
       if (!attempt.active || proof == null) return;
-      if (fileOnly && (!proof.$4 || !filesAllowed())) {
+      if (fileOnly && !filesAllowed()) {
         return _reject(request, 'FILE_TRANSFER_UNSUPPORTED', 'Bound file authorization required');
       }
-      final expected = proof.$4
+      final expected = proof.$4 || fileOnly
           ? material.bindSignalingAuthTag()
           : material.authTag32;
       final expectedFixed = fixedTag != null && proof.$4
@@ -1093,7 +1096,7 @@ class HostSessionController extends ChangeNotifier {
 
       final fallback = Completer<RelayFallbackEvent>();
       final audioFallback = Completer<RelayFallbackEvent>();
-      relaySub = _signaling.relayFallbackStream.listen((event) {
+      if (!fileOnly) relaySub = _signaling.relayFallbackStream.listen((event) {
         if (event.sessionId.toUpperCase() != sid) return;
         if (tunnelReady && event.channel == 'video') {
           if (request.encrypted) _acceptLiveRelay(event, transport, token, attempt);
@@ -1116,7 +1119,8 @@ class HostSessionController extends ChangeNotifier {
           sessionId: sid,
           candidatesJson: relayOnly ? '[]' : candidates,
           audioCandidatesJson: relayOnly ? '[]' : audioCandidates,
-          independentAudio: attempt.audioTransport != null,
+          fileWorkspace: fileOnly,
+        independentAudio: attempt.audioTransport != null,
         );
       }
 
@@ -1127,6 +1131,7 @@ class HostSessionController extends ChangeNotifier {
         targetClientDeviceId: request.clientId,
         candidatesJson: relayOnly ? '[]' : candidates,
         audioCandidatesJson: relayOnly ? '[]' : audioCandidates,
+        fileWorkspace: fileOnly,
         independentAudio: attempt.audioTransport != null,
       )) {
         return;
@@ -1220,7 +1225,7 @@ class HostSessionController extends ChangeNotifier {
 
       _engine.configureTransportP2pUpgrade(
         transport: transport,
-        enabled: !relayOnly,
+        enabled: !fileOnly && !relayOnly,
         stunHost: relayOnly ? null : effectiveStunHost,
         stunPort: relayOnly ? 0 : effectiveStunPort,
         initialDelayMs: 1000,
@@ -1229,7 +1234,11 @@ class HostSessionController extends ChangeNotifier {
 
       final punched = await tryDirectVideo();
       if (!attempt.active) return;
-      var usedRelay = !punched && await switchToRelay();
+      if (fileOnly &&
+          (!punched || !StandaloneFileChannel.isP2pRoute(_engine.getTransportRoute(transport)))) {
+        return _reject(request, 'FILE_TRANSFER_P2P_REQUIRED', fileWorkspaceP2pFailure);
+      }
+      final usedRelay = !punched && await switchToRelay();
       if (!attempt.active) return;
       if (!punched && !usedRelay) {
         if (attempt.active) throw StateError('Relay unavailable');
@@ -1238,33 +1247,25 @@ class HostSessionController extends ChangeNotifier {
       if (!attempt.active) return;
       _engine.setTransportKcpEnabled(
         transport: transport,
-        enabled: punched && route.kcpEnabled,
+        enabled: !fileOnly && punched && route.kcpEnabled,
       );
       if (fileOnly) {
         final tag = material.authTag32;
-        Future<int> verifyTunnel(int timeoutMs) => _waitFileHostAuth(address, tag, timeoutMs);
-        var verified = await verifyTunnel(usedRelay ? 12000 : 5500);
-        if (verified == 0 && punched && attempt.active && filesAllowed()) {
-          usedRelay = await switchToRelay();
-          if (usedRelay && attempt.active) {
-            _engine.setTransportKcpEnabled(transport: transport, enabled: false);
-            verified = await verifyTunnel(12000);
-          }
-        }
+        final verified = await _waitFileHostAuth(address, tag, 5500);
         if (!attempt.active || !filesAllowed()) return;
+        if (verified == 0) {
+          return _reject(request, 'FILE_TRANSFER_P2P_REQUIRED', fileWorkspaceP2pFailure);
+        }
         if (verified != 1) {
           return _reject(request, 'INVALID_ACCESS_CODE', 'File session authentication failed');
         }
         final workspace = attempt.standaloneFiles = StandaloneFileChannel(
           isHost: true,
-          reliable: usedRelay || route.kcpEnabled,
           send: (type, bytes) => _engine.sendTransportPacket(transport, type, bytes),
           receive: (limit) => _engine.receiveTransportPacket(transport, limit, 0),
           allowed: () => attempt.active && filesAllowed(),
-          onPeerReady: () {
-            filePeerReady = true;
-            _signaling.sendSessionConfirm(sessionId: sid);
-          },
+          route: () => _engine.getTransportRoute(transport),
+          onPeerReady: () => filePeerReady = true,
         );
         attempt.fileWorkspace = HostFileWorkspace(
           workspace.aux,

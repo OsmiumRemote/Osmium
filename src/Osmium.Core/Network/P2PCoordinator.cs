@@ -775,7 +775,6 @@ public sealed partial class P2PCoordinator : IDisposable
         _account = account;
         _log = log;
 
-        _signaling.AllowStandaloneFileTransfer = CanHostStandaloneFiles;
         _signaling.IncomingConnect += OnIncomingConnect;
         _signaling.SessionEnded += OnSignalingSessionEnded;
         _signaling.SessionEstablishedReceived += OnSignalingSessionEstablished;
@@ -1139,7 +1138,7 @@ public sealed partial class P2PCoordinator : IDisposable
     {
         var openWorkspace = uiSink?.OpenFileWorkspaceAsync;
         bool fileTransferOnly = openWorkspace != null;
-        if (fileTransferOnly && (!sameAccountConnect || !_signaling.SupportsStandaloneFileTransfer))
+        if (fileTransferOnly && !sameAccountConnect)
             return (false, Tr("FileTransfer_ChannelUnavailable", "Unable to open the file channel."));
         // NOTE: this used to refuse while the local device was being controlled by someone else.
         // Being a host and a controller at the same time is supported (issue #28): the native
@@ -1229,11 +1228,11 @@ public sealed partial class P2PCoordinator : IDisposable
         byte[] audioSessionToken = DeriveAudioSessionToken(sessionToken);
         string sessionId = Convert.ToHexString(sessionToken);
         var connectionMode = _settings.Settings.ConnectionMode;
-        bool relayOnly = connectionMode == RemoteConnectionMode.RelayOnly;
+        bool relayOnly = !fileTransferOnly && connectionMode == RemoteConnectionMode.RelayOnly;
         // "Direct only" must not punch through NAT, and neither punch-only nor direct-only may
         // silently fall back to the cloud relay.
-        bool punchEnabled = connectionMode != RemoteConnectionMode.DirectOnly;
-        bool relayFallbackAllowed = connectionMode is RemoteConnectionMode.Auto or RemoteConnectionMode.RelayOnly;
+        bool punchEnabled = fileTransferOnly || connectionMode != RemoteConnectionMode.DirectOnly;
+        bool relayFallbackAllowed = !fileTransferOnly && (connectionMode is RemoteConnectionMode.Auto or RemoteConnectionMode.RelayOnly);
         _log.Info($"Connecting with method {connectionMode} (punch={punchEnabled}, relayFallback={relayFallbackAllowed})");
 
         // Punch-only and direct-only keep their promise for 35 seconds; if the session still
@@ -1331,7 +1330,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
             _signaling.ConnectChallengeReceived += OnChallenge;
             _signaling.BridgeReady += OnBridgeReady;
-            _signaling.RelayFallbackReceived += OnRelayFallback;
+            if (!fileTransferOnly) _signaling.RelayFallbackReceived += OnRelayFallback;
             _signaling.ConnectRejected += OnReject;
 
             byte[]? aesKey = null;
@@ -1364,6 +1363,8 @@ public sealed partial class P2PCoordinator : IDisposable
 
                 (bool rejected, string rejectMsg) FormatReject(ConnectRejectEventArgs rej)
                 {
+                    if (fileTransferOnly && rej.Code == "FILE_TRANSFER_P2P_REQUIRED")
+                        return (true, FileWorkspaceP2pFailure());
                     if (rej.Code == "FILE_TRANSFER_NOT_ALLOWED")
                     {
                         string? os = _account.FindPeerDevice(normalizedTarget)?.OsVersion;
@@ -1511,8 +1512,13 @@ public sealed partial class P2PCoordinator : IDisposable
                     challenge = await challengeTcs.Task;
                 }
 
-                if (challenge.FileTransferOnly != fileTransferOnly)
-                    return (false, Tr("FileTransfer_ChannelUnavailable", "Unable to open the file channel."));
+                string encodedNonce = challenge.HostChallengeNonceBase64;
+                bool fileChallenge = encodedNonce.StartsWith(FileWorkspaceSignaling.ChallengePrefix, StringComparison.Ordinal);
+                if (fileTransferOnly && challenge.RelayOnly)
+                    return (false, FileWorkspaceP2pFailure());
+                if (fileChallenge != fileTransferOnly ||
+                    (fileTransferOnly && string.IsNullOrWhiteSpace(challenge.SameAccountAuthSecret)))
+                    return (false, Tr("FileTransfer_ChannelUnavailable", "The target did not accept the file channel."));
 
                 if (challenge.EnableEncryption != clientEncrypt ||
                     (challenge.EncryptionRequired && !challenge.EnableEncryption))
@@ -1531,7 +1537,12 @@ public sealed partial class P2PCoordinator : IDisposable
                 }
 
                 byte[] hostPubBytes = Convert.FromBase64String(challenge.HostPublicKeyBase64);
-                byte[] challengeNonce = Convert.FromBase64String(challenge.HostChallengeNonceBase64);
+                if (fileTransferOnly)
+                {
+                    effectiveCode = FileWorkspaceSignaling.AccessCode(effectiveCode);
+                    encodedNonce = encodedNonce[FileWorkspaceSignaling.ChallengePrefix.Length..];
+                }
+                byte[] challengeNonce = Convert.FromBase64String(encodedNonce);
                 aesKey = DeriveSessionAesKey(clientEcdh, hostPubBytes, sessionToken);
                 authTag = ComputeAccessAuthTag(effectiveCode, sessionToken, challengeNonce, clientPubBytes,
                     hostPubBytes);
@@ -1569,7 +1580,7 @@ public sealed partial class P2PCoordinator : IDisposable
                     return (false, Tr("Conn_BindFailed", "Unable to bind local UDP transport port"));
                 }
                 bool automaticVideoRecovery = connectionMode == RemoteConnectionMode.Auto && !relayOnly;
-                NativeMethods.Osmium_SetAutomaticRelayFallback(transport, _settings.Settings.AutomaticRelayFallback ? 1 : 0);
+                NativeMethods.Osmium_SetAutomaticRelayFallback(transport, !fileTransferOnly && _settings.Settings.AutomaticRelayFallback ? 1 : 0);
                 if (automaticVideoRecovery)
                 {
                     try { NativeMethods.Osmium_EnableVideoRecovery(transport); }
@@ -1590,9 +1601,9 @@ public sealed partial class P2PCoordinator : IDisposable
                 if (!await _signaling.SendConnectAuthAsync(
                         sessionId,
                         normalizedTarget,
-                        Convert.ToBase64String(challenge.BoundAuth ? BindSignalingAuthTag(aesKey, authTag) : authTag),
+                        Convert.ToBase64String(challenge.BoundAuth || fileTransferOnly ? BindSignalingAuthTag(aesKey, authTag) : authTag),
                         relayOnly ? "[]" : advertisedCandidatesJson,
-                        ct))
+                        ct, fileWorkspace: fileTransferOnly))
                 {
                     return (false,
                         Tr("Conn_Offline", "Device is offline; please check network connection or server URL"));
@@ -1621,7 +1632,7 @@ public sealed partial class P2PCoordinator : IDisposable
                             if (!await _signaling.SendBridgeCandidatesAsync(
                                     sessionId,
                                     relayOnly ? "[]" : advertisedCandidatesJson,
-                                    ct: ct))
+                                    ct: ct, fileWorkspace: fileTransferOnly))
                             {
                                 return (false,
                                     Tr("Conn_Offline",
@@ -1681,7 +1692,7 @@ public sealed partial class P2PCoordinator : IDisposable
                             try
                             {
                                 await _signaling.SendBridgeCandidatesAsync(sessionId, localCandidatesJson,
-                                    ct: ct);
+                                    ct: ct, fileWorkspace: fileTransferOnly);
                             }
                             catch
                             {
@@ -1818,6 +1829,8 @@ public sealed partial class P2PCoordinator : IDisposable
                 }
 
                 bool connected = await TryDirectVideoAsync();
+                if (fileTransferOnly && (!connected || !IsFileWorkspaceP2p(transport)))
+                    return (false, FileWorkspaceP2pFailure());
                 if (!connected)
                 {
                     if (!relayFallbackAllowed)
@@ -1845,7 +1858,7 @@ public sealed partial class P2PCoordinator : IDisposable
                     return (false, ConnectionFailure());
                 }
 
-                bool effectiveKcp = bridge.KcpEnabled && transportRoute != 4 && GetEffectiveKcpAllowed();
+                bool effectiveKcp = !fileTransferOnly && bridge.KcpEnabled && transportRoute != 4 && GetEffectiveKcpAllowed();
                 NativeMethods.Osmium_SetTransportKcpEnabled(transport, effectiveKcp ? 1 : 0);
 
                 var s = _settings.Settings;
@@ -1911,16 +1924,16 @@ public sealed partial class P2PCoordinator : IDisposable
 
                 if (authRes == 0)
                 {
-                    return (false, Tr("Conn_AuthTimeout", "Verification timed out"));
+                    return (false, fileTransferOnly ? FileWorkspaceP2pFailure() : Tr("Conn_AuthTimeout", "Verification timed out"));
                 }
 
                 if (openWorkspace != null)
                 {
+                    if (!IsFileWorkspaceP2p(transport)) return (false, FileWorkspaceP2pFailure());
                     try
                     {
-                        using var data = CreateFileWorkspaceChannel(transport, controller: true, transportRoute == 4 || effectiveKcp);
+                        using var data = CreateFileWorkspaceChannel(transport, controller: true);
                         using var workspace = new FileWorkspace(data, () => true, () => true, () => true);
-                        await ConfirmClientSessionAsync(sessionId);
                         using var sharing = CancellationTokenSource.CreateLinkedTokenSource(ct);
                         var pump = PumpFileWorkspaceAsync(transport, data, () => true, sharing.Token);
                         try

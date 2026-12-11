@@ -134,7 +134,6 @@ public sealed partial class SignalingClient : IDisposable
                                       dr.ValueKind == JsonValueKind.True;
                     bool useFallbackSecret = root.TryGetProperty("useFallbackSecret", out var ufs) &&
                                              ufs.ValueKind == JsonValueKind.True;
-                    SupportsStandaloneFileTransfer = root.TryGetProperty("standaloneFileTransfer", out var ft) && ft.ValueKind == JsonValueKind.True;
                     bool accountAuthed = root.TryGetProperty("accountAuthenticated", out var aa) &&
                                          aa.ValueKind == JsonValueKind.True;
 
@@ -588,7 +587,7 @@ public sealed partial class SignalingClient : IDisposable
                             sas.ValueKind == JsonValueKind.String
                                 ? sas.GetString()
                                 : null,
-                        FileTransferOnly = root.TryGetProperty("fileTransferOnly", out var ft) && ft.ValueKind == JsonValueKind.True,
+                        FileTransferOnly = FileWorkspaceSignaling.IsRequested(root),
                         ViewOnlyRequested = root.TryGetProperty("viewOnlyRequested", out var vor) &&
                                             vor.ValueKind == JsonValueKind.True,
                         WebRtcRequested = root.TryGetProperty("webrtcRequested", out var wr) &&
@@ -614,7 +613,6 @@ public sealed partial class SignalingClient : IDisposable
                 {
                     var args = new ConnectChallengeEventArgs
                     {
-                        FileTransferOnly = root.TryGetProperty("fileTransferOnly", out var ft) && ft.ValueKind == JsonValueKind.True,
                         SessionId = root.GetProperty("sessionId").GetString() ?? string.Empty,
                         HostDeviceId = root.GetProperty("hostDeviceId").GetString() ?? string.Empty,
                         HostName = root.TryGetProperty("hostName", out var hn)
@@ -1515,7 +1513,6 @@ public sealed partial class SignalingClient : IDisposable
                     allowRemote = _allowRemote,
                     allowQuickLaunch = _allowQuickLaunch,
                     capabilities = new { remoteUpdate = CanReceiveRemoteUpdate },
-                    allowStandaloneFileTransfer = AllowStandaloneFileTransfer?.Invoke() == true,
                     clientVersion = AppVersionInfo.Current,
                     osVersion = Environment.OSVersion.VersionString,
                     ltoken = reqLtoken,
