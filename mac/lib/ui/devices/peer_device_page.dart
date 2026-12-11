@@ -33,6 +33,58 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
 
   String get deviceId => widget.deviceId;
 
+  bool _canDisconnect(AppController app, AccountDeviceDto? device) =>
+      app.isLoggedIn && device?.isOnline == true &&
+      device?.isBeingControlled == true;
+
+  bool _canBlockController(AppController app, AccountDeviceDto device) {
+    final account = app.account;
+    final controllerId = device.controllerUserId;
+    return _canDisconnect(app, device) && device.isComputerDevice &&
+        account != null && !account.locked &&
+        controllerId != null && controllerId.isNotEmpty &&
+        controllerId.toLowerCase() != account.userId.toLowerCase() &&
+        device.activeSessionId?.isNotEmpty == true;
+  }
+
+  Future<void> _disconnectPeer(AppController app) async {
+    final target = deviceId;
+    if (!_canDisconnect(app, app.findAccountDevice(target))) return;
+    app.forceDisconnectDevice(target);
+    await app.refreshAccountDevices();
+  }
+
+  Future<void> _blockController(AppController app) async {
+    final target = deviceId;
+    final userId = app.account?.userId;
+    final device = app.findAccountDevice(target);
+    if (device == null || !_canBlockController(app, device)) return;
+    final confirmed = await showOsmiumConfirm(
+      context,
+      title: '拉黑当前控制方？',
+      message: '这会断开当前远控，并阻止对方账号控制你账号下的设备。',
+      confirmLabel: '拉黑',
+      destructive: true,
+    );
+    if (!confirmed ||
+        !mounted ||
+        deviceId != target ||
+        app.account?.userId != userId) {
+      return;
+    }
+
+    final current = app.findAccountDevice(target);
+    if (current == null || !_canBlockController(app, current) ||
+        current.activeSessionId != device.activeSessionId ||
+        current.controllerUserId != device.controllerUserId) {
+      OsmiumToast.show(context, '控制方已变化，请确认当前会话后重试。');
+      return;
+    }
+
+    app.signaling.sendBlacklistUser(target);
+    await app.refreshAccountDevices();
+  }
+
   Future<void> _inviteAsLocalExtendedDisplay(
     BuildContext context,
     AppController app,
@@ -257,6 +309,11 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
                 enabled: !_requestingRemoteUpdate,
                 onTap: () => _remoteUpdate(app, d),
               ),
+            if (_canBlockController(app, d))
+              MacosPulldownMenuItem(
+                title: const OsmiumText('拉黑控制方…'),
+                onTap: () => _blockController(app),
+              ),
             const MacosPulldownMenuDivider(),
             MacosPulldownMenuItem(
               title: const OsmiumText('重命名设备'),
@@ -275,6 +332,11 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
             ),
           ],
         ),
+        if (title != null && _canDisconnect(app, d))
+          _PeerControlBanner(
+            title: title,
+            onDisconnect: () => _disconnectPeer(app),
+          ),
         DeviceHero(
           wallpaper: app.wallpaperPathFor(deviceId),
           wallpaperAction: DockAction(
@@ -422,4 +484,35 @@ class _Meta extends StatelessWidget {
       ),
     );
   }
+}
+
+
+class _PeerControlBanner extends StatelessWidget {
+  const _PeerControlBanner({required this.title, required this.onDisconnect});
+
+  final String title;
+  final VoidCallback onDisconnect;
+
+  @override
+  Widget build(BuildContext context) => OsmiumCard(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+    child: Row(
+      spacing: 12,
+      children: [
+        Expanded(
+          child: OsmiumText(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: MacosTheme.of(context).typography.headline,
+          ),
+        ),
+        OsmiumButton(
+          secondary: true,
+          onPressed: onDisconnect,
+          child: const OsmiumText('断开远控'),
+        ),
+      ],
+    ),
+  );
 }

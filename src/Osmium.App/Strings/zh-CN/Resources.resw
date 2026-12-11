@@ -598,6 +598,11 @@
   <data name="Peer_ViewOnlyAction" xml:space="preserve"><value>仅观看</value></data>
   <data name="Peer_CopyIdAction" xml:space="preserve"><value>复制识别码</value></data>
   <data name="Peer_BlacklistControllerBtn" xml:space="preserve"><value>拉黑控制方</value></data>
+  <data name="Peer_DisconnectRemoteControl" xml:space="preserve"><value>断开远控</value></data>
+  <data name="Peer_BlockControllerMenu" xml:space="preserve"><value>拉黑控制方…</value></data>
+  <data name="Peer_BlockControllerTitle" xml:space="preserve"><value>拉黑当前控制方？</value></data>
+  <data name="Peer_BlockControllerExplanation" xml:space="preserve"><value>这会断开当前远控，并阻止对方账号控制你账号下的设备。</value></data>
+  <data name="Peer_ControllerChanged" xml:space="preserve"><value>控制方已变化，请确认当前会话后重试。</value></data>
   <data name="Peer_MetaOs" xml:space="preserve"><value>操作系统</value></data>
   <data name="Peer_MetaIp" xml:space="preserve"><value>最近登录IP</value></data>
   <data name="Peer_MetaLastActive" xml:space="preserve"><value>最近活跃时间</value></data>

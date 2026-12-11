@@ -598,6 +598,11 @@
   <data name="Peer_ViewOnlyAction" xml:space="preserve"><value>View Only</value></data>
   <data name="Peer_CopyIdAction" xml:space="preserve"><value>Copy Device ID</value></data>
   <data name="Peer_BlacklistControllerBtn" xml:space="preserve"><value>Blacklist Controller</value></data>
+  <data name="Peer_DisconnectRemoteControl" xml:space="preserve"><value>Disconnect remote control</value></data>
+  <data name="Peer_BlockControllerMenu" xml:space="preserve"><value>Block controller…</value></data>
+  <data name="Peer_BlockControllerTitle" xml:space="preserve"><value>Block the current controller?</value></data>
+  <data name="Peer_BlockControllerExplanation" xml:space="preserve"><value>This ends the remote-control session and blocks this account from controlling devices under your account.</value></data>
+  <data name="Peer_ControllerChanged" xml:space="preserve"><value>The controller has changed. Check the current session and try again.</value></data>
   <data name="Peer_MetaOs" xml:space="preserve"><value>Operating System</value></data>
   <data name="Peer_MetaIp" xml:space="preserve"><value>Last Login IP</value></data>
   <data name="Peer_MetaLastActive" xml:space="preserve"><value>Last Active Time</value></data>

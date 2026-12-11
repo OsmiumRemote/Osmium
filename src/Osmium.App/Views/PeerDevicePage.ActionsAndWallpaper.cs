@@ -177,16 +177,19 @@ public sealed partial class PeerDevicePage : Page
         }
     }
 
+    private static bool CanDisconnectPeer(AccountDeviceDto? device) =>
+        device is { IsOnline: true, IsBeingControlled: true } && App.Engine.AccountService.IsLoggedIn;
+
+    private static bool CanBlacklistController(AccountDeviceDto? device) =>
+        device is { IsComputerDevice: true } && CanDisconnectPeer(device) &&
+        !App.Engine.AccountService.IsLocked && !IsSelfAccountController(device) &&
+        !string.IsNullOrWhiteSpace(device.ControllerUserId) && !string.IsNullOrWhiteSpace(device.ActiveSessionId);
+
     private async void DisconnectPeerSession_Click(object sender, RoutedEventArgs e)
     {
-        if (App.Engine.Coordinator.IsDeviceExtendedDisplayActive(_targetDeviceId))
-        {
-            App.Engine.Coordinator.DisconnectExtendedDisplayByDevice(_targetDeviceId);
-            RefreshPeerDeviceState();
-            return;
-        }
-
-        await App.Engine.Coordinator.ForceDisconnectAccountDeviceAsync(_targetDeviceId);
+        string targetDeviceId = _targetDeviceId;
+        if (!CanDisconnectPeer(App.Engine.AccountService.FindPeerDevice(targetDeviceId))) return;
+        await App.Engine.Coordinator.ForceDisconnectAccountDeviceAsync(targetDeviceId);
         await App.Engine.AccountService.RefreshDevicesAsync();
     }
 
@@ -311,10 +314,39 @@ public sealed partial class PeerDevicePage : Page
 
     private async void BlacklistController_Click(object sender, RoutedEventArgs e)
     {
-        var dev = App.Engine.AccountService.FindPeerDevice(_targetDeviceId);
-        if (dev != null && IsSelfAccountController(dev)) return;
-        await App.Engine.Coordinator.BlacklistControllerOnDeviceAsync(_targetDeviceId);
-        await App.Engine.AccountService.RefreshDevicesAsync();
+        var account = App.Engine.AccountService;
+        string targetDeviceId = _targetDeviceId;
+        string userId = account.CurrentUserId;
+        var device = account.FindPeerDevice(targetDeviceId);
+        if (XamlRoot is not { } root || device == null || !CanBlacklistController(device)) return;
+
+        var confirm = new ContentDialog
+        {
+            XamlRoot = root,
+            RequestedTheme = ActualTheme,
+            Title = LocalizationService.GetString("Peer_BlockControllerTitle"),
+            Content = new TextBlock
+            {
+                Text = LocalizationService.GetString("Peer_BlockControllerExplanation"),
+                TextWrapping = TextWrapping.Wrap
+            },
+            PrimaryButtonText = LocalizationService.GetString("Peer_BlacklistControllerBtn"),
+            CloseButtonText = LocalizationService.GetString("Dialog_Cancel"),
+            DefaultButton = ContentDialogButton.Close
+        };
+        if (await confirm.ShowAsync() != ContentDialogResult.Primary ||
+            XamlRoot != root || _targetDeviceId != targetDeviceId || account.CurrentUserId != userId) return;
+
+        var current = account.FindPeerDevice(targetDeviceId);
+        if (current == null || !CanBlacklistController(current) ||
+            current.ActiveSessionId != device.ActiveSessionId || current.ControllerUserId != device.ControllerUserId)
+        {
+            await ShowErrorDialogAsync(LocalizationService.GetString("Peer_ControllerChanged"));
+            return;
+        }
+
+        await App.Engine.Coordinator.BlacklistControllerOnDeviceAsync(targetDeviceId);
+        await account.RefreshDevicesAsync();
     }
 
     private async void RenamePeerDevice_Click(object sender, RoutedEventArgs e)
