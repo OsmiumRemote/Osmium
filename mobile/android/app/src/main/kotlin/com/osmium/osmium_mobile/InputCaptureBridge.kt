@@ -43,6 +43,10 @@ class InputCaptureBridge : EventChannel.StreamHandler {
         updatePhysicalKeyboardCapture()
     }
 
+    fun emitRemoteDisconnectRequested(sessionId: String) {
+        eventSink?.success(mapOf("kind" to "remote_disconnect_requested", "sessionId" to sessionId))
+    }
+
     fun setPhysicalKeyboardKeys(scanCodes: Set<Int>, keyCodes: Set<Int>) {
         physicalKeyboardScanCodes = scanCodes
         physicalKeyboardKeyCodes = keyCodes

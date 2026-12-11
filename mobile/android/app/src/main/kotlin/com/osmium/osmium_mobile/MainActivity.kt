@@ -358,6 +358,17 @@ class MainActivity : FlutterActivity() {
                     val sessionActive = call.argument<Boolean>("sessionActive") == true
                     result.success(ConnectionService.update(this, enabled, sessionActive))
                 }
+                "setRemotePlayback" -> {
+                    val sessionId = call.argument<String>("sessionId")
+                    if (!sessionId.isNullOrEmpty()) {
+                        ConnectionService.setRemotePlayback(
+                            sessionId,
+                            call.argument<Boolean>("active") == true,
+                            inputBridge::emitRemoteDisconnectRequested
+                        )
+                    }
+                    result.success(null)
+                }
                 "getInitialDeepLink" -> {
                     val link = initialDeepLink
                     initialDeepLink = null
@@ -739,11 +750,13 @@ class MainActivity : FlutterActivity() {
 
     override fun onStart() {
         super.onStart()
+        ConnectionService.setActivityVisible(true)
         surfaceBridge?.setRendering(true)
     }
 
     override fun onStop() {
         surfaceBridge?.setRendering(false)
+        ConnectionService.setActivityVisible(false)
         super.onStop()
     }
 
