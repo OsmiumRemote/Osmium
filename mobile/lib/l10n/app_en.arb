@@ -947,5 +947,11 @@
   "themeColorCoral": "Coral",
   "themeColorAmber": "Amber",
   "themeColorEmerald": "Emerald",
-  "themeColorSlate": "Slate"
+  "themeColorSlate": "Slate",
+  "cropAvatarTitle": "Crop avatar",
+  "cropAvatarHint": "Drag or pinch to adjust the avatar area",
+  "cropAvatarRotate": "Rotate",
+  "cropAvatarReset": "Reset",
+  "cropAvatarCancel": "Cancel",
+  "cropAvatarConfirm": "Confirm & upload"
 }

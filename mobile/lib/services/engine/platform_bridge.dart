@@ -42,6 +42,12 @@ sealed class NativeInputEvent {
   const NativeInputEvent();
 }
 
+class NativeRemoteDisconnectRequestedEvent extends NativeInputEvent {
+  const NativeRemoteDisconnectRequestedEvent(this.sessionId);
+
+  final String sessionId;
+}
+
 class NativeSurfaceChangedEvent extends NativeInputEvent {
   const NativeSurfaceChangedEvent(this.surfaceHandleId);
   final int surfaceHandleId;
@@ -136,6 +142,20 @@ class PlatformBridge {
       await _methodChannel.invokeMethod<bool>('setConnectionPresence', {
         'enabled': enabled,
         'sessionActive': sessionActive,
+      });
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  Future<void> setRemotePlayback(String sessionId, {required bool active}) async {
+    if (!Platform.isAndroid || sessionId.isEmpty) return;
+    try {
+      await _methodChannel.invokeMethod<void>('setRemotePlayback', {
+        'sessionId': sessionId,
+        'active': active,
       });
     } on PlatformException {
       return;
@@ -387,6 +407,11 @@ class PlatformBridge {
     if (raw is! Map) return null;
     final kind = raw['kind']?.toString() ?? '';
     switch (kind) {
+      case 'remote_disconnect_requested':
+        final sessionId = raw['sessionId'];
+        return sessionId is String && sessionId.isNotEmpty
+            ? NativeRemoteDisconnectRequestedEvent(sessionId)
+            : null;
       case 'surface_changed':
         return NativeSurfaceChangedEvent(
           (raw['surfaceHandleId'] as num?)?.toInt() ?? 0,

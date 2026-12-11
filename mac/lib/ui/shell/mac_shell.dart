@@ -5,10 +5,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoPageRoute;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:macos_glass/macos_glass.dart';
 import 'package:macos_ui/macos_ui.dart';
 
+import '../theme/osmium_typography.dart';
 import '../../core/constants/osmium_constants.dart';
 import '../../core/models/account_models.dart';
 import '../../core/models/device_identity.dart';
@@ -27,6 +29,7 @@ import '../gamepad/gamepad_page.dart';
 import '../quick_launch/quick_launch_page.dart';
 import '../session/captcha_webview_page.dart';
 import '../session/remote_session_page.dart';
+import '../session/session_windows.dart';
 import '../settings/settings_page.dart';
 import '../shared/extended_display_invite_dialog.dart';
 import '../theme/osmium_mac_theme.dart';
@@ -52,6 +55,10 @@ class _MacShellState extends ConsumerState<MacShell>
   ShellDestination _destination = ShellDestination.localDevice;
   late final _fileWindows = FileTransferWindows(ref.read(appControllerProvider));
   bool _sessionOpen = false;
+  late final SessionWindows? _sessionWindows = Platform.isMacOS
+      ? SessionWindows(ref.read(appControllerProvider))
+      : null;
+  bool get _hasSession => _sessionOpen || _sessionWindows?.isNotEmpty == true;
   StreamSubscription<void>? _unreachableSub;
   StreamSubscription<List<ServerAnnouncement>>? _announcementsSub;
   StreamSubscription<ExtendedDisplayInviteEvent>? _extDisplayInviteSub;
@@ -97,6 +104,7 @@ class _MacShellState extends ConsumerState<MacShell>
   void dispose() {
     _fileWindows.dispose();
     _sideScrollController.dispose();
+    _sessionWindows?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _unreachableSub?.cancel();
     _announcementsSub?.cancel();
@@ -130,7 +138,7 @@ class _MacShellState extends ConsumerState<MacShell>
   ) async {
     final app = ref.read(appControllerProvider);
     bool canAcceptInvite() =>
-        !_sessionOpen &&
+        !_hasSession &&
         !_host.windowLocked &&
         !_host.isControlledByDevice(invite.hostDeviceId);
 
@@ -213,9 +221,9 @@ class _MacShellState extends ConsumerState<MacShell>
   }
 
   Future<void> _drainAnnouncementQueue() async {
-    if (_showingAnnouncement || _sessionOpen || !mounted) return;
+    if (_showingAnnouncement || _hasSession || !mounted) return;
     final platform = ref.read(platformBridgeProvider);
-    while (_announcementQueue.isNotEmpty && !_sessionOpen && mounted) {
+    while (_announcementQueue.isNotEmpty && !_hasSession && mounted) {
       final next = _announcementQueue.removeAt(0);
       _queuedAnnouncementIds.remove(next.id);
       final dismissed = await MacAnnouncementService.loadDismissedIds();
@@ -348,6 +356,27 @@ class _MacShellState extends ConsumerState<MacShell>
       OsmiumToast.show(context, reverseSessionMessage);
       return;
     }
+    final windows = _sessionWindows;
+    if (windows != null && !request.extendedDisplay) {
+      if (windows.contains(request.targetDeviceId)) {
+        OsmiumToast.show(context, '该设备的远控窗口已打开');
+        return;
+      }
+      final opened = windows.open(request);
+      setState(() {});
+      try {
+        if (!await opened && mounted) OsmiumToast.show(context, '无法打开远控窗口');
+      } on PlatformException {
+        if (mounted) OsmiumToast.show(context, '无法打开远控窗口');
+      } finally {
+        if (mounted) {
+          setState(() {});
+          unawaited(_checkForUpdate());
+          unawaited(_drainAnnouncementQueue());
+        }
+      }
+      return;
+    }
     setState(() => _sessionOpen = true);
     try {
       await Navigator.of(context).push<void>(
@@ -394,7 +423,7 @@ class _MacShellState extends ConsumerState<MacShell>
       final platform = ref.read(platformBridgeProvider);
       final settings = ref.read(settingsRepositoryProvider);
       final installed = await platform.getAppVersion();
-      if (installed == null || _sessionOpen) return;
+      if (installed == null || _hasSession) return;
       final update = await MacUpdate.check(
         installed,
         app.signaling.proxy,
@@ -404,7 +433,7 @@ class _MacShellState extends ConsumerState<MacShell>
       if (update == null ||
           download == null ||
           !mounted ||
-          _sessionOpen ||
+          _hasSession ||
           app.host.controllerName != null ||
           await settings.loadLastAnnouncedUpdate() == update.version) {
         return;
@@ -450,7 +479,7 @@ class _MacShellState extends ConsumerState<MacShell>
     return ShellScope(
       navigate: _navigate,
       openSession: _openSession,
-      sessionOpen: _sessionOpen,
+      sessionOpen: _hasSession,
       child: ListenableBuilder(
         listenable: host,
         child: MacosWindow(
@@ -534,7 +563,7 @@ class _MacShellState extends ConsumerState<MacShell>
                         children: [
                           const MacosIcon(CupertinoIcons.desktopcomputer),
                           Expanded(
-                            child: Text(
+                            child: OsmiumText(
                               host.streaming
                                   ? '正在共享屏幕 · $peer'
                                   : '正在连接 · $peer',
@@ -589,7 +618,7 @@ class _MacShellState extends ConsumerState<MacShell>
                             controlSize: ControlSize.regular,
                             secondary: true,
                             onPressed: host.disconnect,
-                            child: const Text('断开'),
+                            child: const OsmiumText('断开'),
                           ),
                         ],
                       ),
@@ -683,7 +712,7 @@ class _SidebarBrand extends StatelessWidget {
             height: 18,
           ),
           const SizedBox(width: 8),
-          Text(
+          OsmiumText(
             'Osmium',
             style: MacosTheme.of(context).typography.headline
                 .copyWith(fontWeight: FontWeight.w600),
@@ -858,7 +887,7 @@ class _SidebarHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-      child: Text(
+      child: OsmiumText(
         text,
         style: MacosTheme.of(context).typography.subheadline.copyWith(
           fontWeight: FontWeight.w600,
@@ -966,7 +995,7 @@ class _SidebarTileState extends State<SidebarTile> {
                 ),
                 const SizedBox(width: 9),
                 Expanded(
-                  child: Text(
+                  child: OsmiumText(
                     widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

@@ -14,6 +14,7 @@ import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/services/permissions/file_permission_service.dart';
 import 'package:osmium_mobile/state/app_controller.dart';
 import 'package:osmium_mobile/ui/auth/captcha_webview_page.dart';
+import 'package:osmium_mobile/ui/me/avatar_crop_page.dart';
 import 'package:osmium_mobile/ui/shared/home_widgets.dart';
 import 'package:osmium_mobile/ui/shared/osmium_ui_kit.dart';
 import 'package:osmium_mobile/ui/widgets/osmium_motion_widgets.dart';
@@ -395,9 +396,16 @@ class _AccountManagePageState extends ConsumerState<AccountManagePage> {
         return;
       }
 
+      if (!mounted) return;
+      final croppedBytes = await showAvatarCropPage(
+        context: context,
+        imageBytes: rawBytes,
+      );
+      if (!mounted || croppedBytes == null || croppedBytes.isEmpty) return;
+
       final dataUri = await ref
           .read(platformBridgeProvider)
-          .compressAvatar(rawBytes);
+          .compressAvatar(croppedBytes);
       if (!mounted) return;
       if (dataUri == null || dataUri.isEmpty) {
         setState(

@@ -2851,4 +2851,21 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get themeColorSlate => '石板灰';
 
+  @override
+  String get cropAvatarTitle => '裁切头像';
+
+  @override
+  String get cropAvatarHint => '拖动或双指缩放调整头像区域';
+
+  @override
+  String get cropAvatarRotate => '旋转';
+
+  @override
+  String get cropAvatarReset => '重置';
+
+  @override
+  String get cropAvatarCancel => '取消';
+
+  @override
+  String get cropAvatarConfirm => '确认并上传';
 }

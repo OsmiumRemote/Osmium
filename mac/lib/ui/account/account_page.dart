@@ -9,6 +9,7 @@ import 'package:macos_glass/macos_glass.dart';
 import 'package:macos_ui/macos_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../theme/osmium_typography.dart';
 import '../../core/models/account_models.dart';
 import '../../core/models/device_identity.dart';
 import '../../state/app_controller.dart';
@@ -20,6 +21,7 @@ import '../widgets/osmium_dialogs.dart';
 import '../widgets/osmium_page.dart';
 import 'account_widgets.dart';
 import 'auth/account_auth_view.dart';
+import 'avatar_crop_sheet.dart';
 
 const _pageTitle = '账户与安全';
 
@@ -130,7 +132,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     controlSize: accountControlSize,
     secondary: !primary,
     onPressed: _busy ? null : action,
-    child: danger ? dangerLabel(label) : Text(label),
+    child: danger ? dangerLabel(label) : OsmiumText(label),
   );
 
   Future<void> _run(Future<void> Function() action) async {
@@ -184,7 +186,14 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     if (await file.length() > 20 * 1024 * 1024) {
       throw const FormatException('图片不得超过 20 MB');
     }
-    final avatar = await bridge.compressAvatar(await file.readAsBytes());
+    final rawBytes = await file.readAsBytes();
+    if (!mounted) return;
+    final croppedBytes = await showAvatarCropSheet(
+      context,
+      imageBytes: rawBytes,
+    );
+    if (croppedBytes == null || !mounted) return;
+    final avatar = await bridge.compressAvatar(croppedBytes);
     if (!mounted) return;
     if (avatar == null) throw const FormatException('无法读取图片');
     await _verify(app, await app.updateAccountProfile(avatarData: avatar));
@@ -232,7 +241,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               OsmiumButton(
                 controlSize: ControlSize.large,
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('继续'),
+                child: const OsmiumText('继续'),
               ),
             ],
             child: Column(
@@ -245,7 +254,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                 OsmiumButton(
                   controlSize: ControlSize.regular,
                   secondary: true,
-                  child: const Text('复制设定密钥'),
+                  child: const OsmiumText('复制设定密钥'),
                   onPressed: () =>
                       Clipboard.setData(ClipboardData(text: secret)),
                 ),
@@ -409,12 +418,12 @@ class _AccountPageState extends ConsumerState<AccountPage> {
             OsmiumButton(
               controlSize: ControlSize.regular,
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('关闭'),
+              child: const OsmiumText('关闭'),
             ),
           ],
           child: Column(
             children: [
-              if (items.isEmpty) const Text('黑名单为空'),
+              if (items.isEmpty) const OsmiumText('黑名单为空'),
               for (final item in items)
                 SettingsRow(
                   title:
@@ -425,7 +434,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                     onPressed: item['blocked_user_id'] is String
                         ? () => Navigator.of(ctx).pop(item['blocked_user_id'])
                         : null,
-                    child: const Text('移除'),
+                    child: const OsmiumText('移除'),
                   ),
                 ),
             ],
@@ -553,19 +562,19 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               controlSize: ControlSize.regular,
               secondary: true,
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('关闭'),
+              child: const OsmiumText('关闭'),
             ),
             OsmiumButton(
               controlSize: ControlSize.regular,
               onPressed: account.hasEmail
                   ? () => Navigator.of(ctx).pop('')
                   : null,
-              child: const Text('新建'),
+              child: const OsmiumText('新建'),
             ),
           ],
           child: Column(
             children: [
-              if (result.data?.keys.isEmpty != false) const Text('暂无登录密钥'),
+              if (result.data?.keys.isEmpty != false) const OsmiumText('暂无登录密钥'),
               for (final key in result.data?.keys ?? const <LoginKeyItemDto>[])
                 SettingsRow(
                   title: key.name,
@@ -574,7 +583,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                     controlSize: ControlSize.regular,
                     secondary: true,
                     onPressed: () => Navigator.of(ctx).pop(key.id),
-                    child: const Text('撤销'),
+                    child: const OsmiumText('撤销'),
                   ),
                 ),
             ],
@@ -624,10 +633,10 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                 );
                 if (ctx.mounted) Navigator.of(ctx).pop();
               },
-              child: const Text('复制并关闭'),
+              child: const OsmiumText('复制并关闭'),
             ),
           ],
-          child: Text(key.data!.loginKey),
+          child: OsmiumText(key.data!.loginKey),
         ),
       );
     }
@@ -771,7 +780,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                 size: 17,
                 color: OsmiumMacTheme.warning,
               ),
-              Text(
+              OsmiumText(
                 '请完善账号安全信息',
                 style: MacosTheme.of(context).typography.body
                     .copyWith(fontWeight: FontWeight.w600),
@@ -1011,7 +1020,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
           icon: CupertinoIcons.desktopcomputer,
           title: '已登录设备',
           trailing: AccountTrailing(spacing: 10, [
-            Text(
+            OsmiumText(
               '${_deviceTotal ?? devices.length} / $_deviceMaximum',
               style: const TextStyle(
                 fontSize: 13,

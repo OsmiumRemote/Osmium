@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:macos_ui/macos_ui.dart';
 
+import '../theme/osmium_typography.dart';
 import '../../core/models/account_models.dart';
 import '../../core/models/device_identity.dart';
 import '../../services/session/remote_session_controller.dart';
@@ -229,23 +230,23 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
           controlled: controlled,
           menu: [
             MacosPulldownMenuItem(
-              title: Text(remoteControl.label),
+              title: OsmiumText(remoteControl.label),
               enabled: canConnect,
               onTap: remoteControl.onPressed,
             ),
             MacosPulldownMenuItem(
-              title: const Text('仅观看'),
+              title: const OsmiumText('仅观看'),
               enabled: canConnect,
               onTap: () => connect(true),
             ),
             if (canConnectAsExtDisplay)
               MacosPulldownMenuItem(
-                title: const Text('作为扩展显示器'),
+                title: const OsmiumText('作为扩展显示器'),
                 onTap: connectAsExtendedDisplay,
               ),
             if (canInviteExtClient && (extDisplayActive || d.isOnline))
               MacosPulldownMenuItem(
-                title: Text(extDisplayActive ? '断开扩展屏' : '作为本机扩展屏'),
+                title: OsmiumText(extDisplayActive ? '断开扩展屏' : '作为本机扩展屏'),
                 enabled: extDisplayActive ||
                     (app.host.isVirtualDisplaySupported &&
                         !_invitingExtDisplay),
@@ -255,19 +256,19 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
               ),
             if (canUpdate)
               MacosPulldownMenuItem(
-                title: const Text('远程更新'),
+                title: const OsmiumText('远程更新'),
                 enabled: !_requestingRemoteUpdate,
                 onTap: () => _remoteUpdate(app, d),
               ),
             const MacosPulldownMenuDivider(),
             MacosPulldownMenuItem(
-              title: const Text('重命名设备'),
+              title: const OsmiumText('重命名设备'),
               enabled: !hostStreaming,
               onTap: rename,
             ),
-            MacosPulldownMenuItem(title: const Text('复制识别码'), onTap: copyId),
+            MacosPulldownMenuItem(title: const OsmiumText('复制识别码'), onTap: copyId),
             MacosPulldownMenuItem(
-              title: const Text('刷新'),
+              title: const OsmiumText('刷新'),
               onTap: app.refreshAccountDevices,
             ),
           ],
@@ -346,18 +347,18 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
           ],
           more: [
             MacosPulldownMenuItem(
-              title: const Text('重命名设备'),
+              title: const OsmiumText('重命名设备'),
               enabled: !hostStreaming,
               onTap: rename,
             ),
-            MacosPulldownMenuItem(title: const Text('复制识别码'), onTap: copyId),
+            MacosPulldownMenuItem(title: const OsmiumText('复制识别码'), onTap: copyId),
             MacosPulldownMenuItem(
-              title: const Text('刷新'),
+              title: const OsmiumText('刷新'),
               onTap: app.refreshAccountDevices,
             ),
             const MacosPulldownMenuDivider(),
             MacosPulldownMenuItem(
-              title: const Text('已登录设备'),
+              title: const OsmiumText('已登录设备'),
               onTap: () =>
                   ShellScope.of(context).navigate(ShellDestination.account),
             ),
@@ -401,14 +402,14 @@ class _Meta extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 4,
         children: [
-          Text(
+          OsmiumText(
             label,
             style: TextStyle(
               fontSize: 12,
               color: OsmiumMacTheme.secondaryText(context),
             ),
           ),
-          Text(
+          OsmiumText(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

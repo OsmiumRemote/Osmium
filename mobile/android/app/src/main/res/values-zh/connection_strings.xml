@@ -2,4 +2,6 @@
     <string name="connection_channel">Osmium连接</string>
     <string name="connection_online">正在保持在线</string>
     <string name="connection_active">远程会话正在运行</string>
+    <string name="connection_disconnect">断开远程</string>
+    <string name="connection_open_app">打开Osmium</string>
 </resources>

@@ -92,6 +92,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
       onProfileChanged: (p) => app.saveSessionProfile(deviceId, p),
       solveCaptcha: _solveCaptcha,
       refreshAuthToken: app.refreshLtokenForRemoteConnect,
+      onDisconnectRequested: () => _exitSession(closeDialogs: true),
       onDesktopWallpaperReceived: (deviceId, bytes) {
         app.saveDeviceWallpaper(deviceId, bytes);
       },
@@ -224,7 +225,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
     }
   }
 
-  Future<void> _exitSession() async {
+  Future<void> _exitSession({bool closeDialogs = false}) async {
     if (_closing) return;
     _closing = true;
     try {
@@ -234,6 +235,9 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
         final route = ModalRoute.of(context);
         final navigator = route?.navigator;
         if (route != null && navigator != null) {
+          if (closeDialogs && route.isActive) {
+            navigator.popUntil((candidate) => candidate is! PopupRoute<dynamic>);
+          }
           if (route.isCurrent) {
             navigator.pop();
           } else if (route.isActive) {

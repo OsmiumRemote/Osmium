@@ -946,5 +946,11 @@
   "themeColorCoral": "珊瑚红",
   "themeColorAmber": "琥珀橙",
   "themeColorEmerald": "翡翠绿",
-  "themeColorSlate": "石板灰"
+  "themeColorSlate": "石板灰",
+  "cropAvatarTitle": "裁切头像",
+  "cropAvatarHint": "拖动或双指缩放调整头像区域",
+  "cropAvatarRotate": "旋转",
+  "cropAvatarReset": "重置",
+  "cropAvatarCancel": "取消",
+  "cropAvatarConfirm": "确认并上传"
 }

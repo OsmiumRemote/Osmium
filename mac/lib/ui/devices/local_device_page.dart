@@ -9,6 +9,7 @@ import 'package:macos_glass/macos_glass.dart'
     show GlassButton, GlassButtonStyle, GlassControlSize;
 import 'package:macos_ui/macos_ui.dart';
 
+import '../theme/osmium_typography.dart';
 import '../../core/models/account_models.dart';
 import '../../core/models/device_identity.dart';
 import '../../services/session/host_session_controller.dart';
@@ -125,13 +126,13 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
             online: app.signalingState == SignalingConnectionState.connected,
             controlled: host.streaming,
             menu: [
-              MacosPulldownMenuItem(title: const Text('打开远程协助'), onTap: assist),
+              MacosPulldownMenuItem(title: const OsmiumText('打开远程协助'), onTap: assist),
               MacosPulldownMenuItem(
-                title: const Text('采集与安全'),
+                title: const OsmiumText('采集与安全'),
                 onTap: hostSettings,
               ),
               MacosPulldownMenuItem(
-                title: const Text('重命名设备'),
+                title: const OsmiumText('重命名设备'),
                 enabled: app.initialized,
                 onTap: () async {
                   final name = await showOsmiumTextInput(
@@ -145,7 +146,7 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
               ),
               const MacosPulldownMenuDivider(),
               MacosPulldownMenuItem(
-                title: const Text('重新连接设备'),
+                title: const OsmiumText('重新连接设备'),
                 onTap: app.retrySignaling,
               ),
             ],
@@ -202,7 +203,7 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
               ],
               more: [
                 MacosPulldownMenuItem(
-                  title: const Text('切换接入确认弹窗'),
+                  title: const OsmiumText('切换接入确认弹窗'),
                   enabled: !host.streaming,
                   onTap: () async {
                     final on = !s.requireApprovalDialog;
@@ -215,12 +216,12 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
                   },
                 ),
                 MacosPulldownMenuItem(
-                  title: const Text('手柄映射'),
+                  title: const OsmiumText('手柄映射'),
                   onTap: () => shell.navigate(ShellDestination.gamepad),
                 ),
                 const MacosPulldownMenuDivider(),
                 MacosPulldownMenuItem(
-                  title: const Text('设置'),
+                  title: const OsmiumText('设置'),
                   onTap: () => shell.navigate(ShellDestination.settings),
                 ),
               ],
@@ -263,8 +264,8 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
                     child: Text(prompt),
                   ),
                 ),
-                if (prompt != null && !host.changing && host.error != null)
-                  Text(
+                if (!host.changing && host.error != null)
+                  OsmiumText(
                     host.error!,
                     style: const TextStyle(color: OsmiumMacTheme.danger),
                   ),
@@ -285,7 +286,7 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 10,
           children: [
-            const Text(
+            const OsmiumText(
               '快速启动',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
             ),
@@ -352,7 +353,7 @@ class _DashedShortcut extends StatelessWidget {
                   spacing: 8,
                   children: [
                     MacosIcon(icon, size: 22, color: secondary),
-                    Text(
+                    OsmiumText(
                       label,
                       style: TextStyle(fontSize: 13, color: secondary),
                     ),
@@ -441,7 +442,7 @@ class _ExtendedDisplayCard extends StatelessWidget {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        const Text(
+                        const OsmiumText(
                           '无线扩展显示器',
                           style: TextStyle(
                             fontSize: 14,
@@ -460,7 +461,7 @@ class _ExtendedDisplayCard extends StatelessWidget {
                               ),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: Text(
+                            child: OsmiumText(
                               '已连接 ${active.length} 块',
                               style: const TextStyle(
                                 fontSize: 11,
@@ -471,7 +472,7 @@ class _ExtendedDisplayCard extends StatelessWidget {
                           ),
                       ],
                     ),
-                    Text(
+                    OsmiumText(
                       supported
                           ? '将同账号的手机、平板或另一台 Mac 作为本机的无线扩展屏（最多 8 块）'
                           : '需要 macOS 12.3 及以上版本以创建虚拟扩展显示器',
@@ -483,11 +484,11 @@ class _ExtendedDisplayCard extends StatelessWidget {
               OsmiumButton(
                 secondary: true,
                 onPressed: onOpenDisplaySettings,
-                child: const Text('系统显示设置'),
+                child: const OsmiumText('系统显示设置'),
               ),
               OsmiumButton(
                 onPressed: supported && !busy ? onAdd : null,
-                child: Text(busy ? '邀请中…' : '添加扩展屏'),
+                child: OsmiumText(busy ? '邀请中…' : '添加扩展屏'),
               ),
             ],
           ),
@@ -512,7 +513,7 @@ class _ExtendedDisplayCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 2,
                         children: [
-                          Text(
+                          OsmiumText(
                             item.clientDeviceName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -521,7 +522,7 @@ class _ExtendedDisplayCard extends StatelessWidget {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          Text(
+                          OsmiumText(
                             '${item.width} × ${item.height} · ${item.refreshRate} Hz · 虚拟屏 #${item.slotId}'
                             '${item.streaming ? '' : ' · 正在连接…'}',
                             style: TextStyle(fontSize: 12, color: secondary),
@@ -532,7 +533,7 @@ class _ExtendedDisplayCard extends StatelessWidget {
                     OsmiumButton(
                       secondary: true,
                       onPressed: () => onDisconnect(item.sessionId),
-                      child: const Text('断开'),
+                      child: const OsmiumText('断开'),
                     ),
                   ],
                 ),
@@ -574,12 +575,12 @@ class _ExtendedDisplayPickerSheetState
           controlSize: ControlSize.large,
           secondary: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: const OsmiumText('取消'),
         ),
         PushButton(
           controlSize: ControlSize.large,
           onPressed: () => Navigator.of(context).pop(selected),
-          child: const Text('发送邀请'),
+          child: const OsmiumText('发送邀请'),
         ),
       ],
       child: Column(
@@ -618,7 +619,7 @@ class _ExtendedDisplayPickerSheetState
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 2,
                         children: [
-                          Text(
+                          OsmiumText(
                             dev.displayName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -627,7 +628,7 @@ class _ExtendedDisplayPickerSheetState
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          Text(
+                          OsmiumText(
                             '${dev.osVersion} · ${DeviceIdentity.formatDeviceId(dev.deviceId)}',
                             style: TextStyle(fontSize: 12, color: secondary),
                           ),

@@ -2979,4 +2979,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get themeColorSlate => 'Slate';
 
+  @override
+  String get cropAvatarTitle => 'Crop avatar';
+
+  @override
+  String get cropAvatarHint => 'Drag or pinch to adjust the avatar area';
+
+  @override
+  String get cropAvatarRotate => 'Rotate';
+
+  @override
+  String get cropAvatarReset => 'Reset';
+
+  @override
+  String get cropAvatarCancel => 'Cancel';
+
+  @override
+  String get cropAvatarConfirm => 'Confirm & upload';
 }

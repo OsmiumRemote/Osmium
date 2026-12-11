@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:macos_glass/macos_glass.dart';
 import 'package:macos_ui/macos_ui.dart';
 
+import '../theme/osmium_typography.dart';
 import '../../core/models/gamepad_mapping.dart';
 import '../../services/engine/platform_bridge.dart';
 import '../../state/app_controller.dart';
@@ -285,18 +286,18 @@ class _GamepadPageState extends ConsumerState<GamepadPage> {
                         OsmiumButton(
                           secondary: true,
                           onPressed: () => setSheetState(mapping.clear),
-                          child: const Text('恢复默认'),
+                          child: const OsmiumText('恢复默认'),
                         ),
                         OsmiumButton(
                           secondary: true,
                           onPressed: () => Navigator.of(context).pop(),
-                          child: const Text('取消'),
+                          child: const OsmiumText('取消'),
                         ),
                         OsmiumButton(
                           onPressed: () =>
                               Navigator.of(context)
                                   .pop(GamepadMapping.decode(mapping)),
-                          child: const Text('保存'),
+                          child: const OsmiumText('保存'),
                         ),
                       ],
                     ),
@@ -350,7 +351,7 @@ class _GamepadPageState extends ConsumerState<GamepadPage> {
           inToolbarBuilder: (_) => OsmiumButton(
             secondary: true,
             onPressed: () => _reset(app),
-            child: const Text('恢复默认布局'),
+            child: const OsmiumText('恢复默认布局'),
           ),
         ),
         CustomToolbarItem(
@@ -363,7 +364,7 @@ class _GamepadPageState extends ConsumerState<GamepadPage> {
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 6,
-                children: [Icon(CupertinoIcons.refresh, size: 14), Text('刷新')],
+                children: [Icon(CupertinoIcons.refresh, size: 14), OsmiumText('刷新')],
               ),
             ),
           ),
@@ -406,7 +407,7 @@ class _GamepadPageState extends ConsumerState<GamepadPage> {
                 child: Row(
                   spacing: 10,
                   children: [
-                    const Text(
+                    const OsmiumText(
                       '图形化按键映射与实时测试',
                       style: TextStyle(
                         fontSize: 14,
@@ -423,7 +424,7 @@ class _GamepadPageState extends ConsumerState<GamepadPage> {
                       OsmiumButton(
                         secondary: true,
                         onPressed: _clearBinding,
-                        child: const Text('清除该键'),
+                        child: const OsmiumText('清除该键'),
                       ),
                       OsmiumButton(
                         secondary: true,
@@ -431,7 +432,7 @@ class _GamepadPageState extends ConsumerState<GamepadPage> {
                           _listening = null;
                           _status = '';
                         }),
-                        child: const Text('取消监听'),
+                        child: const OsmiumText('取消监听'),
                       ),
                     ],
                   ],
@@ -448,7 +449,7 @@ class _GamepadPageState extends ConsumerState<GamepadPage> {
                     horizontal: 12,
                     vertical: 8,
                   ),
-                  child: Text(
+                  child: OsmiumText(
                     _listening == null
                         ? '点击手柄图中的任意按键或摇杆即可开始自定义映射'
                         : '正在监听 [${_partName(_listening!)}] — 请按下物理手柄按键或拨动摇杆...',
@@ -474,7 +475,7 @@ class _GamepadPageState extends ConsumerState<GamepadPage> {
               Row(
                 spacing: 10,
                 children: [
-                  Text(
+                  OsmiumText(
                     '映射配置预览',
                     style: TextStyle(fontSize: 12, color: secondary),
                   ),
@@ -483,17 +484,17 @@ class _GamepadPageState extends ConsumerState<GamepadPage> {
                     secondary: true,
                     controlSize: ControlSize.large,
                     onPressed: () => _editRawBindings(app, preview),
-                    child: const Text('编辑文本'),
+                    child: const OsmiumText('编辑文本'),
                   ),
                   OsmiumButton(
                     controlSize: ControlSize.large,
                     onPressed: () => _editBindings(app),
-                    child: const Text('编辑'),
+                    child: const OsmiumText('编辑'),
                   ),
                 ],
               ),
               if (_status.isNotEmpty)
-                Text(_status, style: TextStyle(fontSize: 12, color: secondary)),
+                OsmiumText(_status, style: TextStyle(fontSize: 12, color: secondary)),
             ],
           ),
         ),
@@ -559,7 +560,7 @@ class _PreviewField extends StatelessWidget {
         borderRadius: BorderRadius.circular(7),
         border: Border.all(color: t.fieldBorder, width: 0.8),
       ),
-      child: Text(
+      child: OsmiumText(
         text.isEmpty ? '—' : text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -876,7 +877,7 @@ class _PadNode extends StatelessWidget {
                 ),
                 child: icon!,
               )) ??
-        Text(
+        OsmiumText(
           label ?? '',
           maxLines: 1,
           style: TextStyle(fontSize: labelSize, fontWeight: weight, color: fg),
@@ -885,7 +886,7 @@ class _PadNode extends StatelessWidget {
         ? null
         : Opacity(
             opacity: 0.65,
-            child: Text(
+            child: OsmiumText(
               tag!,
               maxLines: 1,
               style: TextStyle(fontSize: inline ? 10 : 9, color: fg),

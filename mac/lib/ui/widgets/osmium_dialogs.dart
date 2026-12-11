@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:macos_ui/macos_ui.dart';
 
+import '../theme/osmium_typography.dart';
 import '../theme/osmium_mac_theme.dart';
 
 Widget _appIcon() => const Image(
@@ -22,12 +23,12 @@ Future<void> showOsmiumAlert(
     context: context,
     builder: (ctx) => MacosAlertDialog(
       appIcon: _appIcon(),
-      title: Text(title),
-      message: Text(message, textAlign: TextAlign.center),
+      title: OsmiumText(title),
+      message: OsmiumText(message, textAlign: TextAlign.center),
       primaryButton: PushButton(
         controlSize: ControlSize.large,
         onPressed: () => Navigator.of(ctx).pop(),
-        child: Text(okLabel),
+        child: OsmiumText(okLabel),
       ),
     ),
   );
@@ -46,19 +47,19 @@ Future<bool> showOsmiumConfirm(
     context: context,
     builder: (ctx) => MacosAlertDialog(
       appIcon: _appIcon(),
-      title: Text(title),
-      message: Text(message, textAlign: TextAlign.center),
+      title: OsmiumText(title),
+      message: OsmiumText(message, textAlign: TextAlign.center),
       primaryButton: PushButton(
         controlSize: ControlSize.large,
         color: destructive ? OsmiumMacTheme.danger : null,
         onPressed: () => Navigator.of(ctx).pop(true),
-        child: Text(confirmLabel),
+        child: OsmiumText(confirmLabel),
       ),
       secondaryButton: PushButton(
         controlSize: ControlSize.large,
         secondary: true,
         onPressed: () => Navigator.of(ctx).pop(false),
-        child: Text(cancelLabel),
+        child: OsmiumText(cancelLabel),
       ),
     ),
   );
@@ -152,12 +153,12 @@ class _TextInputSheetState extends State<_TextInputSheet> {
           controlSize: ControlSize.large,
           secondary: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: const OsmiumText('取消'),
         ),
         PushButton(
           controlSize: ControlSize.large,
           onPressed: _submit,
-          child: Text(widget.confirmLabel),
+          child: OsmiumText(widget.confirmLabel),
         ),
       ],
       child: Column(
@@ -166,6 +167,9 @@ class _TextInputSheetState extends State<_TextInputSheet> {
         children: [
           MacosTextField(
             controller: _ctrl,
+            strutStyle: OsmiumTypography.strut(
+              MacosTheme.of(context).typography.body,
+            ),
             autofocus: true,
             placeholder: widget.placeholder,
             maxLength: widget.maxLength,
@@ -173,7 +177,7 @@ class _TextInputSheetState extends State<_TextInputSheet> {
             onSubmitted: (_) => _submit(),
           ),
           if (_error != null)
-            Text(_error!, style: const TextStyle(color: OsmiumMacTheme.danger)),
+            OsmiumText(_error!, style: const TextStyle(color: OsmiumMacTheme.danger)),
         ],
       ),
     );
@@ -211,7 +215,7 @@ class OsmiumSheet extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(title, style: theme.typography.title2),
+                OsmiumText(title, style: theme.typography.title2),
                 const SizedBox(height: 16),
                 Flexible(child: SingleChildScrollView(child: child)),
                 if (actions.isNotEmpty) ...[
@@ -274,7 +278,7 @@ class OsmiumToast {
                   color: const Color(0xE6202020),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Text(
+                child: OsmiumText(
                   message,
                   textAlign: TextAlign.center,
                   style: const TextStyle(

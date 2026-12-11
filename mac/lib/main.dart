@@ -7,9 +7,11 @@ import 'package:macos_ui/macos_ui.dart';
 
 import 'app.dart';
 import 'core/models/osmium_settings.dart';
+import 'ui/session/remote_session_page.dart';
 import 'services/storage/crash_log.dart';
 import 'services/storage/secure_storage_service.dart';
 import 'state/app_controller.dart';
+import 'ui/session/session_windows.dart';
 import 'ui/files/file_transfer_windows.dart';
 import 'ui/widgets/osmium_card.dart';
 
@@ -72,4 +74,34 @@ void fileTransferWindowMain(List<String> args) {
       },
     ),
   ));
+}
+
+@pragma('vm:entry-point')
+void sessionWindowMain(List<String> args) {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(
+    ProviderScope(
+      child: FutureBuilder(
+        future: startSessionWindow(args),
+        builder: (context, snapshot) {
+          final session = snapshot.data;
+          final waiting = snapshot.connectionState != ConnectionState.done;
+          return OsmiumMacApp(
+            key: ValueKey(waiting),
+            sessionTheme: session?.$2 ?? ThemePreference.system,
+            sessionPage:
+                session?.$1 ??
+                ColoredBox(
+                  color: const Color(0xFF000000),
+                  child: SessionConnectionPanel(
+                    message: waiting ? '正在准备远程连接…' : '远控窗口未能取得连接资料，请关闭后重新连接。',
+                    failed: !waiting,
+                    onClose: closeSessionWindow,
+                  ),
+                ),
+          );
+        },
+      ),
+    ),
+  );
 }
