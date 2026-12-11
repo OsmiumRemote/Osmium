@@ -314,7 +314,9 @@
                                 </StackPanel>
                             </Button>
 
-                            <Button Grid.Column="11" Style="{StaticResource OsmiumHeroDockButtonStyle}">
+                            <Border Grid.Column="11" Style="{StaticResource OsmiumVerticalDividerStyle}" />
+
+                            <Button Grid.Column="12" Style="{StaticResource OsmiumHeroDockButtonStyle}">
                                 <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xF134;" />
                                 <Button.Flyout>
                                     <MenuFlyout x:Name="DockMoreFlyout" Placement="BottomEdgeAlignedRight">
