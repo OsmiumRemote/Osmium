@@ -727,6 +727,12 @@ class AuxTransferChannel {
     _contentStatus(true, 'paused');
   }
 
+  void sendDesktopWallpaper(Uint8List bytes) {
+    if (_disposed || !_isHost || bytes.isEmpty || bytes.length > 512 * 1024)
+      return;
+    _startOutgoing(AuxTransferType.desktopWallpaper, bytes, 1, 'wallpaper.jpg');
+  }
+
   void _contentStatus(bool outgoing, String phase) {
     if (outgoing) _outgoingClipboardPhase = phase;
     clipboardContentChanged?.call(outgoing, phase);

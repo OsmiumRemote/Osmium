@@ -175,17 +175,6 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
         ),
       );
     }
-    Future<void> disconnect() async {
-      app.forceDisconnectDevice(deviceId);
-      await app.refreshAccountDevices();
-    }
-
-    Future<void> blacklist() async {
-      if (selfController) return;
-      app.signaling.sendBlacklistUser(deviceId);
-      await app.refreshAccountDevices();
-    }
-
     Future<void> rename() async {
       final name = await showOsmiumTextInput(
         context,
@@ -274,48 +263,6 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
             ),
           ],
         ),
-        if (title != null)
-          OsmiumCard(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 2,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      if (d.controllerDeviceId?.isNotEmpty == true)
-                        Text(
-                          DeviceIdentity.formatDeviceId(d.controllerDeviceId!),
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: OsmiumMacTheme.secondaryText(context),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                OsmiumButton(
-                  secondary: true,
-                  onPressed: disconnect,
-                  child: const Text('立即断开'),
-                ),
-                if (!selfController)
-                  OsmiumButton(
-                    secondary: true,
-                    onPressed: blacklist,
-                    child: const Text('拉黑控制方'),
-                  ),
-              ],
-            ),
-          ),
         DeviceHero(
           wallpaper: app.wallpaperPathFor(deviceId),
           wallpaperAction: DockAction(
@@ -381,17 +328,6 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
                 danger: true,
               ),
             ],
-            DockAction(
-              CupertinoIcons.xmark_circle,
-              '立即断开',
-              controlled ? disconnect : null,
-            ),
-            if (!(controlled && selfController))
-              DockAction(
-                CupertinoIcons.nosign,
-                '拉黑控制方',
-                controlled ? blacklist : null,
-              ),
           ],
           more: [
             MacosPulldownMenuItem(
