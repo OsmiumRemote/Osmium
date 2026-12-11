@@ -11,15 +11,24 @@ import 'ui/shell/mac_shell.dart';
 import 'ui/theme/osmium_mac_theme.dart';
 
 class OsmiumMacApp extends ConsumerWidget {
-  const OsmiumMacApp({super.key, this.disableWallpaperTinting = false});
+  const OsmiumMacApp({
+    super.key,
+    this.disableWallpaperTinting = false,
+    this.sessionPage,
+    this.sessionTheme,
+  });
 
   final bool disableWallpaperTinting;
+  final Widget? sessionPage;
+  final ThemePreference? sessionTheme;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pref = ref.watch(
-      appControllerProvider.select((c) => c.settings.themePreference),
-    );
+    final pref =
+        sessionTheme ??
+        ref.watch<ThemePreference>(
+          appControllerProvider.select((c) => c.settings.themePreference),
+        );
     return MacosApp(
       title: 'Osmium',
       debugShowCheckedModeBanner: false,
@@ -67,7 +76,9 @@ class OsmiumMacApp extends ConsumerWidget {
           ),
         ),
       ),
-      home: MacShell(disableWallpaperTinting: disableWallpaperTinting),
+      home:
+          sessionPage ??
+          MacShell(disableWallpaperTinting: disableWallpaperTinting),
     );
   }
 }
