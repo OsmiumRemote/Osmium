@@ -1016,16 +1016,31 @@ public sealed partial class AccountPage : Page
         string? filePath = PickImageFileWin32();
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
 
+        var cropResult = await AvatarCropDialogHelper.ShowAsync(
+            XamlRoot,
+            ActualTheme,
+            filePath,
+            TargetAvatarDimension,
+            MaxCompressedAvatarBytes);
+
+        if (cropResult.DecodeFailed)
+        {
+            ShowStatus(InfoBarSeverity.Error, LocalizationService.GetString("Acc_ErrInvalidAvatar"));
+            return;
+        }
+
+        if (!cropResult.Confirmed) return;
+
+        string? compressedDataUri = cropResult.DataUri;
+        if (string.IsNullOrEmpty(compressedDataUri))
+        {
+            ShowStatus(InfoBarSeverity.Error, LocalizationService.GetString("Acc_ErrInvalidAvatar"));
+            return;
+        }
+
         SetBusy(true);
         try
         {
-            string? compressedDataUri = await CompressAvatarToDataUriAsync(filePath);
-            if (string.IsNullOrEmpty(compressedDataUri))
-            {
-                ShowStatus(InfoBarSeverity.Error, LocalizationService.GetString("Acc_ErrInvalidAvatar"));
-                return;
-            }
-
             var acc = App.Engine.AccountService;
             var res = await acc.UpdateProfileAsync(acc.CurrentUsername, compressedDataUri);
             if (res.Ok)
@@ -1042,83 +1057,6 @@ public sealed partial class AccountPage : Page
         finally
         {
             SetBusy(false);
-        }
-    }
-
-    private static async Task<string?> CompressAvatarToDataUriAsync(string filePath)
-    {
-        try
-        {
-            StorageFile file = await StorageFile.GetFileFromPathAsync(filePath);
-            using IRandomAccessStream inputStream = await file.OpenReadAsync();
-            BitmapDecoder decoder = await BitmapDecoder.CreateAsync(inputStream);
-
-            uint srcW = decoder.PixelWidth;
-            uint srcH = decoder.PixelHeight;
-            if (srcW == 0 || srcH == 0) return null;
-
-            double scale = Math.Max((double)TargetAvatarDimension / srcW, (double)TargetAvatarDimension / srcH);
-            uint scaledW = Math.Max(TargetAvatarDimension, (uint)Math.Round(srcW * scale));
-            uint scaledH = Math.Max(TargetAvatarDimension, (uint)Math.Round(srcH * scale));
-            uint cropX = (scaledW - TargetAvatarDimension) / 2;
-            uint cropY = (scaledH - TargetAvatarDimension) / 2;
-
-            var transform = new BitmapTransform
-            {
-                ScaledWidth = scaledW,
-                ScaledHeight = scaledH,
-                InterpolationMode = BitmapInterpolationMode.Fant,
-                Bounds = new BitmapBounds
-                {
-                    X = cropX,
-                    Y = cropY,
-                    Width = TargetAvatarDimension,
-                    Height = TargetAvatarDimension
-                }
-            };
-
-            PixelDataProvider pixelData = await decoder.GetPixelDataAsync(
-                BitmapPixelFormat.Bgra8,
-                BitmapAlphaMode.Premultiplied,
-                transform,
-                ExifOrientationMode.RespectExifOrientation,
-                ColorManagementMode.DoNotColorManage);
-            byte[] pixels = pixelData.DetachPixelData();
-
-            double[] qualities = [0.82, 0.68, 0.52];
-            foreach (double q in qualities)
-            {
-                using var outStream = new InMemoryRandomAccessStream();
-                var propSet = new BitmapPropertySet
-                {
-                    { "ImageQuality", new BitmapTypedValue(q, Windows.Foundation.PropertyType.Single) }
-                };
-                BitmapEncoder encoder =
-                    await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, outStream, propSet);
-                encoder.SetPixelData(
-                    BitmapPixelFormat.Bgra8,
-                    BitmapAlphaMode.Ignore,
-                    TargetAvatarDimension,
-                    TargetAvatarDimension,
-                    96,
-                    96,
-                    pixels);
-                await encoder.FlushAsync();
-
-                if (outStream.Size <= MaxCompressedAvatarBytes)
-                {
-                    byte[] encoded = new byte[outStream.Size];
-                    outStream.Seek(0);
-                    await outStream.ReadAsync(encoded.AsBuffer(), (uint)encoded.Length, InputStreamOptions.None);
-                    return "data:image/jpeg;base64," + Convert.ToBase64String(encoded);
-                }
-            }
-
-            return null;
-        }
-        catch
-        {
-            return null;
         }
     }
 

@@ -4817,6 +4817,12 @@ abstract class AppLocalizations {
   String get themeColorAmber;
   String get themeColorEmerald;
   String get themeColorSlate;
+  String get cropAvatarTitle;
+  String get cropAvatarHint;
+  String get cropAvatarRotate;
+  String get cropAvatarReset;
+  String get cropAvatarCancel;
+  String get cropAvatarConfirm;
 }
 
 class _AppLocalizationsDelegate

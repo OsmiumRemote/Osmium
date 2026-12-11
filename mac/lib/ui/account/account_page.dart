@@ -21,6 +21,7 @@ import '../widgets/osmium_dialogs.dart';
 import '../widgets/osmium_page.dart';
 import 'account_widgets.dart';
 import 'auth/account_auth_view.dart';
+import 'avatar_crop_sheet.dart';
 
 const _pageTitle = '账户与安全';
 
@@ -185,7 +186,14 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     if (await file.length() > 20 * 1024 * 1024) {
       throw const FormatException('图片不得超过 20 MB');
     }
-    final avatar = await bridge.compressAvatar(await file.readAsBytes());
+    final rawBytes = await file.readAsBytes();
+    if (!mounted) return;
+    final croppedBytes = await showAvatarCropSheet(
+      context,
+      imageBytes: rawBytes,
+    );
+    if (croppedBytes == null || !mounted) return;
+    final avatar = await bridge.compressAvatar(croppedBytes);
     if (!mounted) return;
     if (avatar == null) throw const FormatException('无法读取图片');
     await _verify(app, await app.updateAccountProfile(avatarData: avatar));

@@ -637,6 +637,11 @@
   <data name="Acc_NextPage" xml:space="preserve"><value>下一页</value></data>
   <data name="Acc_RowAvatar" xml:space="preserve"><value>用户头像</value></data>
   <data name="Acc_ChangeAvatarBtn" xml:space="preserve"><value>更换头像</value></data>
+  <data name="Acc_AvatarCropTitle" xml:space="preserve"><value>裁切头像</value></data>
+  <data name="Acc_AvatarCropHint" xml:space="preserve"><value>拖动调整位置，滚轮或滑块缩放</value></data>
+  <data name="Acc_AvatarCropRotateBtn" xml:space="preserve"><value>旋转</value></data>
+  <data name="Acc_AvatarCropResetBtn" xml:space="preserve"><value>重置</value></data>
+  <data name="Acc_AvatarCropConfirmBtn" xml:space="preserve"><value>确认并上传</value></data>
   <data name="Acc_SaveBtn" xml:space="preserve"><value>保存</value></data>
   <data name="Acc_ChangeEmailBtn" xml:space="preserve"><value>更换邮箱</value></data>
   <data name="Acc_RowAccountLock" xml:space="preserve"><value>账户安全锁</value></data>
