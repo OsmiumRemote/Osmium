@@ -1,4 +1,4 @@
-﻿export module Osmium.UI.Xaml.WindowExBase;
+﻿export module Osmium.Helpers.WindowExBase;
 
 import winrt.WinUI3Package;
 

@@ -8,7 +8,7 @@
 
 import std;
 import winrt_base;
-import Osmium.UI.Xaml.WindowExBase;
+import Osmium.Helpers.WindowExBase;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Media;

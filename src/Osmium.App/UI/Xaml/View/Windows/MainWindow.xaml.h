@@ -2,7 +2,7 @@
 
 import std;
 import Osmium.Core.LanRemoteService;
-import Osmium.UI.Xaml.WindowExBase;
+import Osmium.Helpers.WindowExBase;
 import winrt_base;
 import winrt.Microsoft.UI.Dispatching;
 import winrt.Windows.Foundation;
