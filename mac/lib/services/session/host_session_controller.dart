@@ -1398,6 +1398,10 @@ class HostSessionController extends ChangeNotifier {
         }
       }
     } finally {
+      final lockScreen =
+          Platform.isMacOS &&
+          attempt.streaming &&
+          _settings().hostLockScreenAfterSession;
       if (attempt.active) {
         if (authenticated) {
           _signalEnd(request, failed: !attempt.streaming, reason: endReason);
@@ -1418,6 +1422,9 @@ class HostSessionController extends ChangeNotifier {
       if (attempt.streaming) {
         await _platform.hostSessionEnded();
         attempt.lockWindow = false;
+        if (lockScreen && !_engine.requestScreenLock()) {
+          debugPrint('Could not request macOS screen lock after the host session ended.');
+        }
         _changed();
       }
       await audioSetup;

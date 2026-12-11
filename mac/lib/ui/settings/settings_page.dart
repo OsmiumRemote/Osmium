@@ -48,6 +48,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     '关于',
   ];
   static const _bitrateMinKbps = 1000;
+  static const _hostLockScreenLabel = '串流结束后自动锁屏';
 
   late int _tab = widget.initialTab.clamp(0, _tabs.length - 1);
   late final _platform = ref.read(platformBridgeProvider);
@@ -594,6 +595,32 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
             ),
           ),
+          if (Platform.isMacOS)
+            _Row(
+              title: _hostLockScreenLabel,
+              caption: '被控串流结束后锁定本机屏幕，需要Osmium的辅助功能权限。',
+              trailing: _Switch(
+                label: _hostLockScreenLabel,
+                value: s.hostLockScreenAfterSession,
+                onChanged: locked
+                    ? null
+                    : (v) async {
+                        if (v &&
+                            (await _platform.hostPermissionStatus())['input'] !=
+                                true) {
+                          if (mounted) {
+                            await _platform.openHostPermissionSettings('input');
+                          }
+                          return;
+                        }
+                        if (mounted && !app.host.streaming) {
+                          await save(
+                            app.settings.copyWith(hostLockScreenAfterSession: v),
+                          );
+                        }
+                      },
+              ),
+            ),
         ],
       ),
       const _Header('声音与权限'),

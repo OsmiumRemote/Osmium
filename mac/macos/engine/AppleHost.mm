@@ -26,6 +26,7 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -127,6 +128,52 @@ bool ScreenIsLocked() {
         CFBooleanGetValue(static_cast<CFBooleanRef>(value));
     CFRelease(session);
     return locked;
+}
+
+std::optional<CGKeyCode> FindLockShortcutKey(TISInputSourceRef (*copyLayout)()) {
+    const auto source = copyLayout();
+    if (!source) return std::nullopt;
+    const auto data = static_cast<CFDataRef>(TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData));
+    std::optional<CGKeyCode> result;
+    if (data) {
+        const auto* layout = reinterpret_cast<const UCKeyboardLayout*>(CFDataGetBytePtr(data));
+        const UInt32 keyboardType = LMGetKbdType();
+        for (CGKeyCode key = 0; key < 128; ++key) {
+            UInt32 deadKeyState = 0;
+            UniCharCount length = 0;
+            std::array<UniChar, 4> characters{};
+            const auto status = UCKeyTranslate(layout, key, kUCKeyActionDown, cmdKey >> 8, keyboardType,
+                kUCKeyTranslateNoDeadKeysMask, &deadKeyState, characters.size(), &length, characters.data());
+            if (status == noErr && length == 1 && (characters[0] == 'q' || characters[0] == 'Q')) {
+                result = key;
+                break;
+            }
+        }
+    }
+    CFRelease(source);
+    return result;
+}
+
+bool PostLockScreenShortcut() {
+    if (ScreenIsLocked()) return true;
+    if (!HasHostInputAccess()) return false;
+    auto key = FindLockShortcutKey(TISCopyCurrentKeyboardLayoutInputSource);
+    if (!key) key = FindLockShortcutKey(TISCopyCurrentASCIICapableKeyboardLayoutInputSource);
+    if (!key) return false;
+
+    const auto down = CGEventCreateKeyboardEvent(nullptr, *key, true);
+    const auto up = CGEventCreateKeyboardEvent(nullptr, *key, false);
+    const bool ready = down && up;
+    if (ready) {
+        for (const auto event : {down, up}) {
+            CGEventSetFlags(event, kCGEventFlagMaskControl | kCGEventFlagMaskCommand);
+            CGEventSetIntegerValueField(event, kCGEventSourceUserData, kRemoteInputTag);
+            CGEventPost(kCGSessionEventTap, event);
+        }
+    }
+    if (down) CFRelease(down);
+    if (up) CFRelease(up);
+    return ready;
 }
 
 bool DisplayUnavailable(CGDirectDisplayID id) {
@@ -2319,14 +2366,8 @@ void Host::Process(const std::vector<uint8_t>& packet) {
                 if (app) [workspace openApplicationAtURL:app configuration:[NSWorkspaceOpenConfiguration configuration]
                     completionHandler:nil];
             });
-        } else if (action == 3) { // macOS lock-screen action; not a power request.
-            for (bool down : {true, false}) {
-                if (auto event = CGEventCreateKeyboardEvent(source, kVK_ANSI_Q, down)) {
-                    CGEventSetFlags(event, kCGEventFlagMaskControl | kCGEventFlagMaskCommand);
-                    CGEventPost(kCGSessionEventTap, event);
-                    CFRelease(event);
-                }
-            }
+        } else if (action == 3) {
+            dispatch_async(dispatch_get_main_queue(), ^{ PostLockScreenShortcut(); });
         }
         return;
     }
@@ -2653,6 +2694,13 @@ EXPORT int32_t OsmiumMac_StartHost(void* handle, const uint8_t* tag, int32_t fla
 }
 
 EXPORT int32_t OsmiumMac_HostStatus(void* host) { return static_cast<Host*>(host)->status.load(); }
+
+EXPORT int32_t OsmiumMac_RequestScreenLock() {
+    if ([NSThread isMainThread]) return PostLockScreenShortcut();
+    __block bool requested = false;
+    dispatch_sync(dispatch_get_main_queue(), ^{ requested = PostLockScreenShortcut(); });
+    return requested;
+}
 
 EXPORT int32_t OsmiumMac_SendHostAux(void* handle, const uint8_t* data, int32_t len) {
     auto* host = static_cast<Host*>(handle);

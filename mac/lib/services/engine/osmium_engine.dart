@@ -612,6 +612,16 @@ class OsmiumEngine {
   }
 
   int hostStatus(Pointer<Void> host) => _bindings?.hostStatus(host) ?? -1;
+
+  bool requestScreenLock() {
+    if (!Platform.isMacOS) return false;
+    try {
+      return _bindings?.requestScreenLock() == 1;
+    } on ArgumentError {
+      return false;
+    }
+  }
+
   void cancelHostTransport(Pointer<Void> transport) =>
       _bindings?.cancelHostTransport(transport);
   void stopHost(Pointer<Void> host) => _bindings?.stopHost(host);
