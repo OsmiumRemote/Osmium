@@ -392,6 +392,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
       content: (_) => OsmiumDockScope(
         hidden: _dockHidden,
         child: Stack(
+          fit: StackFit.expand,
           children: [
             Positioned.fill(
               left: tabletNavigation
