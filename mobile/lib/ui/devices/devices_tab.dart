@@ -798,14 +798,6 @@ class _DeviceWallpaperCard extends StatelessWidget {
                                                 ),
                                     ],
                                   ),
-                                  border: Border(
-                                    top: BorderSide(
-                                      color: OsmiumColors.frostedDivider(
-                                        isDark,
-                                      ),
-                                      width: 0.8,
-                                    ),
-                                  ),
                                 ),
                                 child: Row(
                                   children: [
@@ -954,15 +946,7 @@ class _DeviceCardSkeletonState extends State<_DeviceCardSkeleton>
                 padding: compact
                     ? const EdgeInsets.fromLTRB(12, 10, 12, 11)
                     : const EdgeInsets.fromLTRB(16, 13, 16, 14),
-                decoration: BoxDecoration(
-                  color: OsmiumColors.cardBg(isDark),
-                  border: Border(
-                    top: BorderSide(
-                      color: OsmiumColors.divider(isDark),
-                      width: 0.75,
-                    ),
-                  ),
-                ),
+                color: OsmiumColors.cardBg(isDark),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
