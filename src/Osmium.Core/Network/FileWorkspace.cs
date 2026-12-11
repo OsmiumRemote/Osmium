@@ -6,15 +6,16 @@ using System.Text.Json;
 namespace Osmium.Core.Network;
 
 public sealed record WorkspaceEntry(string Name, bool Directory, long Size, long Modified);
+public sealed record WorkspaceVolume(string Label, string Path);
 public sealed record WorkspaceFolder(string Path, IReadOnlyList<WorkspaceEntry> Entries, int? Next,
-    bool CanUpload, bool CanDownload);
+    bool CanUpload, bool CanDownload, string? Parent = null);
 
 public sealed class FileWorkspaceException(string code) : IOException(code)
 {
     public string Code { get; } = code;
 }
 
-// Per authenticated remote-control session. Only the controller creates job IDs.
+// Per authenticated file session. Only the controller creates job IDs.
 public sealed class FileWorkspace : IDisposable
 {
     public const int MaxParallelFiles = 8;
@@ -26,7 +27,8 @@ public sealed class FileWorkspace : IDisposable
 
     private sealed record Message(uint Id, string Op, string? Path = null, long Size = 0,
         int Offset = 0, string? Error = null, WorkspaceEntry[]? Entries = null,
-        int? Next = null, bool CanUpload = false, bool CanDownload = false);
+        int? Next = null, bool CanUpload = false, bool CanDownload = false, string? Parent = null,
+        WorkspaceVolume[]? Volumes = null);
 
     private sealed class Grant(string destination, long size, CancellationToken token)
     {
@@ -75,15 +77,21 @@ public sealed class FileWorkspace : IDisposable
         Func<bool> canReceive, Func<bool> canSend) =>
         new(channel, root, direct, canReceive, canSend);
 
-    public async Task<WorkspaceFolder> ListRemoteAsync(string relative, int offset, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<WorkspaceVolume>> ListRemoteVolumesAsync(CancellationToken cancellationToken)
     {
-        var reply = await RequestAsync(new(NextId(), "list", relative, Offset: offset), cancellationToken)
-            .ConfigureAwait(false);
-        return new(reply.Path ?? "", reply.Entries ?? [], reply.Next, reply.CanUpload, reply.CanDownload);
+        var reply = await RequestAsync(new(NextId(), "roots"), cancellationToken).ConfigureAwait(false);
+        return reply.Volumes ?? [];
     }
 
-    public Task CreateRemoteFolderAsync(string relative, CancellationToken cancellationToken) =>
-        RequestAsync(new(NextId(), "mkdir", relative), cancellationToken);
+    public async Task<WorkspaceFolder> ListRemoteAsync(string path, int offset, CancellationToken cancellationToken)
+    {
+        var reply = await RequestAsync(new(NextId(), "list", path, Offset: offset), cancellationToken)
+            .ConfigureAwait(false);
+        return new(reply.Path ?? "", reply.Entries ?? [], reply.Next, reply.CanUpload, reply.CanDownload, reply.Parent);
+    }
+
+    public Task CreateRemoteFolderAsync(string path, CancellationToken cancellationToken) =>
+        RequestAsync(new(NextId(), "mkdir", path), cancellationToken);
 
     public async Task<string> UploadAsync(string source, string target, long size, Action<long> progress,
         Action<string> destination, CancellationToken cancellationToken)
@@ -120,10 +128,11 @@ public sealed class FileWorkspace : IDisposable
     {
         CheckAccess(_canReceive);
         CheckSize(size);
-        var parts = SplitRelative(source, allowEmpty: false);
+        string name = source[(source.LastIndexOf('/') + 1)..];
+        if (!IsPortableName(name)) throw new FileWorkspaceException("target");
         uint id = NextId();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_closed, cancellationToken);
-        var grant = ReserveDestination(id, Path.Combine(destinationFolder, parts[^1]), size, linked.Token);
+        var grant = ReserveDestination(id, Path.Combine(destinationFolder, name), size, linked.Token);
         grant.Progress = progress;
         bool saved = false;
         try
@@ -244,7 +253,7 @@ public sealed class FileWorkspace : IDisposable
             return;
         }
 
-        string relative = request.Path ?? "";
+        string requestedPath = request.Path ?? "";
         Message reply = new(request.Id, "reply");
         Stream? stream = null;
         CancellationTokenSource? uploadOrDownload = null;
@@ -253,21 +262,28 @@ public sealed class FileWorkspace : IDisposable
         try
         {
             if (!Ready(_canSend) && !Ready(_canReceive)) throw new FileWorkspaceException("denied");
-            EnsureDirectory(_sharedRoot!);
             switch (request.Op)
             {
+                case "roots":
+                    reply = reply with { Volumes = await Task.Run(GetLocalVolumes, _closed).ConfigureAwait(false) };
+                    break;
                 case "list":
-                    var dir = ResolveRemote(relative);
-                    WorkspaceEntry[] entries = ReadDirectory(dir);
+                    var (dir, entries) = await Task.Run(() =>
+                    {
+                        var folder = ResolveRemote(requestedPath);
+                        return (folder, ReadDirectory(folder));
+                    }, _closed).ConfigureAwait(false);
                     if (request.Offset < 0 || request.Offset > entries.Length) throw new FileWorkspaceException("target");
                     var page = entries.Skip(request.Offset).Take(PageSize).ToArray();
-                    reply = reply with { Path = dir, Entries = page,
+                    string? parent = Path.GetDirectoryName(dir);
+                    reply = reply with { Path = ToWirePath(dir), Parent = parent == null ? null : ToWirePath(parent),
+                        Entries = page,
                         Next = request.Offset + page.Length < entries.Length ? request.Offset + page.Length : null,
                         CanUpload = _canReceive(), CanDownload = _canSend() };
                     break;
                 case "mkdir":
                     CheckAccess(_canReceive);
-                    ResolveRemote(relative, createDirectories: true);
+                    ResolveRemote(requestedPath, createDirectories: true);
                     break;
                 case "upload":
                 case "download":
@@ -278,12 +294,12 @@ public sealed class FileWorkspace : IDisposable
                     uploadOrDownload = CancellationTokenSource.CreateLinkedTokenSource(_closed);
                     if (!(added = _hostJobs.TryAdd(request.Id, uploadOrDownload)))
                         throw new FileWorkspaceException("busy");
-                    string path = ResolveRemote(relative, file: true, createDirectories: upload);
+                    string path = ResolveRemote(requestedPath, file: true, createDirectories: upload);
                     if (upload)
                     {
                         var grant = ReserveDestination(request.Id, path, request.Size, uploadOrDownload.Token);
                         uploadOrDownload.CancelAfter(TimeSpan.FromSeconds(25));
-                        if (await SendAsync(reply with { Path = grant.Destination }, _closed).ConfigureAwait(false))
+                        if (await SendAsync(reply with { Path = ToWirePath(grant.Destination) }, _closed).ConfigureAwait(false))
                         {
                             await grant.Finished.Task.WaitAsync(uploadOrDownload.Token).ConfigureAwait(false);
                         }
@@ -291,7 +307,7 @@ public sealed class FileWorkspace : IDisposable
                     else
                     {
                         stream = OpenSource(path, request.Size);
-                        if (await SendAsync(reply with { Path = path }, _closed).ConfigureAwait(false))
+                        if (await SendAsync(reply with { Path = ToWirePath(path) }, _closed).ConfigureAwait(false))
                         {
                             var transferred = stream;
                             stream = null;
@@ -337,10 +353,10 @@ public sealed class FileWorkspace : IDisposable
         {
             if (_hostJobs.TryGetValue(id, out var job)) job.CancelAfter(Timeout.Infinite);
             if (_sharedRoot != null)
-                ResolveRemote(Path.GetRelativePath(_sharedRoot, grant.Destination).Replace('\\', '/'), file: true);
+                ResolveRemote(grant.Destination, file: true);
             return new WorkspaceFileSink(grant.Destination, () => Ready(_canReceive) && !grant.Token.IsCancellationRequested,
                 grant.Progress, grant.Finished, _sharedRoot == null ? null : () =>
-                    ResolveRemote(Path.GetRelativePath(_sharedRoot, grant.Destination).Replace('\\', '/'), file: true));
+                    ResolveRemote(grant.Destination, file: true));
         }
         catch
         {
@@ -349,10 +365,28 @@ public sealed class FileWorkspace : IDisposable
         }
     }
 
-    private string ResolveRemote(string relative, bool file = false, bool createDirectories = false)
+    public static WorkspaceVolume[] GetLocalVolumes() => DriveInfo.GetDrives()
+        .Where(IsAvailableVolume)
+        .Select(drive => new WorkspaceVolume(drive.Name[..2], ToWirePath(drive.Name))).ToArray();
+
+    private static bool IsAvailableVolume(DriveInfo drive) =>
+        drive.DriveType is DriveType.Fixed or DriveType.Removable or DriveType.CDRom or DriveType.Network or DriveType.Ram &&
+        drive.IsReady;
+
+    private static string ToWirePath(string path) => path.Replace('\\', '/');
+
+    private string ResolveRemote(string requestedPath, bool file = false, bool createDirectories = false)
     {
-        var parts = SplitRelative(relative, allowEmpty: !file);
-        string path = _sharedRoot!;
+        string absolute = ToWirePath(requestedPath.Length == 0 && !file && !createDirectories
+            ? _sharedRoot! : requestedPath);
+        if (absolute.Length < 3 || !char.IsAsciiLetter(absolute[0]) || absolute[1] != ':' || absolute[2] != '/')
+            throw new FileWorkspaceException("target");
+        string root = char.ToUpperInvariant(absolute[0]) + ":/";
+        if (!IsAvailableVolume(new DriveInfo(root)))
+            throw new FileWorkspaceException("target");
+        string relative = file ? absolute[3..] : absolute[3..].TrimEnd('/');
+        var parts = SplitRelative(relative, allowEmpty: !file && !createDirectories);
+        string path = Path.GetFullPath(root);
         EnsureDirectory(path, create: false);
         for (int index = 0; index < parts.Length; index++)
         {

@@ -226,6 +226,16 @@
                             </StackPanel>
                         </Border>
 
+                        <TextBlock x:Name="SecStandaloneFileTransferTitle"
+                                   Style="{StaticResource OsmiumSectionHeaderStyle}"
+                                   Margin="0,8,0,0" />
+
+                        <controls:SettingsRowCard x:Name="RowAllowStandaloneFileTransfer" Glyph="&#xF4C8;">
+                            <ToggleSwitch x:Name="AllowStandaloneFileTransferSwitch"
+                                          Style="{StaticResource OsmiumCompactToggleStyle}"
+                                          Toggled="StandaloneFileTransfer_Toggled" />
+                        </controls:SettingsRowCard>
+
                         <controls:SettingsRowCard x:Name="RowShellCredentials" Glyph="&#xE8D7;">
                             <Button x:Name="ManageShellCredentialsButton" CornerRadius="6" Click="ManageShellCredentials_Click" />
                         </controls:SettingsRowCard>
@@ -526,6 +536,8 @@
                                     </controls:SettingsRowCard>
 
                                     <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+
+                                        <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
 
                                     <controls:SettingsRowCard x:Name="RowHostAllowQuickLaunch" IsGrouped="True"
                                                               Glyph="&#xEABB;">

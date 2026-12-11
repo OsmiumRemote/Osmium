@@ -305,6 +305,16 @@ class QuickLaunchStartResponseEvent {
   final int pid;
 }
 
+// The existing signaling protocol forwards the peer profile and challenge.
+const fileWorkspacePurpose = 'file-workspace-v1';
+const fileWorkspaceChallengePrefix = '$fileWorkspacePurpose:';
+const fileWorkspaceP2pFailure = '无法建立 P2P 直连。文件传输仅支持 P2P。';
+
+bool isFileWorkspaceRequest(Map<String, dynamic> message) {
+  final profile = message['requestedProfile'];
+  return profile is Map && profile['purpose'] == fileWorkspacePurpose;
+}
+
 class IncomingConnectEvent {
   IncomingConnectEvent(Map<String, dynamic> json)
     : sessionId = (json['sessionId'] as String? ?? '').toUpperCase(),
@@ -319,7 +329,9 @@ class IncomingConnectEvent {
       observedClientIp = json['observedClientIp'] as String? ?? '',
       sameAccountVerified = json['sameAccountVerified'] == true,
       clientPublicKey = json['clientPublicKey'] as String? ?? '',
-      encrypted = json['enableEncryption'] != false,
+      fileTransferOnly = isFileWorkspaceRequest(json),
+      encrypted = isFileWorkspaceRequest(json)
+          ? json['enableEncryption'] == true : json['enableEncryption'] != false,
       encryptionRequired = json['encryptionRequired'] == true,
       sameAccountSecret = json['sameAccountVerified'] == true
           ? json['sameAccountAuthSecret'] as String?
@@ -340,6 +352,7 @@ class IncomingConnectEvent {
   final String observedClientIp;
   final bool encryptionRequired;
   final bool encrypted, viewOnly, webRtc, sameAccountVerified;
+  final bool fileTransferOnly;
   final bool relayOnly;
   final bool extendedDisplay;
   final ExtendedDisplaySpec? extendedDisplaySpec;
@@ -360,12 +373,14 @@ class SignalingClient {
   final bool Function(Map<String, dynamic>)? _windowSend;
   final Future<bool> Function(Duration)? _windowEnsure;
   bool Function(String sessionId, String message)? forwardSessionWindowMessage;
+  bool Function(String sessionId, String message)? forwardFileWindowMessage;
 
   Map<String, Object> get sessionWindowState => {
     'state': _state.index,
     'deviceName': _deviceName,
     'serverUrl': _serverUrl,
     'encryptionRequired': encryptionRequired,
+    'accountAuthenticated': isAccountAuthenticated,
     'stunHost': advertisedStunHost,
     'stunPort': advertisedStunPort,
   };
@@ -378,6 +393,11 @@ class SignalingClient {
     advertisedStunPort = state['stunPort'] as int;
     final connection = SignalingConnectionState.values[state['state'] as int];
     _registered = connection == SignalingConnectionState.connected;
+    final authenticated = state['accountAuthenticated'] == true;
+    if (_accountAuthenticated != authenticated) {
+      _accountAuthenticated = authenticated;
+      _accountAuthCtrl.add(authenticated);
+    }
     _setState(connection);
   }
 
@@ -868,6 +888,7 @@ class SignalingClient {
     _publishHostStatus();
   }
 
+
   void setHostAccountActions({
     required bool quickLaunch,
     required bool remotePower,
@@ -1171,8 +1192,12 @@ class SignalingClient {
 
     final type = (root['type'] ?? '').toString();
     final sid = root['sessionId'];
-    if (sid is String && forwardSessionWindowMessage?.call(sid, raw) == true &&
-        type != 'session_end' && type != 'session_end_ack' && type != 'session_established') {
+    if (sid is String &&
+        (forwardFileWindowMessage?.call(sid, raw) == true ||
+            forwardSessionWindowMessage?.call(sid, raw) == true) &&
+        type != 'session_end' &&
+        type != 'session_end_ack' &&
+        type != 'session_established') {
       return;
     }
     switch (type) {
@@ -1615,8 +1640,14 @@ class SignalingClient {
     required bool viewOnly,
     bool relayOnly = false,
     bool extendedDisplay = false,
+    bool fileTransferOnly = false,
     Map<String, dynamic>? extendedDisplaySpec,
   }) {
+    if (fileTransferOnly &&
+        (!isAccountAuthenticated || relayOnly ||
+            !sameAccountConnect || !enableEncryption || viewOnly || extendedDisplay)) {
+      return false;
+    }
     final payload = <String, dynamic>{
       'type': 'connect_request',
       'sessionId': sessionId,
@@ -1624,6 +1655,7 @@ class SignalingClient {
       'clientName': _deviceName,
       'clientPublicKey': clientPublicKeyBase64,
       'boundAuth': true,
+      if (fileTransferOnly) 'requestedProfile': {'purpose': fileWorkspacePurpose},
       'enableEncryption': enableEncryption,
       if (relayOnly) 'relayOnly': true,
       'ltoken': ltoken.isNotEmpty ? ltoken : _ltoken,
@@ -1679,6 +1711,7 @@ class SignalingClient {
     required String authTagBase64,
     String? candidatesJson,
     String? audioCandidatesJson,
+    bool fileWorkspace = false,
   }) {
     final payload = <String, dynamic>{
       'type': 'connect_auth',
@@ -1697,7 +1730,7 @@ class SignalingClient {
       } catch (_) {}
       payload['candidates'] = parsed;
       payload['audioCandidates'] = parsedAudio;
-      payload['transportCaps'] = _relayTransportCaps;
+      payload['transportCaps'] = fileWorkspace ? const <String>[] : _relayTransportCaps;
     }
     return sendJson(payload);
   }
@@ -1707,6 +1740,7 @@ class SignalingClient {
     required String targetClientDeviceId,
     String? candidatesJson,
     String? audioCandidatesJson,
+    bool fileWorkspace = false,
     bool independentAudio = true,
   }) {
     final payload = <String, dynamic>{
@@ -1726,7 +1760,9 @@ class SignalingClient {
       } catch (_) {}
       payload['candidates'] = parsed;
       payload['audioCandidates'] = parsedAudio;
-      payload['transportCaps'] = [..._relayTransportCaps, if (independentAudio) 'audio-sep-v2'];
+      payload['transportCaps'] = fileWorkspace
+          ? const <String>[]
+          : [..._relayTransportCaps, if (independentAudio) 'audio-sep-v2'];
     }
     return sendJson(payload);
   }
@@ -1735,6 +1771,7 @@ class SignalingClient {
     required String sessionId,
     required String candidatesJson,
     String audioCandidatesJson = '[]',
+    bool fileWorkspace = false,
     bool independentAudio = true,
   }) {
     dynamic parsed = const <dynamic>[];
@@ -1750,7 +1787,9 @@ class SignalingClient {
       'sessionId': sessionId,
       'candidates': parsed,
       'audioCandidates': parsedAudio,
-      'transportCaps': [..._relayTransportCaps, if (independentAudio) 'audio-sep-v2'],
+      'transportCaps': fileWorkspace
+          ? const <String>[]
+          : [..._relayTransportCaps, if (independentAudio) 'audio-sep-v2'],
     });
   }
 

@@ -215,11 +215,6 @@ public sealed class AuxTransferChannel : IDisposable
     internal Func<byte[], Task<bool>>? PortPacketReceived { get; set; }
     internal Action<byte[]>? WorkspaceControlReceived { get; set; }
     internal Func<uint, long, WorkspaceFileSink?>? OpenWorkspaceFile { get; set; }
-    private FileWorkspace? _fileWorkspaceHost;
-
-    internal void EnableFileWorkspaceHost(Func<bool> direct, Func<bool> canReceive, Func<bool> canSend) =>
-        _fileWorkspaceHost = FileWorkspace.ForHost(this, ReceivedFilesDirectory, direct, canReceive, canSend);
-
     internal void EnablePortMappingHost(Func<string, int, CancellationToken, Task<bool>> approve,
         Func<bool, CancellationToken, Task<bool>>? approveShell) =>
         _portMappingHost = new PortMappingHost(this, approve, approveShell);
@@ -1901,7 +1896,6 @@ public sealed class AuxTransferChannel : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _fileWorkspaceHost?.Dispose();
         _portMappingHost?.Dispose();
         _contentClipboard?.Stop();
         _fileClipboard?.Dispose();

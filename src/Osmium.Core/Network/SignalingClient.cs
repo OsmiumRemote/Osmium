@@ -98,6 +98,8 @@ public sealed class IncomingConnectEventArgs : EventArgs
         init;
     }
 
+    public bool FileTransferOnly { get; init; }
+
     public bool ViewOnlyRequested
     {
         get;
@@ -1213,7 +1215,8 @@ public sealed partial class SignalingClient : IDisposable
         string? ltoken = null,
         bool sameAccountConnect = false,
         bool viewOnly = false,
-        bool relayOnly = false)
+        bool relayOnly = false,
+        bool fileTransferOnly = false)
     {
         using var candDoc = JsonDocument.Parse(string.IsNullOrWhiteSpace(candidatesJson) ? "[]" : candidatesJson);
         await SendJsonAsync(new
@@ -1229,6 +1232,7 @@ public sealed partial class SignalingClient : IDisposable
             sameAccountConnect,
             viewOnly,
             relayOnly,
+            requestedProfile = fileTransferOnly ? FileWorkspaceSignaling.RequestedProfile : null,
             candidates = candDoc.RootElement
         });
     }
@@ -1290,7 +1294,7 @@ public sealed partial class SignalingClient : IDisposable
         string targetDeviceId,
         string authTagBase64,
         string? candidatesJson = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool fileWorkspace = false)
     {
         if (candidatesJson == null)
         {
@@ -1311,7 +1315,7 @@ public sealed partial class SignalingClient : IDisposable
             targetDeviceId,
             authTag = authTagBase64,
             candidates = candDoc.RootElement,
-            transportCaps = LocalTransportCaps.Where(cap => cap != "audio-sep-v2")
+            transportCaps = fileWorkspace ? Array.Empty<string>() : LocalTransportCaps.Where(cap => cap != "audio-sep-v2")
         }, ct);
     }
 
@@ -1321,7 +1325,7 @@ public sealed partial class SignalingClient : IDisposable
         string hostVersion,
         string? candidatesJson = null,
         string? audioCandidatesJson = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool fileWorkspace = false)
     {
         if (candidatesJson == null)
         {
@@ -1345,12 +1349,12 @@ public sealed partial class SignalingClient : IDisposable
             hostVersion,
             candidates = candDoc.RootElement,
             audioCandidates = audioCandDoc.RootElement,
-            transportCaps = LocalTransportCaps
+            transportCaps = fileWorkspace ? Array.Empty<string>() : LocalTransportCaps
         }, ct);
     }
 
     public async Task<bool> SendBridgeCandidatesAsync(string sessionId, string candidatesJson,
-        string? audioCandidatesJson = null, CancellationToken ct = default)
+        string? audioCandidatesJson = null, CancellationToken ct = default, bool fileWorkspace = false)
     {
         using var candDoc = JsonDocument.Parse(string.IsNullOrWhiteSpace(candidatesJson) ? "[]" : candidatesJson);
         using var audioCandDoc =
@@ -1361,7 +1365,7 @@ public sealed partial class SignalingClient : IDisposable
             sessionId,
             candidates = candDoc.RootElement,
             audioCandidates = audioCandDoc.RootElement,
-            transportCaps = audioCandidatesJson == null
+            transportCaps = fileWorkspace ? Array.Empty<string>() : audioCandidatesJson == null
                 ? LocalTransportCaps.Where(cap => cap != "audio-sep-v2")
                 : LocalTransportCaps
         }, ct);

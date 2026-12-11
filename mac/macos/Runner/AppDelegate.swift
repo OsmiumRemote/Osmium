@@ -3,6 +3,7 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
+  private var fileTransferWindows: [String: FileTransferWindow] = [:]
   private var statusItem: NSStatusItem?
   private var sessionWindows: [String: SessionWindow] = [:]
   private var retainedWindow: NSWindow?
@@ -20,10 +21,20 @@ class AppDelegate: FlutterAppDelegate {
   }
 
   override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-    if mainFlutterWindow?.isVisible == false && (keepsMenuBarItem || !sessionWindows.isEmpty) {
+    if mainFlutterWindow?.isVisible == false && (keepsMenuBarItem || !sessionWindows.isEmpty || !fileTransferWindows.isEmpty) {
       showWindow()
     }
     return true
+  }
+
+  func openFileTransferWindow(port: String, title: String, result: @escaping FlutterResult) {
+    guard fileTransferWindows[port] == nil,
+          let session = FileTransferWindow(port: port, title: title, onClose: { [weak self] in
+            self?.fileTransferWindows.removeValue(forKey: port)
+            result(true)
+          }) else { result(false); return }
+    fileTransferWindows[port] = session
+    session.show()
   }
 
   func openSessionWindow(port: String, title: String, result: @escaping FlutterResult) {
@@ -161,6 +172,97 @@ private final class SessionWindow: NSObject, NSWindowDelegate {
   func windowWillClose(_ notification: Notification) {
     plugin.closeSessionResources()
     channel.setMethodCallHandler(nil)
+    window.delegate = nil
+    DispatchQueue.main.async {
+      self.window.contentViewController = nil
+      self.engine.shutDownEngine()
+      self.onClose()
+    }
+  }
+}
+
+final class FileTransferWindow: NSObject, NSWindowDelegate {
+  private let engine: FlutterEngine
+  private let window: NSWindow
+  private let channel: FlutterMethodChannel
+  private let native: FlutterMethodChannel
+  private let onClose: () -> Void
+  private var ready = false
+  private var closing = false
+
+  init?(port: String, title: String, onClose: @escaping () -> Void) {
+    let project = FlutterDartProject()
+    project.dartEntrypointArguments = [port]
+    engine = FlutterEngine(name: "osmium-file-window", project: project, allowHeadlessExecution: true)
+    let controller = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+    window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 1100, height: 700),
+      styleMask: [.titled, .closable, .miniaturizable, .resizable],
+      backing: .buffered, defer: true)
+    channel = FlutterMethodChannel(name: "com.osmium.mac/file_window", binaryMessenger: engine.binaryMessenger)
+    native = FlutterMethodChannel(name: "com.osmium.mac/native", binaryMessenger: engine.binaryMessenger)
+    self.onClose = onClose
+    super.init()
+    window.title = title
+    window.isReleasedWhenClosed = false
+    window.contentMinSize = NSSize(width: 640, height: 420)
+    window.delegate = self
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { result(nil); return }
+      switch call.method {
+      case "ready":
+        self.ready = true
+        result(nil)
+      case "close":
+        result(nil)
+        DispatchQueue.main.async { self.window.close() }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    native.setMethodCallHandler { call, result in
+      if call.method == "mountedFileVolumes" {
+        result(Self.mountedVolumes())
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    guard engine.run(withEntrypoint: "fileTransferWindowMain") else {
+      engine.shutDownEngine()
+      return nil
+    }
+    window.contentViewController = controller
+  }
+
+  static func mountedVolumes() -> [[String: String]] {
+    let keys: Set<URLResourceKey> = [.volumeNameKey, .volumeIsBrowsableKey]
+    let volumes = FileManager.default.mountedVolumeURLs(
+      includingResourceValuesForKeys: Array(keys), options: [.skipHiddenVolumes]
+    ) ?? []
+    return volumes.compactMap { url in
+      let values = try? url.resourceValues(forKeys: keys)
+      guard values?.volumeIsBrowsable != false else { return nil }
+      return ["path": url.path, "label": values?.volumeName ?? url.lastPathComponent]
+    }
+  }
+
+  func show() {
+    window.center()
+    window.makeKeyAndOrderFront(nil)
+  }
+
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    if !ready { return true }
+    if !closing {
+      closing = true
+      channel.invokeMethod("closeRequested", arguments: nil)
+    }
+    return false
+  }
+
+  func windowWillClose(_ notification: Notification) {
+    channel.setMethodCallHandler(nil)
+    native.setMethodCallHandler(nil)
     window.delegate = nil
     DispatchQueue.main.async {
       self.window.contentViewController = nil

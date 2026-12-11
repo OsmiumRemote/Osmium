@@ -181,6 +181,14 @@ class PlatformBridge {
     }
   }
 
+  Future<String?> chooseStandaloneFileDirectory(String? initialDirectory) =>
+      _methodChannel.invokeMethod<String>('chooseStandaloneFileDirectory', {
+        'initialDirectory': initialDirectory,
+      });
+
+  Future<List<Object?>?> mountedFileVolumes() =>
+      _invoke<List<Object?>>('mountedFileVolumes');
+
   Future<String?> getInitialDeepLink() async {
     final res = await _invoke<String>('getInitialDeepLink');
     return (res == null || res.isEmpty) ? null : res;

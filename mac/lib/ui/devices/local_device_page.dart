@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:io' show Platform;
 import 'dart:async';
 import 'dart:typed_data';
@@ -15,6 +16,7 @@ import '../../services/session/host_session_controller.dart';
 import '../../services/signaling/signaling_client.dart';
 import '../../state/app_controller.dart';
 import '../shell/shell_scope.dart';
+import '../files/file_directory_picker.dart';
 import '../theme/osmium_mac_theme.dart';
 import '../widgets/glass_focus.dart';
 import '../widgets/osmium_card.dart';
@@ -238,7 +240,12 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
               onDisconnect: host.disconnectExtendedDisplay,
             );
             final prompt = host.authorizationPrompt;
-            if (prompt == null) return extendedDisplays;
+            final needsFiles = Platform.isMacOS &&
+                app.initialized &&
+                app.supportsStandaloneFileHost &&
+                app.settings.standaloneFileTransferEnabled &&
+                !app.standaloneFileDirectoryAvailable;
+            if (prompt == null && !needsFiles) return extendedDisplays;
             final authorize = !app.initialized || host.changing
                 ? null
                 : () => unawaited(host.authorizeRemoteAccess());
@@ -246,6 +253,7 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 18,
               children: [
+                  if (prompt != null)
                 GlassFocus(
                   onActivate: authorize,
                   child: GlassButton(
@@ -260,6 +268,14 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
                   OsmiumText(
                     host.error!,
                     style: const TextStyle(color: OsmiumMacTheme.danger),
+                  ),
+                if (needsFiles)
+                  OsmiumButton(
+                    secondary: true,
+                    onPressed: app.choosingStandaloneFileDirectory
+                        ? null
+                        : () => showFileDirectoryPicker(context, app),
+                    child: const Text('授权文件访问'),
                   ),
                 extendedDisplays,
               ],

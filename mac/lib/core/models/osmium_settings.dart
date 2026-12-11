@@ -89,6 +89,9 @@ class OsmiumSettings {
     this.hostCaptureCursor = true,
     this.hostAllowInputControl = true,
     this.hostAllowFileTransfer = true,
+    this.standaloneFileTransferEnabled = true,
+    this.standaloneFileTransferRoot = '',
+    this.standaloneFileTransferExtraRoots = const [],
     this.hostAllowClipboard = false,
     this.hostAllowQuickLaunch = false,
     this.hostRememberAuthorization = false,
@@ -218,6 +221,13 @@ class OsmiumSettings {
   final bool hostCaptureCursor;
   final bool hostAllowInputControl;
   final bool hostAllowFileTransfer;
+  final bool standaloneFileTransferEnabled;
+  final String standaloneFileTransferRoot;
+  final List<String> standaloneFileTransferExtraRoots;
+  List<String> get standaloneFileTransferRoots => [
+    if (standaloneFileTransferRoot.isNotEmpty) standaloneFileTransferRoot,
+    ...standaloneFileTransferExtraRoots,
+  ];
   final bool hostAllowClipboard;
   final bool hostAllowQuickLaunch;
   /// Reuse a portal grant when the user next enables hosting.
@@ -316,6 +326,9 @@ class OsmiumSettings {
     bool? hostCaptureCursor,
     bool? hostAllowInputControl,
     bool? hostAllowFileTransfer,
+    bool? standaloneFileTransferEnabled,
+    String? standaloneFileTransferRoot,
+    List<String>? standaloneFileTransferExtraRoots,
     bool? hostAllowClipboard,
     bool? hostAllowQuickLaunch,
     bool? hostRememberAuthorization,
@@ -389,8 +402,13 @@ class OsmiumSettings {
       hostCaptureCursor: hostCaptureCursor ?? this.hostCaptureCursor,
       hostAllowInputControl:
           hostAllowInputControl ?? this.hostAllowInputControl,
-      hostAllowFileTransfer:
-          hostAllowFileTransfer ?? this.hostAllowFileTransfer,
+      hostAllowFileTransfer: hostAllowFileTransfer ?? this.hostAllowFileTransfer,
+      standaloneFileTransferEnabled:
+          standaloneFileTransferEnabled ?? this.standaloneFileTransferEnabled,
+      standaloneFileTransferRoot:
+          standaloneFileTransferRoot ?? this.standaloneFileTransferRoot,
+      standaloneFileTransferExtraRoots:
+          standaloneFileTransferExtraRoots ?? this.standaloneFileTransferExtraRoots,
       hostAllowClipboard: hostAllowClipboard ?? this.hostAllowClipboard,
       hostAllowQuickLaunch: hostAllowQuickLaunch ?? this.hostAllowQuickLaunch,
       hostRememberAuthorization:
@@ -475,6 +493,9 @@ class OsmiumSettings {
     'hostCaptureCursor': hostCaptureCursor,
     'hostAllowInputControl': hostAllowInputControl,
     'hostAllowFileTransfer': hostAllowFileTransfer,
+    'standaloneFileTransferEnabled': standaloneFileTransferEnabled,
+    'standaloneFileTransferRoot': standaloneFileTransferRoot,
+    'standaloneFileTransferExtraRoots': standaloneFileTransferExtraRoots,
     'hostAllowClipboard': hostAllowClipboard,
     'hostAllowQuickLaunch': hostAllowQuickLaunch,
     'hostRememberAuthorization': hostRememberAuthorization,
@@ -564,6 +585,17 @@ class OsmiumSettings {
       hostCaptureCursor: json['hostCaptureCursor'] != false,
       hostAllowInputControl: json['hostAllowInputControl'] != false,
       hostAllowFileTransfer: json['hostAllowFileTransfer'] != false,
+      standaloneFileTransferEnabled: json['standaloneFileTransferEnabled'] != false,
+      standaloneFileTransferRoot: json['standaloneFileTransferRoot'] is String
+          ? json['standaloneFileTransferRoot'] as String : '',
+      standaloneFileTransferExtraRoots: (json['standaloneFileTransferExtraRoots'] is List
+              ? json['standaloneFileTransferExtraRoots'] as List
+              : const [])
+          .whereType<String>()
+          .where((path) => path.startsWith('/') &&
+              path != json['standaloneFileTransferRoot'])
+          .toSet()
+          .toList(growable: false),
       hostAllowClipboard: json['hostAllowClipboard'] == true,
       hostAllowQuickLaunch: json['hostAllowQuickLaunch'] == true,
       hostRememberAuthorization: json['hostRememberAuthorization'] == true,

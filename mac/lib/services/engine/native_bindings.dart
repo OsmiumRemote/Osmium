@@ -311,6 +311,15 @@ class NativeBindings {
           )
         >('OsmiumMobile_AuthenticateClient');
 
+    try {
+      waitFileHostAuth = _lib.lookupFunction<
+        Int32 Function(Pointer<Void>, Pointer<Uint8>, Int32),
+        int Function(Pointer<Void>, Pointer<Uint8>, int)
+      >('OsmiumMobile_WaitFileHostAuth');
+    } on ArgumentError {
+      waitFileHostAuth = null;
+    }
+
     destroyTransport = _lib
         .lookupFunction<
           Void Function(Pointer<Void>),
@@ -758,6 +767,7 @@ class NativeBindings {
     int,
   )
   authenticateClient;
+  late final int Function(Pointer<Void>, Pointer<Uint8>, int)? waitFileHostAuth;
   late final void Function(Pointer<Void>) destroyTransport;
 
   late final int Function(

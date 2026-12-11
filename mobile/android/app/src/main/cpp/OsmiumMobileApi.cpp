@@ -24,6 +24,7 @@
 #include <pthread/qos.h>
 #endif
 #include <sys/resource.h>
+#include <mbedtls/platform_util.h>
 
 #include <algorithm>
 #include <atomic>
@@ -1401,6 +1402,47 @@ extern "C"
             std::memcpy(outPayload, plain.data() + sizeof(osmium::proto::AppPacketHeader), bodyLen);
         }
         return 1;
+    }
+
+    int32_t OsmiumMobile_WaitFileHostAuth(void* handle, const uint8_t* expectedTag32, int32_t timeoutMs)
+    {
+        if (!handle || !expectedTag32 || timeoutMs <= 0) return 0;
+        auto& transport = *static_cast<MobileTransport*>(handle);
+        const auto deadline = MobileTransport::NowMillis() + std::clamp(timeoutMs, 500, 12000);
+        std::vector<uint8_t> packet;
+        while (!transport.IsHostCancelled() && MobileTransport::NowMillis() < deadline)
+        {
+            const auto received = transport.ReceiveEncrypted(packet, 25);
+            if (received < 0) return 0;
+            if (received == 0 || packet.size() != sizeof(osmium::proto::AuthRequestPayload) ||
+                packet[0] != static_cast<uint8_t>(osmium::proto::AppPacketType::AuthRequest)) continue;
+
+            auto* request = reinterpret_cast<osmium::proto::AuthRequestPayload*>(packet.data());
+            uint8_t mismatch = 0;
+            for (size_t i = 0; i < sizeof(request->authTag); ++i)
+                mismatch |= request->authTag[i] ^ expectedTag32[i];
+            mbedtls_platform_zeroize(request->authTag, sizeof(request->authTag));
+            if (transport.IsHostCancelled()) return 0;
+
+            osmium::proto::AuthResponsePayload reply{};
+            const bool accepted = mismatch == 0;
+            reply.accepted = accepted;
+            reply.errorCode = accepted ? 0 : 403;
+            if (accepted)
+            {
+                transport.SetPeerCaps(request->hdr.flags);
+                reply.hdr.flags = osmium::proto::kPeerCapP2pUpgrade |
+                    osmium::proto::kPeerCapAdaptiveRoute | osmium::proto::kPeerCapPersistentRoutes |
+                    osmium::proto::kPeerCapDirectRecovery;
+            }
+            std::strcpy(reply.message, accepted ? "Authenticated" : "Invalid file access proof");
+            const auto type = osmium::proto::AppPacketType::AuthResponse;
+            bool sent = transport.SendEncrypted(type, &reply, sizeof(reply));
+            if (accepted && transport.GetRoute() != static_cast<int>(TransportRoute::CloudRelay))
+                sent = transport.SendEncrypted(type, &reply, sizeof(reply)) || sent;
+            return accepted ? (sent ? 1 : 0) : -1;
+        }
+        return 0;
     }
 
     int32_t OsmiumMobile_AuthenticateClient(

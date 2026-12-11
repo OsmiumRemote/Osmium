@@ -79,7 +79,7 @@ public sealed partial class FileTransferPage
             if (saved.Any(job => !job.Upload) && !_readingLocal && LocalFiles.SelectedItems.Count == 0)
                 _ = ReadLocalAsync(_localPath);
             if (saved.Any(job => job.Upload) && RemoteFiles.SelectedItems.Count == 0)
-                _ = ReadRemoteAsync(_remoteRelative, _offset);
+                _ = ReadRemoteAsync(_remote?.Path ?? "", _offset);
         }
     }
 

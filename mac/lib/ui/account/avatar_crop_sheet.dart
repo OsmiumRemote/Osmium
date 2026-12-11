@@ -378,7 +378,7 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
           const SizedBox(height: 14),
           Row(
             children: [
-              Icon(CupertinoIcons.minus_magnifyingglass, size: 15, color: secondaryText),
+              Icon(CupertinoIcons.minus, size: 15, color: secondaryText),
               const SizedBox(width: 8),
               Expanded(
                 child: MacosSlider(
@@ -396,7 +396,7 @@ class _AvatarCropSheetState extends State<_AvatarCropSheet> {
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(CupertinoIcons.plus_magnifyingglass, size: 15, color: secondaryText),
+              Icon(CupertinoIcons.add, size: 15, color: secondaryText),
             ],
           ),
           const SizedBox(height: 10),

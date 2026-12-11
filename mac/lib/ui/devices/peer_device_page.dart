@@ -156,6 +156,15 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
         viewOnly: viewOnly,
       ),
     );
+    Future<void> openFiles() => ShellScope.of(context).openSession(
+      SessionConnectRequest(
+        targetDeviceId: deviceId,
+        targetDeviceName: d.displayName,
+        targetOsVersion: d.osVersion,
+        sameAccount: true,
+        fileTransferOnly: true,
+      ),
+    );
     final remoteControl = DockAction(
       CupertinoIcons.desktopcomputer,
       '远程控制',
@@ -277,6 +286,12 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
               : null,
           actions: [
             remoteControl,
+            if (app.isLoggedIn)
+              DockAction(
+                CupertinoIcons.folder,
+                '文件传输',
+                d.isOnline ? openFiles : null,
+              ),
             DockAction(
               CupertinoIcons.eye,
               '仅观看',

@@ -23,6 +23,7 @@ import '../account/account_page.dart';
 import '../connect/connect_page.dart';
 import '../devices/peer_device_page.dart';
 import '../devices/local_device_page.dart';
+import '../files/file_transfer_windows.dart';
 import '../gamepad/gamepad_page.dart';
 import '../quick_launch/quick_launch_page.dart';
 import '../session/captcha_webview_page.dart';
@@ -51,6 +52,7 @@ class _MacShellState extends ConsumerState<MacShell>
     with WidgetsBindingObserver {
   final ScrollController _sideScrollController = ScrollController();
   ShellDestination _destination = ShellDestination.localDevice;
+  late final _fileWindows = FileTransferWindows(ref.read(appControllerProvider));
   bool _sessionOpen = false;
   late final SessionWindows? _sessionWindows = Platform.isMacOS
       ? SessionWindows(ref.read(appControllerProvider))
@@ -99,6 +101,7 @@ class _MacShellState extends ConsumerState<MacShell>
 
   @override
   void dispose() {
+    _fileWindows.dispose();
     _sideScrollController.dispose();
     _sessionWindows?.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -337,6 +340,16 @@ class _MacShellState extends ConsumerState<MacShell>
   }
 
   Future<void> _openSession(SessionConnectRequest request) async {
+    if (request.fileTransferOnly) {
+      if (_host.windowLocked) return;
+      try {
+        if (await _fileWindows.open(request) || !mounted) return;
+      } on PlatformException {
+        if (!mounted) return;
+      }
+      OsmiumToast.show(context, '无法打开文件传输窗口');
+      return;
+    }
     if (_sessionOpen || _host.windowLocked) return;
     if (_host.isControlledByDevice(request.targetDeviceId)) {
       OsmiumToast.show(context, reverseSessionMessage);

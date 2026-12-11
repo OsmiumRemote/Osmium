@@ -742,7 +742,7 @@
   <data name="Set_DeviceRenameCleared" xml:space="preserve"><value>Restored default device name</value></data>
   <data name="Host_AlertConnectedTitle" xml:space="preserve"><value>Remote Control Connected</value></data>
   <data name="Host_AlertConnectedBodyFmt" xml:space="preserve"><value>{0} is now remotely controlling this computer</value></data>
-  <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>Clipboard &amp; File Transfer</value></data>
+  <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>Clipboard</value></data>
   <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>Shared clipboard</value></data>
   <data name="Session_FileTransferHeader" xml:space="preserve"><value>File transfer</value></data>
   <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>File transfer enabled</value></data>
@@ -756,7 +756,7 @@
   <data name="Session_ToastFileTooLargeFmt" xml:space="preserve"><value>Selected files exceed max transfer size ({0} MB)</value></data>
   <data name="Session_ToastFileDirectionBlocked" xml:space="preserve"><value>Blocked by current file transfer direction setting</value></data>
   <data name="Session_ToastFileTransferFailed" xml:space="preserve"><value>File transfer failed; please copy and try again</value></data>
-  <data name="Set_SecClipboardTransfer" xml:space="preserve"><value>Clipboard &amp; File Transfer</value></data>
+  <data name="Set_SecClipboardTransfer" xml:space="preserve"><value>Clipboard</value></data>
   <data name="Set_SharedClipboardDefault" xml:space="preserve"><value>Enable shared clipboard by default</value></data>
   <data name="Set_SharedClipboardDefaultDesc" xml:space="preserve"><value>Sync clipboard content between devices. Change this for a session in its menu.</value></data>
   <data name="Set_SharedClipboardImages" xml:space="preserve"><value>Sync clipboard images</value></data>
@@ -1337,6 +1337,12 @@
   <data name="Lan_ErrorTrustFull" xml:space="preserve"><value>The pairing list is full. Remove an unused device to continue.</value></data>
   <data name="Lan_ErrorUnavailable" xml:space="preserve"><value>Connection failed. Check that both PCs are on the same local network and local access is enabled on the host.</value></data>
   <data name="Peer_UploadFilesAction" xml:space="preserve"><value>Upload files</value></data>
+  <data name="FileTransfer_Connect" xml:space="preserve"><value>Connect for file transfer</value></data>
+  <data name="FileTransfer_ConnectedFmt" xml:space="preserve"><value>Connected to {0}</value></data>
+  <data name="FileTransfer_StandaloneDenied" xml:space="preserve"><value>The other device has not authorized standalone file transfer.</value></data>
+  <data name="FileTransfer_ChannelUnavailable" xml:space="preserve"><value>Unable to open the file channel.</value></data>
+  <data name="Host_StandaloneFileTransfer" xml:space="preserve"><value>Allow standalone file transfer</value></data>
+  <data name="Host_StandaloneFileTransferDescription" xml:space="preserve"><value>Allow devices on this account to browse, upload and download files in your home folder using a separate connection.</value></data>
   <data name="FileTransfer_Title" xml:space="preserve"><value>File transfer</value></data>
   <data name="FileTransfer_LocalComputer" xml:space="preserve"><value>This computer</value></data>
   <data name="FileTransfer_Enable" xml:space="preserve"><value>Enable transfer</value></data>
@@ -1394,6 +1400,7 @@
   <data name="FileTransfer_Transferring" xml:space="preserve"><value>Transferring</value></data>
   <data name="FileTransfer_Saved" xml:space="preserve"><value>Saved</value></data>
   <data name="FileTransfer_Cancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="FileTransfer_P2pRequired" xml:space="preserve"><value>Could not establish a direct P2P connection. File transfer requires P2P.</value></data>
   <data name="FileTransfer_DirectDisconnected" xml:space="preserve"><value>The direct P2P link disconnected.</value></data>
   <data name="FileTransfer_UpdateRemote" xml:space="preserve"><value>Update Osmium on the remote device to use this page.</value></data>
   <data name="FileTransfer_TransferDenied" xml:space="preserve"><value>The file transfer permission or direction is restricted.</value></data>
@@ -1559,4 +1566,7 @@
   <data name="Host_DisplayBehaviorExtend" xml:space="preserve"><value>Activate this display</value></data>
   <data name="Host_DisplayBehaviorPrimary" xml:space="preserve"><value>Make this the primary display</value></data>
   <data name="Host_DisplayBehaviorOnly" xml:space="preserve"><value>Use only this display</value></data>
+  <data name="FileTransfer_StandaloneDeniedWindows" xml:space="preserve"><value>On the target Windows device, enable standalone file transfer in Settings → General → File Transfer.</value></data>
+  <data name="FileTransfer_StandaloneDeniedMac" xml:space="preserve"><value>On the target Mac, grant folder access from the local device page or enable file transfer in Settings.</value></data>
+  <data name="FileTransfer_EditPath" xml:space="preserve"><value>Enter a path and press Enter</value></data>
 </root>

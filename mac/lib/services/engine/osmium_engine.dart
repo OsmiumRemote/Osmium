@@ -523,6 +523,21 @@ class OsmiumEngine {
     }
   }
 
+  bool get supportsStandaloneFileHost => _bindings?.waitFileHostAuth != null;
+
+  int waitFileHostAuth(Pointer<Void> transport, Uint8List expectedTag, int timeoutMs) {
+    final wait = _bindings?.waitFileHostAuth;
+    if (wait == null || transport == nullptr || expectedTag.length != 32) return 0;
+    final tag = calloc<Uint8>(32);
+    try {
+      tag.asTypedList(32).setAll(0, expectedTag);
+      return wait(transport, tag, timeoutMs);
+    } finally {
+      tag.asTypedList(32).fillRange(0, 32, 0);
+      calloc.free(tag);
+    }
+  }
+
   /// Returns the native status (1 = accepted, 0 = timed out, -1 = rejected by
   /// host) plus the host-supplied error text. Matches Windows
   /// `Osmium_AuthenticateClient`, which retries over the relay on timeout but

@@ -587,6 +587,7 @@ public sealed partial class SignalingClient : IDisposable
                             sas.ValueKind == JsonValueKind.String
                                 ? sas.GetString()
                                 : null,
+                        FileTransferOnly = FileWorkspaceSignaling.IsRequested(root),
                         ViewOnlyRequested = root.TryGetProperty("viewOnlyRequested", out var vor) &&
                                             vor.ValueKind == JsonValueKind.True,
                         WebRtcRequested = root.TryGetProperty("webrtcRequested", out var wr) &&

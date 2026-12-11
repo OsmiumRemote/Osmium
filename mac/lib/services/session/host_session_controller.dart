@@ -20,6 +20,7 @@ import 'host_capture_config.dart';
 import 'host_port_mapping.dart';
 import 'relay_packets.dart';
 import 'session_clipboard.dart';
+import 'standalone_file_channel.dart';
 
 enum _HostAuthorization { systemSettings, waylandPortal, x11, unavailable }
 
@@ -77,6 +78,7 @@ class HostSessionController extends ChangeNotifier {
     this._platform,
     this._settings, {
     this._persistCode,
+    List<String> Function()? standaloneFileRoots,
     Future<(int, String)?> Function(String? stun, int port)? createTransport,
     Future<(int, String)?> Function()? createLocalTransport,
     Future<bool> Function(int address, Uint8List token, String candidates)?
@@ -102,7 +104,9 @@ class HostSessionController extends ChangeNotifier {
     )?
     startHostExtended,
     Future<void> Function(int address)? stopHost,
-  }) : _createTransportFn = createTransport ?? _createTransport,
+  }) : _standaloneFileRoots = standaloneFileRoots ??
+           (() => _settings().standaloneFileTransferRoots),
+       _createTransportFn = createTransport ?? _createTransport,
        _createLocalTransportFn = createLocalTransport ?? _createLocalTransport,
        _punchFn = punchPeer ?? _punch,
        _createVirtualDisplayFn = createVirtualDisplay,
@@ -122,7 +126,10 @@ class HostSessionController extends ChangeNotifier {
         return;
       }
       final owner = _attempt;
-      final attempt = owner?.request.sessionId == sid ? owner : _replacement;
+      final file = _standaloneAttempt;
+      final attempt = file?.request.sessionId == sid
+          ? file
+          : owner?.request.sessionId == sid ? owner : _replacement;
       if (attempt == null || attempt.request.sessionId != sid) return;
       if (event.$2 == SignalingClient.peerOfflineReason &&
           _isDirectRoute(attempt.transport)) {
@@ -141,6 +148,7 @@ class HostSessionController extends ChangeNotifier {
   final OsmiumEngine _engine;
   final PlatformBridge _platform;
   final OsmiumSettings Function() _settings;
+  final List<String> Function() _standaloneFileRoots;
   final Future<(int, String)?> Function(String? stun, int port)
   _createTransportFn;
   final Future<(int, String)?> Function() _createLocalTransportFn;
@@ -171,6 +179,7 @@ class HostSessionController extends ChangeNotifier {
   late final StreamSubscription<(String, String)> _ended;
   _HostAttempt? _attempt;
   _HostAttempt? _replacement;
+  _HostAttempt? _standaloneAttempt;
   final Map<String, _ExtendedDisplayRuntime> _extendedDisplays = {};
   bool _enabled = false, _changing = false, _disposed = false;
   _HostAuthorization _authorization = Platform.isMacOS
@@ -704,6 +713,10 @@ class HostSessionController extends ChangeNotifier {
     if (_attempt case final owner?) _cancelAttempt(owner);
   }
 
+  void disconnectStandaloneFiles() {
+    if (_standaloneAttempt case final active?) _cancelAttempt(active);
+  }
+
   void _cancelAttempt(_HostAttempt attempt, {bool notifyPeer = true}) {
     if (!attempt.active) return;
     attempt.cancelled.complete();
@@ -714,6 +727,7 @@ class HostSessionController extends ChangeNotifier {
     }
     attempt.portMapping?.dispose();
     attempt.fileWorkspace?.dispose();
+    attempt.standaloneFiles?.close();
     final transport = attempt.transport;
     if (transport != null) _engine.cancelHostTransport(transport);
     if (notifyPeer) _signalEnd(attempt.request);
@@ -746,52 +760,67 @@ class HostSessionController extends ChangeNotifier {
 
   Future<void> _connect(IncomingConnectEvent request) async {
     final sid = request.sessionId;
-    if (!_sessionId.hasMatch(sid) || request.clientId.isEmpty) return;
-    if (isControllingDevice(request.clientId)) {
-      return _reject(request, OsmiumErrorCode.reverseSession.toString(), '');
+    if (_disposed || !_sessionId.hasMatch(sid) || request.clientId.isEmpty) return;
+    final fileOnly = request.fileTransferOnly;
+    final settings = _settings();
+    final selectedRoots = fileOnly ? _standaloneFileRoots() : const <String>[];
+    bool filesAllowed() =>
+        _settings().standaloneFileTransferEnabled &&
+        selectedRoots.isNotEmpty &&
+        listEquals(_standaloneFileRoots(), selectedRoots);
+    if (fileOnly) {
+      if (request.relayOnly) {
+        return _reject(request, 'FILE_TRANSFER_P2P_REQUIRED', fileWorkspaceP2pFailure);
+      }
+      if (!_engine.supportsStandaloneFileHost ||
+          !_signaling.isAccountAuthenticated ||
+          !request.sameAccountVerified ||
+          request.sameAccountSecret?.trim().isNotEmpty != true ||
+          !request.encrypted || request.viewOnly || request.extendedDisplay || request.webRtc) {
+        return _reject(request, 'FILE_TRANSFER_UNSUPPORTED', 'Invalid standalone file session');
+      }
+      if (!filesAllowed()) {
+        return _reject(request, 'FILE_TRANSFER_DISABLED', 'No folder authorized for file transfer');
+      }
+      if (_standaloneAttempt?.request.sessionId == sid ||
+          _attempt?.request.sessionId == sid || _replacement?.request.sessionId == sid) {
+        return;
+      }
+      if (_standaloneAttempt != null) {
+        return _reject(request, 'HOST_BUSY', 'Host is serving another file session');
+      }
+    } else {
+      if (_standaloneAttempt?.request.sessionId == sid) return;
+      if (isControllingDevice(request.clientId)) {
+        return _reject(request, OsmiumErrorCode.reverseSession.toString(), '');
+      }
+      if (request.extendedDisplay) {
+        await _connectExtendedDisplay(request);
+        return;
+      }
+      if (!_enabled) {
+        return _reject(request, 'REMOTE_DISABLED', 'Mac host disabled remote control');
+      }
+      if (request.encrypted != (request.encryptionRequired || settings.enableEncryption)) {
+        return _reject(request, 'ENCRYPTION_MISMATCH', 'Encryption setting mismatch');
+      }
+      if (request.webRtc) {
+        return _reject(request, 'TRANSPORT_ERROR', 'Mac host does not support WebRTC');
+      }
     }
-    if (request.extendedDisplay) {
-      await _connectExtendedDisplay(request);
-      return;
-    }
-    if (!_enabled) {
-      return _reject(
-        request,
-        'REMOTE_DISABLED',
-        'Mac host disabled remote control',
-      );
-    }
-    final previous = _attempt;
-    if (previous?.request.sessionId == sid ||
-        _replacement?.request.sessionId == sid) {
-      return;
-    }
-    if (_replacement != null ||
+    final previous = fileOnly ? null : _attempt;
+    if (previous?.request.sessionId == sid || _replacement?.request.sessionId == sid) return;
+    if (!fileOnly && (_replacement != null ||
         (previous != null &&
-            (!previous.handshakeStarted ||
-                previous.request.clientId != request.clientId))) {
+            (!previous.handshakeStarted || previous.request.clientId != request.clientId)))) {
       return _reject(request, 'HOST_BUSY', 'Mac host is busy');
     }
-    final settings = _settings();
-    final relayOnly = settings.relayOnly || request.relayOnly;
+    final relayOnly = !fileOnly && (settings.relayOnly || request.relayOnly);
     final viewOnly = request.viewOnly || !settings.hostAllowInputControl;
-    if (request.encrypted !=
-        (request.encryptionRequired || settings.enableEncryption)) {
-      return _reject(
-        request,
-        'ENCRYPTION_MISMATCH',
-        'Encryption setting mismatch',
-      );
-    }
-    if (request.webRtc) {
-      return _reject(
-        request,
-        'TRANSPORT_ERROR',
-        'Mac host does not support WebRTC',
-      );
-    }
     final attempt = _HostAttempt(request);
-    if (previous == null) {
+    if (fileOnly) {
+      _standaloneAttempt = attempt;
+    } else if (previous == null) {
       _attempt = attempt;
       _error = null;
       _changed();
@@ -812,51 +841,67 @@ class HostSessionController extends ChangeNotifier {
     var authenticated = false;
     var tunnelReady = false;
     String? endReason;
+    var allowedRoots = const <String>[];
+    var filePeerReady = false;
     try {
-      final confirm = confirmIncoming;
-      if (!request.sameAccountVerified &&
-          settings.requireApprovalDialog &&
-          confirm != null) {
-        final allowed = await confirm(request);
-        if (!attempt.active) return;
-        if (!allowed) {
+      if (fileOnly) {
+        allowedRoots = [
+          for (final path in selectedRoots)
+            if (await canAccessStandaloneFileDirectory(path)) path,
+        ];
+        if (allowedRoots.isEmpty || !attempt.active || !filesAllowed()) {
           return _reject(
             request,
-            'USER_DECLINED',
-            'Host user declined connection',
+            'FILE_TRANSFER_DISABLED',
+            'Authorized folder is unavailable',
           );
         }
-        if (!_enabled) {
+      } else {
+        final confirm = confirmIncoming;
+        if (!request.sameAccountVerified &&
+            settings.requireApprovalDialog &&
+            confirm != null) {
+          final allowed = await confirm(request);
+          if (!attempt.active) return;
+          if (!allowed) {
+            return _reject(
+              request,
+              'USER_DECLINED',
+              'Host user declined connection',
+            );
+          }
+          if (!_enabled) {
+            return _reject(
+              request,
+              'REMOTE_DISABLED',
+              'Host disabled remote control',
+            );
+          }
+        }
+        final permission = await _platform.hostPermissions(input: !viewOnly);
+        if (permission != 'ready') {
+          if (!attempt.active) return;
+          if (permission == null && _usesSystemSettings) {
+            debugPrint('macOS remote authorization unavailable for this connection');
+            return _reject(request, 'REMOTE_DISABLED', 'Could not verify Mac host permissions');
+          }
+          if (_usesSystemSettings) {
+            final remaining = await _countMissingMacPermissions(permission);
+            if (!attempt.active) return;
+            _remainingMacPermissions = remaining;
+          }
+          _enabled = false;
+          _signaling.setAllowRemote(false);
+          _error = _authorization == _HostAuthorization.x11
+              ? '远程控制暂不可用，请重新检查。'
+              : '受控权限已失效，请点击「授权远程连接」。';
+          if (_usesLinuxAuthorization) unawaited(_releaseRemotePermissions());
           return _reject(
             request,
             'REMOTE_DISABLED',
-            'Host disabled remote control',
+            'Mac host permissions are missing',
           );
         }
-      }
-      final permission = await _platform.hostPermissions(input: !viewOnly);
-      if (permission != 'ready') {
-        if (!attempt.active) return;
-        if (permission == null && _usesSystemSettings) {
-          debugPrint('macOS remote authorization unavailable for this connection');
-          return _reject(request, 'REMOTE_DISABLED', 'Could not verify Mac host permissions');
-        }
-        if (_usesSystemSettings) {
-          final remaining = await _countMissingMacPermissions(permission);
-          if (!attempt.active) return;
-          _remainingMacPermissions = remaining;
-        }
-        _enabled = false;
-        _signaling.setAllowRemote(false);
-        _error = _authorization == _HostAuthorization.x11
-            ? '远程控制暂不可用，请重新检查。'
-            : '受控权限已失效，请点击「授权远程连接」。';
-        if (_usesLinuxAuthorization) unawaited(_releaseRemotePermissions());
-        return _reject(
-          request,
-          'REMOTE_DISABLED',
-          'Mac host permissions are missing',
-        );
       }
       if (!attempt.active) return;
       final random = Random.secure();
@@ -875,12 +920,14 @@ class HostSessionController extends ChangeNotifier {
           peerPubSpkiDer: peerKey,
           sessionToken16: token,
           challengeNonce: nonce,
-          accessCode: secret != null && secret.isNotEmpty ? secret : _code,
+          accessCode: fileOnly
+              ? "$fileWorkspaceChallengePrefix$secret"
+              : secret != null && secret.isNotEmpty ? secret : _code,
           localIsHost: true,
         );
         // Windows accepts the fixed code alongside the temporary one; the
         // AES key comes from ECDH alone, so only the auth tag differs.
-        final fixed = settings.useFixedAccessCode ? fixedAccessCode.trim() : '';
+        final fixed = !fileOnly && settings.useFixedAccessCode ? fixedAccessCode.trim() : '';
         if (fixed.isNotEmpty) {
           final alt = _engine.deriveSessionMaterial(
             keyHandle: key.handle,
@@ -908,7 +955,7 @@ class HostSessionController extends ChangeNotifier {
         'sessionId': sid,
         'targetClientDeviceId': request.clientId,
         'hostPublicKey': key.publicKeyBase64,
-        'hostChallengeNonce': base64Encode(nonce),
+        'hostChallengeNonce': (fileOnly ? fileWorkspaceChallengePrefix : '') + base64Encode(nonce),
         'boundAuth': true,
         'enableEncryption': request.encrypted,
         'webrtcSupported': false,
@@ -918,7 +965,10 @@ class HostSessionController extends ChangeNotifier {
       }
       final proof = await auth;
       if (!attempt.active || proof == null) return;
-      final expected = proof.$4
+      if (fileOnly && !filesAllowed()) {
+        return _reject(request, 'FILE_TRANSFER_UNSUPPORTED', 'Bound file authorization required');
+      }
+      final expected = proof.$4 || fileOnly
           ? material.bindSignalingAuthTag()
           : material.authTag32;
       final expectedFixed = fixedTag != null && proof.$4
@@ -999,13 +1049,20 @@ class HostSessionController extends ChangeNotifier {
       attempt.transport = transport;
       if (!attempt.active) return;
       _engine.setHostRole(transport);
-      _engine.configureTransportCrypto(
-        transport: transport,
-        aesKey32: material.aesKey32,
-        enabled: request.encrypted,
-      );
+      if (fileOnly) {
+        if (!_engine.setTransportKey(transport, material.aesKey32) ||
+            !_engine.setTransportEncryption(transport, true)) {
+          throw StateError('Encrypted file transport unavailable');
+        }
+      } else {
+        _engine.configureTransportCrypto(
+          transport: transport,
+          aesKey32: material.aesKey32,
+          enabled: request.encrypted,
+        );
+      }
       String audioCandidates = '[]';
-      if (settings.hostCaptureAudio &&
+      if (!fileOnly && settings.hostCaptureAudio &&
           await _platform.supportsHostAudio() &&
           attempt.active) {
         final audioKey = _engine.deriveAudioKey(material.aesKey32);
@@ -1039,7 +1096,7 @@ class HostSessionController extends ChangeNotifier {
 
       final fallback = Completer<RelayFallbackEvent>();
       final audioFallback = Completer<RelayFallbackEvent>();
-      relaySub = _signaling.relayFallbackStream.listen((event) {
+      if (!fileOnly) relaySub = _signaling.relayFallbackStream.listen((event) {
         if (event.sessionId.toUpperCase() != sid) return;
         if (tunnelReady && event.channel == 'video') {
           if (request.encrypted) _acceptLiveRelay(event, transport, token, attempt);
@@ -1062,7 +1119,8 @@ class HostSessionController extends ChangeNotifier {
           sessionId: sid,
           candidatesJson: relayOnly ? '[]' : candidates,
           audioCandidatesJson: relayOnly ? '[]' : audioCandidates,
-          independentAudio: attempt.audioTransport != null,
+          fileWorkspace: fileOnly,
+        independentAudio: attempt.audioTransport != null,
         );
       }
 
@@ -1073,6 +1131,7 @@ class HostSessionController extends ChangeNotifier {
         targetClientDeviceId: request.clientId,
         candidatesJson: relayOnly ? '[]' : candidates,
         audioCandidatesJson: relayOnly ? '[]' : audioCandidates,
+        fileWorkspace: fileOnly,
         independentAudio: attempt.audioTransport != null,
       )) {
         return;
@@ -1166,7 +1225,7 @@ class HostSessionController extends ChangeNotifier {
 
       _engine.configureTransportP2pUpgrade(
         transport: transport,
-        enabled: !relayOnly,
+        enabled: !fileOnly && !relayOnly,
         stunHost: relayOnly ? null : effectiveStunHost,
         stunPort: relayOnly ? 0 : effectiveStunPort,
         initialDelayMs: 1000,
@@ -1175,6 +1234,10 @@ class HostSessionController extends ChangeNotifier {
 
       final punched = await tryDirectVideo();
       if (!attempt.active) return;
+      if (fileOnly &&
+          (!punched || !StandaloneFileChannel.isP2pRoute(_engine.getTransportRoute(transport)))) {
+        return _reject(request, 'FILE_TRANSFER_P2P_REQUIRED', fileWorkspaceP2pFailure);
+      }
       final usedRelay = !punched && await switchToRelay();
       if (!attempt.active) return;
       if (!punched && !usedRelay) {
@@ -1184,8 +1247,37 @@ class HostSessionController extends ChangeNotifier {
       if (!attempt.active) return;
       _engine.setTransportKcpEnabled(
         transport: transport,
-        enabled: punched && route.kcpEnabled,
+        enabled: !fileOnly && punched && route.kcpEnabled,
       );
+      if (fileOnly) {
+        final tag = material.authTag32;
+        final verified = await _waitFileHostAuth(address, tag, 5500);
+        if (!attempt.active || !filesAllowed()) return;
+        if (verified == 0) {
+          return _reject(request, 'FILE_TRANSFER_P2P_REQUIRED', fileWorkspaceP2pFailure);
+        }
+        if (verified != 1) {
+          return _reject(request, 'INVALID_ACCESS_CODE', 'File session authentication failed');
+        }
+        final workspace = attempt.standaloneFiles = StandaloneFileChannel(
+          isHost: true,
+          send: (type, bytes) => _engine.sendTransportPacket(transport, type, bytes),
+          receive: (limit) => _engine.receiveTransportPacket(transport, limit, 0),
+          allowed: () => attempt.active && filesAllowed(),
+          route: () => _engine.getTransportRoute(transport),
+          onPeerReady: () => filePeerReady = true,
+        );
+        attempt.fileWorkspace = HostFileWorkspace(
+          workspace.aux,
+          direct: () => attempt.active,
+          fileAllowed: filesAllowed,
+          roots: allowedRoots,
+        );
+        tunnelReady = true;
+        workspace.start();
+        await workspace.ended;
+        return;
+      }
       final tag = material.authTag32;
       final capture = HostCaptureConfig.fromSettings(
         settings,
@@ -1253,17 +1345,6 @@ class HostSessionController extends ChangeNotifier {
           reliableUnderlyingTransport:
               attempt.relay != null || route.kcpEnabled,
         );
-        if (request.encrypted && (Platform.isLinux || Platform.isMacOS)) {
-          attempt.fileWorkspace = HostFileWorkspace(
-            aux,
-            direct: () {
-              if (!attempt.active) return false;
-              final route = _engine.getTransportRoute(transport);
-              return route >= 1 && route <= 3;
-            },
-            fileAllowed: () => _settings().hostAllowFileTransfer,
-          );
-        }
         if (request.encrypted) {
           attempt.portMapping = HostPortMapping(
             aux,
@@ -1401,7 +1482,7 @@ class HostSessionController extends ChangeNotifier {
       if (attempt.active) {
         if (identical(_attempt, attempt)) _error = '无法建立远程控制连接。';
         if (!tunnelReady) {
-          _reject(request, 'TRANSPORT_ERROR', 'Cannot start Mac host session');
+          _reject(request, 'TRANSPORT_ERROR', fileOnly ? 'Cannot start file session' : 'Cannot start Mac host session');
         }
       }
     } finally {
@@ -1411,7 +1492,10 @@ class HostSessionController extends ChangeNotifier {
           _settings().hostLockScreenAfterSession;
       if (attempt.active) {
         if (authenticated) {
-          _signalEnd(request, failed: !attempt.streaming, reason: endReason);
+          _signalEnd(request,
+            failed: fileOnly ? !filePeerReady : !attempt.streaming,
+            reason: endReason,
+          );
         }
         attempt.cancelled.complete();
       }
@@ -1421,6 +1505,7 @@ class HostSessionController extends ChangeNotifier {
       if (attempt.aux != null) await _platform.setHostGamepadReports(const []);
       attempt.portMapping?.dispose();
       attempt.fileWorkspace?.dispose();
+      attempt.standaloneFiles?.close();
       attempt.aux?.dispose();
       await relaySub?.cancel();
       attempt.relay?.close();
@@ -1441,6 +1526,7 @@ class HostSessionController extends ChangeNotifier {
       _engine.destroyTransport(transport);
       material?.aesKey32.fillRange(0, 32, 0);
       material?.authTag32.fillRange(0, 32, 0);
+      if (identical(_standaloneAttempt, attempt)) _standaloneAttempt = null;
       if (identical(_replacement, attempt)) _replacement = null;
       if (identical(_attempt, attempt)) {
         _attempt = null;
@@ -2098,6 +2184,7 @@ class HostSessionController extends ChangeNotifier {
     if (_usesLinuxAuthorization) unawaited(_releaseRemotePermissions());
     _signaling.setAllowRemote(false);
     disconnectAllExtendedDisplays(notifyPeers: true);
+    disconnectStandaloneFiles();
     _end();
     unawaited(_incoming.cancel());
     unawaited(_ended.cancel());
@@ -2173,9 +2260,10 @@ class _HostAttempt implements _ActiveSignal {
   AuxTransferChannel? aux;
   HostPortMapping? portMapping;
   HostFileWorkspace? fileWorkspace;
+  AuxTransferProgressEvent? transfer;
+  StandaloneFileChannel? standaloneFiles;
   Timer? auxPoll;
   SessionClipboard? clipboard;
-  AuxTransferProgressEvent? transfer;
 
   @override
   Future<T?> race<T>(Future<T> future, Duration timeout) =>
@@ -2229,6 +2317,11 @@ Future<bool> _punch(int address, Uint8List token, String candidates) =>
           )
           .success,
     );
+
+Future<int> _waitFileHostAuth(int address, Uint8List tag, int timeoutMs) =>
+    Isolate.run(() => OsmiumEngine().waitFileHostAuth(
+      Pointer<Void>.fromAddress(address), tag, timeoutMs,
+    ));
 
 Future<(int, int)> _startHost(
   int address,

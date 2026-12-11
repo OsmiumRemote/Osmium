@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
@@ -742,7 +742,7 @@
   <data name="Set_DeviceRenameCleared" xml:space="preserve"><value>已恢复设备默认名称</value></data>
   <data name="Host_AlertConnectedTitle" xml:space="preserve"><value>远程控制已连接</value></data>
   <data name="Host_AlertConnectedBodyFmt" xml:space="preserve"><value>{0}正在远程控制本计算机</value></data>
-  <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>剪贴板与文件传输</value></data>
+  <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>剪贴板</value></data>
   <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>共享剪贴板</value></data>
   <data name="Session_FileTransferHeader" xml:space="preserve"><value>文件传输</value></data>
   <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>已开启文件传输</value></data>
@@ -756,7 +756,7 @@
   <data name="Session_ToastFileTooLargeFmt" xml:space="preserve"><value>文件总大小超出单次传输上限（{0} MB）</value></data>
   <data name="Session_ToastFileDirectionBlocked" xml:space="preserve"><value>当前文件传输方向设置不允许该方向传输</value></data>
   <data name="Session_ToastFileTransferFailed" xml:space="preserve"><value>文件传输失败，请重新复制再试</value></data>
-  <data name="Set_SecClipboardTransfer" xml:space="preserve"><value>剪贴板与文件传输</value></data>
+  <data name="Set_SecClipboardTransfer" xml:space="preserve"><value>剪贴板</value></data>
   <data name="Set_SharedClipboardDefault" xml:space="preserve"><value>默认开启共享剪贴板</value></data>
   <data name="Set_SharedClipboardDefaultDesc" xml:space="preserve"><value>在设备之间双向同步剪贴板内容，可在远控窗口菜单中调整本次会话设置。</value></data>
   <data name="Set_SharedClipboardImages" xml:space="preserve"><value>同步剪贴板图片</value></data>
@@ -1337,6 +1337,12 @@
   <data name="Lan_ErrorTrustFull" xml:space="preserve"><value>配对名额已满，请先移除不再使用的设备</value></data>
   <data name="Lan_ErrorUnavailable" xml:space="preserve"><value>连接失败，请确认两台电脑在同一局域网，且被控电脑已开启局域网接入</value></data>
   <data name="Peer_UploadFilesAction" xml:space="preserve"><value>上传文件</value></data>
+  <data name="FileTransfer_Connect" xml:space="preserve"><value>连接文件传输</value></data>
+  <data name="FileTransfer_ConnectedFmt" xml:space="preserve"><value>已连接到 {0}</value></data>
+  <data name="FileTransfer_StandaloneDenied" xml:space="preserve"><value>对端尚未允许独立文件传输。</value></data>
+  <data name="FileTransfer_ChannelUnavailable" xml:space="preserve"><value>无法连接文件通道。</value></data>
+  <data name="Host_StandaloneFileTransfer" xml:space="preserve"><value>允许独立文件传输</value></data>
+  <data name="Host_StandaloneFileTransferDescription" xml:space="preserve"><value>允许同一账号的设备单独连接并浏览、上传和下载本机用户文件夹中的文件。</value></data>
   <data name="FileTransfer_Title" xml:space="preserve"><value>文件传输</value></data>
   <data name="FileTransfer_LocalComputer" xml:space="preserve"><value>本机</value></data>
   <data name="FileTransfer_Enable" xml:space="preserve"><value>开启文件传输</value></data>
@@ -1394,6 +1400,7 @@
   <data name="FileTransfer_Transferring" xml:space="preserve"><value>传输中</value></data>
   <data name="FileTransfer_Saved" xml:space="preserve"><value>已保存</value></data>
   <data name="FileTransfer_Cancelled" xml:space="preserve"><value>已取消</value></data>
+  <data name="FileTransfer_P2pRequired" xml:space="preserve"><value>无法建立 P2P 直连。文件传输仅支持 P2P。</value></data>
   <data name="FileTransfer_DirectDisconnected" xml:space="preserve"><value>P2P直连已断开。</value></data>
   <data name="FileTransfer_UpdateRemote" xml:space="preserve"><value>请将远端Osmium更新到支持此页面的版本。</value></data>
   <data name="FileTransfer_TransferDenied" xml:space="preserve"><value>远端文件传输权限或方向受限。</value></data>
@@ -1559,4 +1566,7 @@
   <data name="Host_DisplayBehaviorExtend" xml:space="preserve"><value>激活此显示器</value></data>
   <data name="Host_DisplayBehaviorPrimary" xml:space="preserve"><value>设为主显示器</value></data>
   <data name="Host_DisplayBehaviorOnly" xml:space="preserve"><value>仅使用此显示器</value></data>
+  <data name="FileTransfer_StandaloneDeniedWindows" xml:space="preserve"><value>请在目标 Windows 的「设置 → 常规 → 文件传输」中开启独立文件传输。</value></data>
+  <data name="FileTransfer_StandaloneDeniedMac" xml:space="preserve"><value>请在目标 Mac 的本机页授权文件访问，或在「设置 → 文件传输」中开启。</value></data>
+  <data name="FileTransfer_EditPath" xml:space="preserve"><value>输入路径，按回车访问</value></data>
 </root>
