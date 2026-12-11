@@ -1,10 +1,17 @@
 #include "osmium_plugin.h"
+#include "session_clipboard.h"
 
 #include "LinuxDesktop.h"
 #include "LinuxFrameSink.h"
 
 #include <cstring>
 #include <string>
+#include <vector>
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 namespace {
 using osmium::mobile::CopyLinuxPixelFrame;
@@ -109,6 +116,94 @@ bool BoolArg(FlMethodCall* call, const char* key) {
 const char* StringArg(FlMethodCall* call, const char* key) {
   auto* value = Argument(call, key);
   return value && fl_value_get_type(value) == FL_VALUE_TYPE_STRING ? fl_value_get_string(value) : nullptr;
+}
+
+void ChooseClipboardFileDestination(GtkWindow* window, FlMethodCall* call) {
+  auto* dialog = gtk_file_chooser_native_new("选择粘贴位置", window,
+      GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER, "粘贴到此处", "取消");
+  gtk_native_dialog_set_modal(GTK_NATIVE_DIALOG(dialog), TRUE);
+  g_signal_connect_data(dialog, "response", G_CALLBACK(+[](GtkNativeDialog* dialog, int response, gpointer data) {
+    g_autoptr(FlValue) value = nullptr;
+    if (response == GTK_RESPONSE_ACCEPT) {
+      g_autofree gchar* path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+      if (path) {
+        g_autofree gchar* utf8 = g_filename_to_utf8(path, -1, nullptr, nullptr, nullptr);
+        if (utf8) value = fl_value_new_string(utf8);
+      }
+    }
+    Respond(FL_METHOD_CALL(data), value);
+    g_object_unref(dialog);
+  }), g_object_ref(call), +[](gpointer data, GClosure*) { g_object_unref(data); }, G_CONNECT_DEFAULT);
+  gtk_native_dialog_show(GTK_NATIVE_DIALOG(dialog));
+}
+
+bool SafeClipboardName(const std::string& name) {
+  return !name.empty() && name != "." && name != ".." &&
+      name.find_first_of("/\\") == std::string::npos;
+}
+
+bool MoveClipboardFile(int source, int target, const std::string& name) {
+  return syscall(SYS_renameat2, source, name.c_str(), target, name.c_str(), RENAME_NOREPLACE) == 0;
+}
+
+bool PublishStagedClipboardFiles(FlMethodCall* call) {
+  const char* path = StringArg(call, "targetDirectory");
+  const char* staging = StringArg(call, "stagingName");
+  auto* list = Argument(call, "roots");
+  if (!path || !g_path_is_absolute(path) || !staging || !g_str_has_prefix(staging, ".osmium-receive-") ||
+      !SafeClipboardName(staging) || !list || fl_value_get_type(list) != FL_VALUE_TYPE_LIST) {
+    return false;
+  }
+  const size_t count = fl_value_get_length(list);
+  if (!count || count > 10000) return false;
+  std::vector<std::string> roots;
+  for (size_t i = 0; i < count; ++i) {
+    auto* value = fl_value_get_list_value(list, i);
+    if (!value || fl_value_get_type(value) != FL_VALUE_TYPE_STRING) return false;
+    const char* name = fl_value_get_string(value);
+    if (!name || !SafeClipboardName(name)) return false;
+    roots.emplace_back(name);
+  }
+
+  const int destination = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (destination < 0) return false;
+  const int payload = openat(destination, staging, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (payload < 0) {
+    close(destination);
+    return false;
+  }
+  std::vector<struct stat> moved;
+  bool ready = true;
+  for (const auto& name : roots) {
+    struct stat info;
+    if (fstatat(destination, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) == 0 ||
+        fstatat(payload, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) != 0 ||
+        (!S_ISREG(info.st_mode) && !S_ISDIR(info.st_mode))) {
+      ready = false;
+      break;
+    }
+    moved.push_back(info);
+  }
+  size_t published = 0;
+  if (ready) {
+    while (published < count && MoveClipboardFile(payload, destination, roots[published])) {
+      ++published;
+    }
+  }
+  const bool success = published == count;
+  if (!success) {
+    while (published > 0) {
+      const auto& name = roots[--published];
+      struct stat current;
+      if (fstatat(destination, name.c_str(), &current, AT_SYMLINK_NOFOLLOW) == 0 &&
+          current.st_dev == moved[published].st_dev && current.st_ino == moved[published].st_ino) {
+        MoveClipboardFile(destination, payload, name);
+      }
+    }
+  }
+  close(payload);
+  close(destination);
+  return success;
 }
 
 void CreateSurface(DesktopBridge& bridge, FlMethodCall* call) {
@@ -221,6 +316,7 @@ void OpenFileWindow(GtkApplication* application, const char* port,
 
 void Methods(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   auto& bridge = *static_cast<DesktopBridge*>(data);
+  if (HandleSessionClipboard(bridge.window, call)) return;
   const std::string method = fl_method_call_get_name(call);
   if (method == "openFileTransferWindow") {
     const auto* port = StringArg(call, "port");
@@ -294,6 +390,10 @@ void Methods(FlMethodChannel*, FlMethodCall* call, gpointer data) {
       if (uri) gtk_show_uri_on_window(bridge.window, uri, GDK_CURRENT_TIME, nullptr);
     }
     Respond(call);
+  } else if (method == "chooseClipboardFileDestination") {
+    ChooseClipboardFileDestination(bridge.window, call);
+  } else if (method == "publishStagedClipboardFiles") {
+    RespondBool(call, PublishStagedClipboardFiles(call));
   } else if (method == "setFullScreen") {
     if (BoolArg(call, "enabled")) gtk_window_fullscreen(bridge.window);
     else gtk_window_unfullscreen(bridge.window);

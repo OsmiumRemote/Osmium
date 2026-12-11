@@ -12,6 +12,10 @@ class SettingsRepository {
   static const _kDeviceSecret = 'osmium_device_secret';
   static const _kDeviceName = 'osmium_device_name';
   static const _kSettings = 'osmium_settings_v1';
+  static const _defaultSettings = OsmiumSettings(
+    resolutionSource: StreamDisplaySource.host,
+    frameRateSource: StreamDisplaySource.controller,
+  );
   static const _kHistory = 'osmium_conn_history_v1';
   static const _kSessionProfiles = 'osmium_session_profiles_v1';
   static const _kLastAnnouncedUpdate = 'osmium_last_announced_update';
@@ -90,19 +94,12 @@ class SettingsRepository {
   Future<OsmiumSettings> loadSettings() async {
     final prefs = await _ensurePrefs();
     final raw = prefs.getString(_kSettings);
-    if (raw == null || raw.isEmpty) {
-      return Platform.isAndroid
-          ? const OsmiumSettings(
-              resolutionSource: StreamDisplaySource.host,
-              frameRateSource: StreamDisplaySource.controller,
-            )
-          : const OsmiumSettings();
-    }
+    if (raw == null || raw.isEmpty) return _defaultSettings;
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       return OsmiumSettings.fromJson(map);
     } catch (_) {
-      return const OsmiumSettings();
+      return _defaultSettings;
     }
   }
 

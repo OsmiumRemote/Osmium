@@ -12,12 +12,15 @@ import '../../core/models/host_status.dart';
 import '../../core/constants/osmium_constants.dart';
 import '../../core/models/osmium_settings.dart';
 import '../../core/models/remote_session_profile.dart';
+import '../../services/session/host_session_controller.dart';
 import '../../services/session/remote_session_controller.dart';
+import '../../services/engine/platform_bridge.dart';
 import '../../state/app_controller.dart';
 import '../theme/osmium_mac_theme.dart';
 import '../widgets/osmium_card.dart';
 import '../widgets/osmium_dialogs.dart';
 import 'captcha_webview_page.dart';
+import 'clipboard_session_status.dart';
 
 class RemoteSessionPage extends ConsumerStatefulWidget {
   const RemoteSessionPage({super.key, required this.request, this.controller});
@@ -35,18 +38,25 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
   late final RemoteSessionController _session;
   final _focus = FocusNode();
   late final AppLifecycleListener _lifecycle;
+  late final HostSessionController _host;
+  late final bool Function() _hostClipboardWatch;
   bool _fullScreen = false;
   bool _wasFullScreen = false;
   bool _showToolbar = false;
   bool _closing = false;
+  bool _showClipboardStatus = true;
   bool _starting = false;
   int _buttons = 0;
   Offset _scrollRemainder = Offset.zero;
+  ({NativeVideoGeometryEvent geometry, int textureId})? _presentedFrame;
+  NativeVideoGeometryEvent? _pendingGeometry;
+  int? _fittedTexture;
 
   @override
   void initState() {
     super.initState();
     final app = ref.read(appControllerProvider);
+    _host = app.host;
     final deviceId = widget.request.targetDeviceId;
     final profile = app.sessionProfileFor(deviceId);
     _session =
@@ -82,6 +92,16 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
                 },
               ))
           ..addListener(_onSessionChanged);
+    _hostClipboardWatch = () => !_session.watchesLocalClipboard;
+    _host.shouldWatchClipboard = _hostClipboardWatch;
+    ref.listenManual(
+      appControllerProvider.select(
+        (app) => app.settings.clipboardInlineLimitMiB,
+      ),
+      (_, limit) => _session.applySettings(
+        _session.settings.copyWith(clipboardInlineLimitMiB: limit),
+      ),
+    );
     _lifecycle = AppLifecycleListener(
       onInactive: _loseFocus,
       onHide: _loseFocus,
@@ -183,6 +203,9 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
 
   @override
   void dispose() {
+    if (_host.shouldWatchClipboard == _hostClipboardWatch) {
+      _host.shouldWatchClipboard = null;
+    }
     _lifecycle.dispose();
     _focus.dispose();
     _session.removeListener(_onSessionChanged);
@@ -287,16 +310,63 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
     };
   }
 
+  void _presentAfterLayout(NativeVideoGeometryEvent geometry) {
+    if (identical(_pendingGeometry, geometry)) return;
+    _pendingGeometry = geometry;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || _closing || !identical(_session.videoGeometry, geometry)) {
+        return;
+      }
+      final shouldFit = _fittedTexture != geometry.textureId &&
+          !_fullScreen &&
+          !_session.isExtendedDisplay &&
+          _session.settings.sessionWindowMode != SessionWindowMode.fullScreen;
+      final bridge = _session.platformBridge;
+      final textureId = await bridge.presentVideoGeometry(
+        geometry,
+        fitToolbarHeight: shouldFit ? 52 : null,
+      );
+      if (textureId == null ||
+          !mounted ||
+          _closing ||
+          _session.textureId != geometry.textureId) {
+        return;
+      }
+      if (shouldFit) _fittedTexture = geometry.textureId;
+      if (!identical(_session.videoGeometry, geometry)) return;
+      setState(() {
+        _presentedFrame = (geometry: geometry, textureId: textureId);
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !_closing &&
+            identical(_presentedFrame?.geometry, geometry)) {
+          unawaited(bridge.discardSupersededVideoTextures(geometry));
+        }
+      });
+    });
+  }
+
   Widget _video(BuildContext context) {
-    if (!_session.hasReceivedFirstFrame || _session.textureId == null) {
+    final surface = _session.textureId;
+    if (!_session.hasReceivedFirstFrame || surface == null) {
       return const SizedBox.shrink();
     }
+    final next = _session.videoGeometry;
+    final presented = _presentedFrame;
+    final visible = presented?.geometry.textureId == surface ? presented : null;
+    final switching = next != null && !identical(next, visible?.geometry);
+    if (switching) {
+      _presentAfterLayout(next);
+      if (visible == null) return const SizedBox.shrink();
+    }
+    final geometry = visible?.geometry;
     final status = _session.hostStatus;
     final stats = _session.stats;
-    final width = stats.videoWidth > 0 ? stats.videoWidth : status.streamWidth;
-    final height = stats.videoHeight > 0
-        ? stats.videoHeight
-        : status.streamHeight;
+    final width = geometry?.width ??
+        (stats.videoWidth > 0 ? stats.videoWidth : status.streamWidth);
+    final height = geometry?.height ??
+        (stats.videoHeight > 0 ? stats.videoHeight : status.streamHeight);
     return Center(
       child: AspectRatio(
         aspectRatio: width > 0 && height > 0 ? width / height : 16 / 9,
@@ -312,28 +382,31 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
               },
               child: MouseRegion(
                 cursor: _remoteMouseCursor(),
-                child: Listener(
-                  behavior: HitTestBehavior.opaque,
-                  onPointerHover: (e) => _move(e, size),
-                  onPointerMove: (e) {
-                    _move(e, size);
-                    _updateButtons(e.buttons);
-                  },
-                  onPointerDown: (e) {
-                    _focus.requestFocus();
-                    _move(e, size);
-                    _updateButtons(e.buttons);
-                  },
-                  onPointerUp: (e) => _updateButtons(e.buttons),
-                  onPointerCancel: (_) => _releaseInput(),
-                  onPointerSignal: (e) {
-                    if (e is PointerScrollEvent) _scroll(e.scrollDelta);
-                  },
-                  onPointerPanZoomUpdate: (e) {
-                    if (e.panDelta != Offset.zero) _scroll(-e.panDelta);
-                  },
-                  child: RepaintBoundary(
-                    child: Texture(textureId: _session.textureId!),
+                child: IgnorePointer(
+                  ignoring: switching,
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerHover: (e) => _move(e, size),
+                    onPointerMove: (e) {
+                      _move(e, size);
+                      _updateButtons(e.buttons);
+                    },
+                    onPointerDown: (e) {
+                      _focus.requestFocus();
+                      _move(e, size);
+                      _updateButtons(e.buttons);
+                    },
+                    onPointerUp: (e) => _updateButtons(e.buttons),
+                    onPointerCancel: (_) => _releaseInput(),
+                    onPointerSignal: (e) {
+                      if (e is PointerScrollEvent) _scroll(e.scrollDelta);
+                    },
+                    onPointerPanZoomUpdate: (e) {
+                      if (e.panDelta != Offset.zero) _scroll(-e.panDelta);
+                    },
+                    child: RepaintBoundary(
+                      child: Texture(textureId: visible?.textureId ?? surface),
+                    ),
                   ),
                 ),
               ),
@@ -503,6 +576,10 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
         ],
         _item('剪贴板', null),
         _item(
+          '${_showClipboardStatus ? '✓ ' : ''}显示剪贴板同步状态',
+          () => setState(() => _showClipboardStatus = !_showClipboardStatus),
+        ),
+        _item(
           '发送剪贴板',
           s.sharedClipboardEnabled && !_session.viewOnly
               ? _session.pushLocalClipboard
@@ -642,6 +719,15 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
               ),
             ),
             const SizedBox(width: 8),
+          ],
+          if ((_showClipboardStatus ? _session.clipboard : null) case final clipboard?) ...[
+            ClipboardSessionStatus(
+              key: ObjectKey(clipboard),
+              clipboard: clipboard,
+              paused: _session.clipboardSharingPaused,
+              chooseFileDestination: _session.platformBridge.chooseClipboardFileDestination,
+            ),
+            const SizedBox(width: 6),
           ],
           Builder(
             builder: (buttonContext) => OsmiumButton(

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
@@ -56,6 +56,7 @@
   <data name="Nav_GamepadMapper" xml:space="preserve"><value>Gamepad Mapper</value></data>
   <data name="Nav_Settings" xml:space="preserve"><value>Settings</value></data>
   <data name="Title_HostStreaming" xml:space="preserve"><value>Remote Session Active</value></data>
+  <data name="Nav_LocalDeviceBadge" xml:space="preserve"><value>This device</value></data>
   <data name="Status_Online" xml:space="preserve"><value>Online</value></data>
   <data name="Status_Offline" xml:space="preserve"><value>Offline</value></data>
   <data name="Status_Streaming" xml:space="preserve"><value>Streaming</value></data>
@@ -166,6 +167,7 @@
   <data name="Set_UiFullscreen" xml:space="preserve"><value>Fullscreen</value></data>
   <data name="Set_KeepAwake" xml:space="preserve"><value>Prevent Computer Sleep</value></data>
   <data name="Set_KeepAwakeDesc" xml:space="preserve"><value>Keep this PC available for remote access by preventing automatic sleep while Osmium is running</value></data>
+  <data name="Set_ConfirmRemoteWindowClose" xml:space="preserve"><value>Confirm before closing a remote window</value></data>
   <data name="Set_CloseToTray" xml:space="preserve"><value>Hide to System Tray on Close</value></data>
   <data name="Set_HideToTrayOnMinimize" xml:space="preserve"><value>Hide Directly to System Tray on Minimize</value></data>
   <data name="Set_ShowLaunchAnimation" xml:space="preserve"><value>Launch Animation</value></data>
@@ -507,6 +509,8 @@
   <data name="Set_BossKeyAlt" xml:space="preserve"><value>Alt</value></data>
   <data name="Set_BossKeyShift" xml:space="preserve"><value>Shift</value></data>
   <data name="Set_BossKeyWin" xml:space="preserve"><value>Win</value></data>
+  <data name="Session_ConfirmWindowCloseTitle" xml:space="preserve"><value>Close the remote window?</value></data>
+  <data name="Session_ConfirmWindowCloseMessage" xml:space="preserve"><value>Closing this window will disconnect this remote session.</value></data>
   <data name="Session_DisconnectBtn" xml:space="preserve"><value>Disconnect Remote</value></data>
   <data name="Session_DisconnectTooltip" xml:space="preserve"><value>Exit remote control</value></data>
   <data name="Session_DebugInfoTitle" xml:space="preserve"><value>Live Connection &amp; Network Diagnostics</value></data>
@@ -734,14 +738,11 @@
   <data name="Host_AlertConnectedTitle" xml:space="preserve"><value>Remote Control Connected</value></data>
   <data name="Host_AlertConnectedBodyFmt" xml:space="preserve"><value>{0} is now remotely controlling this computer</value></data>
   <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>Clipboard</value></data>
-  <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>Shared Clipboard (Controller → Host)</value></data>
-  <data name="Session_FileTransferHeader" xml:space="preserve"><value>Clipboard file paste</value></data>
-  <data name="Session_ToastSharedClipboardOn" xml:space="preserve"><value>Shared clipboard enabled (Controller → Host)</value></data>
-  <data name="Session_ToastSharedClipboardOff" xml:space="preserve"><value>Shared clipboard disabled</value></data>
-  <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>File transfer enabled; copy and paste files directly</value></data>
+  <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>Shared clipboard</value></data>
+  <data name="Session_FileTransferHeader" xml:space="preserve"><value>File transfer</value></data>
+  <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>File transfer enabled</value></data>
   <data name="Session_ToastFileTransferOff" xml:space="preserve"><value>File transfer disabled</value></data>
   <data name="Session_ToastHostFileTransferDisabled" xml:space="preserve"><value>File transfer is disabled in Host settings</value></data>
-  <data name="Session_ToastClipboardTooLargeFmt" xml:space="preserve"><value>Clipboard content exceeds max sync size ({0} MB)</value></data>
   <data name="Session_FileSendingFmt" xml:space="preserve"><value>Sending to host: {0} ({1}%)</value></data>
   <data name="Session_FileReceivingFmt" xml:space="preserve"><value>Receiving from host: {0} ({1}%)</value></data>
   <data name="Session_FileSentFmt" xml:space="preserve"><value>Sent {0} item(s) to host</value></data>
@@ -752,14 +753,35 @@
   <data name="Session_ToastFileTransferFailed" xml:space="preserve"><value>File transfer failed; please copy and try again</value></data>
   <data name="Set_SecClipboardTransfer" xml:space="preserve"><value>Clipboard</value></data>
   <data name="Set_SharedClipboardDefault" xml:space="preserve"><value>Enable shared clipboard by default</value></data>
-  <data name="Set_SharedClipboardDefaultDesc" xml:space="preserve"><value>One-way sync of controller clipboard to host; can be toggled anytime in the session menu</value></data>
+  <data name="Set_SharedClipboardDefaultDesc" xml:space="preserve"><value>Sync clipboard content between devices. Change this for a session in its menu.</value></data>
   <data name="Set_SharedClipboardImages" xml:space="preserve"><value>Sync clipboard images</value></data>
-  <data name="Set_SharedClipboardImagesDesc" xml:space="preserve"><value>Sync screenshots and images in addition to plain text when shared clipboard is active</value></data>
-  <data name="Set_SharedClipboardMaxSize" xml:space="preserve"><value>Max clipboard sync size</value></data>
+  <data name="Set_SharedClipboardImagesDesc" xml:space="preserve"><value>Sync screenshots and images when shared clipboard is active</value></data>
+  <data name="Set_SharedClipboardMaxSize" xml:space="preserve"><value>Clipboard sync limit (MiB)</value></data>
+  <data name="Session_ShowClipboardStatus" xml:space="preserve"><value>Show clipboard sync status</value></data>
+  <data name="Session_ClipboardIndicator" xml:space="preserve"><value>Clipboard sync</value></data>
+  <data name="Session_ClipboardFileDone" xml:space="preserve"><value>File transfer complete</value></data>
+  <data name="Session_ClipboardTooLarge" xml:space="preserve"><value>Clipboard too large to paste</value></data>
+  <data name="Session_ClipboardController" xml:space="preserve"><value>controller</value></data>
+  <data name="Session_ClipboardHost" xml:space="preserve"><value>host</value></data>
+  <data name="Session_ClipboardSyncedFrom" xml:space="preserve"><value>Clipboard synced from the {0}</value></data>
+  <data name="Session_ClipboardSyncedTo" xml:space="preserve"><value>Clipboard synced to the {0}</value></data>
+  <data name="Session_ClipboardStatusFmt" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="Session_ClipboardSending" xml:space="preserve"><value>To the {0}</value></data>
+  <data name="Session_ClipboardReceiving" xml:space="preserve"><value>From the {0}</value></data>
+  <data name="Session_ClipboardSyncing" xml:space="preserve"><value>Syncing clipboard</value></data>
+  <data name="Session_ClipboardProgressFmt" xml:space="preserve"><value>{0} {1} / {2}</value></data>
+  <data name="Session_ClipboardFileTransferred" xml:space="preserve"><value>Clipboard file data transferred</value></data>
+  <data name="Session_ClipboardSyncFailed" xml:space="preserve"><value>Clipboard not synced</value></data>
+  <data name="Session_ClipboardFileAwaitingPaste" xml:space="preserve"><value>Clipboard files awaiting paste</value></data>
+  <data name="Session_ClipboardFileReady" xml:space="preserve"><value>Clipboard files ready to paste</value></data>
+  <data name="Session_ClipboardFileSyncing" xml:space="preserve"><value>Transferring clipboard files</value></data>
+  <data name="Session_ClipboardFileSynced" xml:space="preserve"><value>Clipboard files pasted</value></data>
+  <data name="Session_ClipboardFileSyncFailed" xml:space="preserve"><value>Clipboard file transfer failed</value></data>
+  <data name="Set_SharedClipboardMaxSizeDesc" xml:space="preserve"><value>Applies to text, rich text, and images. Content over the limit cannot be pasted.</value></data>
   <data name="Set_FileTransferDefault" xml:space="preserve"><value>Enable file transfer by default</value></data>
-  <data name="Set_FileTransferDefaultDesc" xml:space="preserve"><value>Copy and paste files directly between controller and host; can be toggled in the session menu</value></data>
+  <data name="Set_FileTransferDefaultDesc" xml:space="preserve"><value>Send and receive files from the File Transfer page. Change this for a session in its menu.</value></data>
   <data name="Set_FileTransferDirection" xml:space="preserve"><value>File transfer direction</value></data>
-  <data name="Set_FileDirBidirectional" xml:space="preserve"><value>Bidirectional (Copy &amp; Paste)</value></data>
+  <data name="Set_FileDirBidirectional" xml:space="preserve"><value>Bidirectional</value></data>
   <data name="Set_FileDirCtrlToHost" xml:space="preserve"><value>Controller → Host only</value></data>
   <data name="Set_FileDirHostToCtrl" xml:space="preserve"><value>Host → Controller only</value></data>
   <data name="Set_FileTransferMaxSize" xml:space="preserve"><value>Max single transfer size</value></data>
@@ -777,7 +799,7 @@
   <data name="Set_LocalLogsClearedFmt" xml:space="preserve"><value>Cleared {0} local log file(s) ({1} freed)</value></data>
   <data name="Set_LocalLogsEmpty" xml:space="preserve"><value>No local log files to clear</value></data>
   <data name="Host_RowAllowFileTransfer" xml:space="preserve"><value>Allow controller file transfer</value></data>
-  <data name="Host_RowAllowFileTransferDesc" xml:space="preserve"><value>Allow copying and pasting files between controller and this computer during remote sessions</value></data>
+  <data name="Host_RowAllowFileTransferDesc" xml:space="preserve"><value>Allow sending, receiving, and pasting files during remote sessions.</value></data>
   <data name="Host_SecAlerts" xml:space="preserve"><value>Host Connection Alerts</value></data>
   <data name="Host_RowNotifyOnConnect" xml:space="preserve"><value>Show Windows notification on remote connect</value></data>
   <data name="Host_RowNotifyOnConnectDesc" xml:space="preserve"><value>Display a native Windows bottom-right toast alert when a controller connects to this computer</value></data>
@@ -938,10 +960,10 @@
   <data name="Acc_WaitHoursFmt" xml:space="preserve"><value>{0}h</value></data>
   <data name="Acc_WaitMinsFmt" xml:space="preserve"><value>{0}m</value></data>
   <data name="Acc_WaitSecsFmt" xml:space="preserve"><value>{0}s</value></data>
-  <data name="Acc_ErrUsernameCooldown" xml:space="preserve"><value>Username can only be changed once per hour; please try again later</value></data>
-  <data name="Acc_ErrUsernameCooldownFmt" xml:space="preserve"><value>Username can only be changed once per hour; please try again in {0}</value></data>
-  <data name="Acc_ErrAvatarCooldown" xml:space="preserve"><value>Avatar can only be changed once per hour; please try again later</value></data>
-  <data name="Acc_ErrAvatarCooldownFmt" xml:space="preserve"><value>Avatar can only be changed once per hour; please try again in {0}</value></data>
+  <data name="Acc_ErrUsernameCooldown" xml:space="preserve"><value>Your display name was changed recently. Try again later.</value></data>
+  <data name="Acc_ErrUsernameCooldownFmt" xml:space="preserve"><value>Try changing your display name again in {0}.</value></data>
+  <data name="Acc_ErrAvatarCooldown" xml:space="preserve"><value>Your avatar was changed recently. Try again later.</value></data>
+  <data name="Acc_ErrAvatarCooldownFmt" xml:space="preserve"><value>Try changing your avatar again in {0}.</value></data>
   <data name="Acc_ErrEmailCooldown" xml:space="preserve"><value>Email can only be changed once every 24 hours; please try again later</value></data>
   <data name="Acc_ErrEmailCooldownFmt" xml:space="preserve"><value>Email can only be changed once every 24 hours; please try again in {0}</value></data>
   <data name="Acc_ErrPasswordResetCooldown" xml:space="preserve"><value>Password can only be reset once every 24 hours; please try again later</value></data>

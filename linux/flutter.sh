@@ -11,6 +11,7 @@ for name in pubspec.yaml pubspec.lock analysis_options.yaml; do
     cp -- "$shared/$name" "$project/$name"
   fi
 done
+ln -sfnT -- "$shared/../shared" "$project/../shared"
 for name in assets lib; do
   ln -sfnT -- "$shared/$name" "$project/$name"
 done

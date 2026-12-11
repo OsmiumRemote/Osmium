@@ -784,6 +784,8 @@ public sealed class OsmiumSettings
         set;
     } = false;
 
+    public bool ConfirmRemoteWindowClose { get; set; } = true;
+
     public bool HideToTrayOnMinimize
     {
         get;
@@ -868,7 +870,7 @@ public sealed class OsmiumSettings
     {
         get;
         set;
-    } = 8;
+    } = 5;
 
     public bool EnableFileTransfer
     {

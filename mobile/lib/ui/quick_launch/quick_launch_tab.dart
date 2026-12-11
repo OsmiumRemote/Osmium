@@ -533,31 +533,16 @@ class _EmptyQuickLaunchCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (theme.platform == TargetPlatform.android)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Image.asset(
-                'assets/images/osmium_logo.png',
-                width: 56,
-                height: 56,
-                fit: BoxFit.cover,
-              ),
-            )
-          else
-            Container(
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Image.asset(
+              'assets/images/osmium_logo.png',
               width: 56,
               height: 56,
-              decoration: BoxDecoration(
-                color: OsmiumColors.directBg(isDark),
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: Icon(
-                Icons.cloud_outlined,
-                size: 28,
-                color: OsmiumColors.brand(isDark),
-              ),
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
             ),
+          ),
           const SizedBox(height: 16),
           Text(
             title,

@@ -63,8 +63,6 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
   Alignment _floatingAlignment = const Alignment(0.85, 0.9);
   bool _floatingCollapsed = false;
 
-  bool get _android => defaultTargetPlatform == TargetPlatform.android;
-
   @override
   void initState() {
     super.initState();
@@ -121,7 +119,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     }
     final floating = _shownMode == KeyboardOverlayMode.floatingIme;
     final directPhoneIme =
-        _android && _shownMode == KeyboardOverlayMode.systemIme && !_draftMode;
+        _shownMode == KeyboardOverlayMode.systemIme && !_draftMode;
     notifier.value = floating || directPhoneIme ? 0 : _barHeight * _shown;
   }
 
@@ -505,7 +503,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     if (widget.mode == KeyboardOverlayMode.floatingIme) {
       return _buildFloatingKeyboard(context, isZh);
     }
-    if (_android && isIme && !_draftMode) return const SizedBox.shrink();
+    if (isIme && !_draftMode) return const SizedBox.shrink();
     if (_shownMode == KeyboardOverlayMode.floatingIme) {
       return const SizedBox.shrink();
     }
@@ -645,7 +643,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
                       ),
                       alignment: Alignment.center,
                       child: _comboMode
-                          ? const Icon(
+                          ? Icon(
                               Icons.check_rounded,
                               size: 13,
                               color: OsmiumColors.onBrand,

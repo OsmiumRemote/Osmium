@@ -277,6 +277,10 @@ class HostSessionController extends ChangeNotifier {
   DateTime? get streamingSince => _attempt?.streamingSince;
   bool get canSendClipboard =>
       streaming && _attempt?.aux?.canSendClipboard == true;
+  SessionClipboard? get clipboard => streaming ? _attempt?.clipboard : null;
+  bool Function()? shouldWatchClipboard;
+
+  bool get clipboardSharingPaused => !_settings().hostAllowClipboard;
   bool get canSendFile => streaming && _attempt?.aux?.canSendFile == true;
   AuxTransferProgressEvent? get transfer => _attempt?.transfer;
 
@@ -1368,28 +1372,17 @@ class HostSessionController extends ChangeNotifier {
         aux.sendFeatureConfig(
           sharedClipboard: settings.hostAllowClipboard,
           fileTransfer: settings.hostAllowFileTransfer,
+          clipboardInlineLimitBytes: settings.clipboardInlineLimitBytes,
         );
-        bool canShareClipboard() =>
-            attempt.active &&
-            attempt.streaming &&
-            _settings().hostAllowClipboard;
         attempt.clipboard = SessionClipboard(
           platform: _platform,
           channel: aux,
-          canShare: canShareClipboard,
-          canWatch: () => _settings().hostAllowFileTransfer,
-          host: true,
+          canShare: () => attempt.active && attempt.streaming,
+          canWatch: () => shouldWatchClipboard?.call() ?? true,
+          onChanged: () {
+            if (attempt.active) _changed();
+          },
         );
-        aux.clipboardTextStream.listen((text) {
-          if (attempt.active && _settings().hostAllowClipboard) {
-            unawaited(_platform.writeSessionClipboard(text));
-          }
-        });
-        aux.clipboardImageStream.listen((bmp) {
-          if (attempt.active && _settings().hostAllowClipboard) {
-            unawaited(_platform.writeSessionClipboard(bmp));
-          }
-        });
         aux.filesReceivedStream.listen((paths) {
           if (attempt.active && _settings().hostAllowFileTransfer) {
             unawaited(_platform.writeSessionClipboard(paths));
@@ -1414,6 +1407,7 @@ class HostSessionController extends ChangeNotifier {
           aux.sendFeatureConfig(
             sharedClipboard: current.hostAllowClipboard,
             fileTransfer: current.hostAllowFileTransfer,
+            clipboardInlineLimitBytes: current.clipboardInlineLimitBytes,
           );
           if (!drainingAux) drainAux();
           final reports = _engine.pollHostGamepads(handle);
@@ -1439,6 +1433,19 @@ class HostSessionController extends ChangeNotifier {
         if (!attempt.streaming && status == 1) {
           attempt.streaming = true;
           attempt.streamingSince = DateTime.now();
+          final aux = attempt.aux;
+          if (Platform.isMacOS &&
+              aux != null &&
+              request.sameAccountVerified &&
+              request.encrypted) {
+            unawaited(
+              _platform.desktopWallpaperPreview().then((bytes) {
+                if (attempt.active && attempt.streaming && bytes != null) {
+                  aux.sendDesktopWallpaper(bytes);
+                }
+              }),
+            );
+          }
           final current = _settings();
           attempt.lockWindow = current.hostLockWindowDuringRemote;
           unawaited(

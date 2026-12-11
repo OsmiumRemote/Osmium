@@ -83,6 +83,7 @@ class OsmiumEngine {
 
   bool get isAvailable => _bindings != null;
   bool get supportsAv1 => _bindings?.supportsAv1 ?? !Platform.isIOS;
+  bool get supportsDirectRecovery => _bindings?.getDirectStandbyStatus != null;
 
   NativeKeyPair? generateKeyPair() {
     final b = _bindings;

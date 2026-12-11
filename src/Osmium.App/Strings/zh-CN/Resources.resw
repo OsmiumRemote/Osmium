@@ -56,6 +56,7 @@
   <data name="Nav_GamepadMapper" xml:space="preserve"><value>手柄映射</value></data>
   <data name="Nav_Settings" xml:space="preserve"><value>设置</value></data>
   <data name="Title_HostStreaming" xml:space="preserve"><value>正在被远程控制</value></data>
+  <data name="Nav_LocalDeviceBadge" xml:space="preserve"><value>本机</value></data>
   <data name="Status_Online" xml:space="preserve"><value>在线</value></data>
   <data name="Status_Offline" xml:space="preserve"><value>离线</value></data>
   <data name="Status_Streaming" xml:space="preserve"><value>被控中</value></data>
@@ -166,6 +167,7 @@
   <data name="Set_UiFullscreen" xml:space="preserve"><value>全屏</value></data>
   <data name="Set_KeepAwake" xml:space="preserve"><value>防止电脑休眠</value></data>
   <data name="Set_KeepAwakeDesc" xml:space="preserve"><value>Osmium运行时阻止电脑因空闲自动休眠，保持远程访问可用</value></data>
+  <data name="Set_ConfirmRemoteWindowClose" xml:space="preserve"><value>关闭远控窗口前确认</value></data>
   <data name="Set_CloseToTray" xml:space="preserve"><value>关闭时隐藏到系统托盘</value></data>
   <data name="Set_HideToTrayOnMinimize" xml:space="preserve"><value>最小化时直接隐藏到系统托盘</value></data>
   <data name="Set_ShowLaunchAnimation" xml:space="preserve"><value>开屏动画</value></data>
@@ -507,6 +509,8 @@
   <data name="Set_BossKeyAlt" xml:space="preserve"><value>Alt</value></data>
   <data name="Set_BossKeyShift" xml:space="preserve"><value>Shift</value></data>
   <data name="Set_BossKeyWin" xml:space="preserve"><value>Win</value></data>
+  <data name="Session_ConfirmWindowCloseTitle" xml:space="preserve"><value>关闭远控窗口？</value></data>
+  <data name="Session_ConfirmWindowCloseMessage" xml:space="preserve"><value>关闭窗口会断开这条远程连接。</value></data>
   <data name="Session_DisconnectBtn" xml:space="preserve"><value>断开远程连接</value></data>
   <data name="Session_DisconnectTooltip" xml:space="preserve"><value>退出远程控制</value></data>
   <data name="Session_DebugInfoTitle" xml:space="preserve"><value>实时连接与网络调试信息</value></data>
@@ -734,14 +738,11 @@
   <data name="Host_AlertConnectedTitle" xml:space="preserve"><value>远程控制已连接</value></data>
   <data name="Host_AlertConnectedBodyFmt" xml:space="preserve"><value>{0}正在远程控制本计算机</value></data>
   <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>剪贴板</value></data>
-  <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>共享剪切板</value></data>
-  <data name="Session_FileTransferHeader" xml:space="preserve"><value>剪贴板文件粘贴</value></data>
-  <data name="Session_ToastSharedClipboardOn" xml:space="preserve"><value>已开启共享剪切板</value></data>
-  <data name="Session_ToastSharedClipboardOff" xml:space="preserve"><value>已关闭共享剪切板</value></data>
-  <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>已开启文件传输，可直接复制粘贴文件</value></data>
+  <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>共享剪贴板</value></data>
+  <data name="Session_FileTransferHeader" xml:space="preserve"><value>文件传输</value></data>
+  <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>已开启文件传输</value></data>
   <data name="Session_ToastFileTransferOff" xml:space="preserve"><value>已关闭文件传输</value></data>
   <data name="Session_ToastHostFileTransferDisabled" xml:space="preserve"><value>被控端已在设置中关闭文件传输权限</value></data>
-  <data name="Session_ToastClipboardTooLargeFmt" xml:space="preserve"><value>剪切板内容超出单次同步上限（{0} MB）</value></data>
   <data name="Session_FileSendingFmt" xml:space="preserve"><value>正在发送到被控端：{0}（{1}%）</value></data>
   <data name="Session_FileReceivingFmt" xml:space="preserve"><value>正在从被控端接收：{0}（{1}%）</value></data>
   <data name="Session_FileSentFmt" xml:space="preserve"><value>已发送{0}个项目到被控端</value></data>
@@ -751,15 +752,36 @@
   <data name="Session_ToastFileDirectionBlocked" xml:space="preserve"><value>当前文件传输方向设置不允许该方向传输</value></data>
   <data name="Session_ToastFileTransferFailed" xml:space="preserve"><value>文件传输失败，请重新复制再试</value></data>
   <data name="Set_SecClipboardTransfer" xml:space="preserve"><value>剪贴板</value></data>
-  <data name="Set_SharedClipboardDefault" xml:space="preserve"><value>默认开启共享剪切板</value></data>
-  <data name="Set_SharedClipboardDefaultDesc" xml:space="preserve"><value>由主控端单向同步文本与图片到被控端，也可在远控窗口菜单中随时开关</value></data>
-  <data name="Set_SharedClipboardImages" xml:space="preserve"><value>同步剪切板图片</value></data>
-  <data name="Set_SharedClipboardImagesDesc" xml:space="preserve"><value>开启共享剪切板时，除纯文本外同时同步截图与图片</value></data>
-  <data name="Set_SharedClipboardMaxSize" xml:space="preserve"><value>剪切板单次同步大小上限</value></data>
+  <data name="Set_SharedClipboardDefault" xml:space="preserve"><value>默认开启共享剪贴板</value></data>
+  <data name="Set_SharedClipboardDefaultDesc" xml:space="preserve"><value>在设备之间双向同步剪贴板内容，可在远控窗口菜单中调整本次会话设置。</value></data>
+  <data name="Set_SharedClipboardImages" xml:space="preserve"><value>同步剪贴板图片</value></data>
+  <data name="Set_SharedClipboardImagesDesc" xml:space="preserve"><value>共享剪贴板开启时同步截图和图片</value></data>
+  <data name="Set_SharedClipboardMaxSize" xml:space="preserve"><value>剪贴板同步上限（MiB）</value></data>
+  <data name="Session_ShowClipboardStatus" xml:space="preserve"><value>显示剪贴板同步状态</value></data>
+  <data name="Session_ClipboardIndicator" xml:space="preserve"><value>剪贴板同步状态</value></data>
+  <data name="Session_ClipboardFileDone" xml:space="preserve"><value>文件传输完成</value></data>
+  <data name="Session_ClipboardTooLarge" xml:space="preserve"><value>剪贴板过大，无法粘贴</value></data>
+  <data name="Session_ClipboardController" xml:space="preserve"><value>控制端</value></data>
+  <data name="Session_ClipboardHost" xml:space="preserve"><value>被控端</value></data>
+  <data name="Session_ClipboardSyncedFrom" xml:space="preserve"><value>剪贴板已从{0}同步</value></data>
+  <data name="Session_ClipboardSyncedTo" xml:space="preserve"><value>剪贴板已同步至{0}</value></data>
+  <data name="Session_ClipboardStatusFmt" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="Session_ClipboardSending" xml:space="preserve"><value>发送至{0}</value></data>
+  <data name="Session_ClipboardReceiving" xml:space="preserve"><value>从{0}接收</value></data>
+  <data name="Session_ClipboardSyncing" xml:space="preserve"><value>正在同步剪贴板</value></data>
+  <data name="Session_ClipboardProgressFmt" xml:space="preserve"><value>{0} {1} / {2}</value></data>
+  <data name="Session_ClipboardFileTransferred" xml:space="preserve"><value>剪贴板文件数据已传输</value></data>
+  <data name="Session_ClipboardSyncFailed" xml:space="preserve"><value>剪贴板未同步</value></data>
+  <data name="Session_ClipboardFileAwaitingPaste" xml:space="preserve"><value>剪贴板文件等待对方粘贴</value></data>
+  <data name="Session_ClipboardFileReady" xml:space="preserve"><value>剪贴板文件已就绪，可粘贴</value></data>
+  <data name="Session_ClipboardFileSyncing" xml:space="preserve"><value>正在传输剪贴板文件</value></data>
+  <data name="Session_ClipboardFileSynced" xml:space="preserve"><value>已粘贴剪贴板文件</value></data>
+  <data name="Session_ClipboardFileSyncFailed" xml:space="preserve"><value>剪贴板文件传输失败</value></data>
+  <data name="Set_SharedClipboardMaxSizeDesc" xml:space="preserve"><value>适用于文本、富文本和图片，超过上限的内容无法粘贴。</value></data>
   <data name="Set_FileTransferDefault" xml:space="preserve"><value>默认开启文件传输</value></data>
-  <data name="Set_FileTransferDefaultDesc" xml:space="preserve"><value>开启后支持主控端与被控端直接复制粘贴文件，也可在远控窗口菜单中随时开关</value></data>
+  <data name="Set_FileTransferDefaultDesc" xml:space="preserve"><value>允许从文件传输页面发送和接收文件，可在远控窗口菜单中调整。</value></data>
   <data name="Set_FileTransferDirection" xml:space="preserve"><value>文件传输方向</value></data>
-  <data name="Set_FileDirBidirectional" xml:space="preserve"><value>双向复制粘贴</value></data>
+  <data name="Set_FileDirBidirectional" xml:space="preserve"><value>双向传输</value></data>
   <data name="Set_FileDirCtrlToHost" xml:space="preserve"><value>仅主控端 → 被控端</value></data>
   <data name="Set_FileDirHostToCtrl" xml:space="preserve"><value>仅被控端 → 主控端</value></data>
   <data name="Set_FileTransferMaxSize" xml:space="preserve"><value>单次文件传输大小上限</value></data>
@@ -777,7 +799,7 @@
   <data name="Set_LocalLogsClearedFmt" xml:space="preserve"><value>已清理{0}个本机日志文件，释放{1}</value></data>
   <data name="Set_LocalLogsEmpty" xml:space="preserve"><value>当前没有可清理的本机日志</value></data>
   <data name="Host_RowAllowFileTransfer" xml:space="preserve"><value>允许主控端使用文件传输</value></data>
-  <data name="Host_RowAllowFileTransferDesc" xml:space="preserve"><value>允许远控连接期间在主控端与本机之间通过复制粘贴传输文件</value></data>
+  <data name="Host_RowAllowFileTransferDesc" xml:space="preserve"><value>允许远控连接期间发送、接收和粘贴文件。</value></data>
   <data name="Host_SecAlerts" xml:space="preserve"><value>被控端连接提醒</value></data>
   <data name="Host_RowNotifyOnConnect" xml:space="preserve"><value>被远控连接时发送Windows系统通知</value></data>
   <data name="Host_RowNotifyOnConnectDesc" xml:space="preserve"><value>当有远程设备连接控制本机时，在屏幕右下角弹出Windows默认通知提醒</value></data>
@@ -938,10 +960,10 @@
   <data name="Acc_WaitHoursFmt" xml:space="preserve"><value>{0}小时</value></data>
   <data name="Acc_WaitMinsFmt" xml:space="preserve"><value>{0}分钟</value></data>
   <data name="Acc_WaitSecsFmt" xml:space="preserve"><value>{0}秒</value></data>
-  <data name="Acc_ErrUsernameCooldown" xml:space="preserve"><value>名称每1小时最多修改一次，请稍后再试</value></data>
-  <data name="Acc_ErrUsernameCooldownFmt" xml:space="preserve"><value>名称每1小时最多修改一次，请在{0}后重试</value></data>
-  <data name="Acc_ErrAvatarCooldown" xml:space="preserve"><value>头像每1小时最多修改一次，请稍后再试</value></data>
-  <data name="Acc_ErrAvatarCooldownFmt" xml:space="preserve"><value>头像每1小时最多修改一次，请在{0}后重试</value></data>
+  <data name="Acc_ErrUsernameCooldown" xml:space="preserve"><value>名称刚修改过，请稍后再试</value></data>
+  <data name="Acc_ErrUsernameCooldownFmt" xml:space="preserve"><value>请在{0}后再修改名称</value></data>
+  <data name="Acc_ErrAvatarCooldown" xml:space="preserve"><value>头像刚修改过，请稍后再试</value></data>
+  <data name="Acc_ErrAvatarCooldownFmt" xml:space="preserve"><value>请在{0}后再修改头像</value></data>
   <data name="Acc_ErrEmailCooldown" xml:space="preserve"><value>邮箱每24小时最多更换一次，请稍后再试</value></data>
   <data name="Acc_ErrEmailCooldownFmt" xml:space="preserve"><value>邮箱每24小时最多更换一次，请在{0}后重试</value></data>
   <data name="Acc_ErrPasswordResetCooldown" xml:space="preserve"><value>密码每24小时最多重置一次，请稍后再试</value></data>

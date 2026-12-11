@@ -133,8 +133,9 @@ class _QrScannerPageState extends ConsumerState<QrScannerPage> {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final colors = MiuixTheme.of(context).colors;
-    final isAndroid =
-        !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    final canAdjustCamera = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -142,11 +143,11 @@ class _QrScannerPageState extends ConsumerState<QrScannerPage> {
         fit: StackFit.expand,
         children: [
           GestureDetector(
-            onScaleStart: isAndroid ? _startPinch : null,
-            onScaleUpdate: isAndroid ? _updatePinch : null,
+            onScaleStart: canAdjustCamera ? _startPinch : null,
+            onScaleUpdate: canAdjustCamera ? _updatePinch : null,
             child: MobileScanner(
               controller: _controller,
-              tapToFocus: isAndroid,
+              tapToFocus: canAdjustCamera,
               onDetect: _onDetect,
               errorBuilder: (context, error) {
                 return Center(

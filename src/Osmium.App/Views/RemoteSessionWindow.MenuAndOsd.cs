@@ -1348,6 +1348,7 @@ public sealed partial class RemoteSessionWindow : Window
                 SetTitleBar(null);
             _appWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
             TopBarRow.Height = new GridLength(0);
+            ClipboardStatus.Margin = new Thickness(12, 53, 14, 0);
             Grid.SetRow(AppTitleBar, 1);
             AppTitleBar.VerticalAlignment = VerticalAlignment.Top;
             AppTitleBar.Padding = new Thickness(12, 0, 12, 0);
@@ -1369,6 +1370,7 @@ public sealed partial class RemoteSessionWindow : Window
                 presenter.Maximize();
             _isFullscreen = false;
             TopBarRow.Height = new GridLength(46);
+            ClipboardStatus.Margin = new Thickness(12, 12, 14, 0);
             Grid.SetRow(AppTitleBar, 0);
             AppTitleBar.VerticalAlignment = VerticalAlignment.Stretch;
             AppTitleBar.Visibility = Visibility.Visible;
@@ -1496,6 +1498,7 @@ public sealed partial class RemoteSessionWindow : Window
 
     private void DisconnectBtn_Click(object sender, RoutedEventArgs e)
     {
+        AppWindow.Closing -= RemoteSessionWindow_Closing;
         Close();
     }
 }

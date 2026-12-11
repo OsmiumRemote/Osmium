@@ -171,11 +171,11 @@ class AccountService {
       case OsmiumErrorCode.usernameChangeCooldown:
         return wait.isNotEmpty
             ? OsmiumI18n.current.nameChangeCooldownWait(wait)
-            : OsmiumI18n.current.displayNameCanBeChangedOnceAnHourTryAgainLater;
+            : OsmiumI18n.current.displayNameChangeCooldown;
       case OsmiumErrorCode.avatarChangeCooldown:
         return wait.isNotEmpty
             ? OsmiumI18n.current.avatarChangeCooldownWait(wait)
-            : OsmiumI18n.current.avatarCanBeChangedOnceAnHourTryAgainLater;
+            : OsmiumI18n.current.avatarChangeCooldown;
       case OsmiumErrorCode.emailChangeCooldown:
         return wait.isNotEmpty
             ? OsmiumI18n.current.emailChangeCooldownWait(wait)

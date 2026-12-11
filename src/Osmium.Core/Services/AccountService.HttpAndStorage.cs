@@ -54,6 +54,14 @@ public sealed partial class AccountService : IDisposable
 
         string waitText = FormatWaitDuration(retryAfter);
 
+        string FormatProfileCooldown(string key, string formatKey)
+        {
+            string codeText = code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return string.IsNullOrEmpty(waitText)
+                ? Tr(key, codeText)
+                : TrFmt(formatKey, codeText, waitText);
+        }
+
         return code switch
         {
             OsmiumErrorCode.AccountLocked or OsmiumErrorCode.AccountAlreadyLocked
@@ -178,16 +186,9 @@ public sealed partial class AccountService : IDisposable
             OsmiumErrorCode.PowerCooldown
                 => Tr("Power_ErrCooldown", "Power command sent too frequently; please wait a few seconds"),
             OsmiumErrorCode.UsernameChangeCooldown
-                => string.IsNullOrEmpty(waitText)
-                    ? Tr("Acc_ErrUsernameCooldown",
-                        "Username can only be changed once per hour; please try again later")
-                    : TrFmt("Acc_ErrUsernameCooldownFmt",
-                        "Username can only be changed once per hour; please try again in {0}", waitText),
+                => FormatProfileCooldown("Acc_ErrUsernameCooldown", "Acc_ErrUsernameCooldownFmt"),
             OsmiumErrorCode.AvatarChangeCooldown
-                => string.IsNullOrEmpty(waitText)
-                    ? Tr("Acc_ErrAvatarCooldown", "Avatar can only be changed once per hour; please try again later")
-                    : TrFmt("Acc_ErrAvatarCooldownFmt",
-                        "Avatar can only be changed once per hour; please try again in {0}", waitText),
+                => FormatProfileCooldown("Acc_ErrAvatarCooldown", "Acc_ErrAvatarCooldownFmt"),
             OsmiumErrorCode.EmailChangeCooldown
                 => string.IsNullOrEmpty(waitText)
                     ? Tr("Acc_ErrEmailCooldown",

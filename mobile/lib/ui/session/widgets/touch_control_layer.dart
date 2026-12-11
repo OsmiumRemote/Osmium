@@ -764,28 +764,13 @@ class TouchControlLayerState extends State<TouchControlLayer>
     widget.onUserInteraction();
     final rawDx = e.scrollDelta.dx;
     final rawDy = e.scrollDelta.dy;
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      final unitsPerPixel = e.kind == PointerDeviceKind.trackpad
-          ? _trackpadWheelUnitsPerPixel
-          : 3.0;
-      widget.controller.sendExternalMouseWheel(
-        dx: -rawDx * unitsPerPixel,
-        dy: -rawDy * unitsPerPixel,
-      );
-      return;
-    }
-
-    int scaleDelta(double d) {
-      if (d == 0) return 0;
-      final scaled = (-d * 3).round().clamp(-600, 600);
-      return scaled == 0 ? (d > 0 ? -1 : 1) : scaled;
-    }
-
-    final dx = scaleDelta(rawDx);
-    final dy = scaleDelta(rawDy);
-    if (dx != 0 || dy != 0) {
-      widget.controller.sendMouseWheel(dx: dx, dy: dy);
-    }
+    final unitsPerPixel = e.kind == PointerDeviceKind.trackpad
+        ? _trackpadWheelUnitsPerPixel
+        : 3.0;
+    widget.controller.sendExternalMouseWheel(
+      dx: -rawDx * unitsPerPixel,
+      dy: -rawDy * unitsPerPixel,
+    );
   }
 
   void _onPointerDown(PointerDownEvent e, Size viewport) {
@@ -1600,10 +1585,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
   @override
   Widget build(BuildContext context) {
     _buildCount++;
-    final androidPrecisionMouse =
-        !kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        widget.controlMode == ControlMode.precisionMouse;
+    final precisionMouse = widget.controlMode == ControlMode.precisionMouse;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1655,7 +1637,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
               ValueListenableBuilder<int>(
                 valueListenable: widget.signals.cursorShape,
                 builder: (_, shape, child) => MouseRegion(
-                  cursor: androidPrecisionMouse
+                  cursor: precisionMouse
                       ? SystemMouseCursors.none
                       : switch (shape) {
                           0 => SystemMouseCursors.none,

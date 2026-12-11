@@ -7,6 +7,8 @@ environment:
   sdk: ^3.13.2
 
 dependencies:
+  osmium_clipboard:
+    path: ../shared/osmium_clipboard
   crypto: ^3.0.8
   flutter:
     sdk: flutter
@@ -43,12 +45,15 @@ flutter:
     - path: assets/images/osmium_launch_atlas.webp
       platforms:
         - android
+        - ios
     - path: assets/images/osmium_launch_frames.json
       platforms:
         - android
+        - ios
     - path: assets/images/windows_default_wallpaper.jpg
       platforms:
         - android
+        - ios
     - assets/icons/google.svg
     - assets/icons/qq.svg
     - assets/icons/wechat.svg

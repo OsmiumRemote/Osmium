@@ -64,6 +64,23 @@ public partial class App : Application
         lock (_remoteWindowsLock) return _remoteWindows.Values.ToArray();
     }
 
+    internal bool IsRemoteClipboardWindow(IntPtr window) =>
+        window != IntPtr.Zero && GetRemoteWindows().Any(session => session.OwnsClipboardWindow(window));
+
+    internal Task<bool> DispatchClipboardAsync(Func<bool> action)
+    {
+        var queue = MainWindowInstance?.DispatcherQueue;
+        if (queue == null) return Task.FromResult(false);
+        if (queue.HasThreadAccess) return Task.FromResult(action());
+        var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!queue.TryEnqueue(() =>
+        {
+            try { result.SetResult(action()); }
+            catch (Exception ex) { result.SetException(ex); }
+        })) result.SetResult(false);
+        return result.Task;
+    }
+
     private void CloseAllRemoteWindows()
     {
         RemoteSessionWindow[] windows;
@@ -103,6 +120,8 @@ public partial class App : Application
             Engine.Logging.Error($"Engine initialization exception: {ex}");
         }
 
+        Engine.Coordinator.IsRemoteClipboardWindow = IsRemoteClipboardWindow;
+        Engine.Coordinator.OnClipboardThread = DispatchClipboardAsync;
         Engine.Coordinator.Localizer = (key, args) => LocalizationService.Format(key, args);
         Engine.AccountService.Localizer = (key, args) => LocalizationService.Format(key, args);
 
