@@ -79,34 +79,74 @@
         <Grid
             x:Name="AppTitleBar"
             Grid.Row="0"
-            Height="40"
+            Height="44"
+            Padding="16,0,144,0"
             Background="Transparent">
             <StackPanel
-                Margin="16,0"
                 VerticalAlignment="Center"
                 Orientation="Horizontal"
                 Spacing="10">
                 <controls:OsmiumLogoControl Width="18" Height="18" />
-                <TextBlock VerticalAlignment="Center" Text="Osmium" />
+                <TextBlock VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Text="Osmium" />
             </StackPanel>
         </Grid>
         <NavigationView
             x:Name="NavigationRoot"
             Grid.Row="1"
             IsBackButtonVisible="Collapsed"
+            IsPaneToggleButtonVisible="False"
+            IsPaneOpen="True"
             IsSettingsVisible="False"
-            OpenPaneLength="210"
+            OpenPaneLength="218"
+            CompactPaneLength="60"
             PaneDisplayMode="Left"
             SelectionChanged="Navigation_SelectionChanged">
+            <NavigationView.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Light">
+                            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#55FFFFFF" />
+                            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#10000000" />
+                            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#0067C0" />
+                            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#100067C0" />
+                            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#180067C0" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="Dark">
+                            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#08FFFFFF" />
+                            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#18FFFFFF" />
+                            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#FFFFFF" />
+                            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#18FFFFFF" />
+                            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#24FFFFFF" />
+                        </ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                    <CornerRadius x:Key="NavigationViewContentGridCornerRadius">10,0,0,0</CornerRadius>
+                    <Thickness x:Key="NavigationViewContentGridBorderThickness">1,1,0,0</Thickness>
+                    <Style TargetType="NavigationViewItem">
+                        <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                        <Setter Property="MinHeight" Value="42" />
+                        <Setter Property="Margin" Value="8,2" />
+                    </Style>
+                </ResourceDictionary>
+            </NavigationView.Resources>
             <NavigationView.MenuItems>
+                <NavigationViewItemHeader x:Name="NavHeaderThisDevice" x:Uid="Xaml_Nav_SectionThisDevice_Content" />
                 <NavigationViewItem
                     x:Name="LocalDeviceNavItem"
-                    x:Uid="Xaml_Nav_SectionThisDevice_Content"
-                    Tag="Overview">
+                    Tag="Overview"
+                    ToolTipService.ToolTip="{x:Bind OverviewPage.ViewModel.EffectiveDeviceName, Mode=OneWay}">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF35A;" />
                     </NavigationViewItem.Icon>
+                    <NavigationViewItem.Content>
+                        <TextBlock Text="{x:Bind OverviewPage.ViewModel.EffectiveDeviceName, Mode=OneWay}"
+                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    </NavigationViewItem.Content>
                 </NavigationViewItem>
+                <NavigationViewItemHeader x:Name="NavHeaderRemote" x:Uid="Xaml_Nav_SectionRemoteAssist_Content" />
                 <NavigationViewItem x:Uid="Xaml_Nav_LanDevices_Content" Tag="Lan">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xE774;" />

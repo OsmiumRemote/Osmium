@@ -5258,6 +5258,9 @@ Pairing code {2}</value>
   <data name="Xaml_Nav_SectionThisDevice_Content.Content" xml:space="preserve">
     <value>My Device</value>
   </data>
+  <data name="Xaml_Nav_SectionRemoteAssist_Content.Content" xml:space="preserve">
+    <value>Remote Assist</value>
+  </data>
   <data name="Xaml_Nav_Settings_Content.Content" xml:space="preserve">
     <value>Settings</value>
   </data>

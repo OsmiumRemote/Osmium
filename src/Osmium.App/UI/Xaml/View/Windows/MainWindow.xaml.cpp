@@ -588,6 +588,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             item.Visibility(visible.contains(id) ? Visibility::Visible : Visibility::Collapsed);
 
         const bool showLocal = showLocalDevice || visible.empty();
+        NavHeaderThisDevice().Content(box_value(hstring(LocalizationService::GetString(
+            showLocal ? L"Nav_SectionThisDevice" : L"Nav_SectionMyDevices"))));
         for (auto const& entry : NavigationRoot().MenuItems())
         {
             if (auto item = entry.try_as<NavigationViewItem>(); item && unbox_value_or<hstring>(item.Tag(), L"") == L"Overview")
@@ -632,7 +634,8 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                 item.Icon(SymbolIcon{ Symbol::Contact });
                 item.Content(box_value(device.Name()));
                 item.Opacity(device.Online() ? 1.0 : 0.55);
-                items.InsertAt(static_cast<uint32_t>(m_peerItems.size() + 1), item);
+                // Keep same-account peers between the local entry and the Remote Assist section header.
+                items.InsertAt(static_cast<uint32_t>(m_peerItems.size() + 2), item);
                 m_peerItems.emplace(id, item);
             }
             else
