@@ -122,6 +122,7 @@
     <ClCompile Include="App.xaml.cpp">
       <DependentUpon>App.xaml</DependentUpon>
     </ClCompile>
+    <ClCompile Include="App.AccountDevices.cpp" />
     <ClCompile Include="App.Announcements.cpp" />
     <ClCompile Include="App.FileWorkspace.cpp" />
     <ClCompile Include="App.LocalDevice.cpp" />

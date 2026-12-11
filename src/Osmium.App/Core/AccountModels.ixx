@@ -3,6 +3,21 @@ export module Osmium.Core.AccountModels;
 import std;
 import winrt.Windows.Data.Json;
 
+namespace
+{
+    // Account devices report their OS as free text; keep the legacy mobile-platform exclusions
+    // in one place so account management and remote-control eligibility use the same rule.
+    bool IsComputerOperatingSystem(std::wstring_view version)
+    {
+        std::wstring normalized(version);
+        for (auto& ch : normalized)
+            if (ch >= L'A' && ch <= L'Z') ch += L'a' - L'A';
+        return normalized.find(L"android") == std::wstring::npos &&
+            normalized.find(L"ios") == std::wstring::npos && normalized.find(L"iphone") == std::wstring::npos &&
+            normalized.find(L"ipad") == std::wstring::npos && normalized.find(L"harmonyos") == std::wstring::npos;
+    }
+}
+
 export namespace Osmium::Core
 {
     struct OsmiumErrorCode final
@@ -174,6 +189,8 @@ export namespace Osmium::Core
         bool IsOnline{}, AllowRemote{}, AllowRemotePower{}, AllowQuickLaunch{}, WolReady{}, IsBeingControlled{}, SupportsRemoteUpdate{};
         std::vector<std::wstring> WolMacs, WolBroadcasts;
         std::int64_t SessionStartedAt{}, LastActiveAt{};
+
+        bool IsComputerDevice() const { return IsComputerOperatingSystem(OsVersion); }
     };
     struct AccountDevicesListData final { std::vector<AccountDeviceDto> Devices; int MaxDevices{}; std::optional<int> NextOffset; std::optional<int> TotalDevices; };
     struct AccountDevicePowerResultData final
@@ -361,12 +378,7 @@ export namespace Osmium::Core
 
         bool IsComputerDevice() const
         {
-            auto os = osVersion;
-            for (auto& ch : os)
-                if (ch >= L'A' && ch <= L'Z') ch += L'a' - L'A';
-            return os.find(L"android") == std::wstring::npos &&
-                os.find(L"ios") == std::wstring::npos && os.find(L"iphone") == std::wstring::npos &&
-                os.find(L"ipad") == std::wstring::npos && os.find(L"harmonyos") == std::wstring::npos;
+            return IsComputerOperatingSystem(osVersion);
         }
 
         bool SupportsRemoteHost() const

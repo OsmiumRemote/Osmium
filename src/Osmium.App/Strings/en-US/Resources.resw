@@ -3405,6 +3405,9 @@ Allow connection?</value>
   <data name="Acc_ErrVersionUnsupported" xml:space="preserve">
     <value>This client version is no longer supported. Please update Osmium.</value>
   </data>
+  <data name="Acc_ErrDeviceIdConflict" xml:space="preserve">
+    <value>Device ID conflict detected. Please try again.</value>
+  </data>
   <data name="About_RowVersion" xml:space="preserve">
     <value>Version</value>
   </data>

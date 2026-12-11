@@ -4,6 +4,8 @@
 #include "ViewModels/AccountViewModel.g.cpp"
 #endif
 
+import std;
+
 namespace winrt::Osmium::ViewModels::implementation
 {
     void AccountViewModel::AccountSecurityStatus(hstring const& value)
@@ -305,5 +307,106 @@ namespace winrt::Osmium::ViewModels::implementation
         if (m_selectedBlacklist == value) return;
         m_selectedBlacklist = value;
         m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"SelectedBlacklist"});
+    }
+
+    void AccountViewModel::SelectedManagedDevice(DeviceEntry const& value)
+    {
+        if (m_selectedManagedDevice == value) return;
+        m_selectedManagedDevice = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"SelectedManagedDevice"});
+    }
+
+    void AccountViewModel::ManagedDeviceStatus(hstring const& value)
+    {
+        if (m_managedDeviceStatus == value) return;
+        m_managedDeviceStatus = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ManagedDeviceStatus"});
+    }
+
+    void AccountViewModel::IsManagedDevicePageLoading(bool value)
+    {
+        if (m_isManagedDevicePageLoading == value) return;
+        m_isManagedDevicePageLoading = value;
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"IsManagedDevicePageLoading"});
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"CanRefreshManagedDevices"});
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HasPreviousManagedDevicePage"});
+        m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HasNextManagedDevicePage"});
+    }
+
+    void AccountViewModel::UpdateManagedDevicePage(
+        Windows::Foundation::Collections::IVectorView<DeviceEntry> const& entries,
+        hstring const& countText, int32_t offset, int32_t nextOffset)
+    {
+        std::vector<DeviceEntry> page;
+        page.reserve(entries.Size());
+        for (auto const& entry : entries) page.push_back(entry);
+        m_managedDevices.ReplaceAll(page);
+        SelectedManagedDevice(nullptr);
+        if (m_managedDeviceCountText != countText)
+        {
+            m_managedDeviceCountText = countText;
+            m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ManagedDeviceCountText"});
+        }
+        if (m_managedDevicePageOffset != offset)
+        {
+            m_managedDevicePageOffset = offset;
+            m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"ManagedDevicePageOffset"});
+            m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HasPreviousManagedDevicePage"});
+        }
+        if (m_managedDeviceNextOffset != nextOffset)
+        {
+            m_managedDeviceNextOffset = nextOffset;
+            m_propertyChanged(*this, Microsoft::UI::Xaml::Data::PropertyChangedEventArgs{L"HasNextManagedDevicePage"});
+        }
+    }
+
+    void AccountViewModel::RequestManagedDevicePage(int32_t offset)
+    {
+        if (offset < 0 || m_isManagedDevicePageLoading) return;
+        m_managedDevicePageRequested(*this, offset);
+    }
+
+    void AccountViewModel::RequestPreviousManagedDevicePage()
+    {
+        if (!HasPreviousManagedDevicePage()) return;
+        RequestManagedDevicePage(std::max(0, m_managedDevicePageOffset - 100));
+    }
+
+    void AccountViewModel::RequestNextManagedDevicePage()
+    {
+        if (HasNextManagedDevicePage()) RequestManagedDevicePage(m_managedDeviceNextOffset);
+    }
+
+    void AccountViewModel::RequestRefreshManagedDevices()
+    {
+        RequestManagedDevicePage(0);
+    }
+
+    void AccountViewModel::RequestManagedDeviceAction(hstring const& action, DeviceEntry const& device)
+    {
+        if (!device) return;
+        SelectedManagedDevice(device);
+        m_managedDeviceActionRequested(device, action);
+    }
+
+    event_token AccountViewModel::ManagedDevicePageRequested(Windows::Foundation::EventHandler<int32_t> const& handler)
+    {
+        return m_managedDevicePageRequested.add(handler);
+    }
+
+    void AccountViewModel::ManagedDevicePageRequested(event_token const& token) noexcept
+    {
+        m_managedDevicePageRequested.remove(token);
+    }
+
+    event_token AccountViewModel::ManagedDeviceActionRequested(
+        Windows::Foundation::TypedEventHandler<DeviceEntry, hstring> const& handler)
+    {
+        return m_managedDeviceActionRequested.add(handler);
+    }
+
+    void AccountViewModel::ManagedDeviceActionRequested(event_token const& token) noexcept
+    {
+        m_managedDeviceActionRequested.remove(token);
     }
 }

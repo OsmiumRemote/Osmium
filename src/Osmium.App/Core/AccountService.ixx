@@ -74,6 +74,9 @@ export namespace Osmium::Core
         AccountApiResult UpdateProfile(std::optional<std::wstring_view> username, std::optional<std::wstring_view> avatarData);
         AccountApiResult DeleteAccount(std::wstring_view password);
         AccountApiResult GetDevicesPage(int offset = 0);
+        AccountApiResult GetDevicesPage(int offset, AccountDevicesListData& page);
+        std::wstring FormatFriendlyError(int code, unsigned statusCode = 0,
+            std::optional<unsigned long long> retryAfterSeconds = std::nullopt) const;
         AccountApiResult GetLoginHistory(std::optional<std::wstring_view> cursor = std::nullopt);
         AccountApiResult GetRemoteHistory(std::optional<std::wstring_view> cursor = std::nullopt);
         AccountApiResult GetQuickLaunchApps();

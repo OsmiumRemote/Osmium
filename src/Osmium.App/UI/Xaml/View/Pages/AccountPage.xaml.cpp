@@ -18,11 +18,6 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         m_accountStatusToolTip.Enable(accountStatus_());
     }
 
-    void AccountPage::SetDeviceListModel(winrt::Osmium::ViewModels::RemoteConnectViewModel const& model)
-    {
-        DevicesPanel().ViewModel(model);
-    }
-
     Visibility AccountPage::AccountVisibility(bool signedIn) const noexcept
     {
         return signedIn ? Visibility::Visible : Visibility::Collapsed;
@@ -42,5 +37,24 @@ namespace winrt::Osmium::UI::Xaml::View::Pages::implementation
         DevicesPanel().Visibility(AccountVisibility(tag == L"Devices"));
         HistoryPanel().Visibility(AccountVisibility(tag == L"History"));
         AccountScroll().ChangeView(nullptr, box_value(0.0).as<winrt::Windows::Foundation::IReference<double>>(), nullptr, true);
+        if (tag == L"Devices") m_viewModel.RequestRefreshManagedDevices();
+    }
+
+    void AccountPage::ManagedDeviceAction_Click(IInspectable const& sender, RoutedEventArgs const&)
+    {
+        const auto button = sender.try_as<Button>();
+        const auto device = button ? button.DataContext().try_as<winrt::Osmium::ViewModels::RemoteDeviceEntry>() : nullptr;
+        if (button && device && button.Tag())
+            m_viewModel.RequestManagedDeviceAction(unbox_value<hstring>(button.Tag()), device);
+    }
+
+    void AccountPage::ManagedDevicePageAction_Click(IInspectable const& sender, RoutedEventArgs const&)
+    {
+        const auto button = sender.try_as<Button>();
+        if (!button || !button.Tag()) return;
+        const auto action = unbox_value<hstring>(button.Tag());
+        if (action == L"Refresh") m_viewModel.RequestRefreshManagedDevices();
+        else if (action == L"Previous") m_viewModel.RequestPreviousManagedDevicePage();
+        else if (action == L"Next") m_viewModel.RequestNextManagedDevicePage();
     }
 }

@@ -9,6 +9,39 @@
         <DataTemplate x:Key="ListEntryTemplate" x:DataType="vm:ListEntry">
             <TextBlock Text="{x:Bind DisplayText}" />
         </DataTemplate>
+        <DataTemplate x:Key="ManagedDeviceTemplate" x:DataType="vm:RemoteDeviceEntry">
+            <controls:SettingsRowCard Title="{x:Bind DisplayText, Mode=OneWay}"
+                                      Description="{x:Bind DetailText, Mode=OneWay}"
+                                      Glyph="&#xF35A;">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button x:Uid="Xaml_Set_DeviceRenameBtn_Content" Tag="Rename"
+                            IsEnabled="{x:Bind CanManageActions, Mode=OneWay}"
+                            Click="ManagedDeviceAction_Click" />
+                    <Button x:Uid="Xaml_Acc_RemoveDeviceBtn_Content" Tag="Remove"
+                            IsEnabled="{x:Bind CanManageActions, Mode=OneWay}"
+                            Click="ManagedDeviceAction_Click" />
+                    <StackPanel Orientation="Horizontal" Spacing="6"
+                                Visibility="{x:Bind PowerActionsVisibility, Mode=OneWay}">
+                        <Button x:Uid="Xaml_Power_ActionWake_Content" Tag="Wake"
+                                Visibility="{x:Bind WakeActionVisibility, Mode=OneWay}"
+                                IsEnabled="{x:Bind CanWake, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind WakeTooltip, Mode=OneWay}"
+                                Click="ManagedDeviceAction_Click" />
+                        <Button x:Uid="Xaml_Power_ActionRestart_Content" Tag="Restart"
+                                Visibility="{x:Bind OnlinePowerActionsVisibility, Mode=OneWay}"
+                                IsEnabled="{x:Bind CanPower, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind PowerTooltip, Mode=OneWay}"
+                                Click="ManagedDeviceAction_Click" />
+                        <Button x:Uid="Xaml_Power_ActionShutdown_Content" Tag="Shutdown"
+                                Visibility="{x:Bind OnlinePowerActionsVisibility, Mode=OneWay}"
+                                IsEnabled="{x:Bind CanPower, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind PowerTooltip, Mode=OneWay}"
+                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                Click="ManagedDeviceAction_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </controls:SettingsRowCard>
+        </DataTemplate>
     </Page.Resources>
 
     <Grid Padding="24,16,24,16" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
@@ -199,7 +232,41 @@
                         <Button x:Uid="Xaml_Nav_Settings_Content" x:Name="settingsButton" Tag="NavigateSettings" Click="{x:Bind ViewModel.RequestAction}" />
                     </StackPanel>
 
-                    <controls:AccountDevicesPane x:Name="DevicesPanel" Visibility="Collapsed" />
+                    <Border x:Name="DevicesPanel" Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}"
+                            Visibility="Collapsed">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                <TextBlock x:Uid="Xaml_Acc_TabDevices_Text" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.ManagedDeviceCountText, Mode=OneWay}"
+                                           VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <Button Grid.Column="2" x:Uid="Xaml_Gamepad_RefreshBtn_Content"
+                                        Tag="Refresh" Click="ManagedDevicePageAction_Click"
+                                        IsEnabled="{x:Bind ViewModel.CanRefreshManagedDevices, Mode=OneWay}" />
+                            </Grid>
+                            <ProgressRing Width="24" Height="24" HorizontalAlignment="Center"
+                                          IsActive="{x:Bind ViewModel.IsManagedDevicePageLoading, Mode=OneWay}"
+                                          Visibility="{x:Bind AccountVisibility(ViewModel.IsManagedDevicePageLoading), Mode=OneWay}" />
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.ManagedDevices, Mode=OneWay}"
+                                          ItemTemplate="{StaticResource ManagedDeviceTemplate}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Spacing="10" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                                <Button x:Uid="Xaml_Acc_PreviousPage_Content"
+                                        Tag="Previous" Click="ManagedDevicePageAction_Click"
+                                        IsEnabled="{x:Bind ViewModel.HasPreviousManagedDevicePage, Mode=OneWay}" />
+                                <Button x:Uid="Xaml_Acc_NextPage_Content"
+                                        Tag="Next" Click="ManagedDevicePageAction_Click"
+                                        IsEnabled="{x:Bind ViewModel.HasNextManagedDevicePage, Mode=OneWay}" />
+                            </StackPanel>
+                            <TextBlock Text="{x:Bind ViewModel.ManagedDeviceStatus, Mode=OneWay}"
+                                       TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Border>
 
                     <StackPanel x:Name="HistoryPanel" Visibility="Collapsed">
                         <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="18,14">

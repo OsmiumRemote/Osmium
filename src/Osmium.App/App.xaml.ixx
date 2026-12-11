@@ -194,6 +194,15 @@ export namespace winrt::Osmium::implementation
             winrt::Osmium::ViewModels::DeviceRenameDialogViewModel viewModel);
         void HandleAccountDeviceSync(winrt::Windows::Data::Json::JsonObject const& message);
         void RefreshAccountDevices();
+        void RefreshManagedDevicePage(std::int32_t offset);
+        void HandleManagedDeviceAction(winrt::Osmium::ViewModels::RemoteDeviceEntry device, hstring action);
+        winrt::fire_and_forget RenameManagedAccountDevice(winrt::Osmium::ViewModels::RemoteDeviceEntry device);
+        winrt::fire_and_forget RemoveManagedAccountDevice(winrt::Osmium::ViewModels::RemoteDeviceEntry device);
+        winrt::fire_and_forget SendManagedAccountDevicePower(winrt::Osmium::ViewModels::RemoteDeviceEntry device, hstring action);
+        void RefreshManagedAccountDeviceRoster();
+        winrt::fire_and_forget SubmitManagedDeviceRename(hstring deviceId, hstring name, std::wstring userId,
+            Microsoft::UI::Xaml::Controls::ContentDialogButtonClickEventArgs args,
+            winrt::Osmium::ViewModels::DeviceRenameDialogViewModel viewModel);
         void UpdateAccountProfile();
         void SendRemotePower(std::wstring const& action);
         void RefreshQuickLaunchApps();
@@ -351,6 +360,8 @@ export namespace winrt::Osmium::implementation
         bool m_peerManagementBusy{};
         bool m_peerRemoteUpdateBusy{};
         std::uint64_t m_deviceListRevision{};
+        std::uint64_t m_managedDevicePageRevision{};
+        std::vector<::Osmium::Core::AccountDeviceDto> m_managedDevicePage;
         std::uint64_t m_quickLaunchAppsRevision{};
         bool m_quickLaunchAppsLoading{}, m_quickLaunchPageSyncing{}, m_quickLaunchDeleting{};
         std::vector<::Osmium::Core::QuickLaunchAppDto> m_quickLaunchAppData;

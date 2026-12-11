@@ -43,8 +43,6 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
                                              {
                                                  if (auto self = weak.get()) self->DismissLaunchAnimation();
                                              });
-        AccountPage().SetDeviceListModel(RemoteConnectPage().ViewModel());
-
         try
         {
             SystemBackdrop(Media::MicaBackdrop{});

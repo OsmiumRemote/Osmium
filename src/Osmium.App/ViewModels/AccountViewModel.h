@@ -15,6 +15,8 @@ namespace winrt::Osmium::ViewModels::implementation
         using Entry = winrt::Osmium::ViewModels::ListEntry;
         using Entries = Windows::Foundation::Collections::IObservableVector<Entry>;
         using Strings = Windows::Foundation::Collections::IObservableVector<hstring>;
+        using DeviceEntry = winrt::Osmium::ViewModels::RemoteDeviceEntry;
+        using DeviceEntries = Windows::Foundation::Collections::IObservableVector<DeviceEntry>;
 
         AccountViewModel() = default;
         hstring AccountSecurityStatus() const { return m_accountSecurityStatus; }
@@ -107,6 +109,25 @@ namespace winrt::Osmium::ViewModels::implementation
         void SelectedBlacklist(Entry const& value);
         Strings LoginHistory() const { return m_loginHistory; }
         Strings RemoteHistory() const { return m_remoteHistory; }
+        DeviceEntries ManagedDevices() const { return m_managedDevices; }
+        DeviceEntry SelectedManagedDevice() const { return m_selectedManagedDevice; }
+        void SelectedManagedDevice(DeviceEntry const& value);
+        hstring ManagedDeviceCountText() const { return m_managedDeviceCountText; }
+        hstring ManagedDeviceStatus() const { return m_managedDeviceStatus; }
+        void ManagedDeviceStatus(hstring const& value);
+        int32_t ManagedDevicePageOffset() const noexcept { return m_managedDevicePageOffset; }
+        bool IsManagedDevicePageLoading() const noexcept { return m_isManagedDevicePageLoading; }
+        bool CanRefreshManagedDevices() const noexcept { return !m_isManagedDevicePageLoading; }
+        void IsManagedDevicePageLoading(bool value);
+        bool HasPreviousManagedDevicePage() const noexcept { return !m_isManagedDevicePageLoading && m_managedDevicePageOffset > 0; }
+        bool HasNextManagedDevicePage() const noexcept { return !m_isManagedDevicePageLoading && m_managedDeviceNextOffset >= 0; }
+        void UpdateManagedDevicePage(Windows::Foundation::Collections::IVectorView<DeviceEntry> const& entries,
+                                     hstring const& countText, int32_t offset, int32_t nextOffset);
+        void RequestManagedDevicePage(int32_t offset);
+        void RequestPreviousManagedDevicePage();
+        void RequestNextManagedDevicePage();
+        void RequestRefreshManagedDevices();
+        void RequestManagedDeviceAction(hstring const& action, DeviceEntry const& device);
         void RequestAction(Windows::Foundation::IInspectable const& sender, Microsoft::UI::Xaml::RoutedEventArgs const& args)
         {
             m_actions.RequestAction(sender, args);
@@ -116,6 +137,10 @@ namespace winrt::Osmium::ViewModels::implementation
             return m_actions.ActionRequested(handler);
         }
         void ActionRequested(event_token const& token) noexcept { m_actions.ActionRequested(token); }
+        event_token ManagedDevicePageRequested(Windows::Foundation::EventHandler<int32_t> const& handler);
+        void ManagedDevicePageRequested(event_token const& token) noexcept;
+        event_token ManagedDeviceActionRequested(Windows::Foundation::TypedEventHandler<DeviceEntry, hstring> const& handler);
+        void ManagedDeviceActionRequested(event_token const& token) noexcept;
         event_token PropertyChanged(Microsoft::UI::Xaml::Data::PropertyChangedEventHandler const& handler) { return m_propertyChanged.add(handler); }
         void PropertyChanged(event_token const& token) noexcept { m_propertyChanged.remove(token); }
 
@@ -168,6 +193,13 @@ namespace winrt::Osmium::ViewModels::implementation
         Entry m_selectedBlacklist{nullptr};
         Strings m_loginHistory{single_threaded_observable_vector<hstring>()};
         Strings m_remoteHistory{single_threaded_observable_vector<hstring>()};
+        DeviceEntries m_managedDevices{single_threaded_observable_vector<DeviceEntry>()};
+        DeviceEntry m_selectedManagedDevice{nullptr};
+        hstring m_managedDeviceCountText{}, m_managedDeviceStatus{};
+        int32_t m_managedDevicePageOffset{}, m_managedDeviceNextOffset{-1};
+        bool m_isManagedDevicePageLoading{};
+        event<Windows::Foundation::EventHandler<int32_t>> m_managedDevicePageRequested;
+        event<Windows::Foundation::TypedEventHandler<DeviceEntry, hstring>> m_managedDeviceActionRequested;
         event<Microsoft::UI::Xaml::Data::PropertyChangedEventHandler> m_propertyChanged;
     };
 }

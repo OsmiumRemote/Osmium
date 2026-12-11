@@ -8,6 +8,7 @@ module;
 module Osmium.Core.AccountService;
 import std;
 import winrt.Windows.Data.Json;
+import Osmium.Core.LocalizationService;
 import Osmium.Core.AccountHttpClient;
 import Osmium.Core.AccountModels;
 import Osmium.Core.SettingsService;
@@ -63,6 +64,26 @@ namespace Osmium::Core
             return static_cast<long long>(number);
         }
 
+        std::optional<int> ReadOptionalInt(winrt::Windows::Data::Json::JsonObject const& object, wchar_t const* name)
+        {
+            if (!object.HasKey(name)) return std::nullopt;
+            const auto value = object.GetNamedValue(name);
+            if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::Number) return std::nullopt;
+            const double number = value.GetNumber();
+            if (!std::isfinite(number) || number < 0 || number > std::numeric_limits<int>::max() || std::floor(number) != number)
+                return std::nullopt;
+            return static_cast<int>(number);
+        }
+
+        std::optional<std::wstring> ReadOptionalString(
+            winrt::Windows::Data::Json::JsonObject const& object, wchar_t const* name)
+        {
+            if (!object.HasKey(name)) return std::nullopt;
+            const auto value = object.GetNamedValue(name);
+            if (value.ValueType() != winrt::Windows::Data::Json::JsonValueType::String) return std::nullopt;
+            return std::wstring(value.GetString());
+        }
+
         void AppendAccountDevices(winrt::Windows::Data::Json::JsonArray const& array, std::vector<AccountDevice>& devices)
         {
             for (auto const& item : array)
@@ -95,6 +116,42 @@ namespace Osmium::Core
                 entry.sessionStartedAt = ReadInteger(device, L"session_started_at");
                 entry.lastActiveAt = ReadInteger(device, L"last_active_at");
                 devices.emplace_back(std::move(entry));
+            }
+        }
+
+        void AppendAccountDeviceDtos(
+            winrt::Windows::Data::Json::JsonArray const& array, std::vector<AccountDeviceDto>& devices)
+        {
+            for (auto const& item : array)
+            {
+                if (item.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object) continue;
+                const auto source = item.GetObject();
+                AccountDeviceDto device;
+                device.DeviceId = ReadString(source, L"device_id");
+                device.RawDeviceName = ReadOptionalString(source, L"raw_device_name");
+                device.CustomName = ReadOptionalString(source, L"custom_name");
+                device.DeviceName = device.CustomName && !device.CustomName->empty()
+                    ? *device.CustomName : ReadString(source, L"device_name");
+                if (const auto osVersion = ReadOptionalString(source, L"os_version")) device.OsVersion = *osVersion;
+                device.LastIp = ReadString(source, L"last_ip");
+                device.ActiveSessionId = ReadOptionalString(source, L"active_session_id");
+                device.ControllerUserId = ReadOptionalString(source, L"controller_user_id");
+                device.ControllerUserName = ReadOptionalString(source, L"controller_user_name");
+                device.ControllerDeviceId = ReadOptionalString(source, L"controller_device_id");
+                device.ControllerDeviceName = ReadOptionalString(source, L"controller_device_name");
+                device.HostDisplayName = ReadOptionalString(source, L"host_display_name");
+                device.IsOnline = ReadBool(source, L"is_online");
+                device.AllowRemote = ReadBool(source, L"allow_remote");
+                device.AllowRemotePower = ReadBool(source, L"allow_remote_power");
+                device.AllowQuickLaunch = ReadBool(source, L"allow_quick_launch");
+                device.WolReady = ReadBool(source, L"wol_ready");
+                device.IsBeingControlled = ReadBool(source, L"is_being_controlled");
+                device.SupportsRemoteUpdate = ReadBool(source, L"supports_remote_update");
+                device.WolMacs = ReadStringArray(source, L"wol_macs");
+                device.WolBroadcasts = ReadStringArray(source, L"wol_broadcasts");
+                device.SessionStartedAt = ReadInteger(source, L"session_started_at");
+                device.LastActiveAt = ReadInteger(source, L"last_active_at");
+                devices.emplace_back(std::move(device));
             }
         }
 
@@ -875,6 +932,189 @@ namespace Osmium::Core
             }
         }
         return result;
+    }
+
+    AccountApiResult AccountService::GetDevicesPage(int offset, AccountDevicesListData& page)
+    {
+        page = {};
+        std::uint64_t devicesRevision;
+        { std::lock_guard lock(devicesMutex_); devicesRevision = devicesRevision_; }
+        auto result = GetDevicesPage(offset);
+        if (!result.ok) return result;
+        if (!result.data || result.data.ValueType() != winrt::Windows::Data::Json::JsonValueType::Object)
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::InvalidResponse;
+            return result;
+        }
+
+        const auto data = result.data.GetObject();
+        if (!data.HasKey(L"devices") || data.GetNamedValue(L"devices").ValueType() !=
+            winrt::Windows::Data::Json::JsonValueType::Array)
+        {
+            result.ok = false;
+            result.code = OsmiumErrorCode::InvalidResponse;
+            return result;
+        }
+
+        const auto devices = data.GetNamedArray(L"devices");
+        AppendAccountDeviceDtos(devices, page.Devices);
+        page.MaxDevices = ReadOptionalInt(data, L"max_devices").value_or(0);
+        page.TotalDevices = ReadOptionalInt(data, L"total_devices");
+        page.NextOffset = ReadOptionalInt(data, L"next_offset");
+
+        // The C# refresh path updates the shared device roster from offset zero so the
+        // sidebar and remote-connect selector see the same presence data as this page.
+        if (offset == 0)
+        {
+            std::vector<AccountDevice> refreshedDevices;
+            AppendAccountDevices(devices, refreshedDevices);
+            std::lock_guard lock(devicesMutex_);
+            if (devicesRevision_ == devicesRevision)
+            {
+                devices_ = std::move(refreshedDevices);
+                ++devicesRevision_;
+            }
+        }
+        return result;
+    }
+
+    std::wstring AccountService::FormatFriendlyError(
+        int code, unsigned statusCode, std::optional<unsigned long long> retryAfterSeconds) const
+    {
+        // The old account service localized protocol error codes before returning them to pages.
+        // Keep that policy beside the API result so every migrated account flow gets the same text.
+        const auto translate = [](std::wstring_view key)
+            { return LocalizationService::GetString(key); };
+        std::wstring waitText;
+        const auto formatCooldown = [&](std::wstring_view generalKey, std::wstring_view timedKey)
+            {
+                if (waitText.empty()) return translate(generalKey);
+                const std::array arguments{ waitText };
+                return LocalizationService::Format(timedKey, arguments);
+            };
+        if (retryAfterSeconds && *retryAfterSeconds > 0)
+        {
+            // The server sends Retry-After as seconds; preserve the legacy hour/minute/second
+            // presentation without narrowing a potentially large value.
+            const auto total = std::min(*retryAfterSeconds,
+                static_cast<unsigned long long>(std::numeric_limits<std::int64_t>::max()));
+            const auto hours = total / 3600;
+            const auto minutes = total % 3600 / 60;
+            const auto seconds = total % 60;
+            if (hours > 0 && minutes > 0)
+            {
+                const std::array arguments{ std::to_wstring(hours), std::to_wstring(minutes) };
+                waitText = LocalizationService::Format(L"Acc_WaitHoursMinsFmt", arguments);
+            }
+            else if (hours > 0)
+            {
+                const std::array arguments{ std::to_wstring(hours) };
+                waitText = LocalizationService::Format(L"Acc_WaitHoursFmt", arguments);
+            }
+            else if (minutes > 0)
+            {
+                const std::array arguments{ std::to_wstring(minutes) };
+                waitText = LocalizationService::Format(L"Acc_WaitMinsFmt", arguments);
+            }
+            else
+            {
+                const std::array arguments{ std::to_wstring(seconds) };
+                waitText = LocalizationService::Format(L"Acc_WaitSecsFmt", arguments);
+            }
+        }
+
+        switch (code)
+        {
+        case OsmiumErrorCode::AccountLocked:
+        case OsmiumErrorCode::AccountAlreadyLocked: return translate(L"Acc_ErrLocked");
+        case OsmiumErrorCode::AccountNotLocked: return translate(L"Acc_StatusNormal");
+        case OsmiumErrorCode::InvalidCredentials: return translate(L"Acc_ErrInvalidCredentials");
+        case OsmiumErrorCode::EmailAlreadyRegistered: return translate(L"Acc_ErrEmailRegistered");
+        case OsmiumErrorCode::RegistrationDailyLimit: return translate(L"Acc_ErrRegistrationDailyLimit");
+        case OsmiumErrorCode::EmailMismatch: return translate(L"Acc_ErrEmailMismatch");
+        case OsmiumErrorCode::InvalidEmail:
+        case OsmiumErrorCode::InvalidEmailHeader: return translate(L"Acc_ErrInvalidEmail");
+        case OsmiumErrorCode::RecoveryEmailNotSet: return translate(L"Acc_ErrRecoveryEmailNotSet");
+        case OsmiumErrorCode::RecoveryEmailAlreadyUsed: return translate(L"Acc_ErrRecoveryEmailUsed");
+        case OsmiumErrorCode::RecoveryEmailSameAsPrimary: return translate(L"Acc_ErrRecoveryEmailSameAsPrimary");
+        case OsmiumErrorCode::RecoverySessionExpired: return translate(L"Acc_ErrRecoverySessionExpired");
+        case OsmiumErrorCode::EmailConfirmTooManyAttempts: return translate(L"Acc_ErrEmailConfirmAttempts");
+        case OsmiumErrorCode::InvalidPassword: return translate(L"Acc_ErrPasswordLength");
+        case OsmiumErrorCode::PasswordMatchesAccount: return translate(L"Acc_ErrPasswordMatchesAccount");
+        case OsmiumErrorCode::AccountNotFound: return translate(L"Acc_ErrAccountNotFound");
+        case OsmiumErrorCode::OtpExpired: return translate(L"Acc_ErrOtpExpired");
+        case OsmiumErrorCode::OtpInvalid:
+        case OsmiumErrorCode::InvalidOtpFormat: return translate(L"Acc_ErrOtpInvalid");
+        case OsmiumErrorCode::OtpTooManyAttempts: return translate(L"Acc_ErrOtpAttempts");
+        case OsmiumErrorCode::OtpCooldown: return translate(L"Acc_ErrOtpCooldown");
+        case OsmiumErrorCode::QrExpired: return translate(L"Acc_ErrQrExpired");
+        case OsmiumErrorCode::QrNotFound:
+        case OsmiumErrorCode::QrInvalidSignature:
+        case OsmiumErrorCode::QrStateInvalid: return translate(L"Acc_ErrQrInvalid");
+        case OsmiumErrorCode::QrConfirmCooldown: return translate(L"Acc_ErrQrCooldown");
+        case OsmiumErrorCode::QrCancelled: return translate(L"Acc_ErrQrCancelled");
+        case OsmiumErrorCode::ChallengeExpired:
+        case OsmiumErrorCode::ChallengeNotFound:
+        case OsmiumErrorCode::CsrfInvalid:
+        case OsmiumErrorCode::CaptchaFailed:
+        case OsmiumErrorCode::CaptchaUpstreamError:
+        case OsmiumErrorCode::TicketExpired: return translate(L"Acc_ErrCaptchaFailed");
+        case OsmiumErrorCode::GeetestNotConfigured: return translate(L"Acc_ErrGeetestNotConfigured");
+        case OsmiumErrorCode::SmtpNotConfigured: return translate(L"Acc_ErrSmtpNotConfigured");
+        case OsmiumErrorCode::SmtpSendFailed:
+        case OsmiumErrorCode::SmtpTimeout: return translate(L"Acc_ErrSmtpSendFailed");
+        case OsmiumErrorCode::DeviceLimitExceeded: return translate(L"Acc_ErrDeviceLimit");
+        case OsmiumErrorCode::InvalidAvatar:
+        case OsmiumErrorCode::PayloadTooLarge: return translate(L"Acc_ErrInvalidAvatar");
+        case OsmiumErrorCode::InvalidUsername: return translate(L"Acc_ErrInvalidUsername");
+        case OsmiumErrorCode::AccountAuthRequired:
+        case OsmiumErrorCode::Forbidden: return translate(L"Acc_ErrAuthRequired");
+        case OsmiumErrorCode::AccountProfileIncomplete: return translate(L"Acc_ErrProfileIncomplete");
+        case OsmiumErrorCode::AccountEmailRequired: return translate(L"Acc_ErrEmailRequired");
+        case OsmiumErrorCode::PasswordAlreadySet: return translate(L"Acc_ErrPasswordAlreadySet");
+        case OsmiumErrorCode::OAuthAlreadyBound: return translate(L"Acc_ErrOAuthAlreadyBound");
+        case OsmiumErrorCode::OAuthProviderAlreadyBound: return translate(L"Acc_ErrOAuthProviderAlreadyBound");
+        case OsmiumErrorCode::OAuthProviderInvalid: return translate(L"Acc_ErrOAuthInvalidProvider");
+        case OsmiumErrorCode::OAuthExpired: return translate(L"Acc_ErrOAuthExpired");
+        case OsmiumErrorCode::OAuthFailed: return translate(L"Acc_ErrOAuthFailed");
+        case OsmiumErrorCode::OAuthNotConfigured: return translate(L"Acc_ErrOAuthNotConfigured");
+        case OsmiumErrorCode::TwoFaInvalid: return translate(L"Acc_ErrTwoFaInvalid");
+        case OsmiumErrorCode::TwoFaExpired: return translate(L"Acc_ErrTwoFaExpired");
+        case OsmiumErrorCode::TwoFaAlreadyEnabled: return translate(L"Acc_ErrTwoFaAlreadyEnabled");
+        case OsmiumErrorCode::TwoFaNotEnabled: return translate(L"Acc_ErrTwoFaNotEnabled");
+        case OsmiumErrorCode::LoginKeyInvalid: return translate(L"Acc_ErrLoginKeyInvalid");
+        case OsmiumErrorCode::LoginKeyLimitExceeded: return translate(L"Acc_ErrLoginKeyLimit");
+        case OsmiumErrorCode::VersionUnsupported: return translate(L"Acc_ErrVersionUnsupported");
+        case OsmiumErrorCode::DeviceIdConflict: return translate(L"Acc_ErrDeviceIdConflict");
+        case OsmiumErrorCode::RateLimited:
+        case OsmiumErrorCode::UserDailyOpsExceeded:
+        case OsmiumErrorCode::ConcurrentOperation: return translate(L"Acc_ErrRateLimited");
+        case OsmiumErrorCode::DeviceOffline: return translate(L"Power_ErrDeviceOffline");
+        case OsmiumErrorCode::SelfConnect: return translate(L"Power_ErrSelfTarget");
+        case OsmiumErrorCode::PowerDisabled: return translate(L"Power_ErrDisabled");
+        case OsmiumErrorCode::PowerUnsupported: return translate(L"Power_ErrUnsupported");
+        case OsmiumErrorCode::PowerCooldown: return translate(L"Power_ErrCooldown");
+        case OsmiumErrorCode::UsernameChangeCooldown:
+            return formatCooldown(L"Acc_ErrUsernameCooldown", L"Acc_ErrUsernameCooldownFmt");
+        case OsmiumErrorCode::AvatarChangeCooldown:
+            return formatCooldown(L"Acc_ErrAvatarCooldown", L"Acc_ErrAvatarCooldownFmt");
+        case OsmiumErrorCode::EmailChangeCooldown:
+            return formatCooldown(L"Acc_ErrEmailCooldown", L"Acc_ErrEmailCooldownFmt");
+        case OsmiumErrorCode::RecoveryEmailChangeCooldown:
+            return formatCooldown(L"Acc_ErrRecoveryEmailCooldown", L"Acc_ErrRecoveryEmailCooldownFmt");
+        case OsmiumErrorCode::PasswordResetCooldown:
+            return formatCooldown(L"Acc_ErrPasswordResetCooldown", L"Acc_ErrPasswordResetCooldownFmt");
+        case OsmiumErrorCode::ServiceQuotaExceeded:
+        case OsmiumErrorCode::ServerMisconfigured:
+        case OsmiumErrorCode::InternalError: return translate(L"Acc_ErrServiceBusy");
+        case OsmiumErrorCode::NetworkError: return translate(L"Acc_ErrNetwork");
+        default:
+            if (statusCode == 423) return translate(L"Acc_ErrLocked");
+            if (statusCode == 429) return translate(L"Acc_ErrRateLimited");
+            if (code > 0) return translate(L"Acc_ErrGeneric") + L" - " + std::to_wstring(code);
+            return translate(L"Acc_ErrGeneric");
+        }
     }
 
     AccountApiResult AccountService::RefreshAccountStatus()

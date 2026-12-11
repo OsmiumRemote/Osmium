@@ -3405,6 +3405,9 @@
   <data name="Acc_ErrVersionUnsupported" xml:space="preserve">
     <value>当前客户端版本已停用，请更新到最新版本后重试</value>
   </data>
+  <data name="Acc_ErrDeviceIdConflict" xml:space="preserve">
+    <value>检测到设备 ID 冲突，请重试</value>
+  </data>
   <data name="About_RowVersion" xml:space="preserve">
     <value>软件版本</value>
   </data>

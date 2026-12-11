@@ -137,6 +137,14 @@ namespace winrt::Osmium::implementation
                                            {
                                                if (auto self = weak.get()) self->HandleAccountAction(winrt::unbox_value<winrt::hstring>(args));
                                            });
+        m_accountViewModel.ManagedDevicePageRequested([weak = get_weak()](auto const&, std::int32_t offset)
+                                                       {
+                                                           if (auto self = weak.get()) self->RefreshManagedDevicePage(offset);
+                                                       });
+        m_accountViewModel.ManagedDeviceActionRequested([weak = get_weak()](auto const& device, winrt::hstring const& action)
+                                                         {
+                                                             if (auto self = weak.get()) self->HandleManagedDeviceAction(device, action);
+                                                         });
         m_settingsViewModel = m_window.SettingsViewModel();
         m_settingsViewModel.ActionRequested([weak = get_weak()](auto const&, auto const& args)
                                             {
