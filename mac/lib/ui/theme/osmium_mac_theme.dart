@@ -74,6 +74,12 @@ class OsmiumMacTheme {
   static Color divider(BuildContext context) =>
       isDark(context) ? const Color(0x14FFFFFF) : const Color(0x0F000000);
 
+  static Color controlledStatusColor(BuildContext context) =>
+      isDark(context) ? const Color(0xFFFF9090) : danger;
+
+  static Color controlledStatusFill(BuildContext context) =>
+      isDark(context) ? const Color(0xFF471D20) : const Color(0xFFFEEBEC);
+
   // Follow the in-app appearance, not the system one.
   static Color secondaryText(BuildContext context) => isDark(context)
       ? MacosColors.secondaryLabelColor.darkColor

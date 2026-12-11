@@ -272,8 +272,6 @@ public sealed partial class MainWindow : Window
             string baseName = string.IsNullOrWhiteSpace(peer.DeviceName)
                 ? DeviceIdentity.FormatDeviceId(devId)
                 : peer.DeviceName;
-            string displayText = peer.IsBeingControlled ? $"● {baseName}" : baseName;
-
             string tooltipText =
                 $"{baseName} - {LocalizationService.GetString(peer.IsOnline ? "Status_Online" : "Status_Offline")}";
             if (peer.IsBeingControlled)
@@ -297,14 +295,14 @@ public sealed partial class MainWindow : Window
             if (_peerDeviceNavItems.TryGetValue(devId, out var existingItem))
             {
                 if (existingItem.Content is DevicePresenceLabel label)
-                    label.Update(displayText, peer.IsOnline, tagColor: peer.TagColor);
+                    label.Update(baseName, peer.IsOnline, tagColor: peer.TagColor, isBeingControlled: peer.IsBeingControlled);
 
                 ToolTipService.SetToolTip(existingItem, tooltipText);
             }
             else
             {
                 var labelBlock = new DevicePresenceLabel();
-                labelBlock.Update(displayText, peer.IsOnline, tagColor: peer.TagColor);
+                labelBlock.Update(baseName, peer.IsOnline, tagColor: peer.TagColor, isBeingControlled: peer.IsBeingControlled);
 
                 var navItem = new NavigationViewItem
                 {

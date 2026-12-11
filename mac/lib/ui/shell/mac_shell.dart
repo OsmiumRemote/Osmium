@@ -759,7 +759,7 @@ class _SidebarList extends ConsumerWidget {
           label: localName,
           tagColor: localTag,
           deviceOnline: online,
-          trailing: const _SidebarDeviceTag('本机', outlined: true),
+          trailing: const _SidebarDeviceTag('本机'),
           selected: destination == ShellDestination.localDevice,
           onTap: () => onSelect(ShellDestination.localDevice),
         ),
@@ -773,7 +773,7 @@ class _SidebarList extends ConsumerWidget {
               tooltip: '${p.displayName} - ${p.isOnline ? '在线' : '离线'}',
               dimmed: !p.isOnline,
               trailing: p.isBeingControlled
-                  ? const _SidebarDeviceTag('被控中')
+                  ? const _SidebarDeviceTag('被控中', controlled: true)
                   : null,
               selected: destination == ShellDestination.peer(p.deviceId),
               onTap: () => onSelect(ShellDestination.peer(p.deviceId)),
@@ -815,35 +815,36 @@ class _SidebarList extends ConsumerWidget {
 }
 
 class _SidebarDeviceTag extends StatelessWidget {
-  const _SidebarDeviceTag(this.label, {this.outlined = false});
+  const _SidebarDeviceTag(this.label, {this.controlled = false});
 
   final String label;
-  final bool outlined;
+  final bool controlled;
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(
-      label,
-      style: TextStyle(
-        color: OsmiumMacTheme.secondaryText(context),
-        fontSize: 11,
-      ),
-    );
+    final textColor = controlled
+        ? OsmiumMacTheme.controlledStatusColor(context)
+        : OsmiumMacTheme.secondaryText(context);
     return Padding(
       padding: const EdgeInsets.only(left: 6),
-      child: outlined
-          ? DecoratedBox(
-              decoration: BoxDecoration(
-                color: OsmiumMacTheme.cardFill(context),
-                border: Border.all(color: OsmiumMacTheme.cardStroke(context)),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                child: text,
-              ),
-            )
-          : text,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: controlled
+              ? OsmiumMacTheme.controlledStatusFill(context)
+              : OsmiumMacTheme.cardFill(context),
+          border: Border.all(
+            color: controlled ? textColor : OsmiumMacTheme.cardStroke(context),
+          ),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          child: Text(
+            label,
+            style: TextStyle(color: textColor, fontSize: 11),
+          ),
+        ),
+      ),
     );
   }
 }

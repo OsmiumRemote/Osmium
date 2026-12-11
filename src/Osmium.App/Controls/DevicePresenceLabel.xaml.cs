@@ -42,7 +42,7 @@ public sealed partial class DevicePresenceLabel : UserControl
         AutomationProperties.SetName(this, name);
     }
 
-    internal void Update(string name, bool online, bool isLocal = false, string? tagColor = null)
+    internal void Update(string name, bool online, bool isLocal = false, string? tagColor = null, bool isBeingControlled = false)
     {
         Dot.Fill = online ? OnlineBrush : OfflineBrush;
         IconSlot.Opacity = online || isLocal ? 1.0 : 0.55;
@@ -50,9 +50,13 @@ public sealed partial class DevicePresenceLabel : UserControl
         DeviceName.Opacity = online || isLocal || tagColor != null ? 1.0 : 0.65;
         _tagColor = tagColor;
         RefreshTagColor();
-        LocalBadge.Visibility = isLocal ? Visibility.Visible : Visibility.Collapsed;
-        LocalLabel.Text = isLocal ? LocalizationService.GetString("Nav_LocalDeviceBadge") : string.Empty;
+        bool showBadge = isLocal || isBeingControlled;
+        DeviceBadge.Visibility = showBadge ? Visibility.Visible : Visibility.Collapsed;
+        DeviceBadgeText.Text = showBadge
+            ? LocalizationService.GetString(isLocal ? "Nav_LocalDeviceBadge" : "Nav_ControlledDeviceBadge")
+            : string.Empty;
+        VisualStateManager.GoToState(this, !isLocal && isBeingControlled ? "ControlledBadge" : "DefaultBadge", false);
         var status = LocalizationService.GetString(online ? "Status_Online" : "Status_Offline");
-        AutomationProperties.SetName(this, isLocal ? $"{name}, {LocalLabel.Text}, {status}" : $"{name}, {status}");
+        AutomationProperties.SetName(this, showBadge ? $"{name}, {DeviceBadgeText.Text}, {status}" : $"{name}, {status}");
     }
 }

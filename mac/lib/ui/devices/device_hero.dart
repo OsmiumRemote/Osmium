@@ -31,7 +31,7 @@ class DeviceHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = controlled
-        ? ('被控中', OsmiumMacTheme.danger)
+        ? ('被控中', OsmiumMacTheme.controlledStatusColor(context))
         : online
         ? ('在线', OsmiumMacTheme.success)
         : ('离线', OsmiumMacTheme.secondaryText(context));
