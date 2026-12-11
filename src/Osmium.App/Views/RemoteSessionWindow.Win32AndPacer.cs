@@ -283,6 +283,74 @@ public sealed partial class RemoteSessionWindow : Window
                GetAncestor(fg, GaRoot) == _hwnd;
     }
 
+    private bool _showingCloseConfirmation;
+
+    private void RemoteSessionWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_isClosed || _remoteSessionEnded || _connectionFailed ||
+            !App.Engine.SettingsService.Settings.ConfirmRemoteWindowClose)
+            return;
+
+        args.Cancel = true;
+        if (_showingCloseConfirmation) return;
+        _showingCloseConfirmation = DispatcherQueue.TryEnqueue(() => ConfirmWindowClose(sender));
+        args.Cancel = _showingCloseConfirmation;
+    }
+
+    private async void ConfirmWindowClose(AppWindow sender)
+    {
+        if (_isClosed || Content is not FrameworkElement { XamlRoot: { } root } content)
+        {
+            _showingCloseConfirmation = false;
+            return;
+        }
+
+        // A connection can attach and start accepting input while the dialog is open.
+        _openFlyoutCount++;
+        try
+        {
+            if (HasAttachedSession)
+            {
+                ReleaseCursorCapture(manualPause: false);
+                ReleaseHeldRemoteInput(includeKeys: true);
+                SyncKeyboardHookAndCursorCapture();
+            }
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = root,
+                RequestedTheme = (App.MainWindowInstance?.Content as FrameworkElement)?.ActualTheme
+                                 ?? content.ActualTheme,
+                Title = LocalizationService.GetString("Session_ConfirmWindowCloseTitle"),
+                Content = new TextBlock
+                {
+                    Text = LocalizationService.GetString("Session_ConfirmWindowCloseMessage"),
+                    FontSize = 13,
+                    MaxWidth = 400,
+                    TextWrapping = TextWrapping.Wrap
+                },
+                PrimaryButtonText = LocalizationService.GetString("Session_DisconnectBtn"),
+                CloseButtonText = LocalizationService.GetString("Dialog_Cancel"),
+                DefaultButton = ContentDialogButton.Close
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || _isClosed) return;
+            sender.Closing -= RemoteSessionWindow_Closing;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            if (!_isClosed) App.Engine.Logging.Warn($"Could not finish the remote window close confirmation: {ex.Message}");
+        }
+        finally
+        {
+            _showingCloseConfirmation = false;
+            if (!_isClosed && !_remoteSessionEnded && HasAttachedSession)
+                SettingsFlyout_Closed(this, EventArgs.Empty);
+            else
+                _openFlyoutCount--;
+        }
+    }
+
     private void RemoteSessionWindow_Closed(object sender, WindowEventArgs args)
     {
         if (_isClosed) return;

@@ -237,6 +237,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                     ],
                                   ),
                                 ),
+                                ..._clipboardSettings(context, s, _update),
                                 const MobileDivider(),
                                 MobileListTile(
                                   title: context.l10n.serverAddress,
@@ -719,6 +720,7 @@ class AudioTransferSettingsPage extends ConsumerWidget {
                             onChanged: (v) =>
                                 update(s.copyWith(sharedClipboardEnabled: v)),
                           ),
+                          ..._clipboardSettings(context, s, update),
                         ],
                       ),
                     ),
@@ -731,6 +733,41 @@ class AudioTransferSettingsPage extends ConsumerWidget {
       ),
     );
   }
+}
+
+List<Widget> _clipboardSettings(
+  BuildContext context,
+  OsmiumSettings settings,
+  ValueChanged<OsmiumSettings> update,
+) {
+  if (!settings.sharedClipboardEnabled) return const [];
+  final l10n = context.l10n;
+  const maximum = 64;
+  final range = l10n.clipboardSettingRange(maximum);
+  return [
+    const MobileDivider(),
+    MobileListTile(
+      title: l10n.clipboardInlineLimit,
+      subtitle: l10n.clipboardInlineLimitDetails,
+      trailingText: '${settings.clipboardInlineMb} MiB',
+      onTap: () async {
+        final result = await showMiuixInputDialog(
+          context: context,
+          title: l10n.clipboardInlineLimit,
+          initialValue: '${settings.clipboardInlineMb}',
+          keyboardType: TextInputType.number,
+          hintText: range,
+          validator: (input) {
+            final limit = int.tryParse(input);
+            return limit == null || limit < 1 || limit > maximum ? range : null;
+          },
+        );
+        if (context.mounted && result != null) {
+          update(settings.copyWith(clipboardInlineMb: int.parse(result)));
+        }
+      },
+    ),
+  ];
 }
 
 /// Appearance, Language & Performance Overlay Settings sub-page.

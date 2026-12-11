@@ -3958,12 +3958,6 @@ abstract class AppLocalizations {
   /// **'Security check cancelled'**
   String get securityCheckCancelled;
 
-  /// No description provided for @remoteClipboardSynced.
-  ///
-  /// In en, this message translates to:
-  /// **'Remote clipboard synced'**
-  String get remoteClipboardSynced;
-
   /// No description provided for @theHostCouldnTToggleMutePleaseTryAgain.
   ///
   /// In en, this message translates to:
@@ -4035,12 +4029,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clipboard is empty'**
   String get clipboardIsEmpty;
-
-  /// No description provided for @sentToTheRemoteClipboard.
-  ///
-  /// In en, this message translates to:
-  /// **'Sent to the remote clipboard'**
-  String get sentToTheRemoteClipboard;
 
   /// No description provided for @theRemoteSessionEnded.
   ///
@@ -4821,6 +4809,14 @@ abstract class AppLocalizations {
   String get layoutWorkshopRemoveFromCloud;
   String get layoutWorkshopRemoveFromCloudHint;
   String get layoutWorkshopRemovedFromCloud;
+  String get clipboardInlineLimit;
+  String get clipboardInlineLimitDetails;
+  String clipboardSettingRange(int maximum);
+  String get clipboardSyncing;
+  String get clipboardSynced;
+  String get clipboardTooLargeToPaste;
+  String get clipboardTransferFailed;
+  String get clipboardTransferDisabled;
 }
 
 class _AppLocalizationsDelegate

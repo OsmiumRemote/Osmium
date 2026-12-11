@@ -2,6 +2,8 @@ import AVFoundation
 import CoreVideo
 import Flutter
 import UIKit
+import UniformTypeIdentifiers
+
 
 final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLifeCycleDelegate {
   private let registry: FlutterTextureRegistry
@@ -9,10 +11,15 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
   private var video: OsmiumVideoTexture?
   private var linkSink: FlutterEventSink?
   private var pendingLink: String?
+  private var lastWrite: (stamp: Data, revision: Int)?
+  private var deferredClear: Data?
+  private let remoteClipboardMarker = "org.osmium.clipboard.remote"
 
   init(registrar: FlutterPluginRegistrar) {
     registry = registrar.textures()
     super.init()
+    NotificationCenter.default.addObserver(self, selector: #selector(clearIfDisconnected),
+        name: UIApplication.didBecomeActiveNotification, object: nil)
 
     let messenger = registrar.messenger()
     FlutterMethodChannel(name: "com.osmium.mobile/native", binaryMessenger: messenger)
@@ -75,6 +82,25 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
   private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any]
     switch call.method {
+    case "clipboardSourceConnected":
+      if deferredClear == (args?["sourceUuid"] as? FlutterStandardTypedData)?.data { deferredClear = nil }
+      result(nil)
+    case "clearSessionClipboard":
+      if let id = (args?["sourceUuid"] as? FlutterStandardTypedData)?.data, id.count == 16,
+         lastWrite?.stamp.subdata(in: 8..<24) == id {
+        deferredClear = id
+        clearIfDisconnected()
+      }
+      result(nil)
+    case "clipboardRevision":
+      result(canAccessClipboard ? UIPasteboard.general.changeCount : nil)
+    case "readLocalClipboardContent":
+      readClipboardContent(args, result: result)
+    case "writeRemoteClipboardContent":
+      result(writeClipboardContent(args))
+    case "cancelPendingClipboardWrite":
+      // Clipboard writes finish synchronously in the platform channel handler.
+      result(nil)
     case "createSurface":
       video?.close()
       video = nil
@@ -133,6 +159,111 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  private var canAccessClipboard: Bool {
+    if let scene = inputEvents.bridge.scene {
+      return scene.activationState == .foregroundActive
+    }
+    return UIApplication.shared.applicationState == .active
+  }
+
+  private func clipboardLimit(_ args: [String: Any]?) -> Int {
+    min(NativeClipboardFormat.maxBytes, max(1, args?["maxBytes"] as? Int ?? NativeClipboardFormat.maxBytes))
+  }
+
+  @objc private func clearIfDisconnected() {
+    guard let source = deferredClear, canAccessClipboard else { return }
+    deferredClear = nil
+    guard let lastWrite, lastWrite.stamp.subdata(in: 8..<24) == source else { return }
+    let board = UIPasteboard.general
+    if board.changeCount == lastWrite.revision,
+       board.data(forPasteboardType: remoteClipboardMarker) == lastWrite.stamp,
+       board.changeCount == lastWrite.revision { board.items = [] }
+    self.lastWrite = nil
+  }
+
+  private func readClipboardContent(_ args: [String: Any]?, result: @escaping FlutterResult) {
+    guard canAccessClipboard else { result(nil); return }
+    let board = UIPasteboard.general
+    let revision = board.changeCount
+    if let expected = args?["expectedRevision"] as? Int, expected != revision {
+      result(nil)
+      return
+    }
+    guard board.numberOfItems == 1 else { result(nil); return }
+    let types = board.types
+    guard !types.contains(remoteClipboardMarker), !types.contains(where: NativeClipboardFormat.isFile),
+          board.changeCount == revision, let provider = board.itemProviders.first else {
+      result(nil)
+      return
+    }
+    let limit = clipboardLimit(args)
+    let declared = Set(types)
+    let formats = provider.registeredTypeIdentifiers.compactMap { id -> (String, String)? in
+      guard declared.contains(id), let name = NativeClipboardFormat.name(for: id) else { return nil }
+      return (name, id)
+    }
+    guard !formats.isEmpty else { result(nil); return }
+    guard formats.count <= NativeClipboardFormat.maxCount else {
+      result(["revision": revision, "tooLarge": true]); return
+    }
+    readRepresentations(formats[...], from: provider, revision: revision, remaining: limit,
+                        values: [:], order: [], result: result)
+  }
+
+  private func readRepresentations(_ formats: ArraySlice<(String, String)>, from provider: NSItemProvider,
+      revision: Int, remaining: Int, values: [String: FlutterStandardTypedData], order: [String],
+      result: @escaping FlutterResult) {
+    guard canAccessClipboard, UIPasteboard.general.changeCount == revision else { result(nil); return }
+    guard let (name, id) = formats.first else {
+      result(values.isEmpty ? nil : ["revision": revision, "formats": values, "formatOrder": order])
+      return
+    }
+    // The provider's temporary URL is valid only during its completion handler.
+    provider.loadFileRepresentation(forTypeIdentifier: id) { [weak self] url, _ in
+      var bytes: Data?
+      var overLimit = false
+      if let url, let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+         info.isRegularFile == true, let size = info.fileSize, size >= 0 {
+        if size > remaining { overLimit = true }
+        else if size == 0 { bytes = Data() }
+        else if let file = try? FileHandle(forReadingFrom: url) {
+          defer { try? file.close() }
+          if let data = try? file.read(upToCount: size + 1), data.count == size { bytes = data }
+        }
+      }
+      let loaded = bytes, tooLarge = overLimit
+      DispatchQueue.main.async {
+        guard let self, self.canAccessClipboard, UIPasteboard.general.changeCount == revision else { result(nil); return }
+        if tooLarge { result(["revision": revision, "tooLarge": true]); return }
+        guard let data = loaded else { result(nil); return }
+        var next = values, nextOrder = order
+        var left = remaining
+        if !data.isEmpty && next[name] == nil && NativeClipboardFormat.canPublish(data, as: id) {
+          next[name] = FlutterStandardTypedData(bytes: data)
+          nextOrder.append(name)
+          left -= data.count
+        }
+        self.readRepresentations(formats.dropFirst(), from: provider, revision: revision, remaining: left,
+                                 values: next, order: nextOrder, result: result)
+      }
+    }
+  }
+
+  private func writeClipboardContent(_ args: [String: Any]?) -> Bool {
+    guard canAccessClipboard, let expected = args?["expectedRevision"] as? Int,
+          let stamp = (args?["stamp"] as? FlutterStandardTypedData)?.data, stamp.count == 32,
+          let formats = NativeClipboardFormat.writableRepresentations(args?["formats"], limit: clipboardLimit(args))
+    else { return false }
+    var item: [String: Any] = [remoteClipboardMarker: stamp]
+    for (id, data) in formats { item[id] = data }
+    let board = UIPasteboard.general
+    guard board.changeCount == expected else { return false }
+    board.setItems([item], options: [.localOnly: true])
+    lastWrite = (stamp, board.changeCount)
+    deferredClear = nil
+    return true
   }
 
   private func shareSessionDebugLog(_ name: String) -> Bool {

@@ -2209,9 +2209,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get securityCheckCancelled => '已取消安全人机验证';
 
   @override
-  String get remoteClipboardSynced => '已同步远端剪贴板';
-
-  @override
   String get theHostCouldnTToggleMutePleaseTryAgain => '被控端静音切换失败，请重试';
 
   @override
@@ -2249,9 +2246,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clipboardIsEmpty => '剪贴板为空';
-
-  @override
-  String get sentToTheRemoteClipboard => '已发送到远端剪贴板';
 
   @override
   String get theRemoteSessionEnded => '远程会话已结束。';
@@ -2782,4 +2776,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get layoutWorkshopRemovedFromCloud => '已从云端移除并保留本地副本';
+
+  @override
+  String get clipboardInlineLimit => '剪贴板同步上限';
+
+  @override
+  String get clipboardInlineLimitDetails => '超过此上限时显示剪贴板过大。';
+
+  @override
+  String clipboardSettingRange(int maximum) {
+    return '请输入 1 到 $maximum 之间的整数。';
+  }
+
+  @override
+  String get clipboardSyncing => '正在同步剪贴板';
+
+  @override
+  String get clipboardSynced => '剪贴板已同步';
+
+  @override
+  String get clipboardTooLargeToPaste => '剪贴板过大，无法粘贴';
+
+  @override
+  String get clipboardTransferFailed => '剪贴板未同步';
+
+  @override
+  String get clipboardTransferDisabled => '剪贴板同步已关闭';
+
 }

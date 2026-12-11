@@ -694,7 +694,6 @@
   "connected": "已连接",
   "refreshingSignInState": "正在刷新登录状态",
   "securityCheckCancelled": "已取消安全人机验证",
-  "remoteClipboardSynced": "已同步远端剪贴板",
   "theHostCouldnTToggleMutePleaseTryAgain": "被控端静音切换失败，请重试",
   "theHostCouldnTAttachTheVirtualAudioDevicePleaseT": "被控端虚拟音频设备挂载失败，请重试",
   "theHostSVirtualAudioDriverIsnTReadySoItCanTBeEna": "被控端虚拟音频驱动未就绪，无法启用",
@@ -707,7 +706,6 @@
   "canTStartTheMicrophone": "无法启动麦克风",
   "connectAnExternalMouseThatSupportsCapture": "请连接支持捕获的外接鼠标",
   "clipboardIsEmpty": "剪贴板为空",
-  "sentToTheRemoteClipboard": "已发送到远端剪贴板",
   "theRemoteSessionEnded": "远程会话已结束。",
   "thatFolderDoesnTExistOnTheTargetPcCheckThePath": "目标计算机上不存在该目录，请检查路径是否正确",
   "noRunnableExecutableFoundInTheTargetFolder": "目标目录中未找到有效的可执行二进制文件",
@@ -917,5 +915,20 @@
   "layoutWorkshopUploadToCloud": "一键上云",
   "layoutWorkshopRemoveFromCloud": "从云端移除",
   "layoutWorkshopRemoveFromCloudHint": "移除后，这台设备仍可使用本地副本。",
-  "layoutWorkshopRemovedFromCloud": "已从云端移除并保留本地副本"
+  "layoutWorkshopRemovedFromCloud": "已从云端移除并保留本地副本",
+  "clipboardInlineLimit": "剪贴板同步上限",
+  "clipboardInlineLimitDetails": "超过此上限时显示剪贴板过大。",
+  "clipboardSettingRange": "请输入 1 到 {maximum} 之间的整数。",
+  "@clipboardSettingRange": {
+    "placeholders": {
+      "maximum": {
+        "type": "int"
+      }
+    }
+  },
+  "clipboardSyncing": "正在同步剪贴板",
+  "clipboardSynced": "剪贴板已同步",
+  "clipboardTooLargeToPaste": "剪贴板过大，无法粘贴",
+  "clipboardTransferFailed": "剪贴板未同步",
+  "clipboardTransferDisabled": "剪贴板同步已关闭"
 }
