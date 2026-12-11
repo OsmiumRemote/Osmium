@@ -25,6 +25,15 @@ class NativeSurfaceChangedEvent extends NativeInputEvent {
   final int surfaceHandleId;
 }
 
+class NativeVideoGeometryEvent extends NativeInputEvent {
+  const NativeVideoGeometryEvent(this.textureId, this.generation, this.width, this.height);
+
+  final int textureId;
+  final int generation;
+  final int width;
+  final int height;
+}
+
 class NativePointerDeltaEvent extends NativeInputEvent {
   const NativePointerDeltaEvent(this.dx, this.dy);
   final double dx;
@@ -362,6 +371,8 @@ class PlatformBridge {
     final kind = raw['kind']?.toString() ?? '';
     int i(String k, [int d = 0]) => (raw[k] as num?)?.toInt() ?? d;
     switch (kind) {
+      case 'video_geometry':
+        return NativeVideoGeometryEvent(i('textureId'), i('generation'), i('width'), i('height'));
       case 'surface_changed':
         return NativeSurfaceChangedEvent(i('surfaceHandleId'));
       case 'pointer_delta':
@@ -412,6 +423,21 @@ class PlatformBridge {
 
   /// The video texture follows the decoded frame size, so nothing to resize.
   Future<void> resizeSurface({required int width, required int height}) async {}
+
+  Future<int?> presentVideoGeometry(
+    NativeVideoGeometryEvent geometry, {
+    double? fitToolbarHeight,
+  }) => _invoke<int>('presentVideoGeometry', {
+    'textureId': geometry.textureId,
+    'generation': geometry.generation,
+    'fitToolbarHeight': ?fitToolbarHeight,
+  });
+
+  Future<void> discardSupersededVideoTextures(NativeVideoGeometryEvent geometry) =>
+      _invoke<void>('discardSupersededVideoTextures', {
+        'textureId': geometry.textureId,
+        'generation': geometry.generation,
+      });
 
   Future<int> rebindSurface() async => await _invoke<int>('rebindSurface') ?? 0;
 
