@@ -6,9 +6,11 @@ module;
 export module Osmium.App;
 
 import std;
+import winrt_base;
 import winrt.Windows.Data.Json;
 import winrt.Windows.Foundation;
 import winrt.Windows.Foundation.Collections;
+import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.Windows.AppLifecycle;
 import Osmium.Core.Engine;
@@ -194,7 +196,7 @@ export namespace winrt::Osmium::implementation
             winrt::Osmium::ViewModels::DeviceRenameDialogViewModel viewModel);
         void HandleAccountDeviceSync(winrt::Windows::Data::Json::JsonObject const& message);
         void RefreshAccountDevices();
-        void RefreshManagedDevicePage(std::int32_t offset);
+        winrt::fire_and_forget RefreshManagedDevicePage(std::int32_t offset);
         void HandleManagedDeviceAction(winrt::Osmium::ViewModels::RemoteDeviceEntry device, hstring action);
         winrt::fire_and_forget RenameManagedAccountDevice(winrt::Osmium::ViewModels::RemoteDeviceEntry device);
         winrt::fire_and_forget RemoveManagedAccountDevice(winrt::Osmium::ViewModels::RemoteDeviceEntry device);

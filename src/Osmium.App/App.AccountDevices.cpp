@@ -5,7 +5,6 @@
 module Osmium.App;
 
 import std;
-import winrt.Microsoft.UI.Dispatching;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Controls;
 import winrt.Windows.Foundation;
@@ -96,111 +95,110 @@ namespace winrt::Osmium::implementation
             SendManagedAccountDevicePower(std::move(device), std::move(action));
     }
 
-    void App::RefreshManagedDevicePage(std::int32_t offset)
+    winrt::fire_and_forget App::RefreshManagedDevicePage(std::int32_t offset)
     {
-        if (offset < 0 || m_accountViewModel.IsManagedDevicePageLoading()) return;
-        if (m_exiting || m_quickLaunchSigningOut || !m_account || !m_account->IsLoggedIn() || m_account->IsLocked())
+        // Hold App strongly so its unique-owned AccountService remains valid across the coroutine suspension.
+        // 强引用（strong reference）只延长 App 生命周期；后台线程不触碰 ViewModel 或 XAML 对象。
+        [[maybe_unused]] auto lifetime = get_strong();
+        if (offset < 0 || m_accountViewModel.IsManagedDevicePageLoading()) co_return;
+        auto* const account = m_account.get();
+        if (m_exiting || m_quickLaunchSigningOut || !account || !account->IsLoggedIn() || account->IsLocked())
         {
             m_managedDevicePage.clear();
             auto empty = winrt::single_threaded_vector<winrt::Osmium::ViewModels::RemoteDeviceEntry>();
             m_accountViewModel.UpdateManagedDevicePage(empty.GetView(), L"0 / 0", 0, -1);
             m_accountViewModel.ManagedDeviceStatus(Core::LocalizationService::GetString(
-                m_account && m_account->IsLocked() ? L"Acc_ErrLocked" : L"Acc_ErrAuthRequired"));
+                account && account->IsLocked() ? L"Acc_ErrLocked" : L"Acc_ErrAuthRequired"));
             m_accountViewModel.IsManagedDevicePageLoading(false);
-            return;
+            co_return;
         }
 
-        const auto dispatcher = winrt::Microsoft::UI::Dispatching::DispatcherQueue::GetForCurrentThread();
-        if (!dispatcher) return;
+        // Capture the caller's apartment before the blocking account request moves to an MTA worker.
+        // STA（单线程单元）UI 状态只在恢复原 apartment 后更新。
+        const winrt::apartment_context uiApartment;
         m_accountViewModel.IsManagedDevicePageLoading(true);
         const auto request = ++m_managedDevicePageRevision;
 
-        // Account endpoints are synchronous today, so run the request on an MTA worker and
-        // publish the immutable page snapshot back through the UI dispatcher.
-        std::thread([weak = get_weak(), dispatcher, request, offset]
-                    {
-                        Core::AccountDevicesListData page;
-                        int errorCode = Core::OsmiumErrorCode::NetworkError;
-                        unsigned httpStatusCode{};
-                        std::optional<unsigned long long> retryAfterSeconds;
-                        bool succeeded{};
-                        if (auto app = weak.get())
-                        {
-                            try
-                            {
-                                const WorkerApartment apartment;
-                                const auto result = app->m_account->GetDevicesPage(offset, page);
-                                succeeded = result.ok;
-                                errorCode = result.code;
-                                httpStatusCode = result.httpStatusCode;
-                                retryAfterSeconds = result.retryAfterSeconds;
-                            }
-                            catch (std::exception const& error)
-                            {
-                                App::LogNative(error.what());
-                            }
-                            catch (...)
-                            {
-                                App::LogNative("Account device page request failed with an unknown exception.");
-                            }
-                        }
+        Core::AccountDevicesListData page;
+        int errorCode = Core::OsmiumErrorCode::NetworkError;
+        unsigned httpStatusCode{};
+        std::optional<unsigned long long> retryAfterSeconds;
+        bool succeeded{};
+        try
+        {
+            co_await winrt::resume_background();
+            const WorkerApartment workerApartment;
+            const auto result = account->GetDevicesPage(offset, page);
+            succeeded = result.ok;
+            errorCode = result.code;
+            httpStatusCode = result.httpStatusCode;
+            retryAfterSeconds = result.retryAfterSeconds;
+        }
+        catch (std::exception const& error)
+        {
+            App::LogNative(error.what());
+        }
+        catch (...)
+        {
+            App::LogNative("Account device page request failed with an unknown exception.");
+        }
 
-                        dispatcher.TryEnqueue([weak, request, offset, page = std::move(page), succeeded, errorCode,
-                                              httpStatusCode, retryAfterSeconds]() mutable
-                                              {
-                                                  auto app = weak.get();
-                                                  if (!app || app->m_exiting || app->m_quickLaunchSigningOut ||
-                                                      request != app->m_managedDevicePageRevision) return;
-                                                  app->m_accountViewModel.IsManagedDevicePageLoading(false);
-                                                  if (!succeeded)
-                                                  {
-                                                      app->m_accountViewModel.ManagedDeviceStatus(hstring(
-                                                          app->m_account->FormatFriendlyError(errorCode, httpStatusCode, retryAfterSeconds)));
-                                                      return;
-                                                  }
+        try
+        {
+            co_await uiApartment;
+        }
+        catch (winrt::hresult_error const& error)
+        {
+            App::LogNative(winrt::to_string(error.message()).c_str());
+            co_return;
+        }
 
-                                                  const auto localId = Core::DeviceIdentity::NormalizeDeviceId(app->m_deviceId);
-                                                  const bool hostStreaming = (app->m_remoteSessions && app->m_remoteSessions->IsHostStreaming()) ||
-                                                      Core::IsServiceHostStreaming();
-                                                  const bool profileComplete = app->m_account->IsProfileComplete();
-                                                  const auto noMacHint = Core::LocalizationService::GetString(L"Power_TargetNoMacHint");
-                                                  const auto incompleteProfileHint = Core::LocalizationService::GetString(L"Power_ProfileIncompleteHint");
-                                                  std::vector<winrt::Osmium::ViewModels::RemoteDeviceEntry> entries;
-                                                  const auto deviceCount = page.Devices.size();
-                                                  // The C# page renders at most 100 rows even if an endpoint response is larger.
-                                                  entries.reserve(std::min<std::size_t>(deviceCount, 100));
-                                                  app->m_managedDevicePage = std::move(page.Devices);
-                                                  for (auto const& source : app->m_managedDevicePage | std::views::take(100))
-                                                  {
-                                                      const auto formattedId = Core::DeviceIdentity::FormatDeviceId(source.DeviceId);
-                                                      const auto name = source.DeviceName.empty() ? formattedId : source.DeviceName;
-                                                      const auto status = Core::LocalizationService::GetString(
-                                                          source.IsBeingControlled ? L"Status_Streaming" :
-                                                          source.IsOnline ? L"Status_Online" : L"Status_Offline");
-                                                      const std::wstring_view ip(source.LastIp);
-                                                      const auto firstIp = ip.find_first_not_of(L" \t\r\n");
-                                                      const std::wstring_view ipText = firstIp == std::wstring_view::npos ? std::wstring_view{ L"-" } : ip;
-                                                      const auto title = name + L" - " + formattedId;
-                                                      const auto detail = status + L" - " + source.OsVersion + L" - " + std::wstring(ipText);
-                                                      const auto id = Core::DeviceIdentity::NormalizeDeviceId(source.DeviceId);
-                                                      winrt::Osmium::ViewModels::RemoteDeviceEntry entry(
-                                                          hstring(source.DeviceId), hstring(title), hstring(name), hstring(detail), source.IsOnline);
-                                                      entry.SetManagementActions(id == localId, source.IsComputerDevice(), source.AllowRemotePower,
-                                                                                 !source.WolMacs.empty(), hostStreaming, profileComplete,
-                                                                                 hstring(noMacHint), hstring(incompleteProfileHint));
-                                                      entries.push_back(std::move(entry));
-                                                  }
+        if (m_exiting || m_quickLaunchSigningOut || request != m_managedDevicePageRevision) co_return;
+        m_accountViewModel.IsManagedDevicePageLoading(false);
+        if (!succeeded)
+        {
+            m_accountViewModel.ManagedDeviceStatus(hstring(
+                account->FormatFriendlyError(errorCode, httpStatusCode, retryAfterSeconds)));
+            co_return;
+        }
 
-                                                  const int total = page.TotalDevices.value_or(static_cast<int>(deviceCount));
-                                                  const auto count = std::to_wstring(total) + L" / " + std::to_wstring(page.MaxDevices);
-                                                  const auto nextOffset = page.NextOffset.value_or(-1);
-                                                  auto vector = winrt::single_threaded_vector<winrt::Osmium::ViewModels::RemoteDeviceEntry>(std::move(entries));
-                                                  app->m_accountViewModel.UpdateManagedDevicePage(vector.GetView(), hstring(count), offset, nextOffset);
-                                                  if (offset == 0) app->RefreshManagedAccountDeviceRoster();
-                                              });
-                    }).detach();
+        const auto localId = Core::DeviceIdentity::NormalizeDeviceId(m_deviceId);
+        const bool hostStreaming = (m_remoteSessions && m_remoteSessions->IsHostStreaming()) || Core::IsServiceHostStreaming();
+        const bool profileComplete = account->IsProfileComplete();
+        const auto noMacHint = Core::LocalizationService::GetString(L"Power_TargetNoMacHint");
+        const auto incompleteProfileHint = Core::LocalizationService::GetString(L"Power_ProfileIncompleteHint");
+        std::vector<winrt::Osmium::ViewModels::RemoteDeviceEntry> entries;
+        const auto deviceCount = page.Devices.size();
+        // The C# page renders at most 100 rows even if an endpoint response is larger.
+        entries.reserve(std::min<std::size_t>(deviceCount, 100));
+        m_managedDevicePage = std::move(page.Devices);
+        for (auto const& source : m_managedDevicePage | std::views::take(100))
+        {
+            const auto formattedId = Core::DeviceIdentity::FormatDeviceId(source.DeviceId);
+            const auto name = source.DeviceName.empty() ? formattedId : source.DeviceName;
+            const auto status = Core::LocalizationService::GetString(
+                source.IsBeingControlled ? L"Status_Streaming" : source.IsOnline ? L"Status_Online" : L"Status_Offline");
+            const std::wstring_view ip(source.LastIp);
+            const auto firstIp = ip.find_first_not_of(L" \t\r\n");
+            const std::wstring_view ipText = firstIp == std::wstring_view::npos ? std::wstring_view{ L"-" } : ip;
+            const auto title = name + L" - " + formattedId;
+            const auto detail = status + L" - " + source.OsVersion + L" - " + std::wstring(ipText);
+            const auto id = Core::DeviceIdentity::NormalizeDeviceId(source.DeviceId);
+            winrt::Osmium::ViewModels::RemoteDeviceEntry entry(
+                hstring(source.DeviceId), hstring(title), hstring(name), hstring(detail), source.IsOnline);
+            entry.SetManagementActions(id == localId, source.IsComputerDevice(), source.AllowRemotePower,
+                                       !source.WolMacs.empty(), hostStreaming, profileComplete,
+                                       hstring(noMacHint), hstring(incompleteProfileHint));
+            entries.push_back(std::move(entry));
+        }
+
+        const int total = page.TotalDevices.value_or(static_cast<int>(deviceCount));
+        const auto count = std::to_wstring(total) + L" / " + std::to_wstring(page.MaxDevices);
+        const auto nextOffset = page.NextOffset.value_or(-1);
+        auto vector = winrt::single_threaded_vector<winrt::Osmium::ViewModels::RemoteDeviceEntry>(std::move(entries));
+        m_accountViewModel.UpdateManagedDevicePage(vector.GetView(), hstring(count), offset, nextOffset);
+        if (offset == 0) RefreshManagedAccountDeviceRoster();
     }
-
     void App::RefreshManagedAccountDeviceRoster()
     {
         if (!m_account || !m_account->IsLoggedIn())
