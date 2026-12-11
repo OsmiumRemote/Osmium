@@ -377,6 +377,16 @@ void Methods(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   } else if (method == "getComputerName") {
     g_autoptr(FlValue) value = fl_value_new_string(g_get_host_name());
     Respond(call, value);
+  } else if (method == "postMessageNotification") {
+    const auto* title = StringArg(call, "title");
+    const auto* preview = StringArg(call, "preview");
+    auto* application = gtk_window_get_application(bridge.window);
+    if (application && title && preview) {
+      g_autoptr(GNotification) notification = g_notification_new(title);
+      g_notification_set_body(notification, preview);
+      g_application_send_notification(G_APPLICATION(application), nullptr, notification);
+    }
+    Respond(call);
   } else if (method == "openExternalUrl") {
     const auto* url = StringArg(call, "url");
     g_autofree gchar* scheme = url ? g_uri_parse_scheme(url) : nullptr;

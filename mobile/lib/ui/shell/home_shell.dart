@@ -5,12 +5,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:osmium_message_center/osmium_message_center.dart';
 
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 import 'package:osmium_mobile/core/models/account_models.dart';
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
-import 'package:osmium_mobile/services/announcement/announcement_service.dart';
+import 'package:osmium_mobile/core/constants/osmium_constants.dart';
 import 'package:osmium_mobile/services/session/remote_session_controller.dart';
 import 'package:osmium_mobile/services/signaling/signaling_client.dart';
 import 'package:osmium_mobile/services/update/mobile_update_service.dart';
@@ -22,7 +23,7 @@ import 'package:osmium_mobile/ui/devices/devices_tab.dart';
 import 'package:osmium_mobile/ui/me/me_tab.dart';
 import 'package:osmium_mobile/ui/quick_launch/quick_launch_tab.dart';
 import 'package:osmium_mobile/ui/session/remote_session_page.dart';
-import 'package:osmium_mobile/ui/shared/announcement_dialog.dart';
+import 'package:osmium_mobile/ui/messages/message_center_page.dart';
 import 'package:osmium_mobile/ui/shared/extended_display_invite_dialog.dart';
 import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
 import 'package:osmium_mobile/ui/shared/update_dialog.dart';
@@ -50,11 +51,18 @@ class _HomeShellState extends ConsumerState<HomeShell>
   final ValueNotifier<bool> _dockHidden = ValueNotifier(false);
   StreamSubscription<void>? _unreachableSub;
   StreamSubscription<String>? _deepLinkSub;
-  StreamSubscription<List<ServerAnnouncement>>? _announcementsSub;
+  StreamSubscription<void>? _messagesSub;
+  late final _messageCenter = MessageCenter(
+    baseUrl: () => ref.read(accountServiceProvider).apiBaseUrl,
+    request: (uri) => fetchMessageJson(uri, version: OsmiumConstants.protocolVersion, createClient: HttpClient.new),
+    notify: (message) async {
+      if (!mounted) return;
+      await ref.read(platformBridgeProvider).postMessageNotification(
+        message.id, message.title, message.preview, context.l10n.messageCenter,
+      );
+    },
+  );
   StreamSubscription<ExtendedDisplayInviteEvent>? _extDisplayInviteSub;
-  final List<ServerAnnouncement> _announcementQueue = [];
-  final Set<String> _queuedAnnouncementIds = {};
-  bool _showingAnnouncement = false;
   bool _showingExtDisplayInvite = false;
   bool _unreachableVisible = false;
   bool _handlingDeepLink = false;
@@ -67,7 +75,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
     WidgetsBinding.instance.removeObserver(this);
     _unreachableSub?.cancel();
     _deepLinkSub?.cancel();
-    _announcementsSub?.cancel();
+    _messagesSub?.cancel();
+    _messageCenter.dispose();
     _extDisplayInviteSub?.cancel();
     _dockHidden.dispose();
     super.dispose();
@@ -85,8 +94,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _deepLinkSub = bridge.deepLinks.listen((link) {
       unawaited(_handleExternalDeepLink(link));
     });
-    _announcementsSub = app.signaling.announcementsStream.listen((list) {
-      unawaited(_enqueueAnnouncements(list));
+    _messagesSub = app.signaling.messageCenterChanges.listen((_) {
+      unawaited(_messageCenter.refresh());
     });
     _extDisplayInviteSub = app.signaling.extendedDisplayInviteStream.listen((
       invite,
@@ -102,7 +111,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
       }
       if (!mounted) return;
       unawaited(_checkForUpdate());
-      unawaited(_fetchStartupAnnouncements(app.signaling.serverUrl));
+      unawaited(_messageCenter.refresh());
       final initialLink = await bridge.getInitialDeepLink();
       if (initialLink != null && mounted) {
         await _handleExternalDeepLink(initialLink);
@@ -110,46 +119,12 @@ class _HomeShellState extends ConsumerState<HomeShell>
     });
   }
 
-  Future<void> _fetchStartupAnnouncements(String signalingUrl) async {
-    try {
-      final list = await MobileAnnouncementService.fetchActive(
-        signalingUrl: signalingUrl,
-      );
-      if (mounted && list.isNotEmpty) {
-        await _enqueueAnnouncements(list);
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _enqueueAnnouncements(List<ServerAnnouncement> items) async {
-    if (!mounted || items.isEmpty) return;
-    final dismissed = await MobileAnnouncementService.loadDismissedIds();
-    if (!mounted) return;
-    for (final item in items) {
-      if (item.id.isEmpty || dismissed.contains(item.id)) continue;
-      if (_queuedAnnouncementIds.add(item.id)) {
-        _announcementQueue.add(item);
-      }
-    }
-    unawaited(_drainAnnouncementQueue());
-  }
-
-  Future<void> _drainAnnouncementQueue() async {
-    if (_showingAnnouncement || _remoteSessionOpen || !mounted) return;
-    if (_announcementQueue.isEmpty) return;
-    _showingAnnouncement = true;
-    try {
-      while (_announcementQueue.isNotEmpty && mounted && !_remoteSessionOpen) {
-        final item = _announcementQueue.removeAt(0);
-        if (!mounted) break;
-        final confirmed = await showServerAnnouncementDialog(context, item);
-        if (confirmed) {
-          await MobileAnnouncementService.markDismissed(item.id);
-        }
-      }
-    } finally {
-      _showingAnnouncement = false;
-    }
+  void _openMessageCenter() {
+    unawaited(_messageCenter.enter());
+    final bridge = ref.read(platformBridgeProvider);
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => MessageCenterPage(
+      center: _messageCenter, openLink: bridge.openExternalUrl,
+    )));
   }
 
   Future<void> _handleExtendedDisplayInvite(
@@ -271,7 +246,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
       _remoteSessionOpen = false;
       if (mounted) {
         unawaited(_checkForUpdate());
-        unawaited(_drainAnnouncementQueue());
       }
     }
   }
@@ -339,6 +313,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     if (state == AppLifecycleState.resumed) {
       app.setAppLifecycleState(true);
       unawaited(app.onAppResumed());
+      unawaited(_messageCenter.refresh());
       unawaited(_showPendingUpdate());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
@@ -405,6 +380,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
                     onConnect: _openSession,
                     onOpenConnect: _openConnectTab,
                     onOpenMe: _openMeTab,
+                    messageEntry: MessageCenterEntry(center: _messageCenter, onTap: _openMessageCenter),
                     bottomInset: navBarReserve,
                   ),
                   QuickLaunchTab(
@@ -415,7 +391,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
                     onConnect: _openSession,
                     bottomInset: navBarReserve,
                   ),
-                  MeTab(bottomInset: navBarReserve),
+                  MeTab(bottomInset: navBarReserve,
+                    messageEntry: MessageCenterEntry(center: _messageCenter, onTap: _openMessageCenter)),
                 ],
               ),
             ),

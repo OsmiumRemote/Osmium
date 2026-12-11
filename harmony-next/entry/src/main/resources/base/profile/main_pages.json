@@ -6,6 +6,7 @@
     "pages/AboutPage",
     "pages/AddDevicePage",
     "pages/QrScanPage",
-    "pages/LanguagePage"
+    "pages/LanguagePage",
+    "pages/MessageCenterPage"
   ]
 }

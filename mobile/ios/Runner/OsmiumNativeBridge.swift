@@ -3,6 +3,7 @@ import CoreVideo
 import Flutter
 import UIKit
 import UniformTypeIdentifiers
+import UserNotifications
 
 
 final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLifeCycleDelegate {
@@ -143,6 +144,21 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
       result(UIDevice.current.model)
     case "shareSessionDebugLog":
       result((args?["name"] as? String).map(shareSessionDebugLog) ?? false)
+    case "postMessageNotification":
+      if let arguments = call.arguments as? [String: Any],
+          let id = arguments["id"] as? NSNumber,
+          let title = arguments["title"] as? String,
+          let preview = arguments["preview"] as? String {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert]) { granted, _ in
+          guard granted else { return }
+          let content = UNMutableNotificationContent()
+          content.title = title
+          content.body = preview
+          center.add(UNNotificationRequest(identifier: "osmium.message.\(id)", content: content, trigger: nil))
+        }
+      }
+      result(nil)
     case "getAppVersionCode":
       let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
       result(build.flatMap { Int($0) })

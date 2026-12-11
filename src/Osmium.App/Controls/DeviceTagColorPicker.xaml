@@ -1,0 +1,27 @@
+<UserControl
+    x:Class="Osmium.App.Controls.DeviceTagColorPicker"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Osmium.App.Controls"
+    IsTabStop="False">
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="ColorLabelTemplate" x:DataType="controls:DeviceTagColorOption">
+            <TextBlock Text="{x:Bind Label}"
+                       Foreground="{x:Bind Foreground}"
+                       FontFamily="{StaticResource AppGlobalFont}"
+                       VerticalAlignment="Center" />
+        </DataTemplate>
+
+        <Style x:Key="ColorLabelItemStyle"
+               TargetType="ComboBoxItem"
+               BasedOn="{StaticResource OsmiumComboBoxItemStyle}">
+            <Setter Property="ContentTemplate" Value="{StaticResource ColorLabelTemplate}" />
+        </Style>
+    </UserControl.Resources>
+
+    <ComboBox x:Name="ColorOptions"
+              HorizontalAlignment="Stretch"
+              ItemTemplate="{StaticResource ColorLabelTemplate}"
+              ItemContainerStyle="{StaticResource ColorLabelItemStyle}" />
+</UserControl>

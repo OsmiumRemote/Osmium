@@ -5,6 +5,7 @@ import { T } from '../common/I18n';
 import { Device } from '../models/Models';
 import { DeviceCard } from '../components/Cards';
 import { Avatar, EmptyState, IconButton, SectionHeader } from '../components/Basics';
+import { MessageCenterEntry } from '../components/MessageCenterEntry';
 
 @Component
 export struct DevicesView {
@@ -168,6 +169,7 @@ export struct DevicesView {
             .alignItems(HorizontalAlign.Start)
             .layoutWeight(1)
 
+            MessageCenterEntry({ isDark: this.isDark })
             IconButton({
               icon: 'plus',
               buttonSize: 40,

@@ -38,6 +38,7 @@
             PaneDisplayMode="Left"
             OpenPaneLength="218"
             CompactPaneLength="60"
+            ItemInvoked="NavView_ItemInvoked"
             SelectionChanged="NavView_SelectionChanged">
 
             <NavigationView.Resources>
@@ -127,6 +128,23 @@
             </NavigationView.MenuItems>
 
             <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="NavMessageCenterItem" Tag="MessageCenter" HorizontalContentAlignment="Stretch">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Mail" />
+                    </NavigationViewItem.Icon>
+                    <NavigationViewItem.Content>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="NavMessageCenterText" TextTrimming="CharacterEllipsis" />
+                            <Ellipse x:Name="MessageCenterBadge" Grid.Column="1" Width="8" Height="8"
+                                     VerticalAlignment="Center" Margin="0,0,10,0" Visibility="Collapsed"
+                                     Fill="{ThemeResource SystemFillColorCriticalBrush}" />
+                        </Grid>
+                    </NavigationViewItem.Content>
+                </NavigationViewItem>
                 <NavigationViewItem x:Name="NavAccountItem" Tag="Account">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xF5BE;"

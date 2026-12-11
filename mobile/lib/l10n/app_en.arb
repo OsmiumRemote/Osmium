@@ -971,5 +971,11 @@
         "type": "int"
       }
     }
-  }
+  },
+  "messageCenter": "Message center",
+  "messageCenterUnread": "Message center, new messages",
+  "messageCenterEmpty": "No messages",
+  "messageCenterLoadFailed": "Could not load messages. Try again.",
+  "messageCenterMore": "Load more",
+  "messageCenterMarkAllRead": "Mark all as read"
 }

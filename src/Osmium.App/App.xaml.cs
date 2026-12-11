@@ -151,7 +151,9 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Helpers.StartupHelper.SyncExecutablePathIfEnabled();
-        MainWindowInstance = new MainWindow();
+        var window = new MainWindow();
+        MainWindowInstance = window;
+        InitializeMessageCenter(window);
         InitializeBossKey(MainWindowInstance);
         Engine.Coordinator.LaunchRemoteSessionAsync = LaunchRemoteSessionWindowAsync;
         Engine.Coordinator.SolveRemoteCaptchaAsync = SolveRemoteCaptchaOnUiAsync;
@@ -159,16 +161,17 @@ public partial class App : Application
         Engine.Coordinator.RemoteSessionStateChanged += OnRemoteSessionStateChanged;
         bool signedInAtLaunch = Engine.AccountService.IsLoggedIn;
         _ = Engine.AccountService.InitializeOnStartupAsync();
-        MainWindowInstance.Activated += (_, _) =>
+        MainWindowInstance.Activated += (_, args) =>
         {
             TryShowUpdateAnnouncement();
-            TryShowNextServerAnnouncement();
+            if (args.WindowActivationState != WindowActivationState.Deactivated)
+                _ = MessageCenter?.RefreshAsync();
         };
         MainWindowInstance.Closed += (_, _) =>
         {
             Engine.Coordinator.RemoteSessionStateChanged -= OnRemoteSessionStateChanged;
             StopUpdateAnnouncements();
-            StopServerAnnouncements();
+            StopMessageCenter(window);
             CloseAllRemoteWindows();
 
             Engine.Dispose();
@@ -189,7 +192,6 @@ public partial class App : Application
         }
 
         if (!Program.StartupUpdateChecked) _ = CheckForUpdateAsync();
-        InitializeServerAnnouncements();
     }
 
     public LanguageRestartAction RequestLanguageRestart(string targetLanguage)
@@ -218,7 +220,6 @@ public partial class App : Application
     {
         TryExecutePendingRestartIfIdle();
         OnUpdateSessionStateChanged();
-        MainWindowInstance?.DispatcherQueue.TryEnqueue(TryShowNextServerAnnouncement);
     }
 
     private void TryExecutePendingRestartIfIdle()

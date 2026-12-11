@@ -1722,7 +1722,21 @@ const DICT: DictEntry[] = [
   new DictEntry('发现新版本{0}', ['發現新版本{0}', 'Version {0} available', 'バージョン{0}を利用できます', '버전 {0} 사용 가능',
     'Version {0} disponible', 'Version {0} verfügbar', 'Versión {0} disponible', 'Доступна версия {0}', 'Versão {0} disponível']),
   new DictEntry('下载更新', ['下載更新', 'Download update', '更新をダウンロード', '업데이트 다운로드', 'Télécharger la mise à jour',
-    'Update herunterladen', 'Descargar actualización', 'Скачать обновление', 'Baixar atualização'])
+    'Update herunterladen', 'Descargar actualización', 'Скачать обновление', 'Baixar atualização']),
+  new DictEntry('消息中心', ['訊息中心', 'Message center', 'メッセージセンター', '메시지 센터', 'Centre de messages',
+    'Nachrichten', 'Centro de mensajes', 'Центр сообщений', 'Central de mensagens']),
+  new DictEntry('消息中心，有新消息', ['訊息中心，有新訊息', 'Message center, new messages', '新しいメッセージがあります',
+    '새 메시지 있음', 'Nouveaux messages', 'Neue Nachrichten', 'Hay mensajes nuevos', 'Есть новые сообщения', 'Novas mensagens']),
+  new DictEntry('暂无消息', ['暫無訊息', 'No messages', 'メッセージはありません', '메시지 없음', 'Aucun message',
+    'Keine Nachrichten', 'No hay mensajes', 'Сообщений нет', 'Nenhuma mensagem']),
+  new DictEntry('消息加载失败，请重试。', ['訊息載入失敗，請重試。', 'Could not load messages. Try again.', 'メッセージの読み込みに失敗しました。',
+    '메시지를 불러오지 못했습니다.', 'Impossible de charger les messages.', 'Nachrichten konnten nicht geladen werden.',
+    'No se pudieron cargar los mensajes.', 'Не удалось загрузить сообщения.', 'Não foi possível carregar as mensagens.']),
+  new DictEntry('加载更多', ['載入更多', 'Load more', 'さらに読み込む', '더 불러오기', 'Charger plus',
+    'Mehr laden', 'Cargar más', 'Загрузить ещё', 'Carregar mais']),
+  new DictEntry('一键已读', ['全部標為已讀', 'Mark all as read', 'すべて既読にする', '모두 읽음으로 표시',
+    'Tout marquer comme lu', 'Alles als gelesen markieren', 'Marcar todo como leído',
+    'Отметить всё как прочитанное', 'Marcar tudo como lido'])
 ];
 
 export class T {

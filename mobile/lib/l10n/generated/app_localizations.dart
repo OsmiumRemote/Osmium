@@ -4845,6 +4845,18 @@ abstract class AppLocalizations {
   String get deviceTagPurple;
 
   String deviceNoteLimit(int limit);
+
+  String get messageCenter;
+
+  String get messageCenterUnread;
+
+  String get messageCenterEmpty;
+
+  String get messageCenterLoadFailed;
+
+  String get messageCenterMore;
+
+  String get messageCenterMarkAllRead;
 }
 
 class _AppLocalizationsDelegate

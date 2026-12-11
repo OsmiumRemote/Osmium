@@ -22,9 +22,10 @@ import 'package:osmium_mobile/ui/shared/osmium_ui_kit.dart';
 import 'package:osmium_mobile/ui/shared/update_dialog.dart';
 
 class MeTab extends ConsumerStatefulWidget {
-  const MeTab({super.key, required this.bottomInset});
+  const MeTab({super.key, required this.bottomInset, this.messageEntry});
 
   final double bottomInset;
+  final Widget? messageEntry;
 
   @override
   ConsumerState<MeTab> createState() => _MeTabState();
@@ -250,6 +251,7 @@ class _MeTabState extends ConsumerState<MeTab> {
                         ),
                       ),
                     ),
+                    ?widget.messageEntry,
                     IconButton(
                       onPressed: () => _openQrScanner(app),
                       tooltip: context.l10n.qrSignIn,

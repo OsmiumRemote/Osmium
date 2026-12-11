@@ -206,19 +206,8 @@ class PlatformBridge {
 
   Future<void> showMainWindow() => _invoke<void>('showMainWindow');
 
-  Future<bool> showAnnouncementWindow({
-    required String title,
-    required String content,
-    required bool important,
-    required int closeDelaySec,
-  }) async {
-    return await _invoke<bool>('showAnnouncementWindow', {
-          'title': title,
-          'content': content,
-          'important': important,
-          'closeDelaySec': closeDelaySec,
-        }) ??
-        false;
+  Future<void> postMessageNotification(int id, String title, String preview) async {
+    await _invoke<void>('postMessageNotification', {'id': id, 'title': title, 'preview': preview});
   }
 
   Future<void> hostSessionStarted({

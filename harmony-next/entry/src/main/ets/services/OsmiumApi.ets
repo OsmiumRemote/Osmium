@@ -77,6 +77,18 @@ export class OsmiumApi {
     return BASE_URL;
   }
 
+  static async messageCenterData(id: number = 0, before: number = 0): Promise<Object> {
+    let path = '/api/message-center';
+    if (id > 0) path += '/' + id.toString();
+    else if (before > 0) path += '?before=' + before.toString();
+    const reply = await OsmiumApi.request(BASE_URL + path, http.RequestMethod.GET, '', OsmiumApi.baseHeaders(), 160 * 1024);
+    const envelope = OsmiumApi.envelope(reply.body);
+    if (reply.code !== 200 || envelope?.ok !== true || envelope.data === undefined || envelope.data === null) {
+      throw new Error('Invalid message response');
+    }
+    return envelope.data;
+  }
+
   static async checkForUpdate(language: string): Promise<ClientUpdate | null> {
     const lang = language === 'zh-Hans' || language === 'zh-Hant' ? 'zh-CN' : 'en-US';
     const reply = await OsmiumApi.send('/api/update?platform=harmonyos&lang=' + lang, http.RequestMethod.GET, '', null);
@@ -128,7 +140,7 @@ export class OsmiumApi {
   }
 
   private static async request(url: string, method: http.RequestMethod, body: string,
-    headers: Record<string, string>): Promise<HttpOutcome> {
+    headers: Record<string, string>, maxLimit?: number): Promise<HttpOutcome> {
     const outcome = new HttpOutcome();
     const request = http.createHttp();
     try {
@@ -142,6 +154,7 @@ export class OsmiumApi {
       if (body.length > 0) {
         options.extraData = body;
       }
+      if (maxLimit !== undefined) options.maxLimit = maxLimit;
       const response = await request.request(url, options);
       outcome.reachable = true;
       outcome.code = response.responseCode;

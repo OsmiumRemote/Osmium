@@ -3028,4 +3028,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deviceNoteLimit(int limit) => 'The note can contain up to $limit characters';
+
+  @override
+  String get messageCenter => 'Message center';
+
+  @override
+  String get messageCenterUnread => 'Message center, new messages';
+
+  @override
+  String get messageCenterEmpty => 'No messages';
+
+  @override
+  String get messageCenterLoadFailed => 'Could not load messages. Try again.';
+
+  @override
+  String get messageCenterMore => 'Load more';
+
+  @override
+  String get messageCenterMarkAllRead => 'Mark all as read';
 }

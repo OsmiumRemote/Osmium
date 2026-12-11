@@ -2900,4 +2900,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String deviceNoteLimit(int limit) => '备注最多$limit个字符';
+
+  @override
+  String get messageCenter => '消息中心';
+
+  @override
+  String get messageCenterUnread => '消息中心，有新消息';
+
+  @override
+  String get messageCenterEmpty => '暂无消息';
+
+  @override
+  String get messageCenterLoadFailed => '消息加载失败，请重试。';
+
+  @override
+  String get messageCenterMore => '加载更多';
+
+  @override
+  String get messageCenterMarkAllRead => '一键已读';
 }

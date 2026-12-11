@@ -180,6 +180,8 @@ public sealed partial class MainWindow : Window
         AppNameText.Text = Title = LocalizationService.GetString("App_Name");
         NavHeaderThisDevice.Content = LocalizationService.GetString("Nav_SectionThisDevice");
         NavHeaderRemote.Content = LocalizationService.GetString("Nav_SectionRemoteAssist");
+        NavMessageCenterText.Text = LocalizationService.GetString("MessageCenter_Title");
+        UpdateMessageCenterBadge();
 
         NavRemoteConnectText.SetShortcutName(LocalizationService.GetString("Nav_ConnectWorkspace"));
         NavQuickLaunchText.SetShortcutName(LocalizationService.GetString("Nav_QuickLaunch"));

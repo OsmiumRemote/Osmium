@@ -899,7 +899,7 @@ public sealed partial class SignalingClient : IDisposable
     public event Action<ConnectAuthVerifiedEventArgs>? ConnectAuthVerified;
     public event Action<BridgeReadyEventArgs>? BridgeReady;
     public event Action<ExtendedDisplayInviteReplyEventArgs>? ExtendedDisplayInviteReplyReceived;
-    public event Action<IReadOnlyList<ServerAnnouncement>>? AnnouncementsPushed;
+    public event Action? MessageCenterChanged;
     public event Action<RelayFallbackEventArgs>? RelayFallbackReceived;
     public event Action<string>? RelayBitrateChanged;
     private readonly object _relaySessionLock = new();

@@ -53,40 +53,6 @@ class ConnectChallengeEvent {
   final int stunPort;
 }
 
-class ServerAnnouncement {
-  const ServerAnnouncement({
-    required this.id,
-    required this.title,
-    required this.content,
-    required this.important,
-    required this.closeDelaySec,
-    this.createdAt = 0,
-    this.updatedAt = 0,
-  });
-
-  final String id;
-  final String title;
-  final String content;
-  final bool important;
-  final int closeDelaySec;
-  final int createdAt;
-  final int updatedAt;
-
-  factory ServerAnnouncement.fromJson(Map<String, dynamic> json) {
-    final important = json['important'] == true;
-    final rawDelay = (json['closeDelaySec'] as num?)?.toInt() ?? 0;
-    return ServerAnnouncement(
-      id: (json['id'] ?? '').toString(),
-      title: (json['title'] ?? '').toString(),
-      content: (json['content'] ?? '').toString(),
-      important: important,
-      closeDelaySec: important ? rawDelay.clamp(1, 60) : 0,
-      createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
-      updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,
-    );
-  }
-}
-
 class BridgeReadyEvent {
   const BridgeReadyEvent({
     required this.sessionId,
@@ -493,8 +459,7 @@ class SignalingClient {
   final _challengeCtrl = StreamController<ConnectChallengeEvent>.broadcast();
   final _authVerifiedCtrl = StreamController<String>.broadcast();
   final _bridgeReadyCtrl = StreamController<BridgeReadyEvent>.broadcast();
-  final _announcementsCtrl =
-      StreamController<List<ServerAnnouncement>>.broadcast();
+  final _messageCenterChanges = StreamController<void>.broadcast();
   final _relayBitrateCtrl = StreamController<String>.broadcast();
   Stream<String> get relayBitrateStream => _relayBitrateCtrl.stream;
   bool _guestControllerPolicy = false;
@@ -546,8 +511,7 @@ class SignalingClient {
   Stream<ConnectChallengeEvent> get challengeStream => _challengeCtrl.stream;
   Stream<String> get authVerifiedStream => _authVerifiedCtrl.stream;
   Stream<BridgeReadyEvent> get bridgeReadyStream => _bridgeReadyCtrl.stream;
-  Stream<List<ServerAnnouncement>> get announcementsStream =>
-      _announcementsCtrl.stream;
+  Stream<void> get messageCenterChanges => _messageCenterChanges.stream;
   Stream<RelayFallbackEvent> get relayFallbackStream =>
       _relayFallbackCtrl.stream;
   Stream<ConnectRejectEvent> get rejectStream => _rejectCtrl.stream;
@@ -1210,16 +1174,8 @@ class SignalingClient {
         }
         break;
 
-      case 'announcement_push':
-        final rawList = root['announcements'];
-        if (rawList is List) {
-          final parsed = rawList
-              .whereType<Map<String, dynamic>>()
-              .map(ServerAnnouncement.fromJson)
-              .where((a) => a.id.isNotEmpty && a.title.isNotEmpty)
-              .toList();
-          if (parsed.isNotEmpty) _announcementsCtrl.add(parsed);
-        }
+      case 'message_center_changed':
+        _messageCenterChanges.add(null);
         break;
 
       case 'service_policy':
@@ -2168,7 +2124,7 @@ class SignalingClient {
     _challengeCtrl.close();
     _authVerifiedCtrl.close();
     _bridgeReadyCtrl.close();
-    _announcementsCtrl.close();
+    _messageCenterChanges.close();
     _relayFallbackCtrl.close();
     _relayQueueCtrl.close();
     _relayBitrateCtrl.close();

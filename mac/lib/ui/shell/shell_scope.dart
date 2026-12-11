@@ -8,6 +8,7 @@ enum ShellSection {
   connect,
   quickLaunch,
   gamepad,
+  messages,
   account,
   settings,
 }
@@ -22,6 +23,7 @@ class ShellDestination {
   static const connect = ShellDestination(ShellSection.connect);
   static const quickLaunch = ShellDestination(ShellSection.quickLaunch);
   static const gamepad = ShellDestination(ShellSection.gamepad);
+  static const messages = ShellDestination(ShellSection.messages);
   static const account = ShellDestination(ShellSection.account);
   static const settings = ShellDestination(ShellSection.settings);
   static const hostSettings = ShellDestination(ShellSection.settings, tab: 1);

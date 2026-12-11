@@ -970,5 +970,11 @@
         "type": "int"
       }
     }
-  }
+  },
+  "messageCenter": "消息中心",
+  "messageCenterUnread": "消息中心，有新消息",
+  "messageCenterEmpty": "暂无消息",
+  "messageCenterLoadFailed": "消息加载失败，请重试。",
+  "messageCenterMore": "加载更多",
+  "messageCenterMarkAllRead": "一键已读"
 }

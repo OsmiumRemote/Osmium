@@ -1,0 +1,10 @@
+name: osmium_message_center
+description: Shared message center state and rendering for Osmium.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.13.2
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.5.0

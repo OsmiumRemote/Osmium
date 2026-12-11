@@ -1,0 +1,237 @@
+import 'package:flutter/material.dart';
+import 'package:osmium_message_center/osmium_message_center.dart';
+import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
+import 'package:osmium_mobile/ui/shared/miuix_dialogs.dart';
+
+class MessageCenterEntry extends StatelessWidget {
+  const MessageCenterEntry({
+    required this.center,
+    required this.onTap,
+    super.key,
+  });
+
+  final MessageCenter center;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: center,
+    builder: (context, _) => IconButton(
+      onPressed: onTap,
+      tooltip: center.hasNew
+          ? context.l10n.messageCenterUnread
+          : context.l10n.messageCenter,
+      icon: Badge(
+        isLabelVisible: center.hasNew,
+        backgroundColor: Theme.of(context).colorScheme.error,
+        child: const Icon(Icons.notifications_none_rounded, size: 23),
+      ),
+    ),
+  );
+}
+
+class MessageCenterPage extends StatelessWidget {
+  const MessageCenterPage({
+    required this.center,
+    required this.openLink,
+    super.key,
+  });
+
+  final MessageCenter center;
+  final Future<bool> Function(String) openLink;
+
+  Future<void> _open(BuildContext context, InboxMessage message) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _MessageDetail(
+          load: () => center.open(message),
+          openLink: openLink,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(text.messageCenter),
+        actions: [
+          ListenableBuilder(
+            listenable: center,
+            builder: (context, _) => TextButton(
+              onPressed: center.canMarkAllRead ? center.markAllRead : null,
+              child: Text(text.messageCenterMarkAllRead),
+            ),
+          ),
+        ],
+      ),
+      body: ListenableBuilder(
+        listenable: center,
+        builder: (context, _) {
+          if (center.loading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final items = center.messages;
+          return RefreshIndicator(
+            onRefresh: center.refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
+              children: [
+                if (items.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Text(
+                      center.failed
+                          ? text.messageCenterLoadFailed
+                          : text.messageCenterEmpty,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                for (final message in items)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    leading: SizedBox(
+                      width: 8,
+                      child: center.isUnread(message)
+                          ? Icon(Icons.circle, color: colors.error, size: 8)
+                          : null,
+                    ),
+                    title: Text(
+                      message.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          message.preview,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          _messageTime(context, message.publishedAt),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                    onTap: () => _open(context, message),
+                  ),
+                if (center.hasMore)
+                  TextButton(
+                    onPressed: center.loadingMore
+                        ? null
+                        : () async {
+                            try {
+                              await center.loadMore();
+                            } catch (_) {
+                              if (context.mounted) {
+                                showMiuixToast(
+                                  context,
+                                  text.messageCenterLoadFailed,
+                                );
+                              }
+                            }
+                          },
+                    child: Text(text.messageCenterMore),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _MessageDetail extends StatefulWidget {
+  const _MessageDetail({required this.load, required this.openLink});
+
+  final Future<MessageDocument> Function() load;
+  final Future<bool> Function(String) openLink;
+
+  @override
+  State<_MessageDetail> createState() => _MessageDetailState();
+}
+
+class _MessageDetailState extends State<_MessageDetail> {
+  late Future<MessageDocument> _document = widget.load();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: Text(context.l10n.messageCenter)),
+      body: FutureBuilder<MessageDocument>(
+        future: _document,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: TextButton(
+                onPressed: () => setState(() => _document = widget.load()),
+                child: Text(context.l10n.messageCenterLoadFailed),
+              ),
+            );
+          }
+          final doc = snapshot.data;
+          if (doc == null) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return ListView.builder(
+            padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
+            itemCount: doc.blocks.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        doc.message.title,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _messageTime(context, doc.message.publishedAt),
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return MessageBlockView(
+                block: doc.blocks[index - 1],
+                linkColor: colors.primary,
+                secondaryColor: colors.onSurfaceVariant,
+                openLink: (link) async {
+                  if (!await widget.openLink(link.toString()) &&
+                      context.mounted) {
+                    showMiuixToast(
+                      context,
+                      context.l10n.unableToOpenTheDownloadLink,
+                    );
+                  }
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+String _messageTime(BuildContext context, DateTime value) {
+  final format = MaterialLocalizations.of(context);
+  return '${format.formatMediumDate(value)} ${format.formatTimeOfDay(TimeOfDay.fromDateTime(value))}';
+}

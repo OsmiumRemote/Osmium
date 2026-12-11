@@ -1,9 +1,9 @@
 using System.Text;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Osmium.App.Controls;
 using Osmium.App.Services;
 using Osmium.Core.Models;
 
@@ -52,33 +52,10 @@ internal static class DeviceAnnotationDialogHelper
             MaxHeight = 180,
             MaxLength = NoteLimit * 2
         };
-        var color = new ComboBox
-        {
-            Header = LocalizationService.GetString("DeviceAnnotation_Color"),
-            HorizontalAlignment = HorizontalAlignment.Stretch
-        };
-        foreach (var item in Colors)
-        {
-            string name = LocalizationService.GetString(item.Name);
-            var option = new ComboBoxItem
-            {
-                Tag = item.Key,
-                Content = new Border
-                {
-                    Width = 18,
-                    Height = 18,
-                    CornerRadius = new CornerRadius(9),
-                    Background = GetTagBrush(item.Key, theme),
-                    BorderBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
-                    BorderThickness = new Thickness(1)
-                }
-            };
-            AutomationProperties.SetName(option, name);
-            ToolTipService.SetToolTip(option, name);
-            color.Items.Add(option);
-            if (item.Key == device.TagColor) color.SelectedItem = option;
-        }
-        if (color.SelectedIndex < 0) color.SelectedIndex = 0;
+        var defaultBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
+        var options = Colors.Select(item => new DeviceTagColorOption(
+            item.Key, LocalizationService.GetString(item.Name), GetTagBrush(item.Key, theme) ?? defaultBrush)).ToArray();
+        var color = new DeviceTagColorPicker(options, device.TagColor);
 
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         var panel = new StackPanel { Spacing = 12, MaxWidth = 400 };
@@ -110,8 +87,7 @@ internal static class DeviceAnnotationDialogHelper
                     ShowNote(error, LocalizationService.Format("DeviceAnnotation_NoteLimit", NoteLimit));
                     return;
                 }
-                var result = await account.UpdateDeviceAnnotationsAsync(device.DeviceId, text,
-                    (color.SelectedItem as ComboBoxItem)?.Tag as string);
+                var result = await account.UpdateDeviceAnnotationsAsync(device.DeviceId, text, color.SelectedKey);
                 if (!result.Ok)
                 {
                     args.Cancel = true;

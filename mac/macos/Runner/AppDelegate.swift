@@ -1,8 +1,9 @@
 import Cocoa
 import FlutterMacOS
+import UserNotifications
 
 @main
-class AppDelegate: FlutterAppDelegate {
+class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
   private var fileTransferWindows: [String: FileTransferWindow] = [:]
   private var statusItem: NSStatusItem?
   private var sessionWindows: [String: SessionWindow] = [:]
@@ -13,7 +14,13 @@ class AppDelegate: FlutterAppDelegate {
 
   override func applicationWillFinishLaunching(_ notification: Notification) {
     super.applicationWillFinishLaunching(notification)
+    UNUserNotificationCenter.current().delegate = self
     updateMenuBar(keepsMenuBarItem)
+  }
+
+  func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+      withCompletionHandler complete: @escaping (UNNotificationPresentationOptions) -> Void) {
+    complete(notification.request.identifier.hasPrefix("osmium.message.") ? [.banner, .list] : [])
   }
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

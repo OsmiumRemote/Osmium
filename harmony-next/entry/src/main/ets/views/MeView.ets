@@ -5,6 +5,7 @@ import { Layout } from '../common/Layout';
 import { T, Languages } from '../common/I18n';
 import { AccountSession } from '../models/Models';
 import { Avatar, SectionHeader, ToggleRow, ValueRow } from '../components/Basics';
+import { MessageCenterEntry } from '../components/MessageCenterEntry';
 import { Store } from '../services/Store';
 
 @Component
@@ -78,6 +79,8 @@ export struct MeView {
               .fontSize(30)
               .fontWeight(FontWeight.Bold)
               .fontColor(C.text(this.isDark))
+              .layoutWeight(1)
+            MessageCenterEntry({ isDark: this.isDark })
           }
           .width('100%')
           .padding({ top: 6, bottom: 16 })

@@ -315,11 +315,11 @@ public sealed class OsmiumSettings
         set;
     }
 
-    public List<string> DismissedAnnouncementIds
+    public Dictionary<string, MessageCenterReadState> MessageCenterReadStates
     {
         get;
         set;
-    } = [];
+    } = new(StringComparer.Ordinal);
 
     public int StunPortOverride
     {

@@ -129,6 +129,11 @@ class NativeGamepadEvent extends NativeInputEvent {
 
 class PlatformBridge {
   static const _methodChannel = MethodChannel('com.osmium.mobile/native');
+
+  Future<void> postMessageNotification(int id, String title, String preview, String channelName) =>
+      _methodChannel.invokeMethod<void>('postMessageNotification', {
+        'id': id, 'title': title, 'preview': preview, 'channelName': channelName,
+      });
   static const _eventChannel = EventChannel('com.osmium.mobile/input_events');
   static const _deepLinkChannel = EventChannel('com.osmium.mobile/deep_links');
   static bool get _hasMobileBridge => Platform.isAndroid || Platform.isIOS;

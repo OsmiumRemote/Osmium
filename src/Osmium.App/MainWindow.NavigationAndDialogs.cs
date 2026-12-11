@@ -341,6 +341,7 @@ public sealed partial class MainWindow : Window
             "PortMapping" => typeof(PortMappingPage),
             "LanDevices" => typeof(LanDevicesPage),
             var t when t.StartsWith("LanDevice:", StringComparison.Ordinal) => typeof(LanDevicesPage),
+            "MessageCenter" => typeof(MessageCenterPage),
             "Account" => typeof(AccountPage),
             "Settings" => typeof(SettingsPage),
             _ => null

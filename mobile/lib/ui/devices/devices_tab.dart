@@ -37,12 +37,14 @@ class DevicesTab extends ConsumerStatefulWidget {
     required this.onConnect,
     required this.onOpenConnect,
     this.onOpenMe,
+    this.messageEntry,
     required this.bottomInset,
   });
 
   final SessionLauncher onConnect;
   final VoidCallback onOpenConnect;
   final VoidCallback? onOpenMe;
+  final Widget? messageEntry;
   final double bottomInset;
 
   @override
@@ -274,10 +276,10 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
                   MobilePageHeader(
                     title: isZh ? '可控设备' : context.l10n.tabDevices,
                     padding: const EdgeInsets.fromLTRB(0, 10, 0, 16),
-                    trailing: app.isLoggedIn
-                        ? Row(
+                    trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              if (app.isLoggedIn) ...[
                               _ViewModeToggleButton(
                                 gridMode: _gridMode,
                                 onTap: () {
@@ -294,9 +296,10 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
                                 active: _onlineOnly,
                                 onTap: _openFilterSheet,
                               ),
+                              ],
+                              ?widget.messageEntry,
                             ],
-                          )
-                        : null,
+                          ),
                   ),
 
                   if (_searchVisible && app.isLoggedIn) ...[

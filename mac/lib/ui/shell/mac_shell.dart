@@ -8,12 +8,12 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:macos_glass/macos_glass.dart';
 import 'package:macos_ui/macos_ui.dart';
+import 'package:osmium_message_center/osmium_message_center.dart';
 
 import '../theme/osmium_typography.dart';
 import '../../core/constants/osmium_constants.dart';
 import '../../core/models/account_models.dart';
 import '../../core/models/device_identity.dart';
-import '../../services/network/mac_announcement_service.dart';
 import '../../services/network/mac_update_service.dart';
 import '../../services/session/host_session_controller.dart';
 import '../../services/session/remote_session_controller.dart';
@@ -27,6 +27,7 @@ import '../devices/device_annotations.dart';
 import '../files/file_transfer_windows.dart';
 import '../gamepad/gamepad_page.dart';
 import '../quick_launch/quick_launch_page.dart';
+import '../messages/message_center_page.dart';
 import '../session/captcha_webview_page.dart';
 import '../session/remote_session_page.dart';
 import '../session/session_windows.dart';
@@ -60,11 +61,15 @@ class _MacShellState extends ConsumerState<MacShell>
       : null;
   bool get _hasSession => _sessionOpen || _sessionWindows?.isNotEmpty == true;
   StreamSubscription<void>? _unreachableSub;
-  StreamSubscription<List<ServerAnnouncement>>? _announcementsSub;
+  StreamSubscription<void>? _messagesSub;
+  late final _messageCenter = MessageCenter(
+    baseUrl: () => ref.read(accountServiceProvider).apiBaseUrl,
+    request: (uri) => fetchMessageJson(uri, version: OsmiumConstants.protocolVersion,
+      createClient: ref.read(appControllerProvider).signaling.proxy.createClient),
+    notify: (message) => ref.read(platformBridgeProvider)
+      .postMessageNotification(message.id, message.title, message.preview),
+  );
   StreamSubscription<ExtendedDisplayInviteEvent>? _extDisplayInviteSub;
-  final List<ServerAnnouncement> _announcementQueue = [];
-  final Set<String> _queuedAnnouncementIds = {};
-  bool _showingAnnouncement = false;
   bool _showingExtDisplayInvite = false;
   bool _unreachableShown = false;
   bool _checkingUpdate = false;
@@ -78,8 +83,8 @@ class _MacShellState extends ConsumerState<MacShell>
     WidgetsBinding.instance.addObserver(this);
     final app = ref.read(appControllerProvider);
     _unreachableSub = app.serverUnreachable.listen((_) => _showUnreachable());
-    _announcementsSub = app.signaling.announcementsStream.listen((list) {
-      unawaited(_enqueueAnnouncements(list));
+    _messagesSub = app.signaling.messageCenterChanges.listen((_) {
+      unawaited(_messageCenter.refresh());
     });
     _extDisplayInviteSub = app.signaling.extendedDisplayInviteStream.listen((
       invite,
@@ -96,7 +101,7 @@ class _MacShellState extends ConsumerState<MacShell>
       if (!mounted) return;
       _applyGamepadConfig();
       unawaited(_checkForUpdate());
-      unawaited(_fetchStartupAnnouncements());
+      unawaited(_messageCenter.refresh());
     });
   }
 
@@ -107,7 +112,8 @@ class _MacShellState extends ConsumerState<MacShell>
     _sessionWindows?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _unreachableSub?.cancel();
-    _announcementsSub?.cancel();
+    _messagesSub?.cancel();
+    _messageCenter.dispose();
     _extDisplayInviteSub?.cancel();
     if (_host.confirmIncoming == _confirmIncoming) _host.confirmIncoming = null;
     if (_account.solveReadCaptcha == _solveReadCaptcha) _account.solveReadCaptcha = null;
@@ -194,63 +200,13 @@ class _MacShellState extends ConsumerState<MacShell>
     }
   }
 
-  Future<void> _fetchStartupAnnouncements() async {
-    try {
-      final app = ref.read(appControllerProvider);
-      final list = await MacAnnouncementService.fetchActive(
-        signalingUrl: app.signaling.serverUrl,
-        proxy: app.signaling.proxy,
-      );
-      if (mounted && list.isNotEmpty) {
-        await _enqueueAnnouncements(list);
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _enqueueAnnouncements(List<ServerAnnouncement> items) async {
-    if (!mounted || items.isEmpty) return;
-    final dismissed = await MacAnnouncementService.loadDismissedIds();
-    if (!mounted) return;
-    for (final item in items) {
-      if (item.id.isEmpty || dismissed.contains(item.id)) continue;
-      if (_queuedAnnouncementIds.add(item.id)) {
-        _announcementQueue.add(item);
-      }
-    }
-    unawaited(_drainAnnouncementQueue());
-  }
-
-  Future<void> _drainAnnouncementQueue() async {
-    if (_showingAnnouncement || _hasSession || !mounted) return;
-    final platform = ref.read(platformBridgeProvider);
-    while (_announcementQueue.isNotEmpty && !_hasSession && mounted) {
-      final next = _announcementQueue.removeAt(0);
-      _queuedAnnouncementIds.remove(next.id);
-      final dismissed = await MacAnnouncementService.loadDismissedIds();
-      if (!mounted || dismissed.contains(next.id)) continue;
-      _showingAnnouncement = true;
-      try {
-        final confirmed = await platform.showAnnouncementWindow(
-          title: next.title,
-          content: next.content,
-          important: next.important,
-          closeDelaySec: next.closeDelaySec,
-        );
-        if (confirmed) {
-          await MacAnnouncementService.markDismissed(next.id);
-        }
-      } finally {
-        _showingAnnouncement = false;
-      }
-    }
-  }
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final app = ref.read(appControllerProvider);
     if (state == AppLifecycleState.resumed) {
       app.setAppLifecycleState(true);
       unawaited(app.onAppResumed());
+      unawaited(_messageCenter.refresh());
     } else if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused) {
       app.setAppLifecycleState(false);
@@ -301,6 +257,7 @@ class _MacShellState extends ConsumerState<MacShell>
   }
 
   void _navigate(ShellDestination d) {
+    if (d == ShellDestination.messages) unawaited(_messageCenter.enter());
     if (d == _destination) return;
     setState(() => _destination = d);
   }
@@ -372,7 +329,6 @@ class _MacShellState extends ConsumerState<MacShell>
         if (mounted) {
           setState(() {});
           unawaited(_checkForUpdate());
-          unawaited(_drainAnnouncementQueue());
         }
       }
       return;
@@ -409,7 +365,6 @@ class _MacShellState extends ConsumerState<MacShell>
       if (mounted) {
         setState(() => _sessionOpen = false);
         unawaited(_checkForUpdate());
-        unawaited(_drainAnnouncementQueue());
       }
     }
   }
@@ -498,6 +453,7 @@ class _MacShellState extends ConsumerState<MacShell>
             maxWidth: 320,
             top: const _SidebarBrand(),
             bottom: _SidebarFooter(
+              messageCenter: _messageCenter,
               destination: _destination,
               onSelect: _navigate,
             ),
@@ -532,6 +488,7 @@ class _MacShellState extends ConsumerState<MacShell>
                                     ),
                                   ),
                                   _SidebarFooter(
+                                    messageCenter: _messageCenter,
                                     destination: _destination,
                                     onSelect: _navigate,
                                   ),
@@ -672,6 +629,10 @@ class _MacShellState extends ConsumerState<MacShell>
       ShellSection.connect => const ConnectPage(),
       ShellSection.quickLaunch => const QuickLaunchPage(),
       ShellSection.gamepad => const GamepadPage(),
+      ShellSection.messages => MacMessageCenterPage(
+        center: _messageCenter,
+        openLink: ref.read(platformBridgeProvider).openExternalUrl,
+      ),
       ShellSection.account => const AccountPage(),
       ShellSection.settings => SettingsPage(
         key: ValueKey('settings-${_destination.tab}'),
@@ -849,8 +810,9 @@ class _SidebarDeviceTag extends StatelessWidget {
 }
 
 class _SidebarFooter extends ConsumerWidget {
-  const _SidebarFooter({required this.destination, required this.onSelect});
+  const _SidebarFooter({required this.destination, required this.onSelect, required this.messageCenter});
 
+  final MessageCenter messageCenter;
   final ShellDestination destination;
   final ValueChanged<ShellDestination> onSelect;
 
@@ -866,6 +828,18 @@ class _SidebarFooter extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        ListenableBuilder(
+          listenable: messageCenter,
+          builder: (context, _) => SidebarTile(
+            icon: CupertinoIcons.bell,
+            label: messageCenterLabel(context),
+            selected: destination == ShellDestination.messages,
+            trailing: messageCenter.hasNew
+                ? const Icon(CupertinoIcons.circle_fill, color: Color(0xFFE64444), size: 8)
+                : null,
+            onTap: () => onSelect(ShellDestination.messages),
+          ),
+        ),
         SidebarTile(
           icon: CupertinoIcons.person_crop_circle,
           label: label,
