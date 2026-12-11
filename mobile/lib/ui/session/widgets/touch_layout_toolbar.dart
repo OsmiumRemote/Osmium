@@ -241,7 +241,7 @@ class _TouchLayoutToolbarState extends State<TouchLayoutToolbar> {
             }),
             onPanEnd: (_) => dock(),
             onPanCancel: dock,
-            child: const Icon(
+            child: Icon(
               Icons.tune_rounded,
               color: OsmiumColors.accentOnGlass,
               size: 22,

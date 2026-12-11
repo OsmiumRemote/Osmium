@@ -25,9 +25,10 @@ class SessionDarkTheme extends StatelessWidget {
         data: ThemeData(
           useMaterial3: true,
           brightness: Brightness.dark,
-          colorScheme: const ColorScheme.dark(
+          colorScheme: ColorScheme.dark(
             primary: OsmiumColors.accentOnGlass,
-            surface: Color(0xFF1D2028),
+            onPrimary: OsmiumColors.onBrandDark,
+            surface: const Color(0xFF1D2028),
             onSurface: Colors.white,
           ),
           canvasColor: const Color(0xFF1D2028),

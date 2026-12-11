@@ -326,21 +326,6 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private static int GetNavPageIndex(string tag) => tag switch
-    {
-        "DeviceOverview" => 0,
-        var t when t.StartsWith("PeerDevice:", StringComparison.Ordinal) => 1,
-        "RemoteConnect" => 2,
-        "QuickLaunch" => 3,
-        "GamepadMapper" => 4,
-        "PortMapping" => 5,
-        "LanDevices" => 6,
-        var t when t.StartsWith("LanDevice:", StringComparison.Ordinal) => 7,
-        "Account" => 8,
-        "Settings" => 9,
-        _ => -1
-    };
-
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var selectedContainer = args.SelectedItemContainer ?? args.SelectedItem as NavigationViewItemBase;
@@ -382,65 +367,7 @@ public sealed partial class MainWindow : Window
             parameter = tag["LanDevice:".Length..];
         }
 
-        int targetIndex = GetNavPageIndex(tag);
-        int previousIndex = _currentNavIndex;
-        _currentNavIndex = targetIndex;
-
-        if (previousIndex < 0 || targetIndex == previousIndex)
-        {
-            ContentFrame.Opacity = 1.0;
-            ContentFrameTranslate.Y = 0;
-            ContentFrame.Navigate(pageType, parameter, new SuppressNavigationTransitionInfo());
-            return;
-        }
-
-        _navTransitionStoryboard?.Stop();
-
-        int direction = targetIndex > previousIndex ? 1 : -1;
-        double height = ContentViewport?.ActualHeight ?? 0;
-        double slideOffset = Math.Min(96.0, Math.Max(height * 0.14, 56.0)) * direction;
-
-        ContentFrame.Opacity = 0;
-        ContentFrameTranslate.Y = slideOffset;
         ContentFrame.Navigate(pageType, parameter, new SuppressNavigationTransitionInfo());
-
-        var storyboard = new Storyboard();
-        var slideDuration = new Duration(TimeSpan.FromMilliseconds(280));
-        var fadeDuration = new Duration(TimeSpan.FromMilliseconds(200));
-        var slideEasing = new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut };
-        var fadeEasing = new CubicEase { EasingMode = EasingMode.EaseOut };
-
-        var slideAnim = new DoubleAnimation
-        {
-            To = 0,
-            Duration = slideDuration,
-            EasingFunction = slideEasing,
-            EnableDependentAnimation = false
-        };
-        Storyboard.SetTarget(slideAnim, ContentFrameTranslate);
-        Storyboard.SetTargetProperty(slideAnim, "Y");
-
-        var fadeAnim = new DoubleAnimation
-        {
-            To = 1.0,
-            Duration = fadeDuration,
-            EasingFunction = fadeEasing
-        };
-        Storyboard.SetTarget(fadeAnim, ContentFrame);
-        Storyboard.SetTargetProperty(fadeAnim, "Opacity");
-
-        storyboard.Children.Add(slideAnim);
-        storyboard.Children.Add(fadeAnim);
-
-        _navTransitionStoryboard = storyboard;
-        storyboard.Completed += (_, _) =>
-        {
-            if (!ReferenceEquals(_navTransitionStoryboard, storyboard)) return;
-            ContentFrameTranslate.Y = 0;
-            ContentFrame.Opacity = 1.0;
-            _navTransitionStoryboard = null;
-        };
-        storyboard.Begin();
     }
 
     public void NavigateToLocalHome()
@@ -459,11 +386,8 @@ public sealed partial class MainWindow : Window
         }
 
         NavView.SelectedItem = null;
-        _currentNavIndex = 0;
         if (ContentFrame.Content is not RemoteHomePage)
         {
-            ContentFrame.Opacity = 1.0;
-            ContentFrameTranslate.Y = 0;
             ContentFrame.Navigate(typeof(RemoteHomePage), null, new SuppressNavigationTransitionInfo());
         }
     }
@@ -476,9 +400,6 @@ public sealed partial class MainWindow : Window
 
     internal void NavigateToFileTransfer(string deviceId)
     {
-        _navTransitionStoryboard?.Stop();
-        ContentFrame.Opacity = 1;
-        ContentFrameTranslate.Y = 0;
         ContentFrame.Navigate(typeof(FileTransferPage), deviceId, new SuppressNavigationTransitionInfo());
     }
 

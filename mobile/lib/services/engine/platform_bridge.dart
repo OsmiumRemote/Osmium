@@ -84,6 +84,19 @@ class NativePhysicalKeyEvent extends NativeInputEvent {
   final bool isDown;
 }
 
+class NativeKeyboardCaptureEvent extends NativeInputEvent {
+  const NativeKeyboardCaptureEvent(this.active);
+
+  final bool active;
+}
+
+class NativePhysicalHidKeyEvent extends NativeInputEvent {
+  const NativePhysicalHidKeyEvent(this.usage, this.isDown);
+
+  final int usage;
+  final bool isDown;
+}
+
 class NativeGamepadEvent extends NativeInputEvent {
   const NativeGamepadEvent({
     required this.controllerIndex,
@@ -155,6 +168,69 @@ class PlatformBridge {
     }
   }
 
+  Future<void> cancelPendingClipboardWrite() async {
+    if (!_hasMobileBridge) return;
+    try {
+      await _methodChannel.invokeMethod<void>('cancelPendingClipboardWrite');
+    } on Exception {
+      return;
+    }
+  }
+
+  Future<int?> clipboardRevision() async {
+    if (!_hasMobileBridge) return null;
+    return _methodChannel.invokeMethod<int>('clipboardRevision');
+  }
+
+  Future<Map<String, Object?>?> readLocalClipboardContent({
+    required int maxBytes,
+  }) async {
+    if (!_hasMobileBridge) return null;
+    return _methodChannel.invokeMapMethod<String, Object?>(
+      'readLocalClipboardContent',
+      {'maxBytes': maxBytes},
+    );
+  }
+
+  Future<void> clipboardSourceConnected(Uint8List sourceUuid) =>
+      _notifyClipboardSource('clipboardSourceConnected', sourceUuid);
+
+  Future<void> clearSessionClipboard(Uint8List sourceUuid) =>
+      _notifyClipboardSource('clearSessionClipboard', sourceUuid);
+
+  Future<void> _notifyClipboardSource(
+    String method,
+    Uint8List sourceUuid,
+  ) async {
+    if (!_hasMobileBridge) return;
+    try {
+      await _methodChannel.invokeMethod<void>(method, {
+        'sourceUuid': sourceUuid,
+      });
+    } on Exception {
+      return;
+    }
+  }
+
+  Future<bool> writeRemoteClipboardContent({
+    required Map<String, Uint8List> formats,
+    required Uint8List stamp,
+    required int expectedRevision,
+    required int maxBytes,
+  }) async {
+    if (!_hasMobileBridge) return false;
+    return await _methodChannel.invokeMethod<bool>(
+          'writeRemoteClipboardContent',
+          {
+            'formats': formats,
+            'stamp': stamp,
+            'expectedRevision': expectedRevision,
+            'maxBytes': maxBytes,
+          },
+        ) ??
+        false;
+  }
+
   Stream<NativeInputEvent>? _events;
   Stream<String>? _deepLinks;
 
@@ -214,7 +290,7 @@ class PlatformBridge {
   }
 
   Future<({String version, String gitCommitHash})?> getAppBuildInfo() async {
-    if (!Platform.isAndroid) return null;
+    if (!_hasMobileBridge) return null;
     try {
       final info = await _methodChannel.invokeMapMethod<String, String>(
         'getAppBuildInfo',
@@ -239,7 +315,7 @@ class PlatformBridge {
   }
 
   Future<({int width, int height})?> getDisplayPixelSize() async {
-    if (!Platform.isAndroid) return null;
+    if (!_hasMobileBridge) return null;
     try {
       final size = await _methodChannel.invokeMapMethod<String, int>(
         'getDisplayPixelSize',
@@ -252,7 +328,7 @@ class PlatformBridge {
   }
 
   Future<NativeDisplayMetrics?> getDisplayMetrics() async {
-    if (!Platform.isAndroid) return null;
+    if (!_hasMobileBridge) return null;
     try {
       final res = await _methodChannel.invokeMapMethod<String, dynamic>(
         'getDisplayMetrics',
@@ -332,6 +408,15 @@ class PlatformBridge {
           (raw['dx'] as num?)?.toDouble() ?? 0,
           (raw['dy'] as num?)?.toDouble() ?? 0,
         );
+      case 'keyboard_capture':
+        return NativeKeyboardCaptureEvent(raw['active'] == true);
+      case 'physical_hid_key':
+        final usage = raw['usage'];
+        final isDown = raw['isDown'];
+        if (usage is! int || usage <= 0 || usage > 0xffff || isDown is! bool) {
+          return null;
+        }
+        return NativePhysicalHidKeyEvent(usage, isDown);
       case 'physical_key':
         final deviceId = raw['deviceId'];
         final scanCode = raw['scanCode'];
@@ -441,12 +526,14 @@ class PlatformBridge {
   }
 
   Future<void> setPhysicalKeyboardCapture({
+    required bool enabled,
     required List<int> scanCodes,
     required List<int> keyCodes,
   }) async {
-    if (!Platform.isAndroid) return;
+    if (!_hasMobileBridge) return;
     try {
       await _methodChannel.invokeMethod<void>('setPhysicalKeyboardCapture', {
+        'enabled': enabled,
         'scanCodes': scanCodes,
         'keyCodes': keyCodes,
       });

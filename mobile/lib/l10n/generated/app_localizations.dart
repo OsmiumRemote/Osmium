@@ -1172,6 +1172,7 @@ abstract class AppLocalizations {
   String get autoShowKeyboard;
   String get physicalKeyboardShortcuts;
   String get physicalKeyboardShortcutsHint;
+  String get iosPhysicalKeyboardShortcutsHint;
   String get physicalKeyboardShortcutsEnabled;
   String get physicalKeyboardAccessibilityUnavailable;
 
@@ -3202,16 +3203,8 @@ abstract class AppLocalizations {
   /// **'{seconds} s'**
   String durationSeconds(Object seconds);
 
-  /// No description provided for @nameChangeCooldownWait.
-  ///
-  /// In en, this message translates to:
-  /// **'Display name can be changed once an hour. Try again in {wait}.'**
   String nameChangeCooldownWait(Object wait);
 
-  /// No description provided for @avatarChangeCooldownWait.
-  ///
-  /// In en, this message translates to:
-  /// **'Avatar can be changed once an hour. Try again in {wait}.'**
   String avatarChangeCooldownWait(Object wait);
 
   /// No description provided for @emailChangeCooldownWait.
@@ -3256,17 +3249,9 @@ abstract class AppLocalizations {
   /// **'Daily sign-up limit reached'**
   String get dailySignUpLimitReached;
 
-  /// No description provided for @displayNameCanBeChangedOnceAnHourTryAgainLater.
-  ///
-  /// In en, this message translates to:
-  /// **'Display name can be changed once an hour. Try again later.'**
-  String get displayNameCanBeChangedOnceAnHourTryAgainLater;
+  String get displayNameChangeCooldown;
 
-  /// No description provided for @avatarCanBeChangedOnceAnHourTryAgainLater.
-  ///
-  /// In en, this message translates to:
-  /// **'Avatar can be changed once an hour. Try again later.'**
-  String get avatarCanBeChangedOnceAnHourTryAgainLater;
+  String get avatarChangeCooldown;
 
   /// No description provided for @emailCanBeChangedOnceEvery24HoursTryAgainLater.
   ///
@@ -3958,12 +3943,6 @@ abstract class AppLocalizations {
   /// **'Security check cancelled'**
   String get securityCheckCancelled;
 
-  /// No description provided for @remoteClipboardSynced.
-  ///
-  /// In en, this message translates to:
-  /// **'Remote clipboard synced'**
-  String get remoteClipboardSynced;
-
   /// No description provided for @theHostCouldnTToggleMutePleaseTryAgain.
   ///
   /// In en, this message translates to:
@@ -4035,12 +4014,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clipboard is empty'**
   String get clipboardIsEmpty;
-
-  /// No description provided for @sentToTheRemoteClipboard.
-  ///
-  /// In en, this message translates to:
-  /// **'Sent to the remote clipboard'**
-  String get sentToTheRemoteClipboard;
 
   /// No description provided for @theRemoteSessionEnded.
   ///
@@ -4821,6 +4794,29 @@ abstract class AppLocalizations {
   String get layoutWorkshopRemoveFromCloud;
   String get layoutWorkshopRemoveFromCloudHint;
   String get layoutWorkshopRemovedFromCloud;
+  String get clipboardInlineLimit;
+  String get clipboardInlineLimitDetails;
+  String clipboardSettingRange(int maximum);
+  String get clipboardSyncing;
+  String get clipboardSynced;
+  String get clipboardTooLargeToPaste;
+  String get clipboardTransferFailed;
+  String get clipboardTransferDisabled;
+  String get themeColor;
+  String get themeColorCustom;
+  String get themeColorReset;
+  String get themeColorHexHint;
+  String get themeColorInvalidHex;
+  String get themeColorPreview;
+  String get themeColorMint;
+  String get themeColorSkyBlue;
+  String get themeColorIndigo;
+  String get themeColorViolet;
+  String get themeColorSakura;
+  String get themeColorCoral;
+  String get themeColorAmber;
+  String get themeColorEmerald;
+  String get themeColorSlate;
 }
 
 class _AppLocalizationsDelegate

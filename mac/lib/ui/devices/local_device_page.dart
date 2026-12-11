@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,9 +32,14 @@ class LocalDevicePage extends ConsumerStatefulWidget {
 }
 
 class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
-  late final _wallpaper = ref
-      .read(platformBridgeProvider)
-      .desktopWallpaperPath();
+  late final _wallpaper = _loadWallpaper();
+
+  Future<(String?, Uint8List?)> _loadWallpaper() async {
+    final platform = ref.read(platformBridgeProvider);
+    return Platform.isMacOS
+        ? (null, await platform.desktopWallpaperPreview())
+        : (await platform.desktopWallpaperPath(), null);
+  }
   bool _invitingExtDisplay = false;
 
   Future<void> _showAddExtendedDisplayPicker(
@@ -112,6 +118,9 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
           listenable: host,
           builder: (context, _) => DeviceHeader(
             name: app.initialized ? app.identity.deviceName : '—',
+            subtitle: app.initialized
+                ? DeviceIdentity.formatDeviceId(app.identity.deviceId)
+                : null,
             online: app.signalingState == SignalingConnectionState.connected,
             controlled: host.streaming,
             menu: [
@@ -141,65 +150,13 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
             ],
           ),
         ),
-        ListenableBuilder(
-          listenable: host,
-          builder: (context, _) {
-            final request = host.controllerRequest;
-            if (!host.streaming || request == null) {
-              return const SizedBox.shrink();
-            }
-            final canBlock =
-                app.isLoggedIn &&
-                (request.controllerUserId ?? '').isNotEmpty &&
-                !app.isSameAccountController(request);
-            return OsmiumCard(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 2,
-                      children: [
-                        Text(
-                          _headline(app, request),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        Text(
-                          DeviceIdentity.formatDeviceId(request.clientId),
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: OsmiumMacTheme.secondaryText(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  OsmiumButton(
-                    secondary: true,
-                    onPressed: host.disconnect,
-                    child: const Text('立即断开'),
-                  ),
-                  if (canBlock)
-                    OsmiumButton(
-                      secondary: true,
-                      onPressed: app.blacklistHostController,
-                      child: const Text('拉黑控制方'),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
         FutureBuilder(
           future: _wallpaper,
           builder: (context, wallpaper) => ListenableBuilder(
             listenable: host,
             builder: (context, _) => DeviceHero(
-              wallpaper: wallpaper.data,
+              wallpaper: wallpaper.data?.$1,
+              wallpaperBytes: wallpaper.data?.$2,
               overlayTitle: switch (host.controllerRequest) {
                 final request? when host.streaming => _headline(app, request),
                 _ when host.streaming => '本地被控中',
@@ -464,8 +421,10 @@ class _ExtendedDisplayCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 2,
                   children: [
-                    Row(
+                    Wrap(
                       spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const OsmiumText(
                           '无线扩展显示器',

@@ -7,8 +7,8 @@ import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/ui/widgets/osmium_logo_animation.dart';
 
-class AndroidLaunchScreen extends StatefulWidget {
-  const AndroidLaunchScreen({
+class MobileLaunchScreen extends StatefulWidget {
+  const MobileLaunchScreen({
     super.key,
     required this.app,
     required this.homeReady,
@@ -18,10 +18,10 @@ class AndroidLaunchScreen extends StatefulWidget {
   final Future<void> homeReady;
 
   @override
-  State<AndroidLaunchScreen> createState() => _AndroidLaunchScreenState();
+  State<MobileLaunchScreen> createState() => _MobileLaunchScreenState();
 }
 
-class _AndroidLaunchScreenState extends State<AndroidLaunchScreen> {
+class _MobileLaunchScreenState extends State<MobileLaunchScreen> {
   final _logoFinished = Completer<void>();
   Widget? _app;
   bool _started = false;

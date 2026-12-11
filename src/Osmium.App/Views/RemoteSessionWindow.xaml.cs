@@ -307,6 +307,7 @@ public sealed partial class RemoteSessionWindow : Window
             }
         };
 
+        AppWindow.Closing += RemoteSessionWindow_Closing;
         Closed += RemoteSessionWindow_Closed;
     }
 
@@ -384,6 +385,7 @@ public sealed partial class RemoteSessionWindow : Window
         VideoInputSurface.SizeChanged += (_, _) => UpdateCachedVideoSurfaceBounds();
         DisplayTabsPanel.SizeChanged += (_, _) => UpdateTitleBarPassthroughRegions();
         BrowserTabsArea.SizeChanged += (_, _) => UpdateTitleBarPassthroughRegions();
+        ClipboardStatus.SizeChanged += (_, _) => UpdateTitleBarPassthroughRegions();
         TitleBarCenter.SizeChanged += (_, args) => BrowserTabsArea.MaxWidth = args.NewSize.Width * 0.62;
         TitleNetworkPanel.SizeChanged += (_, args) =>
             TitleNetworkClip.Rect = new Rect(0, 0, args.NewSize.Width, args.NewSize.Height);
@@ -630,6 +632,8 @@ public sealed partial class RemoteSessionWindow : Window
 
             MenuSubClipboardTransfer.Text = LocalizationService.GetString("Session_ClipboardTransferTitle");
             SharedClipboardMenuItem.Text = LocalizationService.GetString("Session_SharedClipboardHeader");
+            ShowClipboardStatusMenuItem.Text = LocalizationService.GetString("Session_ShowClipboardStatus");
+            ClipboardStatus.Render();
             FileTransferMenuItem.Text = LocalizationService.GetString("Session_FileTransferHeader");
             UpdateTransferStatusHintUi();
 

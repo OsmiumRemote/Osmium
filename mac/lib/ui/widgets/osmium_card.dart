@@ -51,6 +51,34 @@ class OsmiumButton extends StatelessWidget {
   }
 }
 
+/// Secondary actions in the session toolbar share one size and icon baseline.
+class OsmiumToolbarButton extends StatelessWidget {
+  const OsmiumToolbarButton({
+    super.key,
+    required this.leading,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final Widget leading;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => OsmiumButton(
+    secondary: true,
+    onPressed: onPressed,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        IconTheme.merge(data: const IconThemeData(size: 14), child: leading),
+        Text(label, maxLines: 1, style: const TextStyle(fontSize: 13)),
+      ],
+    ),
+  );
+}
+
 /// Shared control height so fields and buttons in one row line up (Windows
 /// uses 36–38 for inputs and their action buttons).
 const double kOsmiumControlHeight = 34;

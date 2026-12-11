@@ -220,13 +220,15 @@ class _ProgressBody extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const MiuixCircularProgressIndicator(
+        MiuixCircularProgressIndicator(
           size: 22,
           strokeWidth: 2.2,
           colors: MiuixProgressIndicatorColors(
             foregroundColor: OsmiumColors.accentOnGlass,
-            disabledForegroundColor: Color(0x663B82F6),
-            backgroundColor: Color(0x28FFFFFF),
+            disabledForegroundColor: OsmiumColors.accentOnGlass.withValues(
+              alpha: 0.4,
+            ),
+            backgroundColor: const Color(0x28FFFFFF),
           ),
         ),
         const SizedBox(height: 12),
@@ -315,10 +317,10 @@ class _ErrorBody extends StatelessWidget {
             const SizedBox(width: 12),
             MiuixButton(
               onPressed: onRetry,
-              colors: const MiuixButtonColors(
+              colors: MiuixButtonColors(
                 color: OsmiumColors.accentOnGlass,
                 disabledColor: Colors.white12,
-                contentColor: Color(0xFF002438),
+                contentColor: OsmiumColors.onBrandDark,
                 disabledContentColor: Colors.white38,
               ),
               cornerRadius: 10,

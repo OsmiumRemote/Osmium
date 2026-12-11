@@ -44,6 +44,7 @@ import kotlin.math.roundToInt
 class SessionDebugLogProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
+    private val sessionClipboard = SessionClipboard(this)
     private var surfaceBridge: VideoSurfaceBridge? = null
     private val sessionRefreshRate by lazy { SessionRefreshRate(window) }
     private val inputBridge = InputCaptureBridge()
@@ -81,6 +82,7 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         keyboardCaptureResumed = true
         inputBridge.setPhysicalKeyboardFocused(hasWindowFocus())
+        sessionClipboard.clearWhenForeground()
         if (sessionFps > 0) applySessionFrameRate(sessionFps)
     }
 
@@ -89,6 +91,8 @@ class MainActivity : FlutterActivity() {
         inputBridge.setPhysicalKeyboardFocused(false)
         super.onPause()
     }
+
+    fun canAccessSessionClipboard(): Boolean = keyboardCaptureResumed && hasWindowFocus()
 
     /** 进入串流会话时调用：按设置的目标帧率投票；页面上没有 Surface 时会每秒重试。 */
     private fun applySessionFrameRate(fps: Int) {
@@ -311,6 +315,15 @@ class MainActivity : FlutterActivity() {
             "com.osmium.mobile/native"
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "clipboardRevision" -> result.success(sessionClipboard.revision())
+                "readLocalClipboardContent" -> sessionClipboard.read(call, result)
+                "writeRemoteClipboardContent" -> sessionClipboard.write(call, result)
+                "clearSessionClipboard" -> result.success(sessionClipboard.clearSource(call))
+                "clipboardSourceConnected" -> result.success(sessionClipboard.sourceConnected(call))
+                "cancelPendingClipboardWrite" -> {
+                    sessionClipboard.cancelPendingWrite()
+                    result.success(null)
+                }
                 "shareSessionDebugLog" -> {
                     result.success(shareSessionDebugLog(call.argument<String>("name")))
                 }
@@ -555,6 +568,7 @@ class MainActivity : FlutterActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         inputBridge.setPhysicalKeyboardFocused(hasFocus && keyboardCaptureResumed)
+        if (hasFocus) sessionClipboard.clearWhenForeground()
         if (!hasFocus) inputBridge.setGamepadRumble(0, 0)
         if (hasFocus && pointerCaptureDesired) {
             applyPointerCaptureOnTarget()
@@ -739,6 +753,7 @@ class MainActivity : FlutterActivity() {
         setLowLatencyWifiLock(false)
         lowLatencyWifiLock = null
         avatarExecutor.shutdownNow()
+        sessionClipboard.close()
         surfaceBridge?.destroySurface()
         sessionRefreshRate.attachSurface(null)
         super.onDestroy()

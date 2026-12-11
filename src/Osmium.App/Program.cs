@@ -151,12 +151,20 @@ public static class Program
                 Thread.Sleep(600);
             }
 
-            Application.Start(_ =>
+            try
             {
-                var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
-                SynchronizationContext.SetSynchronizationContext(context);
-                new App();
-            });
+                Application.Start(_ =>
+                {
+                    var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+                    SynchronizationContext.SetSynchronizationContext(context);
+                    new App();
+                });
+            }
+            finally
+            {
+                // Clipboard publication runs on this dispatcher thread.
+                WindowsClipboardHelper.ReleaseOleForCurrentThread();
+            }
 
             if (App.RestartRequested)
             {

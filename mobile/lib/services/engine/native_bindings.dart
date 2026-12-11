@@ -643,22 +643,22 @@ class NativeBindings {
       getSessionDiagnostics = _lookupSessionDiagnostics();
 
   late final int Function(Pointer<Void>)? getStalledVideoRoute =
-      Platform.isAndroid ? _lookupStalledVideoRoute() : null;
+      _lookupStalledVideoRoute();
 
   late final void Function(Pointer<Void>)? enableIpv4Standby =
-      Platform.isAndroid ? _lookupEnableIpv4Standby() : null;
+      _lookupEnableIpv4Standby();
 
   late final void Function(Pointer<Void>, int)? requestIpv4StandbySwitch =
-      Platform.isAndroid ? _lookupRequestIpv4StandbySwitch() : null;
+      _lookupRequestIpv4StandbySwitch();
 
   late final void Function(Pointer<Void>, int)? setAutomaticRelayFallback =
-      Platform.isAndroid ? _lookupAutomaticRelayFallback() : null;
+      _lookupAutomaticRelayFallback();
 
   late final int Function(Pointer<Void>)? getDirectStandbyStatus =
-      Platform.isAndroid ? _lookupDirectStandbyStatus() : null;
+      _lookupDirectStandbyStatus();
 
   late final void Function(Pointer<Void>)? requestRecoveryKeyframe =
-      Platform.isAndroid ? _lookupRecoveryKeyframe() : null;
+      _lookupRecoveryKeyframe();
   late final int Function(
     Pointer<Void>,
     Pointer<OsmiumMobileEventStruct>,

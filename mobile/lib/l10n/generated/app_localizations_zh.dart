@@ -607,6 +607,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get physicalKeyboardShortcutsHint => '在系统无障碍中开启，远控画面获得焦点时转发Win+R等快捷键。';
 
   @override
+  String get iosPhysicalKeyboardShortcutsHint =>
+      '远控画面获得焦点时转发外接键盘输入。iOS保留的系统快捷键由系统处理。';
+
+  @override
   String get physicalKeyboardShortcutsEnabled => '已开启';
 
   @override
@@ -1787,12 +1791,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String nameChangeCooldownWait(Object wait) {
-    return '名称每1小时最多修改一次，请在$wait后重试';
+    return '请在$wait后再修改名称';
   }
 
   @override
   String avatarChangeCooldownWait(Object wait) {
-    return '头像每1小时最多修改一次，请在$wait后重试';
+    return '请在$wait后再修改头像';
   }
 
   @override
@@ -1829,11 +1833,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dailySignUpLimitReached => '今日注册用户已达上限';
 
   @override
-  String get displayNameCanBeChangedOnceAnHourTryAgainLater =>
-      '名称每1小时最多修改一次，请稍后再试';
+  String get displayNameChangeCooldown => '名称刚修改过，请稍后再试';
 
   @override
-  String get avatarCanBeChangedOnceAnHourTryAgainLater => '头像每1小时最多修改一次，请稍后再试';
+  String get avatarChangeCooldown => '头像刚修改过，请稍后再试';
 
   @override
   String get emailCanBeChangedOnceEvery24HoursTryAgainLater =>
@@ -2209,9 +2212,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get securityCheckCancelled => '已取消安全人机验证';
 
   @override
-  String get remoteClipboardSynced => '已同步远端剪贴板';
-
-  @override
   String get theHostCouldnTToggleMutePleaseTryAgain => '被控端静音切换失败，请重试';
 
   @override
@@ -2249,9 +2249,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clipboardIsEmpty => '剪贴板为空';
-
-  @override
-  String get sentToTheRemoteClipboard => '已发送到远端剪贴板';
 
   @override
   String get theRemoteSessionEnded => '远程会话已结束。';
@@ -2782,4 +2779,76 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get layoutWorkshopRemovedFromCloud => '已从云端移除并保留本地副本';
+
+  @override
+  String get clipboardInlineLimit => '剪贴板同步上限';
+
+  @override
+  String get clipboardInlineLimitDetails => '超过此上限时显示剪贴板过大。';
+
+  @override
+  String clipboardSettingRange(int maximum) {
+    return '请输入 1 到 $maximum 之间的整数。';
+  }
+
+  @override
+  String get clipboardSyncing => '正在同步剪贴板';
+
+  @override
+  String get clipboardSynced => '剪贴板已同步';
+
+  @override
+  String get clipboardTooLargeToPaste => '剪贴板过大，无法粘贴';
+
+  @override
+  String get clipboardTransferFailed => '剪贴板未同步';
+
+  @override
+  String get clipboardTransferDisabled => '剪贴板同步已关闭';
+
+  @override
+  String get themeColor => '主题色';
+
+  @override
+  String get themeColorCustom => '自定义颜色';
+
+  @override
+  String get themeColorReset => '恢复默认';
+
+  @override
+  String get themeColorHexHint => '十六进制颜色（如 #3FDEB8）';
+
+  @override
+  String get themeColorInvalidHex => '请输入 6 位十六进制颜色，例如 #3FDEB8。';
+
+  @override
+  String get themeColorPreview => '效果预览';
+
+  @override
+  String get themeColorMint => '薄荷青';
+
+  @override
+  String get themeColorSkyBlue => '晴空蓝';
+
+  @override
+  String get themeColorIndigo => '靛青蓝';
+
+  @override
+  String get themeColorViolet => '星云紫';
+
+  @override
+  String get themeColorSakura => '樱花粉';
+
+  @override
+  String get themeColorCoral => '珊瑚红';
+
+  @override
+  String get themeColorAmber => '琥珀橙';
+
+  @override
+  String get themeColorEmerald => '翡翠绿';
+
+  @override
+  String get themeColorSlate => '石板灰';
+
 }

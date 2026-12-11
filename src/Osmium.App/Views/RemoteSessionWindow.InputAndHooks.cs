@@ -474,6 +474,7 @@ public sealed partial class RemoteSessionWindow : Window
             }
 
             AddElementRect(BrowserTabsArea);
+            AddElementRect(ClipboardStatus);
             AddElementRect(SessionMenuButton);
 
             nonClient.SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
