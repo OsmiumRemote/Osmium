@@ -62,7 +62,7 @@
   <data name="Status_Streaming" xml:space="preserve"><value>Streaming</value></data>
   <data name="Home_MenuGoAssist" xml:space="preserve"><value>Open Remote Assist</value></data>
   <data name="Home_MenuReconnect" xml:space="preserve"><value>Reconnect Device</value></data>
-  <data name="Home_DisconnectBtn" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="Home_DisconnectBtn" xml:space="preserve"><value>Disconnect remote control</value></data>
   <data name="Dock_ViewOnlyOn" xml:space="preserve"><value>View Only</value></data>
   <data name="Dock_InteractiveOn" xml:space="preserve"><value>Full Control</value></data>
   <data name="Dock_AudioOn" xml:space="preserve"><value>Audio On</value></data>
@@ -598,7 +598,6 @@
   <data name="Peer_ViewOnlyAction" xml:space="preserve"><value>View Only</value></data>
   <data name="Peer_CopyIdAction" xml:space="preserve"><value>Copy Device ID</value></data>
   <data name="Peer_BlacklistControllerBtn" xml:space="preserve"><value>Blacklist Controller</value></data>
-  <data name="Peer_DisconnectRemoteControl" xml:space="preserve"><value>Disconnect remote control</value></data>
   <data name="Peer_BlockControllerMenu" xml:space="preserve"><value>Block controller…</value></data>
   <data name="Peer_BlockControllerTitle" xml:space="preserve"><value>Block the current controller?</value></data>
   <data name="Peer_BlockControllerExplanation" xml:space="preserve"><value>This ends the remote-control session and blocks this account from controlling devices under your account.</value></data>

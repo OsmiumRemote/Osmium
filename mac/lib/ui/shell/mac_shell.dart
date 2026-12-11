@@ -618,7 +618,7 @@ class _MacShellState extends ConsumerState<MacShell>
                             controlSize: ControlSize.regular,
                             secondary: true,
                             onPressed: host.disconnect,
-                            child: const OsmiumText('断开'),
+                            child: OsmiumText(host.streaming ? '断开远控' : '取消连接'),
                           ),
                         ],
                       ),
@@ -654,7 +654,7 @@ class _MacShellState extends ConsumerState<MacShell>
             ),
             OsmiumButton(
               onPressed: host.disconnect,
-              child: const Text('断开连接'),
+              child: const Text('断开远控'),
             ),
           ],
         ),

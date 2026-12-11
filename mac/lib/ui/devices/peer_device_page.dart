@@ -349,7 +349,7 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
               ? DateTime.fromMillisecondsSinceEpoch(d.sessionStartedAt)
               : null,
           actions: [
-            if (app.isLoggedIn)
+            if (app.isLoggedIn && d.isComputerDevice)
               DockAction(
                 CupertinoIcons.folder,
                 '文件传输',

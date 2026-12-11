@@ -169,7 +169,7 @@ public sealed partial class PeerDevicePage : Page
         MenuRefreshItem.Text = LocalizationService.GetString("Gamepad_RefreshBtn");
         MenuRemoteUpdateItem.Text = FlyoutRemoteUpdate.Text = LocalizationService.GetString("Peer_RemoteUpdate");
 
-        BannerDisconnectBtn.Content = LocalizationService.GetString("Peer_DisconnectRemoteControl");
+        BannerDisconnectBtn.Content = LocalizationService.GetString("Home_DisconnectBtn");
         BannerDisconnectDisplayBtn.Content = LocalizationService.GetString("ExtDisplay_DisconnectAction");
         MenuBlacklistControllerItem.Text = LocalizationService.GetString("Peer_BlockControllerMenu");
 
@@ -256,6 +256,7 @@ public sealed partial class PeerDevicePage : Page
         ColDockFileTransfer.Width = showFileTransfer ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         DockFileTransferBtn.Visibility = showFileTransfer ? Visibility.Visible : Visibility.Collapsed;
         DockFileTransferDivider.Visibility = DockFileTransferBtn.Visibility;
+        DockFileTransferBtn.IsEnabled = dev?.IsOnline == true;
         BannerDisconnectBtn.Visibility = CanDisconnectPeer(dev) ? Visibility.Visible : Visibility.Collapsed;
         MenuBlacklistControllerItem.Visibility = CanBlacklistController(dev) ? Visibility.Visible : Visibility.Collapsed;
         bool hostStreaming = App.Engine.Coordinator.IsHostStreaming;
@@ -284,7 +285,7 @@ public sealed partial class PeerDevicePage : Page
         MenuRenameItem.IsEnabled = !hostStreaming;
         FlyoutRenameDevice.IsEnabled = !hostStreaming;
 
-        SetPillState(dev.IsOnline, dev.IsBeingControlled || App.Engine.Coordinator.IsDeviceExtendedDisplayActive(_targetDeviceId));
+        SetPillState(dev.IsOnline, dev.IsBeingControlled);
 
         var activeExt = App.Engine.Coordinator.FindExtendedDisplayByDevice(_targetDeviceId);
         bool isMobilePeer = !dev.IsComputerDevice;

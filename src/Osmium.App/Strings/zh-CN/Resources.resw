@@ -62,7 +62,7 @@
   <data name="Status_Streaming" xml:space="preserve"><value>被控中</value></data>
   <data name="Home_MenuGoAssist" xml:space="preserve"><value>打开远程协助</value></data>
   <data name="Home_MenuReconnect" xml:space="preserve"><value>重新连接设备</value></data>
-  <data name="Home_DisconnectBtn" xml:space="preserve"><value>立即断开</value></data>
+  <data name="Home_DisconnectBtn" xml:space="preserve"><value>断开远控</value></data>
   <data name="Dock_ViewOnlyOn" xml:space="preserve"><value>观看模式</value></data>
   <data name="Dock_InteractiveOn" xml:space="preserve"><value>键鼠可控</value></data>
   <data name="Dock_AudioOn" xml:space="preserve"><value>声音开启</value></data>
@@ -598,7 +598,6 @@
   <data name="Peer_ViewOnlyAction" xml:space="preserve"><value>仅观看</value></data>
   <data name="Peer_CopyIdAction" xml:space="preserve"><value>复制识别码</value></data>
   <data name="Peer_BlacklistControllerBtn" xml:space="preserve"><value>拉黑控制方</value></data>
-  <data name="Peer_DisconnectRemoteControl" xml:space="preserve"><value>断开远控</value></data>
   <data name="Peer_BlockControllerMenu" xml:space="preserve"><value>拉黑控制方…</value></data>
   <data name="Peer_BlockControllerTitle" xml:space="preserve"><value>拉黑当前控制方？</value></data>
   <data name="Peer_BlockControllerExplanation" xml:space="preserve"><value>这会断开当前远控，并阻止对方账号控制你账号下的设备。</value></data>
