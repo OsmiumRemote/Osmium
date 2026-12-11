@@ -44,7 +44,7 @@
                               FontSize="18"
                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                     <Button.Flyout>
-                        <MenuFlyout x:Name="PeerHeaderFlyout">
+                        <MenuFlyout x:Name="PeerHeaderFlyout" Placement="Bottom" ShouldConstrainToRootBounds="True">
                             <MenuFlyoutItem x:Name="MenuConnectItem" Click="ConnectInteractive_Click" />
                             <MenuFlyoutItem x:Name="MenuViewOnlyItem" Click="ConnectViewOnly_Click" />
                             <MenuFlyoutItem x:Name="MenuExtendedDisplayItem" Click="ToggleExtendedDisplay_Click" Visibility="Collapsed" />
