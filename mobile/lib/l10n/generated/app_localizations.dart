@@ -3202,16 +3202,8 @@ abstract class AppLocalizations {
   /// **'{seconds} s'**
   String durationSeconds(Object seconds);
 
-  /// No description provided for @nameChangeCooldownWait.
-  ///
-  /// In en, this message translates to:
-  /// **'Display name can be changed once an hour. Try again in {wait}.'**
   String nameChangeCooldownWait(Object wait);
 
-  /// No description provided for @avatarChangeCooldownWait.
-  ///
-  /// In en, this message translates to:
-  /// **'Avatar can be changed once an hour. Try again in {wait}.'**
   String avatarChangeCooldownWait(Object wait);
 
   /// No description provided for @emailChangeCooldownWait.
@@ -3256,17 +3248,9 @@ abstract class AppLocalizations {
   /// **'Daily sign-up limit reached'**
   String get dailySignUpLimitReached;
 
-  /// No description provided for @displayNameCanBeChangedOnceAnHourTryAgainLater.
-  ///
-  /// In en, this message translates to:
-  /// **'Display name can be changed once an hour. Try again later.'**
-  String get displayNameCanBeChangedOnceAnHourTryAgainLater;
+  String get displayNameChangeCooldown;
 
-  /// No description provided for @avatarCanBeChangedOnceAnHourTryAgainLater.
-  ///
-  /// In en, this message translates to:
-  /// **'Avatar can be changed once an hour. Try again later.'**
-  String get avatarCanBeChangedOnceAnHourTryAgainLater;
+  String get avatarChangeCooldown;
 
   /// No description provided for @emailCanBeChangedOnceEvery24HoursTryAgainLater.
   ///

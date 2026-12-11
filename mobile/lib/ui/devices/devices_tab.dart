@@ -812,16 +812,6 @@ class _DeviceWallpaperCard extends StatelessWidget {
                           fit: StackFit.expand,
                           children: [
                             Positioned.fill(child: backdrop),
-                            if (online)
-                              Positioned(
-                                top: 11.0 - 3.0 * t,
-                                left: 13.0 - 3.0 * t,
-                                child: MobileOnlineBadge(
-                                  online: true,
-                                  controlled: controlled,
-                                  compact: true,
-                                ),
-                              ),
                             Positioned(
                               left: 0,
                               right: 0,

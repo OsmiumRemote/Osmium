@@ -1787,12 +1787,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String nameChangeCooldownWait(Object wait) {
-    return '名称每1小时最多修改一次，请在$wait后重试';
+    return '请在$wait后再修改名称';
   }
 
   @override
   String avatarChangeCooldownWait(Object wait) {
-    return '头像每1小时最多修改一次，请在$wait后重试';
+    return '请在$wait后再修改头像';
   }
 
   @override
@@ -1829,11 +1829,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dailySignUpLimitReached => '今日注册用户已达上限';
 
   @override
-  String get displayNameCanBeChangedOnceAnHourTryAgainLater =>
-      '名称每1小时最多修改一次，请稍后再试';
+  String get displayNameChangeCooldown => '名称刚修改过，请稍后再试';
 
   @override
-  String get avatarCanBeChangedOnceAnHourTryAgainLater => '头像每1小时最多修改一次，请稍后再试';
+  String get avatarChangeCooldown => '头像刚修改过，请稍后再试';
 
   @override
   String get emailCanBeChangedOnceEvery24HoursTryAgainLater =>

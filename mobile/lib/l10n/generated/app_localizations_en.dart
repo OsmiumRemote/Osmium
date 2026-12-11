@@ -1829,12 +1829,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String nameChangeCooldownWait(Object wait) {
-    return 'Display name can be changed once an hour. Try again in $wait.';
+    return 'Try changing your display name again in $wait.';
   }
 
   @override
   String avatarChangeCooldownWait(Object wait) {
-    return 'Avatar can be changed once an hour. Try again in $wait.';
+    return 'Try changing your avatar again in $wait.';
   }
 
   @override
@@ -1871,12 +1871,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dailySignUpLimitReached => 'Daily sign-up limit reached';
 
   @override
-  String get displayNameCanBeChangedOnceAnHourTryAgainLater =>
-      'Display name can be changed once an hour. Try again later.';
+  String get displayNameChangeCooldown =>
+      'Your display name was changed recently. Try again later.';
 
   @override
-  String get avatarCanBeChangedOnceAnHourTryAgainLater =>
-      'Avatar can be changed once an hour. Try again later.';
+  String get avatarChangeCooldown =>
+      'Your avatar was changed recently. Try again later.';
 
   @override
   String get emailCanBeChangedOnceEvery24HoursTryAgainLater =>

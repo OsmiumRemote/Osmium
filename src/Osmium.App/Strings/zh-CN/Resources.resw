@@ -960,10 +960,10 @@
   <data name="Acc_WaitHoursFmt" xml:space="preserve"><value>{0}小时</value></data>
   <data name="Acc_WaitMinsFmt" xml:space="preserve"><value>{0}分钟</value></data>
   <data name="Acc_WaitSecsFmt" xml:space="preserve"><value>{0}秒</value></data>
-  <data name="Acc_ErrUsernameCooldown" xml:space="preserve"><value>名称每1小时最多修改一次，请稍后再试</value></data>
-  <data name="Acc_ErrUsernameCooldownFmt" xml:space="preserve"><value>名称每1小时最多修改一次，请在{0}后重试</value></data>
-  <data name="Acc_ErrAvatarCooldown" xml:space="preserve"><value>头像每1小时最多修改一次，请稍后再试</value></data>
-  <data name="Acc_ErrAvatarCooldownFmt" xml:space="preserve"><value>头像每1小时最多修改一次，请在{0}后重试</value></data>
+  <data name="Acc_ErrUsernameCooldown" xml:space="preserve"><value>名称刚修改过，请稍后再试</value></data>
+  <data name="Acc_ErrUsernameCooldownFmt" xml:space="preserve"><value>请在{0}后再修改名称</value></data>
+  <data name="Acc_ErrAvatarCooldown" xml:space="preserve"><value>头像刚修改过，请稍后再试</value></data>
+  <data name="Acc_ErrAvatarCooldownFmt" xml:space="preserve"><value>请在{0}后再修改头像</value></data>
   <data name="Acc_ErrEmailCooldown" xml:space="preserve"><value>邮箱每24小时最多更换一次，请稍后再试</value></data>
   <data name="Acc_ErrEmailCooldownFmt" xml:space="preserve"><value>邮箱每24小时最多更换一次，请在{0}后重试</value></data>
   <data name="Acc_ErrPasswordResetCooldown" xml:space="preserve"><value>密码每24小时最多重置一次，请稍后再试</value></data>
