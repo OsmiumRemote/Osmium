@@ -2,6 +2,8 @@
 
 import std;
 import winrt_base;
+import winrt.Microsoft.UI.Text;
+import winrt.Windows.UI.Text;
 import winrt.Microsoft.UI.Xaml;
 import winrt.Microsoft.UI.Xaml.Data;
 import winrt.Microsoft.UI.Xaml.Media;
@@ -11,8 +13,8 @@ namespace winrt::Osmium::ViewModels::implementation
 {
     struct RemoteDisplayTabEntry : RemoteDisplayTabEntryT<RemoteDisplayTabEntry>
     {
-        RemoteDisplayTabEntry(std::int32_t index, hstring const& label, hstring const& tooltip)
-            : m_index(index), m_label(label), m_tooltip(tooltip)
+        RemoteDisplayTabEntry(std::int32_t index, hstring const& label, hstring const& tooltip, double labelMaxWidth)
+            : m_index(index), m_label(label), m_tooltip(tooltip), m_labelMaxWidth(labelMaxWidth)
         {
         }
 
@@ -27,6 +29,16 @@ namespace winrt::Osmium::ViewModels::implementation
         hstring Tooltip() const
         {
             return m_tooltip;
+        }
+        // Match the legacy title strip: wider labels when only one remote display is present.
+        double LabelMaxWidth() const noexcept
+        {
+            return m_labelMaxWidth;
+        }
+        // The XAML template binds the active typography instead of styling the generated TextBlock in code-behind.
+        Windows::UI::Text::FontWeight LabelFontWeight() const
+        {
+            return m_active ? Microsoft::UI::Text::FontWeights::SemiBold() : Microsoft::UI::Text::FontWeights::Normal();
         }
         bool IsActive() const noexcept
         {
@@ -77,6 +89,7 @@ namespace winrt::Osmium::ViewModels::implementation
         void Notify(hstring const& name);
         std::int32_t m_index{};
         hstring m_label, m_tooltip;
+        double m_labelMaxWidth{};
         bool m_active{}, m_hovered{}, m_dark{}, m_fullscreen{}, m_showSeparator{}, m_visualStateInitialized{};
         double m_tabHeight{ 32.0 };
         std::int32_t m_zIndex{};

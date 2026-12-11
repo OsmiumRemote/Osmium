@@ -52,7 +52,9 @@
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <FontIcon Glyph="&#xF35A;" FontFamily="{StaticResource FluentIconsFont}"
                                       FontSize="13" Foreground="{x:Bind TextBrush, Mode=OneWay}" />
-                            <TextBlock Text="{x:Bind Label}" FontSize="12" MaxWidth="150"
+                            <!-- Keep the single-display width and active weight bound to the display entry. -->
+                            <TextBlock Text="{x:Bind Label}" FontSize="12" MaxWidth="{x:Bind LabelMaxWidth, Mode=OneWay}"
+                                       FontWeight="{x:Bind LabelFontWeight, Mode=OneWay}"
                                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                        VerticalAlignment="Center" Foreground="{x:Bind TextBrush, Mode=OneWay}" />
                         </StackPanel>

@@ -28,18 +28,26 @@ namespace winrt::Osmium::UI::Xaml::View::Windows::implementation
             m_hoveredDisplayIndex = -1;
             const bool multipleDisplays = m_renderedDisplayTabs.size() > 1;
             const auto primaryTag = Core::LocalizationService::GetString(L"Session_PrimaryDisplayTag");
+            const auto trim = [](std::wstring_view value)
+                {
+                    const auto first = value.find_first_not_of(L" \t\r\n");
+                    if (first == std::wstring_view::npos) return std::wstring_view{};
+                    const auto last = value.find_last_not_of(L" \t\r\n");
+                    return value.substr(first, last - first + 1);
+                };
             std::vector<winrt::Osmium::ViewModels::RemoteDisplayTabEntry> entries;
             entries.reserve(m_renderedDisplayTabs.size());
 
             for (auto const& display : m_renderedDisplayTabs)
             {
-                auto name = display.DeviceName.empty() ? display.Name : display.DeviceName;
-                if (name.empty()) name = L"DISPLAY" + std::to_wstring(display.Index + 1);
-                const auto label = multipleDisplays ? std::to_wstring(display.Index + 1) + L". " + name : name;
+                auto name = trim(display.DeviceName);
+                if (name.empty()) name = trim(display.Name);
+                const auto displayName = name.empty() ? L"DISPLAY" + std::to_wstring(display.Index + 1) : std::wstring(name);
+                const auto label = multipleDisplays ? std::to_wstring(display.Index + 1) + L". " + displayName : displayName;
                 const auto primarySuffix = display.IsPrimary ? L" (" + primaryTag + L")" : L"";
                 const auto tooltip = label + primarySuffix + L" - " + std::to_wstring(display.Width) + L"×" +
                     std::to_wstring(display.Height) + L" @ " + std::to_wstring(display.RefreshRate) + L"Hz";
-                entries.emplace_back(display.Index, hstring(label), hstring(tooltip));
+                entries.emplace_back(display.Index, hstring(label), hstring(tooltip), multipleDisplays ? 150.0 : 185.0);
             }
 
             m_viewModel.DisplayTabs().ReplaceAll(entries);

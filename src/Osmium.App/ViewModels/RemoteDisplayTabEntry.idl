@@ -3,10 +3,12 @@
     [default_interface]
     runtimeclass RemoteDisplayTabEntry : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
     {
-        RemoteDisplayTabEntry(Int32 index, String label, String tooltip);
+        RemoteDisplayTabEntry(Int32 index, String label, String tooltip, Double labelMaxWidth);
         Int32 Index{ get; };
         String Label{ get; };
         String Tooltip{ get; };
+        Double LabelMaxWidth{ get; };
+        Windows.UI.Text.FontWeight LabelFontWeight{ get; };
         Boolean IsActive{ get; };
         Boolean IsHovered{ get; };
         Double TabHeight{ get; };

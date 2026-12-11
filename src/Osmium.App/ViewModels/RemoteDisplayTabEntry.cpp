@@ -58,6 +58,7 @@ namespace winrt::Osmium::ViewModels::implementation
         m_dividerBrush = divider;
         Notify(L"IsActive");
         Notify(L"IsHovered");
+        Notify(L"LabelFontWeight");
         Notify(L"TabHeight");
         Notify(L"ZIndex");
         Notify(L"ButtonPadding");
