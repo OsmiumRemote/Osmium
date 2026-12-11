@@ -1,0 +1,701 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Globals">
+    <CppWinRTOptimized>true</CppWinRTOptimized>
+    <CppWinRTRootNamespaceAutoMerge>true</CppWinRTRootNamespaceAutoMerge>
+    <CppWinRTLibs>true</CppWinRTLibs>
+    <CppWinRTBuildModule>true</CppWinRTBuildModule>
+    <CppWinRTProjectLanguage>C++/WinRT</CppWinRTProjectLanguage>
+    <MinimalCoreWin>true</MinimalCoreWin>
+    <ProjectGuid>{be9108a6-feab-48de-89ed-c36518b7daac}</ProjectGuid>
+    <ProjectName>Osmium</ProjectName>
+    <RootNamespace>Osmium</RootNamespace>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <!--
+      $(TargetName) should be same as $(RootNamespace) so that the produced binaries (.exe/.pri/etc.)
+      have a name that matches the .winmd
+    -->
+    <TargetName>$(RootNamespace)</TargetName>
+    <OsmiumVersion>1.3.1.0</OsmiumVersion>
+    <OsmiumGitBranch Condition="'$(OsmiumGitBranch)' == ''">unknown</OsmiumGitBranch>
+    <OsmiumGitCommitHash Condition="'$(OsmiumGitCommitHash)' == ''">unknown</OsmiumGitCommitHash>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
+    <WindowsPackageType>None</WindowsPackageType>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <WindowsAppSdkAutoInitialize>true</WindowsAppSdkAutoInitialize>
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>true</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+    <WebView2UseWinRT>true</WebView2UseWinRT>
+    <MinimumVisualStudioVersion>18.11</MinimumVisualStudioVersion>
+    <EnableNativePackageReferenceSupport>true</EnableNativePackageReferenceSupport>
+    <UseWinUI>true</UseWinUI>
+    <ApplicationType>Windows Store</ApplicationType>
+    <ApplicationTypeRevision>10.0</ApplicationTypeRevision>
+    <AppContainerApplication>false</AppContainerApplication>
+    <AppxPackage>false</AppxPackage>
+    <AppxBundle>Never</AppxBundle>
+    <VcpkgEnabled>true</VcpkgEnabled>
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet Condition="'$(Platform)' == 'x64'">x64-windows-custom</VcpkgTriplet>
+    <VcpkgTriplet Condition="'$(Platform)' == 'ARM64'">arm64-windows-custom</VcpkgTriplet>
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+    <CppWinRTUsePrefixes>false</CppWinRTUsePrefixes>
+    <CppWinRTFastAbi>true</CppWinRTFastAbi>
+  </PropertyGroup>
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|ARM64">
+      <Configuration>Debug</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|ARM64">
+      <Configuration>Release</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+    <MultiProcMIDL>true</MultiProcMIDL>
+    <PlatformToolset>v145</PlatformToolset>
+    <MSVCPreviewEnabled>false</MSVCPreviewEnabled>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OsmiumEngineBinDir Condition="'$(OsmiumEngineBinDir)' == ''">$(MSBuildProjectDirectory)\..\..\native\bin\$(Platform)\$(Configuration)\</OsmiumEngineBinDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp23</LanguageStandard>
+      <LanguageStandard_C>stdclatest</LanguageStandard_C>
+      <BuildStlModules>true</BuildStlModules>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <DebugInformationFormat>OldStyle</DebugInformationFormat>
+      <AdditionalOptions>%(AdditionalOptions) /bigobj</AdditionalOptions>
+      <WarningLevel>Level4</WarningLevel>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;DISABLE_XAML_GENERATED_MAIN;WINRT_ENABLE_LEGACY_COM;OSMIUM_VERSION=L"$(OsmiumVersion)";OSMIUM_GIT_BRANCH=L"$(OsmiumGitBranch)";OSMIUM_GIT_COMMIT_HASH=L"$(OsmiumGitCommitHash)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>advapi32.lib;crypt32.lib;bcrypt.lib;ncrypt.lib;secur32.lib;dwmapi.lib;gdi32.lib;version.lib;winhttp.lib;ws2_32.lib;iphlpapi.lib;shell32.lib;ole32.lib;uuid.lib;user32.lib;comctl32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CppWinRT" />
+    <PackageReference Include="Microsoft.Web.WebView2" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="WinUIEssential.WinUI3" />
+    <PackageReference Include="YexuanXiao.CppWinRTPlus.Ext" />
+  </ItemGroup>
+  <ItemGroup>
+    <PRIResource Include="Strings\en-US\Resources.resw">
+      <SubType>Designer</SubType>
+    </PRIResource>
+    <PRIResource Include="Strings\zh-CN\Resources.resw">
+      <SubType>Designer</SubType>
+    </PRIResource>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Helpers\ObjectConverter.hpp" />
+    <ClInclude Include="Styles\AppResources.xaml.h">
+      <DependentUpon>Styles\AppResources.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClInclude>
+    <ClInclude Include="XamlGeneratedWorkaround.h" />
+    <ApplicationDefinition Include="App.xaml" />
+    <ClCompile Include="App.xaml.ixx">
+      <DependentUpon>App.xaml</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="App.xaml.cpp">
+      <DependentUpon>App.xaml</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="App.AccountDevices.cpp" />
+    <ClCompile Include="App.Announcements.cpp" />
+    <ClCompile Include="App.FileWorkspace.cpp" />
+    <ClCompile Include="App.LocalDevice.cpp" />
+    <ClCompile Include="App.RemoteTerminal.cpp" />
+    <ClCompile Include="App.HostSession.cpp" />
+    <ClCompile Include="App.ExtendedDisplay.cpp" />
+    <ClCompile Include="App.AdvancedSettings.cpp" />
+    <ClCompile Include="App.Appearance.cpp" />
+    <ClCompile Include="App.TouchLayouts.cpp" />
+    <ClCompile Include="App.BossKey.cpp" />
+    <ClCompile Include="Core\BossKeyController.ixx" />
+    <ClCompile Include="Core\Utils\Message.cpp" />
+    <ClCompile Include="Core\Utils\Message.ixx" />
+    <ClCompile Include="Core\Utils\Misc.cpp" />
+    <ClCompile Include="Core\Utils\Misc.ixx" />
+    <ClCompile Include="Helpers\WindowExBase.ixx" />
+    <ClCompile Include="UI\Xaml\Control\Dialog\ContentDialogFactory.ixx" />
+    <ClCompile Include="UI\Xaml\Control\Dialog\OperationProgressDialog.cpp" />
+    <ClCompile Include="UI\Xaml\Control\Dialog\OperationProgressDialog.ixx" />
+    <ClCompile Include="Factory\Window\WindowFactory.ixx" />
+    <ClCompile Include="Helpers\EnsureDependencyProperties.ixx" />
+    <ClCompile Include="Helpers\ScopedButtonDisabler.ixx" />
+    <ClCompile Include="Helpers\TemplateControlHelper.ixx" />
+    <ClCompile Include="Helpers\ThemeHelper.cpp" />
+    <ClCompile Include="Helpers\ThemeHelper.ixx" />
+    <ClCompile Include="Helpers\WindowHelper.cpp" />
+    <ClCompile Include="Helpers\WindowHelper.ixx" />
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="Core\AppRuntime.ixx" />
+    <ClCompile Include="Core\SettingsService.ixx" />
+    <ClCompile Include="Core\SettingsService.cpp" />
+    <ClCompile Include="Core\DeviceIdentity.cpp" />
+    <ClCompile Include="Core\AppVersionInfo.ixx" />
+    <ClCompile Include="Core\AppVersionInfo.cpp" />
+    <ClCompile Include="Core\AccountModels.ixx" />
+    <ClCompile Include="Core\AccountModels.cpp" />
+    <ClCompile Include="Core\AccountHttpClient.ixx" />
+    <ClCompile Include="Core\AccountHttpClient.cpp" />
+    <ClCompile Include="Core\AccountService.ixx" />
+    <ClCompile Include="Core\AccountService.cpp" />
+    <ClCompile Include="Core\AccountService.Extended.cpp" />
+    <ClCompile Include="Core\SignalingClient.ixx" />
+    <ClCompile Include="Core\SignalingClient.cpp" />
+    <ClCompile Include="Core\RemoteSessionCoordinator.ixx" />
+    <ClCompile Include="Core\RemoteSessionCoordinator.cpp" />
+    <ClCompile Include="Core\SessionCrypto.ixx" />
+    <ClCompile Include="Core\SessionCrypto.cpp" />
+    <ClCompile Include="Core\LoggingService.ixx" />
+    <ClCompile Include="Core\LoggingService.cpp" />
+    <ClCompile Include="Core\ShellCredentialStore.ixx" />
+    <ClCompile Include="Core\ShellCredentialStore.cpp" />
+    <ClCompile Include="Core\DeviceWallpaperStore.ixx" />
+    <ClCompile Include="Core\DeviceWallpaperStore.cpp" />
+    <ClCompile Include="Core\ClipboardService.ixx" />
+    <ClCompile Include="Core\ClipboardService.cpp" />
+    <ClCompile Include="Core\WindowsFileClipboardService.ixx" />
+    <ClCompile Include="Core\WindowsFileClipboardService.cpp" />
+    <ClCompile Include="Core\ServiceAutoStart.ixx" />
+    <ClCompile Include="Core\ServiceAutoStart.cpp" />
+    <ClCompile Include="Core\WakeOnLan.ixx" />
+    <ClCompile Include="Core\WakeOnLan.cpp" />
+    <ClCompile Include="Core\LanNames.ixx" />
+    <ClCompile Include="Core\LanNames.cpp" />
+    <ClCompile Include="Core\LanNetwork.ixx" />
+    <ClCompile Include="Core\LanNetwork.cpp" />
+    <ClCompile Include="Core\LanDiscovery.ixx" />
+    <ClCompile Include="Core\LanDiscovery.cpp" />
+    <ClCompile Include="Core\LanIdentityStore.ixx" />
+    <ClCompile Include="Core\LanIdentityStore.cpp" />
+    <ClCompile Include="Core\LanProtocol.ixx" />
+    <ClCompile Include="Core\LanProtocol.cpp" />
+    <ClCompile Include="Core\LanPairing.ixx" />
+    <ClCompile Include="Core\LanPairing.cpp" />
+    <ClCompile Include="Core\LanMediaOffer.ixx" />
+    <ClCompile Include="Core\LanMediaOffer.cpp" />
+    <ClCompile Include="Core\LanRemoteService.ixx" />
+    <ClCompile Include="Core\LanRemoteService.cpp" />
+    <ClCompile Include="Core\Engine.ixx" />
+    <ClCompile Include="Core\EmbeddedClientSession.ixx" />
+    <ClCompile Include="Core\HostSessionStatus.ixx" />
+    <ClCompile Include="Core\SessionMouseCapture.ixx" />
+    <ClCompile Include="Core\NativeEngineApi.ixx" />
+    <ClCompile Include="Core\DeviceIdentity.ixx" />
+    <ClCompile Include="Core\DpapiStorage.ixx" />
+    <ClCompile Include="Core\DpapiStorage.cpp" />
+    <ClCompile Include="Core\WindowsCompatibility.ixx" />
+    <ClCompile Include="Core\WindowsCompatibility.cpp" />
+    <ClCompile Include="Core\WindowsPowerManagement.ixx" />
+    <ClCompile Include="Core\WindowsPowerManagement.cpp" />
+    <ClCompile Include="Core\ServerAnnouncement.ixx" />
+    <ClCompile Include="Core\ServerAnnouncement.cpp" />
+    <ClCompile Include="Core\PortMappingTypes.ixx" />
+    <ClCompile Include="Core\PortMappingBridge.ixx" />
+    <ClCompile Include="Core\PortMappingBridge.cpp" />
+    <ClCompile Include="Core\PortMappingProtocol.ixx" />
+    <ClCompile Include="Core\PortMappingProtocol.cpp" />
+    <ClCompile Include="Core\PortMappingMessages.ixx" />
+    <ClCompile Include="Core\PortMappingMessages.cpp" />
+    <ClCompile Include="Core\FileWorkspaceQueue.ixx" />
+    <ClCompile Include="Core\FileWorkspaceQueue.cpp" />
+    <ClCompile Include="Core\OsmiumSettings.ixx" />
+    <ClCompile Include="Core\OsmiumSettings.cpp" />
+    <ClCompile Include="Core\WindowsWallpaper.ixx" />
+    <ClCompile Include="Core\WindowsWallpaper.cpp" />
+    <ClCompile Include="Core\RelaySendWindow.ixx" />
+    <ClCompile Include="Core\RelaySendWindow.cpp" />
+    <ClCompile Include="Core\LocalProxyPolicy.ixx" />
+    <ClCompile Include="Core\LocalProxyPolicy.cpp" />
+    <ClCompile Include="Core\RemotePowerService.ixx" />
+    <ClCompile Include="Core\RemotePowerService.cpp" />
+    <ClCompile Include="Core\AnnouncementService.ixx" />
+    <ClCompile Include="Core\AnnouncementService.cpp" />
+    <ClCompile Include="Core\StartupService.ixx" />
+    <ClCompile Include="Core\StartupService.cpp" />
+    <ClCompile Include="Core\ServiceBootHostSupervisor.ixx" />
+    <ClCompile Include="Core\ServiceBootHostSupervisor.cpp" />
+    <ClCompile Include="Core\ServiceHostRuntime.ixx" />
+    <ClCompile Include="Core\ServiceHostRuntime.cpp" />
+    <ClCompile Include="Core\SystemServiceControl.ixx" />
+    <ClCompile Include="Core\SystemServiceControl.cpp" />
+    <ClCompile Include="Core\RelayDiagnostics.ixx" />
+    <ClCompile Include="Core\RelayDiagnostics.cpp" />
+    <ClCompile Include="Core\StaggeredTcpConnect.ixx" />
+    <ClCompile Include="Core\StaggeredTcpConnect.cpp" />
+    <ClCompile Include="Core\LocalizationService.ixx" />
+    <ClCompile Include="Core\LocalizationService.cpp" />
+    <ClCompile Include="Core\QrCodeEncoder.ixx" />
+    <ClCompile Include="Core\QrCodeEncoder.cpp" />
+    <ClCompile Include="Core\QrCodeBitmap.ixx" />
+    <ClCompile Include="Core\QrCodeBitmap.cpp" />
+    <ClCompile Include="Core\DisplayService.ixx" />
+    <ClCompile Include="Core\DisplayService.cpp" />
+    <ClCompile Include="Core\WindowManagerService.ixx" />
+    <ClCompile Include="Core\WindowManagerService.cpp" />
+    <ClCompile Include="Core\UpdateModels.ixx" />
+    <ClCompile Include="Core\UpdatePathPolicy.ixx" />
+    <ClCompile Include="Core\UpdatePathPolicy.cpp" />
+    <ClCompile Include="Core\UpdateHandoff.ixx" />
+    <ClCompile Include="Core\UpdateHandoff.cpp" />
+    <ClCompile Include="Core\WindowsUpdateLocation.ixx" />
+    <ClCompile Include="Core\WindowsUpdateLocation.cpp" />
+    <ClCompile Include="Core\UpdateService.ixx" />
+    <ClCompile Include="Core\UpdateService.cpp" />
+    <ClCompile Include="Core\ReleaseIndex.ixx" />
+    <ClCompile Include="Core\ReleaseIndex.cpp" />
+    <ClCompile Include="Core\UpdateDownloadClient.ixx" />
+    <ClCompile Include="Core\UpdateDownloadClient.cpp" />
+    <ClCompile Include="Core\UpdateTransaction.ixx" />
+    <ClCompile Include="Core\UpdateTransaction.cpp" />
+    <ClCompile Include="Core\FileWorkspacePaths.ixx" />
+    <ClCompile Include="Core\FileWorkspacePaths.cpp" />
+    <ClCompile Include="Core\FileWorkspaceStorage.ixx" />
+    <ClCompile Include="Core\FileWorkspaceStorage.cpp" />
+    <ClCompile Include="Core\FileWorkspaceHost.ixx" />
+    <ClCompile Include="Core\FileWorkspaceHost.cpp" />
+    <ClCompile Include="Core\FileWorkspaceClient.ixx" />
+    <ClCompile Include="Core\FileWorkspaceClient.cpp" />
+    <ClCompile Include="Core\SshTerminalSession.ixx" />
+    <ClCompile Include="Core\SshTerminalSession.cpp" />
+    <ClCompile Include="Core\WindowsPseudoConsole.ixx" />
+    <ClCompile Include="Core\WindowsPseudoConsole.cpp" />
+    <ClCompile Include="Core\ScopeGuard.ixx" />
+    <ClCompile Include="Core\DirectRelayRecovery.ixx" />
+    <ClCompile Include="Core\CloudRelayTransport.ixx" />
+    <ClCompile Include="Core\CloudRelayTransport.cpp" />
+    <ClCompile Include="Core\AuxTransferTypes.ixx" />
+    <ClCompile Include="Core\AuxTransferProtocol.ixx" />
+    <ClCompile Include="Core\AuxTransferProtocol.cpp" />
+    <ClCompile Include="Core\AuxTransferChannel.ixx" />
+    <ClCompile Include="Core\AuxTransferChannel.cpp" />
+    <ClCompile Include="Core\AuxTransferDelivery.ixx" />
+    <ClCompile Include="Core\AuxTransferDelivery.cpp" />
+    <ClCompile Include="Core\TaskbarFlashController.ixx" />
+    <ClCompile Include="Core\TaskbarFlashController.cpp" />
+    <ClCompile Include="Core\Win32CursorHelper.ixx" />
+    <ClCompile Include="Core\Win32CursorHelper.cpp" />
+    <ClCompile Include="Core\ImmersiveWindowService.ixx" />
+    <ClCompile Include="Core\ImmersiveWindowService.cpp" />
+    <ClCompile Include="Core\QuickLaunchLocalCatalog.ixx" />
+    <ClCompile Include="Core\QuickLaunchHostService.ixx" />
+    <ClCompile Include="Core\QuickLaunchHostService.cpp" />
+    <ClCompile Include="Core\QuickLaunchLocalCatalog.cpp" />
+    <ClInclude Include="XamlWorkaround.h" />
+    <Page Include="Styles\AppResources.xaml">
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Themes\Generic.xaml" />
+    <Page Include="UI\Shell\NotifyIconXamlHostWindow.xaml" />
+    <Midl Include="Styles\AppResources.idl">
+      <DependentUpon>Styles\AppResources.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Midl>
+    <Midl Include="UI\Shell\NotifyIconXamlHostWindow.idl">
+      <DependentUpon>UI\Shell\NotifyIconXamlHostWindow.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Shell\NotifyIconXamlHostWindow.xaml.h">
+      <DependentUpon>UI\Shell\NotifyIconXamlHostWindow.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="Styles\AppResources.xaml.cpp">
+      <DependentUpon>Styles\AppResources.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </ClCompile>
+    <ClCompile Include="UI\Shell\NotifyIconXamlHostWindow.xaml.cpp">
+      <DependentUpon>UI\Shell\NotifyIconXamlHostWindow.xaml</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="UI\Shell\PopupCornerHelper.ixx" />
+    <ClCompile Include="UI\Shell\PopupCornerHelper.cpp" />
+    <ClCompile Include="UI\Shell\HeroCardShadowController.ixx" />
+    <ClCompile Include="UI\Shell\HeroCardShadowController.cpp" />
+    <ClCompile Include="UI\Shell\TrimmedToolTipController.ixx" />
+    <ClCompile Include="UI\Shell\TrimmedToolTipController.cpp" />
+    <Page Include="UI\Xaml\Control\AccountDevicesPane.xaml" />
+    <Midl Include="UI\Xaml\Control\AccountDevicesPane.idl">
+      <DependentUpon>UI\Xaml\Control\AccountDevicesPane.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\Control\AccountDevicesPane.xaml.h">
+      <DependentUpon>UI\Xaml\Control\AccountDevicesPane.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\Control\AccountDevicesPane.xaml.cpp">
+      <DependentUpon>UI\Xaml\Control\AccountDevicesPane.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\Control\OsmiumLogoControl.xaml" />
+    <Midl Include="UI\Xaml\Control\OsmiumLogoControl.idl">
+      <DependentUpon>UI\Xaml\Control\OsmiumLogoControl.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\Control\OsmiumLogoControl.xaml.h">
+      <DependentUpon>UI\Xaml\Control\OsmiumLogoControl.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\Control\OsmiumLogoControl.xaml.cpp">
+      <DependentUpon>UI\Xaml\Control\OsmiumLogoControl.xaml</DependentUpon>
+    </ClCompile>
+    <Midl Include="UI\Xaml\Control\VerticallyAlignedTextBox.idl" />
+    <ClInclude Include="UI\Xaml\Control\VerticallyAlignedTextBox.h" />
+    <ClCompile Include="UI\Xaml\Control\VerticallyAlignedTextBox.cpp" />
+    <Page Include="UI\Xaml\Control\TogglePasswordBox.xaml" />
+    <Midl Include="UI\Xaml\Control\TogglePasswordBox.idl">
+      <DependentUpon>UI\Xaml\Control\TogglePasswordBox.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\Control\TogglePasswordBox.xaml.h">
+      <DependentUpon>UI\Xaml\Control\TogglePasswordBox.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\Control\TogglePasswordBox.xaml.cpp">
+      <DependentUpon>UI\Xaml\Control\TogglePasswordBox.xaml</DependentUpon>
+    </ClCompile>
+    <Content Include="Assets\zh-cn-l.ttf;Assets\Fonts\FluentSystemIcons-Regular.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Page Include="UI\Xaml\Control\SettingsRowCard.xaml" />
+    <Midl Include="UI\Xaml\Control\SettingsRowCard.idl">
+      <DependentUpon>UI\Xaml\Control\SettingsRowCard.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\Control\SettingsRowCard.xaml.h">
+      <DependentUpon>UI\Xaml\Control\SettingsRowCard.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\Control\SettingsRowCard.xaml.cpp">
+      <DependentUpon>UI\Xaml\Control\SettingsRowCard.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml" />
+    <Midl Include="UI\Xaml\Control\Dialog\OperationProgressDialogContent.idl">
+      <DependentUpon>UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml.h">
+      <DependentUpon>UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml.cpp">
+      <DependentUpon>UI\Xaml\Control\Dialog\OperationProgressDialogContent.xaml</DependentUpon>
+    </ClCompile>
+    <Midl Include="UI\Xaml\Control\CursorLockGrid.idl" />
+    <ClInclude Include="UI\Xaml\Control\CursorLockGrid.h" />
+    <ClCompile Include="UI\Xaml\Control\CursorLockGrid.cpp" />
+    <Midl Include="UI\Xaml\Control\VolumeSliderMenuItem.idl" />
+    <ClInclude Include="UI\Xaml\Control\VolumeSliderMenuItem.h" />
+    <ClCompile Include="UI\Xaml\Control\VolumeSliderMenuItem.cpp" />
+    <Page Include="Styles\OsmiumDesignSystem.xaml" />
+    <ClCompile Include="UI\Xaml\View\Windows\AccountChallengePresenter.ixx" />
+    <ClCompile Include="UI\Xaml\View\Windows\AccountChallengePresenter.cpp" />
+    <Page Include="UI\Xaml\View\Windows\CloudCaptchaWindow.xaml" />
+    <Midl Include="UI\Xaml\View\Windows\CloudCaptchaWindow.idl">
+      <DependentUpon>UI\Xaml\View\Windows\CloudCaptchaWindow.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Windows\CloudCaptchaWindow.xaml.h">
+      <DependentUpon>UI\Xaml\View\Windows\CloudCaptchaWindow.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Windows\CloudCaptchaWindow.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Windows\CloudCaptchaWindow.xaml</DependentUpon>
+    </ClCompile>
+    <Midl Include="ViewModels\GamepadMapperViewModel.idl" />
+    <ClInclude Include="ViewModels\GamepadMapperViewModel.h" />
+    <ClCompile Include="ViewModels\GamepadMapperViewModel.cpp" />
+    <Page Include="UI\Xaml\View\Pages\PeerDevicePage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\PeerDevicePage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\PeerDevicePage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\PeerDevicePage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\PeerDevicePage.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Pages\GamepadMapperPage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\GamepadMapperPage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\GamepadMapperPage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\GamepadMapperPage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\GamepadMapperPage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\GamepadMapperPage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\GamepadMapperPage.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Pages\RemoteHomePage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\RemoteHomePage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\RemoteHomePage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\RemoteHomePage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\RemoteHomePage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\RemoteHomePage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\RemoteHomePage.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Pages\LanDevicesPage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\LanDevicesPage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\LanDevicesPage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\LanDevicesPage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\LanDevicesPage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\LanDevicesPage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\LanDevicesPage.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Pages\RemoteConnectPage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\RemoteConnectPage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\RemoteConnectPage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\RemoteConnectPage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\RemoteConnectPage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\RemoteConnectPage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\RemoteConnectPage.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Pages\QuickLaunchPage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\QuickLaunchPage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\QuickLaunchPage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\QuickLaunchPage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\QuickLaunchPage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\QuickLaunchPage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\QuickLaunchPage.xaml</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="UI\Xaml\Services\QuickLaunchIconService.ixx" />
+    <ClCompile Include="UI\Xaml\Services\QuickLaunchIconService.cpp" />
+    <ClCompile Include="UI\Xaml\Services\WindowThemeService.ixx" />
+    <ClCompile Include="UI\Xaml\Services\WindowThemeService.cpp" />
+    <Page Include="UI\Xaml\View\Pages\PortMappingPage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\PortMappingPage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\PortMappingPage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\PortMappingPage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\PortMappingPage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\PortMappingPage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\PortMappingPage.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Pages\FileTransferPage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\FileTransferPage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\FileTransferPage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\FileTransferPage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\FileTransferPage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\FileTransferPage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\FileTransferPage.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Pages\TouchLayoutsPage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\TouchLayoutsPage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\TouchLayoutsPage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\TouchLayoutsPage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\TouchLayoutsPage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\TouchLayoutsPage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\TouchLayoutsPage.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Pages\AccountPage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\AccountPage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\AccountPage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\AccountPage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\AccountPage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\AccountPage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\AccountPage.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Pages\SettingsPage.xaml" />
+    <Midl Include="UI\Xaml\View\Pages\SettingsPage.idl">
+      <DependentUpon>UI\Xaml\View\Pages\SettingsPage.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Pages\SettingsPage.xaml.h">
+      <DependentUpon>UI\Xaml\View\Pages\SettingsPage.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Pages\SettingsPage.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Pages\SettingsPage.xaml</DependentUpon>
+    </ClCompile>
+    <Midl Include="ViewModels\PortMappingEntry.idl" />
+    <ClInclude Include="ViewModels\PortMappingEntry.h" />
+    <ClCompile Include="ViewModels\PortMappingEntry.cpp" />
+    <Midl Include="ViewModels\ListEntry.idl" />
+    <ClInclude Include="ViewModels\ListEntry.h" />
+    <ClCompile Include="ViewModels\ListEntry.cpp" />
+    <Midl Include="ViewModels\AccountViewModel.idl" />
+    <ClInclude Include="ViewModels\AccountViewModel.h" />
+    <ClCompile Include="ViewModels\AccountViewModel.cpp" />
+    <Midl Include="ViewModels\FileTransferEntryRow.idl" />
+    <ClInclude Include="ViewModels\FileTransferEntryRow.h" />
+    <ClCompile Include="ViewModels\FileTransferEntryRow.cpp" />
+    <Midl Include="ViewModels\FileTransferJobRow.idl" />
+    <ClInclude Include="ViewModels\FileTransferJobRow.h" />
+    <ClCompile Include="ViewModels\FileTransferJobRow.cpp" />
+    <Midl Include="ViewModels\FileTransferViewModel.idl" />
+    <ClInclude Include="ViewModels\FileTransferViewModel.h" />
+    <ClCompile Include="ViewModels\FileTransferViewModel.cpp" />
+    <Midl Include="ViewModels\TouchLayoutsViewModel.idl" />
+    <ClInclude Include="ViewModels\TouchLayoutsViewModel.h" />
+    <ClCompile Include="ViewModels\TouchLayoutsViewModel.cpp" />
+    <Midl Include="ViewModels\RemoteDeviceEntry.idl" />
+    <ClInclude Include="ViewModels\RemoteDeviceEntry.h" />
+    <ClCompile Include="ViewModels\RemoteDeviceEntry.cpp" />
+    <Midl Include="ViewModels\RemoteDisplayTabEntry.idl" />
+    <ClInclude Include="ViewModels\RemoteDisplayTabEntry.h" />
+    <ClCompile Include="ViewModels\RemoteDisplayTabEntry.cpp" />
+    <Midl Include="ViewModels\DeviceRenameDialogViewModel.idl" />
+    <ClInclude Include="ViewModels\DeviceRenameDialogViewModel.h" />
+    <ClCompile Include="ViewModels\DeviceRenameDialogViewModel.cpp" />
+    <Midl Include="ViewModels\PortMappingRuleDialogViewModel.idl" />
+    <ClInclude Include="ViewModels\PortMappingRuleDialogViewModel.h" />
+    <ClCompile Include="ViewModels\PortMappingRuleDialogViewModel.cpp" />
+    <Midl Include="ViewModels\RemoteConnectViewModel.idl" />
+    <ClInclude Include="ViewModels\RemoteConnectViewModel.h" />
+    <ClCompile Include="ViewModels\RemoteConnectViewModel.cpp" />
+    <Midl Include="ViewModels\QuickLaunchEntry.idl" />
+    <ClInclude Include="ViewModels\QuickLaunchEntry.h" />
+    <ClCompile Include="ViewModels\QuickLaunchEntry.cpp" />
+    <Midl Include="ViewModels\QuickLaunchViewModel.idl" />
+    <ClInclude Include="ViewModels\QuickLaunchViewModel.h" />
+    <ClCompile Include="ViewModels\QuickLaunchViewModel.cpp" />
+    <Midl Include="ViewModels\SettingsViewModel.idl" />
+    <ClInclude Include="ViewModels\SettingsViewModel.h" />
+    <ClCompile Include="ViewModels\SettingsViewModel.cpp" />
+    <Midl Include="ViewModels\PageActionViewModel.idl" />
+    <ClInclude Include="ViewModels\PageActionViewModel.h" />
+    <ClCompile Include="ViewModels\PageActionViewModel.cpp" />
+    <Midl Include="ViewModels\PortMappingViewModel.idl" />
+    <ClInclude Include="ViewModels\PortMappingViewModel.h" />
+    <ClCompile Include="ViewModels\PortMappingViewModel.cpp" />
+    <Midl Include="ViewModels\RemoteHomeViewModel.idl" />
+    <ClInclude Include="ViewModels\RemoteHomeViewModel.h" />
+    <ClCompile Include="ViewModels\RemoteHomeViewModel.cpp" />
+    <Midl Include="ViewModels\LanDevicesViewModel.idl" />
+    <ClInclude Include="ViewModels\LanDevicesViewModel.h" />
+    <ClCompile Include="ViewModels\LanDevicesViewModel.cpp" />
+    <Page Include="UI\Xaml\View\Windows\MainWindow.xaml" />
+    <ClInclude Include="UI\Xaml\View\Windows\MainWindow.xaml.h">
+      <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>
+    </ClInclude>
+    <Midl Include="UI\Xaml\View\Windows\MainWindow.idl">
+      <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>
+    </Midl>
+    <ClCompile Include="UI\Xaml\View\Windows\MainWindow.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Windows\MainWindow.xaml</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="UI\Xaml\View\Windows\MainWindow.HostSession.cpp" />
+    <Midl Include="ViewModels\SessionVirtualDisplayDialogViewModel.idl" />
+    <ClInclude Include="ViewModels\SessionVirtualDisplayDialogViewModel.h" />
+    <ClCompile Include="ViewModels\SessionVirtualDisplayDialogViewModel.cpp" />
+    <Midl Include="ViewModels\RemoteSessionViewModel.idl" />
+    <ClInclude Include="ViewModels\RemoteSessionViewModel.h" />
+    <ClCompile Include="ViewModels\RemoteSessionViewModel.cpp" />
+    <Page Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml" />
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.NetworkOsd.cpp" />
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.HostDisplaySettings.cpp" />
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.AudioVolume.cpp" />
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.TitleBar.cpp" />
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.Immersive.cpp" />
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.KeyboardHook.cpp" />
+    <Midl Include="UI\Xaml\View\Windows\RemoteSessionWindow.idl">
+      <DependentUpon>UI\Xaml\View\Windows\RemoteSessionWindow.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml.h">
+      <DependentUpon>UI\Xaml\View\Windows\RemoteSessionWindow.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Windows\RemoteSessionWindow.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Windows\RemoteSessionWindow.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml" />
+    <Midl Include="UI\Xaml\View\Windows\ServerAnnouncementWindow.idl">
+      <DependentUpon>UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml</DependentUpon>
+    </Midl>
+    <ClInclude Include="UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml.h">
+      <DependentUpon>UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml</DependentUpon>
+    </ClInclude>
+    <ClCompile Include="UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Windows\ServerAnnouncementWindow.xaml</DependentUpon>
+    </ClCompile>
+    <Page Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml" />
+    <ClInclude Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml.h">
+      <DependentUpon>UI\Xaml\View\Windows\ShellAssistanceWindow.xaml</DependentUpon>
+    </ClInclude>
+    <Midl Include="UI\Xaml\View\Windows\ShellAssistanceWindow.idl">
+      <DependentUpon>UI\Xaml\View\Windows\ShellAssistanceWindow.xaml</DependentUpon>
+    </Midl>
+    <ClCompile Include="UI\Xaml\View\Windows\ShellAssistanceWindow.xaml.cpp">
+      <DependentUpon>UI\Xaml\View\Windows\ShellAssistanceWindow.xaml</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="UI\Xaml\View\Windows\ShellAssistanceWindow.RemoteTerminal.cpp" />
+    <Content Include="..\..\assets\launch\osmium-launch-atlas.png">
+      <Link>Assets\launch\osmium-launch-atlas.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Shell\**\*.*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\assets\osmium.ico">
+      <Link>osmium.ico</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <ResourceCompile Include="App.rc" />
+    <ResourceCompile Include="Core\UpdatePublicKey.rc" Condition="'$(OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE)' != '' and Exists('$(OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE)')">
+      <PreprocessorDefinitions>OSMIUM_UPDATE_PUBLIC_KEY_FILE="$(OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <Manifest Include="app.manifest" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <PropertyGroup>
+    <VcpkgRoot Condition="'$(VcpkgRoot)' == ''">$(VCPKG_ROOT)</VcpkgRoot>
+  </PropertyGroup>
+  <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets" Condition="'$(VcpkgPropsImported)' != 'true' and '$(VcpkgRoot)' != '' and Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets')" />
+  <Target Name="StageOsmiumEngine" AfterTargets="Build" Condition="Exists('$(OsmiumEngineBinDir)\OsmiumEngine.dll')">
+    <ItemGroup>
+      <OsmiumEngineFile Include="$(OsmiumEngineBinDir)\OsmiumEngine.dll;$(OsmiumEngineBinDir)\SDL3.dll;$(OsmiumEngineBinDir)\avcodec-*.dll;$(OsmiumEngineBinDir)\avutil-*.dll;$(OsmiumEngineBinDir)\swscale-*.dll;$(OsmiumEngineBinDir)\swresample-*.dll;$(OsmiumEngineBinDir)\gamecontrollerdb.txt" />
+    </ItemGroup>
+    <Copy SourceFiles="@(OsmiumEngineFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- The module dependency scan reads .xaml.g.hpp includes in the XAML code-behind. -->
+  <Target Name="GenerateXamlBeforeCppModuleScan" BeforeTargets="FixupCLCompileOptions" DependsOnTargets="CppWinRTMakeProjections;MarkupCompilePass2" Condition="'$(DesignTimeBuild)' != 'true'" />
+  <!-- main.cpp starts the App module. The compiler's generated startup source expects a textual code-behind header. -->
+  <Target Name="RemoveUnusedGeneratedAppEntryPoint" AfterTargets="MarkupCompilePass2">
+    <ItemGroup>
+      <ClCompile Remove="@(ClCompile)" Condition="'%(ClCompile.CompilerIteration)' == 'XamlGenerated' and '%(ClCompile.Filename)%(ClCompile.Extension)' == 'App.xaml.g.cpp'" />
+    </ItemGroup>
+  </Target>
+  <Target Name="InjectModuleImportsIntoXamlGenerated" AfterTargets="ComputeXamlGeneratedCompileInputs" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <ClCompile Update="@(ClCompile)" Condition="'%(Filename)' == 'XamlTypeInfo.g' or '%(Filename)' == 'XamlTypeInfo.Impl.g' or '%(Filename)' == 'XamlMetaDataProvider' or '%(Filename)' == 'XamlLibMetadataProvider.g'">
+        <PrecompiledHeader>NotUsing</PrecompiledHeader>
+        <!-- windows.h must precede the generated-code workaround because the XamlCompiler WinMain depends on it. -->
+        <ForcedIncludeFiles>windows.h;$(MSBuildProjectDirectory)\XamlGeneratedWorkaround.h</ForcedIncludeFiles>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+  <!-- The MSIX PRI task extends ProjectRoot with \\?\ while its .resfiles entries remain DOS paths. MakePri can then treat a two-letter ancestor directory (for example, OR) as a language qualifier. Use the task's unmodified .intermediate lists and give every absolute entry the same path form as ProjectRoot. -->
+  <Target Name="NormalizeOsmiumPriResfilesForExtendedRoot" BeforeTargets="_GenerateProjectPriFileCore" DependsOnTargets="_GenerateProjectPriConfigurationFiles" Condition="'$(AppxGeneratePriEnabled)' == 'true'">
+    <ReadLinesFromFile File="$(_FilteredLayoutResfilesPath)$(AppxIntermediateExtension)">
+      <Output TaskParameter="Lines" ItemName="_OsmiumFilteredLayoutResfile" />
+    </ReadLinesFromFile>
+    <WriteLinesToFile File="$(_FilteredLayoutResfilesPath)" Lines="@(_OsmiumFilteredLayoutResfile->'\\?\%(Identity)')" Overwrite="true" Encoding="UTF-8" />
+    <ReadLinesFromFile File="$(_ResourcesResfilesPath)$(AppxIntermediateExtension)">
+      <Output TaskParameter="Lines" ItemName="_OsmiumResourceResfile" />
+    </ReadLinesFromFile>
+    <WriteLinesToFile File="$(_ResourcesResfilesPath)" Lines="@(_OsmiumResourceResfile->'\\?\%(Identity)')" Overwrite="true" Encoding="UTF-8" />
+    <ReadLinesFromFile File="$(_PriResfilesPath)$(AppxIntermediateExtension)">
+      <Output TaskParameter="Lines" ItemName="_OsmiumPriResfile" />
+    </ReadLinesFromFile>
+    <WriteLinesToFile File="$(_PriResfilesPath)" Lines="@(_OsmiumPriResfile->'\\?\%(Identity)')" Overwrite="true" Encoding="UTF-8" />
+  </Target>
+</Project>

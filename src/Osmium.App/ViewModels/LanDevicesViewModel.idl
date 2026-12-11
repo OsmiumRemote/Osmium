@@ -1,0 +1,65 @@
+﻿namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass LanDevicesViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        LanDevicesViewModel();
+        String Title{ get; };
+        String BackToDevicesLabel{ get; };
+        String SelectedPeerDetails{ get; };
+        String SelectedPeerHint{ get; };
+        String PeerActionLabel{ get; };
+        Microsoft.UI.Xaml.Visibility PeerForgetVisibility{ get; };
+        Boolean CanPeerAction{ get; };
+        Microsoft.UI.Xaml.Visibility ManagementVisibility{ get; };
+        Microsoft.UI.Xaml.Visibility PeerDetailVisibility{ get; };
+        String RefreshLabel{ get; };
+        String PairLabel{ get; };
+        String ConnectLabel{ get; };
+        String AllowHostingLabel{ get; };
+        String HostEnabledLabel{ get; };
+        String HostDisabledLabel{ get; };
+        String ListenPortLabel{ get; };
+        String ApplyPortLabel{ get; };
+        String OpenPairingLabel{ get; };
+        String AuthorizedTitle{ get; };
+        String AuthorizedStatus{ get; };
+        String ForgetLabel{ get; };
+        String RevokeLabel{ get; };
+        String PairingStatus{ get; };
+        String Feedback{ get; };
+        String ManualTitle{ get; };
+        String AddressLabel{ get; };
+        String PortLabel{ get; };
+        String ProbeLabel{ get; };
+        String CancelLabel{ get; };
+        String AddressText{ get; set; };
+        String PortText{ get; set; };
+        String ListenPortText{ get; set; };
+        String Status{ get; };
+        Boolean IsBusy{ get; };
+        Microsoft.UI.Xaml.Visibility CancelVisibility{ get; };
+        Boolean IsHosting;
+        Boolean CanChangeHosting{ get; };
+        Boolean CanOpenPairing{ get; };
+        Boolean CanPair{ get; };
+        Boolean CanConnect{ get; };
+        Boolean CanForget{ get; };
+        Boolean CanRevoke{ get; };
+        Int32 SelectedIndex;
+        Int32 AuthorizedSelectedIndex;
+        String SelectedPeerName{ get; };
+        String SelectedControllerName{ get; };
+        Windows.Foundation.Collections.IObservableVector<String> Devices{ get; };
+        Windows.Foundation.Collections.IObservableVector<String> AuthorizedControllers{ get; };
+        Windows.Foundation.IAsyncAction RefreshAsync();
+        Windows.Foundation.IAsyncAction ProbeAsync();
+        Windows.Foundation.IAsyncAction ConnectAsync();
+        Windows.Foundation.IAsyncAction ForgetSelectedAsync(Boolean controller);
+        void ApplyLanPort();
+        Windows.Foundation.IAsyncOperation<String> BeginPairingAsync();
+        Windows.Foundation.IAsyncAction CompletePairingAsync(Boolean approved);
+        void OpenPairingWindow();
+        void CancelRefresh();
+    }
+}

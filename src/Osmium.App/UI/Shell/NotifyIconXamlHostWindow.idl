@@ -1,0 +1,11 @@
+namespace Osmium.UI.Shell
+{
+    [default_interface]
+    runtimeclass NotifyIconXamlHostWindow : Microsoft.UI.Xaml.Window
+    {
+        NotifyIconXamlHostWindow();
+        void Show();
+        void Remove();
+        void SetTooltip(String text);
+    }
+}

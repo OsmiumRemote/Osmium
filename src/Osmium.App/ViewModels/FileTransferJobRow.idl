@@ -1,0 +1,17 @@
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass FileTransferJobRow : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        FileTransferJobRow(Int64 id, String title);
+        Int64 Id { get; };
+        String Title { get; };
+        String CancelAction { get; };
+        String Paths { get; };
+        String Metrics { get; };
+        Double Percent { get; };
+        String PercentText { get; };
+        Microsoft.UI.Xaml.Visibility CancelVisibility { get; };
+        void Update(String paths, String metrics, Double percent, String percentText, Boolean canCancel);
+    }
+}

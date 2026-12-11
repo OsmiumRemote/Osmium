@@ -46,8 +46,7 @@ also use **Security → Report a vulnerability** on GitHub.
 
 In scope:
 
-- The Osmium desktop application (`Osmium.App` and `Osmium.Core`) in this
-  repository
+- The Osmium desktop application (`src/Osmium.App`) in this repository
 - The native capture, transport, and input engine (`OsmiumEngine`)
 - Session authentication, end-to-end encryption, and local storage of account
   credentials or device keys

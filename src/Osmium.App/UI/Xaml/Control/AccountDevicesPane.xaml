@@ -1,0 +1,41 @@
+<UserControl
+    x:Class="Osmium.UI.Xaml.Control.AccountDevicesPane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Osmium.ViewModels"
+    xmlns:controls="using:Osmium.UI.Xaml.Control">
+    <UserControl.Resources>
+        <DataTemplate x:Key="DeviceTemplate" x:DataType="vm:RemoteDeviceEntry">
+            <!-- Preserve the legacy two-line device-card hierarchy while keeping presentation in XAML. -->
+            <controls:SettingsRowCard Title="{x:Bind DisplayText, Mode=OneWay}"
+                                      Description="{x:Bind DetailText, Mode=OneWay}"
+                                      Glyph="&#xF35A;" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Border Padding="22,18" Style="{StaticResource OsmiumCardContainerStyle}">
+        <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBlock x:Uid="Xaml_Acc_TabDevices_Text" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button x:Uid="Xaml_Gamepad_RefreshBtn_Content" Grid.Column="1"
+                        Click="{x:Bind ViewModel.RequestRefresh}" />
+                <Button Grid.Column="2" Content="{x:Bind ViewModel.DeviceDetailsButtonText, Mode=OneWay}"
+                        Click="{x:Bind ViewModel.RequestDeviceDetails}" IsEnabled="{x:Bind ViewModel.HasAccountSelection, Mode=OneWay}" />
+            </Grid>
+            <ListView MaxHeight="180" SelectionMode="Single" ItemsSource="{x:Bind ViewModel.AccountDevices}"
+                      ItemTemplate="{StaticResource DeviceTemplate}" SelectedItem="{x:Bind ViewModel.SelectedAccountDevice, Mode=TwoWay}" />
+            <StackPanel Spacing="8" Visibility="{x:Bind SelectionVisibility(ViewModel.HasAccountSelection), Mode=OneWay}">
+                <TextBox x:Uid="Xaml_Set_DeviceRenameHeader_Header" MaxLength="64"
+                         Text="{x:Bind ViewModel.RenameName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Uid="Xaml_Set_DeviceRenameBtn_Content" Click="{x:Bind ViewModel.RequestRename}" />
+                    <Button x:Uid="Xaml_Acc_RemoveDeviceBtn_Content" Click="{x:Bind ViewModel.RequestRemove}" />
+                    <Button x:Uid="Xaml_Power_ActionWake_Content" Click="{x:Bind ViewModel.RequestWake}" />
+                    <Button x:Uid="Xaml_Power_ActionShutdown_Content" Click="{x:Bind ViewModel.RequestShutdown}" />
+                    <Button x:Uid="Xaml_Power_ActionRestart_Content" Click="{x:Bind ViewModel.RequestRestart}" />
+                    <Button x:Uid="Xaml_Assist_OpenSsh_Content" Click="{x:Bind ViewModel.RequestShell}" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    One-command Windows build for Osmium: FFmpeg SDK, native engine, managed app and Inno Setup installer.
+    One-command Windows build for Osmium: FFmpeg SDK, native engine, C++/WinRT app and Inno Setup installer.
 
 .DESCRIPTION
     Runs the same steps as .github/workflows/Build and Package.yml on a local machine:
@@ -8,7 +8,7 @@
       1. stages the FFmpeg SDK (scripts/setup-ffmpeg.ps1) when it is missing or -ForceFfmpeg is given
       2. builds native\osmium-engine\OsmiumEngine.vcxproj with MSBuild (x64 or ARM64)
       3. verifies the native runtime files the app and installer need
-      4. builds src\Osmium.App with the .NET SDK for the matching runtime identifier
+      4. builds src\Osmium.App\Osmium.App.vcxproj for the matching architecture
       5. compiles Osmium.Installer\setup.iss with Inno Setup 6
       6. with -Android also builds the arm64 (aarch64) Android APK through
          scripts\build-android-arm64.ps1
@@ -123,8 +123,8 @@ else {
 }
 
 $nativeBinDir = Join-Path $repoRoot "native\bin\$targetPlatform\$Configuration"
-$appProj = Join-Path $repoRoot "src\Osmium.App\Osmium.App.csproj"
-$appProperties = @("/p:Configuration=$Configuration", "/p:Platform=$targetPlatform", "/p:RuntimeIdentifier=$targetRid")
+$appProj = Join-Path $repoRoot "src\Osmium.App\Osmium.App.vcxproj"
+$appOutDir = Join-Path $repoRoot "src\Osmium.App\bin\cpp\$targetPlatform\$Configuration"
 $installerDir = Join-Path $repoRoot "Osmium.Installer\installer"
 
 function Write-Step {
@@ -242,9 +242,9 @@ function Get-AppVersion {
         $line = Select-String -Path $iss -Pattern '^\s*#define\s+AppVersion\s+"([^"]+)"' | Select-Object -First 1
         if ($line) { return $line.Matches[0].Groups[1].Value }
     }
-    $csproj = Join-Path $repoRoot "src\Osmium.App\Osmium.App.csproj"
-    if (Test-Path $csproj) {
-        $line = Select-String -Path $csproj -Pattern '<Version>([^<]+)</Version>' | Select-Object -First 1
+    $vcxproj = Join-Path $repoRoot "src\Osmium.App\Osmium.App.vcxproj"
+    if (Test-Path $vcxproj) {
+        $line = Select-String -Path $vcxproj -Pattern '<OsmiumVersion>([^<]+)</OsmiumVersion>' | Select-Object -First 1
         if ($line) { return $line.Matches[0].Groups[1].Value }
     }
     return "0.0.0"
@@ -282,30 +282,24 @@ if (-not $iscc) { Fail "Inno Setup 6 was not found. Install it with: winget inst
 
 $env:DOTNET_NOLOGO = "1"
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = "1"
-Push-Location -LiteralPath $repoRoot
-try {
-    $appTarget = & $dotnet msbuild $appProj -nologo -getProperty:TargetDir @appProperties
-    if ($LASTEXITCODE -ne 0 -or -not $appTarget) {
-        Fail "Could not evaluate the Osmium.App output directory. Check that the .NET 10 SDK is available."
-    }
-    $appOutDir = ([string]$appTarget).Trim().TrimEnd('\', '/')
+Write-Ok "VS      : $vsDir"
+Write-Ok "dotnet  : $dotnet"
+Write-Ok "ISCC    : $iscc"
 
-    Write-Ok "VS      : $vsDir"
-    Write-Ok "dotnet  : $dotnet"
-    Write-Ok "ISCC    : $iscc"
-
-    $needsCleanEnv = Test-DuplicateEnvironment
-    if ($needsCleanEnv) {
-        Write-Note "Duplicate environment variables found; children run with a de-duplicated block."
-        $launcherProject = Join-Path $PSScriptRoot "CleanEnvironmentLauncher\CleanEnvironmentLauncher.csproj"
-        $launcherOutput = Join-Path $PSScriptRoot "CleanEnvironmentLauncher\bin\Release"
-        $cleanEnvironmentLauncher = Join-Path $launcherOutput "CleanEnvironmentLauncher.dll"
+$needsCleanEnv = Test-DuplicateEnvironment
+if ($needsCleanEnv) {
+    Write-Note "Duplicate environment variables found; children run with a de-duplicated block."
+    $launcherProject = Join-Path $PSScriptRoot "CleanEnvironmentLauncher\CleanEnvironmentLauncher.csproj"
+    $launcherOutput = Join-Path $PSScriptRoot "CleanEnvironmentLauncher\bin\Release"
+    $cleanEnvironmentLauncher = Join-Path $launcherOutput "CleanEnvironmentLauncher.dll"
+    Push-Location -LiteralPath $repoRoot
+    try {
         & $dotnet build $launcherProject --configuration Release --output $launcherOutput --nologo | Out-Host
         if ($LASTEXITCODE -ne 0) { Fail "The clean-environment launcher could not be built." }
     }
-}
-finally {
-    Pop-Location
+    finally {
+        Pop-Location
+    }
 }
 
 if ($Clean) {
@@ -316,8 +310,7 @@ if ($Clean) {
         Fail "The app output directory is outside the project bin directory."
     }
     foreach ($p in @($nativeBinDir, $appOutDir,
-            (Join-Path $repoRoot "src\Osmium.App\obj"),
-            (Join-Path $repoRoot "src\Osmium.Core\obj"))) {
+            (Join-Path $repoRoot "src\Osmium.App\obj"))) {
         if (Test-Path $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
     }
     Write-Ok "Build output removed"
@@ -371,11 +364,12 @@ foreach ($rel in $requiredNative) {
 }
 Write-Ok "$($requiredNative.Count) files present in $nativeBinDir"
 
-# 3) Managed app ------------------------------------------------------------
-Write-Step "Building Osmium.App ($targetPlatform/$Configuration)"
-$appArgs = @("build", $appProj, "-v:m") + $appProperties
-$code = Invoke-Exe -Exe $dotnet -Arguments $appArgs -WorkingDirectory $repoRoot
-if ($code -ne 0) { Fail "Managed build failed (exit $code)." }
+# 3) Native C++/WinRT app ---------------------------------------------------
+Write-Step "Building Osmium.App C++/WinRT ($targetPlatform/$Configuration)"
+$appArgs = @($appProj, "/restore", "/m", "/nologo", "/v:m",
+    "/p:Configuration=$Configuration", "/p:Platform=$targetPlatform")
+$code = Invoke-Exe -Exe $msbuild -Arguments $appArgs -WorkingDirectory $repoRoot -CleanEnvironment:$needsCleanEnv
+if ($code -ne 0) { Fail "Native C++/WinRT app build failed (exit $code)." }
 if (-not (Test-Path (Join-Path $appOutDir "Osmium.exe"))) {
     Fail "Osmium.exe was not produced in $appOutDir"
 }

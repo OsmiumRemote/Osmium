@@ -1,0 +1,29 @@
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass QuickLaunchEntry : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        QuickLaunchEntry(String id, String deviceId, String name, String path, String displayText, Boolean directory);
+        String Id { get; };
+        String DeviceId { get; };
+        String Name { get; };
+        String Path { get; };
+        String DisplayText { get; };
+        String IconData { get; set; };
+        String DeviceLabel;
+        Microsoft.UI.Xaml.Media.ImageSource IconSource;
+        Boolean IsCacheLost { get; };
+        Double TileOpacity { get; };
+        Microsoft.UI.Xaml.Visibility UnavailableDotVisibility { get; };
+        Microsoft.UI.Xaml.Visibility BusyDotVisibility { get; };
+        Microsoft.UI.Xaml.Visibility ReadyDotVisibility { get; };
+        Microsoft.UI.Xaml.Visibility LocalLaunchMenuVisibility { get; };
+        Microsoft.UI.Xaml.Visibility RemoteLaunchMenuVisibility { get; };
+        String ToolTipText { get; };
+        Boolean IsDirectory { get; };
+        Microsoft.UI.Xaml.Visibility FolderIconVisibility { get; };
+        Microsoft.UI.Xaml.Visibility ApplicationIconVisibility { get; };
+        void SetDeviceStatus(Boolean isLocal, Boolean isCached, Boolean isOnline, Boolean allowQuickLaunch, Boolean allowRemote, Boolean isBusy);
+        event Microsoft.UI.Xaml.Data.PropertyChangedEventHandler PropertyChanged;
+    }
+}

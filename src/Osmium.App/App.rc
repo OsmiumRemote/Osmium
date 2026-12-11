@@ -1,0 +1,44 @@
+#include <windows.h>
+
+#define OSMIUM_FILE_VERSION 1,3,1,0
+#define OSMIUM_FILE_VERSION_STRING "1.3.1.0\0"
+
+IDI_OSMIUM ICON "..\\..\\assets\\osmium.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION OSMIUM_FILE_VERSION
+ PRODUCTVERSION OSMIUM_FILE_VERSION
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Osmium Remote"
+            VALUE "FileDescription", "Osmium Remote Desktop"
+            VALUE "FileVersion", OSMIUM_FILE_VERSION_STRING
+            VALUE "InternalName", "Osmium"
+            VALUE "OriginalFilename", "Osmium.exe"
+            VALUE "ProductName", "Osmium"
+            VALUE "ProductVersion", OSMIUM_FILE_VERSION_STRING
+        END
+        BLOCK "080404B0"
+        BEGIN
+            VALUE "CompanyName", "Osmium Remote"
+            VALUE "FileDescription", "Osmium 远程桌面"
+            VALUE "FileVersion", OSMIUM_FILE_VERSION_STRING
+            VALUE "InternalName", "Osmium"
+            VALUE "OriginalFilename", "Osmium.exe"
+            VALUE "ProductName", "Osmium"
+            VALUE "ProductVersion", OSMIUM_FILE_VERSION_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200, 0x0804, 1200
+    END
+END

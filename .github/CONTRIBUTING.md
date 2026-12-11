@@ -1,4 +1,4 @@
-# Contributing to Osmium
+﻿# Contributing to Osmium
 
 Thank you for your interest in contributing to Osmium! We welcome all kinds of contributions, including bug reports, feature requests, documentation improvements, translations, and code changes. Please take a moment to read these guidelines before you start.
 
@@ -36,25 +36,32 @@ We welcome contributions in many forms:
 ### Prerequisites
 
 - Windows 10 (19041+) or Windows 11 (x64).
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later.
-- Visual Studio 2026 (18.0+) with the **Desktop development with C++** and **.NET desktop development** workloads.
+1. Download and install [Visual Studio 2026 Community](https://visualstudio.microsoft.com/downloads/).
+   - Visual Studio 2026 (18.11+)
+   - No need to select workloads; Visual Studio will handle it automatically.
+     - You may need to manually add the Windows 28000 SDK version.
+   - Close Visual Studio Installer to ensure a smooth installation experience for workloads.
+2. Fork this repository and clone the project to your local device. Make sure with a good network. Or by this.<img width="400" alt="image" src="https://github.com/user-attachments/assets/6d861b6b-d3b7-48d0-8241-257c9b7ead54" />
+3. Open the Osmium.slnx file. Visual Studio will prompt you to install the necessary workloads, closing and reopening automatically.
+
+- The 28000 WDK from [official installer (step3)](https://learn.microsoft.com/windows-hardware/drivers/download-the-wdk)
 - The [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 - FFmpeg n9.0 shared runtime DLLs (`avcodec-63.dll`, `avutil-61.dll`, `swscale-10.dll`, `swresample-7.dll`) placed in `native\deps\ffmpeg\bin\`.
+- `vcpkg` package manager (the VS-integrated version is acceptable, adviced self-installed with custom path in the VS options to get up to date version of the vcpkg.exe, check issue [here](https://github.com/microsoft/vcpkg/issues/41479))
+- You may need to have [vcpkg](https://vcpkg.io/) installed and integrate setup for msbuild. See [this documentation for guide](https://learn.microsoft.com/vcpkg/get_started/get-started-msbuild?pivots=shell-powershell).
 
 ### Building the Project
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/OsmiumRemote/Osmium.git
-   ```
-2. Build the native C++ engine (`OsmiumEngine`, including `SDL3` and `opus`):
+#### Windows
+
+* Open `Osmium.slnx` in Visual Studio / Rider, or build from the command line:
    ```powershell
-   msbuild native\osmium-engine\OsmiumEngine.vcxproj /m /p:Configuration=Release /p:Platform=x64
+   msbuild Osmium.slnx /t:Osmium.App.vcxproj /restore /m /p:Configuration=Release /p:Platform=x64
    ```
-3. Open `Osmium.sln` in Visual Studio / Rider, or build from the command line:
-   ```powershell
-   dotnet build src\Osmium.App\Osmium.App.csproj -c Release -p:Platform=x64
-   ```
+* In Solution Explorer, ensure the bolded project is `Osmium` and configured as the startup project.
+* Click the green Start button to begin debugging and launch the application or you can just build the solution/project.
+* On first run, the application will automatically download required NuGet and `vcpkg` dependencies and build them. This may take some time depending on configuration (around 30–100 minutes). Since `vcpkg` is hosted on GitHub, use a proxy if your network is restricted.
+* You may need to manually stop the osmiumSvc if you had installed the service to start the target program.
 
 ## How to Report a Bug
 

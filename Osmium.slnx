@@ -3,29 +3,21 @@
     <Platform Name="ARM64" />
     <Platform Name="x64" />
   </Configurations>
-  <Project Path="src/Osmium.Core/Osmium.Core.csproj">
-    <Platform Solution="*|ARM64" Project="ARM64" />
-    <Platform Solution="*|x64" Project="x64" />
-  </Project>
-  <Project Path="src/Osmium.App/Osmium.App.csproj">
-    <BuildDependency Project="native/osmium-engine/OsmiumEngine.vcxproj" />
-    <Platform Solution="*|ARM64" Project="ARM64" />
-    <Platform Solution="*|x64" Project="x64" />
-  </Project>
-  <Project Path="src/Osmium.Update/Osmium.Update.csproj">
-    <Platform Solution="*|ARM64" Project="ARM64" />
-    <Platform Solution="*|x64" Project="x64" />
-  </Project>
-  <Project Path="src/Osmium.Updater/Osmium.Updater.csproj">
-    <Platform Solution="*|ARM64" Project="ARM64" />
-    <Platform Solution="*|x64" Project="x64" />
-  </Project>
-  <Project Path="native/osmium-engine/OsmiumEngine.vcxproj" Id="ce4889c7-a787-35e7-8ca6-a144b7851261">
-    <BuildDependency Project="native/deps/sdl3/VisualC/SDL/SDL.vcxproj" />
+  <Folder Name="/native/">
+    <Project Path="native/osmium-engine/OsmiumEngine.vcxproj" Id="ce4889c7-a787-35e7-8ca6-a144b7851261">
+      <BuildDependency Project="native/deps/opus/opus.vcxproj" />
+      <BuildDependency Project="native/deps/sdl3/VisualC/SDL/SDL.vcxproj" />
+      <BuildDependency Project="native/osmium-vdd/OsmiumVdd.vcxproj" />
+    </Project>
+    <Project Path="native/osmium-vdd/OsmiumVdd.vcxproj" Id="7e2b6b14-6d2c-4c19-9a84-3f9e4a12d0c8" />
+  </Folder>
+  <Project Path="native/deps/opus/opus.vcxproj" Id="3d4c59a1-c1f2-3268-9335-337d4042dced" />
+  <Project Path="native/deps/sdl3/VisualC/SDL/SDL.vcxproj" Id="81ce8daf-ebb2-4761-8e45-b71abcca8c68" />
+  <Project Path="src/Osmium.App/Osmium.App.vcxproj" Id="be9108a6-feab-48de-89ed-c36518b7daac">
     <BuildDependency Project="native/deps/opus/opus.vcxproj" />
+    <BuildDependency Project="native/deps/sdl3/VisualC/SDL/SDL.vcxproj" />
+    <BuildDependency Project="native/osmium-engine/OsmiumEngine.vcxproj" />
     <BuildDependency Project="native/osmium-vdd/OsmiumVdd.vcxproj" />
   </Project>
-  <Project Path="native/osmium-vdd/OsmiumVdd.vcxproj" Id="7e2b6b14-6d2c-4c19-9a84-3f9e4a12d0c8" />
-  <Project Path="native/deps/sdl3/VisualC/SDL/SDL.vcxproj" Id="81ce8daf-ebb2-4761-8e45-b71abcca8c68" />
-  <Project Path="native/deps/opus/opus.vcxproj" Id="3d4c59a1-c1f2-3268-9335-337d4042dced" />
+  <Project Path="src/Osmium.Updater/Osmium.Updater.vcxproj" Id="a8ba3f5d-f215-4f04-aed6-b27bd16c33cb" />
 </Solution>

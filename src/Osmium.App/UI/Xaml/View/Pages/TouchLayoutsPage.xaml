@@ -1,0 +1,47 @@
+<Page
+    x:Class="Osmium.UI.Xaml.View.Pages.TouchLayoutsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Osmium.UI.Xaml.Control"
+    xmlns:vm="using:Osmium.ViewModels">
+
+    <Page.Resources>
+        <DataTemplate x:Key="ListEntryTemplate" x:DataType="vm:ListEntry">
+            <TextBlock Text="{x:Bind DisplayText}" />
+        </DataTemplate>
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="24" Spacing="12">
+            <TextBlock x:Uid="Xaml_Nav_TouchLayouts_Text" FontSize="22" />
+            <ComboBox x:Uid="Xaml_Layout_collection_Header"
+                SelectedIndex="{x:Bind ViewModel.TouchLayoutModeIndex, Mode=TwoWay}">
+                <ComboBoxItem x:Uid="Xaml_Layouts_My_Content" />
+                <ComboBoxItem x:Uid="Xaml_Layouts_Inbox_Content" />
+                <ComboBoxItem x:Uid="Xaml_Layouts_Market_Content" />
+            </ComboBox>
+            <controls:VerticallyAlignedTextBox x:Uid="Xaml_Search_marketplace_Header" Text="{x:Bind ViewModel.TouchLayoutSearch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Uid="Xaml_Load_layouts_Content" x:Name="refreshTouchLayoutsButton"  Tag="RefreshTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Uid="Xaml_Acc_PreviousPage_Content" x:Name="previousTouchLayoutsButton"  Tag="PreviousTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Uid="Xaml_Acc_NextPage_Content" x:Name="nextTouchLayoutsButton"  Tag="NextTouchLayouts" Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Uid="Xaml_Add_selected_layout_Content" Tag="ImportSelectedTouchLayout"
+                        Visibility="{x:Bind SharedLayoutActionsVisibility(ViewModel.TouchLayoutModeIndex), Mode=OneWay}"
+                        Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="RenameTouchLayoutButton" Tag="RenameSelectedTouchLayout"
+                        Visibility="{x:Bind OwnedLayoutActionsVisibility(ViewModel.TouchLayoutModeIndex), Mode=OneWay}"
+                        Click="{x:Bind ViewModel.RequestAction}" />
+                <Button x:Name="DeleteTouchLayoutButton" Tag="DeleteSelectedTouchLayout"
+                        Visibility="{x:Bind OwnedLayoutActionsVisibility(ViewModel.TouchLayoutModeIndex), Mode=OneWay}"
+                        Click="{x:Bind ViewModel.RequestAction}" />
+            </StackPanel>
+            <ListView
+                ItemsSource="{x:Bind ViewModel.Layouts}"
+                ItemTemplate="{StaticResource ListEntryTemplate}"
+                SelectedItem="{x:Bind ViewModel.SelectedLayouts, Mode=TwoWay}"
+                Height="180"
+                SelectionMode="Single" />
+            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.TouchLayoutStatus, Mode=OneWay}" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

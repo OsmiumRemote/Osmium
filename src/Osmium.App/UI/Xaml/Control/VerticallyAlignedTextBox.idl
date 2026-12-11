@@ -1,0 +1,9 @@
+namespace Osmium.UI.Xaml.Control
+{
+    [default_interface]
+    runtimeclass VerticallyAlignedTextBox : Microsoft.UI.Xaml.Controls.TextBox
+    {
+        VerticallyAlignedTextBox();
+
+    }
+}

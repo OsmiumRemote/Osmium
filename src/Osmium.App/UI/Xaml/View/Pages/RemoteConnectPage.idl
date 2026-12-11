@@ -1,0 +1,13 @@
+import "ViewModels/RemoteConnectViewModel.idl";
+
+namespace Osmium.UI.Xaml.View.Pages
+{
+    [default_interface]
+    runtimeclass RemoteConnectPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        RemoteConnectPage();
+        Osmium.ViewModels.RemoteConnectViewModel ViewModel { get; };
+        Microsoft.UI.Xaml.Visibility SelectionVisibility(Boolean hasSelection);
+        Boolean CanChangeHost(Boolean hosting);
+    }
+}

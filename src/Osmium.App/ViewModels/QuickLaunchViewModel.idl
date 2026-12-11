@@ -1,0 +1,73 @@
+import "ViewModels/QuickLaunchEntry.idl";
+import "ViewModels/ListEntry.idl";
+
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass QuickLaunchViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        QuickLaunchViewModel();
+        String TargetDeviceId;
+        String Path;
+        String ParentPath;
+        String AppName;
+        String Status;
+        String SavedStatus;
+        String ValidatedIconData;
+        Microsoft.UI.Xaml.Media.ImageSource ValidatedIconSource;
+        Boolean IsAddWizardOpen;
+        Boolean IsMainPageVisible { get; };
+        Boolean CanOpenWizard { get; };
+        Boolean CanCloseWizard { get; };
+        Int32 WizardStep;
+        Boolean IsHostPickerStep { get; };
+        Boolean IsBrowseStep { get; };
+        Boolean IsConfirmStep { get; };
+        Boolean IsBusy;
+        Boolean IsSaving;
+        Boolean IsWorking { get; };
+        Boolean CanEdit { get; };
+        Boolean HasAccount { get; };
+        Boolean NeedsAccount { get; };
+        Boolean IsLoadingApps { get; };
+        Boolean ShowAppLoading { get; };
+        Boolean ShowAppEmpty { get; };
+        Boolean HasVisibleApps { get; };
+        Boolean AllowLocalQuickLaunch;
+        Boolean CanChangeLocalPolicy { get; };
+        Boolean CanUseSavedApps { get; };
+        Boolean CanUseSelectedApp { get; };
+        Boolean CanUseSelectedHost { get; };
+        Boolean HasEligibleHosts { get; };
+        Boolean NoEligibleHosts { get; };
+        Windows.Foundation.Collections.IObservableVector<ListEntry> EligibleHosts { get; };
+        ListEntry SelectedEligibleHost;
+        String SelectedHostDisplayText { get; };
+        void ReplaceEligibleHosts(Windows.Foundation.Collections.IVectorView<ListEntry> hosts);
+        Windows.Foundation.Collections.IObservableVector<ListEntry> DeviceFilters { get; };
+        ListEntry SelectedDeviceFilter;
+        void ReplaceSavedApps(Windows.Foundation.Collections.IVectorView<QuickLaunchEntry> apps);
+        void UpdatePageState(Boolean hasAccount, Boolean loading, Boolean allowLocal, Boolean canChangePolicy);
+        void RequestSignIn();
+        void RequestAddWizard();
+        void RequestCloseWizard();
+        Windows.Foundation.Collections.IObservableVector<QuickLaunchEntry> BrowserEntries { get; };
+        Windows.Foundation.Collections.IObservableVector<QuickLaunchEntry> SavedApps { get; };
+        QuickLaunchEntry SelectedEntry;
+        QuickLaunchEntry SelectedApp;
+        void RequestSelected();
+        void RequestBackStep();
+        void RequestBrowse();
+        void RequestUp();
+        void RequestDrives();
+        void RequestOpen();
+        void RequestValidate();
+        void RequestLaunch();
+        void RequestSave();
+        void RequestRefresh();
+        void RequestLaunchSaved();
+        void RequestDelete();
+        void RequestCancel();
+        event Windows.Foundation.EventHandler<Object> ActionRequested;
+    }
+}

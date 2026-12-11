@@ -1,0 +1,9 @@
+namespace Osmium.UI.Xaml.View.Windows
+{
+    [default_interface]
+    runtimeclass ShellAssistanceWindow : Microsoft.UI.Xaml.Window
+    {
+        ShellAssistanceWindow();
+        void SetTunnel(Int32 localPort, String deviceId);
+    }
+}

@@ -1,0 +1,162 @@
+<Page
+    x:Class="Osmium.UI.Xaml.View.Pages.RemoteConnectPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Osmium.UI.Xaml.Control"
+    xmlns:vm="using:Osmium.ViewModels">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="24,16,24,24" Spacing="16">
+            <TextBlock x:Uid="Xaml_Assist_PageTitle_Text" Style="{StaticResource OsmiumPageTitleStyle}" />
+
+            <Border Padding="22,18" Style="{StaticResource OsmiumCardContainerStyle}">
+                <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="14">
+                    <VisualStateManager.VisualStateGroups>
+                        <VisualStateGroup>
+                            <VisualState>
+                                <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="900" /></VisualState.StateTriggers>
+                                <VisualState.Setters>
+                                    <Setter Target="CopyShareButton.(Grid.Row)" Value="1" />
+                                    <Setter Target="CopyShareButton.(Grid.Column)" Value="2" />
+                                    <Setter Target="CopyShareButton.(Grid.ColumnSpan)" Value="1" />
+                                </VisualState.Setters>
+                            </VisualState>
+                        </VisualStateGroup>
+                    </VisualStateManager.VisualStateGroups>
+                    <StackPanel Orientation="Horizontal" Spacing="16" Grid.ColumnSpan="3">
+                        <TextBlock x:Uid="Xaml_Assist_ThisDevice_Text" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <TextBlock x:Uid="Xaml_Assist_AllowRemote_Text" VerticalAlignment="Center" FontSize="13" />
+                            <ToggleSwitch x:Uid="Xaml_Assist_AllowRemote_Name" Style="{StaticResource OsmiumCompactToggleStyle}"
+                                          IsOn="{x:Bind ViewModel.LocalDevice.AllowRemoteControl, Mode=OneWay}"
+                                          Toggled="AllowRemote_Toggled"
+                                          IsEnabled="{x:Bind CanChangeHost(ViewModel.LocalDevice.IsHosting), Mode=OneWay}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" VerticalAlignment="Bottom" Spacing="5">
+                        <TextBlock x:Uid="Xaml_Assist_MyDeviceId_Text" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock FontSize="26" FontWeight="SemiBold" IsTextSelectionEnabled="True"
+                                   Text="{x:Bind ViewModel.LocalDevice.DeviceId, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8" VerticalAlignment="Bottom">
+                        <ComboBox x:Uid="Xaml_Assist_VerifyMethod_Name" x:Name="VerificationBox" MinWidth="170" HorizontalAlignment="Stretch"
+                                  SelectedIndex="{x:Bind ViewModel.LocalDevice.VerificationMethod, Mode=OneWay}"
+                                  SelectionChanged="Verification_SelectionChanged"
+                                  IsEnabled="{x:Bind CanChangeHost(ViewModel.LocalDevice.IsHosting), Mode=OneWay}">
+                            <ComboBoxItem x:Uid="Xaml_Assist_OptTemp_Content" />
+                            <ComboBoxItem x:Uid="Xaml_Assist_OptTempConfirm_Content" />
+                            <ComboBoxItem x:Uid="Xaml_Assist_OptFixed_Content" />
+                        </ComboBox>
+                        <Border Background="{ThemeResource OsmiumSubtlePillBrush}" CornerRadius="6" Padding="10,4">
+                            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                <TextBlock x:Uid="Xaml_Assist_CodePrefix_Text" VerticalAlignment="Center" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock VerticalAlignment="Center" MinWidth="60" FontSize="15" FontWeight="SemiBold"
+                                           Text="{x:Bind ViewModel.LocalDevice.DisplayedAccessCode, Mode=OneWay}" />
+                                <Button x:Uid="Xaml_Assist_ToggleLocalCode_Name" Background="Transparent" BorderThickness="0" Padding="4"
+                                        Click="ToggleLocalCode_Click" IsEnabled="{x:Bind ViewModel.LocalDevice.CanShareCredentials, Mode=OneWay}">
+                                    <FontIcon Glyph="&#xE5F6;" FontFamily="{StaticResource FluentIconsFont}" FontSize="16" />
+                                </Button>
+                                <Button x:Uid="Xaml_Gamepad_RefreshBtn_Name" Background="Transparent" BorderThickness="0" Padding="4"
+                                        Click="LocalDeviceAction_Click" Tag="RegenerateCode"
+                                        IsEnabled="{x:Bind ViewModel.LocalDevice.CanShareCredentials, Mode=OneWay}">
+                                    <FontIcon Glyph="&#xF13E;" FontFamily="{StaticResource FluentIconsFont}" FontSize="16" />
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <Button x:Uid="Xaml_Assist_CopyShare_Content" x:Name="CopyShareButton" Grid.Row="2" Grid.ColumnSpan="3" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Click="LocalDeviceAction_Click" Tag="CopyShare"
+                            IsEnabled="{x:Bind ViewModel.LocalDevice.CanShareCredentials, Mode=OneWay}" />
+                </Grid>
+            </Border>
+
+            <Border Padding="22,18" Style="{StaticResource OsmiumCardContainerStyle}">
+                <StackPanel Spacing="14">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock x:Uid="Xaml_Assist_PartnerHeader_Text" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                    Visibility="{x:Bind SelectionVisibility(ViewModel.LoginHintVisible), Mode=OneWay}">
+                            <TextBlock x:Uid="Xaml_Assist_LoginRequiredHint" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <HyperlinkButton x:Uid="Xaml_Assist_GoLoginBtn" FontSize="12" Padding="4,2" Click="{x:Bind ViewModel.RequestSignIn}" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="1.15*,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+                        <TextBlock x:Uid="Xaml_Assist_PartnerId_Text" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Uid="Xaml_Assist_PartnerCode_Text" Grid.Column="1" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <controls:VerticallyAlignedTextBox x:Uid="Xaml_Assist_PartnerId_Name_Assist_PartnerIdPlaceholder_PlaceholderText" Grid.Row="1" MinHeight="38" MaxLength="24" KeyDown="ConnectInput_KeyDown" IsEnabled="{x:Bind ViewModel.CanInitiateRemote, Mode=OneWay}"
+                            Text="{x:Bind ViewModel.TargetDeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <controls:TogglePasswordBox x:Uid="Xaml_Assist_PartnerCode_Name_Assist_PartnerCodePlaceholder_PlaceholderText" x:Name="TargetAccessCodeBox" Grid.Row="1" Grid.Column="1" MinHeight="38" KeyDown="ConnectInput_KeyDown" IsEnabled="{x:Bind ViewModel.CanInitiateRemote, Mode=OneWay}"
+                            Password="{x:Bind ViewModel.AccessCode, Mode=TwoWay}" />
+                        <Button Grid.Row="1" Grid.Column="2" Height="38" MinWidth="106" Style="{StaticResource AccentButtonStyle}"
+                                Content="{x:Bind ViewModel.ConnectButtonText, Mode=OneWay}"
+                                Click="{x:Bind ViewModel.RequestConnect}" IsEnabled="{x:Bind ViewModel.CanConnect, Mode=OneWay}" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <CheckBox x:Uid="Xaml_Peer_ViewOnlyAction_Content"
+                                  IsChecked="{x:Bind ViewModel.ViewOnly, Mode=TwoWay}" />
+                        <CheckBox x:Uid="Xaml_Set_RelayOnly_Content"
+                                  IsChecked="{x:Bind ViewModel.RelayOnly, Mode=TwoWay}" />
+                    </StackPanel>
+                    <Border Padding="14,10" Background="{ThemeResource OsmiumCardSubtleBrush}"
+                            BorderBrush="{ThemeResource OsmiumCardBorderBrush}" BorderThickness="1" CornerRadius="8">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                            <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsConnecting, Mode=OneWay}" />
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                       Text="{x:Bind ViewModel.Status, Mode=OneWay}" />
+                            <Button x:Uid="Xaml_Assist_EndSession_Content" Grid.Column="2"
+                                    Click="{x:Bind ViewModel.RequestCancel}" IsEnabled="{x:Bind ViewModel.IsConnecting, Mode=OneWay}" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock x:Uid="Xaml_Assist_RecentTitle_Text" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" />
+                        <Button x:Uid="Xaml_Assist_ClearHistory_Content" Grid.Column="1" Background="Transparent" BorderThickness="0"
+                                Click="{x:Bind ViewModel.RequestClearRecent}" />
+                    </Grid>
+                    <TextBlock x:Uid="Xaml_Assist_NoRecent_Text" x:Name="NoRecentText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <GridView MaxHeight="180" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="RecentSession_ItemClick" IsEnabled="{x:Bind ViewModel.CanInitiateRemote, Mode=OneWay}"
+                              ItemsSource="{x:Bind ViewModel.RecentSessions}" SelectedItem="{x:Bind ViewModel.SelectedRecentSession, Mode=TwoWay}">
+                        <GridView.ItemsPanel>
+                            <ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" /></ItemsPanelTemplate>
+                        </GridView.ItemsPanel>
+                        <GridView.ItemContainerStyle>
+                            <Style TargetType="GridViewItem">
+                                <Setter Property="Margin" Value="0,0,10,8" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="MinHeight" Value="0" />
+                                <Setter Property="MinWidth" Value="0" />
+                            </Style>
+                        </GridView.ItemContainerStyle>
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RemoteDeviceEntry">
+                                <Border Width="172" Height="36" Padding="8,0" CornerRadius="6"
+                                        Background="{ThemeResource OsmiumCardBrush}" BorderBrush="{ThemeResource OsmiumCardBorderBrush}" BorderThickness="1">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                        <FontIcon VerticalAlignment="Center" FontFamily="{StaticResource FluentIconsFont}" FontSize="16" Glyph="&#xF35A;" />
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"
+                                                   Text="{x:Bind DisplayText}" ToolTipService.ToolTip="{x:Bind DisplayText}" />
+                                        <Button Grid.Column="2" VerticalAlignment="Center" Padding="4" MinWidth="0" MinHeight="0"
+                                                AutomationProperties.Name="{x:Bind DisplayText}" Background="Transparent" BorderThickness="0"
+                                                Click="RemoveRecentItem_Click" Tag="{x:Bind DeviceId}">
+                                            <FontIcon FontFamily="{StaticResource FluentIconsFont}" FontSize="14" Glyph="&#xF36E;" />
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                    <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind SelectionVisibility(ViewModel.HasRecentSelection), Mode=OneWay}">
+                        <TextBox x:Uid="Xaml_Assist_RecentRemark_PlaceholderText" MinWidth="180" MaxLength="64" Text="{x:Bind ViewModel.RenameName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <Button x:Uid="Xaml_Acc_SaveBtn_Content" Click="{x:Bind ViewModel.RequestRenameRecent}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <controls:AccountDevicesPane ViewModel="{x:Bind ViewModel}" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

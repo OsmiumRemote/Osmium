@@ -1,0 +1,20 @@
+<Window
+    x:Class="Osmium.UI.Xaml.View.Windows.ServerAnnouncementWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid x:Name="Root" Padding="24" RowDefinitions="Auto,*,Auto" RowSpacing="14"
+          Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <StackPanel Spacing="8">
+            <TextBlock x:Name="Label" FontSize="12" FontWeight="SemiBold"
+                       Foreground="{ThemeResource SystemControlForegroundAccentBrush}" />
+            <TextBlock x:Name="Heading" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <TextBlock x:Name="Message" FontSize="14" LineHeight="22" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+        </ScrollViewer>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock x:Name="CountdownHint" FontSize="12" Opacity="0.72" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button x:Name="CloseButton" Grid.Column="1" MinWidth="120" Style="{StaticResource AccentButtonStyle}" Click="CloseButton_Click" />
+        </Grid>
+    </Grid>
+</Window>

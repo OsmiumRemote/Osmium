@@ -1,0 +1,49 @@
+import "ViewModels/RemoteDeviceEntry.idl";
+import "ViewModels/RemoteHomeViewModel.idl";
+
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass RemoteConnectViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        RemoteConnectViewModel();
+        RemoteHomeViewModel LocalDevice;
+        String TargetDeviceId;
+        String AccessCode;
+        String RenameName;
+        String Status;
+        Boolean ViewOnly;
+        Boolean RelayOnly;
+        Boolean IsConnecting;
+        Boolean CanConnect { get; };
+        Boolean CanInitiateRemote;
+        Boolean LoginHintVisible { get; };
+        void RequestSignIn();
+        Int32 ConnectCooldownSeconds;
+        String ConnectButtonText;
+        Boolean HasSelection { get; };
+        Boolean HasRecentSelection { get; };
+        Boolean HasAccountSelection { get; };
+        String DeviceDetailsButtonText;
+        String SelectedDeviceId { get; };
+        Windows.Foundation.Collections.IObservableVector<RemoteDeviceEntry> AccountDevices { get; };
+        Windows.Foundation.Collections.IObservableVector<RemoteDeviceEntry> RecentSessions { get; };
+        RemoteDeviceEntry SelectedAccountDevice;
+        RemoteDeviceEntry SelectedRecentSession;
+        void RequestConnect();
+        void RequestCancel();
+        void RequestRefresh();
+        void RequestDeviceDetails();
+        void RequestShell();
+        void RequestRename();
+        void RequestRemove();
+        void RequestWake();
+        void RequestShutdown();
+        void RequestRestart();
+        void RequestRenameRecent();
+        void RequestRemoveRecent(String deviceId);
+        void RequestClearRecent();
+        event Windows.Foundation.EventHandler<String> RecentRemovalRequested;
+        event Windows.Foundation.EventHandler<Object> ActionRequested;
+    }
+}

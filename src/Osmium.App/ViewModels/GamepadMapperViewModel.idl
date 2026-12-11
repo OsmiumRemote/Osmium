@@ -1,0 +1,46 @@
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass GamepadMapperViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        GamepadMapperViewModel();
+        Windows.Foundation.Collections.IObservableVector<Object> Gamepads { get; };
+        Int32 SelectedIndex;
+        String SelectedGamepadDescription { get; };
+        String MappingText;
+        String Status { get; };
+        Microsoft.UI.Xaml.Visibility StatusVisibility { get; };
+        String BindingHint { get; };
+        Microsoft.UI.Xaml.Visibility ListeningVisibility { get; };
+        Microsoft.UI.Xaml.Visibility SwapVisibility { get; };
+        Int32 LanguageRevision { get; };
+        Int32 BindingRevision { get; };
+        Int32 VisualRevision { get; };
+        Boolean MultiController;
+        Boolean SwapFaceButtons;
+        Boolean GamepadMouse;
+        Boolean BackgroundGamepad;
+        Double LeftStickX { get; };
+        Double LeftStickY { get; };
+        Double RightStickX { get; };
+        Double RightStickY { get; };
+        Double LeftTriggerWidth { get; };
+        Double RightTriggerWidth { get; };
+        String Localize(String key, Int32 revision);
+        String TokenLabel(String key, Int32 revision);
+        String FaceLabel(String key, Boolean swapped, Int32 revision);
+        Microsoft.UI.Xaml.Media.Brush PartBackground(String key, Int32 revision);
+        Microsoft.UI.Xaml.Media.Brush PartBorder(String key, Int32 revision);
+        Microsoft.UI.Xaml.Media.Brush PartForeground(String key, Int32 revision);
+        void Activate();
+        void Deactivate();
+        void RefreshGamepads();
+        void SetDarkTheme(Boolean dark);
+        void BeginBinding(String key);
+        void CancelBinding();
+        void ClearBinding();
+        void ApplyMapping();
+        Boolean ResetMapping();
+        event Windows.Foundation.EventHandler<Object> BehaviorChanged;
+    }
+}

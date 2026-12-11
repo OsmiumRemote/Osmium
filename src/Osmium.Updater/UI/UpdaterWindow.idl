@@ -1,0 +1,15 @@
+namespace Osmium.Updater.UI
+{
+    [default_interface]
+    runtimeclass UpdaterWindow : Microsoft.UI.Xaml.Window
+    {
+        UpdaterWindow();
+        void SetStatus(String value);
+        void SetVersion(String value);
+        void SetProgress(Double value);
+        void Finish(String value);
+        void Fail(String value);
+        event Microsoft.UI.Xaml.RoutedEventHandler CancelRequested;
+        event Microsoft.UI.Xaml.RoutedEventHandler RetryRequested;
+    }
+}

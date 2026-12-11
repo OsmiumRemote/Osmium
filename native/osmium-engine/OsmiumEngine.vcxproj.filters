@@ -13,7 +13,6 @@
       <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
     </Filter>
   </ItemGroup>
-
   <ItemGroup>
     <ClInclude Include="include\OsmiumNative.h">
       <Filter>Header Files\include</Filter>
@@ -78,8 +77,28 @@
     <ClInclude Include="src\OsmiumTransport.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="include\OsmiumKcp.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\AdvancedTuning.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ClientMicCapture.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\DriverSetupHelper.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\HostSystemAgent.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\UsbIpVirtualDevices.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\VirtualDisplayManager.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
-
   <ItemGroup>
     <ClCompile Include="src\ClientAudioPlayer.cpp">
       <Filter>Source Files</Filter>
@@ -126,5 +145,26 @@
     <ClCompile Include="src\OsmiumTransport.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\ClientMicCapture.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\DriverSetupHelper.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\HostSystemAgent.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\UsbIpVirtualDevices.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\VirtualDisplayManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="src\OsmiumEngine.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="src\blank.cur" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,54 @@
+import "ViewModels/FileTransferEntryRow.idl";
+import "ViewModels/FileTransferJobRow.idl";
+import "ViewModels/PageActionViewModel.idl";
+
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass FileTransferViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        FileTransferViewModel();
+        String WorkspaceRemotePath;
+        UInt64 WorkspaceRevision;
+        Windows.Foundation.Collections.IObservableVector<String> DroppedWorkspaceFiles { get; };
+        String WorkspaceNewFolder;
+        String WorkspaceUploadPath;
+        String WorkspaceStatus;
+        String ConnectionStatus { get; };
+        String TargetLabel { get; };
+        Boolean CanBrowse { get; };
+        Boolean CanUpload { get; };
+        Boolean CanOpenSelection { get; };
+        Microsoft.UI.Xaml.Visibility EnableTransferVisibility { get; };
+        Microsoft.UI.Xaml.Visibility TargetActionsVisibility { get; };
+        void UpdateWorkspaceAccess(String targetLabel, String connectionStatus, Boolean targeted, Boolean canEnable, Boolean canBrowse, Boolean canUpload, Boolean canOpenSelection);
+        String FileTransferQueueStatus;
+        String RemotePageLabel { get; };
+        Boolean CanGoToPreviousRemotePage { get; };
+        Boolean CanGoToNextRemotePage { get; };
+        Windows.Foundation.Collections.IObservableVector<FileTransferEntryRow> WorkspaceEntries { get; };
+        Windows.Foundation.Collections.IObservableVector<FileTransferEntryRow> LocalEntries { get; };
+        Windows.Foundation.Collections.IObservableVector<String> SelectedLocalNames { get; };
+        Windows.Foundation.Collections.IObservableVector<String> SelectedRemoteNames { get; };
+        String LocalPath { get; };
+        String LocalStatus { get; };
+        Boolean CanOpenLocal { get; };
+        Boolean CanGoLocalParent { get; };
+        Boolean CanUploadLocalSelection { get; };
+        Boolean CanDownloadSelection { get; };
+        void UpdateLocalAccess(String path, String status, Boolean canOpen, Boolean canParent, Boolean canUploadSelection, Boolean canDownloadSelection);
+        Windows.Foundation.Collections.IObservableVector<String> WorkspaceUploadFiles { get; };
+        FileTransferEntryRow SelectedWorkspaceEntries;
+        void UpdateRemotePaging(String pageLabel, Boolean canGoPrevious, Boolean canGoNext);
+        Windows.Foundation.Collections.IObservableVector<FileTransferJobRow> TransferQueue { get; };
+        Int32 ParallelismIndex;
+        Double BatchPercent { get; };
+        String BatchPercentText { get; };
+        Boolean CanCancelAll { get; };
+        Boolean CanClearFinished { get; };
+        void UpdateBatch(Double percent, String percentText, Boolean canCancel, Boolean canClear);
+        void RequestAction(Object sender, Microsoft.UI.Xaml.RoutedEventArgs args);
+        void RequestNamedAction(String action);
+        event Windows.Foundation.EventHandler<Object> ActionRequested;
+    }
+}

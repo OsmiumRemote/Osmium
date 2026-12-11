@@ -1,0 +1,13 @@
+﻿import "ViewModels/QuickLaunchViewModel.idl";
+
+namespace Osmium.UI.Xaml.View.Pages
+{
+    [default_interface]
+    runtimeclass QuickLaunchPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        QuickLaunchPage();
+        Microsoft.UI.Xaml.Visibility StateVisibility(Boolean visible);
+        Double StepOpacity(Boolean active);
+        Osmium.ViewModels.QuickLaunchViewModel ViewModel { get; };
+    }
+}

@@ -1,0 +1,57 @@
+import "ViewModels/ListEntry.idl";
+
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass RemoteHomeViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        RemoteHomeViewModel();
+        String ProfileText;
+        String DeviceName;
+        String EffectiveDeviceName;
+        String AccessCode;
+        String DeviceId;
+        String DisplayedAccessCode { get; };
+        Boolean CanShareCredentials { get; };
+        Boolean AllowRemoteControl { get; };
+        Boolean HostInputEnabled { get; };
+        Boolean HostAudioEnabled { get; };
+        Boolean IsConnected { get; };
+        Boolean IsHosting { get; };
+        String HostHeadline { get; };
+        String HostDetail { get; };
+        String HostDuration { get; };
+        Boolean CanDisconnectHost { get; };
+        Boolean CanBlacklistHost { get; };
+        void UpdateHostPresentation(String headline, String detail, String duration, Boolean canDisconnect, Boolean canBlacklist);
+        Boolean ServicePromptVisible { get; };
+        Boolean CanInstallService { get; };
+        Boolean CanRenameDevice { get; };
+        Boolean HasAccount { get; };
+        Boolean RequiresApproval { get; };
+        Boolean CanReconnect { get; };
+        void UpdateHomeActions(Boolean serviceReady, Boolean serviceBusy, Boolean hasAccount, Boolean canRename, Boolean requiresApproval, Boolean canReconnect);
+        void DismissServicePrompt();
+        Boolean ExtendedDisplaySupported { get; };
+        Boolean ExtendedDisplayNeedsDriver { get; };
+        Boolean ExtendedDisplayBusy { get; };
+        String ExtendedDisplayStatus { get; };
+        String ExtendedDisplayCountText { get; };
+        Microsoft.UI.Xaml.Visibility ExtendedDisplayCountVisibility { get; };
+        Windows.Foundation.Collections.IVectorView<Osmium.ViewModels.ListEntry> ExtendedDisplays { get; };
+        void UpdateExtendedDisplays(Boolean supported, Boolean needsDriver, Boolean busy, String status, String countText,
+            Windows.Foundation.Collections.IVectorView<Osmium.ViewModels.ListEntry> displays);
+        Int32 VerificationMethod { get; };
+        String Status;
+        Boolean HasDeviceId;
+        Microsoft.UI.Xaml.Visibility CopyIdVisibility { get; };
+        void RequestSave();
+        void RequestCopyId();
+        void RequestRefresh();
+        void ToggleAccessCodeVisibility();
+        void UpdateHostControls(Boolean allowRemote, Boolean input, Boolean audio, Int32 verificationMethod);
+        void UpdateHostState(Boolean connected, Boolean hosting);
+        void RequestHostAction(String action);
+        event Windows.Foundation.EventHandler<Object> ActionRequested;
+    }
+}

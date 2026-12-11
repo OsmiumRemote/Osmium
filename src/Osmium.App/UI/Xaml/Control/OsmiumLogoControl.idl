@@ -1,0 +1,10 @@
+namespace Osmium.UI.Xaml.Control
+{
+    [default_interface]
+    runtimeclass OsmiumLogoControl : Microsoft.UI.Xaml.Controls.UserControl
+    {
+        OsmiumLogoControl();
+        Microsoft.UI.Xaml.Media.Brush AccentBrush;
+        static Microsoft.UI.Xaml.DependencyProperty AccentBrushProperty { get; };
+    }
+}

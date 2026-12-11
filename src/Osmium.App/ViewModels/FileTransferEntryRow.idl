@@ -1,0 +1,13 @@
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass FileTransferEntryRow
+    {
+        FileTransferEntryRow(String name, Boolean isDirectory, String sizeText, String modifiedText);
+        String Name { get; };
+        Boolean IsDirectory { get; };
+        String Glyph { get; };
+        String SizeText { get; };
+        String ModifiedText { get; };
+    }
+}

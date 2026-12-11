@@ -1,0 +1,13 @@
+import "ViewModels/RemoteConnectViewModel.idl";
+
+namespace Osmium.UI.Xaml.Control
+{
+    [default_interface]
+    runtimeclass AccountDevicesPane : Microsoft.UI.Xaml.Controls.UserControl
+    {
+        AccountDevicesPane();
+        Osmium.ViewModels.RemoteConnectViewModel ViewModel;
+        static Microsoft.UI.Xaml.DependencyProperty ViewModelProperty { get; };
+        Microsoft.UI.Xaml.Visibility SelectionVisibility(Boolean hasSelection);
+    }
+}

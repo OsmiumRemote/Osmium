@@ -1,0 +1,25 @@
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass RemoteDeviceEntry
+    {
+        RemoteDeviceEntry(String deviceId, String displayText, String name, Boolean online);
+        RemoteDeviceEntry(String deviceId, String displayText, String name, String detailText, Boolean online);
+        String DeviceId { get; };
+        String DisplayText { get; };
+        String Name { get; };
+        String DetailText { get; };
+        Boolean Online { get; };
+        Microsoft.UI.Xaml.Visibility PowerActionsVisibility { get; };
+        Microsoft.UI.Xaml.Visibility WakeActionVisibility { get; };
+        Microsoft.UI.Xaml.Visibility OnlinePowerActionsVisibility { get; };
+        Boolean CanManageActions { get; };
+        Boolean CanWake { get; };
+        Boolean CanPower { get; };
+        String WakeTooltip { get; };
+        String PowerTooltip { get; };
+        void SetManagementActions(Boolean isCurrentDevice, Boolean isComputerDevice, Boolean allowRemotePower,
+                                  Boolean hasWakeMac, Boolean hostStreaming, Boolean profileComplete,
+                                  String noMacTooltip, String incompleteProfileTooltip);
+    }
+}

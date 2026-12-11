@@ -32,7 +32,7 @@ class OsmiumConstants {
   static const List<int> fpsPresets = [30, 60, 90, 120, 144, 165, 240, 360, maxStreamFps];
 }
 
-/// Mirrors Windows `Osmium.Core.Models.OsmiumErrorCode`.
+  /// Mirrors the Windows core account model's error codes.
 class OsmiumErrorCode {
   OsmiumErrorCode._();
 

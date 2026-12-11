@@ -1,0 +1,17 @@
+﻿import "ViewModels/RemoteSessionViewModel.idl";
+
+namespace Osmium.UI.Xaml.View.Windows
+{
+    [default_interface]
+    runtimeclass RemoteSessionWindow : Microsoft.UI.Xaml.Window
+    {
+        RemoteSessionWindow();
+        Boolean AttachSession(String sessionId);
+        void BeginConnection(String targetName);
+        void ReportConnectionStage(String stage);
+        void ShowConnectionFailure(String message);
+        void SetBossKeyHidden(Boolean hidden);
+        event Windows.Foundation.EventHandler<Object> RemoteTerminalRequested;
+        Osmium.ViewModels.RemoteSessionViewModel ViewModel{ get; };
+    }
+}

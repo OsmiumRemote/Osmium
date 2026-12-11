@@ -1,0 +1,11 @@
+import "ViewModels/GamepadMapperViewModel.idl";
+
+namespace Osmium.UI.Xaml.View.Pages
+{
+    [default_interface]
+    runtimeclass GamepadMapperPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        GamepadMapperPage();
+        Osmium.ViewModels.GamepadMapperViewModel ViewModel { get; };
+    }
+}

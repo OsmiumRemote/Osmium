@@ -1,0 +1,337 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<essential:WindowEx
+    x:Class="Osmium.UI.Xaml.View.Windows.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Osmium.UI.Xaml.Control"
+    xmlns:essential="using:WinUI3Package"
+    xmlns:pages="using:Osmium.UI.Xaml.View.Pages"
+    Title="Osmium"
+    MinWidth="400"
+    MinHeight="200">
+    <essential:WindowEx.ContextMenu>
+        <essential:ModernStandardWindowContextMenu />
+    </essential:WindowEx.ContextMenu>
+
+    <Grid
+        x:Name="Root"
+        PointerPressed="Root_PointerPressed"
+        RowDefinitions="Auto,*">
+        <Grid.Resources>
+            <ResourceDictionary>
+                <essential:ModernStandardWindowContextMenu x:Name="Menu" Window="{x:Bind Window}" />
+                <essential:ModernWindowCaptionButtonToolTip x:Name="CaptionButtonToolTip" Window="{x:Bind Window}" />
+                <ContentDialog x:Key="bossKeyDialog" x:Uid="Xaml_BossKeyDialog" DefaultButton="Primary">
+                    <TextBox x:Uid="Xaml_BossKeyDialog_Prompt" IsReadOnly="True" />
+                </ContentDialog>
+                <ContentDialog
+                    x:Key="approvalDialog"
+                    x:Uid="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Incoming_remote_session_Title"
+                    DefaultButton="Primary">
+                    <TextBlock TextWrapping="Wrap" />
+                </ContentDialog>
+                <ContentDialog x:Key="lanPairingDialog" DefaultButton="Close">
+                    <TextBlock TextWrapping="Wrap" />
+                </ContentDialog>
+                <ContentDialog
+                    x:Key="portMappingApprovalDialog"
+                    x:Uid="Xaml_Decline_CloseButtonText_Dialog_Allow_PrimaryButtonText_Allow_port_mapping_Title"
+                    DefaultButton="Close">
+                    <TextBlock TextWrapping="Wrap" />
+                </ContentDialog>
+                <ContentDialog
+                    x:Key="errorDialog"
+                    x:Uid="Xaml_Dialog_Close_CloseButtonText"
+                    Title="Osmium">
+                    <TextBlock TextWrapping="Wrap" />
+                </ContentDialog>
+            </ResourceDictionary>
+        </Grid.Resources>
+        <Border
+            x:Name="LaunchSplashHost"
+            Grid.RowSpan="2"
+            Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+            Canvas.ZIndex="100"
+            IsHitTestVisible="False"
+            Opacity="1"
+            Visibility="Collapsed">
+            <Viewbox
+                Width="144"
+                Height="144"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+                <Canvas Width="192" Height="192">
+                    <Canvas.Clip>
+                        <RectangleGeometry Rect="0,0,192,192" />
+                    </Canvas.Clip>
+                    <Image
+                        x:Name="LaunchSplashAtlasImage"
+                        Width="3072"
+                        Height="2880"
+                        Stretch="Fill">
+                        <Image.RenderTransform>
+                            <TranslateTransform x:Name="LaunchSplashOffset" />
+                        </Image.RenderTransform>
+                    </Image>
+                </Canvas>
+            </Viewbox>
+        </Border>
+        <Grid
+            x:Name="AppTitleBar"
+            Grid.Row="0"
+            Height="44"
+            Padding="16,0,144,0"
+            Background="Transparent">
+            <StackPanel
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="10">
+                <controls:OsmiumLogoControl Width="18" Height="18" />
+                <TextBlock VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Text="Osmium" />
+            </StackPanel>
+        </Grid>
+        <NavigationView
+            x:Name="NavigationRoot"
+            Grid.Row="1"
+            IsBackButtonVisible="Collapsed"
+            IsPaneToggleButtonVisible="False"
+            IsPaneOpen="True"
+            IsSettingsVisible="False"
+            OpenPaneLength="218"
+            CompactPaneLength="60"
+            PaneDisplayMode="Left"
+            SelectionChanged="Navigation_SelectionChanged">
+            <NavigationView.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Light">
+                            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#55FFFFFF" />
+                            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#10000000" />
+                            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#0067C0" />
+                            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#100067C0" />
+                            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#180067C0" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="Dark">
+                            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#08FFFFFF" />
+                            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#18FFFFFF" />
+                            <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#FFFFFF" />
+                            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#18FFFFFF" />
+                            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#24FFFFFF" />
+                        </ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                    <CornerRadius x:Key="NavigationViewContentGridCornerRadius">10,0,0,0</CornerRadius>
+                    <Thickness x:Key="NavigationViewContentGridBorderThickness">1,1,0,0</Thickness>
+                    <Style TargetType="NavigationViewItem">
+                        <Setter Property="FontFamily" Value="{StaticResource AppGlobalFont}" />
+                        <Setter Property="MinHeight" Value="42" />
+                        <Setter Property="Margin" Value="8,2" />
+                    </Style>
+                </ResourceDictionary>
+            </NavigationView.Resources>
+            <NavigationView.MenuItems>
+                <NavigationViewItemHeader x:Name="NavHeaderThisDevice" x:Uid="Xaml_Nav_SectionThisDevice_Content" />
+                <NavigationViewItem
+                    x:Name="LocalDeviceNavItem"
+                    Tag="Overview"
+                    ToolTipService.ToolTip="{x:Bind OverviewPage.ViewModel.EffectiveDeviceName, Mode=OneWay}">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF35A;" />
+                    </NavigationViewItem.Icon>
+                    <NavigationViewItem.Content>
+                        <TextBlock Text="{x:Bind OverviewPage.ViewModel.EffectiveDeviceName, Mode=OneWay}"
+                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    </NavigationViewItem.Content>
+                </NavigationViewItem>
+                <NavigationViewItemHeader x:Name="NavHeaderRemote" x:Uid="Xaml_Nav_SectionRemoteAssist_Content" />
+                <NavigationViewItem x:Uid="Xaml_Nav_LanDevices_Content" Tag="Lan">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xE774;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="Xaml_Nav_ConnectWorkspace_Content" Tag="RemoteConnect">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xEABB;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="Xaml_Nav_QuickLaunch_Content" Tag="QuickLaunch">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF13E;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="Xaml_Nav_PortMapping_Content" Tag="PortMapping">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xEABB;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="Xaml_FileTransfer_Title_Content" Tag="FileTransfer">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xE8B7;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="Xaml_Nav_TouchLayouts_Content" Tag="TouchLayouts">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xE765;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="Xaml_Nav_GamepadMapper_Content" Tag="Gamepad">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xEEB9;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Uid="Xaml_Nav_Account_Content" Tag="Account">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF5BE;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="Xaml_Nav_Settings_Content" Tag="Settings">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource FluentIconsFont}" Glyph="&#xF6AA;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
+            <Grid>
+                <pages:RemoteHomePage x:Name="OverviewPage" Visibility="{x:Bind SectionVisibility('Overview', SelectedSection), Mode=OneWay}" />
+                <pages:LanDevicesPage x:Name="LanDevicesPage" Visibility="{x:Bind SectionVisibility('Lan', SelectedSection), Mode=OneWay}" />
+                <pages:PeerDevicePage
+                    x:Name="PeerDetailsPage"
+                    Margin="24,12"
+                    Visibility="{x:Bind SectionVisibility('PeerDevice', SelectedSection), Mode=OneWay}" />
+                <pages:RemoteConnectPage x:Name="RemoteConnectPage" Visibility="{x:Bind SectionVisibility('RemoteConnect', SelectedSection), Mode=OneWay}" />
+                <pages:QuickLaunchPage x:Name="QuickLaunchPage" Visibility="{x:Bind SectionVisibility('QuickLaunch', SelectedSection), Mode=OneWay}" />
+                <pages:PortMappingPage x:Name="PortMappingPage" Visibility="{x:Bind SectionVisibility('PortMapping', SelectedSection), Mode=OneWay}" />
+                <pages:FileTransferPage x:Name="FileTransferPage" Visibility="{x:Bind SectionVisibility('FileTransfer', SelectedSection), Mode=OneWay}" />
+                <pages:TouchLayoutsPage x:Name="TouchLayoutsPage" Visibility="{x:Bind SectionVisibility('TouchLayouts', SelectedSection), Mode=OneWay}" />
+                <pages:AccountPage x:Name="AccountPage" Visibility="{x:Bind SectionVisibility('Account', SelectedSection), Mode=OneWay}" />
+                <pages:SettingsPage x:Name="SettingsPage" Visibility="{x:Bind SectionVisibility('Settings', SelectedSection), Mode=OneWay}" />
+                <Frame
+                    x:Name="PageFrame"
+                    Margin="24"
+                    Visibility="{x:Bind SectionVisibility('Gamepad', SelectedSection), Mode=OneWay}" />
+            </Grid>
+        </NavigationView>
+        <Grid
+            x:Name="RemoteLockOverlay"
+            Grid.Row="0"
+            Grid.RowSpan="2"
+            Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+            Visibility="Collapsed">
+            <StackPanel
+                MaxWidth="460"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="24"
+                Padding="24">
+                <StackPanel HorizontalAlignment="Center" Spacing="14">
+                    <Border Width="64" Height="64" CornerRadius="32" HorizontalAlignment="Center"
+                            Background="#1AC42B1C">
+                        <FontIcon Glyph="&#xF35A;" FontFamily="{StaticResource FluentIconsFont}" FontSize="28"
+                                  Foreground="#C42B1C" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock
+                        x:Name="RemoteLockTitleText"
+                        x:Uid="Xaml_RemoteLock_Title_Text"
+                        FontFamily="{StaticResource AppGlobalFont}"
+                        FontSize="24"
+                        FontWeight="SemiBold"
+                        HorizontalAlignment="Center"
+                        TextAlignment="Center" />
+                </StackPanel>
+
+                <Border MinWidth="360" CornerRadius="12" Padding="22,18"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <Grid RowSpacing="12" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock
+                            x:Name="RemoteLockControllerLabelText"
+                            x:Uid="Xaml_RemoteLock_ControllerLabel_Text"
+                            Grid.Row="0" Grid.Column="0"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="13.5"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock
+                            x:Name="RemoteLockControllerValueText"
+                            Grid.Row="0" Grid.Column="1"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            HorizontalAlignment="Right"
+                            TextTrimming="CharacterEllipsis"
+                            VerticalAlignment="Center" />
+                        <TextBlock
+                            x:Name="RemoteLockModeLabelText"
+                            x:Uid="Xaml_RemoteLock_ModeLabel_Text"
+                            Grid.Row="1" Grid.Column="0"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="13.5"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock
+                            x:Name="RemoteLockModeValueText"
+                            Grid.Row="1" Grid.Column="1"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center" />
+                        <TextBlock
+                            x:Name="RemoteLockDurationLabelText"
+                            x:Uid="Xaml_RemoteLock_DurationLabel_Text"
+                            Grid.Row="2" Grid.Column="0"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="13.5"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock
+                            x:Name="RemoteLockDurationValueText"
+                            Grid.Row="2" Grid.Column="1"
+                            FontFamily="{StaticResource AppGlobalFont}"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+
+                <StackPanel HorizontalAlignment="Center" Spacing="12">
+                    <Button
+                        x:Name="HostLockDisconnectButton"
+                        x:Uid="Xaml_RemoteLock_DisconnectBtn_Content"
+                        Height="52"
+                        MinWidth="260"
+                        HorizontalAlignment="Center"
+                        CornerRadius="10"
+                        FontFamily="{StaticResource AppGlobalFont}"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Background="#C42B1C"
+                        Foreground="White"
+                        BorderThickness="0"
+                        Click="HostLockDisconnect_Click">
+                        <Button.Resources>
+                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#A92316" />
+                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#8E1D12" />
+                            <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFFFFF" />
+                            <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFFFFF" />
+                        </Button.Resources>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</essential:WindowEx>

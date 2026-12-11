@@ -292,7 +292,7 @@ namespace osmium
         }
         {
             std::lock_guard<std::mutex> rl(m_RelaySendMutex);
-            m_RelaySendFn = nullptr;
+            m_RelaySender = {};
         }
         {
             std::lock_guard<std::mutex> ql(m_RelayRecvMutex);
@@ -3085,13 +3085,19 @@ namespace osmium
         return true;
     }
 
+    void OsmiumTransport::ClearRelaySendContext(void* context)
+    {
+        std::lock_guard<std::mutex> lock(m_RelaySendMutex);
+        if (context && m_RelaySender.Context == context) m_RelaySender = {};
+    }
+
     bool OsmiumTransport::EnableRelay(
         const uint8_t sessionToken[16],
         proto::PeerRole localRole,
-        RelaySendFunc sendFn,
+        RelaySender sender,
         const char* endpointLabel)
     {
-        if (IsLanPath() || !sessionToken || !sendFn || m_Closed.load()) return false;
+        if (IsLanPath() || !sessionToken || (!sender.Legacy && !sender.Callback) || m_Closed.load()) return false;
 
         std::unique_lock<std::mutex> upgradeLock(m_UpgradeMutex);
         if (m_Closed.load() || IsLanPath()) return false;
@@ -3137,7 +3143,7 @@ namespace osmium
         }
         {
             std::lock_guard<std::mutex> fnl(m_RelaySendMutex);
-            m_RelaySendFn = std::move(sendFn);
+            if (!m_Closed.load()) m_RelaySender = sender;
         }
         {
             std::lock_guard<std::mutex> st(m_StatsMutex);
@@ -3637,15 +3643,19 @@ namespace osmium
 
         if (forceRelay || m_RelayMode.load(std::memory_order_acquire))
         {
-            RelaySendFunc fn;
+            if (wireLen > INT32_MAX) return false;
+            const auto length = static_cast<int32_t>(wireLen);
+            OsmiumRelaySendCallback legacy{};
             {
-                std::lock_guard<std::mutex> rl(m_RelaySendMutex);
-                fn = m_RelaySendFn;
+                std::lock_guard<std::mutex> lock(m_RelaySendMutex);
+                if (m_Closed.load(std::memory_order_acquire)) return false;
+                // Hold the binding lock until the callback returns so clearing it drains the borrowed context.
+                if (m_RelaySender.Callback)
+                    return m_RelaySender.Callback(m_RelaySender.Context, wireBuf, length, dropGroupId) != 0;
+                legacy = m_RelaySender.Legacy;
             }
-            if (fn && !m_Closed.load(std::memory_order_acquire))
-            {
-                return fn(wireBuf, wireLen, dropGroupId);
-            }
+            if (legacy && !m_Closed.load(std::memory_order_acquire))
+                return legacy(wireBuf, length, dropGroupId) != 0;
             if (forceRelay || m_RelayMode.load(std::memory_order_acquire)) return false;
         }
 

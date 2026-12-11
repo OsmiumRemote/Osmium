@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{A8BA3F5D-F215-4F04-AED6-B27BD16C33CB}</ProjectGuid>
+    <RootNamespace>Osmium.Updater</RootNamespace>
+    <TargetName>Osmium.Updater</TargetName>
+    <MinimalCoreWin>true</MinimalCoreWin>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <WindowsTargetPlatformMinVersion>10.0.19041.0</WindowsTargetPlatformMinVersion>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <WindowsAppSdkAutoInitialize>true</WindowsAppSdkAutoInitialize>
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>true</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+    <UseWinUI>true</UseWinUI>
+    <ApplicationType>Windows Store</ApplicationType>
+    <ApplicationTypeRevision>10.0</ApplicationTypeRevision>
+    <AppContainerApplication>false</AppContainerApplication>
+    <AppxPackage>false</AppxPackage>
+    <CppWinRTOptimized>true</CppWinRTOptimized>
+    <CppWinRTRootNamespaceAutoMerge>true</CppWinRTRootNamespaceAutoMerge>
+    <CppWinRTLibs>true</CppWinRTLibs>
+    <CppWinRTBuildModule>true</CppWinRTBuildModule>
+    <CppWinRTUsePrefixes>false</CppWinRTUsePrefixes>
+    <CppWinRTProjectLanguage>C++/WinRT</CppWinRTProjectLanguage>
+    <MinimumVisualStudioVersion>18.11</MinimumVisualStudioVersion>
+    <EnableNativePackageReferenceSupport>true</EnableNativePackageReferenceSupport>
+  </PropertyGroup>
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|ARM64">
+      <Configuration>Debug</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|ARM64">
+      <Configuration>Release</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <MultiProcMIDL>true</MultiProcMIDL>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgEnabled>true</VcpkgEnabled>
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgTriplet Condition="'$(Platform)' == 'x64'">x64-windows-custom</VcpkgTriplet>
+    <VcpkgTriplet Condition="'$(Platform)' == 'ARM64'">arm64-windows-custom</VcpkgTriplet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp23</LanguageStandard>
+      <LanguageStandard_C>stdclatest</LanguageStandard_C>
+      <BuildStlModules>true</BuildStlModules>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <DebugInformationFormat>OldStyle</DebugInformationFormat>
+      <AdditionalOptions>%(AdditionalOptions) /bigobj</AdditionalOptions>
+      <WarningLevel>Level4</WarningLevel>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;DISABLE_XAML_GENERATED_MAIN;WINRT_ENABLE_LEGACY_COM;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>bcrypt.lib;crypt32.lib;version.lib;winhttp.lib;ole32.lib;uuid.lib;advapi32.lib;shell32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CppWinRT" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="main.cpp" />
+    <ClInclude Include="XamlGeneratedWorkaround.h" />
+    <Page Include="UI\UpdaterWindow.xaml" />
+    <ClInclude Include="UI\UpdaterWindow.xaml.h">
+      <DependentUpon>UpdaterWindow.xaml</DependentUpon>
+    </ClInclude>
+    <Midl Include="UI\UpdaterWindow.idl">
+      <DependentUpon>UpdaterWindow.xaml</DependentUpon>
+    </Midl>
+    <ClCompile Include="UI\UpdaterWindow.xaml.cpp">
+      <DependentUpon>UpdaterWindow.xaml</DependentUpon>
+    </ClCompile>
+    <ClCompile Include="..\Osmium.App\Core\AppVersionInfo.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\UpdateModels.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\DpapiStorage.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\DpapiStorage.cpp" />
+    <ClCompile Include="..\Osmium.App\Core\UpdatePathPolicy.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\UpdatePathPolicy.cpp" />
+    <ClCompile Include="..\Osmium.App\Core\UpdateHandoff.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\UpdateHandoff.cpp" />
+    <ClCompile Include="..\Osmium.App\Core\WindowsUpdateLocation.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\WindowsUpdateLocation.cpp" />
+    <ClCompile Include="..\Osmium.App\Core\ReleaseIndex.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\ReleaseIndex.cpp" />
+    <ClCompile Include="..\Osmium.App\Core\UpdateDownloadClient.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\UpdateDownloadClient.cpp" />
+    <ClCompile Include="..\Osmium.App\Core\UpdateTransaction.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\UpdateTransaction.cpp" />
+    <ClCompile Include="..\Osmium.App\Core\LocalizationService.ixx" />
+    <ClCompile Include="..\Osmium.App\Core\LocalizationService.cpp" />
+    <ClCompile Include="InstalledService.ixx" />
+    <ClCompile Include="InstalledService.cpp" />
+    <ResourceCompile Include="..\Osmium.App\Core\UpdatePublicKey.rc" Condition="'$(OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE)' != '' and Exists('$(OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE)')">
+      <PreprocessorDefinitions>OSMIUM_UPDATE_PUBLIC_KEY_FILE="$(OSMIUM_WINDOWS_UPDATE_PUBLIC_KEY_FILE)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ResourceCompile>
+    <PRIResource Include="..\Osmium.App\Strings\en-US\Resources.resw" />
+    <PRIResource Include="..\Osmium.App\Strings\zh-CN\Resources.resw" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <PropertyGroup>
+    <VcpkgRoot Condition="'$(VcpkgRoot)' == ''">$(VCPKG_ROOT)</VcpkgRoot>
+  </PropertyGroup>
+  <Import Project="$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets" Condition="'$(VcpkgPropsImported)' != 'true' and '$(VcpkgRoot)' != '' and Exists('$(VcpkgRoot)\scripts\buildsystems\msbuild\vcpkg.targets')" />
+  <!-- Inject module imports into XAML-generated source files -->
+  <Target Name="InjectModuleImportsIntoXamlGenerated" AfterTargets="ComputeXamlGeneratedCompileInputs" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <ClCompile Update="@(ClCompile)" Condition="'%(Filename)' == 'XamlTypeInfo.g' or '%(Filename)' == 'XamlTypeInfo.Impl.g' or '%(Filename)' == 'XamlMetaDataProvider' or '%(Filename)' == 'XamlLibMetadataProvider.g'">
+        <PrecompiledHeader>NotUsing</PrecompiledHeader>
+        <!-- windows.h must precede the generated-code workaround because the XamlCompiler WinMain depends on it. -->
+        <ForcedIncludeFiles>windows.h;$(MSBuildProjectDirectory)\XamlGeneratedWorkaround.h</ForcedIncludeFiles>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+</Project>

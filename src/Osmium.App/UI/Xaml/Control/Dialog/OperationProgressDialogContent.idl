@@ -1,0 +1,11 @@
+﻿namespace Osmium.UI.Xaml.Control.Dialog
+{
+    [default_interface]
+    runtimeclass OperationProgressDialogContent : Microsoft.UI.Xaml.Controls.UserControl
+    {
+        OperationProgressDialogContent();
+        void SetDescription(String description);
+        void UpdateProgress(UInt64 current, UInt64 total);
+        void CompleteOperation(Boolean success, String message);
+    }
+}

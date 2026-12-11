@@ -1,0 +1,11 @@
+import "ViewModels/FileTransferViewModel.idl";
+
+namespace Osmium.UI.Xaml.View.Pages
+{
+    [default_interface]
+    runtimeclass FileTransferPage : Microsoft.UI.Xaml.Controls.Page
+    {
+        FileTransferPage();
+        Osmium.ViewModels.FileTransferViewModel ViewModel { get; };
+    }
+}

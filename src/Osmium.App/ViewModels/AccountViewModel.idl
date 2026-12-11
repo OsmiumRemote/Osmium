@@ -1,0 +1,79 @@
+import "ViewModels/ListEntry.idl";
+import "ViewModels/PageActionViewModel.idl";
+import "ViewModels/RemoteDeviceEntry.idl";
+
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass AccountViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        AccountViewModel();
+        String AccountSecurityStatus;
+        String NewAccountEmail;
+        String CurrentAccountPassword;
+        String EmailChangeCode;
+        String PasswordConfirmEmail;
+        String PasswordSetCode;
+        String NewAccountPassword;
+        String RecoveryEmail;
+        String RecoveryEmailCode;
+        String AccountLockCode;
+        String AccountEmail;
+        Int32 RecoveryChannelIndex;
+        String ConfirmEmail;
+        String RecoveryCode;
+        String NewPassword;
+        String RecoveryTokenStatus;
+        String AccountPassword;
+        String RegistrationUsername;
+        String RegistrationCode;
+        String LoginKey;
+        String TwoFaCode;
+        Microsoft.UI.Xaml.Visibility TwoFaCodeVisibility;
+        String TwoFaPassword;
+        String TwoFaSetupCode;
+        String TwoFaSetupInfo;
+        String LoginKeyConfirmEmail;
+        String LoginKeyCreateCode;
+        String LoginKeyCreateName;
+        String NewLoginKeyValue;
+        String AccountStatus;
+        Boolean IsSignedIn;
+        String QrStatus;
+        Microsoft.UI.Xaml.Media.ImageSource QrImageSource;
+        Microsoft.UI.Xaml.Visibility QrImageVisibility;
+        String AccountUsername;
+        String BlacklistStatus;
+        String AccountHistoryStatus;
+        Int32 OauthProviderIndex;
+        Microsoft.UI.Xaml.Visibility OAuthGoogleVisibility;
+        Microsoft.UI.Xaml.Visibility OAuthQqVisibility;
+        Microsoft.UI.Xaml.Visibility OAuthWechatVisibility;
+        Windows.Foundation.Collections.IObservableVector<ListEntry> LoginKeys { get; };
+        ListEntry SelectedLoginKeys;
+        Windows.Foundation.Collections.IObservableVector<ListEntry> Blacklist { get; };
+        ListEntry SelectedBlacklist;
+        Windows.Foundation.Collections.IObservableVector<String> LoginHistory { get; };
+        Windows.Foundation.Collections.IObservableVector<String> RemoteHistory { get; };
+        Windows.Foundation.Collections.IObservableVector<RemoteDeviceEntry> ManagedDevices { get; };
+        RemoteDeviceEntry SelectedManagedDevice;
+        String ManagedDeviceCountText { get; };
+        String ManagedDeviceStatus;
+        Int32 ManagedDevicePageOffset { get; };
+        Boolean IsManagedDevicePageLoading;
+        Boolean CanRefreshManagedDevices { get; };
+        Boolean HasPreviousManagedDevicePage { get; };
+        Boolean HasNextManagedDevicePage { get; };
+        void UpdateManagedDevicePage(Windows.Foundation.Collections.IVectorView<RemoteDeviceEntry> entries,
+                                    String countText, Int32 offset, Int32 nextOffset);
+        void RequestManagedDevicePage(Int32 offset);
+        void RequestPreviousManagedDevicePage();
+        void RequestNextManagedDevicePage();
+        void RequestRefreshManagedDevices();
+        void RequestManagedDeviceAction(String action, RemoteDeviceEntry device);
+        void RequestAction(Object sender, Microsoft.UI.Xaml.RoutedEventArgs args);
+        event Windows.Foundation.EventHandler<Object> ActionRequested;
+        event Windows.Foundation.EventHandler<Int32> ManagedDevicePageRequested;
+        event Windows.Foundation.TypedEventHandler<RemoteDeviceEntry, String> ManagedDeviceActionRequested;
+    }
+}

@@ -1,0 +1,14 @@
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass DeviceRenameDialogViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        DeviceRenameDialogViewModel(String originalName, String customName, String hintText);
+        String OriginalName { get; };
+        String CustomName;
+        String HintText { get; };
+        String ErrorText;
+        Microsoft.UI.Xaml.Visibility ErrorVisibility { get; };
+        event Microsoft.UI.Xaml.Data.PropertyChangedEventHandler PropertyChanged;
+    }
+}

@@ -1,0 +1,17 @@
+import "ViewModels/RemoteHomeViewModel.idl";
+
+namespace Osmium.UI.Xaml.View.Pages
+{
+    [default_interface]
+    runtimeclass RemoteHomePage : Microsoft.UI.Xaml.Controls.Page
+    {
+        RemoteHomePage();
+        Osmium.ViewModels.RemoteHomeViewModel ViewModel { get; };
+        String InputLabel(Boolean enabled);
+        String AudioLabel(Boolean enabled);
+        String RemoteAccessLabel(Boolean enabled);
+        Microsoft.UI.Xaml.Visibility BadgeVisibility(Int32 state, Boolean connected, Boolean hosting);
+        Microsoft.UI.Xaml.Visibility HostingVisibility(Boolean hosting);
+        Boolean CanChangeHost(Boolean hosting);
+    }
+}

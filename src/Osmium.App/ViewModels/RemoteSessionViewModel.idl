@@ -1,0 +1,37 @@
+﻿import "ViewModels/RemoteDisplayTabEntry.idl";
+
+namespace Osmium.ViewModels
+{
+    [default_interface]
+    runtimeclass RemoteSessionViewModel : Microsoft.UI.Xaml.Data.INotifyPropertyChanged
+    {
+        RemoteSessionViewModel();
+        String StatusText;
+        String StatsText;
+        String HostTitle;
+        String MouseStatus;
+        Boolean SharedClipboard;
+        Boolean FileTransfer;
+        String TransferStatus;
+        Microsoft.UI.Xaml.Visibility TransferVisibility{ get; };
+        String VolumeLabel;
+        Boolean Waiting;
+        Microsoft.UI.Xaml.Visibility WaitingVisibility{ get; };
+        Boolean ShowStats;
+        Microsoft.UI.Xaml.Visibility StatsVisibility{ get; };
+        Double Volume;
+        Boolean Muted;
+        Boolean InputEnabled;
+        String KeyboardText;
+        String SecureDesktopText;
+        String HostNotice;
+        Boolean HostDisplayControlsEnabled;
+        Boolean DisplaySwitchEnabled;
+        Boolean HostPrivacyAllowed;
+        Boolean HostPrivacyActive;
+        Boolean DriverManagementAllowed;
+        Microsoft.UI.Xaml.Visibility SecureDesktopVisibility{ get; };
+        Microsoft.UI.Xaml.Visibility HostNoticeVisibility{ get; };
+        Windows.Foundation.Collections.IObservableVector<RemoteDisplayTabEntry> DisplayTabs{ get; };
+    }
+}

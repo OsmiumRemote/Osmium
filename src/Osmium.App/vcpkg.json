@@ -1,0 +1,9 @@
+﻿{
+  "name": "osmium-app",
+  "dependencies": [
+    "brotli",
+    "libzip",
+    "zlib",
+    "libssh2"
+  ]
+}

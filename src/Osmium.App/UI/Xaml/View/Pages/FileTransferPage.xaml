@@ -1,0 +1,140 @@
+<Page
+    x:Class="Osmium.UI.Xaml.View.Pages.FileTransferPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Osmium.UI.Xaml.Control"
+    xmlns:vm="using:Osmium.ViewModels">
+
+    <Page.Resources>
+        <DataTemplate x:Key="ListEntryTemplate" x:DataType="vm:FileTransferEntryRow">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="0,4">
+                <FontIcon Glyph="{x:Bind Glyph}" FontSize="14" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{x:Bind ModifiedText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontSize="12" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" FontSize="12" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="FileTransferJobTemplate" x:DataType="vm:FileTransferJobRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto,Auto" Padding="0,8">
+                <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{x:Bind PercentText, Mode=OneWay}" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind Paths, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <ProgressBar Grid.Row="2" Grid.ColumnSpan="2" Value="{x:Bind Percent, Mode=OneWay}" Margin="0,6" />
+                <TextBlock Grid.Row="3" Text="{x:Bind Metrics, Mode=OneWay}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Row="3" Grid.Column="1" x:Uid="Xaml_FileTransfer_CancelJob_Content" Tag="{x:Bind CancelAction}" Visibility="{x:Bind CancelVisibility, Mode=OneWay}" Click="CancelJob_Click" />
+            </Grid>
+        </DataTemplate>
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="24,16,24,24" Spacing="16">
+            <StackPanel Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.TargetActionsVisibility, Mode=OneWay}">
+                    <Button x:Uid="Xaml_FileTransfer_BackToDevice_Content" Tag="BackToWorkspaceDevice" Click="{x:Bind ViewModel.RequestAction}" />
+                    <Button x:Uid="Xaml_FileTransfer_UseActiveSession_Content" Tag="UseActiveWorkspace" Click="{x:Bind ViewModel.RequestAction}" />
+                </StackPanel>
+                <TextBlock x:Uid="Xaml_FileTransfer_Title_Text" Style="{StaticResource OsmiumPageTitleStyle}" />
+                <TextBlock Text="{x:Bind ViewModel.TargetLabel, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Bind ViewModel.ConnectionStatus, Mode=OneWay}" TextWrapping="Wrap" />
+                <Button x:Uid="Xaml_FileTransfer_Enable_Content" Tag="EnableWorkspaceTransfer" Click="{x:Bind ViewModel.RequestAction}"
+                        Visibility="{x:Bind ViewModel.EnableTransferVisibility, Mode=OneWay}" />
+            </StackPanel>
+            <ComboBox x:Name="BrowserTabs" SelectedIndex="0" SelectionChanged="BrowserTabs_SelectionChanged" Visibility="Collapsed" HorizontalAlignment="Stretch">
+                <ComboBoxItem x:Uid="Xaml_FileTransfer_LocalTab_Content" />
+                <ComboBoxItem x:Uid="Xaml_FileTransfer_RemoteTab_Content" />
+            </ComboBox>
+            <Grid x:Name="BrowserPanes" ColumnSpacing="16" SizeChanged="BrowserPanes_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="RemotePaneColumn" Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="LocalPane" Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock x:Uid="Xaml_FileTransfer_LocalComputer_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <TextBlock Text="{x:Bind ViewModel.LocalPath, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                    <CommandBar DefaultLabelPosition="Right" Background="Transparent">
+                        <AppBarButton Icon="Up" x:Uid="Xaml_FileTransfer_LocalParent_Label" Tag="ParentLocalWorkspace" Click="LocalCommand_Click" IsEnabled="{x:Bind ViewModel.CanGoLocalParent, Mode=OneWay}" />
+                        <AppBarButton Icon="Folder" x:Uid="Xaml_FileTransfer_ChooseLocalFolder_Label" Tag="ChooseLocalWorkspaceFolder" Click="LocalCommand_Click" />
+                        <AppBarButton Icon="Refresh" x:Uid="Xaml_FileTransfer_RefreshLocal_Label" Tag="RefreshLocalWorkspace" Click="LocalCommand_Click" />
+                    </CommandBar>
+                    <ListView x:Name="LocalFiles" ItemsSource="{x:Bind ViewModel.LocalEntries}" ItemTemplate="{StaticResource ListEntryTemplate}"
+                              SelectionMode="Extended" SelectionChanged="LocalFiles_SelectionChanged" DoubleTapped="LocalFiles_DoubleTapped" KeyDown="LocalFiles_KeyDown" Height="240" HorizontalContentAlignment="Stretch" />
+                    <TextBlock Text="{x:Bind ViewModel.LocalStatus, Mode=OneWay}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Uid="Xaml_FileTransfer_OpenFolder_Content" Tag="OpenLocalWorkspaceSelection" Click="{x:Bind ViewModel.RequestAction}" IsEnabled="{x:Bind ViewModel.CanOpenLocal, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_FileTransfer_UploadSelected_Content" Tag="UploadLocalWorkspaceSelection" Click="{x:Bind ViewModel.RequestAction}" IsEnabled="{x:Bind ViewModel.CanUploadLocalSelection, Mode=OneWay}" />
+                    </StackPanel>
+                    <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                    <controls:VerticallyAlignedTextBox x:Uid="Xaml_Local_file_to_upload_Header" Text="{x:Bind ViewModel.WorkspaceUploadPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Uid="Xaml_FileTransfer_ChooseOneFile_Content" x:Name="chooseWorkspaceFileButton" Tag="ChooseWorkspaceFile" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanUpload, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_Upload_file_to_this_folder_Content" x:Name="uploadWorkspaceFileButton"  Tag="UploadWorkspaceFile" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanUpload, Mode=OneWay}" />
+                    </StackPanel>
+                    <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Uid="Xaml_FileTransfer_ChooseFiles_Content" Tag="ChooseWorkspaceFiles" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanUpload, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_FileTransfer_UploadSelected_Content" Tag="UploadChosenWorkspaceFiles" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanUpload, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_FileTransfer_ClearSelection_Content" Tag="ClearChosenWorkspaceFiles" Click="{x:Bind ViewModel.RequestAction}" />
+                    </StackPanel>
+                    <ListView ItemsSource="{x:Bind ViewModel.WorkspaceUploadFiles}" MaxHeight="115" SelectionMode="None" />
+                </StackPanel>
+            </Border>
+            <Border x:Name="RemotePane" AllowDrop="True" DragOver="RemotePane_DragOver" DragLeave="RemotePane_DragLeave" Drop="RemotePane_Drop" Grid.Column="1" Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock x:Uid="Xaml_Remote_file_workspace_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <Border x:Name="DropTargetHint" BorderThickness="1" BorderBrush="{ThemeResource TextFillColorSecondaryBrush}" CornerRadius="6" Padding="12" Opacity="0.65">
+                        <TextBlock x:Uid="Xaml_FileTransfer_DropFiles_Text" TextWrapping="Wrap" HorizontalAlignment="Center" />
+                    </Border>
+                    <controls:VerticallyAlignedTextBox x:Uid="Xaml_Remote_folder_path_Header" Text="{x:Bind ViewModel.WorkspaceRemotePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Uid="Xaml_FileTransfer_RemoteParent_Content" x:Name="parentWorkspaceButton" Tag="ParentWorkspace" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanBrowse, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_List_folder_Content" x:Name="listWorkspaceButton"  Tag="RefreshWorkspace" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanBrowse, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_Open_or_download_selected_Content" x:Name="openWorkspaceSelectionButton"  Tag="OpenWorkspaceSelection" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanOpenSelection, Mode=OneWay}" />
+                    </StackPanel>
+                    <ListView x:Name="RemoteFiles" ItemsSource="{x:Bind ViewModel.WorkspaceEntries}" ItemTemplate="{StaticResource ListEntryTemplate}"
+                              Height="240" SelectionMode="Extended" SelectionChanged="RemoteFiles_SelectionChanged" DoubleTapped="RemoteFiles_DoubleTapped" KeyDown="RemoteFiles_KeyDown" HorizontalContentAlignment="Stretch" />
+                    <Button x:Uid="Xaml_FileTransfer_DownloadSelected_Content" Tag="DownloadWorkspaceSelection" Click="{x:Bind ViewModel.RequestAction}" IsEnabled="{x:Bind ViewModel.CanDownloadSelection, Mode=OneWay}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Uid="Xaml_FileTransfer_PreviousPage_Content" Tag="PreviousWorkspacePage"
+                                IsEnabled="{x:Bind ViewModel.CanGoToPreviousRemotePage, Mode=OneWay}" Click="{x:Bind ViewModel.RequestAction}" />
+                        <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.RemotePageLabel, Mode=OneWay}" />
+                        <Button x:Uid="Xaml_FileTransfer_NextPage_Content" Tag="NextWorkspacePage"
+                                IsEnabled="{x:Bind ViewModel.CanGoToNextRemotePage, Mode=OneWay}" Click="{x:Bind ViewModel.RequestAction}" />
+                    </StackPanel>
+                    <controls:VerticallyAlignedTextBox x:Uid="Xaml_New_folder_name_Header" Text="{x:Bind ViewModel.WorkspaceNewFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Button x:Uid="Xaml_Create_remote_folder_Content" x:Name="createWorkspaceFolderButton"  Tag="CreateWorkspaceFolder" Click="{x:Bind ViewModel.RequestAction}"  IsEnabled="{x:Bind ViewModel.CanUpload, Mode=OneWay}" />
+                    <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.WorkspaceStatus, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+            </Grid>
+            <Border Padding="18,14" Style="{StaticResource OsmiumCardContainerStyle}">
+                <StackPanel Spacing="10">
+                    <TextBlock x:Uid="Xaml_FileTransfer_Queue_Text" Style="{StaticResource OsmiumSectionHeaderStyle}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox x:Uid="Xaml_FileTransfer_Concurrency_Header" SelectedIndex="{x:Bind ViewModel.ParallelismIndex, Mode=TwoWay}">
+                            <ComboBoxItem Content="1" />
+                            <ComboBoxItem Content="2" />
+                            <ComboBoxItem Content="3" />
+                            <ComboBoxItem Content="4" />
+                            <ComboBoxItem Content="5" />
+                            <ComboBoxItem Content="6" />
+                            <ComboBoxItem Content="7" />
+                            <ComboBoxItem Content="8" />
+                        </ComboBox>
+                        <Button x:Uid="Xaml_Cancel_transfers_Content" x:Name="cancelFileTransfersButton" Tag="CancelFileTransfers" Click="{x:Bind ViewModel.RequestAction}" IsEnabled="{x:Bind ViewModel.CanCancelAll, Mode=OneWay}" VerticalAlignment="Bottom" />
+                        <Button x:Uid="Xaml_FileTransfer_ClearFinished_Content" x:Name="clearFileTransfersButton" Tag="ClearFileTransfers" Click="{x:Bind ViewModel.RequestAction}" IsEnabled="{x:Bind ViewModel.CanClearFinished, Mode=OneWay}" VerticalAlignment="Bottom" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <ProgressBar Value="{x:Bind ViewModel.BatchPercent, Mode=OneWay}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.BatchPercentText, Mode=OneWay}" />
+                    </Grid>
+                    <ListView ItemsSource="{x:Bind ViewModel.TransferQueue}" ItemTemplate="{StaticResource FileTransferJobTemplate}"
+                              MaxHeight="360" SelectionMode="None" HorizontalContentAlignment="Stretch" />
+                    <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.FileTransferQueueStatus, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
