@@ -166,6 +166,7 @@
   <data name="Set_UiFullscreen" xml:space="preserve"><value>全屏</value></data>
   <data name="Set_KeepAwake" xml:space="preserve"><value>防止电脑休眠</value></data>
   <data name="Set_KeepAwakeDesc" xml:space="preserve"><value>Osmium运行时阻止电脑因空闲自动休眠，保持远程访问可用</value></data>
+  <data name="Set_ConfirmRemoteWindowClose" xml:space="preserve"><value>关闭远控窗口前确认</value></data>
   <data name="Set_CloseToTray" xml:space="preserve"><value>关闭时隐藏到系统托盘</value></data>
   <data name="Set_HideToTrayOnMinimize" xml:space="preserve"><value>最小化时直接隐藏到系统托盘</value></data>
   <data name="Set_ShowLaunchAnimation" xml:space="preserve"><value>开屏动画</value></data>
@@ -507,6 +508,8 @@
   <data name="Set_BossKeyAlt" xml:space="preserve"><value>Alt</value></data>
   <data name="Set_BossKeyShift" xml:space="preserve"><value>Shift</value></data>
   <data name="Set_BossKeyWin" xml:space="preserve"><value>Win</value></data>
+  <data name="Session_ConfirmWindowCloseTitle" xml:space="preserve"><value>关闭远控窗口？</value></data>
+  <data name="Session_ConfirmWindowCloseMessage" xml:space="preserve"><value>关闭窗口会断开这条远程连接。</value></data>
   <data name="Session_DisconnectBtn" xml:space="preserve"><value>断开远程连接</value></data>
   <data name="Session_DisconnectTooltip" xml:space="preserve"><value>退出远程控制</value></data>
   <data name="Session_DebugInfoTitle" xml:space="preserve"><value>实时连接与网络调试信息</value></data>

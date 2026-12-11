@@ -1498,6 +1498,7 @@ public sealed partial class RemoteSessionWindow : Window
 
     private void DisconnectBtn_Click(object sender, RoutedEventArgs e)
     {
+        AppWindow.Closing -= RemoteSessionWindow_Closing;
         Close();
     }
 }

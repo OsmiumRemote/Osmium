@@ -166,6 +166,7 @@
   <data name="Set_UiFullscreen" xml:space="preserve"><value>Fullscreen</value></data>
   <data name="Set_KeepAwake" xml:space="preserve"><value>Prevent Computer Sleep</value></data>
   <data name="Set_KeepAwakeDesc" xml:space="preserve"><value>Keep this PC available for remote access by preventing automatic sleep while Osmium is running</value></data>
+  <data name="Set_ConfirmRemoteWindowClose" xml:space="preserve"><value>Confirm before closing a remote window</value></data>
   <data name="Set_CloseToTray" xml:space="preserve"><value>Hide to System Tray on Close</value></data>
   <data name="Set_HideToTrayOnMinimize" xml:space="preserve"><value>Hide Directly to System Tray on Minimize</value></data>
   <data name="Set_ShowLaunchAnimation" xml:space="preserve"><value>Launch Animation</value></data>
@@ -507,6 +508,8 @@
   <data name="Set_BossKeyAlt" xml:space="preserve"><value>Alt</value></data>
   <data name="Set_BossKeyShift" xml:space="preserve"><value>Shift</value></data>
   <data name="Set_BossKeyWin" xml:space="preserve"><value>Win</value></data>
+  <data name="Session_ConfirmWindowCloseTitle" xml:space="preserve"><value>Close the remote window?</value></data>
+  <data name="Session_ConfirmWindowCloseMessage" xml:space="preserve"><value>Closing this window will disconnect this remote session.</value></data>
   <data name="Session_DisconnectBtn" xml:space="preserve"><value>Disconnect Remote</value></data>
   <data name="Session_DisconnectTooltip" xml:space="preserve"><value>Exit remote control</value></data>
   <data name="Session_DebugInfoTitle" xml:space="preserve"><value>Live Connection &amp; Network Diagnostics</value></data>

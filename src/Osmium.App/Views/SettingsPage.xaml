@@ -125,6 +125,14 @@
 
                                 <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
 
+                                <controls:SettingsRowCard x:Name="RowConfirmRemoteWindowClose" IsGrouped="True" ShowIcon="False">
+                                    <ToggleSwitch x:Name="ConfirmRemoteWindowCloseSwitch"
+                                                  Style="{StaticResource OsmiumCompactToggleStyle}"
+                                                  Toggled="SettingSwitch_Toggled" />
+                                </controls:SettingsRowCard>
+
+                                <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />
+
                                 <controls:SettingsRowCard x:Name="RowShowLaunchAnimation" IsGrouped="True" ShowIcon="False">
                                     <ToggleSwitch x:Name="ShowLaunchAnimationSwitch"
                                                   Style="{StaticResource OsmiumCompactToggleStyle}"
