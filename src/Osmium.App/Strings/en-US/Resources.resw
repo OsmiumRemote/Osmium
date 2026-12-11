@@ -56,6 +56,7 @@
   <data name="Nav_GamepadMapper" xml:space="preserve"><value>Gamepad Mapper</value></data>
   <data name="Nav_Settings" xml:space="preserve"><value>Settings</value></data>
   <data name="Title_HostStreaming" xml:space="preserve"><value>Remote Session Active</value></data>
+  <data name="Nav_LocalDeviceBadge" xml:space="preserve"><value>This device</value></data>
   <data name="Status_Online" xml:space="preserve"><value>Online</value></data>
   <data name="Status_Offline" xml:space="preserve"><value>Offline</value></data>
   <data name="Status_Streaming" xml:space="preserve"><value>Streaming</value></data>

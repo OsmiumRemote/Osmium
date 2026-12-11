@@ -711,6 +711,8 @@ class _SidebarList extends ConsumerWidget {
         SidebarTile(
           icon: CupertinoIcons.desktopcomputer,
           label: localName,
+          deviceOnline: online,
+          trailing: const _SidebarDeviceTag('本机', outlined: true),
           selected: destination == ShellDestination.localDevice,
           onTap: () => onSelect(ShellDestination.localDevice),
         ),
@@ -718,9 +720,13 @@ class _SidebarList extends ConsumerWidget {
           for (final p in peers)
             SidebarTile(
               icon: CupertinoIcons.desktopcomputer,
-              label: p.isBeingControlled ? '● ${p.displayName}' : p.displayName,
+              label: p.displayName,
+              deviceOnline: p.isOnline,
               tooltip: '${p.displayName} - ${p.isOnline ? '在线' : '离线'}',
               dimmed: !p.isOnline,
+              trailing: p.isBeingControlled
+                  ? const _SidebarDeviceTag('被控中')
+                  : null,
               selected: destination == ShellDestination.peer(p.deviceId),
               onTap: () => onSelect(ShellDestination.peer(p.deviceId)),
             ),
@@ -730,6 +736,7 @@ class _SidebarList extends ConsumerWidget {
         SidebarTile(
           icon: CupertinoIcons.bolt_horizontal_circle,
           label: '开始协助',
+          alignDeviceIcon: true,
           selected: destination == ShellDestination.connect,
           onTap: () => onSelect(ShellDestination.connect),
           trailing: online
@@ -743,16 +750,52 @@ class _SidebarList extends ConsumerWidget {
         SidebarTile(
           icon: CupertinoIcons.square_grid_2x2,
           label: '快速启动',
+          alignDeviceIcon: true,
           selected: destination == ShellDestination.quickLaunch,
           onTap: () => onSelect(ShellDestination.quickLaunch),
         ),
         SidebarTile(
           icon: CupertinoIcons.game_controller,
           label: '手柄映射',
+          alignDeviceIcon: true,
           selected: destination == ShellDestination.gamepad,
           onTap: () => onSelect(ShellDestination.gamepad),
         ),
       ],
+    );
+  }
+}
+
+class _SidebarDeviceTag extends StatelessWidget {
+  const _SidebarDeviceTag(this.label, {this.outlined = false});
+
+  final String label;
+  final bool outlined;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(
+      label,
+      style: TextStyle(
+        color: OsmiumMacTheme.secondaryText(context),
+        fontSize: 11,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(left: 6),
+      child: outlined
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: OsmiumMacTheme.cardFill(context),
+                border: Border.all(color: OsmiumMacTheme.cardStroke(context)),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                child: text,
+              ),
+            )
+          : text,
     );
   }
 }
@@ -823,6 +866,8 @@ class SidebarTile extends StatefulWidget {
     required this.onTap,
     this.tooltip,
     this.trailing,
+    this.deviceOnline,
+    this.alignDeviceIcon = false,
     this.dimmed = false,
   });
 
@@ -832,6 +877,8 @@ class SidebarTile extends StatefulWidget {
   final VoidCallback onTap;
   final String? tooltip;
   final Widget? trailing;
+  final bool? deviceOnline;
+  final bool alignDeviceIcon;
   final bool dimmed;
 
   @override
@@ -839,6 +886,9 @@ class SidebarTile extends StatefulWidget {
 }
 
 class _SidebarTileState extends State<SidebarTile> {
+  static const double _statusDotSize = 7;
+  static const double _statusDotSpacing = 7;
+
   bool _hover = false;
   bool _focused = false;
 
@@ -875,6 +925,24 @@ class _SidebarTileState extends State<SidebarTile> {
             opacity: widget.dimmed ? 0.55 : 1,
             child: Row(
               children: [
+                if (widget.deviceOnline case final deviceOnline?) ...[
+                  Semantics(
+                    label: deviceOnline ? '在线' : '离线',
+                    child: SizedBox.square(
+                      dimension: _statusDotSize,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: deviceOnline
+                              ? OsmiumMacTheme.success
+                              : OsmiumMacTheme.secondaryText(context),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: _statusDotSpacing),
+                ] else if (widget.alignDeviceIcon)
+                  const SizedBox(width: _statusDotSize + _statusDotSpacing),
                 GlassIconTile(
                   icon: widget.icon,
                   color: widget.selected

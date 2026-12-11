@@ -77,88 +77,43 @@
             <NavigationView.MenuItems>
                 <NavigationViewItemHeader x:Name="NavHeaderThisDevice" />
 
-                <NavigationViewItem x:Name="NavOverviewItem" Tag="DeviceOverview">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xF35A;"
-                                  FontFamily="{StaticResource FluentIconsFont}"
-                                  Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                  RenderTransformOrigin="0.5,0.5">
-                            <FontIcon.RenderTransform>
-                                <ScaleTransform ScaleX="1.28" ScaleY="1.28" />
-                            </FontIcon.RenderTransform>
-                        </FontIcon>
-                    </NavigationViewItem.Icon>
+                <NavigationViewItem x:Name="NavOverviewItem" Tag="DeviceOverview" HorizontalContentAlignment="Stretch">
                     <NavigationViewItem.Content>
-                        <TextBlock x:Name="NavOverviewText"
-                                   FontFamily="{StaticResource AppGlobalFont}"
-                                   TextTrimming="CharacterEllipsis"
-                                   TextWrapping="NoWrap" />
+                        <controls:DevicePresenceLabel x:Name="NavOverviewLabel" />
                     </NavigationViewItem.Content>
                 </NavigationViewItem>
 
                 <NavigationViewItemHeader x:Name="NavHeaderRemote" />
 
                 <NavigationViewItem x:Name="NavRemoteConnectItem" Tag="RemoteConnect">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xEABB;"
-                                  FontFamily="{StaticResource FluentIconsFont}"
-                                  Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                  RenderTransformOrigin="0.5,0.5">
-                            <FontIcon.RenderTransform>
-                                <ScaleTransform ScaleX="1.28" ScaleY="1.28" />
-                            </FontIcon.RenderTransform>
-                        </FontIcon>
-                    </NavigationViewItem.Icon>
-                    <NavigationViewItem.Content>
-                        <TextBlock x:Name="NavRemoteConnectText"
-                                   FontFamily="{StaticResource AppGlobalFont}"
-                                   TextTrimming="CharacterEllipsis"
-                                   TextWrapping="NoWrap" />
-                    </NavigationViewItem.Content>
+                    <controls:DevicePresenceLabel x:Name="NavRemoteConnectText">
+                        <controls:DevicePresenceLabel.ShortcutIcon>
+                            <FontIcon Glyph="&#xEABB;" FontSize="20" FontFamily="{StaticResource FluentIconsFont}" />
+                        </controls:DevicePresenceLabel.ShortcutIcon>
+                    </controls:DevicePresenceLabel>
                 </NavigationViewItem>
 
                 <NavigationViewItem x:Name="NavQuickLaunchItem" Tag="QuickLaunch">
-                    <NavigationViewItem.Icon>
-                        <PathIcon Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                  Data="M2.5,1 H6.5 A1.5,1.5 0 0 1 8,2.5 V6.5 A1.5,1.5 0 0 1 6.5,8 H2.5 A1.5,1.5 0 0 1 1,6.5 V2.5 A1.5,1.5 0 0 1 2.5,1 Z M11.5,1 H15.5 A1.5,1.5 0 0 1 17,2.5 V6.5 A1.5,1.5 0 0 1 15.5,8 H11.5 A1.5,1.5 0 0 1 10,6.5 V2.5 A1.5,1.5 0 0 1 11.5,1 Z M2.5,10 H6.5 A1.5,1.5 0 0 1 8,11.5 V15.5 A1.5,1.5 0 0 1 6.5,17 H2.5 A1.5,1.5 0 0 1 1,15.5 V11.5 A1.5,1.5 0 0 1 2.5,10 Z M11.5,10 H15.5 A1.5,1.5 0 0 1 17,11.5 V15.5 A1.5,1.5 0 0 1 15.5,17 H11.5 A1.5,1.5 0 0 1 10,15.5 V11.5 A1.5,1.5 0 0 1 11.5,10 Z" />
-                    </NavigationViewItem.Icon>
-                    <NavigationViewItem.Content>
-                        <TextBlock x:Name="NavQuickLaunchText"
-                                   FontFamily="{StaticResource AppGlobalFont}"
-                                   TextTrimming="CharacterEllipsis"
-                                   TextWrapping="NoWrap" />
-                    </NavigationViewItem.Content>
+                    <controls:DevicePresenceLabel x:Name="NavQuickLaunchText">
+                        <controls:DevicePresenceLabel.ShortcutIcon>
+                            <PathIcon Foreground="{ThemeResource TextFillColorPrimaryBrush}" Data="M2.5,1 H6.5 A1.5,1.5 0 0 1 8,2.5 V6.5 A1.5,1.5 0 0 1 6.5,8 H2.5 A1.5,1.5 0 0 1 1,6.5 V2.5 A1.5,1.5 0 0 1 2.5,1 Z M11.5,1 H15.5 A1.5,1.5 0 0 1 17,2.5 V6.5 A1.5,1.5 0 0 1 15.5,8 H11.5 A1.5,1.5 0 0 1 10,6.5 V2.5 A1.5,1.5 0 0 1 11.5,1 Z M2.5,10 H6.5 A1.5,1.5 0 0 1 8,11.5 V15.5 A1.5,1.5 0 0 1 6.5,17 H2.5 A1.5,1.5 0 0 1 1,15.5 V11.5 A1.5,1.5 0 0 1 2.5,10 Z M11.5,10 H15.5 A1.5,1.5 0 0 1 17,11.5 V15.5 A1.5,1.5 0 0 1 15.5,17 H11.5 A1.5,1.5 0 0 1 10,15.5 V11.5 A1.5,1.5 0 0 1 11.5,10 Z" />
+                        </controls:DevicePresenceLabel.ShortcutIcon>
+                    </controls:DevicePresenceLabel>
                 </NavigationViewItem>
 
                 <NavigationViewItem x:Name="NavGamepadItem" Tag="GamepadMapper">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xEEB9;"
-                                  FontFamily="{StaticResource FluentIconsFont}"
-                                  Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                  RenderTransformOrigin="0.5,0.5">
-                            <FontIcon.RenderTransform>
-                                <ScaleTransform ScaleX="1.28" ScaleY="1.28" />
-                            </FontIcon.RenderTransform>
-                        </FontIcon>
-                    </NavigationViewItem.Icon>
-                    <NavigationViewItem.Content>
-                        <TextBlock x:Name="NavGamepadText"
-                                   FontFamily="{StaticResource AppGlobalFont}"
-                                   TextTrimming="CharacterEllipsis"
-                                   TextWrapping="NoWrap" />
-                    </NavigationViewItem.Content>
+                    <controls:DevicePresenceLabel x:Name="NavGamepadText">
+                        <controls:DevicePresenceLabel.ShortcutIcon>
+                            <FontIcon Glyph="&#xEEB9;" FontSize="20" FontFamily="{StaticResource FluentIconsFont}" />
+                        </controls:DevicePresenceLabel.ShortcutIcon>
+                    </controls:DevicePresenceLabel>
                 </NavigationViewItem>
                 <NavigationViewItem x:Name="NavPortMappingItem" Tag="PortMapping">
-                    <NavigationViewItem.Icon>
-                        <PathIcon Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                  Data="M1,3 H7 V7 H1 Z M13,11 H19 V15 H13 Z M7,5 H12 Q16,5 16,9 V11 M13,13 H8 Q4,13 4,9 V7" />
-                    </NavigationViewItem.Icon>
-                    <NavigationViewItem.Content>
-                        <TextBlock x:Name="NavPortMappingText"
-                                   FontFamily="{StaticResource AppGlobalFont}"
-                                   TextTrimming="CharacterEllipsis"
-                                   TextWrapping="NoWrap" />
-                    </NavigationViewItem.Content>
+                    <controls:DevicePresenceLabel x:Name="NavPortMappingText">
+                        <controls:DevicePresenceLabel.ShortcutIcon>
+                            <PathIcon Foreground="{ThemeResource TextFillColorPrimaryBrush}" Data="M1,3 H7 V7 H1 Z M13,11 H19 V15 H13 Z M7,5 H12 Q16,5 16,9 V11 M13,13 H8 Q4,13 4,9 V7" />
+                        </controls:DevicePresenceLabel.ShortcutIcon>
+                    </controls:DevicePresenceLabel>
                 </NavigationViewItem>
                 <NavigationViewItemHeader x:Name="NavHeaderLan" />
                 <NavigationViewItem x:Name="NavLanItem" Tag="LanDevices">
@@ -216,9 +171,6 @@
                     <Frame.ContentTransitions>
                         <TransitionCollection />
                     </Frame.ContentTransitions>
-                    <Frame.RenderTransform>
-                        <TranslateTransform x:Name="ContentFrameTranslate" Y="0" />
-                    </Frame.RenderTransform>
                 </Frame>
             </Grid>
         </NavigationView>
