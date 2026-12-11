@@ -2540,11 +2540,16 @@ namespace winrt::Osmium::implementation
         next.reserve(devices.size());
         for (auto const& device : devices)
         {
-            std::wstring text = device.deviceName + L" · " +
-                ::Osmium::Core::DeviceIdentity::FormatDeviceId(device.deviceId) + L" · " + device.osVersion;
-            text += L" · " + ::Osmium::Core::LocalizationService::GetString(device.online ? L"Status_Online" : L"Status_Offline");
-            if (device.isBeingControlled) text += L" · In session";
-            auto entry = RemoteDeviceEntry(device.deviceId, text, device.deviceName, device.online);
+            // Preserve the legacy card's detail order and show a dash when the server has no last-IP value.
+            const auto status = ::Osmium::Core::LocalizationService::GetString(
+                device.isBeingControlled ? L"Status_Streaming" : (device.online ? L"Status_Online" : L"Status_Offline"));
+            const std::wstring_view lastIp(device.lastIp);
+            const auto firstIpCharacter = lastIp.find_first_not_of(L" \t\r\n");
+            const std::wstring_view ipText = firstIpCharacter == std::wstring_view::npos ? std::wstring_view{ L"-" } : lastIp;
+            const auto detail = status + L" - " + device.osVersion + L" - " + std::wstring(ipText);
+            const auto displayText = device.deviceName + L" - " +
+                ::Osmium::Core::DeviceIdentity::FormatDeviceId(device.deviceId);
+            auto entry = RemoteDeviceEntry(device.deviceId, displayText, device.deviceName, detail, device.online);
             if (previous && entry.DeviceId() == selectedId) selected = entry;
             next.push_back(std::move(entry));
         }

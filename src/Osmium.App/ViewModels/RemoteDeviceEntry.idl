@@ -4,9 +4,11 @@ namespace Osmium.ViewModels
     runtimeclass RemoteDeviceEntry
     {
         RemoteDeviceEntry(String deviceId, String displayText, String name, Boolean online);
+        RemoteDeviceEntry(String deviceId, String displayText, String name, String detailText, Boolean online);
         String DeviceId { get; };
         String DisplayText { get; };
         String Name { get; };
+        String DetailText { get; };
         Boolean Online { get; };
     }
 }
