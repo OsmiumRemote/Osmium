@@ -2305,9 +2305,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get securityCheckCancelled => 'Security check cancelled';
 
   @override
-  String get remoteClipboardSynced => 'Remote clipboard synced';
-
-  @override
   String get theHostCouldnTToggleMutePleaseTryAgain =>
       'The host couldn\'t toggle mute. Please try again.';
 
@@ -2350,9 +2347,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clipboardIsEmpty => 'Clipboard is empty';
-
-  @override
-  String get sentToTheRemoteClipboard => 'Sent to the remote clipboard';
 
   @override
   String get theRemoteSessionEnded => 'The remote session ended.';
@@ -2907,4 +2901,33 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get layoutWorkshopRemovedFromCloud =>
       'Removed from cloud. A local copy is saved.';
+
+  @override
+  String get clipboardInlineLimit => 'Clipboard sync limit';
+
+  @override
+  String get clipboardInlineLimitDetails =>
+      'Contents larger than this limit show a size error.';
+
+  @override
+  String clipboardSettingRange(int maximum) {
+    return 'Enter a whole number from 1 to $maximum.';
+  }
+
+  @override
+  String get clipboardSyncing => 'Syncing clipboard…';
+
+  @override
+  String get clipboardSynced => 'Clipboard synced';
+
+  @override
+  String get clipboardTooLargeToPaste =>
+      'Clipboard content is too large to paste';
+
+  @override
+  String get clipboardTransferFailed => 'Clipboard not synced';
+
+  @override
+  String get clipboardTransferDisabled => 'Clipboard sync disabled';
+
 }

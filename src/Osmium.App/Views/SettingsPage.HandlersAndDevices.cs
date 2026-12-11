@@ -281,12 +281,17 @@ public sealed partial class SettingsPage : Page
             s.AudioChannels = (AudioChannelConfig)a;
         if (UiDisplayModeCombo.SelectedItem is ComboBoxItem uiItem && int.TryParse(uiItem.Tag?.ToString(), out int ui))
             s.UiDisplayMode = (UiWindowDisplayMode)ui;
-        if (SharedClipboardMaxSizeCombo.SelectedItem is ComboBoxItem clipSizeItem &&
-            int.TryParse(clipSizeItem.Tag?.ToString(), out int clipMb))
-            s.SharedClipboardMaxSizeMb = Math.Clamp(clipMb, 1, 64);
         if (FileTransferDirectionCombo.SelectedItem is ComboBoxItem dirItem &&
             int.TryParse(dirItem.Tag?.ToString(), out int dirVal))
             s.FileTransferDirection = (FileTransferDirection)Math.Clamp(dirVal, 0, 2);
+        App.Engine.SettingsService.SaveSettings();
+    }
+
+    private void ClipboardNumberBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (_loading || double.IsNaN(args.NewValue)) return;
+        var s = App.Engine.SettingsService.Settings;
+        s.SharedClipboardMaxSizeMb = ReadClampedInt(sender, s.SharedClipboardMaxSizeMb, 1, 64);
         App.Engine.SettingsService.SaveSettings();
     }
 

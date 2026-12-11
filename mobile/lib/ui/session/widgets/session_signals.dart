@@ -46,6 +46,9 @@ class SessionSignals {
   final ValueNotifier<String?> errorMessage = ValueNotifier(null);
   final ValueNotifier<String> hostName = ValueNotifier('');
   final ValueNotifier<String?> toast = ValueNotifier(null);
+  final ValueNotifier<ClipboardTransferPhase> clipboard = ValueNotifier(
+    ClipboardTransferPhase.idle,
+  );
   final ValueNotifier<bool> weakNetwork = ValueNotifier(false);
   final ValueNotifier<SessionStatsSnapshot> stats = ValueNotifier(
     const SessionStatsSnapshot(),
@@ -97,6 +100,8 @@ class SessionSignals {
         });
       }
     }
+
+    clipboard.value = _controller.clipboardStatus;
 
     final nextStats = _controller.stats;
     if (!_statsEqual(stats.value, nextStats)) stats.value = nextStats;
@@ -188,6 +193,7 @@ class SessionSignals {
     errorMessage.dispose();
     hostName.dispose();
     toast.dispose();
+    clipboard.dispose();
     weakNetwork.dispose();
     stats.dispose();
     transfer.dispose();

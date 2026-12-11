@@ -35,6 +35,7 @@ add_library(osmium_linux_engine SHARED
   LinuxVideoDecoder.cpp
   LinuxHost.cpp
   "${REPO}/native/posix/PosixTerminal.cpp"
+  "${REPO}/native/posix/ClipboardFile.cpp"
   X11Desktop.cpp
   X11Clipboard.cpp
   PulseStream.cpp
