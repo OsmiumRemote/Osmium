@@ -197,17 +197,14 @@ class AuxTransferChannel {
     bool reliableUnderlyingTransport = false,
     this.receiveDirectoryProvider,
     Uint8List? clipboardSource,
-    Future<void> Function(Uint8List)? clipboardSourceConnected,
-    Future<void> Function(Uint8List)? clearSessionClipboard,
-    Future<void> Function()? cancelPendingClipboardWrite,
+    this._clipboardSourceConnected,
+    this._clearSessionClipboard,
+    this._cancelPendingClipboardWrite,
   }) : _reliableUnderlyingTransport = reliableUnderlyingTransport,
        _startRetransmitMs = reliableUnderlyingTransport ? 500 : 200,
        _chunkRetransmitMs = reliableUnderlyingTransport ? 500 : 140,
        _maxBurst = reliableUnderlyingTransport ? 24 : 16,
-       _localClipboardSource = clipboardSource,
-       _clipboardSourceConnected = clipboardSourceConnected,
-       _clearSessionClipboard = clearSessionClipboard,
-       _cancelPendingClipboardWrite = cancelPendingClipboardWrite {
+       _localClipboardSource = clipboardSource {
     _sendRaw = sendRaw;
     _pumpTimer = Timer.periodic(
       const Duration(milliseconds: 20),

@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
@@ -51,6 +53,7 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
+  bool _gridMode = false;
   bool _onlineOnly = false;
   bool _onlineExpanded = true;
   bool _offlineExpanded = true;
@@ -267,18 +270,31 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
                   scrollBottom,
                 ),
                 children: [
-                  // Top bold title + soft pill filter button (matching Image 4)
+                  // Top bold title + view toggle & soft pill filter button
                   MobilePageHeader(
                     title: isZh ? '可控设备' : context.l10n.tabDevices,
                     padding: const EdgeInsets.fromLTRB(0, 10, 0, 16),
                     trailing: app.isLoggedIn
-                        ? MobilePillButton(
-                            icon: Icons.devices_outlined,
-                            label: _onlineOnly
-                                ? context.l10n.onlineDevices
-                                : context.l10n.allDevices,
-                            active: _onlineOnly,
-                            onTap: _openFilterSheet,
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _ViewModeToggleButton(
+                                gridMode: _gridMode,
+                                onTap: () {
+                                  OsmiumHaptics.selection();
+                                  setState(() => _gridMode = !_gridMode);
+                                },
+                              ),
+                              const SizedBox(width: 8),
+                              MobilePillButton(
+                                icon: Icons.devices_outlined,
+                                label: _onlineOnly
+                                    ? context.l10n.onlineDevices
+                                    : context.l10n.allDevices,
+                                active: _onlineOnly,
+                                onTap: _openFilterSheet,
+                              ),
+                            ],
                           )
                         : null,
                   ),
@@ -344,8 +360,8 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
                   else if (!hasAnyDevices && app.refreshingDevices) ...[
                     for (var i = 0; i < 2; i++)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _HorizontalDeviceSkeleton(index: i),
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: _DeviceCardSkeleton(index: i),
                       ),
                   ] else if (!hasAnyDevices)
                     _EmptyDevicesCard(onOpenConnect: widget.onOpenConnect)
@@ -381,59 +397,33 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
                       ),
                     )
                   else ...[
-                    // Online devices group (Image 4: "在线设备 1 ^")
+                    // Online devices group
                     if (onlineDevices.isNotEmpty) ...[
                       _DeviceGroupHeader(
-                        label: isZh
-                            ? '在线设备 ${onlineDevices.length}'
-                            : '${context.l10n.onlineDevices} ${onlineDevices.length}',
+                        label: isZh ? '在线设备' : context.l10n.onlineDevices,
+                        count: onlineDevices.length,
                         expanded: _onlineExpanded,
                         onTap: () {
                           OsmiumHaptics.selection();
                           setState(() => _onlineExpanded = !_onlineExpanded);
                         },
                       ),
-                      if (_onlineExpanded)
-                        for (final device in onlineDevices)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: _HorizontalDeviceCard(
-                              key: ValueKey(device.deviceId),
-                              device: device,
-                              wallpaperPath: app.wallpaperPathFor(
-                                device.deviceId,
-                              ),
-                              onTap: () => _openDeviceDetail(device),
-                            ),
-                          ),
-                      const SizedBox(height: 10),
+                      if (_onlineExpanded) ..._buildDeviceItems(app, onlineDevices),
+                      const SizedBox(height: 8),
                     ],
 
-                    // Offline devices group (Image 4: "离线设备 1 ^")
+                    // Offline devices group
                     if (offlineDevices.isNotEmpty) ...[
                       _DeviceGroupHeader(
-                        label: isZh
-                            ? '离线设备 ${offlineDevices.length}'
-                            : 'Offline ${offlineDevices.length}',
+                        label: isZh ? '离线设备' : 'Offline',
+                        count: offlineDevices.length,
                         expanded: _offlineExpanded,
                         onTap: () {
                           OsmiumHaptics.selection();
                           setState(() => _offlineExpanded = !_offlineExpanded);
                         },
                       ),
-                      if (_offlineExpanded)
-                        for (final device in offlineDevices)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: _HorizontalDeviceCard(
-                              key: ValueKey(device.deviceId),
-                              device: device,
-                              wallpaperPath: app.wallpaperPathFor(
-                                device.deviceId,
-                              ),
-                              onTap: () => _openDeviceDetail(device),
-                            ),
-                          ),
+                      if (_offlineExpanded) ..._buildDeviceItems(app, offlineDevices),
                     ],
                   ],
                 ],
@@ -444,49 +434,149 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
       ),
     );
   }
+
+  List<Widget> _buildDeviceItems(
+    AppController app,
+    List<AccountDeviceDto> devices,
+  ) {
+    Widget cardFor(AccountDeviceDto device) => _DeviceWallpaperCard(
+      key: ValueKey(device.deviceId),
+      device: device,
+      wallpaperPath: app.wallpaperPathFor(device.deviceId),
+      compact: _gridMode,
+      onTap: () => _openDeviceDetail(device),
+    );
+
+    if (!_gridMode) {
+      return [
+        for (final device in devices)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: cardFor(device),
+          ),
+      ];
+    }
+
+    final rows = <Widget>[];
+    for (var i = 0; i < devices.length; i += 2) {
+      final first = devices[i];
+      final second = i + 1 < devices.length ? devices[i + 1] : null;
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            children: [
+              Expanded(child: cardFor(first)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: second != null
+                    ? cardFor(second)
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return rows;
+  }
+}
+
+class _ViewModeToggleButton extends StatelessWidget {
+  const _ViewModeToggleButton({
+    required this.gridMode,
+    required this.onTap,
+  });
+
+  final bool gridMode;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Tooltip(
+        message: gridMode ? context.l10n.list : context.l10n.grid,
+        child: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: OsmiumColors.pillBg(isDark),
+            shape: BoxShape.circle,
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            gridMode ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
+            size: 17.5,
+            color: OsmiumColors.textPrimary(isDark),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _DeviceGroupHeader extends StatelessWidget {
   const _DeviceGroupHeader({
     required this.label,
+    required this.count,
     required this.expanded,
     required this.onTap,
   });
 
   final String label;
+  final int count;
   final bool expanded;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fg = OsmiumColors.textSecondary(isDark);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(2, 4, 4, 12),
+        padding: const EdgeInsets.fromLTRB(2, 6, 2, 12),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontFamily: OsmiumTheme.fontFamily,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: fg,
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: OsmiumTheme.fontFamily,
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w600,
+                        color: OsmiumColors.textPrimary(isDark),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$count',
+                    style: OsmiumTheme.monoStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: OsmiumColors.textSecondary(isDark),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 4),
             AnimatedRotation(
-              turns: expanded ? 0 : 0.5,
+              turns: expanded ? 0 : -0.25,
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
               child: Icon(
-                Icons.keyboard_arrow_up_rounded,
-                size: 18,
-                color: fg,
+                Icons.keyboard_arrow_down_rounded,
+                size: 22,
+                color: OsmiumColors.textSecondary(isDark),
               ),
             ),
           ],
@@ -496,36 +586,184 @@ class _DeviceGroupHeader extends StatelessWidget {
   }
 }
 
-/// Horizontal split white device card copied directly from Image 4:
-/// left wallpaper thumbnail (with online badge), right white surface with
-/// bold device name, OS square badge, and thin chevron.
-class _HorizontalDeviceCard extends StatelessWidget {
-  const _HorizontalDeviceCard({
+/// Caches whether the bottom text band of a custom wallpaper file is uniformly
+/// bright so pure colorless blur cards can switch to dark ink on all-white
+/// wallpapers without tinting the blur surface.
+class _WallpaperLuminanceCache {
+  _WallpaperLuminanceCache._();
+
+  static const int _maxEntries = 64;
+  static final Map<String, bool> _cache = <String, bool>{};
+  static final Map<String, Future<bool>> _inFlight = <String, Future<bool>>{};
+
+  static bool? peek(String path) => _cache[path];
+
+  static Future<bool> resolve(String path) {
+    final cached = _cache[path];
+    if (cached != null) return Future<bool>.value(cached);
+    return _inFlight.putIfAbsent(path, () async {
+      try {
+        final bright = await _sampleBottomBright(path);
+        if (_cache.length >= _maxEntries) {
+          _cache.remove(_cache.keys.first);
+        }
+        _cache[path] = bright;
+        return bright;
+      } catch (_) {
+        return false;
+      } finally {
+        _inFlight.remove(path);
+      }
+    });
+  }
+
+  static Future<bool> _sampleBottomBright(String path) async {
+    final file = File(path);
+    if (!await file.exists()) return false;
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) return false;
+
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
+      codec = await ui.instantiateImageCodec(bytes, targetWidth: 32);
+      final frame = await codec.getNextFrame();
+      image = frame.image;
+      final byteData = await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      if (byteData == null) return false;
+
+      final data = byteData.buffer.asUint8List(
+        byteData.offsetInBytes,
+        byteData.lengthInBytes,
+      );
+      final w = image.width;
+      final h = image.height;
+      if (w <= 0 || h <= 0) return false;
+
+      final startY = (h * 0.65).floor().clamp(0, h - 1);
+      final endX = (w * 0.78).ceil().clamp(1, w);
+      double sumLum = 0;
+      int darkPixels = 0;
+      int count = 0;
+
+      for (var y = startY; y < h; y++) {
+        final rowOffset = y * w * 4;
+        for (var x = 0; x < endX; x++) {
+          final idx = rowOffset + x * 4;
+          if (idx + 3 >= data.length) continue;
+          final r = data[idx];
+          final g = data[idx + 1];
+          final b = data[idx + 2];
+          final lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+          sumLum += lum;
+          if (lum < 0.50) darkPixels++;
+          count++;
+        }
+      }
+      if (count == 0) return false;
+      final avgLum = sumLum / count;
+      final darkFraction = darkPixels / count;
+      return avgLum > 0.68 && darkFraction < 0.15;
+    } finally {
+      image?.dispose();
+      codec?.dispose();
+    }
+  }
+}
+
+/// Full-bleed wallpaper device card with smooth online/offline color-to-B&W
+/// transition and a pure, colorless Gaussian blur footer bar.
+class _DeviceWallpaperCard extends StatefulWidget {
+  const _DeviceWallpaperCard({
     super.key,
     required this.device,
     this.wallpaperPath,
+    required this.compact,
     required this.onTap,
   });
 
   final AccountDeviceDto device;
   final String? wallpaperPath;
+  final bool compact;
   final VoidCallback onTap;
+
+  @override
+  State<_DeviceWallpaperCard> createState() => _DeviceWallpaperCardState();
+}
+
+class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
+  bool _useDarkText = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncLuminance();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DeviceWallpaperCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.wallpaperPath != widget.wallpaperPath) {
+      _syncLuminance();
+    }
+  }
+
+  void _syncLuminance() {
+    final path = widget.wallpaperPath;
+    if (path == null || path.isEmpty) {
+      if (_useDarkText) _useDarkText = false;
+      return;
+    }
+    final cached = _WallpaperLuminanceCache.peek(path);
+    if (cached != null) {
+      _useDarkText = cached;
+      return;
+    }
+    _useDarkText = false;
+    _WallpaperLuminanceCache.resolve(path).then((bright) {
+      if (!mounted || widget.wallpaperPath != path) return;
+      if (_useDarkText != bright) {
+        setState(() => _useDarkText = bright);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final device = widget.device;
+    final compact = widget.compact;
     final online = device.isOnline;
     final controlled = device.isBeingControlled;
-    final hasWallpaper = wallpaperPath != null && wallpaperPath!.isNotEmpty;
+    final hasWallpaper =
+        widget.wallpaperPath != null && widget.wallpaperPath!.isNotEmpty;
+
+    final String idFormatted = DeviceIdentity.formatDeviceId(device.deviceId);
+    final String subtitle = !online
+        ? context.l10n.deviceIdOffline(idFormatted)
+        : (controlled
+              ? context.l10n.deviceIdControlled(idFormatted)
+              : (device.osVersion.isNotEmpty && !compact
+                    ? '$idFormatted · ${device.osVersion}'
+                    : idFormatted));
+
+    final bool shortViewport = MediaQuery.sizeOf(context).height < 500;
+    final double radius = compact ? 14 : 16;
+    final br = BorderRadius.circular(radius);
+
+    // Keep base wallpaper in full color so the outer saturation transition
+    // smoothly morphs both the crisp wallpaper and the pure-blur footer
+    // between color (online) and black & white (offline).
     final defaultWallpaper = MobileWallpaperBackdrop(
-      online: online,
-      controlled: controlled,
+      online: true,
+      controlled: online && controlled,
       isDesktop: device.supportsRemoteHost,
     );
-
-    Widget thumb = hasWallpaper
+    final Widget rawWallpaper = hasWallpaper
         ? Image.file(
-            File(wallpaperPath!),
+            File(widget.wallpaperPath!),
             fit: BoxFit.cover,
             gaplessPlayback: true,
             filterQuality: FilterQuality.medium,
@@ -533,102 +771,298 @@ class _HorizontalDeviceCard extends StatelessWidget {
           )
         : defaultWallpaper;
 
-    if (!online && hasWallpaper) {
-      thumb = Stack(
-        fit: StackFit.expand,
-        children: [
-          ColorFiltered(colorFilter: OsmiumColors.grayscaleFilter, child: thumb),
-          ColoredBox(color: Colors.black.withValues(alpha: 0.18)),
-        ],
-      );
-    }
-
-    return MobileCard(
-      radius: 14,
-      onTap: onTap,
-      child: SizedBox(
-        height: 88,
-        child: Row(
-          children: [
-            SizedBox(
-              width: 132,
-              height: 88,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  thumb,
-                  if (online)
-                    Positioned(
-                      top: 7,
-                      left: 7,
-                      child: MobileOnlineBadge(
-                        online: true,
-                        controlled: controlled,
-                        compact: true,
-                      ),
-                    ),
-                ],
-              ),
+    final bool darkInk = _useDarkText;
+    final Color titleColor = darkInk
+        ? const Color(0xFF141821).withValues(alpha: online ? 0.96 : 0.84)
+        : Colors.white.withValues(alpha: online ? 1.0 : 0.90);
+    final Color subtitleColor = darkInk
+        ? const Color(0xFF1E2430).withValues(alpha: online ? 0.78 : 0.66)
+        : Colors.white.withValues(alpha: online ? 0.86 : 0.74);
+    final Color chevronColor = darkInk
+        ? const Color(0xFF1E2430).withValues(alpha: online ? 0.64 : 0.50)
+        : Colors.white.withValues(alpha: online ? 0.82 : 0.66);
+    final List<Shadow> textShadows = darkInk
+        ? const [
+            Shadow(
+              color: Color(0x66FFFFFF),
+              blurRadius: 8,
+              offset: Offset(0, 0.5),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            device.displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: OsmiumTheme.fontFamily,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                              color: online
-                                  ? OsmiumColors.textPrimary(isDark)
-                                  : OsmiumColors.textSecondary(isDark),
+          ]
+        : const [
+            Shadow(
+              color: Color(0x99000000),
+              blurRadius: 10,
+              offset: Offset(0, 1),
+            ),
+            Shadow(
+              color: Color(0x4D000000),
+              blurRadius: 2.5,
+              offset: Offset(0, 0.5),
+            ),
+          ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double cardWidth = constraints.maxWidth;
+        final double cardHeight = compact
+            ? (shortViewport ? 136 : (cardWidth * 0.92).clamp(156.0, 184.0))
+            : (shortViewport ? 152 : (cardWidth / 1.62).clamp(192.0, 232.0));
+
+        return MiuixPressable(
+          onPressed: widget.onTap,
+          borderRadius: br,
+          feedbackType: MiuixPressFeedbackType.sink,
+          sinkAmount: 0.985,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: OsmiumColors.cardBg(isDark),
+              borderRadius: br,
+              boxShadow: isDark
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x4A000000),
+                        blurRadius: 18,
+                        offset: Offset(0, 6),
+                      ),
+                    ]
+                  : const [
+                      BoxShadow(
+                        color: Color(0x160C1829),
+                        blurRadius: 16,
+                        offset: Offset(0, 5),
+                      ),
+                      BoxShadow(
+                        color: Color(0x0A000000),
+                        blurRadius: 4,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
+            ),
+            child: ClipRRect(
+              borderRadius: br,
+              child: SizedBox(
+                width: cardWidth,
+                height: cardHeight,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: online ? 1.0 : 0.0),
+                  duration: OsmiumMotion.durationOr(
+                    context,
+                    OsmiumMotion.small,
+                  ),
+                  curve: MiuixMotion.standardDecelerate,
+                  builder: (context, saturation, _) {
+                    final Widget backdrop = saturation >= 0.999
+                        ? rawWallpaper
+                        : ColorFiltered(
+                            colorFilter: OsmiumColors.saturationFilter(
+                              saturation,
+                            ),
+                            child: rawWallpaper,
+                          );
+
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Positioned.fill(child: backdrop),
+                        if (online)
+                          Positioned(
+                            top: compact ? 8 : 11,
+                            left: compact ? 10 : 13,
+                            child: MobileOnlineBadge(
+                              online: true,
+                              controlled: controlled,
+                              compact: true,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          MobileOsBadge(
-                            osVersion: device.osVersion,
-                            online: online,
-                            size: 20,
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Stack(
+                            children: [
+                              // Pure colorless Gaussian blur sampled strictly
+                              // from the card's own wallpaper with zero white
+                              // or black color tint.
+                              Positioned.fill(
+                                child: RepaintBoundary(
+                                  child: ClipRect(
+                                    child: OverflowBox(
+                                      alignment: Alignment.bottomCenter,
+                                      minWidth: cardWidth,
+                                      maxWidth: cardWidth,
+                                      minHeight: cardHeight,
+                                      maxHeight: cardHeight,
+                                      child: ImageFiltered(
+                                        imageFilter: OsmiumGlass.pureBlur(
+                                          compact ? 18 : 22,
+                                        ),
+                                        child: backdrop,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              // Subtle refractive glass edge hairline without
+                              // tinting the blur surface.
+                              Positioned(
+                                top: 0,
+                                left: 0,
+                                right: 0,
+                                height: 0.75,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: darkInk
+                                          ? [
+                                              Colors.black.withValues(
+                                                alpha: 0.04,
+                                              ),
+                                              Colors.black.withValues(
+                                                alpha: 0.14,
+                                              ),
+                                              Colors.black.withValues(
+                                                alpha: 0.04,
+                                              ),
+                                            ]
+                                          : [
+                                              Colors.white.withValues(
+                                                alpha: 0.14,
+                                              ),
+                                              Colors.white.withValues(
+                                                alpha: 0.34,
+                                              ),
+                                              Colors.white.withValues(
+                                                alpha: 0.14,
+                                              ),
+                                            ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: compact
+                                    ? const EdgeInsets.fromLTRB(12, 10, 10, 11)
+                                    : const EdgeInsets.fromLTRB(16, 13, 12, 14),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            device.displayName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontFamily:
+                                                  OsmiumTheme.fontFamily,
+                                              fontSize: compact ? 14.5 : 17,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.22,
+                                              color: titleColor,
+                                              shadows: textShadows,
+                                            ),
+                                          ),
+                                          SizedBox(height: compact ? 4 : 5),
+                                          Row(
+                                            children: [
+                                              DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
+                                                  boxShadow: const [
+                                                    BoxShadow(
+                                                      color: Color(0x36000000),
+                                                      blurRadius: 4,
+                                                      offset: Offset(0, 1),
+                                                    ),
+                                                  ],
+                                                ),
+                                                child: MobileOsBadge(
+                                                  osVersion: device.osVersion,
+                                                  online: online,
+                                                  size: compact ? 15 : 17,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  subtitle,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: OsmiumTheme.monoStyle(
+                                                    fontSize: compact
+                                                        ? 11.5
+                                                        : 13,
+                                                    fontWeight: FontWeight.w500,
+                                                    color: subtitleColor,
+                                                  ).copyWith(
+                                                    shadows: textShadows,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (!compact) ...[
+                                      const SizedBox(width: 6),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 20,
+                                        color: chevronColor,
+                                        shadows: textShadows,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: OsmiumColors.chevron(isDark),
-                    ),
-                  ],
+                        ),
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: br,
+                                border: Border.all(
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.14)
+                                      : Colors.black.withValues(alpha: 0.07),
+                                  width: 0.75,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
 
-class _HorizontalDeviceSkeleton extends StatefulWidget {
-  const _HorizontalDeviceSkeleton({required this.index});
+class _DeviceCardSkeleton extends StatefulWidget {
+  const _DeviceCardSkeleton({required this.index});
 
   final int index;
 
   @override
-  State<_HorizontalDeviceSkeleton> createState() =>
-      _HorizontalDeviceSkeletonState();
+  State<_DeviceCardSkeleton> createState() => _DeviceCardSkeletonState();
 }
 
-class _HorizontalDeviceSkeletonState extends State<_HorizontalDeviceSkeleton>
+class _DeviceCardSkeletonState extends State<_DeviceCardSkeleton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _breath = AnimationController(
     vsync: this,
@@ -656,41 +1090,50 @@ class _HorizontalDeviceSkeletonState extends State<_HorizontalDeviceSkeleton>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tint = OsmiumColors.inputFill(isDark);
+    final strong = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.black.withValues(alpha: 0.08);
     return FadeTransition(
       opacity: _breath,
       child: MobileCard(
-        radius: 14,
+        radius: 16,
         child: SizedBox(
-          height: 88,
-          child: Row(
+          height: 204,
+          child: Column(
             children: [
-              Container(width: 132, height: 88, color: tint),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 132,
-                        height: 15,
-                        decoration: BoxDecoration(
-                          color: tint,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Container(
-                        width: 20,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          color: tint,
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                      ),
-                    ],
+              Expanded(child: Container(color: tint)),
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
+                decoration: BoxDecoration(
+                  color: OsmiumColors.cardBg(isDark),
+                  border: Border(
+                    top: BorderSide(
+                      color: OsmiumColors.divider(isDark),
+                      width: 0.75,
+                    ),
                   ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 144,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: strong,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      width: 108,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: tint,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

@@ -104,6 +104,21 @@ class OsmiumColors {
     0, 0, 0, 1, 0,
   ]);
 
+  /// Interpolated Rec.709 saturation filter for smooth color <-> grayscale
+  /// transitions (`0.0` = grayscale, `1.0` = full color).
+  static ColorFilter saturationFilter(double saturation) {
+    final s = saturation.clamp(0.0, 1.0);
+    if (s <= 0.001) return grayscaleFilter;
+    const lr = 0.2126, lg = 0.7152, lb = 0.0722;
+    final i = 1.0 - s;
+    return ColorFilter.matrix(<double>[
+      lr * i + s, lg * i, lb * i, 0, 0, //
+      lr * i, lg * i + s, lb * i, 0, 0, //
+      lr * i, lg * i, lb * i + s, 0, 0, //
+      0, 0, 0, 1, 0,
+    ]);
+  }
+
   static const Color glassSurfaceTopLight = Color(0xF5FFFFFF);
   static const Color glassSurfaceBottomLight = Color(0xF0FFFFFF);
   static const Color glassSurfaceTopDark = Color(0xE81B1E26);
@@ -196,6 +211,8 @@ class OsmiumGlass {
 
   static final Map<(double, double), ImageFilter> _cache =
       <(double, double), ImageFilter>{};
+  static final Map<double, ImageFilter> _pureBlurCache =
+      <double, ImageFilter>{};
 
   static ImageFilter filter(double sigma, {double saturation = 1.4}) =>
       _cache.putIfAbsent((sigma, saturation), () {
@@ -215,6 +232,16 @@ class OsmiumGlass {
           ),
         );
       });
+
+  /// Pure colorless Gaussian blur without saturation shift or surface tint.
+  static ImageFilter pureBlur(double sigma) => _pureBlurCache.putIfAbsent(
+    sigma,
+    () => ImageFilter.blur(
+      sigmaX: sigma,
+      sigmaY: sigma,
+      tileMode: TileMode.clamp,
+    ),
+  );
 }
 
 class OsmiumTheme {
