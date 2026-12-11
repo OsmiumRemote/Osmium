@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
@@ -53,7 +52,7 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
-  bool _gridMode = false;
+  bool _gridMode = true;
   bool _onlineOnly = false;
   bool _onlineExpanded = true;
   bool _offlineExpanded = true;
@@ -358,11 +357,33 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
                       onOpenConnect: widget.onOpenConnect,
                     )
                   else if (!hasAnyDevices && app.refreshingDevices) ...[
-                    for (var i = 0; i < 2; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 14),
-                        child: _DeviceCardSkeleton(index: i),
-                      ),
+                    if (_gridMode)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _DeviceCardSkeleton(
+                                index: 0,
+                                compact: true,
+                              ),
+                            ),
+                            SizedBox(width: 12),
+                            Expanded(
+                              child: _DeviceCardSkeleton(
+                                index: 1,
+                                compact: true,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      for (var i = 0; i < 2; i++)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: _DeviceCardSkeleton(index: i),
+                        ),
                   ] else if (!hasAnyDevices)
                     _EmptyDevicesCard(onOpenConnect: widget.onOpenConnect)
                   else if (visibleDevices.isEmpty)
@@ -586,96 +607,9 @@ class _DeviceGroupHeader extends StatelessWidget {
   }
 }
 
-/// Caches whether the bottom text band of a custom wallpaper file is uniformly
-/// bright so pure colorless blur cards can switch to dark ink on all-white
-/// wallpapers without tinting the blur surface.
-class _WallpaperLuminanceCache {
-  _WallpaperLuminanceCache._();
-
-  static const int _maxEntries = 64;
-  static final Map<String, bool> _cache = <String, bool>{};
-  static final Map<String, Future<bool>> _inFlight = <String, Future<bool>>{};
-
-  static bool? peek(String path) => _cache[path];
-
-  static Future<bool> resolve(String path) {
-    final cached = _cache[path];
-    if (cached != null) return Future<bool>.value(cached);
-    return _inFlight.putIfAbsent(path, () async {
-      try {
-        final bright = await _sampleBottomBright(path);
-        if (_cache.length >= _maxEntries) {
-          _cache.remove(_cache.keys.first);
-        }
-        _cache[path] = bright;
-        return bright;
-      } catch (_) {
-        return false;
-      } finally {
-        _inFlight.remove(path);
-      }
-    });
-  }
-
-  static Future<bool> _sampleBottomBright(String path) async {
-    final file = File(path);
-    if (!await file.exists()) return false;
-    final bytes = await file.readAsBytes();
-    if (bytes.isEmpty) return false;
-
-    ui.Codec? codec;
-    ui.Image? image;
-    try {
-      codec = await ui.instantiateImageCodec(bytes, targetWidth: 32);
-      final frame = await codec.getNextFrame();
-      image = frame.image;
-      final byteData = await image.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
-      );
-      if (byteData == null) return false;
-
-      final data = byteData.buffer.asUint8List(
-        byteData.offsetInBytes,
-        byteData.lengthInBytes,
-      );
-      final w = image.width;
-      final h = image.height;
-      if (w <= 0 || h <= 0) return false;
-
-      final startY = (h * 0.65).floor().clamp(0, h - 1);
-      final endX = (w * 0.78).ceil().clamp(1, w);
-      double sumLum = 0;
-      int darkPixels = 0;
-      int count = 0;
-
-      for (var y = startY; y < h; y++) {
-        final rowOffset = y * w * 4;
-        for (var x = 0; x < endX; x++) {
-          final idx = rowOffset + x * 4;
-          if (idx + 3 >= data.length) continue;
-          final r = data[idx];
-          final g = data[idx + 1];
-          final b = data[idx + 2];
-          final lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
-          sumLum += lum;
-          if (lum < 0.50) darkPixels++;
-          count++;
-        }
-      }
-      if (count == 0) return false;
-      final avgLum = sumLum / count;
-      final darkFraction = darkPixels / count;
-      return avgLum > 0.68 && darkFraction < 0.15;
-    } finally {
-      image?.dispose();
-      codec?.dispose();
-    }
-  }
-}
-
-/// Full-bleed wallpaper device card with smooth online/offline color-to-B&W
-/// transition and a pure, colorless Gaussian blur footer bar.
-class _DeviceWallpaperCard extends StatefulWidget {
+/// Full-bleed wallpaper device card styled after P2 with smooth online/offline
+/// color-to-B&W transition and a tinted frosted-glass footer bar (light/dark).
+class _DeviceWallpaperCard extends StatelessWidget {
   const _DeviceWallpaperCard({
     super.key,
     required this.device,
@@ -690,55 +624,11 @@ class _DeviceWallpaperCard extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<_DeviceWallpaperCard> createState() => _DeviceWallpaperCardState();
-}
-
-class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
-  bool _useDarkText = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncLuminance();
-  }
-
-  @override
-  void didUpdateWidget(covariant _DeviceWallpaperCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.wallpaperPath != widget.wallpaperPath) {
-      _syncLuminance();
-    }
-  }
-
-  void _syncLuminance() {
-    final path = widget.wallpaperPath;
-    if (path == null || path.isEmpty) {
-      if (_useDarkText) _useDarkText = false;
-      return;
-    }
-    final cached = _WallpaperLuminanceCache.peek(path);
-    if (cached != null) {
-      _useDarkText = cached;
-      return;
-    }
-    _useDarkText = false;
-    _WallpaperLuminanceCache.resolve(path).then((bright) {
-      if (!mounted || widget.wallpaperPath != path) return;
-      if (_useDarkText != bright) {
-        setState(() => _useDarkText = bright);
-      }
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final device = widget.device;
-    final compact = widget.compact;
     final online = device.isOnline;
     final controlled = device.isBeingControlled;
-    final hasWallpaper =
-        widget.wallpaperPath != null && widget.wallpaperPath!.isNotEmpty;
+    final hasWallpaper = wallpaperPath != null && wallpaperPath!.isNotEmpty;
 
     final String idFormatted = DeviceIdentity.formatDeviceId(device.deviceId);
     final String subtitle = !online
@@ -754,7 +644,7 @@ class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
     final br = BorderRadius.circular(radius);
 
     // Keep base wallpaper in full color so the outer saturation transition
-    // smoothly morphs both the crisp wallpaper and the pure-blur footer
+    // smoothly morphs both the crisp wallpaper and the frosted footer
     // between color (online) and black & white (offline).
     final defaultWallpaper = MobileWallpaperBackdrop(
       online: true,
@@ -763,7 +653,7 @@ class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
     );
     final Widget rawWallpaper = hasWallpaper
         ? Image.file(
-            File(widget.wallpaperPath!),
+            File(wallpaperPath!),
             fit: BoxFit.cover,
             gaplessPlayback: true,
             filterQuality: FilterQuality.medium,
@@ -771,36 +661,19 @@ class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
           )
         : defaultWallpaper;
 
-    final bool darkInk = _useDarkText;
-    final Color titleColor = darkInk
-        ? const Color(0xFF141821).withValues(alpha: online ? 0.96 : 0.84)
-        : Colors.white.withValues(alpha: online ? 1.0 : 0.90);
-    final Color subtitleColor = darkInk
-        ? const Color(0xFF1E2430).withValues(alpha: online ? 0.78 : 0.66)
-        : Colors.white.withValues(alpha: online ? 0.86 : 0.74);
-    final Color chevronColor = darkInk
-        ? const Color(0xFF1E2430).withValues(alpha: online ? 0.64 : 0.50)
-        : Colors.white.withValues(alpha: online ? 0.82 : 0.66);
-    final List<Shadow> textShadows = darkInk
-        ? const [
-            Shadow(
-              color: Color(0x66FFFFFF),
-              blurRadius: 8,
-              offset: Offset(0, 0.5),
-            ),
-          ]
-        : const [
-            Shadow(
-              color: Color(0x99000000),
-              blurRadius: 10,
-              offset: Offset(0, 1),
-            ),
-            Shadow(
-              color: Color(0x4D000000),
-              blurRadius: 2.5,
-              offset: Offset(0, 0.5),
-            ),
-          ];
+    final Color titleBase = OsmiumColors.textPrimary(isDark);
+    final Color titleColor = online
+        ? titleBase
+        : titleBase.withValues(alpha: isDark ? 0.68 : 0.64);
+    final Color subtitleBase = isDark
+        ? OsmiumColors.textSecondaryDark
+        : const Color(0xFF4F5664);
+    final Color subtitleColor = online
+        ? subtitleBase
+        : subtitleBase.withValues(alpha: 0.78);
+    final Color chevronColor = online
+        ? subtitleBase.withValues(alpha: 0.85)
+        : subtitleBase.withValues(alpha: 0.58);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -810,7 +683,7 @@ class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
             : (shortViewport ? 152 : (cardWidth / 1.62).clamp(192.0, 232.0));
 
         return MiuixPressable(
-          onPressed: widget.onTap,
+          onPressed: onTap,
           borderRadius: br,
           feedbackType: MiuixPressFeedbackType.sink,
           sinkAmount: 0.985,
@@ -881,9 +754,6 @@ class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
                           bottom: 0,
                           child: Stack(
                             children: [
-                              // Pure colorless Gaussian blur sampled strictly
-                              // from the card's own wallpaper with zero white
-                              // or black color tint.
                               Positioned.fill(
                                 child: RepaintBoundary(
                                   child: ClipRect(
@@ -894,8 +764,9 @@ class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
                                       minHeight: cardHeight,
                                       maxHeight: cardHeight,
                                       child: ImageFiltered(
-                                        imageFilter: OsmiumGlass.pureBlur(
-                                          compact ? 18 : 22,
+                                        imageFilter: OsmiumGlass.filter(
+                                          compact ? 18 : 20,
+                                          saturation: online ? 1.5 : 1.0,
                                         ),
                                         child: backdrop,
                                       ),
@@ -903,47 +774,39 @@ class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
                                   ),
                                 ),
                               ),
-                              // Subtle refractive glass edge hairline without
-                              // tinting the blur surface.
-                              Positioned(
-                                top: 0,
-                                left: 0,
-                                right: 0,
-                                height: 0.75,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: darkInk
-                                          ? [
-                                              Colors.black.withValues(
-                                                alpha: 0.04,
-                                              ),
-                                              Colors.black.withValues(
-                                                alpha: 0.14,
-                                              ),
-                                              Colors.black.withValues(
-                                                alpha: 0.04,
-                                              ),
-                                            ]
-                                          : [
-                                              Colors.white.withValues(
-                                                alpha: 0.14,
-                                              ),
-                                              Colors.white.withValues(
-                                                alpha: 0.34,
-                                              ),
-                                              Colors.white.withValues(
-                                                alpha: 0.14,
-                                              ),
-                                            ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Padding(
+                              Container(
                                 padding: compact
                                     ? const EdgeInsets.fromLTRB(12, 10, 10, 11)
                                     : const EdgeInsets.fromLTRB(16, 13, 12, 14),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      online
+                                          ? OsmiumColors.frostedOverlay(isDark)
+                                          : OsmiumColors.frostedOverlayOffline(
+                                              isDark,
+                                            ),
+                                      online
+                                          ? OsmiumColors.frostedOverlayBottom(
+                                              isDark,
+                                            )
+                                          : OsmiumColors
+                                                .frostedOverlayOfflineBottom(
+                                                  isDark,
+                                                ),
+                                    ],
+                                  ),
+                                  border: Border(
+                                    top: BorderSide(
+                                      color: OsmiumColors.frostedDivider(
+                                        isDark,
+                                      ),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                ),
                                 child: Row(
                                   children: [
                                     Expanded(
@@ -963,29 +826,15 @@ class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
                                               fontWeight: FontWeight.w600,
                                               height: 1.22,
                                               color: titleColor,
-                                              shadows: textShadows,
                                             ),
                                           ),
                                           SizedBox(height: compact ? 4 : 5),
                                           Row(
                                             children: [
-                                              DecoratedBox(
-                                                decoration: BoxDecoration(
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                  boxShadow: const [
-                                                    BoxShadow(
-                                                      color: Color(0x36000000),
-                                                      blurRadius: 4,
-                                                      offset: Offset(0, 1),
-                                                    ),
-                                                  ],
-                                                ),
-                                                child: MobileOsBadge(
-                                                  osVersion: device.osVersion,
-                                                  online: online,
-                                                  size: compact ? 15 : 17,
-                                                ),
+                                              MobileOsBadge(
+                                                osVersion: device.osVersion,
+                                                online: online,
+                                                size: compact ? 15 : 17,
                                               ),
                                               const SizedBox(width: 6),
                                               Expanded(
@@ -1000,8 +849,6 @@ class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
                                                         : 13,
                                                     fontWeight: FontWeight.w500,
                                                     color: subtitleColor,
-                                                  ).copyWith(
-                                                    shadows: textShadows,
                                                   ),
                                                 ),
                                               ),
@@ -1016,7 +863,6 @@ class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
                                         Icons.chevron_right_rounded,
                                         size: 20,
                                         color: chevronColor,
-                                        shadows: textShadows,
                                       ),
                                     ],
                                   ],
@@ -1054,9 +900,10 @@ class _DeviceWallpaperCardState extends State<_DeviceWallpaperCard> {
 }
 
 class _DeviceCardSkeleton extends StatefulWidget {
-  const _DeviceCardSkeleton({required this.index});
+  const _DeviceCardSkeleton({required this.index, this.compact = false});
 
   final int index;
+  final bool compact;
 
   @override
   State<_DeviceCardSkeleton> createState() => _DeviceCardSkeletonState();
@@ -1089,6 +936,7 @@ class _DeviceCardSkeletonState extends State<_DeviceCardSkeleton>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final compact = widget.compact;
     final tint = OsmiumColors.inputFill(isDark);
     final strong = isDark
         ? Colors.white.withValues(alpha: 0.10)
@@ -1096,14 +944,16 @@ class _DeviceCardSkeletonState extends State<_DeviceCardSkeleton>
     return FadeTransition(
       opacity: _breath,
       child: MobileCard(
-        radius: 16,
+        radius: compact ? 14 : 16,
         child: SizedBox(
-          height: 204,
+          height: compact ? 168 : 204,
           child: Column(
             children: [
               Expanded(child: Container(color: tint)),
               Container(
-                padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
+                padding: compact
+                    ? const EdgeInsets.fromLTRB(12, 10, 12, 11)
+                    : const EdgeInsets.fromLTRB(16, 13, 16, 14),
                 decoration: BoxDecoration(
                   color: OsmiumColors.cardBg(isDark),
                   border: Border(
@@ -1117,17 +967,17 @@ class _DeviceCardSkeletonState extends State<_DeviceCardSkeleton>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      width: 144,
-                      height: 16,
+                      width: compact ? 88 : 144,
+                      height: compact ? 14 : 16,
                       decoration: BoxDecoration(
                         color: strong,
                         borderRadius: BorderRadius.circular(6),
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: compact ? 6 : 8),
                     Container(
-                      width: 108,
-                      height: 12,
+                      width: compact ? 68 : 108,
+                      height: compact ? 11 : 12,
                       decoration: BoxDecoration(
                         color: tint,
                         borderRadius: BorderRadius.circular(5),

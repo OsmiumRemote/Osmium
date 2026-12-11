@@ -83,16 +83,16 @@ class OsmiumColors {
   static const Color cardShadowLight = Color(0x09000000);
   static const Color cardShadowDark = Color(0x28000000);
 
-  // Translucent crystalline frosted-glass tokens (kept for compatibility).
-  static const Color frostedOverlayLight = Color(0x5CF8FAFF);
-  static const Color frostedOverlayBottomLight = Color(0x80F3F7FD);
-  static const Color frostedOverlayDark = Color(0x5212161F);
-  static const Color frostedOverlayBottomDark = Color(0x7810141D);
-  static const Color frostedOverlayOfflineLight = Color(0x66F2F2F3);
-  static const Color frostedOverlayOfflineBottomLight = Color(0x8CE8E8EA);
-  static const Color frostedOverlayOfflineDark = Color(0x5E18181A);
-  static const Color frostedOverlayOfflineBottomDark = Color(0x82131315);
-  static const Color frostedDividerLight = Color(0x9EFFFFFF);
+  // Translucent crystalline frosted-glass tokens (P2 white/dark blur style).
+  static const Color frostedOverlayLight = Color(0x98F8FAFF);
+  static const Color frostedOverlayBottomLight = Color(0xC2F3F6FC);
+  static const Color frostedOverlayDark = Color(0x88141821);
+  static const Color frostedOverlayBottomDark = Color(0xB410141C);
+  static const Color frostedOverlayOfflineLight = Color(0xA4F3F4F6);
+  static const Color frostedOverlayOfflineBottomLight = Color(0xCCECEEF1);
+  static const Color frostedOverlayOfflineDark = Color(0x9416181C);
+  static const Color frostedOverlayOfflineBottomDark = Color(0xBE121418);
+  static const Color frostedDividerLight = Color(0xB8FFFFFF);
   static const Color frostedDividerDark = Color(0x2EFFFFFF);
 
   /// Luminance grayscale filter for desaturating offline device artwork and
@@ -211,8 +211,6 @@ class OsmiumGlass {
 
   static final Map<(double, double), ImageFilter> _cache =
       <(double, double), ImageFilter>{};
-  static final Map<double, ImageFilter> _pureBlurCache =
-      <double, ImageFilter>{};
 
   static ImageFilter filter(double sigma, {double saturation = 1.4}) =>
       _cache.putIfAbsent((sigma, saturation), () {
@@ -232,16 +230,6 @@ class OsmiumGlass {
           ),
         );
       });
-
-  /// Pure colorless Gaussian blur without saturation shift or surface tint.
-  static ImageFilter pureBlur(double sigma) => _pureBlurCache.putIfAbsent(
-    sigma,
-    () => ImageFilter.blur(
-      sigmaX: sigma,
-      sigmaY: sigma,
-      tileMode: TileMode.clamp,
-    ),
-  );
 }
 
 class OsmiumTheme {
