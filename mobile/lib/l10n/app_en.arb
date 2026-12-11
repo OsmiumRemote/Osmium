@@ -190,6 +190,7 @@
   "autoShowKeyboard": "Auto-show keyboard",
   "physicalKeyboardShortcuts": "Physical keyboard shortcuts",
   "physicalKeyboardShortcutsHint": "Enable in Accessibility settings to send shortcuts like Win+R while the remote session is in focus.",
+  "iosPhysicalKeyboardShortcutsHint": "External keyboard input goes to the remote device while the session is in focus. iOS handles its reserved shortcuts.",
   "physicalKeyboardShortcutsEnabled": "On",
   "physicalKeyboardAccessibilityUnavailable": "Could not open Accessibility settings",
   "captureExternalMouse": "Capture external mouse",

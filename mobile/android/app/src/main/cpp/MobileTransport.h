@@ -89,7 +89,7 @@ namespace osmium::mobile
         {
             m_VideoReassemblyStalled.store(stalled, std::memory_order_relaxed);
         }
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(OSMIUM_IOS_CLIENT)
         bool IsVideoReassemblyStalled() const
         {
             const auto changedAt = m_DirectPathChangedAt.load(std::memory_order_acquire);
@@ -266,7 +266,7 @@ namespace osmium::mobile
         std::atomic<bool> m_ProbeCancelled{false};
         std::atomic<bool> m_AutomaticRelayFallback{true};
         std::atomic<bool> m_VideoReassemblyStalled{false};
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(OSMIUM_IOS_CLIENT)
         std::atomic<bool> m_ReceivingVideo{false};
         std::atomic<bool> m_Ipv4StandbyEnabled{false};
         std::atomic<bool> m_Ipv4StandbyActive{false};

@@ -1172,6 +1172,7 @@ abstract class AppLocalizations {
   String get autoShowKeyboard;
   String get physicalKeyboardShortcuts;
   String get physicalKeyboardShortcutsHint;
+  String get iosPhysicalKeyboardShortcutsHint;
   String get physicalKeyboardShortcutsEnabled;
   String get physicalKeyboardAccessibilityUnavailable;
 

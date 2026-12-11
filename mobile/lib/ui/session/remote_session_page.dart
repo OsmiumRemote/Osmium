@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
@@ -85,7 +84,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
       engine: ref.read(osmiumEngineProvider),
       platformBridge: ref.read(platformBridgeProvider),
       signaling: ref.read(signalingClientProvider),
-      initialSettings: Platform.isAndroid && widget.request.extendedDisplay &&
+      initialSettings: widget.request.extendedDisplay &&
               !profile.settings.containsKey('displayMode')
           ? initialSettings.copyWith(displayMode: _defaultExtendedDisplayMode(profile))
           : initialSettings,
@@ -254,7 +253,6 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
     unawaited(
       app.saveSessionProfile(widget.request.targetDeviceId, _session.profile),
     );
-    if (!Platform.isAndroid) unawaited(app.updateSettingsFromSession(changed));
     setState(() {});
   }
 
@@ -815,9 +813,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
               controller: _session,
               signals: _signals,
               settings: settings,
-              initialRailFolded: Platform.isAndroid
-                  ? widget.request.extendedDisplay
-                  : null,
+              initialRailFolded: widget.request.extendedDisplay,
               panelOpen: _panelOpen,
               portMappingOpen: _portMappingOpen,
               onOpenPortMapping: _openPortMapping,
@@ -828,8 +824,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
               onToggleControlMode: _toggleControlMode,
               onKeyboardModeChanged: _setKeyboardMode,
               onSettingsChanged: _updateSettings,
-              onChangeExtendedDisplayResolution: Platform.isAndroid &&
-                      widget.request.extendedDisplay
+              onChangeExtendedDisplayResolution: widget.request.extendedDisplay
                   ? _changeExtendedDisplayResolution
                   : null,
               touchButtons: _activeTouchButtons,

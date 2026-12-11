@@ -609,6 +609,12 @@ namespace osmium::mobile
         if (spec) CFRelease(spec);
         if (st != noErr || !m_Session)
         {
+#if defined(OSMIUM_IOS_CLIENT)
+            if ((frame.colorFlags & proto::kVideoFlagYuv444) != 0 &&
+                (st == kVTVideoDecoderUnsupportedDataFormatErr || st == kVTCouldNotFindVideoDecoderErr ||
+                 st == kVTVideoDecoderMalfunctionErr))
+                m_Yuv444DecodeFailed = true;
+#endif
             LOGE("VTDecompressionSessionCreate failed (%d, codec=%u)", static_cast<int>(st), frame.codecId);
             m_Session = nullptr;
             return false;
@@ -714,6 +720,9 @@ namespace osmium::mobile
     {
         auto* self = static_cast<AppleVideoDecoder*>(refCon);
         auto* outPts = static_cast<uint64_t*>(frameRefCon);
+#if defined(OSMIUM_IOS_CLIENT)
+        if (self && status != noErr) self->m_DecodeOutputStatus = status;
+#endif
         if (status != noErr || !image || !self) return;
         if (self->m_Sink)
         {
@@ -799,11 +808,21 @@ namespace osmium::mobile
         const uint64_t t0 = MobileTransport::NowMicros();
         uint64_t renderedPts = 0;
         m_FramesOut = 0;
+#if defined(OSMIUM_IOS_CLIENT)
+        m_DecodeOutputStatus = noErr;
+#endif
         VTDecodeInfoFlags info = 0;
         // No asynchronous flag: the output callback runs before DecodeFrame returns.
         st = VTDecompressionSessionDecodeFrame(m_Session, sb, kVTDecodeFrame_1xRealTimePlayback, &renderedPts, &info);
         CFRelease(sb);
 
+#if defined(OSMIUM_IOS_CLIENT)
+        if (st == noErr && m_FramesOut == 0) st = m_DecodeOutputStatus;
+        if ((frame.colorFlags & proto::kVideoFlagYuv444) != 0 &&
+            (st == kVTVideoDecoderUnsupportedDataFormatErr ||
+             (frame.isKeyFrame && (st == kVTVideoDecoderBadDataErr || st == kVTVideoDecoderMalfunctionErr))))
+            m_Yuv444DecodeFailed = true;
+#endif
         if (st != noErr)
         {
             ++m_ConsecutiveErrors;

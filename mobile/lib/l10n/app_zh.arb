@@ -190,6 +190,7 @@
   "autoShowKeyboard": "自动唤起输入法",
   "physicalKeyboardShortcuts": "实体键盘快捷键",
   "physicalKeyboardShortcutsHint": "在系统无障碍中开启，远控画面获得焦点时转发Win+R等快捷键。",
+  "iosPhysicalKeyboardShortcutsHint": "远控画面获得焦点时转发外接键盘输入。iOS保留的系统快捷键由系统处理。",
   "physicalKeyboardShortcutsEnabled": "已开启",
   "physicalKeyboardAccessibilityUnavailable": "无法打开系统无障碍设置",
   "captureExternalMouse": "外接鼠标捕获",

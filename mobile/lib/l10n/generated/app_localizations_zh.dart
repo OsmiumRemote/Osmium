@@ -607,6 +607,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get physicalKeyboardShortcutsHint => '在系统无障碍中开启，远控画面获得焦点时转发Win+R等快捷键。';
 
   @override
+  String get iosPhysicalKeyboardShortcutsHint =>
+      '远控画面获得焦点时转发外接键盘输入。iOS保留的系统快捷键由系统处理。';
+
+  @override
   String get physicalKeyboardShortcutsEnabled => '已开启';
 
   @override

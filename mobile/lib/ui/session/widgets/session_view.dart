@@ -148,7 +148,6 @@ class _SessionViewState extends State<SessionView>
   bool _appFocused = false;
   bool _localTextFocused = false;
 
-  bool get _androidKeyboard => defaultTargetPlatform == TargetPlatform.android;
   KeyboardOverlayMode get _automaticKeyboardMode => KeyboardOverlayMode.systemIme;
   bool get _physicalKeyboardActive =>
       _currentRoute &&
@@ -187,6 +186,12 @@ class _SessionViewState extends State<SessionView>
     if (!mounted || !_physicalKeyboardActive) return false;
     final spec = WinKeys.fromPhysicalKey(event.physicalKey);
     if (spec == null) return false;
+    if (widget.controller.nativeKeyboardCaptureActive) {
+      if (event is KeyRepeatEvent) {
+        widget.controller.repeatPhysicalKey(event.physicalKey);
+      }
+      return true;
+    }
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
       widget.controller.sendPhysicalKey(event.physicalKey, spec, true);
       return true;
@@ -208,6 +213,7 @@ class _SessionViewState extends State<SessionView>
         focusContext.mounted &&
         (focusContext.widget is EditableText ||
             focusContext.findAncestorWidgetOfExactType<EditableText>() != null);
+    _syncPhysicalKeyboard();
     _syncPhysicalKeyboard();
   }
 
@@ -359,9 +365,7 @@ class _SessionViewState extends State<SessionView>
     final pad = MediaQuery.paddingOf(context);
     final isLandscape = size.width > size.height;
     final phase = widget.signals.phase.value;
-    final phoneIme =
-        _androidKeyboard &&
-        widget.keyboardMode == KeyboardOverlayMode.systemIme;
+    final phoneIme = widget.keyboardMode == KeyboardOverlayMode.systemIme;
     final sessionInputEnabled =
         phase == SessionPhase.streaming &&
         _currentRoute &&
@@ -577,17 +581,13 @@ class _SessionViewState extends State<SessionView>
                   icon: Icons.keyboard_alt_outlined,
                   label: context.l10n.keyboard,
                   onTap: () => _setKeyboardMode(
-                    _androidKeyboard
-                        ? KeyboardOverlayMode.systemIme
-                        : KeyboardOverlayMode.pcFull,
+                    KeyboardOverlayMode.systemIme,
                     fromRail: true,
                   ),
-                  onLongPress: _androidKeyboard
-                      ? () => _setKeyboardMode(
-                          KeyboardOverlayMode.pcFull,
-                          fromRail: true,
-                        )
-                      : null,
+                  onLongPress: () => _setKeyboardMode(
+                    KeyboardOverlayMode.pcFull,
+                    fromRail: true,
+                  ),
                 ),
                 if (widget.onOpenTouchSchemePicker != null)
                   SessionRailAction(

@@ -247,7 +247,7 @@ OSMIUM_MOBILE_API int32_t OsmiumMobile_GetStats(
     void* session,
     OsmiumMobileStats* outStats);
 
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(OSMIUM_IOS_CLIENT)
 OSMIUM_MOBILE_API void OsmiumMobile_EnableIpv4Standby(void* transport);
 OSMIUM_MOBILE_API void OsmiumMobile_SetAutomaticRelayFallback(void* transport, int32_t enabled);
 OSMIUM_MOBILE_API void OsmiumMobile_RequestIpv4StandbySwitch(void* transport, int32_t enabled);

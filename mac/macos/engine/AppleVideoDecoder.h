@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace osmium::mobile
@@ -77,6 +78,9 @@ namespace osmium::mobile
         bool HasSurface() const { return m_HasSurface.load(std::memory_order_acquire); }
         bool HasInFlightFrames() const { return false; }
         bool ConsumeSurfaceStale() { return m_SurfaceStale.exchange(false, std::memory_order_acq_rel); }
+#if defined(OSMIUM_IOS_CLIENT)
+        bool ConsumeYuv444DecodeFailure() { return std::exchange(m_Yuv444DecodeFailed, false); }
+#endif
         void ResyncAtNextKeyFrame() { m_WaitForKeyFrame.store(true, std::memory_order_relaxed); }
 
     private:
@@ -102,6 +106,10 @@ namespace osmium::mobile
         std::shared_ptr<AppleFrameSink> m_Sink;
         VTDecompressionSessionRef m_Session = nullptr;
         CMVideoFormatDescriptionRef m_Format = nullptr;
+#if defined(OSMIUM_IOS_CLIENT)
+        bool m_Yuv444DecodeFailed = false;
+        OSStatus m_DecodeOutputStatus = noErr;
+#endif
         std::vector<std::vector<uint8_t>> m_ParamSets; // parameter sets / AV1 sequence header in use
 
         std::atomic<bool> m_WaitForKeyFrame{true};

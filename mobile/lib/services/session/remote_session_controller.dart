@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PhysicalKeyboardKey;
 import 'package:osmium_clipboard/clipboard_source.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -311,13 +312,17 @@ class RemoteSessionController extends ChangeNotifier {
       _request?.extendedDisplay == true || _hostStatus.extendedDisplay;
 
   static Future<({int width, int height, int refreshRate})>
-  resolveNativeExtendedDisplaySpec(PlatformBridge platformBridge) async {
+  resolveNativeExtendedDisplaySpec(
+    PlatformBridge platformBridge, {
+    NativeDisplayMetrics? metrics,
+  }) async {
     final nativeSize = await platformBridge.getDisplayPixelSize();
+    final displayMetrics = metrics ?? await platformBridge.getDisplayMetrics();
     try {
       final view = PlatformDispatcher.instance.views.firstOrNull;
       final display = view?.display;
       final displaySize = display?.size;
-      final fallbackSize = Platform.isAndroid && displaySize?.isEmpty == false
+      final fallbackSize = displaySize?.isEmpty == false
           ? displaySize
           : view?.physicalSize;
       final rawWidth = nativeSize?.width ?? fallbackSize?.width.round() ?? 0;
@@ -325,7 +330,9 @@ class RemoteSessionController extends ChangeNotifier {
       if (rawWidth > 0 && rawHeight > 0) {
         final width = max(rawWidth, rawHeight);
         final height = min(rawWidth, rawHeight);
-        final rawHz = display?.refreshRate.round() ?? 0;
+        final rawHz = displayMetrics != null && displayMetrics.refreshRate > 0
+            ? displayMetrics.refreshRate.round()
+            : display?.refreshRate.round() ?? 0;
         final refreshRate = (rawHz > 0 ? rawHz : 60).clamp(
           30,
           OsmiumConstants.maxStreamFps,
@@ -414,16 +421,14 @@ class RemoteSessionController extends ChangeNotifier {
   (int, bool)? _lastMouseMode;
 
   bool get canChooseCursorSize =>
-      Platform.isAndroid &&
       !_pointerCaptureActive &&
       !_viewOnly &&
       !isExtendedDisplay &&
       !_hostStatus.requiresSecureDesktopInput;
 
   bool get showsControllerCursor =>
-      !Platform.isAndroid ||
-      (canChooseCursorSize &&
-          _settings.cursorSizeMode == CursorSizeMode.controller);
+      canChooseCursorSize &&
+      _settings.cursorSizeMode == CursorSizeMode.controller;
 
   bool _viewOnly = false;
   bool get viewOnly => _viewOnly;
@@ -451,9 +456,7 @@ class RemoteSessionController extends ChangeNotifier {
   Uint8List? _sessionRelayToken;
   bool _relayPreferred = false;
   bool _relaySwitchPending = false;
-  bool get relayToggleIsOn => Platform.isAndroid
-      ? _stats.transportRoute == 4
-      : _relayPreferred || _relaySwitchPending;
+  bool get relayToggleIsOn => _stats.transportRoute == 4;
   bool get relaySwitchPending => _relaySwitchPending;
   bool get isLanVideo => engine.getTransportRoute(_transportHandle) == 1;
   final _relayBound = <int>{};
@@ -476,6 +479,8 @@ class RemoteSessionController extends ChangeNotifier {
   final Map<Object, WinKeySpec> _pressedPhysicalKeys = {};
   final Map<WinKeySpec, Timer> _tapKeyReleases = {};
   bool _physicalKeyboardActive = false;
+  bool _nativeKeyboardCaptureActive = false;
+  bool get nativeKeyboardCaptureActive => _nativeKeyboardCaptureActive;
   StreamSubscription<(String, String)>? _sessionEndSub;
   StreamSubscription<String>? _relayBitrateSub;
   StreamSubscription<String>? _sessionEstablishedSub;
@@ -587,7 +592,7 @@ class RemoteSessionController extends ChangeNotifier {
     final clipboardSource = _loadClipboardSource();
     final connectionMode = _settings.connectionMode;
     final automaticVideoRecovery =
-        Platform.isAndroid && connectionMode == RemoteConnectionMode.auto;
+        engine.supportsDirectRecovery && connectionMode == RemoteConnectionMode.auto;
     if (_settings.sessionDebugLogging) {
       _sessionDebugLog = SessionDebugLog()
         ..record('session_started', {
@@ -798,7 +803,7 @@ class RemoteSessionController extends ChangeNotifier {
           ? await resolveNativeExtendedDisplaySpec(platformBridge)
           : null;
       if (aborted()) return;
-      if (Platform.isAndroid && !req.extendedDisplay) {
+      if (!req.extendedDisplay) {
         final display = await resolveNativeExtendedDisplaySpec(platformBridge);
         if (aborted()) return;
         _controllerDisplay = display;
@@ -1391,7 +1396,7 @@ class RemoteSessionController extends ChangeNotifier {
       _relayPreferred = relayOnly;
       _lastVideoParams = _videoParams(effectiveSettings);
       _applyDisplayFrameRate(surface.textureId, effectiveSettings.desiredFps);
-      if (Platform.isAndroid && effectiveSettings.enableYuv444) {
+      if (effectiveSettings.enableYuv444) {
         _sendVideoParams(onRelay: usedRelay, keepSizeAndFps: true);
       }
       if (usedRelay) _watchVideoRoute(epoch, _transportHandle!);
@@ -2209,8 +2214,7 @@ class RemoteSessionController extends ChangeNotifier {
               if (next.activeDisplayIndex != prev.activeDisplayIndex) {
                 _clearPendingHostDisplayScale();
               }
-              if (Platform.isAndroid &&
-                  !isExtendedDisplay &&
+              if (!isExtendedDisplay &&
                   (_settings.resolutionSource != StreamDisplaySource.fixed ||
                    _settings.frameRateSource != StreamDisplaySource.fixed)) {
                 _sendVideoParams(onRelay: _isVideoOnRelay);
@@ -2231,8 +2235,7 @@ class RemoteSessionController extends ChangeNotifier {
               if (next.requiresSecureDesktopInput && _pointerCaptureActive) {
                 unawaited(togglePointerCapture());
               }
-              if (Platform.isAndroid &&
-                  _settings.controlMode == ControlMode.precisionMouse &&
+              if (_settings.controlMode == ControlMode.precisionMouse &&
                   (next.requiresSecureDesktopInput !=
                           prev.requiresSecureDesktopInput ||
                       next.extendedDisplay != prev.extendedDisplay)) {
@@ -2540,11 +2543,20 @@ class RemoteSessionController extends ChangeNotifier {
         }
         break;
       case NativePointerWheelEvent(:final dx, :final dy):
-        if (Platform.isAndroid) {
-          sendExternalMouseWheel(dx: dx, dy: dy);
-        } else {
-          sendMouseWheel(dx: dx.toInt(), dy: dy.toInt());
+        sendExternalMouseWheel(dx: dx, dy: dy);
+        break;
+      case NativeKeyboardCaptureEvent(:final active):
+        final capturing = active && _physicalKeyboardActive;
+        if (capturing != _nativeKeyboardCaptureActive) {
+          _nativeKeyboardCaptureActive = capturing;
+          _releasePhysicalKeys();
         }
+        break;
+      case NativePhysicalHidKeyEvent(:final usage, :final isDown):
+        if (!_nativeKeyboardCaptureActive) break;
+        final identity = PhysicalKeyboardKey(0x00070000 | usage);
+        final key = WinKeys.fromPhysicalKey(identity);
+        if (key != null) sendPhysicalKey(identity, key, isDown);
         break;
       case NativePhysicalKeyEvent(
         :final deviceId,
@@ -2599,8 +2611,7 @@ class RemoteSessionController extends ChangeNotifier {
     _sessionDebugLog?.record('first_frame_rendered');
     _confirmSessionAfterFirstFrame();
     _requestTextFocus();
-    if (Platform.isAndroid &&
-        _settings.controlMode == ControlMode.precisionMouse) {
+    if (_settings.controlMode == ControlMode.precisionMouse) {
       _syncMouseMode();
     }
     _showWindowsFpsLimitNotice();
@@ -2834,19 +2845,28 @@ class RemoteSessionController extends ChangeNotifier {
     if (_physicalKeyboardActive == active) return;
     _physicalKeyboardActive = active;
     if (!active) {
-      for (final key in _pressedPhysicalKeys.values.toSet()) {
-        sendKey(key, false);
-      }
-      _pressedPhysicalKeys.clear();
+      _nativeKeyboardCaptureActive = false;
+      _releasePhysicalKeys();
     }
-    if (Platform.isAndroid) {
-      unawaited(
-        platformBridge.setPhysicalKeyboardCapture(
-          scanCodes: active ? WinKeys.androidKeyboardScanCodes : const [],
-          keyCodes: active ? WinKeys.androidKeyboardKeyCodes : const [],
-        ),
-      );
+    unawaited(
+      platformBridge.setPhysicalKeyboardCapture(
+        enabled: active,
+        scanCodes: active && Platform.isAndroid ? WinKeys.androidKeyboardScanCodes : const [],
+        keyCodes: active && Platform.isAndroid ? WinKeys.androidKeyboardKeyCodes : const [],
+      ),
+    );
+  }
+
+  void _releasePhysicalKeys() {
+    for (final key in _pressedPhysicalKeys.values.toSet()) {
+      sendKey(key, false);
     }
+    _pressedPhysicalKeys.clear();
+  }
+
+  void repeatPhysicalKey(PhysicalKeyboardKey identity) {
+    final key = _pressedPhysicalKeys[identity];
+    if (key != null) sendKey(key, true);
   }
 
   void sendPhysicalKey(Object identity, WinKeySpec key, bool isDown) {
@@ -2900,14 +2920,14 @@ class RemoteSessionController extends ChangeNotifier {
 
   OsmiumSettings _resolveVideoSettings() {
     final settings = _settings;
-    if (!Platform.isAndroid) return settings;
+    final enableHdr = !Platform.isAndroid && settings.enableHdr;
     final extended = _extendedDisplaySpec;
     if (extended != null) {
       return settings.copyWith(
         desiredWidth: extended.width,
         desiredHeight: extended.height,
         desiredFps: extended.refreshRate,
-        enableHdr: false,
+        enableHdr: enableHdr,
       );
     }
     final local = _controllerDisplay;
@@ -2935,7 +2955,7 @@ class RemoteSessionController extends ChangeNotifier {
       desiredWidth: width,
       desiredHeight: height,
       desiredFps: fps,
-      enableHdr: false,
+      enableHdr: enableHdr,
     );
     if (!settings.autoBitrate ||
         settings.resolutionSource != StreamDisplaySource.host) {
@@ -2989,10 +3009,9 @@ class RemoteSessionController extends ChangeNotifier {
       _sendAuxFeatureConfig();
     }
     final precisionMouse = next.controlMode == ControlMode.precisionMouse;
-    if (Platform.isAndroid &&
-        (previous.controlMode != next.controlMode ||
-            (precisionMouse &&
-                previous.cursorSizeMode != next.cursorSizeMode))) {
+    if (previous.controlMode != next.controlMode ||
+        (precisionMouse &&
+            previous.cursorSizeMode != next.cursorSizeMode)) {
       _syncMouseMode(restoreDirectTouch: !precisionMouse);
     }
     _sendVideoParams(onRelay: _isVideoOnRelay);
@@ -3219,8 +3238,7 @@ class RemoteSessionController extends ChangeNotifier {
     if (!_viewOnly) setPhysicalKeyboardActive(false);
     _viewOnly = !_viewOnly;
     _externalScrollRemainder = Offset.zero;
-    if (Platform.isAndroid &&
-        _settings.controlMode == ControlMode.precisionMouse) {
+    if (_settings.controlMode == ControlMode.precisionMouse) {
       _syncMouseMode();
     }
     notifyListeners();
@@ -3302,13 +3320,15 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   Future<void> _rebindSurfaceForRecovery() async {
-    if (_disposed || _sessionHandle == null) return;
+    final session = _sessionHandle;
+    final epoch = _connectEpoch;
+    if (_isStale(epoch) || session == null) return;
     final handleId = await platformBridge.rebindSurface();
-    if (_disposed || _sessionHandle == null) return;
+    if (_isStale(epoch) || _sessionHandle != session) return;
     _sessionDebugLog?.record('surface_rebind', {'success': handleId != 0});
     if (handleId == 0) return;
     _surfaceHandleId = handleId;
-    engine.updateSurface(_sessionHandle, handleId);
+    engine.updateSurface(session, handleId);
   }
 
   void requestIdr() {

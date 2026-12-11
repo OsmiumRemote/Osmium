@@ -105,7 +105,7 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
       video?.close()
       video = nil
       let texture = OsmiumVideoTexture(registry: registry)
-      guard let textureId = texture.textureId, textureId >= 0 else {
+      guard let textureId = texture.textureId, textureId >= 0, texture.surfaceId > 0 else {
         texture.close()
         result(FlutterError(code: "texture", message: "无法创建视频纹理", details: nil))
         return
@@ -114,15 +114,19 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
       try? configureAudio(microphone: false)
       result(["textureId": textureId, "surfaceHandleId": texture.surfaceId])
     case "rebindSurface":
-      result(video?.surfaceId ?? 0)
+      result(video?.rebindSurface() ?? 0)
     case "destroySurface":
       _ = inputEvents.bridge.setPointerCapture(false)
+      inputEvents.bridge.setKeyboardCapture(false)
       video?.close()
       video = nil
       try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
       result(nil)
     case "setPointerCapture":
       result(inputEvents.bridge.setPointerCapture(args?["enabled"] as? Bool == true))
+    case "setPhysicalKeyboardCapture":
+      inputEvents.bridge.setKeyboardCapture(args?["enabled"] as? Bool == true)
+      result(nil)
     case "setGamepadRumble":
       inputEvents.bridge.setRumble(left: args?["left"] as? Int ?? 0, right: args?["right"] as? Int ?? 0)
       result(nil)
@@ -142,6 +146,21 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
     case "getAppVersionCode":
       let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
       result(build.flatMap { Int($0) })
+    case "getAppBuildInfo":
+      let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+      let commit = String(cString: OsmiumMobile_GetBuildCommit())
+      result(version.map { ["version": $0, "gitCommitHash": commit] })
+    case "getDisplayPixelSize":
+      let display = displaySize()
+      result(display.map { ["width": $0.width, "height": $0.height] })
+    case "getDisplayMetrics":
+      guard let display = displaySize() else { result(nil); return }
+      result([
+        "widthPx": display.width, "heightPx": display.height,
+        "density": Double(display.screen.nativeScale),
+        "refreshRate": display.screen.maximumFramesPerSecond,
+        "isPortrait": display.isPortrait
+      ])
     case "compressAvatar":
       let bytes = args?["bytes"] as? FlutterStandardTypedData
       result(bytes.flatMap { compressAvatar($0.data) })
@@ -159,6 +178,17 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  private func displaySize() -> (screen: UIScreen, width: Int, height: Int, isPortrait: Bool)? {
+    guard let scene = inputEvents.bridge.scene ?? UIApplication.shared.connectedScenes
+      .compactMap({ $0 as? UIWindowScene }).first else { return nil }
+    let screen = scene.screen
+    let nativeSize = screen.nativeBounds.size
+    let isPortrait = !scene.interfaceOrientation.isLandscape
+    let shortEdge = Int(min(nativeSize.width, nativeSize.height))
+    let longEdge = Int(max(nativeSize.width, nativeSize.height))
+    return (screen, isPortrait ? shortEdge : longEdge, isPortrait ? longEdge : shortEdge, isPortrait)
   }
 
   private var canAccessClipboard: Bool {
@@ -353,11 +383,26 @@ private final class OsmiumVideoTexture: NSObject, FlutterTexture {
   init(registry: FlutterTextureRegistry) {
     self.registry = registry
     super.init()
-    surfaceId = OsmiumMac_CreateFrameSink(Unmanaged.passUnretained(self).toOpaque()) { context in
+    _ = rebindSurface()
+    textureId = registry.register(self)
+  }
+
+  func rebindSurface() -> Int64 {
+    let replacement = OsmiumMac_CreateFrameSink(Unmanaged.passUnretained(self).toOpaque()) { context in
       guard let context else { return }
       Unmanaged<OsmiumVideoTexture>.fromOpaque(context).takeUnretainedValue().frameReady()
     }
-    textureId = registry.register(self)
+    guard replacement > 0 else { return 0 }
+    replaceSurface(with: replacement)
+    return replacement
+  }
+
+  private func replaceSurface(with id: Int64) {
+    frameLock.lock()
+    let old = surfaceId
+    surfaceId = id
+    frameLock.unlock()
+    if old > 0 { OsmiumMac_DestroyFrameSink(old) }
   }
 
   private func frameReady() {
@@ -378,11 +423,14 @@ private final class OsmiumVideoTexture: NSObject, FlutterTexture {
   }
 
   func copyPixelBuffer() -> Unmanaged<CVPixelBuffer>? {
-    OsmiumMac_CopyPixelBuffer(surfaceId).map { Unmanaged.passRetained($0) }
+    frameLock.lock()
+    let id = surfaceId
+    frameLock.unlock()
+    return OsmiumMac_CopyPixelBuffer(id).map { Unmanaged.passRetained($0) }
   }
 
   func close() {
-    OsmiumMac_DestroyFrameSink(surfaceId)
+    replaceSurface(with: 0)
     if let id = textureId, id >= 0 { registry.unregisterTexture(id) }
     textureId = nil
   }

@@ -617,6 +617,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enable in Accessibility settings to send shortcuts like Win+R while the remote session is in focus.';
 
   @override
+  String get iosPhysicalKeyboardShortcutsHint =>
+      'External keyboard input goes to the remote device while the session is in focus. iOS handles its reserved shortcuts.';
+
+  @override
   String get physicalKeyboardShortcutsEnabled => 'On';
 
   @override

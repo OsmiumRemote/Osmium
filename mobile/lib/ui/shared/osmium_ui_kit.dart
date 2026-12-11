@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -908,7 +907,7 @@ class MobileWallpaperBackdrop extends StatelessWidget {
         child: fallback,
       );
     }
-    if (!Platform.isAndroid || !isDesktop) return fallback;
+    if (!isDesktop) return fallback;
 
     final wallpaper = Image.asset(
       'assets/images/windows_default_wallpaper.jpg',

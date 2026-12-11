@@ -85,31 +85,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   void _openAbout() {
-    if (Platform.isAndroid) {
-      final bridge = ref.read(platformBridgeProvider);
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => AboutPage(platformBridge: bridge)),
-      );
-      return;
-    }
-    showAboutDialog(
-      context: context,
-      applicationName: context.l10n.appTitle,
-      applicationIcon: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Image.asset(
-          'assets/images/osmium_logo.png',
-          width: 44,
-          height: 44,
-        ),
-      ),
-      children: [
-        Text(
-          Localizations.localeOf(context).languageCode == 'zh'
-              ? 'Osmium 是一款面向低延迟远程桌面控制与跨平台互联的客户端应用。'
-              : 'Osmium is an ultra-low-latency remote desktop client.',
-        ),
-      ],
+    final bridge = ref.read(platformBridgeProvider);
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => AboutPage(platformBridge: bridge)),
     );
   }
 
@@ -407,12 +385,17 @@ class ControlSettingsPage extends ConsumerWidget {
                             value: s.autoShowIme,
                             onChanged: (v) => update(s.copyWith(autoShowIme: v)),
                           ),
-                          if (Platform.isAndroid) ...[
-                            const MobileDivider(),
+                          const MobileDivider(),
+                          if (Platform.isAndroid)
                             _PhysicalKeyboardShortcutsTile(
                               bridge: ref.read(platformBridgeProvider),
+                            )
+                          else
+                            MobileListTile(
+                              title: context.l10n.physicalKeyboardShortcuts,
+                              subtitle: context.l10n.iosPhysicalKeyboardShortcutsHint,
+                              showChevron: false,
                             ),
-                          ],
                           const MobileDivider(),
                           _SwitchRow(
                             title: context.l10n.haptics,
@@ -438,16 +421,6 @@ class ControlSettingsPage extends ConsumerWidget {
 class VideoSettingsPage extends ConsumerWidget {
   const VideoSettingsPage({super.key});
 
-  static const _resolutions = <(String, int, int)>[
-    ('720p', 1280, 720),
-    ('1080p', 1920, 1080),
-    ('2K', 2560, 1440),
-    ('4K', 3840, 2160),
-    ('5K', 5120, 2880),
-    ('8K', 7680, 4320),
-  ];
-
-  static const _fpsList = OsmiumConstants.fpsPresets;
   static const _bitratesStandard = <int>[
     6000,
     12000,
@@ -490,11 +463,6 @@ class VideoSettingsPage extends ConsumerWidget {
       ref.read(appControllerProvider).updateSettings(next);
     }
 
-    final resIdx = _resolutions.indexWhere(
-      (r) => r.$2 == s.desiredWidth && r.$3 == s.desiredHeight,
-    );
-    final resIndex = resIdx >= 0 ? resIdx : 1;
-    final android = Platform.isAndroid;
     final resolutionOptions = s.streamResolutionOptions;
     final frameRateOptions = s.streamFrameRateOptions;
 
@@ -521,55 +489,31 @@ class VideoSettingsPage extends ConsumerWidget {
                     MobileCard(
                       child: Column(
                         children: [
-                          if (android)
-                            MobileOptionTile<StreamDisplayOption<StreamResolution>>(
-                              title: context.l10n.streamResolution,
-                              options: resolutionOptions.choices,
-                              value: resolutionOptions.selected,
-                              labelFor: (option) => streamDisplayOptionLabel(
-                                context,
-                                option,
-                                streamResolutionLabel,
-                              ),
-                              onSelected: (option) =>
-                                  update(s.withStreamResolution(option)),
-                            )
-                          else
-                            MobileOptionTile<(String, int, int)>(
-                              title: context.l10n.maxStreamResolution,
-                              options: _resolutions,
-                              value: _resolutions[resIndex],
-                              labelFor: (resolution) => resolution.$1,
-                              onSelected: (resolution) => update(
-                                s.copyWith(
-                                  desiredWidth: resolution.$2,
-                                  desiredHeight: resolution.$3,
-                                ),
-                              ),
+                          MobileOptionTile<StreamDisplayOption<StreamResolution>>(
+                            title: context.l10n.streamResolution,
+                            options: resolutionOptions.choices,
+                            value: resolutionOptions.selected,
+                            labelFor: (option) => streamDisplayOptionLabel(
+                              context,
+                              option,
+                              streamResolutionLabel,
                             ),
+                            onSelected: (option) =>
+                                update(s.withStreamResolution(option)),
+                          ),
                           const MobileDivider(),
-                          if (android)
-                            MobileOptionTile<StreamDisplayOption<int>>(
-                              title: context.l10n.frameRate,
-                              options: frameRateOptions.choices,
-                              value: frameRateOptions.selected,
-                              labelFor: (option) => streamDisplayOptionLabel(
-                                context,
-                                option,
-                                streamFrameRateLabel,
-                              ),
-                              onSelected: (option) =>
-                                  update(s.withStreamFrameRate(option)),
-                            )
-                          else
-                            MobileOptionTile<int>(
-                              title: context.l10n.frameRate,
-                              options: _fpsList,
-                              value: s.desiredFps,
-                              labelFor: (fps) => '$fps FPS',
-                              onSelected: (fps) =>
-                                  update(s.copyWith(desiredFps: fps)),
+                          MobileOptionTile<StreamDisplayOption<int>>(
+                            title: context.l10n.frameRate,
+                            options: frameRateOptions.choices,
+                            value: frameRateOptions.selected,
+                            labelFor: (option) => streamDisplayOptionLabel(
+                              context,
+                              option,
+                              streamFrameRateLabel,
                             ),
+                            onSelected: (option) =>
+                                update(s.withStreamFrameRate(option)),
+                          ),
                           const MobileDivider(),
                           MobileOptionTile<int>(
                             title: context.l10n.bitrate,
