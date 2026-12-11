@@ -545,11 +545,12 @@ public sealed partial class SettingsPage : Page
         BackgroundGamepadSwitch.IsOn = s.BackgroundGamepad;
         KeepAwakeSwitch.IsOn = s.KeepAwake;
         CloseToTraySwitch.IsOn = s.CloseToTray;
+        ConfirmRemoteWindowCloseSwitch.IsOn = s.ConfirmRemoteWindowClose;
         HideToTrayOnMinimizeSwitch.IsOn = s.HideToTrayOnMinimize;
         ShowLaunchAnimationSwitch.IsOn = s.ShowLaunchAnimation;
         SharedClipboardDefaultSwitch.IsOn = s.EnableSharedClipboard;
         SharedClipboardImagesSwitch.IsOn = s.SharedClipboardSyncImages;
-        SelectByTag(SharedClipboardMaxSizeCombo, Math.Clamp(s.SharedClipboardMaxSizeMb, 2, 32).ToString());
+        SharedClipboardMaxSizeBox.Value = Math.Clamp(s.SharedClipboardMaxSizeMb, 1, 64);
         FileTransferDefaultSwitch.IsOn = s.EnableFileTransfer;
         SelectByTag(FileTransferDirectionCombo, ((int)s.FileTransferDirection).ToString());
         ShowSidebarDevicesSwitch.IsOn = s.ShowSameAccountDevicesInSidebar;
@@ -591,6 +592,7 @@ public sealed partial class SettingsPage : Page
         RowKeepAwake.Title = LocalizationService.GetString("Set_KeepAwake");
         RowKeepAwake.Description = LocalizationService.GetString("Set_KeepAwakeDesc");
         RowCloseToTray.Title = LocalizationService.GetString("Set_CloseToTray");
+        RowConfirmRemoteWindowClose.Title = LocalizationService.GetString("Set_ConfirmRemoteWindowClose");
         RowHideToTrayOnMinimize.Title = LocalizationService.GetString("Set_HideToTrayOnMinimize");
         RowShowLaunchAnimation.Title = LocalizationService.GetString("Set_ShowLaunchAnimation");
         AutomationProperties.SetName(ShowLaunchAnimationSwitch, RowShowLaunchAnimation.Title);
@@ -605,8 +607,8 @@ public sealed partial class SettingsPage : Page
         RowSharedClipboardImages.Title = LocalizationService.GetString("Set_SharedClipboardImages");
         RowSharedClipboardImages.Description = LocalizationService.GetString("Set_SharedClipboardImagesDesc");
         RowSharedClipboardMaxSize.Title = LocalizationService.GetString("Set_SharedClipboardMaxSize");
-        foreach (ComboBoxItem item in SharedClipboardMaxSizeCombo.Items)
-            item.Content = LocalizationService.Format("Settings_MegabytesFmt", item.Tag);
+        RowSharedClipboardMaxSize.Description = LocalizationService.GetString("Set_SharedClipboardMaxSizeDesc");
+        AutomationProperties.SetName(SharedClipboardMaxSizeBox, RowSharedClipboardMaxSize.Title);
         RowFileTransferDefault.Title = LocalizationService.GetString("Set_FileTransferDefault");
         RowFileTransferDefault.Description = LocalizationService.GetString("Set_FileTransferDefaultDesc");
         RowFileTransferDirection.Title = LocalizationService.GetString("Set_FileTransferDirection");

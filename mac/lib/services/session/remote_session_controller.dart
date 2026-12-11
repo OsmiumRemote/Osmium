@@ -310,6 +310,9 @@ class RemoteSessionController extends ChangeNotifier {
 
   int? _textureId;
   int? get textureId => _textureId;
+  NativeVideoGeometryEvent? _videoGeometry;
+  NativeVideoGeometryEvent? get videoGeometry => _videoGeometry;
+
 
   int _surfaceHandleId = 0;
 
@@ -424,8 +427,14 @@ class RemoteSessionController extends ChangeNotifier {
   StreamSubscription<String>? _relayBitrateSub;
   StreamSubscription<String>? _sessionEstablishedSub;
   SessionClipboard? _clipboard;
-  StreamSubscription<String>? _auxClipSub;
-  StreamSubscription<Uint8List>? _auxImageSub;
+  SessionClipboard? get clipboard =>
+      _hasReceivedFirstFrame && !_viewOnly && !_cancelling ? _clipboard : null;
+  bool get clipboardSharingPaused => !_settings.sharedClipboardEnabled;
+  bool get watchesLocalClipboard =>
+      clipboard != null &&
+      _host?.windowLocked != true &&
+      _auxChannel?.canSendClipboard == true &&
+      isSessionFocused?.call() == true;
   StreamSubscription<List<String>>? _auxFilesSub;
   StreamSubscription<Uint8List>? _auxWallpaperSub;
   StreamSubscription<AuxTransferProgressEvent>? _auxProgressSub;
@@ -1567,6 +1576,7 @@ class RemoteSessionController extends ChangeNotifier {
       sharedClipboard: !_viewOnly && _settings.sharedClipboardEnabled,
       fileTransfer: !_viewOnly && _settings.fileTransferEnabled,
       direction: _settings.fileTransferDirection,
+      clipboardInlineLimitBytes: _settings.clipboardInlineLimitBytes,
     );
   }
 
@@ -1577,26 +1587,19 @@ class RemoteSessionController extends ChangeNotifier {
       sendRaw: (bytes) => engine.sendAuxData(_sessionHandle, bytes),
       reliableUnderlyingTransport: _reliableAuxTransport,
     );
-    _publishAuxSettings();
     _clipboard = SessionClipboard(
       platform: platformBridge,
       channel: aux,
       canShare: () => _hasReceivedFirstFrame && !_viewOnly && !_cancelling,
-      canWatch: () => isSessionFocused?.call() == true,
+      canWatch: () => watchesLocalClipboard,
+      onChanged: () {
+        if (!_disposed && !_cancelling && identical(_auxChannel, aux)) {
+          notifyListeners();
+        }
+      },
     );
 
-    Future<void> receiveClipboard(Object value) async {
-      if (!_viewOnly &&
-          !_cancelling &&
-          _settings.sharedClipboardEnabled &&
-          await platformBridge.writeSessionClipboard(value) &&
-          identical(_auxChannel, aux)) {
-        _emitToast('已同步远端剪贴板');
-      }
-    }
-
-    _auxClipSub = aux.clipboardTextStream.listen(receiveClipboard);
-    _auxImageSub = aux.clipboardImageStream.listen(receiveClipboard);
+    _publishAuxSettings();
     _auxFilesSub = aux.filesReceivedStream.listen((paths) {
       if (_viewOnly ||
           _cancelling ||
@@ -1861,6 +1864,13 @@ class RemoteSessionController extends ChangeNotifier {
   void _handleNativeInput(NativeInputEvent event) {
     if (_sessionHandle == null) return;
     switch (event) {
+      case NativeVideoGeometryEvent(:final textureId, :final generation, :final width, :final height):
+        if (textureId == _textureId && width > 0 && height > 0 &&
+            (_videoGeometry?.textureId != textureId || _videoGeometry?.generation != generation)) {
+          _videoGeometry = event;
+          notifyListeners();
+        }
+        break;
       case NativeSurfaceChangedEvent(:final surfaceHandleId):
         _surfaceHandleId = surfaceHandleId;
         engine.updateSurface(_sessionHandle, surfaceHandleId);
@@ -2227,6 +2237,7 @@ class RemoteSessionController extends ChangeNotifier {
     }
     final auxChanged =
         _settings.sharedClipboardEnabled != next.sharedClipboardEnabled ||
+        _settings.clipboardInlineLimitBytes != next.clipboardInlineLimitBytes ||
         _settings.fileTransferEnabled != next.fileTransferEnabled ||
         _settings.fileTransferDirection != next.fileTransferDirection;
     final multiControllerChanged =
@@ -2528,10 +2539,6 @@ class RemoteSessionController extends ChangeNotifier {
     _relayBitrateSub = null;
     await _sessionEstablishedSub?.cancel();
     _sessionEstablishedSub = null;
-    await _auxClipSub?.cancel();
-    _auxClipSub = null;
-    await _auxImageSub?.cancel();
-    _auxImageSub = null;
     await _auxFilesSub?.cancel();
     _auxFilesSub = null;
     await _auxWallpaperSub?.cancel();
@@ -2576,6 +2583,7 @@ class RemoteSessionController extends ChangeNotifier {
 
     if (_textureId != null) {
       _textureId = null;
+      _videoGeometry = null;
       _surfaceHandleId = 0;
       await platformBridge.destroySurface();
     }

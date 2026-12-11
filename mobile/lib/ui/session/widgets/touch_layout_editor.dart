@@ -587,7 +587,7 @@ class _TouchLayoutEditorSheetState extends State<TouchLayoutEditorSheet>
         const SizedBox(width: 10),
         Text(
           context.l10n.buttonCount(preset.buttons.length),
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: OsmiumTheme.fontFamily,
             fontSize: 12,
             fontWeight: FontWeight.w600,

@@ -613,13 +613,6 @@ class AppController extends ChangeNotifier {
     await settingsRepo.saveSessionProfiles(_sessionProfiles);
   }
 
-  /// Saves only the settings a session changed, so one host's choices
-  /// don't overwrite every other default.
-  Future<void> updateSettingsFromSession(Map<String, dynamic> changed) =>
-      updateSettings(
-        OsmiumSettings.fromJson({..._settings.toJson(), ...changed}),
-      );
-
   Future<void> updateSettings(OsmiumSettings next) async {
     final normalizedOverride = SignalingClient.normalizeServerOverride(
       next.signalingServerOverride,

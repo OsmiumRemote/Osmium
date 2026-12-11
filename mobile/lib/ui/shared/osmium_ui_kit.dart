@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -401,7 +400,10 @@ class MobileSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = darkSurface || Theme.of(context).brightness == Brightness.dark;
-    const activeTrack = OsmiumColors.brandLight;
+    final activeTrack = isDark
+        ? OsmiumColors.brandDark
+        : OsmiumColors.brandLight;
+    final activeThumb = OsmiumColors.onBrandFor(isDark);
     final inactiveTrack = darkSurface
         ? const Color(0xFF363A44)
         : (isDark ? const Color(0xFF343844) : const Color(0xFFE3E6EC));
@@ -435,7 +437,7 @@ class MobileSwitch extends StatelessWidget {
               width: 23,
               height: 23,
               decoration: BoxDecoration(
-                color: value ? OsmiumColors.onBrand : Colors.white,
+                color: value ? activeThumb : Colors.white,
                 shape: BoxShape.circle,
                 boxShadow: const [
                   BoxShadow(
@@ -890,16 +892,22 @@ class MobileWallpaperBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = RepaintBoundary(
+    final accent = controlled
+        ? const Color(0xFFF59E0B)
+        : Theme.of(context).colorScheme.primary;
+    Widget fallback = RepaintBoundary(
       child: CustomPaint(
-        painter: _BloomWallpaperPainter(
-          online: online,
-          controlled: controlled,
-        ),
+        painter: _AbstractSilkWallpaperPainter(accent: accent),
         child: const SizedBox.expand(),
       ),
     );
-    if (!Platform.isAndroid || !isDesktop) return fallback;
+    if (!online) {
+      fallback = ColorFiltered(
+        colorFilter: OsmiumColors.grayscaleFilter,
+        child: fallback,
+      );
+    }
+    if (!isDesktop) return fallback;
 
     final wallpaper = Image.asset(
       'assets/images/windows_default_wallpaper.jpg',
@@ -916,77 +924,280 @@ class MobileWallpaperBackdrop extends StatelessWidget {
   }
 }
 
-class _BloomWallpaperPainter extends CustomPainter {
-  const _BloomWallpaperPainter({
-    required this.online,
-    required this.controlled,
-  });
+/// Sculptural flowing silk-wave & atmospheric mesh backdrop used when a device
+/// has no cached desktop wallpaper (e.g. web/mobile/unknown devices or iOS).
+/// Designed with rich tonal contrast so it reads cleanly in both full color
+/// (online, harmonizing with the active theme accent) and monochrome grayscale
+/// (offline).
+class _AbstractSilkWallpaperPainter extends CustomPainter {
+  const _AbstractSilkWallpaperPainter({required this.accent});
 
-  final bool online;
-  final bool controlled;
+  final Color accent;
+
+  static const List<Offset> _ribbonEdgeA = [
+    Offset(-0.06, 0.84),
+    Offset(0.24, 0.58),
+    Offset(0.54, 0.14),
+    Offset(1.06, 0.36),
+  ];
+  static const List<Offset> _ribbonEdgeB = [
+    Offset(-0.06, 0.56),
+    Offset(0.32, 0.18),
+    Offset(0.68, 0.58),
+    Offset(1.06, 0.18),
+  ];
+  static const int _strandCount = 14;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
     final rect = Offset.zero & size;
-    final baseColors = !online
-        ? const [Color(0xFF4B515E), Color(0xFF3E4450)]
-        : controlled
-        ? const [Color(0xFF2B2118), Color(0xFF47301C)]
-        : const [Color(0xFF102548), Color(0xFF1A3A6E)];
+    final maxDim = math.max(w, h);
 
+    final baseHsl = HSLColor.fromColor(accent);
+    final isNeutral = baseHsl.saturation < 0.14;
+    final primaryHue = isNeutral ? 216.0 : baseHsl.hue;
+    final secondaryHue = (primaryHue + 28.0) % 360.0;
+    final highlightHue = (primaryHue - 18.0 + 360.0) % 360.0;
+    final sat = isNeutral ? 0.20 : baseHsl.saturation.clamp(0.42, 0.86);
+
+    final skyLight = HSLColor.fromAHSL(
+      1,
+      highlightHue,
+      (sat * 0.42).clamp(0.08, 0.36),
+      0.86,
+    ).toColor();
+    final midTone = HSLColor.fromAHSL(
+      1,
+      primaryHue,
+      (sat * 0.82).clamp(0.16, 0.78),
+      0.44,
+    ).toColor();
+    final deepShadow = HSLColor.fromAHSL(
+      1,
+      secondaryHue,
+      (sat * 0.72).clamp(0.16, 0.66),
+      0.16,
+    ).toColor();
+    final vibrantGlow = HSLColor.fromAHSL(
+      1,
+      primaryHue,
+      (sat * 0.94).clamp(0.22, 0.88),
+      0.62,
+    ).toColor();
+    final softHighlight = HSLColor.fromAHSL(
+      1,
+      highlightHue,
+      (sat * 0.60).clamp(0.12, 0.55),
+      0.76,
+    ).toColor();
+
+    // 1. Luminous studio diagonal gradient base
     canvas.drawRect(
       rect,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: baseColors,
+          stops: const [0.0, 0.50, 1.0],
+          colors: [skyLight, midTone, deepShadow],
         ).createShader(rect),
     );
 
-    final cx = size.width * 0.50;
-    final cy = size.height * 0.56;
-    final r = math.min(size.width, size.height) * 0.58;
+    // 2. Soft atmospheric aurora blooms (smooth fade-to-zero, no hard edges)
+    _drawBloom(
+      canvas,
+      rect,
+      Offset(w * 0.14, h * 0.10),
+      maxDim * 0.78,
+      Colors.white.withValues(alpha: 0.58),
+    );
+    _drawBloom(
+      canvas,
+      rect,
+      Offset(w * 0.82, h * 0.28),
+      maxDim * 0.72,
+      vibrantGlow.withValues(alpha: 0.56),
+    );
+    _drawBloom(
+      canvas,
+      rect,
+      Offset(w * 0.20, h * 0.92),
+      maxDim * 0.62,
+      softHighlight.withValues(alpha: 0.36),
+    );
 
-    final petalColors = !online
-        ? const [Color(0xFF5D7CF6), Color(0xFF3F5EDB), Color(0xFF283E9E)]
-        : controlled
-        ? const [Color(0xFFFBBF24), Color(0xFFF59E0B), Color(0xFFB45309)]
-        : const [Color(0xFF7CC4FF), Color(0xFF3A86FF), Color(0xFF1E4FD6)];
+    // 3. Layered sculptural silk waves sweeping edge-to-edge
+    final backCrest = Path()
+      ..moveTo(-w * 0.05, h * 0.60)
+      ..cubicTo(w * 0.26, h * 0.20, w * 0.62, h * 0.56, w * 1.05, h * 0.16);
+    _drawWaveBody(
+      canvas,
+      rect,
+      backCrest,
+      w,
+      h,
+      colors: [
+        deepShadow.withValues(alpha: 0.44),
+        midTone.withValues(alpha: 0.10),
+      ],
+      rimAlpha: 0.36,
+      rimWidth: 1.0,
+    );
 
-    for (var i = 0; i < 3; i++) {
-      final scale = 1.0 - i * 0.18;
-      final angle = -0.35 + i * 0.36;
-      canvas.save();
-      canvas.translate(cx + (i - 1) * r * 0.12, cy - i * r * 0.04);
-      canvas.rotate(angle);
-      final oval = Rect.fromCenter(
-        center: Offset.zero,
-        width: r * 1.45 * scale,
-        height: r * 0.92 * scale,
-      );
-      canvas.drawOval(
-        oval,
-        Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(-0.25, -0.35),
-            radius: 0.95,
-            colors: [
-              petalColors[i].withValues(alpha: online ? 0.92 : 0.72),
-              petalColors[math.min(2, i + 1)].withValues(
-                alpha: online ? 0.68 : 0.50,
-              ),
-              petalColors[2].withValues(alpha: 0.08),
-            ],
-          ).createShader(oval),
-      );
-      canvas.restore();
+    final heroCrest = Path()
+      ..moveTo(-w * 0.05, h * 0.82)
+      ..cubicTo(w * 0.24, h * 0.56, w * 0.54, h * 0.14, w * 1.05, h * 0.38);
+    _drawWaveBody(
+      canvas,
+      rect,
+      heroCrest,
+      w,
+      h,
+      colors: [
+        softHighlight.withValues(alpha: 0.54),
+        midTone.withValues(alpha: 0.34),
+        deepShadow.withValues(alpha: 0.70),
+      ],
+      stops: const [0.0, 0.45, 1.0],
+      rimAlpha: 0.72,
+      rimWidth: 1.35,
+    );
+
+    final frontCrest = Path()
+      ..moveTo(-w * 0.05, h * 0.96)
+      ..cubicTo(w * 0.32, h * 0.74, w * 0.64, h * 0.48, w * 1.05, h * 0.66);
+    _drawWaveBody(
+      canvas,
+      rect,
+      frontCrest,
+      w,
+      h,
+      colors: [
+        deepShadow.withValues(alpha: 0.62),
+        midTone.withValues(alpha: 0.22),
+      ],
+      rimAlpha: 0.46,
+      rimWidth: 1.0,
+    );
+
+    // 4. Delicate fine silk contour strands catching subtle light
+    final strandPaint = Paint()..style = PaintingStyle.stroke;
+    for (var i = 0; i < _strandCount; i++) {
+      final t = i / (_strandCount - 1);
+      final swell = math.sin(math.pi * t);
+      final p0 = Offset.lerp(_ribbonEdgeA[0], _ribbonEdgeB[0], t)!;
+      final p1 = Offset.lerp(_ribbonEdgeA[1], _ribbonEdgeB[1], t)!;
+      final p2 = Offset.lerp(_ribbonEdgeA[2], _ribbonEdgeB[2], t)!;
+      final p3 = Offset.lerp(_ribbonEdgeA[3], _ribbonEdgeB[3], t)!;
+
+      final path = Path()
+        ..moveTo(w * p0.dx, h * p0.dy)
+        ..cubicTo(
+          w * p1.dx,
+          h * p1.dy,
+          w * p2.dx,
+          h * p2.dy,
+          w * p3.dx,
+          h * p3.dy,
+        );
+      final alpha = 0.06 + 0.28 * swell;
+      strandPaint
+        ..strokeWidth = 0.45 + 0.45 * swell
+        ..shader = LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0),
+            Colors.white.withValues(alpha: alpha),
+            Colors.white.withValues(alpha: alpha * 0.45),
+            Colors.white.withValues(alpha: 0),
+          ],
+          stops: const [0.0, 0.38, 0.74, 1.0],
+        ).createShader(rect);
+      canvas.drawPath(path, strandPaint);
     }
+
+    // 5. Soft top specular sheen
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.center,
+          colors: [
+            Colors.white.withValues(alpha: 0.16),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(rect),
+    );
+  }
+
+  static void _drawBloom(
+    Canvas canvas,
+    Rect rect,
+    Offset center,
+    double radius,
+    Color color,
+  ) {
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            color,
+            color.withValues(alpha: color.a * 0.34),
+            color.withValues(alpha: 0),
+          ],
+          stops: const [0.0, 0.48, 1.0],
+        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
+  }
+
+  static void _drawWaveBody(
+    Canvas canvas,
+    Rect rect,
+    Path crest,
+    double w,
+    double h, {
+    required List<Color> colors,
+    List<double>? stops,
+    required double rimAlpha,
+    required double rimWidth,
+  }) {
+    final fillPath = Path.from(crest)
+      ..lineTo(w * 1.05, h * 1.05)
+      ..lineTo(-w * 0.05, h * 1.05)
+      ..close();
+    canvas.drawPath(
+      fillPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: stops,
+          colors: colors,
+        ).createShader(rect),
+    );
+    canvas.drawPath(
+      crest,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = rimWidth
+        ..shader = LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0),
+            Colors.white.withValues(alpha: rimAlpha),
+            Colors.white.withValues(alpha: rimAlpha * 0.5),
+            Colors.white.withValues(alpha: 0),
+          ],
+          stops: const [0.0, 0.35, 0.72, 1.0],
+        ).createShader(rect),
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _BloomWallpaperPainter oldDelegate) =>
-      oldDelegate.online != online || oldDelegate.controlled != controlled;
+  bool shouldRepaint(covariant _AbstractSilkWallpaperPainter oldDelegate) =>
+      oldDelegate.accent != accent;
 }
 
 /// Dashed rounded-rect empty box used for empty Quick Launch containers.

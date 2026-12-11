@@ -511,13 +511,13 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
                             ),
                             alignment: Alignment.center,
                             child: _launching
-                                ? const MiuixCircularProgressIndicator(
+                                ? MiuixCircularProgressIndicator(
                                     size: 20,
                                     strokeWidth: 2.2,
                                     colors: MiuixProgressIndicatorColors(
                                       foregroundColor: OsmiumColors.onBrand,
                                       disabledForegroundColor: Colors.white54,
-                                      backgroundColor: Color(0x40FFFFFF),
+                                      backgroundColor: const Color(0x40FFFFFF),
                                     ),
                                   )
                                 : Text(

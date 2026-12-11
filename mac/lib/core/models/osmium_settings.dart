@@ -60,6 +60,9 @@ class ConnectionHistoryEntry {
 }
 
 class OsmiumSettings {
+  static const defaultClipboardInlineLimitMiB = 5;
+  static const maxClipboardInlineLimitMiB = 64;
+
   const OsmiumSettings({
     this.desiredWidth = 1920,
     this.desiredHeight = 1080,
@@ -93,6 +96,7 @@ class OsmiumSettings {
     this.osdLevel = OsdLevel.compact,
     this.themePreference = ThemePreference.system,
     this.sharedClipboardEnabled = true,
+    this.clipboardInlineLimitMiB = defaultClipboardInlineLimitMiB,
     this.fileTransferEnabled = true,
     this.fileTransferDirection = FileTransferDirection.bidirectional,
     this.sessionWindowMode = SessionWindowMode.windowed,
@@ -222,6 +226,8 @@ class OsmiumSettings {
   final OsdLevel osdLevel;
   final ThemePreference themePreference;
   final bool sharedClipboardEnabled;
+  final int clipboardInlineLimitMiB;
+  int get clipboardInlineLimitBytes => clipboardInlineLimitMiB * 1024 * 1024;
   final bool fileTransferEnabled;
   final FileTransferDirection fileTransferDirection;
   final SessionWindowMode sessionWindowMode;
@@ -317,6 +323,7 @@ class OsmiumSettings {
     OsdLevel? osdLevel,
     ThemePreference? themePreference,
     bool? sharedClipboardEnabled,
+    int? clipboardInlineLimitMiB,
     bool? fileTransferEnabled,
     FileTransferDirection? fileTransferDirection,
     SessionWindowMode? sessionWindowMode,
@@ -393,6 +400,8 @@ class OsmiumSettings {
       themePreference: themePreference ?? this.themePreference,
       sharedClipboardEnabled:
           sharedClipboardEnabled ?? this.sharedClipboardEnabled,
+      clipboardInlineLimitMiB:
+          clipboardInlineLimitMiB ?? this.clipboardInlineLimitMiB,
       fileTransferEnabled: fileTransferEnabled ?? this.fileTransferEnabled,
       fileTransferDirection:
           fileTransferDirection ?? this.fileTransferDirection,
@@ -473,6 +482,7 @@ class OsmiumSettings {
     'osdLevel': osdLevel.index,
     'themePreference': themePreference.index,
     'sharedClipboardEnabled': sharedClipboardEnabled,
+    'clipboardInlineLimitMiB': clipboardInlineLimitMiB,
     'fileTransferEnabled': fileTransferEnabled,
     'fileTransferDirection': fileTransferDirection.index,
     'sessionWindowMode': sessionWindowMode.index,
@@ -565,6 +575,11 @@ class OsmiumSettings {
         ThemePreference.system,
       ),
       sharedClipboardEnabled: json['sharedClipboardEnabled'] != false,
+      clipboardInlineLimitMiB:
+          (json['clipboardInlineLimitMiB'] is int
+                  ? json['clipboardInlineLimitMiB'] as int
+                  : defaultClipboardInlineLimitMiB)
+              .clamp(1, maxClipboardInlineLimitMiB),
       fileTransferEnabled: json['fileTransferEnabled'] != false,
       fileTransferDirection: enumAt(
         FileTransferDirection.values,

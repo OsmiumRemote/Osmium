@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
@@ -22,6 +23,15 @@ sealed class NativeInputEvent {
 class NativeSurfaceChangedEvent extends NativeInputEvent {
   const NativeSurfaceChangedEvent(this.surfaceHandleId);
   final int surfaceHandleId;
+}
+
+class NativeVideoGeometryEvent extends NativeInputEvent {
+  const NativeVideoGeometryEvent(this.textureId, this.generation, this.width, this.height);
+
+  final int textureId;
+  final int generation;
+  final int width;
+  final int height;
 }
 
 class NativePointerDeltaEvent extends NativeInputEvent {
@@ -101,12 +111,59 @@ class PlatformBridge {
   static const _methodChannel = MethodChannel('com.osmium.mac/native');
   static const _eventChannel = EventChannel('com.osmium.mac/input_events');
   static const _deepLinkChannel = EventChannel('com.osmium.mac/deep_links');
+  static const _clipboardFilesChannel = EventChannel('com.osmium.mac/clipboard_files');
+  static Stream<Map<Object?, Object?>>? _clipboardFiles;
+
+  Stream<Map<Object?, Object?>> get clipboardFileEvents => _clipboardFiles ??=
+      _clipboardFilesChannel.receiveBroadcastStream().where((event) => event is Map)
+          .cast<Map<Object?, Object?>>();
+
+  Future<bool> clipboardFilePasteAvailable() async =>
+      Platform.isMacOS && (await _invoke<bool>('clipboardFilePasteAvailable') ?? false);
+
+  Future<void> openClipboardFileProviderSettings() =>
+      _invoke<void>('openClipboardFileProviderSettings');
+
+  Future<int?> publishClipboardFileOffer(
+    int offerRevision,
+    List<Map<String, Object>> files,
+    int expectedRevision, {
+    required Uint8List stamp,
+  }) => _invoke<int>('publishClipboardFileOffer', {
+    'offerRevision': offerRevision,
+    'files': files,
+    'expectedRevision': expectedRevision,
+    'stamp': stamp,
+  });
+
+  Future<void> withdrawClipboardFileOffer(int offerRevision) =>
+      _invoke<void>('withdrawClipboardFileOffer', {'offerRevision': offerRevision});
+
+  Future<bool> completeClipboardFilePaste(String requestID, bool success) async =>
+      await _invoke<bool>('completeClipboardFilePaste', {'requestID': requestID, 'success': success}) ?? false;
+
+  Future<bool> claimClipboardFilePaste(String requestID) async =>
+      await _invoke<bool>('claimClipboardFilePaste', {'requestID': requestID}) ?? false;
+
+  Future<bool> appendClipboardFilePaste(String requestID, Uint8List bytes) async =>
+      await _invoke<bool>('appendClipboardFilePaste', {'requestID': requestID, 'bytes': bytes}) ?? false;
+
+  Future<String?> chooseClipboardFileDestination() =>
+      _invoke<String>('chooseClipboardFileDestination');
+
+  Future<bool> publishStagedClipboardFiles(
+    String targetDirectory,
+    String stagingName,
+    List<String> roots,
+  ) async =>
+      await _invoke<bool>('publishStagedClipboardFiles', {
+        'targetDirectory': targetDirectory,
+        'stagingName': stagingName,
+        'roots': roots,
+      }) ?? false;
 
   Stream<NativeInputEvent>? _events;
   Stream<String>? _deepLinks;
-  String? _lastClipboardText;
-  String? _remoteClipboardText;
-  int _clipboardRevision = 0;
 
   Stream<String> get deepLinks {
     _deepLinks ??= _deepLinkChannel
@@ -180,6 +237,9 @@ class PlatformBridge {
   Future<String?> desktopWallpaperPath() =>
       _invoke<String>('desktopWallpaperPath');
 
+  Future<Uint8List?> desktopWallpaperPreview() =>
+      _invoke<Uint8List>('desktopWallpaperPreview');
+
   Future<List<String>> hostDisplays() async =>
       (await _invoke<List<Object?>>('hostDisplays'))
           ?.whereType<String>()
@@ -233,41 +293,36 @@ class PlatformBridge {
     bool manual = false,
     bool includeTextAndImage = true,
     bool includeFiles = false,
-  }) async {
-    if (Platform.isLinux) {
-      if (!includeTextAndImage) return null;
-      final clip = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-      if (clip != _lastClipboardText) {
-        _lastClipboardText = clip;
-        ++_clipboardRevision;
-      }
-      if (clip == null ||
-          (!manual &&
-              (clip == _remoteClipboardText ||
-                  previousRevision == _clipboardRevision))) {
-        return null;
-      }
-      _remoteClipboardText = null;
-      return {'revision': _clipboardRevision, 'text': clip};
-    }
-    return _invoke<Map<Object?, Object?>>('readSessionClipboard', {
+    int? maxBytes,
+  }) => _invoke<Map<Object?, Object?>>('readSessionClipboard', {
       'previousRevision': previousRevision,
       'manual': manual,
       'includeTextAndImage': includeTextAndImage,
       'includeFiles': includeFiles,
+      if (maxBytes != null) 'maxBytes': maxBytes,
     });
+
+  Future<int?> readClipboardRevision() async {
+    final snapshot = await readSessionClipboard(includeTextAndImage: false);
+    return snapshot?['revision'] as int?;
   }
 
-  Future<bool> writeSessionClipboard(Object value) async {
-    if (Platform.isLinux) {
-      if (value is! String) return false;
-      _remoteClipboardText = value;
-      await Clipboard.setData(ClipboardData(text: value));
-      return true;
-    }
-    return await _invoke<bool>('writeSessionClipboard', {'value': value}) ??
-        false;
+  Future<bool?> writeSessionClipboard(
+    Object value, {
+    int? expectedRevision,
+    Uint8List? stamp,
+  }) async {
+    if (Platform.isLinux && value is List<String>) return false;
+    final result = await _invoke<int>('writeSessionClipboard', {
+      'value': value,
+      if (expectedRevision != null) 'expectedRevision': expectedRevision,
+      if (stamp != null) 'stamp': stamp,
+    });
+    return result == 2 ? null : result == 1;
   }
+
+  Future<void> clearSessionClipboard(Uint8List sourceUuid) =>
+      _invoke<void>('clearSessionClipboard', {'sourceUuid': sourceUuid});
 
   Future<int?> launchApplication(String path) =>
       _invoke<int>('launchApplication', {'path': path});
@@ -316,6 +371,8 @@ class PlatformBridge {
     final kind = raw['kind']?.toString() ?? '';
     int i(String k, [int d = 0]) => (raw[k] as num?)?.toInt() ?? d;
     switch (kind) {
+      case 'video_geometry':
+        return NativeVideoGeometryEvent(i('textureId'), i('generation'), i('width'), i('height'));
       case 'surface_changed':
         return NativeSurfaceChangedEvent(i('surfaceHandleId'));
       case 'pointer_delta':
@@ -366,6 +423,21 @@ class PlatformBridge {
 
   /// The video texture follows the decoded frame size, so nothing to resize.
   Future<void> resizeSurface({required int width, required int height}) async {}
+
+  Future<int?> presentVideoGeometry(
+    NativeVideoGeometryEvent geometry, {
+    double? fitToolbarHeight,
+  }) => _invoke<int>('presentVideoGeometry', {
+    'textureId': geometry.textureId,
+    'generation': geometry.generation,
+    'fitToolbarHeight': ?fitToolbarHeight,
+  });
+
+  Future<void> discardSupersededVideoTextures(NativeVideoGeometryEvent geometry) =>
+      _invoke<void>('discardSupersededVideoTextures', {
+        'textureId': geometry.textureId,
+        'generation': geometry.generation,
+      });
 
   Future<int> rebindSurface() async => await _invoke<int>('rebindSurface') ?? 0;
 

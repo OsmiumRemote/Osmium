@@ -1,11 +1,8 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 
 import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 import 'package:osmium_mobile/core/models/remote_session_profile.dart';
-import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/services/engine/platform_bridge.dart';
 import 'package:osmium_mobile/services/session/remote_session_controller.dart';
 import 'package:osmium_mobile/services/signaling/signaling_client.dart';
@@ -24,49 +21,38 @@ Future<SessionConnectRequest?> chooseExtendedDisplaySession(
   final metrics = await platformBridge.getDisplayMetrics();
   final native = await RemoteSessionController.resolveNativeExtendedDisplaySpec(
     platformBridge,
+    metrics: metrics,
   );
   if (!context.mounted) return null;
 
   final nativeSize = (width: native.width, height: native.height);
-  var selection = nativeSize;
-  if (Platform.isAndroid) {
-    final profile = app.sessionProfileFor(deviceId);
-    final choice =
-        await showMiuixModalDialog<({ExtendedDisplayResolution? custom})>(
-          context: context,
-          title: context.l10n.extendedDisplayResolution,
-          summary: invite == null
-              ? deviceName
-              : context.l10n.extendedDisplayConfigureInvite(deviceName),
-          barrierDismissible: invite == null,
-          canPop: invite == null,
-          contentBuilder: (_) => _ExtendedDisplayResolutionForm(
-            native: nativeSize,
-            custom: profile.extendedDisplaySize,
-            confirmLabel: reconnect
-                ? context.l10n.extendedDisplayApplyAndReconnect
-                : context.l10n.useAsExtendedDisplay,
-            cancelLabel: invite == null
-                ? context.l10n.actionCancel
-                : context.l10n.decline,
-          ),
-        );
-    if (!context.mounted || choice == null) return null;
-    if (profile.extendedDisplaySize != choice.custom) {
-      profile.extendedDisplaySize = choice.custom;
-      await app.saveSessionProfile(deviceId, profile);
-    }
-    selection = choice.custom ?? selection;
-  } else if (invite != null &&
-      !await _showExtendedDisplayInviteDialog(
-        context,
-        invite,
-        width: native.width,
-        height: native.height,
-        refreshRate: native.refreshRate,
-      )) {
-    return null;
+  final profile = app.sessionProfileFor(deviceId);
+  final choice =
+      await showMiuixModalDialog<({ExtendedDisplayResolution? custom})>(
+        context: context,
+        title: context.l10n.extendedDisplayResolution,
+        summary: invite == null
+            ? deviceName
+            : context.l10n.extendedDisplayConfigureInvite(deviceName),
+        barrierDismissible: invite == null,
+        canPop: invite == null,
+        contentBuilder: (_) => _ExtendedDisplayResolutionForm(
+          native: nativeSize,
+          custom: profile.extendedDisplaySize,
+          confirmLabel: reconnect
+              ? context.l10n.extendedDisplayApplyAndReconnect
+              : context.l10n.useAsExtendedDisplay,
+          cancelLabel: invite == null
+              ? context.l10n.actionCancel
+              : context.l10n.decline,
+        ),
+      );
+  if (!context.mounted || choice == null) return null;
+  if (profile.extendedDisplaySize != choice.custom) {
+    profile.extendedDisplaySize = choice.custom;
+    await app.saveSessionProfile(deviceId, profile);
   }
+  final selection = choice.custom ?? nativeSize;
 
   var physW = metrics?.physicalWidthMm.round() ?? 0;
   var physH = metrics?.physicalHeightMm.round() ?? 0;
@@ -225,58 +211,4 @@ class _ExtendedDisplayResolutionFormState
       ],
     );
   }
-}
-
-Future<bool> _showExtendedDisplayInviteDialog(
-  BuildContext context,
-  ExtendedDisplayInviteEvent invite, {
-  required int width,
-  required int height,
-  required int refreshRate,
-}) async {
-  final result = await showMiuixModalDialog<bool>(
-    context: context,
-    barrierDismissible: false,
-    canPop: false,
-    headerBadge: Builder(
-      builder: (ctx) {
-        final colors = MiuixTheme.of(ctx).colors;
-        return Text(
-          ctx.l10n.wirelessExtendedDisplay,
-          style: TextStyle(
-            fontFamily: OsmiumTheme.fontFamily,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: colors.primary,
-          ),
-        );
-      },
-    ),
-    title: invite.hostDeviceName,
-    summary: context.l10n.extendedDisplayInviteBody(
-      invite.hostDeviceName,
-      width,
-      height,
-      refreshRate,
-    ),
-    contentBuilder: (dialogContext) => Row(
-      children: [
-        Expanded(
-          child: MiuixTextButton(
-            dialogContext.l10n.decline,
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: MiuixTextButton(
-            dialogContext.l10n.useAsExtendedDisplay,
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            colors: MiuixButtonDefaults.buttonColorsPrimary(dialogContext),
-          ),
-        ),
-      ],
-    ),
-  );
-  return result == true;
 }

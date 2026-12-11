@@ -22,6 +22,7 @@
 
 @implementation OsmiumInputBridge {
     GCMouse *_mouse;
+    GCKeyboard *_keyboard;
     GCController *_controller;
     CADisplayLink *_mouseFrame;
     double _mouseX;
@@ -29,6 +30,7 @@
     NSUInteger _heldButtons;
     BOOL _foreground;
     BOOL _pointerLocked;
+    BOOL _keyboardCaptureRequested;
     NSMutableDictionary<GCHapticsLocality, CHHapticEngine *> *_engines;
     NSMutableDictionary<GCHapticsLocality, id<CHHapticPatternPlayer>> *_players;
 }
@@ -40,6 +42,7 @@
         _players = [NSMutableDictionary dictionary];
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
         for (NSNotificationName name in @[GCMouseDidConnectNotification, GCMouseDidDisconnectNotification,
+                GCKeyboardDidConnectNotification, GCKeyboardDidDisconnectNotification,
                 GCControllerDidConnectNotification, GCControllerDidDisconnectNotification]) {
             [center addObserver:self selector:@selector(devicesChanged:) name:name object:nil];
         }
@@ -62,6 +65,34 @@
     _foreground = foreground;
     if (!foreground) [self setPointerCapture:NO];
     [self refreshDevices];
+}
+
+- (void)setKeyboardCapture:(BOOL)enabled {
+    if (_keyboardCaptureRequested == enabled) return;
+    _keyboardCaptureRequested = enabled;
+    [self refreshKeyboard];
+}
+
+- (void)refreshKeyboard {
+    GCKeyboard *keyboard = _eventSink && _foreground && _keyboardCaptureRequested
+        ? GCKeyboard.coalescedKeyboard : nil;
+    if (_keyboard == keyboard) return;
+    _keyboard.keyboardInput.keyChangedHandler = nil;
+    _keyboard = keyboard;
+
+    GCKeyboardInput *input = keyboard.keyboardInput;
+    if (_eventSink) {
+        _eventSink(@{@"kind": @"keyboard_capture", @"active": @(input != nil)});
+    }
+    if (!input) return;
+    keyboard.handlerQueue = dispatch_get_main_queue();
+    __weak OsmiumInputBridge *weakSelf = self;
+    input.keyChangedHandler = ^(GCKeyboardInput *source, GCControllerButtonInput *button,
+                                GCKeyCode keyCode, BOOL pressed) {
+        OsmiumInputBridge *bridge = weakSelf;
+        if (!bridge || bridge->_keyboard.keyboardInput != source || !bridge->_eventSink) return;
+        bridge->_eventSink(@{@"kind": @"physical_hid_key", @"usage": @(keyCode), @"isDown": @(pressed)});
+    };
 }
 
 - (void)devicesChanged:(NSNotification *)notification {
@@ -237,6 +268,7 @@ static int StickValue(float value) {
 
 - (void)refreshDevices {
     BOOL listening = _eventSink != nil && _foreground;
+    [self refreshKeyboard];
     NSArray<GCMouse *> *mice = listening ? GCMouse.mice : @[];
     [self attachMouse:(_mouse && [mice containsObject:_mouse] ? _mouse : mice.firstObject)];
     NSArray<GCController *> *controllers = listening ? GCController.controllers : @[];

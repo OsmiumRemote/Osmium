@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -11,7 +10,7 @@ import 'package:osmium_mobile/core/models/account_models.dart';
 import 'package:osmium_mobile/services/storage/crash_log.dart';
 import 'package:osmium_mobile/services/storage/secure_storage_service.dart';
 import 'package:osmium_mobile/state/app_controller.dart';
-import 'package:osmium_mobile/ui/shell/android_launch_screen.dart';
+import 'package:osmium_mobile/ui/shell/mobile_launch_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,10 +35,10 @@ Future<void> main() async {
         onTimeout: () => (session: null, signedOut: false),
       );
 
-  if (Platform.isAndroid && savedAccount.signedOut) {
+  if (savedAccount.signedOut) {
     final homeReady = Completer<void>();
     runApp(
-      AndroidLaunchScreen(
+      MobileLaunchScreen(
         app: platformReady.then(
           (_) => _createApp(
             savedAccount.session,

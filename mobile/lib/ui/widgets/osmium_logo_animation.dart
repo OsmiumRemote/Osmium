@@ -39,7 +39,8 @@ class _OsmiumLogoAnimationState extends State<OsmiumLogoAnimation>
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (defaultTargetPlatform != TargetPlatform.android ||
+    if ((defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS) ||
         OsmiumMotion.reduced(context)) {
       _finished = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
