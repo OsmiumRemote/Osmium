@@ -4,6 +4,7 @@ import FlutterMacOS
 @main
 class AppDelegate: FlutterAppDelegate {
   private var statusItem: NSStatusItem?
+  private var sessionWindows: [String: SessionWindow] = [:]
   private var retainedWindow: NSWindow?
   private weak var lockedWindow: NSWindow?
   private var lockedWindowControls: NSWindow.StyleMask = []
@@ -19,8 +20,20 @@ class AppDelegate: FlutterAppDelegate {
   }
 
   override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-    if !flag && keepsMenuBarItem { showWindow() }
+    if mainFlutterWindow?.isVisible == false && (keepsMenuBarItem || !sessionWindows.isEmpty) {
+      showWindow()
+    }
     return true
+  }
+
+  func openSessionWindow(port: String, title: String, result: @escaping FlutterResult) {
+    guard sessionWindows[port] == nil else { result(false); return }
+    guard let session = SessionWindow(port: port, title: title, onClose: { [weak self] in
+      self?.sessionWindows.removeValue(forKey: port)
+      result(true)
+    }) else { result(false); return }
+    sessionWindows[port] = session
+    session.show()
   }
 
   func setMenuBarEnabled(_ enabled: Bool) {
@@ -70,5 +83,89 @@ class AppDelegate: FlutterAppDelegate {
 
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
+  }
+}
+
+private final class SessionWindow: NSObject, NSWindowDelegate {
+  private let engine: FlutterEngine
+  private let window: NSWindow
+  private let channel: FlutterMethodChannel
+  private let plugin: OsmiumNativePlugin
+  private let onClose: () -> Void
+  private var ready = false
+  private var closing = false
+
+  init?(port: String, title: String, onClose: @escaping () -> Void) {
+    let project = FlutterDartProject()
+    project.dartEntrypointArguments = [port]
+    engine = FlutterEngine(name: "osmium-session", project: project, allowHeadlessExecution: true)
+    let controller = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+    window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 1100, height: 700),
+      styleMask: [.titled, .closable, .miniaturizable, .resizable],
+      backing: .buffered, defer: true)
+    channel = FlutterMethodChannel(name: "com.osmium.mac/session_window", binaryMessenger: engine.binaryMessenger)
+    self.onClose = onClose
+    RegisterGeneratedPlugins(registry: controller)
+    plugin = OsmiumNativePlugin.register(with: controller.registrar(forPlugin: "OsmiumNativePlugin"), window: window)
+    super.init()
+    window.title = title
+    window.isReleasedWhenClosed = false
+    window.contentMinSize = NSSize(width: 640, height: 420)
+    window.acceptsMouseMovedEvents = true
+    window.delegate = self
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { result(nil); return }
+      switch call.method {
+      case "ready":
+        self.ready = true
+        result(self.window.isKeyWindow)
+      case "cancelClose":
+        self.closing = false
+        result(nil)
+      case "close":
+        result(nil)
+        DispatchQueue.main.async { self.window.close() }
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+    guard engine.run(withEntrypoint: "sessionWindowMain") else {
+      engine.shutDownEngine()
+      return nil
+    }
+    window.contentViewController = controller
+  }
+
+  func show() {
+    window.center()
+    window.makeKeyAndOrderFront(nil)
+  }
+
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    if !ready { return true }
+    if !closing {
+      closing = true
+      channel.invokeMethod("closeRequested", arguments: nil)
+    }
+    return false
+  }
+
+  func windowDidBecomeKey(_ notification: Notification) {
+    if ready { channel.invokeMethod("focus", arguments: true) }
+  }
+
+  func windowDidResignKey(_ notification: Notification) {
+    if ready { channel.invokeMethod("focus", arguments: false) }
+  }
+
+  func windowWillClose(_ notification: Notification) {
+    plugin.closeSessionResources()
+    channel.setMethodCallHandler(nil)
+    window.delegate = nil
+    DispatchQueue.main.async {
+      self.window.contentViewController = nil
+      self.engine.shutDownEngine()
+      self.onClose()
+    }
   }
 }

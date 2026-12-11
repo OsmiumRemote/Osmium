@@ -241,6 +241,7 @@ class RemoteSessionController extends ChangeNotifier {
     this.solveCaptcha,
     this.refreshAuthToken,
     this.onDesktopWallpaperReceived,
+    this.onDisconnectRequested,
     OsmiumEngine Function()? isolateEngineFactory,
     TransportOpRunner? transportOpRunner,
     EngineOpRunner? engineOpRunner,
@@ -256,6 +257,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   final ConnectCaptchaSolver? solveCaptcha;
   final Future<String?> Function()? refreshAuthToken;
+  final Future<void> Function()? onDisconnectRequested;
   final void Function(String deviceId, Uint8List wallpaperBytes)?
   onDesktopWallpaperReceived;
   final OsmiumEngine Function() _isolateEngineFactory;
@@ -2500,6 +2502,11 @@ class RemoteSessionController extends ChangeNotifier {
   void _handleNativeInput(NativeInputEvent event) {
     if (_sessionHandle == null) return;
     switch (event) {
+      case NativeRemoteDisconnectRequestedEvent(:final sessionId):
+        if (sessionId == _sessionId && !_cancelling && !_disposed) {
+          unawaited(onDisconnectRequested?.call() ?? disconnect());
+        }
+        break;
       case NativeSurfaceChangedEvent(:final surfaceHandleId):
         _surfaceHandleId = surfaceHandleId;
         engine.updateSurface(_sessionHandle, surfaceHandleId);
@@ -2608,6 +2615,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   void _onFirstFrameRendered() {
     _hasReceivedFirstFrame = true;
+    unawaited(platformBridge.setRemotePlayback(_sessionId, active: true));
     _sessionDebugLog?.record('first_frame_rendered');
     _confirmSessionAfterFirstFrame();
     _requestTextFocus();
@@ -3490,6 +3498,9 @@ class RemoteSessionController extends ChangeNotifier {
     if (notifySignaling) _sendSessionEnd('CLIENT_CLOSED', failed: false);
     final pending = _cleanupFuture;
     if (pending != null) return pending;
+    if (_hasReceivedFirstFrame) {
+      unawaited(platformBridge.setRemotePlayback(_sessionId, active: false));
+    }
     final debugLog = _sessionDebugLog;
     _sessionDebugLog = null;
     if (debugLog != null) {

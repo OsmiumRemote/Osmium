@@ -19,6 +19,7 @@ Future<T?> showMiuixModalDialog<T>({
   required Widget Function(BuildContext dialogContext) contentBuilder,
   bool barrierDismissible = true,
   bool canPop = true,
+  bool scrollContent = true,
   double maxWidth = MiuixDialogDefaults.maxWidth,
 }) {
   return showGeneralDialog<T>(
@@ -31,8 +32,50 @@ Future<T?> showMiuixModalDialog<T>({
       final theme = MiuixTheme.of(dialogContext);
       final isLarge = isMiuixLargeScreen(dialogContext);
       final pad = MediaQuery.paddingOf(dialogContext);
+      final size = MediaQuery.sizeOf(dialogContext);
       final imeBottom = MediaQuery.viewInsetsOf(dialogContext).bottom;
       const radius = MiuixDialogDefaults.cornerRadius;
+      final content = contentBuilder(dialogContext);
+      final body = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (headerBadge != null) ...[
+            Center(child: headerBadge),
+            const SizedBox(height: 10),
+          ],
+          if (title != null) ...[
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: theme.textStyles.title4
+                  .copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: MiuixDialogDefaults.titleColor(dialogContext),
+                  )
+                  .withMiuixWeight(theme.fontWeightAdjustment),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (summary != null) ...[
+            Text(
+              summary,
+              textAlign: TextAlign.center,
+              style: theme.textStyles.body1
+                  .copyWith(
+                    height: 1.45,
+                    color: MiuixDialogDefaults.summaryColor(dialogContext),
+                  )
+                  .withMiuixWeight(theme.fontWeightAdjustment),
+            ),
+            const SizedBox(height: 18),
+          ],
+          if (scrollContent) content else Flexible(child: content),
+        ],
+      );
+      final verticalMargin = !scrollContent && imeBottom > 0
+          ? MiuixDialogDefaults.outsideMargin.height
+          : MiuixDialogDefaults.insideMargin.height;
 
       return PopScope(
         canPop: canPop,
@@ -53,7 +96,7 @@ Future<T?> showMiuixModalDialog<T>({
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   maxWidth: maxWidth,
-                  maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.84,
+                  maxHeight: size.height * 0.84,
                 ),
                 child: DecoratedBox(
                   decoration: ShapeDecoration(
@@ -63,51 +106,11 @@ Future<T?> showMiuixModalDialog<T>({
                   child: Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: MiuixDialogDefaults.insideMargin.width,
-                      vertical: MiuixDialogDefaults.insideMargin.height,
+                      vertical: verticalMargin,
                     ),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (headerBadge != null) ...[
-                            Center(child: headerBadge),
-                            const SizedBox(height: 10),
-                          ],
-                          if (title != null) ...[
-                            Text(
-                              title,
-                              textAlign: TextAlign.center,
-                              style: theme.textStyles.title4
-                                  .copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: MiuixDialogDefaults.titleColor(
-                                      dialogContext,
-                                    ),
-                                  )
-                                  .withMiuixWeight(theme.fontWeightAdjustment),
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          if (summary != null) ...[
-                            Text(
-                              summary,
-                              textAlign: TextAlign.center,
-                              style: theme.textStyles.body1
-                                  .copyWith(
-                                    height: 1.45,
-                                    color: MiuixDialogDefaults.summaryColor(
-                                      dialogContext,
-                                    ),
-                                  )
-                                  .withMiuixWeight(theme.fontWeightAdjustment),
-                            ),
-                            const SizedBox(height: 18),
-                          ],
-                          contentBuilder(dialogContext),
-                        ],
-                      ),
-                    ),
+                    child: scrollContent
+                        ? SingleChildScrollView(child: body)
+                        : body,
                   ),
                 ),
               ),

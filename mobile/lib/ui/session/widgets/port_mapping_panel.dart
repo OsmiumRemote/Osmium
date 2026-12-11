@@ -145,9 +145,8 @@ class _PortMappingPanelState extends State<PortMappingPanel>
       title: existing == null
           ? context.l10n.newPortMapping
           : context.l10n.editPortMapping,
-      contentBuilder: (_) => SessionDarkTheme(
-        child: _RuleDialog(existing: existing, deviceId: _deviceId),
-      ),
+      scrollContent: false,
+      contentBuilder: (_) => _RuleDialog(existing: existing, deviceId: _deviceId),
     );
     if (result == null || !mounted) return;
     final rules = List<PortMappingRule>.of(_rules);
@@ -584,6 +583,7 @@ class _RuleDialogState extends State<_RuleDialog> {
   }
 
   void _submit() {
+    if (ModalRoute.isCurrentOf(context) != true) return;
     final localPort = int.tryParse(_localPort.text.trim()) ?? 0;
     final targetPort = int.tryParse(_targetPort.text.trim()) ?? 0;
     final address = _targetAddress.text.trim();
@@ -614,75 +614,110 @@ class _RuleDialogState extends State<_RuleDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final isDark = MiuixTheme.of(context).brightness == Brightness.dark;
+    final errorColor = OsmiumColors.dangerFg(isDark);
+    final fields = [
+      _field(
+        controller: _localPort,
+        label: context.l10n.localPort,
+        hint: context.l10n.eG8080,
+        digits: true,
+      ),
+      _field(controller: _targetAddress, label: context.l10n.targetAddress),
+      _field(
+        controller: _targetPort,
+        label: context.l10n.targetPort,
+        hint: context.l10n.eG80,
+        digits: true,
+      ),
+      _field(
+        controller: _name,
+        label: context.l10n.nameOptional,
+        hint: context.l10n.eGHomeDashboard,
+        last: true,
+      ),
+    ];
+    final actions = Row(
       children: [
-        _field(
-          controller: _localPort,
-          label: context.l10n.localPort,
-          hint: context.l10n.eG8080,
-          digits: true,
-        ),
-        const SizedBox(height: 10),
-        _field(controller: _targetAddress, label: context.l10n.targetAddress),
-        const SizedBox(height: 10),
-        _field(
-          controller: _targetPort,
-          label: context.l10n.targetPort,
-          hint: context.l10n.eG80,
-          digits: true,
-        ),
-        const SizedBox(height: 10),
-        _field(
-          controller: _name,
-          label: context.l10n.nameOptional,
-          hint: context.l10n.eGHomeDashboard,
-        ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.error_outline_rounded,
-                  size: 15,
-                  color: OsmiumColors.dangerFgDark,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      fontFamily: OsmiumTheme.fontFamily,
-                      fontSize: 11.5,
-                      color: OsmiumColors.dangerFgDark,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+        Expanded(
+          child: MiuixTextButton(
+            context.l10n.actionCancel,
+            onPressed: () => Navigator.of(context).pop(),
           ),
-        const SizedBox(height: 18),
-        Row(
-          children: [
-            Expanded(
-              child: MiuixTextButton(
-                context.l10n.actionCancel,
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: MiuixTextButton(
-                context.l10n.actionSave,
-                onPressed: _submit,
-                colors: MiuixButtonDefaults.buttonColorsPrimary(context),
-              ),
-            ),
-          ],
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: MiuixTextButton(
+            context.l10n.actionSave,
+            onPressed: _submit,
+            colors: MiuixButtonDefaults.buttonColorsPrimary(context),
+          ),
         ),
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const spacing = 12.0;
+        final fieldWidth = constraints.maxWidth >= 320
+            ? (constraints.maxWidth - spacing) / 2
+            : constraints.maxWidth;
+        final form = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: spacing,
+              runSpacing: 10,
+              children: [
+                for (final field in fields)
+                  SizedBox(width: fieldWidth, child: field),
+              ],
+            ),
+            if (_error case final error?)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 15,
+                      color: errorColor,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        error,
+                        style: TextStyle(
+                          fontFamily: OsmiumTheme.fontFamily,
+                          fontSize: 12,
+                          color: errorColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+        const footerGap = SizedBox(height: 12);
+        final pinActions = constraints.maxHeight >= 112;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    form,
+                    if (!pinActions) ...[footerGap, actions],
+                  ],
+                ),
+              ),
+            ),
+            if (pinActions) ...[footerGap, actions],
+          ],
+        );
+      },
     );
   }
 
@@ -691,15 +726,26 @@ class _RuleDialogState extends State<_RuleDialog> {
     required String label,
     String? hint,
     bool digits = false,
+    bool last = false,
   }) {
+    final theme = MiuixTheme.of(context);
+    final colors = theme.colors;
+    final focusColor = OsmiumColors.brand(theme.brightness == Brightness.dark);
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: colors.outline),
+    );
     return TextField(
       controller: controller,
       keyboardType: digits ? TextInputType.number : TextInputType.text,
       inputFormatters: digits ? [FilteringTextInputFormatter.digitsOnly] : null,
+      textInputAction: last ? TextInputAction.done : TextInputAction.next,
+      onSubmitted: last ? (_) => _submit() : null,
+      cursorColor: focusColor,
       style: TextStyle(
         fontFamily: OsmiumTheme.fontFamily,
         fontSize: 14,
-        color: Colors.white,
+        color: colors.onSurface,
       ),
       decoration: InputDecoration(
         labelText: label,
@@ -708,32 +754,23 @@ class _RuleDialogState extends State<_RuleDialog> {
         labelStyle: TextStyle(
           fontFamily: OsmiumTheme.fontFamily,
           fontSize: 12.5,
-          color: Colors.white.withValues(alpha: 0.5),
+          color: colors.onSurfaceVariantSummary,
         ),
+        floatingLabelStyle: TextStyle(color: focusColor),
         hintStyle: TextStyle(
           fontFamily: OsmiumTheme.fontFamily,
           fontSize: 13,
-          color: Colors.white.withValues(alpha: 0.26),
+          color: colors.onSurfaceVariantSummary,
         ),
         filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.05),
+        fillColor: colors.surfaceContainer,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 12,
           vertical: 12,
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(
-            color: OsmiumColors.sessionGlassHairline,
-            width: 0.75,
-          ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(
-            color: OsmiumColors.accentOnGlass.withValues(alpha: 0.7),
-            width: 0.9,
-          ),
+        enabledBorder: border,
+        focusedBorder: border.copyWith(
+          borderSide: BorderSide(color: focusColor, width: 1.5),
         ),
       ),
     );
