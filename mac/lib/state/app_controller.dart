@@ -205,6 +205,7 @@ class AppController extends ChangeNotifier {
   List<QuickLaunchAppDto> _quickLaunchApps = const [];
   List<QuickLaunchAppDto> get quickLaunchApps => _quickLaunchApps;
 
+  int _accountGeneration = 0;
   bool _refreshingQuickLaunch = false;
   bool get refreshingQuickLaunch => _refreshingQuickLaunch;
 
@@ -229,6 +230,7 @@ class AppController extends ChangeNotifier {
 
   StreamSubscription<SignalingConnectionState>? _sigStateSub;
   StreamSubscription<bool>? _sigAccountAuthSub;
+  StreamSubscription<String>? _sigAccountRevokedSub;
   StreamSubscription<List<AccountDeviceDto>>? _sigDevicesSub;
   StreamSubscription<void>? _sigUnreachableSub;
   StreamSubscription<void>? _sigQuickLaunchSyncSub;
@@ -419,6 +421,12 @@ class AppController extends ChangeNotifier {
       }
     });
 
+    _sigAccountRevokedSub = signaling.accountRevokedStream.listen((userId) {
+      if (accountService.session?.userId == userId) {
+        unawaited(accountService.clearSession());
+      }
+    });
+
     _sigUnreachableSub = signaling.unreachableStream.listen((_) {
       if (_signalingEverConnected || !_unreachableAlertArmed) return;
       _unreachableAlertArmed = false;
@@ -445,6 +453,7 @@ class AppController extends ChangeNotifier {
       final prevUserId = _account?.userId;
       final prevLtoken = _account?.ltoken;
       _account = session;
+      if (prevUserId != session?.userId) _resetAccountLists();
       if (session != null && session.assignedDeviceId != null) {
         final normAssigned = DeviceIdentity.normalizeDeviceId(
           session.assignedDeviceId!,
@@ -472,11 +481,6 @@ class AppController extends ChangeNotifier {
       } else {
         host.disconnectAllExtendedDisplays();
         host.disconnectStandaloneFiles();
-        _applyAccountDevices(const []);
-        _quickLaunchApps = const [];
-        _oauthBindings = null;
-        _oauthBindingsLoading = false;
-        _oauthBindingsFailed = false;
       }
       notifyListeners();
     });
@@ -660,11 +664,13 @@ class AppController extends ChangeNotifier {
         message: '未登录',
       );
     }
+    final generation = _accountGeneration;
     _oauthBindingsLoading = true;
     _oauthBindingsFailed = false;
     notifyListeners();
     try {
       final res = await accountService.fetchOAuthBindings();
+      if (generation != _accountGeneration) return res;
       if (res.ok && res.data != null) {
         _oauthBindings = res.data;
         _oauthBindingsFailed = false;
@@ -673,8 +679,10 @@ class AppController extends ChangeNotifier {
       }
       return res;
     } finally {
-      _oauthBindingsLoading = false;
-      notifyListeners();
+      if (generation == _accountGeneration) {
+        _oauthBindingsLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -880,6 +888,7 @@ class AppController extends ChangeNotifier {
     }
     if (hostInputChanged) unawaited(host.refreshAuthorization());
     if (serverChanged) {
+      _resetAccountLists();
       accountService.setApiBaseUrl(
         SignalingClient.apiBaseUrlFromSignaling(effective.signalingServerUrl),
       );
@@ -963,12 +972,23 @@ class AppController extends ChangeNotifier {
     _accountDevices = peers;
   }
 
+  void _resetAccountLists() {
+    _accountGeneration++;
+    _refreshingQuickLaunch = false;
+    _applyAccountDevices(const []);
+    _quickLaunchApps = const [];
+    _oauthBindings = null;
+    _oauthBindingsLoading = false;
+    _oauthBindingsFailed = false;
+  }
+
   Future<void> refreshAccountDevices({bool silent = false}) async {
     if (!accountService.isLoggedIn) return;
     if (_devicesFetchInFlight) {
       _pendingDevicesRefresh = true;
       return;
     }
+    final generation = _accountGeneration;
     _devicesFetchInFlight = true;
     final showLoader = !silent || _accountDevices.isEmpty;
     if (showLoader && !_refreshingDevices) {
@@ -977,7 +997,7 @@ class AppController extends ChangeNotifier {
     }
     try {
       final res = await accountService.fetchDevices();
-      if (res.ok && res.data != null) {
+      if (generation == _accountGeneration && res.ok && res.data != null) {
         _applyAccountDevices(res.data!);
       }
     } finally {
@@ -993,16 +1013,19 @@ class AppController extends ChangeNotifier {
 
   Future<void> refreshQuickLaunchApps() async {
     if (!accountService.isLoggedIn || _refreshingQuickLaunch) return;
+    final generation = _accountGeneration;
     _refreshingQuickLaunch = true;
     notifyListeners();
     try {
       final res = await accountService.fetchQuickLaunchApps();
-      if (res.ok && res.data != null) {
+      if (generation == _accountGeneration && res.ok && res.data != null) {
         _quickLaunchApps = res.data!;
       }
     } finally {
-      _refreshingQuickLaunch = false;
-      notifyListeners();
+      if (generation == _accountGeneration) {
+        _refreshingQuickLaunch = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -1428,11 +1451,7 @@ class AppController extends ChangeNotifier {
       deviceId: _identity.deviceId,
       revokeAll: revokeAll,
     );
-    _applyAccountDevices(const []);
-    _quickLaunchApps = const [];
-    _oauthBindings = null;
-    _oauthBindingsLoading = false;
-    _oauthBindingsFailed = false;
+    if (!accountService.isLoggedIn) _resetAccountLists();
     notifyListeners();
   }
 
@@ -1473,6 +1492,7 @@ class AppController extends ChangeNotifier {
     _foregroundPresenceTimer?.cancel();
     _sigStateSub?.cancel();
     _sigAccountAuthSub?.cancel();
+    _sigAccountRevokedSub?.cancel();
     _sigDevicesSub?.cancel();
     _sigUnreachableSub?.cancel();
     _sigQuickLaunchSyncSub?.cancel();
