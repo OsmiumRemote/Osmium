@@ -31,7 +31,8 @@ public sealed class FileWorkspace : IDisposable
         int? Next = null, bool CanUpload = false, bool CanDownload = false, string? Parent = null,
         WorkspaceVolume[]? Volumes = null, bool Limited = false);
 
-    private sealed record DirectorySnapshot(string Path, DateTime Modified, WorkspaceEntry[] Entries, long Accessed);
+    private sealed record DirectorySnapshot(string Path, DateTime Modified,
+        (string Name, bool Directory)[] Entries, long Accessed);
 
     private sealed class Grant(string destination, long size, CancellationToken token)
     {
@@ -56,8 +57,10 @@ public sealed class FileWorkspace : IDisposable
     private readonly ConcurrentDictionary<uint, CancellationTokenSource> _hostJobs = new();
     private readonly SemaphoreSlim _hostSlots = new(MaxParallelFiles, MaxParallelFiles);
     private readonly object _destinationLock = new();
+    private readonly object _listingLock = new();
     private DirectorySnapshot? _snapshot;
-    private int _listing;
+    private int _activeListings;
+    private uint _latestListingId;
     private int _nextId;
 
     public FileWorkspace(AuxTransferChannel channel, Func<bool> direct, Func<bool> canReceive,
@@ -274,13 +277,19 @@ public sealed class FileWorkspace : IDisposable
                     reply = reply with { Volumes = await Task.Run(GetLocalVolumes, _closed).ConfigureAwait(false) };
                     break;
                 case "list":
-                    if (Interlocked.Exchange(ref _listing, 1) != 0) throw new FileWorkspaceException("busy");
+                    // A timed-out network drive can still be blocked in synchronous directory I/O.
+                    lock (_listingLock)
+                    {
+                        if (_activeListings >= 2) throw new FileWorkspaceException("busy");
+                        _activeListings++;
+                        _latestListingId = request.Id;
+                    }
                     try
                     {
                         reply = await Task.Run(() => ListPage(requestedPath, request.Offset, reply), _closed)
                             .ConfigureAwait(false);
                     }
-                    finally { Volatile.Write(ref _listing, 0); }
+                    finally { lock (_listingLock) _activeListings--; }
                     break;
                 case "mkdir":
                     CheckAccess(_canReceive);
@@ -411,21 +420,36 @@ public sealed class FileWorkspace : IDisposable
         if (offset < 0) throw new FileWorkspaceException("target");
         if (offset >= MaxDirectoryEntries) throw new FileWorkspaceException("limit");
         string folder = ResolveRemote(path);
-        var snapshot = _snapshot;
+        DirectorySnapshot? snapshot;
+        lock (_listingLock) snapshot = _snapshot;
         if (offset == 0)
-        {
-            _snapshot = null;
             snapshot = new(folder, Directory.GetLastWriteTimeUtc(folder), ReadDirectory(folder, _closed),
                 Environment.TickCount64);
-        }
         if (snapshot == null || snapshot.Path != folder ||
             Environment.TickCount64 - snapshot.Accessed > TimeSpan.FromMinutes(5).TotalMilliseconds ||
-            Directory.GetLastWriteTimeUtc(folder) != snapshot.Modified || offset > snapshot.Entries.Length)
+            offset > snapshot.Entries.Length)
+            throw new FileWorkspaceException("directoryChanged");
+
+        // In-place writes need not update the parent directory's timestamp.
+        var entries = snapshot.Entries;
+        var page = entries.Skip(offset).Take(Math.Min(PageSize, MaxDirectoryEntries - offset)).Select(entry =>
+        {
+            _closed.ThrowIfCancellationRequested();
+            string child = Path.Combine(folder, entry.Name);
+            FileSystemInfo info = entry.Directory ? new DirectoryInfo(child) : new FileInfo(child);
+            if (!info.Exists || (info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
+                throw new FileWorkspaceException("directoryChanged");
+            return new WorkspaceEntry(entry.Name, entry.Directory, info is FileInfo file ? file.Length : 0,
+                new DateTimeOffset(info.LastWriteTimeUtc).ToUnixTimeMilliseconds());
+        }).ToArray();
+        if (Directory.GetLastWriteTimeUtc(folder) != snapshot.Modified)
             throw new FileWorkspaceException("directoryChanged");
         if (!Ready(_canSend) && !Ready(_canReceive)) throw new FileWorkspaceException("denied");
-        _snapshot = snapshot with { Accessed = Environment.TickCount64 };
-        var entries = snapshot.Entries;
-        var page = entries.Skip(offset).Take(Math.Min(PageSize, MaxDirectoryEntries - offset)).ToArray();
+        lock (_listingLock)
+        {
+            if (_latestListingId == reply.Id && !_closed.IsCancellationRequested)
+                _snapshot = snapshot with { Accessed = Environment.TickCount64 };
+        }
         string? parent = Path.GetDirectoryName(folder);
         return reply with
         {
@@ -436,7 +460,7 @@ public sealed class FileWorkspace : IDisposable
         };
     }
 
-    internal static WorkspaceEntry[] ReadDirectory(string path, CancellationToken cancellationToken = default) =>
+    private static (string Name, bool Directory)[] ReadDirectory(string path, CancellationToken cancellationToken) =>
         new DirectoryInfo(path).EnumerateFileSystemInfos()
             .Where(item =>
             {
@@ -445,9 +469,7 @@ public sealed class FileWorkspace : IDisposable
                     (item.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) == 0;
             })
             .Take(MaxDirectoryEntries + 1)
-            .Select(item => new WorkspaceEntry(item.Name, item is DirectoryInfo,
-                item is FileInfo file ? file.Length : 0,
-                new DateTimeOffset(item.LastWriteTimeUtc).ToUnixTimeMilliseconds()))
+            .Select(item => (item.Name, Directory: item is DirectoryInfo))
             .OrderByDescending(item => item.Directory).ThenBy(item => item.Name, StringComparer.Ordinal).ToArray();
 
     private static void EnsureDirectory(string path, bool create = true)
@@ -519,7 +541,7 @@ public sealed class FileWorkspace : IDisposable
     public void Dispose()
     {
         _lifetime.Cancel();
-        _snapshot = null;
+        lock (_listingLock) _snapshot = null;
         _channel.WorkspaceControlReceived = null;
         _channel.OpenWorkspaceFile = null;
     }
