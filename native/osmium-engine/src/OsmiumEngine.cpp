@@ -250,6 +250,7 @@ namespace
             if (diff > 0)
             {
                 const uint32_t shift = static_cast<uint32_t>(diff);
+                m_Position += shift;
                 if (shift >= 256U)
                 {
                     m_Window[0] = 1ULL;
@@ -290,6 +291,13 @@ namespace
         }
 
 
+        // Only for accepted actions. The shared sequence can wrap many times
+        // between audio requests, so compare positions within the receive stream.
+        uint64_t PositionOf(uint16_t seq) const
+        {
+            return m_Position - static_cast<uint16_t>(m_MaxSeq - seq);
+        }
+
         bool IsNotNewerThan(uint16_t seq) const
         {
             return !m_HasSeq || static_cast<int16_t>(seq - m_MaxSeq) >= 0;
@@ -298,6 +306,7 @@ namespace
     private:
         bool m_HasSeq = false;
         uint16_t m_MaxSeq = 0;
+        uint64_t m_Position = 256; // Leave room for packets preceding the first arrival.
         uint64_t m_Window[4]{};
     };
 
@@ -406,7 +415,8 @@ namespace
         std::atomic<bool> desktopInputResetPending{false};
         bool virtualMouseRequested = false;
         bool virtualSpeakerRequested = false;
-        bool virtualMicRequested = false;
+        uint16_t virtualAudioSeq = 0;
+        bool virtualMicAccepted = false;
         std::string lastActionMsg;
         uint32_t lastActionSeq = 0;
         std::optional<proto::ControlDisplaySettingsPayload> pendingDisplaySetting;
@@ -869,7 +879,8 @@ namespace
         uint64_t smartMouseSequence = 0;
         bool vMouse = ctx->virtualUsb.IsVirtualMouseActive();
         bool vSpk = ctx->virtualUsb.IsVirtualSpeakerActive();
-        bool vMic = ctx->virtualUsb.IsVirtualMicActive();
+        bool vMic = false;
+        uint16_t virtualAudioSeq = 0;
         bool locked = false;
         bool secureDesktop = false;
         bool hasUsb = ctx->cachedHasUsb;
@@ -902,6 +913,8 @@ namespace
                 !IsSessionVirtualDisplaySelected(ctx) && !ctx->privacyScreen.IsActive();
             lastAct = ctx->lastActionMsg;
             lastActSeq = ctx->lastActionSeq;
+            virtualAudioSeq = ctx->virtualAudioSeq;
+            vMic = ctx->virtualMicAccepted && ctx->virtualUsb.IsVirtualMicActive();
             allowSessionVirtual = ctx->allowSessionVirtualDisplay;
             sessionVirtualRequest = ctx->sessionVirtualDisplayRequestId;
             sessionVirtualResult = ctx->sessionVirtualDisplayResult;
@@ -1052,6 +1065,13 @@ namespace
         std::vector<uint8_t> pkt(sizeof(proto::AppPacketHeader) + json.size());
         memset(pkt.data(), 0, sizeof(proto::AppPacketHeader));
         memcpy(pkt.data() + sizeof(proto::AppPacketHeader), json.data(), json.size());
+        // Echo only completed audio actions, including in periodic status updates.
+        auto* header = reinterpret_cast<proto::AppPacketHeader*>(pkt.data());
+        if (virtualAudioSeq)
+        {
+            header->reserved = virtualAudioSeq;
+            header->flags = proto::kAppFlagHasActionSeq | (vMic ? proto::kHostStatusFlagMicActive : 0);
+        }
         ctx->transport->SendEncrypted(proto::AppPacketType::HostStatusJson, pkt.data(), pkt.size());
         if (ctx->lastDisplaySettingsPushMs == 0 || activeIdx != ctx->lastSystemDisplayIndex ||
             (nowMs - ctx->lastDisplaySettingsPushMs) >= 2000)
@@ -1637,7 +1657,7 @@ namespace
                         std::lock_guard<std::mutex> lock(ctx->cfgMutex);
                         ctx->virtualMouseRequested = false;
                         ctx->virtualSpeakerRequested = false;
-                        ctx->virtualMicRequested = false;
+                        ctx->virtualMicAccepted = false;
                     }
                 }
 
@@ -3581,6 +3601,8 @@ namespace
         constexpr uint64_t kInputSyncSilenceReleaseMs = 3000;
         uint64_t lastInputSyncMs = lastPeerRxMs;
         uint16_t lastMouseMotionEpoch = 0;
+        uint64_t lastAudioPosition = 0;
+        uint64_t lastDisplayPosition = 0;
         uint64_t lastKeyboardInputMs = 0;
         uint32_t lastKeyboardRequest = 0;
         keyboard::ReceiveOrder keyboardOrder;
@@ -3717,7 +3739,9 @@ namespace
                 lastPeerRxMs = nowMs;
                 const auto* appHdr = reinterpret_cast<const proto::AppPacketHeader*>(plain.data());
                 auto type = static_cast<proto::AppPacketType>(plain[0]);
+                // AudioPing uses the same flag bit for telemetry and reserved for jitter.
                 if (type != proto::AppPacketType::Ping && type != proto::AppPacketType::Pong &&
+                    type != proto::AppPacketType::AudioPing &&
                     type != proto::AppPacketType::InputKeyboardKey && type != proto::AppPacketType::InputKeyboardState &&
                     (appHdr->flags & proto::kAppFlagHasActionSeq) != 0 && appHdr->reserved != 0)
                 {
@@ -3877,6 +3901,12 @@ namespace
                         continue;
                     }
                     const auto* p = reinterpret_cast<const proto::ControlSwitchDisplayPayload*>(plain.data());
+                    if ((p->hdr.flags & proto::kAppFlagHasActionSeq) && p->hdr.reserved)
+                    {
+                        const auto position = ctx->actionDedup.PositionOf(p->hdr.reserved);
+                        if (position <= lastDisplayPosition) continue;
+                        lastDisplayPosition = position;
+                    }
                     bool changed = false;
                     {
                         std::lock_guard<std::mutex> lock(ctx->cfgMutex);
@@ -3998,6 +4028,12 @@ namespace
                 {
                     if (ctx->isExtendedDisplay) continue;
                     const auto* p = reinterpret_cast<const proto::ControlVirtualAudioPayload*>(plain.data());
+                    if ((p->hdr.flags & proto::kAppFlagHasActionSeq) && p->hdr.reserved)
+                    {
+                        const auto position = ctx->actionDedup.PositionOf(p->hdr.reserved);
+                        if (position <= lastAudioPosition) continue;
+                        lastAudioPosition = position;
+                    }
                     bool spkOk = ctx->virtualUsb.SetVirtualSpeakerEnabled(p->virtualSpeakerEnabled != 0);
                     bool micOk = ctx->virtualUsb.SetVirtualMicEnabled(p->virtualMicEnabled != 0);
                     const bool speakerFailed = p->virtualSpeakerEnabled && !spkOk;
@@ -4015,6 +4051,8 @@ namespace
                     }
                     {
                         std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+                        ctx->virtualMicAccepted = p->virtualMicEnabled && micOk;
+                        ctx->virtualAudioSeq = (p->hdr.flags & proto::kAppFlagHasActionSeq) ? p->hdr.reserved : 0;
                         ctx->lastActionMsg = action;
                         ++ctx->lastActionSeq;
                     }
@@ -4740,6 +4778,12 @@ namespace
         ClientVideoDecoder decoder;
         ClientAudioPlayer audioPlayer;
         ClientMicCapture micCapture;
+        std::mutex micMutex;
+        uint16_t micRequestSeq = 0;
+        uint16_t lastAudioSeq = 0;
+        std::string micDeviceId;
+        std::atomic<uint16_t> activeMicSeq{0};
+        std::atomic<uint64_t> micDeadlineMs{0};
 
         std::atomic<bool> stopFlag{false};
         std::atomic<bool> remoteEnded{false};
@@ -4840,6 +4884,67 @@ namespace
         std::thread renderThread;
         std::thread callbackThread;
     };
+
+    // Hosts refresh status every two seconds. Expire both unconfirmed and lost routes.
+    constexpr uint64_t kMicStatusTimeoutMs = 10000;
+
+    void StopClientMicLocked(EmbeddedClientContext* ctx)
+    {
+        ctx->micDeadlineMs.store(0);
+        ctx->micRequestSeq = 0;
+        ctx->micDeviceId.clear();
+        ctx->activeMicSeq.store(0);
+        ctx->micCapture.Stop();
+    }
+
+    void UpdateClientMic(EmbeddedClientContext* ctx, const proto::AppPacketHeader* status = nullptr)
+    {
+        std::lock_guard<std::mutex> lock(ctx->micMutex);
+        if (!ctx->micRequestSeq) return;
+
+        const auto now = NowMillis();
+        if (ctx->stopFlag.load() || ctx->remoteEnded.load() || now >= ctx->micDeadlineMs.load() ||
+            (ctx->activeMicSeq.load() && ctx->micCapture.IsStopped()))
+        {
+            StopClientMicLocked(ctx);
+            return;
+        }
+        if (!status || !(status->flags & proto::kAppFlagHasActionSeq) || status->reserved != ctx->micRequestSeq)
+            return;
+        if (!(status->flags & proto::kHostStatusFlagMicActive))
+        {
+            StopClientMicLocked(ctx);
+            return;
+        }
+
+        ctx->micDeadlineMs.store(now + kMicStatusTimeoutMs);
+        if (ctx->activeMicSeq.load()) return;
+        ctx->activeMicSeq.store(ctx->micRequestSeq);
+        const bool started = ctx->micCapture.Start(ctx->micDeviceId,
+            [ctx, seq = ctx->micRequestSeq](const uint8_t* opusData, int bytes, int sampleCount)
+        {
+            if (bytes <= 0 || bytes > 1350 || ctx->stopFlag.load() || ctx->remoteEnded.load() ||
+                ctx->activeMicSeq.load() != seq || NowMillis() >= ctx->micDeadlineMs.load()) return;
+            OsmiumTransport* audioTx = ctx->audioTransport.load(std::memory_order_acquire);
+            if (!audioTx || !audioTx->IsConnected())
+            {
+                audioTx = ctx->transport;
+            }
+            if (!audioTx || !audioTx->IsConnected()) return;
+            std::vector<uint8_t> mpkt(sizeof(proto::AudioFrameHeader) + static_cast<size_t>(bytes));
+            auto* hdr = reinterpret_cast<proto::AudioFrameHeader*>(mpkt.data());
+            memset(hdr, 0, sizeof(*hdr));
+            hdr->sequence = ctx->micSeqCounter.fetch_add(1, std::memory_order_relaxed);
+            hdr->captureTimeUs = NowMicros();
+            hdr->sampleRate = 48000;
+            hdr->channels = 2;
+            hdr->sampleCount = static_cast<uint16_t>(sampleCount);
+            hdr->payloadBytes = static_cast<uint16_t>(bytes);
+            memcpy(mpkt.data() + sizeof(proto::AudioFrameHeader), opusData, static_cast<size_t>(bytes));
+            audioTx->SendEncrypted(proto::AppPacketType::ClientMicAudioFrame, mpkt.data(), mpkt.size());
+        });
+        if (!started) StopClientMicLocked(ctx);
+    }
 
     void ParseStatusHintFields(EmbeddedClientContext* c, const std::string& json)
     {
@@ -5088,6 +5193,7 @@ namespace
             uint64_t preNowMs = NowMillis();
             if (preNowMs - lastPingMs >= 250ULL)
             {
+                if (ctx->micDeadlineMs.load()) UpdateClientMic(ctx);
                 lastPingMs = preNowMs;
                 const uint32_t lossX100 = (std::max)(0, ctx->transport->GetCongestionFeedbackLossX100());
                 const uint8_t lossSteps = static_cast<uint8_t>(std::min<uint32_t>(63U, (lossX100 + 19U) / 20U));
@@ -5293,6 +5399,7 @@ namespace
                     std::string json(
                         reinterpret_cast<const char*>(plain.data() + sizeof(proto::AppPacketHeader)),
                         plain.size() - sizeof(proto::AppPacketHeader));
+                    UpdateClientMic(ctx, reinterpret_cast<const proto::AppPacketHeader*>(plain.data()));
                     ParseStatusHintFields(ctx, json);
                     if (ctx->callbacks.onStatusJson)
                     {
@@ -5450,6 +5557,7 @@ namespace
             }
             if (ended) break;
         }
+        UpdateClientMic(ctx);
     }
 
     void EmbeddedClientAudioRecvLoop(EmbeddedClientContext* ctx, OsmiumTransport* audioTransport)
@@ -5574,6 +5682,12 @@ namespace
         auto* hdr = reinterpret_cast<proto::AppPacketHeader*>(payload);
         hdr->flags |= proto::kAppFlagHasActionSeq;
         hdr->reserved = AllocateActionSeq(ctx);
+        if (type == proto::AppPacketType::ControlVirtualAudio)
+        {
+            // Never reuse the sequence the host is still echoing after a full wrap.
+            if (hdr->reserved == ctx->lastAudioSeq) hdr->reserved = AllocateActionSeq(ctx);
+            ctx->lastAudioSeq = hdr->reserved;
+        }
 
         ctx->transport->SendEncrypted(type, payload, payloadLen);
 
@@ -7461,7 +7575,7 @@ OSMIUM_API void Osmium_StopClientEmbedded(void* clientHandle)
     ctx->callbackCv.notify_all();
     ctx->keyboardCv.notify_all();
 
-    ctx->micCapture.Stop();
+    UpdateClientMic(ctx);
 
     {
         std::lock_guard<std::mutex> lock(ctx->audioAttachMutex);
@@ -7692,42 +7806,27 @@ OSMIUM_API void Osmium_ClientSetVirtualAudio(
 {
     if (!clientHandle) return;
     auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
-    if (!ctx->transport) return;
+    std::lock_guard<std::mutex> lock(ctx->micMutex);
+    StopClientMicLocked(ctx);
+    if (!ctx->transport || ctx->stopFlag.load() || ctx->remoteEnded.load()) return;
 
     proto::ControlVirtualAudioPayload pkt{};
     pkt.virtualSpeakerEnabled = virtualSpeaker ? 1 : 0;
     pkt.virtualMicEnabled = virtualMic ? 1 : 0;
     SendMustExecuteAction(ctx, proto::AppPacketType::ControlVirtualAudio, &pkt, sizeof(pkt));
-
     if (virtualMic)
     {
-        std::string micId = localMicDeviceId ? localMicDeviceId : "";
-        ctx->micCapture.Start(micId, [ctx](const uint8_t* opusData, int bytes, int sampleCount)
-        {
-            if (ctx->stopFlag.load(std::memory_order_acquire) || bytes <= 0 || bytes > 1350) return;
-            OsmiumTransport* audioTx = ctx->audioTransport.load(std::memory_order_acquire);
-            if (!audioTx || !audioTx->IsConnected())
-            {
-                audioTx = ctx->transport;
-            }
-            if (!audioTx || !audioTx->IsConnected()) return;
-            std::vector<uint8_t> mpkt(sizeof(proto::AudioFrameHeader) + static_cast<size_t>(bytes));
-            auto* hdr = reinterpret_cast<proto::AudioFrameHeader*>(mpkt.data());
-            memset(hdr, 0, sizeof(*hdr));
-            hdr->sequence = ctx->micSeqCounter.fetch_add(1, std::memory_order_relaxed);
-            hdr->captureTimeUs = NowMicros();
-            hdr->sampleRate = 48000;
-            hdr->channels = 2;
-            hdr->sampleCount = static_cast<uint16_t>(sampleCount);
-            hdr->payloadBytes = static_cast<uint16_t>(bytes);
-            memcpy(mpkt.data() + sizeof(proto::AudioFrameHeader), opusData, static_cast<size_t>(bytes));
-            audioTx->SendEncrypted(proto::AppPacketType::ClientMicAudioFrame, mpkt.data(), mpkt.size());
-        });
+        ctx->micRequestSeq = pkt.hdr.reserved;
+        ctx->micDeviceId = localMicDeviceId ? localMicDeviceId : "";
+        ctx->micDeadlineMs.store(NowMillis() + kMicStatusTimeoutMs);
     }
-    else
-    {
-        ctx->micCapture.Stop();
-    }
+}
+
+OSMIUM_API int32_t Osmium_ClientGetMicState(void* clientHandle)
+{
+    auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
+    if (!ctx || ctx->micDeadlineMs.load() <= NowMillis()) return 0;
+    return ctx->micCapture.IsRunning() ? 2 : 1;
 }
 
 OSMIUM_API void Osmium_ClientSendSystemAction(void* clientHandle, int32_t action)

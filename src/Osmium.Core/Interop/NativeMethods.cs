@@ -290,6 +290,13 @@ public struct OsmiumHostStats
     public string PeerEndpoint;
 }
 
+public enum OsmiumMicState
+{
+    Off,
+    Pending,
+    Capturing
+}
+
 internal enum OsmiumHostAudioMode
 {
     Disabled = 0,
@@ -858,6 +865,10 @@ public static partial class NativeMethods
         int virtualSpeaker,
         int virtualMic,
         string? localMicDeviceId);
+
+    [LibraryImport(DllName)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial OsmiumMicState Osmium_ClientGetMicState(IntPtr clientHandle);
 
     [LibraryImport(DllName)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

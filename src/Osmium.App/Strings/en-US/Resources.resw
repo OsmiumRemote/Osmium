@@ -462,6 +462,7 @@
   <data name="Session_AudioTitle" xml:space="preserve"><value>Virtual Audio Peripherals</value></data>
   <data name="Session_VirtualSpeaker" xml:space="preserve"><value>Virtual Speaker</value></data>
   <data name="Session_VirtualMic" xml:space="preserve"><value>Virtual Microphone</value></data>
+  <data name="Session_CancelVirtualMicRequest" xml:space="preserve"><value>Cancel Microphone Request</value></data>
   <data name="Session_OutputVolume" xml:space="preserve"><value>Output volume</value></data>
   <data name="Session_OutputVolumePercentFmt" xml:space="preserve"><value>{0}%</value></data>
   <data name="Session_MuteOutput" xml:space="preserve"><value>Mute remote audio (local only)</value></data>
@@ -547,6 +548,7 @@
   <data name="Session_NoticeDriverMgmtDenied" xml:space="preserve"><value>Host user declined remote driver operation</value></data>
   <data name="Session_NoticeAudioDriverUnavailable" xml:space="preserve"><value>Host virtual audio driver is unavailable</value></data>
   <data name="Session_NoticeVirtualAudioAttachFailed" xml:space="preserve"><value>Could not attach the host virtual audio device. Please retry</value></data>
+  <data name="Session_NoticeVirtualMicOff" xml:space="preserve"><value>Virtual microphone is off. Check your microphone and make sure the host is online and supports this feature.</value></data>
   <data name="Session_NoticeVirtualSpeakerFailed" xml:space="preserve"><value>Failed to mute host speakers via virtual audio. Please retry</value></data>
   <data name="Session_RouteLan" xml:space="preserve"><value>LAN Direct</value></data>
   <data name="Session_RouteIpv6" xml:space="preserve"><value>IPv6 Direct</value></data>

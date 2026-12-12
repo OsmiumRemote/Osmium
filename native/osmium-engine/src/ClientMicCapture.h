@@ -31,6 +31,7 @@ namespace osmium
         bool Start(const std::string& deviceIdUtf8, EncodedMicCallback callback);
         void Stop();
         void SetMuted(bool muted) { m_Muted.store(muted); }
+        bool IsStopped() const { return m_StopFlag.load(); }
         bool IsRunning() const { return m_Running.load(); }
 
     private:

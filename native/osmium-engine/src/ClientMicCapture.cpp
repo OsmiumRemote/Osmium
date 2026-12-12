@@ -143,6 +143,7 @@ namespace osmium
 
         auto cleanup = [&]()
         {
+            m_StopFlag.store(true);
             m_Running.store(false);
             if (mixFmt)
             {
@@ -255,7 +256,7 @@ namespace osmium
             return;
         }
 
-        if (FAILED(client->Start()))
+        if (m_StopFlag.load() || FAILED(client->Start()))
         {
             cleanup();
             return;
@@ -325,11 +326,11 @@ namespace osmium
 
                 capture->ReleaseBuffer(numFrames);
 
-                while (fifo.size() - fifoReadPos >= kFrameFloats)
+                while (!m_StopFlag.load() && fifo.size() - fifoReadPos >= kFrameFloats)
                 {
                     int encoded = opus_encode_float(opus, fifo.data() + fifoReadPos, kFrameSamples, opusBuf,
                                                     sizeof(opusBuf));
-                    if (encoded > 0 && m_Callback)
+                    if (encoded > 0 && m_Callback && !m_StopFlag.load())
                     {
                         m_Callback(opusBuf, encoded, kFrameSamples);
                     }
