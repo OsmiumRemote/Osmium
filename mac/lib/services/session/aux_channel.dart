@@ -236,13 +236,13 @@ class _ClipboardFileSelection {
   _ClipboardFileSelection(this.revision, this.ownsClipboard, this.stamp);
 
   ClipboardFileManifest? manifest;
-  ClipboardFileProgress? progress;
   final ClipboardStamp stamp;
   late final Uint8List payload;
 
   final int revision;
   final handles = <int, PinnedClipboardFile>{};
   final directories = <String>[];
+  ClipboardFileProgress? progress;
   final Future<bool> Function() ownsClipboard;
   int _references = 1;
 
