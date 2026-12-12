@@ -8,8 +8,6 @@ export interface DeviceJson {
   raw_device_name?: string;
   custom_name?: string;
   customName?: string;
-  note?: string | null;
-  tag_color?: string | null;
   os_version?: string;
   osVersion?: string;
   last_ip?: string;
@@ -18,8 +16,6 @@ export interface DeviceJson {
   isOnline?: boolean;
   allow_remote?: boolean;
   allowRemote?: boolean;
-  allow_input?: boolean;
-  allowInput?: boolean;
   allow_remote_power?: boolean;
   allowRemotePower?: boolean;
   allow_quick_launch?: boolean;
@@ -84,6 +80,7 @@ export interface LoginData {
 export interface LtokenData {
   stoken?: string;
   ltoken?: string;
+  expires_in?: number;
   stoken_expires_in?: number;
   ltoken_expires_in?: number;
 }
@@ -224,13 +221,10 @@ export class Device {
   deviceId: string = '';
   deviceName: string = '';
   customName: string = '';
-  note: string = '';
-  tagColor: string = '';
   osVersion: string = 'Windows';
   lastIp: string = '';
   isOnline: boolean = false;
   allowRemote: boolean = true;
-  allowInput: boolean = true;
   allowRemotePower: boolean = false;
   allowQuickLaunch: boolean = false;
   supportsRemoteUpdate: boolean = false;
@@ -255,11 +249,6 @@ export class Device {
   isComputer(): boolean {
     const lower = this.osVersion.toLowerCase();
     return !(lower.includes('android') || lower.includes('ios') || lower.includes('harmonyos'));
-  }
-
-  connectionHint(): string {
-    if (!this.allowRemote) return '远程控制已关闭';
-    return this.allowInput ? '' : '开始观看';
   }
 
   statusText(lang: string = ''): string {
@@ -312,15 +301,12 @@ export class Device {
     // The server sends null for an unset custom name, so guard both null and
     // undefined before calling toString().
     device.customName = custom === undefined || custom === null ? '' : custom.toString();
-    device.note = json.note ?? '';
-    device.tagColor = json.tag_color ?? '';
     const os = json.os_version !== undefined ? json.os_version : json.osVersion;
     device.osVersion = os === undefined || os === null ? 'Windows' : os.toString();
     const ip = json.last_ip !== undefined ? json.last_ip : json.lastIp;
     device.lastIp = ip === undefined || ip === null ? '' : ip.toString();
     device.isOnline = json.is_online === true || json.isOnline === true;
     device.allowRemote = !(json.allow_remote === false || json.allowRemote === false);
-    device.allowInput = !(json.allow_input === false || json.allowInput === false);
     device.allowRemotePower = json.allow_remote_power === true || json.allowRemotePower === true;
     device.allowQuickLaunch = json.allow_quick_launch === true || json.allowQuickLaunch === true;
     device.supportsRemoteUpdate = json.supports_remote_update === true;
@@ -343,7 +329,6 @@ export class Device {
       last_ip: this.lastIp,
       is_online: this.isOnline,
       allow_remote: this.allowRemote,
-      allow_input: this.allowInput,
       allow_remote_power: this.allowRemotePower,
       allow_quick_launch: this.allowQuickLaunch,
       supports_remote_update: this.supportsRemoteUpdate,
