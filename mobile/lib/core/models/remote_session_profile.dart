@@ -61,6 +61,8 @@ class RemoteSessionProfile {
           if (settings.containsKey('desiredFps'))
             'frameRateSource': StreamDisplaySource.fixed.name,
           ...settings,
+          // Playback availability is global. Only mute and volume are per host.
+          'enableAudio': base.enableAudio,
         });
 
   /// Settings JSON entries in [next] that differ from [prev].

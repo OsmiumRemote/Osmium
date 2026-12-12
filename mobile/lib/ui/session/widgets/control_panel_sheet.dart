@@ -356,7 +356,7 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildQuickTilesRow(),
-          if (_volumeOpen) ...[
+          if (_volumeOpen && widget.controller.audioAvailable) ...[
             const SizedBox(height: 10),
             _buildVolumeGroup(),
           ],
@@ -486,8 +486,10 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
               : Icons.volume_up_rounded,
           label: context.l10n.sound,
           active: !ctrl.audioMuted,
-          onTap: ctrl.toggleMute,
-          onLongPress: () => setState(() => _volumeOpen = !_volumeOpen),
+          onTap: ctrl.audioAvailable ? ctrl.toggleMute : null,
+          onLongPress: ctrl.audioAvailable
+              ? () => setState(() => _volumeOpen = !_volumeOpen)
+              : null,
         ),
       ),
       SizedBox(
