@@ -2016,9 +2016,12 @@ public sealed partial class P2PCoordinator : IDisposable
             return;
         }
 
-        if (notifyPeer && lanSession == null && !string.IsNullOrEmpty(sid) && !string.IsNullOrEmpty(peerId))
+        if (lanSession == null && !string.IsNullOrEmpty(sid))
         {
-            _ = _signaling.SendSessionEndAsync(sid, peerId, notifyEndedReason, role: "host", failed: !wasEstablished);
+            if (notifyPeer && !string.IsNullOrEmpty(peerId))
+                _ = _signaling.SendSessionEndAsync(sid, peerId, notifyEndedReason, role: "host", failed: !wasEstablished);
+            else
+                _signaling.ForgetLiveSession(sid);
         }
 
         StopHostClipboardWatcher();

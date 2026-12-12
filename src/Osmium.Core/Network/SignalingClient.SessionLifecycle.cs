@@ -13,6 +13,8 @@ public sealed partial class SignalingClient
     private readonly ConcurrentDictionary<string, (string Server, string Device)> _liveSessions = new(StringComparer.Ordinal);
     private volatile bool _supportsSessionEndAck;
 
+    internal void ForgetLiveSession(string sessionId) => _liveSessions.TryRemove(sessionId, out _);
+
     private string[] GetLiveSessionIds()
     {
         var scope = (_serverUrl, _deviceId);

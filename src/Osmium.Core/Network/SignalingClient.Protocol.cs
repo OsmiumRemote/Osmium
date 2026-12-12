@@ -1002,10 +1002,9 @@ public sealed partial class SignalingClient : IDisposable
                     string reason = root.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String
                         ? r.GetString() ?? "Peer ended session"
                         : "Peer ended session";
-                    if (root.TryGetProperty("peerOffline", out var po) && po.ValueKind == JsonValueKind.True)
-                    {
-                        reason = PeerOfflineReason;
-                    }
+                    bool peerOffline = root.TryGetProperty("peerOffline", out var po) && po.ValueKind == JsonValueKind.True;
+                    if (peerOffline) reason = PeerOfflineReason;
+                    else if (reason == PeerOfflineReason) reason = "Peer ended session";
 
                     int cooldownMs = root.TryGetProperty("remainingMs", out var rm) &&
                                      rm.ValueKind == JsonValueKind.Number
@@ -1018,8 +1017,13 @@ public sealed partial class SignalingClient : IDisposable
                         ConnectCooldownUpdated?.Invoke(cooldownMs, "SESSION_ENDED");
                     }
 
-                    _liveSessions.TryRemove(sid, out _);
-                    _pendingSessionEnds.TryRemove(sid, out _);
+                    // A signaling drop can leave direct media running. Its owner retires the
+                    // heartbeat entry when the transport actually ends.
+                    if (!peerOffline)
+                    {
+                        ForgetLiveSession(sid);
+                        _pendingSessionEnds.TryRemove(sid, out _);
+                    }
                     _relayQueues.TryRemove((sid.ToUpperInvariant(), "video"), out _);
                     _relayQueues.TryRemove((sid.ToUpperInvariant(), "audio"), out _);
                     ReleaseRelayChannel(sid);

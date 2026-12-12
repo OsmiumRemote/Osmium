@@ -2179,6 +2179,7 @@ public sealed partial class P2PCoordinator : IDisposable
         finally
         {
             pendingCancellation.Dispose();
+            _signaling.ForgetLiveSession(sessionId);
             if (requestSent && !launchedSessionHandledEnd)
             {
                 ReportClientSessionFailure(sessionId, "Client connection failed before session established");
