@@ -1552,6 +1552,7 @@
   <data name="FastUpdate_Cancel" xml:space="preserve"><value>取消并退出</value></data>
   <data name="FastUpdate_Cancelling" xml:space="preserve"><value>正在安全退出</value></data>
   <data name="FastUpdate_Retry" xml:space="preserve"><value>重试</value></data>
+  <data name="FastUpdate_ServiceRestartFailed" xml:space="preserve"><value>系统辅助服务启动失败。请重试或使用完整安装包修复。</value></data>
   <data name="FastUpdate_Failed" xml:space="preserve"><value>更新未完成。错误码{0}</value></data>
   <data name="Peer_RemoteUpdate" xml:space="preserve"><value>远程更新</value></data>
   <data name="Peer_RemoteUpdateConfirm" xml:space="preserve"><value>让{0}检查并安装最新可用版本？更新期间，该设备会暂时离线。</value></data>

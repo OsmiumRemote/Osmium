@@ -41,14 +41,15 @@ public partial class MainWindow : Window
             Finish(exit);
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested) { Finish(1); }
+        catch (ServiceRestartException) { ShowFailure(UpdaterStrings.Get("FastUpdate_ServiceRestartFailed")); }
         catch (Exception) { ShowFailure(); }
         finally { _operation = null; }
     }
 
-    private void ShowFailure()
+    private void ShowFailure(string? message = null)
     {
         Progress.IsIndeterminate = false;
-        Stage.Text = UpdaterStrings.Format("FastUpdate_Failed", "UP-001");
+        Stage.Text = message ?? UpdaterStrings.Format("FastUpdate_Failed", "UP-001");
         Retry.Visibility = Visibility.Visible;
         Cancel.IsEnabled = true;
     }

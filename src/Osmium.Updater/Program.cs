@@ -15,6 +15,9 @@ internal static class Program
     private static readonly string State = ReleaseIndex.StateDirectory(Root);
     private static readonly string Architecture = RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64";
 
+    // One release per process. A retry after commit must only finish recovery and cleanup.
+    private static bool _filesCommitted;
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -40,7 +43,7 @@ internal static class Program
     private static int Launch(bool startup, int parentPid = 0, long started = 0)
     {
         if (WindowsUpdateLocation.IsInstalling(Root)) return 1;
-        if (!UpdateTransaction.RequiresRecovery(Root))
+        if (!WindowsUpdateLocation.RequiresRecovery(Root))
         {
             StartOsmium(startup);
             return 0;
@@ -66,23 +69,27 @@ internal static class Program
             ReleaseIndex.RequirePlainPath(UpdateHandoff.LockPath(State));
             using (var gate = new FileStream(UpdateHandoff.LockPath(State), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
-                if (UpdateTransaction.RequiresRecovery(Root))
+                if (WindowsUpdateLocation.RequiresRecovery(Root))
                 {
                     int recovered = UpdateTransaction.IsProtectedInstall(Root) && !UpdateTransaction.IsElevated ?
                         await ElevatedAsync("--recover") : await RecoverAsync(progress, token);
                     if (recovered != 0) return recovered;
                 }
-                await InstalledService.WaitForIdleAsync(progress, token);
-                using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
-                var download = new UpdateDownloadClient(client);
-                await download.PrepareAsync(release, Root, workspace, progress, token);
-                if (UpdateTransaction.IsProtectedInstall(Root) && !UpdateTransaction.IsElevated)
+                if (!_filesCommitted)
                 {
-                    token.ThrowIfCancellationRequested();
-                    int applied = await ElevatedAsync("--commit", State);
-                    if (applied != 0) return applied;
+                    await InstalledService.WaitForIdleAsync(progress, token);
+                    using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
+                    var download = new UpdateDownloadClient(client);
+                    await download.PrepareAsync(release, Root, workspace, progress, token);
+                    if (UpdateTransaction.IsProtectedInstall(Root) && !UpdateTransaction.IsElevated)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        int applied = await ElevatedAsync("--commit", State);
+                        if (applied != 0) return applied;
+                        _filesCommitted = true;
+                    }
+                    else await ApplyAsync(workspace, envelope, progress, token);
                 }
-                else await ApplyAsync(workspace, envelope, progress, token);
                 File.Delete(UpdateHandoff.PendingPath(State));
                 CleanCompletedPackage(workspace);
             }
@@ -101,6 +108,7 @@ internal static class Program
         string workspace = UpdateHandoff.PackageDirectory(state, release);
         return Show(release.Version, async (progress, token) =>
         {
+            if (_filesCommitted) return await RecoverAsync(progress, token);
             await ApplyAsync(workspace, envelope, progress, token);
             return 0;
         });
@@ -118,8 +126,15 @@ internal static class Program
         using var service = InstalledService.Open(Root);
         try
         {
-            if (service != null) await service.StopAsync(progress, token);
+            if (service != null && UpdateTransaction.HasJournal(Root)) await service.StopAsync(progress, token);
             await Task.Run(() => UpdateTransaction.Recover(Root), token);
+            // A service removed or moved since the interruption is no longer ours to start.
+            if (service == null && !WindowsUpdateLocation.OwnsSystemService(Root))
+            {
+                string marker = WindowsUpdateLocation.ServiceRestartPath(Root);
+                ReleaseIndex.RequirePlainPath(marker);
+                File.Delete(marker);
+            }
             return 0;
         }
         finally { if (service != null) await service.RestoreAsync(); }
@@ -133,6 +148,7 @@ internal static class Program
         {
             if (service != null) await service.StopAsync(progress, token);
             await Task.Run(() => UpdateTransaction.InstallAsync(Root, workspace, envelope, Architecture, progress, token), token);
+            _filesCommitted = true;
         }
         finally { if (service != null) await service.RestoreAsync(); }
     }

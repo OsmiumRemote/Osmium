@@ -1,18 +1,23 @@
 using System.ComponentModel;
+using System.IO;
 using System.Runtime.InteropServices;
 using Osmium.Update;
 
 namespace Osmium.Updater;
 
+internal sealed class ServiceRestartException(Exception inner) : Exception(null, inner);
+
 internal sealed class InstalledService : IDisposable
 {
     private const string ServiceName = "OsmiumSvc";
     private const uint Stopped = 1;
+    private const uint StartPending = 2;
+    private const uint StopPending = 3;
     private const uint Running = 4;
     private readonly nint _service;
-    private bool _restart;
+    private readonly string _root;
 
-    private InstalledService(nint service) => _service = service;
+    private InstalledService(nint service, string root) => (_service, _root) = (service, root);
 
     internal static bool SessionActive()
     {
@@ -48,7 +53,7 @@ internal sealed class InstalledService : IDisposable
         {
             nint service = OpenService(manager, ServiceName, 0x34);
             if (service == 0) throw new Win32Exception();
-            return new InstalledService(service);
+            return new InstalledService(service, root);
         }
         finally { CloseServiceHandle(manager); }
     }
@@ -56,22 +61,42 @@ internal sealed class InstalledService : IDisposable
     internal async Task StopAsync(IProgress<UpdateProgress> progress, CancellationToken token)
     {
         await WaitForIdleAsync(progress, token);
-        if (State() == Stopped) return;
-        if (!ControlService(_service, 1, out _)) throw new Win32Exception();
-        _restart = true;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(45));
+        uint state = await StableStateAsync(deadline.Token);
+        if (state == Stopped) return;
+        if (state != Running) throw new InvalidOperationException();
+
+        // This must survive both a stop before journal creation and a commit before restart.
+        await ReleaseIndex.WriteAtomicAsync(WindowsUpdateLocation.ServiceRestartPath(_root), "1"u8.ToArray(), deadline.Token);
+        if (!ControlService(_service, 1, out _)) throw new Win32Exception();
         await WaitForStateAsync(Stopped, deadline.Token);
     }
 
     internal async Task RestoreAsync()
     {
-        if (!_restart) return;
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-        if (State() == Running) return;
-        await WaitForStateAsync(Stopped, deadline.Token);
-        if (!StartService(_service, 0, 0) && Marshal.GetLastWin32Error() != 1056) throw new Win32Exception();
-        await WaitForStateAsync(Running, deadline.Token);
+        string marker = WindowsUpdateLocation.ServiceRestartPath(_root);
+        if (!File.Exists(marker) || UpdateTransaction.HasJournal(_root)) return;
+        ReleaseIndex.RequirePlainPath(marker);
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            if (await StableStateAsync(deadline.Token) == Stopped &&
+                !StartService(_service, 0, 0) && Marshal.GetLastWin32Error() != 1056) throw new Win32Exception();
+            await WaitForStateAsync(Running, deadline.Token);
+        }
+        catch (Exception error) when (error is Win32Exception or OperationCanceledException)
+        {
+            throw new ServiceRestartException(error);
+        }
+        File.Delete(marker);
+    }
+
+    private async Task<uint> StableStateAsync(CancellationToken token)
+    {
+        uint state;
+        while ((state = State()) is StartPending or StopPending) await Task.Delay(200, token);
+        return state;
     }
 
     private uint State() => QueryServiceStatus(_service, out var status) ? status.CurrentState : throw new Win32Exception();

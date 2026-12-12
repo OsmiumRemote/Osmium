@@ -27,7 +27,7 @@ internal static class StartupWindowsUpdate
         ReleaseIndex.RequirePlainPath(Updater);
         if (WindowsUpdateLocation.IsInstalling(Root)) return StartupUpdateResult.HandedOff;
 
-        if (File.Exists(Path.Combine(Root, ".osmium-update", "journal.json")))
+        if (WindowsUpdateLocation.RequiresRecovery(Root))
         {
             StartUpdater("--launch", launchAtStartup);
             return StartupUpdateResult.HandedOff;

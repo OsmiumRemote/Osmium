@@ -3,10 +3,10 @@
     One-command Windows build for Osmium: FFmpeg SDK, native engine, managed app and Inno Setup installer.
 
 .DESCRIPTION
-    Runs the same steps as .github/workflows/Build and Package.yml on a local machine:
+    Builds the Windows package on a local machine:
 
       1. stages the FFmpeg SDK (scripts/setup-ffmpeg.ps1) when it is missing or -ForceFfmpeg is given
-      2. builds native\osmium-engine\OsmiumEngine.vcxproj with MSBuild (x64 or ARM64)
+      2. builds OsmiumEngine with MSBuild, building OsmiumVdd first only if the ARM64 package is missing
       3. verifies the native runtime files the app and installer need
       4. builds src\Osmium.App with the .NET SDK for the matching runtime identifier
       5. compiles Osmium.Installer\setup.iss with Inno Setup 6
@@ -14,8 +14,9 @@
          scripts\build-android-arm64.ps1
 
     Prerequisites: Visual Studio with the "Desktop development with C++" workload, the .NET SDK,
-    and Inno Setup 6 (winget install JRSoftware.InnoSetup). The virtual display driver binaries are
-    checked into native\drivers, so no WDK is required.
+    and Inno Setup 6 (winget install JRSoftware.InnoSetup). x64 uses the checked-in display driver.
+    Building a missing ARM64 driver also requires Windows SDK SignTool. The driver project restores
+    the WDK from NuGet and signs the package using a local certificate.
 
     If the current shell exports the same variable twice with different casing (HTTPS_PROXY and
     https_proxy), .NET Framework refuses to build an environment dictionary and MSBuild fails every
@@ -26,13 +27,13 @@
     Target architecture, x64 (default) or arm64.
 
 .PARAMETER Configuration
-    Release (default) or Debug.
+    Release (default) or Debug. A missing ARM64 driver is built in Release for both configurations.
 
 .PARAMETER ForceFfmpeg
     Re-download and re-stage the FFmpeg SDK even when it is already present.
 
 .PARAMETER SkipNative
-    Reuse the existing native\bin\<platform>\<config> output instead of rebuilding the engine.
+    Reuse the existing native\bin\<platform>\<config> output instead of rebuilding the driver and engine.
 
 .PARAMETER Portable
     Also write a portable ZIP next to the installer (debug symbols removed).
@@ -78,7 +79,7 @@ param(
     # Re-download the FFmpeg SDK even if it is already staged.
     [switch]$ForceFfmpeg,
 
-    # Skip the native engine build and reuse native\bin\<platform>\<config>.
+    # Skip the driver and engine builds and reuse native\bin\<platform>\<config>.
     [switch]$SkipNative,
 
     # Also produce a portable ZIP next to the installer.
@@ -338,8 +339,33 @@ if (-not $SkipNative) {
     }
 }
 
-# 2) Native engine ----------------------------------------------------------
+# 2) Native driver and engine -----------------------------------------------
+$driverFiles = @("OsmiumVdd.dll", "OsmiumVdd.inf", "osmiumvdd.cat")
 if (-not $SkipNative) {
+    $buildDriver = $false
+    if ($archLower -eq "arm64") {
+        $prebuilt = Join-Path $repoRoot "native\drivers\arm64\osmium_vdd"
+        foreach ($file in $driverFiles) {
+            if (-not (Test-Path -LiteralPath (Join-Path $prebuilt $file) -PathType Leaf)) {
+                $buildDriver = $true
+                break
+            }
+        }
+    }
+    if ($buildDriver) {
+        # Only Release stages a signed driver. Keep local builds out of the tracked driver directory.
+        Write-Step "Building virtual display driver ($targetPlatform/Release)"
+        $driverProj = Join-Path $repoRoot "native\osmium-vdd\OsmiumVdd.vcxproj"
+        $driverPackage = Join-Path $repoRoot "native\osmium-vdd\bin\$targetPlatform\Release\package"
+        $driverArgs = @(
+            $driverProj, "/restore", "/m", "/nologo", "/v:m",
+            "/p:Configuration=Release", "/p:Platform=$targetPlatform", "/p:VddPkgDir=$driverPackage"
+        )
+        $code = Invoke-Exe -Exe $msbuild -Arguments $driverArgs -WorkingDirectory $repoRoot `
+            -CleanEnvironment:$needsCleanEnv
+        if ($code -ne 0) { Fail "Virtual display driver build failed (exit $code)." }
+    }
+
     Write-Step "Building native engine ($targetPlatform/$Configuration)"
     $engineProj = Join-Path $repoRoot "native\osmium-engine\OsmiumEngine.vcxproj"
     $engineArgs = @(
@@ -351,6 +377,15 @@ if (-not $SkipNative) {
         -CleanEnvironment:$needsCleanEnv
     if ($code -ne 0) { Fail "Native build failed (exit $code)." }
     Write-Ok "OsmiumEngine.dll built"
+
+    if ($buildDriver) {
+        # The engine also copies prebuilt drivers. Stage the matching package last, including for Debug.
+        $driverOutput = Join-Path $nativeBinDir "drivers\osmium_vdd"
+        New-Item -ItemType Directory -Path $driverOutput -Force | Out-Null
+        foreach ($file in $driverFiles) {
+            Copy-Item -LiteralPath (Join-Path $driverPackage $file) -Destination $driverOutput -Force
+        }
+    }
 }
 else {
     Write-Ok "Native build skipped (-SkipNative)"
@@ -358,16 +393,21 @@ else {
 
 $requiredNative = @(
     "OsmiumEngine.dll", "SDL3.dll", "avcodec-62.dll", "avutil-60.dll", "swscale-9.dll",
-    "swresample-6.dll", "gamecontrollerdb.txt",
-    "drivers\osmium_vdd\OsmiumVdd.dll", "drivers\osmium_vdd\OsmiumVdd.inf",
-    "drivers\osmium_vdd\osmiumvdd.cat"
+    "swresample-6.dll", "gamecontrollerdb.txt"
 )
+foreach ($file in $driverFiles) { $requiredNative += "drivers\osmium_vdd\$file" }
 if ($archLower -eq "x64") { $requiredNative += "drivers\usbip2_ude\usbip2_ude.sys" }
 
 Write-Step "Verifying native output"
 foreach ($rel in $requiredNative) {
     $full = Join-Path $nativeBinDir $rel
-    if (-not (Test-Path $full)) { Fail "Missing native file: $full" }
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { Fail "Missing native file: $full" }
+}
+$expectedMachine = if ($archLower -eq "arm64") { 0xAA64 } else { 0x8664 }
+$driverBytes = [IO.File]::ReadAllBytes((Join-Path $nativeBinDir "drivers\osmium_vdd\OsmiumVdd.dll"))
+$peOffset = [BitConverter]::ToInt32($driverBytes, 0x3C)
+if ([BitConverter]::ToUInt16($driverBytes, $peOffset + 4) -ne $expectedMachine) {
+    Fail "OsmiumVdd.dll does not match the target architecture ($targetPlatform)."
 }
 Write-Ok "$($requiredNative.Count) files present in $nativeBinDir"
 

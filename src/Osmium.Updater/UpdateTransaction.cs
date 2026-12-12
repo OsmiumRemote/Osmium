@@ -13,7 +13,12 @@ internal static class UpdateTransaction
     private const string TransactionDirectory = ".osmium-update";
     private static string RecoveryPath(string root) => Path.Combine(root, TransactionDirectory, "journal.json");
 
-    public static bool RequiresRecovery(string root) => File.Exists(RecoveryPath(root));
+    public static bool HasJournal(string root)
+    {
+        try { _ = File.GetAttributes(RecoveryPath(root)); return true; }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
 
     public static bool IsProtectedInstall(string root) => WindowsUpdateLocation.IsProtectedInstall(root);
 
@@ -33,8 +38,9 @@ internal static class UpdateTransaction
         string incoming = Path.Combine(workspace, "files");
         string transaction = Path.Combine(root, TransactionDirectory);
         ReleaseIndex.RequirePlainPath(transaction);
-        if (RequiresRecovery(root)) Recover(root);
-        Directory.CreateDirectory(transaction);
+        if (HasJournal(root)) Recover(root);
+        // A crash after commit can leave numbered backups belonging to the previous journal.
+        if (Directory.Exists(transaction)) Directory.Delete(transaction, recursive: true);
         string staging = Path.Combine(transaction, "staging");
         string backups = Path.Combine(transaction, "backup");
         Directory.CreateDirectory(staging);
@@ -114,12 +120,12 @@ internal static class UpdateTransaction
         }
         catch
         {
-            if (RequiresRecovery(root)) Recover(root);
+            if (HasJournal(root)) Recover(root);
             throw;
         }
         finally
         {
-            if (!RequiresRecovery(root)) RemoveTransactionDirectory(transaction);
+            if (!HasJournal(root)) RemoveTransactionDirectory(transaction);
         }
     }
 
@@ -127,7 +133,7 @@ internal static class UpdateTransaction
     {
         string path = RecoveryPath(root);
         ReleaseIndex.RequirePlainPath(path);
-        if (!File.Exists(path)) return;
+        if (!HasJournal(root)) return;
         if (new FileInfo(path).Length > ReleaseIndex.IndexLimit) throw new InvalidDataException();
         var state = JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(path));
         if (state?.Operations is not { Length: > 0 and <= 5000 }) throw new InvalidDataException();

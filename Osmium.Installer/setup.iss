@@ -107,6 +107,8 @@ chs.DownloadFailedWebView2=无法获取必要组件(Microsoft Edge WebView2运�
 chs.RuntimeExecFailed=必要组件安装程序无法执行。请稍后手动安装环境，主程序将继续安装。
 chs.InstallingDrivers=正在部署虚拟外设与手柄驱动，请稍候...
 chs.InstallingService=正在注册系统辅助服务，请稍候...
+chs.UpdateBusy=无法锁定安装目录。请等待正在进行的 Osmium 更新结束后重试。
+chs.RecoveryPending=上次 Osmium 更新尚未恢复。请先从原快捷方式启动 Osmium，待恢复完成后再重试安装。
 
 en.DownloadingWebView2=Retrieving prerequisite (Microsoft Edge WebView2 Runtime)...
 en.InstallingWebView2=Deploying prerequisite (Microsoft Edge WebView2 Runtime), please wait...
@@ -116,6 +118,8 @@ en.DownloadFailedWebView2=Unable to retrieve the prerequisite (Microsoft Edge We
 en.RuntimeExecFailed=The prerequisite installer failed to execute. Please install it manually later. The main installation will now continue.
 en.InstallingDrivers=Deploying virtual USB and gamepad drivers, please wait...
 en.InstallingService=Registering Osmium system service, please wait...
+en.UpdateBusy=Setup could not lock the installation folder. Wait for any Osmium update to finish and try again.
+en.RecoveryPending=An interrupted Osmium update needs recovery. Start Osmium from its existing shortcut, wait for recovery to finish, then retry Setup.
 
 chs.TaskDesktopShortcut=创建桌面快捷方式
 en.TaskDesktopShortcut=Create a desktop shortcut
@@ -184,6 +188,7 @@ Type: files; Name: "{app}\swscale-10.dll"
 Type: files; Name: "{app}\swresample-7.dll"
 
 [UninstallDelete]
+Type: files; Name: "{app}\.osmium-update.lock"
 Type: filesandordirs; Name: "{app}\Cache"
 Type: filesandordirs; Name: "{app}\Logs"
 Type: dirifempty;     Name: "{app}"
@@ -193,6 +198,7 @@ Type: dirifempty;     Name: "{app}"
 var
   GDesktopIconExists: Boolean;
   GAutoStartTaskInitialized: Boolean;
+  InstallLock: THandle;
   DownloadPage: TDownloadWizardPage;
 
 function GetWindowsArchitectureName: string;
@@ -354,6 +360,66 @@ begin
   end;
 end;
 
+function OpenLockFile(Name: String; Access, Share: Cardinal; Security: THandle;
+  Creation, Flags: Cardinal; Template: THandle): THandle;
+  external 'CreateFileW@kernel32.dll stdcall';
+function CloseLockFile(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+function UpdateAttributes(Name: String): Cardinal;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function UpdatePathMissing(Name: String): Boolean;
+var
+  ErrorCode: Integer;
+begin
+  Result := False;
+  if UpdateAttributes(ExpandConstant(Name)) <> Cardinal(-1) then Exit;
+  ErrorCode := DLLGetLastError;
+  Result := (ErrorCode = 2) or (ErrorCode = 3); // File or path not found
+end;
+
+// An old uninstaller can leave update data behind after removing both launchers.
+// Keep the backups, but never let their journal replay against a fresh installation.
+function PreservePendingUpdate: Boolean;
+var
+  Backup, Transaction, Restart: String;
+begin
+  Result := False;
+  if (UpdateAttributes(ExpandConstant('{app}')) and $400) <> 0 then Exit;
+  Transaction := ExpandConstant('{app}\.osmium-update');
+  Restart := Transaction + '.restart';
+  Backup := Transaction + '.orphan-' + GetDateTimeString('yyyymmddhhnnsszzz', '', '');
+  if not UpdatePathMissing('{app}\.osmium-update\journal.json') then
+  begin
+    if not UpdatePathMissing('{app}\{#AppExe}') or
+       not UpdatePathMissing('{app}\updater\Osmium.Updater.exe') then Exit;
+    if (UpdateAttributes(Transaction) and $410) <> $10 then Exit; // Plain directory
+    if (UpdateAttributes(Transaction + '\journal.json') and $410) <> 0 then Exit;
+    if not RenameFile(Transaction, Backup) then Exit;
+  end;
+  // A restart marker alone has no files to roll back. The installer repairs the service.
+  if not UpdatePathMissing('{app}\.osmium-update.restart') then
+  begin
+    if (UpdateAttributes(Restart) and $410) <> 0 then Exit; // Plain file
+    if not RenameFile(Restart, Backup + '.restart') then Exit;
+  end;
+  Result := True;
+end;
+
+procedure ReleaseInstallLock;
+begin
+  if InstallLock <> 0 then
+  begin
+    CloseLockFile(InstallLock);
+    InstallLock := 0;
+  end;
+end;
+
+procedure DeinitializeSetup;
+begin
+  ReleaseInstallLock;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
@@ -361,6 +427,29 @@ var
   ShortcutPath: string;
 begin
   Result := '';
+  // Hold the updater's exclusive lock across InstallDelete and the entire file copy.
+  ReleaseInstallLock;
+  if not UpdatePathMissing('{app}') then
+  begin
+    InstallLock := OpenLockFile(ExpandConstant('{app}\.osmium-update.lock'),
+      $80000000, 0, 0, 4, $00200000, 0); // GENERIC_READ, OPEN_ALWAYS, OPEN_REPARSE_POINT
+    if InstallLock = THandle(-1) then
+    begin
+      InstallLock := 0;
+      Result := CustomMessage('UpdateBusy');
+      Exit;
+    end;
+    if not UpdatePathMissing('{app}\.osmium-update\journal.json') or
+       not UpdatePathMissing('{app}\.osmium-update.restart') then
+    begin
+      if not PreservePendingUpdate then
+      begin
+        ReleaseInstallLock;
+        Result := CustomMessage('RecoveryPending');
+        Exit;
+      end;
+    end;
+  end;
   DesktopPath := ExpandConstant('{autodesktop}');
   ShortcutPath := AddBackslash(DesktopPath) + ExpandConstant('{#AppName}') + '.lnk';
   GDesktopIconExists := FileExists(ShortcutPath);
@@ -435,6 +524,8 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if CurStep = ssPostInstall then
+    ReleaseInstallLock;
   if (CurStep = ssPostInstall) and GAutoStartTaskInitialized and (not IsTaskSelected('autostart')) then
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
 end;
