@@ -1342,7 +1342,7 @@
   <data name="FileTransfer_StandaloneDenied" xml:space="preserve"><value>The other device has not authorized standalone file transfer.</value></data>
   <data name="FileTransfer_ChannelUnavailable" xml:space="preserve"><value>Unable to open the file channel.</value></data>
   <data name="Host_StandaloneFileTransfer" xml:space="preserve"><value>Allow standalone file transfer</value></data>
-  <data name="Host_StandaloneFileTransferDescription" xml:space="preserve"><value>Devices on this account start in your user folder. System permissions apply to browsing, uploading and downloading on all ready drives, including newly connected drives and mapped network drives. Turning this off ends standalone file sessions and blocks new ones.</value></data>
+  <data name="Host_StandaloneFileTransferDescription" xml:space="preserve"><value>File access follows remote control by default. Turning it on manually lets devices on this account browse, upload and download files even with remote control off. Access starts in your user folder and covers all ready drives, including newly connected and mapped network drives, subject to system permissions. Turning file access off ends standalone file sessions and blocks new ones.</value></data>
   <data name="FileTransfer_Title" xml:space="preserve"><value>File transfer</value></data>
   <data name="FileTransfer_LocalComputer" xml:space="preserve"><value>This computer</value></data>
   <data name="FileTransfer_Enable" xml:space="preserve"><value>Enable transfer</value></data>

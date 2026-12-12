@@ -480,7 +480,7 @@ public sealed partial class SettingsPage : Page
         HostRequireDriverConfirmSwitch.IsOn = s.HostRequireDriverConfirm;
         HostRequireDriverConfirmSwitch.IsEnabled = !locked && s.HostAllowRemoteDriverMgmt;
         HostAllowFileTransferSwitch.IsOn = s.HostAllowFileTransfer;
-        AllowStandaloneFileTransferSwitch.IsOn = s.StandaloneFileTransferEnabled;
+        AllowStandaloneFileTransferSwitch.IsOn = s.AllowStandaloneFiles;
         HostAllowQuickLaunchSwitch.IsOn = s.HostAllowQuickLaunch;
         HostAllowRemotePowerSwitch.IsOn = s.HostAllowRemotePower;
         HostNotifyOnConnectSwitch.IsOn = s.HostNotifyOnConnect;
@@ -985,7 +985,11 @@ public sealed partial class SettingsPage : Page
     private async void StandaloneFileTransfer_Toggled(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        App.Engine.SettingsService.Settings.StandaloneFileTransferEnabled = AllowStandaloneFileTransferSwitch.IsOn;
+        var settings = App.Engine.SettingsService.Settings;
+        bool enabled = AllowStandaloneFileTransferSwitch.IsOn;
+        if (settings.AllowStandaloneFiles == enabled) return;
+        settings.StandaloneFileTransferEnabled = enabled;
+        settings.StandaloneFileTransferExplicitlyEnabled = enabled;
         App.Engine.SettingsService.SaveSettings();
         await App.Engine.SyncSignalingStatusAsync();
     }

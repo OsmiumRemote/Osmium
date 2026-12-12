@@ -834,7 +834,14 @@ public sealed class OsmiumSettings
         set;
     } = false;
 
+    // Earlier versions also persisted the default true. Only an explicit user
+    // choice can authorize file access independently of remote control.
     public bool StandaloneFileTransferEnabled { get; set; } = true;
+    public bool StandaloneFileTransferExplicitlyEnabled { get; set; }
+
+    [JsonIgnore]
+    public bool AllowStandaloneFiles => StandaloneFileTransferEnabled &&
+        (AllowRemoteControl || StandaloneFileTransferExplicitlyEnabled);
 
     public bool HostAllowFileTransfer
     {

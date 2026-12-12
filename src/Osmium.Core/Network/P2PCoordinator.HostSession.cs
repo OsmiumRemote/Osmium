@@ -1059,7 +1059,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 var s = _settings.Settings;
                 if (args.FileTransferOnly)
                 {
-                    bool Allowed() => CanHostStandaloneFiles();
+                    bool Allowed() => !lifetime.IsCancellationRequested && CanHostStandaloneFiles();
                     if (!IsFileWorkspaceP2p(transport)) return;
                     using var files = CreateFileWorkspaceChannel(transport, controller: false);
                     using var workspace = FileWorkspace.ForHost(files,

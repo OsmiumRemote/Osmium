@@ -8,10 +8,21 @@ public sealed partial class P2PCoordinator
     private static readonly byte[] FileWorkspaceClose = [0];
     private const int FileWorkspacePacketCapacity = 1240;
 
-    // A service in session 0 must never expose its SYSTEM profile as a user folder.
-    private static readonly bool IsStandaloneFileUserSession = System.Diagnostics.Process.GetCurrentProcess().SessionId != 0;
+    // A service can inherit the desktop settings but must never share its profile.
+    private static readonly bool IsStandaloneFileUserSession = Environment.UserInteractive &&
+        System.Diagnostics.Process.GetCurrentProcess().SessionId != 0;
 
-    private bool CanHostStandaloneFiles() => IsStandaloneFileUserSession && _settings.Settings.StandaloneFileTransferEnabled;
+    internal bool CanHostStandaloneFiles() => IsStandaloneFileUserSession && !_settings.IsServiceHostMode &&
+        _settings.Settings.AllowStandaloneFiles && _account.IsLoggedIn;
+
+    internal void StopStandaloneFileHosts()
+    {
+        CancellationTokenSource[] sessions;
+        lock (_clientLock)
+            sessions = _pendingIncomingPeers.Values.Where(peer => peer.FileTransferOnly)
+                .Select(peer => peer.Lifetime).ToArray();
+        foreach (var session in sessions) CancelSessionLifetime(session);
+    }
 
     private string FileWorkspaceP2pFailure() =>
         Tr("FileTransfer_P2pRequired", "Could not establish a direct P2P connection. File transfer requires P2P.");
