@@ -39,7 +39,7 @@
                               FontSize="18"
                               Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                     <Button.Flyout>
-                        <MenuFlyout x:Name="DeviceHeaderFlyout">
+                        <MenuFlyout x:Name="DeviceHeaderFlyout" Placement="Bottom" ShouldConstrainToRootBounds="True">
                             <MenuFlyoutItem x:Name="MenuGoAssistItem" Click="GoToRemoteConnect_Click" />
                             <MenuFlyoutItem x:Name="MenuOpenHostItem" Click="OpenHostSettings_Click" />
                             <MenuFlyoutItem x:Name="MenuRenameLocalDeviceItem" Click="RenameLocalDevice_Click"
