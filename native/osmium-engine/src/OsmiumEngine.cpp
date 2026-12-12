@@ -3714,7 +3714,9 @@ namespace
                 lastPeerRxMs = nowMs;
                 const auto* appHdr = reinterpret_cast<const proto::AppPacketHeader*>(plain.data());
                 auto type = static_cast<proto::AppPacketType>(plain[0]);
+                // AudioPing uses the same flag bit for telemetry and reserved for jitter.
                 if (type != proto::AppPacketType::Ping && type != proto::AppPacketType::Pong &&
+                    type != proto::AppPacketType::AudioPing &&
                     type != proto::AppPacketType::InputKeyboardKey && type != proto::AppPacketType::InputKeyboardState &&
                     (appHdr->flags & proto::kAppFlagHasActionSeq) != 0 && appHdr->reserved != 0)
                 {
