@@ -466,6 +466,9 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
             Duration(milliseconds: 50 << attempt),
             () => present(attempt + 1),
           );
+        } else {
+          // Let the next session refresh retry even if the frame size hasn't changed.
+          _pendingGeometry = null;
         }
         return;
       }
