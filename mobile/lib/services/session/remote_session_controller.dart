@@ -3203,6 +3203,11 @@ class RemoteSessionController extends ChangeNotifier {
       }
       return;
     }
+    if (!engine.setMicCaptureEnabled(session, enabled)) {
+      unawaited(platformBridge.setMicrophoneAudioSession(false));
+      _emitToast(OsmiumI18n.current.canTStartTheMicrophone);
+      return;
+    }
     _micEnabled = enabled;
     profile.micEnabled = _micEnabled;
     _saveProfile();
@@ -3211,7 +3216,6 @@ class RemoteSessionController extends ChangeNotifier {
       virtualSpeaker: _virtualSpeaker,
       virtualMic: _micEnabled,
     );
-    engine.setMicCaptureEnabled(_sessionHandle, _micEnabled);
     if (!enabled) unawaited(platformBridge.setMicrophoneAudioSession(false));
     notifyListeners();
   }

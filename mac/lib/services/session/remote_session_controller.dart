@@ -2438,13 +2438,17 @@ class RemoteSessionController extends ChangeNotifier {
         return;
       }
     }
-    _setMic(enabled);
+    if (!_setMic(enabled)) {
+      _emitToast('无法启动麦克风');
+      return;
+    }
     profile.micEnabled = enabled;
     _saveProfile();
     notifyListeners();
   }
 
-  void _setMic(bool enabled) {
+  bool _setMic(bool enabled) {
+    if (!engine.setMicCaptureEnabled(_sessionHandle, enabled)) return false;
     _micEnabled = enabled;
     if (_hostStatus.platform != 'macos') {
       engine.setVirtualAudio(
@@ -2453,7 +2457,7 @@ class RemoteSessionController extends ChangeNotifier {
         virtualMic: enabled,
       );
     }
-    engine.setMicCaptureEnabled(_sessionHandle, enabled);
+    return true;
   }
 
   bool get _shouldHideHostCursor =>
