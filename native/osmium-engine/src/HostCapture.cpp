@@ -587,13 +587,16 @@ float2 Chroma(float4 pos : SV_POSITION) : SV_TARGET {
             if (!m_DesktopPairValid) return false;
         }
 
+        const uint64_t deadlineMs = nowMs + waitMs;
+        const int perDisplayWaitMs = std::min((waitMs + 1) / 2, 5);
         bool complete = true;
         uint64_t captureTimeUs = 0;
         for (size_t i = 0; i < m_DesktopPair.size(); ++i)
         {
             auto& capture = *m_DesktopPair[i];
             auto& frame = m_DesktopPairFrames[i];
-            const bool captured = capture.CaptureNextFrame(frame, std::min(waitMs / 2, 5), false, privacyScreenActive);
+            const bool captured = capture.CaptureNextFrame(frame, perDisplayWaitMs, false, privacyScreenActive,
+                                                           perDisplayWaitMs, deadlineMs);
             if (capture.OnSecureDesktop())
             {
                 m_DesktopPairValid = false;
@@ -2334,9 +2337,14 @@ float2 Chroma(float4 pos : SV_POSITION) : SV_TARGET {
     }
 
     bool HostCapture::CaptureNextFrame(CapturedFrame& outFrame, int initialWaitMs, bool preferPqHdr,
-                                       const std::atomic<bool>* privacyScreenActive, int cachedFrameWaitMs)
+                                       const std::atomic<bool>* privacyScreenActive, int cachedFrameWaitMs,
+                                       uint64_t pairDeadlineMs)
     {
-        if (IsDesktopPair()) return CaptureDesktopPair(outFrame, initialWaitMs, privacyScreenActive);
+        if (IsDesktopPair())
+        {
+            const int budgetMs = m_HasLastFrame && cachedFrameWaitMs >= 0 ? cachedFrameWaitMs : initialWaitMs;
+            return CaptureDesktopPair(outFrame, budgetMs, privacyScreenActive);
+        }
         // [PATCH] 诊断：每 2 秒汇总一次 duplication 的真实行为
         {
             const uint64_t diagNow = NowMillis();
@@ -2472,11 +2480,18 @@ float2 Chroma(float4 pos : SV_POSITION) : SV_TARGET {
         // 有帧的循环；只在桌面真的静止时才等满，而此时本来也没有新帧可发。
         const bool boundedCacheWait = hasUsableCache() && cachedFrameWaitMs >= 0;
         int waitMs = boundedCacheWait ? cachedFrameWaitMs : std::max(initialWaitMs, minWaitMs);
+        const uint64_t waitStartMs = NowMillis();
+        // Both outputs share one deadline, including cold HDR startup and timeout backoff.
+        if (pairDeadlineMs)
+        {
+            const auto remaining = pairDeadlineMs > waitStartMs ? pairDeadlineMs - waitStartMs : 0;
+            waitMs = std::min(initialWaitMs, static_cast<int>(remaining));
+        }
         // [PATCH] 自适应放大等待窗口。initialWaitMs 是"一个目标帧间隔"，当目标帧率高于
         // 桌面实际的 Present 频率时（例如 240fps 目标 → 4~5ms），这个窗口短于 DWM 的
         // Present 间隔，AcquireNextFrame 会持续空转超时。连续超时就把窗口翻倍，
         // 拿到帧后立刻回落，静止时才会停在放大值（而此时本来也没有新帧可发）。
-        if (!boundedCacheWait && m_TimeoutsSinceFrame > 0)
+        else if (!boundedCacheWait && m_TimeoutsSinceFrame > 0)
         {
             const int steps = std::min<int>(static_cast<int>(m_TimeoutsSinceFrame), 3);
             waitMs = std::max(waitMs, std::min(33, std::max(waitMs, 4) << steps));
@@ -2484,7 +2499,7 @@ float2 Chroma(float4 pos : SV_POSITION) : SV_TARGET {
         if (newHdrFrame) waitMs = 0;
         m_DiagLastWaitMs = waitMs;
 
-        const uint64_t waitDeadlineMs = NowMillis() + static_cast<uint64_t>(waitMs);
+        const uint64_t waitDeadlineMs = waitStartMs + static_cast<uint64_t>(waitMs);
         int pointerOnlyDrains = 0;
         constexpr int kMaxPointerOnlyDrains = 32;
         bool drainedPointerOnlyToDeadline = false;

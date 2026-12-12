@@ -64,7 +64,8 @@ namespace osmium
 
         ID3D11Device* GetDevice() const { return m_Device.Get(); }
         bool CaptureNextFrame(CapturedFrame& outFrame, int initialWaitMs, bool preferPqHdr = false,
-                              const std::atomic<bool>* privacyScreenActive = nullptr, int cachedFrameWaitMs = -1);
+                              const std::atomic<bool>* privacyScreenActive = nullptr, int cachedFrameWaitMs = -1,
+                              uint64_t pairDeadlineMs = 0);
         CapturedCursorShape GetCursorShape(HCURSOR cursor) const;
         bool OnSecureDesktop() const { return m_OnSecureDesktop.load(std::memory_order_relaxed); }
         bool HasDesktopDuplication() const
