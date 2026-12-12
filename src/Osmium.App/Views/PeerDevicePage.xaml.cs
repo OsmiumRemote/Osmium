@@ -20,6 +20,7 @@ namespace Osmium.App.Views;
 public sealed partial class PeerDevicePage : Page
 {
     private string _targetDeviceId = string.Empty;
+    private PeerSessionTarget? _displayedSession;
     private bool _isConnecting;
     private bool _isPowerBusy;
     private int _wallpaperVersion;
@@ -257,7 +258,8 @@ public sealed partial class PeerDevicePage : Page
         DockFileTransferBtn.Visibility = showFileTransfer ? Visibility.Visible : Visibility.Collapsed;
         DockFileTransferDivider.Visibility = DockFileTransferBtn.Visibility;
         DockFileTransferBtn.IsEnabled = dev?.IsOnline == true;
-        BannerDisconnectBtn.Visibility = CanDisconnectPeer(dev) ? Visibility.Visible : Visibility.Collapsed;
+        _displayedSession = PeerSessionTarget.From(dev);
+        BannerDisconnectBtn.Visibility = CanDisconnectPeer() ? Visibility.Visible : Visibility.Collapsed;
         MenuBlacklistControllerItem.Visibility = CanBlacklistController(dev) ? Visibility.Visible : Visibility.Collapsed;
         bool hostStreaming = App.Engine.Coordinator.IsHostStreaming;
         if (dev == null)

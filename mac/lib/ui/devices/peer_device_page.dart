@@ -33,9 +33,20 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
 
   String get deviceId => widget.deviceId;
 
-  bool _canDisconnect(AppController app, AccountDeviceDto? device) =>
-      app.isLoggedIn && device?.isOnline == true &&
-      device?.isBeingControlled == true;
+  bool _canDisconnect(AppController app, AccountDeviceDto device) =>
+      app.isLoggedIn && app.signaling.supportsPeerSessionActions &&
+      device.isOnline && device.isBeingControlled &&
+      device.activeSessionId?.isNotEmpty == true &&
+      device.controllerDeviceId?.isNotEmpty == true;
+
+  bool _sameSession(AppController app, AccountDeviceDto device) {
+    final current = app.findAccountDevice(deviceId);
+    return current != null && _canDisconnect(app, current) &&
+        current.deviceId == device.deviceId &&
+        current.activeSessionId == device.activeSessionId &&
+        current.controllerDeviceId == device.controllerDeviceId &&
+        current.controllerUserId == device.controllerUserId;
+  }
 
   bool _canBlockController(AppController app, AccountDeviceDto device) {
     final account = app.account;
@@ -43,22 +54,18 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
     return _canDisconnect(app, device) && device.isComputerDevice &&
         account != null && !account.locked &&
         controllerId != null && controllerId.isNotEmpty &&
-        controllerId.toLowerCase() != account.userId.toLowerCase() &&
-        device.activeSessionId?.isNotEmpty == true;
+        controllerId.toLowerCase() != account.userId.toLowerCase();
   }
 
-  Future<void> _disconnectPeer(AppController app) async {
-    final target = deviceId;
-    if (!_canDisconnect(app, app.findAccountDevice(target))) return;
-    app.forceDisconnectDevice(target);
+  Future<void> _disconnectPeer(AppController app, AccountDeviceDto device) async {
+    if (!_sameSession(app, device)) return;
+    app.signaling.sendPeerSessionAction(device, blacklist: false);
     await app.refreshAccountDevices();
   }
 
-  Future<void> _blockController(AppController app) async {
-    final target = deviceId;
+  Future<void> _blockController(AppController app, AccountDeviceDto device) async {
     final userId = app.account?.userId;
-    final device = app.findAccountDevice(target);
-    if (device == null || !_canBlockController(app, device)) return;
+    if (!_sameSession(app, device) || !_canBlockController(app, device)) return;
     final confirmed = await showOsmiumConfirm(
       context,
       title: '拉黑当前控制方？',
@@ -68,20 +75,17 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
     );
     if (!confirmed ||
         !mounted ||
-        deviceId != target ||
+        deviceId != device.deviceId ||
         app.account?.userId != userId) {
       return;
     }
 
-    final current = app.findAccountDevice(target);
-    if (current == null || !_canBlockController(app, current) ||
-        current.activeSessionId != device.activeSessionId ||
-        current.controllerUserId != device.controllerUserId) {
+    if (!_sameSession(app, device) || !_canBlockController(app, device)) {
       OsmiumToast.show(context, '控制方已变化，请确认当前会话后重试。');
       return;
     }
 
-    app.signaling.sendBlacklistUser(target);
+    app.signaling.sendPeerSessionAction(device, blacklist: true);
     await app.refreshAccountDevices();
   }
 
@@ -312,7 +316,7 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
             if (_canBlockController(app, d))
               MacosPulldownMenuItem(
                 title: const OsmiumText('拉黑控制方…'),
-                onTap: () => _blockController(app),
+                onTap: () => _blockController(app, d),
               ),
             const MacosPulldownMenuDivider(),
             MacosPulldownMenuItem(
@@ -332,10 +336,12 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
             ),
           ],
         ),
-        if (title != null && _canDisconnect(app, d))
+        if (title != null && d.isOnline && app.isLoggedIn)
           _PeerControlBanner(
             title: title,
-            onDisconnect: () => _disconnectPeer(app),
+            onDisconnect: _canDisconnect(app, d)
+                ? () => _disconnectPeer(app, d)
+                : null,
           ),
         DeviceHero(
           wallpaper: app.wallpaperPathFor(deviceId),
@@ -491,7 +497,7 @@ class _PeerControlBanner extends StatelessWidget {
   const _PeerControlBanner({required this.title, required this.onDisconnect});
 
   final String title;
-  final VoidCallback onDisconnect;
+  final VoidCallback? onDisconnect;
 
   @override
   Widget build(BuildContext context) => OsmiumCard(

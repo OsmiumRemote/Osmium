@@ -445,6 +445,8 @@ class SignalingClient {
   String _serverUrl = OsmiumConstants.defaultSignalingUrl;
   String _deviceId = '';
   bool _supportsSessionEndAck = false;
+  bool _peerSessionActions = false;
+  bool get supportsPeerSessionActions => _registered && _peerSessionActions;
   final _liveSessions = <String, (String, String)>{};
   final _pendingSessionEnds = <String, ({
     Map<String, dynamic> payload,
@@ -1249,6 +1251,7 @@ class SignalingClient {
         }
         _registered = true;
         _supportsSessionEndAck = root['sessionEndAck'] == true;
+        _peerSessionActions = root['peerSessionActions'] == true;
         _flushSessionEnds();
         final sessionIds = _liveSessionIds();
         if (sessionIds.isNotEmpty) {
@@ -2071,12 +2074,19 @@ class SignalingClient {
     }
   }
 
-  void sendForceDisconnect(String targetHostDeviceId) {
+  void sendPeerSessionAction(AccountDeviceDto device, {required bool blacklist}) {
+    // Older servers ignore the expected session.
+    if (!supportsPeerSessionActions ||
+        device.activeSessionId?.isNotEmpty != true ||
+        device.controllerDeviceId?.isNotEmpty != true) {
+      return;
+    }
     sendJson({
-      'type': 'account_force_disconnect',
-      'targetHostDeviceId': DeviceIdentity.normalizeDeviceId(
-        targetHostDeviceId,
-      ),
+      'type': blacklist ? 'account_blacklist_user' : 'account_force_disconnect',
+      'targetHostDeviceId': device.deviceId,
+      'expectedSessionId': device.activeSessionId,
+      'expectedControllerDeviceId': device.controllerDeviceId,
+      'expectedControllerUserId': device.controllerUserId ?? '',
     });
   }
 

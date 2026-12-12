@@ -10,6 +10,15 @@ using Osmium.Core.Services;
 
 namespace Osmium.Core.Network;
 
+public sealed record PeerSessionTarget(string HostDeviceId, string SessionId, string ControllerDeviceId, string? ControllerUserId)
+{
+    public static PeerSessionTarget? From(AccountDeviceDto? device) =>
+        device is { IsOnline: true, IsBeingControlled: true } &&
+        !string.IsNullOrWhiteSpace(device.ActiveSessionId) && !string.IsNullOrWhiteSpace(device.ControllerDeviceId)
+            ? new(device.DeviceId, device.ActiveSessionId, device.ControllerDeviceId, device.ControllerUserId)
+            : null;
+}
+
 public enum SignalingConnectionState
 {
     Disconnected,
@@ -798,6 +807,7 @@ public sealed partial class SignalingClient : IDisposable
     private long _activeConnectStartedTickMs;
     private int _disposed;
     private volatile bool _isTransportRegistered;
+    private volatile ClientWebSocket? _peerSessionSocket;
     private volatile bool _accountAuthenticated;
     private volatile bool _registerInFlight;
     private int _consecutiveFailures;
@@ -822,6 +832,7 @@ public sealed partial class SignalingClient : IDisposable
     private LocalPowerProfile? _powerProfile;
 
     public bool IsAccountAuthenticated => _isTransportRegistered && _accountAuthenticated;
+    public bool SupportsPeerSessionActions => _isTransportRegistered && _peerSessionSocket is { } socket && socket == _ws;
     internal bool IsTransportRegistered => _isTransportRegistered;
 
     public bool IsDeviceIdRejectedForAuth(string? deviceId)
@@ -1767,13 +1778,18 @@ public sealed partial class SignalingClient : IDisposable
         await SendSessionEndNoticeAsync(_ws, notice);
     }
 
-    public async Task SendAccountForceDisconnectAsync(string targetHostDeviceId)
+    public Task<bool> SendPeerSessionActionAsync(PeerSessionTarget target, bool blacklist)
     {
-        if (!_isTransportRegistered) return;
-        await SendJsonAsync(new
+        // Older servers ignore the expected session. Send only on the socket that advertised support.
+        var socket = _peerSessionSocket;
+        if (!_isTransportRegistered || socket == null || socket != _ws) return Task.FromResult(false);
+        return SendJsonAsync(socket, new
         {
-            type = "account_force_disconnect",
-            targetHostDeviceId = DeviceIdentity.NormalizeDeviceId(targetHostDeviceId)
+            type = blacklist ? "account_blacklist_user" : "account_force_disconnect",
+            targetHostDeviceId = target.HostDeviceId,
+            expectedSessionId = target.SessionId,
+            expectedControllerDeviceId = target.ControllerDeviceId,
+            expectedControllerUserId = target.ControllerUserId ?? string.Empty
         });
     }
 

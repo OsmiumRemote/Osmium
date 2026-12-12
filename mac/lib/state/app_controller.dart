@@ -1298,10 +1298,6 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void forceDisconnectDevice(String deviceId) {
-    signaling.sendForceDisconnect(deviceId);
-  }
-
   static bool canBeExtendedDisplayClient(AccountDeviceDto d) =>
       !d.isComputerDevice || d.osVersion.toLowerCase().contains('mac');
 

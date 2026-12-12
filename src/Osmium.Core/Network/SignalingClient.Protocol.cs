@@ -205,6 +205,8 @@ public sealed partial class SignalingClient : IDisposable
                         ? Math.Max(0, cd.GetInt32())
                         : 0;
                     _registerInFlight = false;
+                    _peerSessionSocket = root.TryGetProperty("peerSessionActions", out var peerActions) &&
+                                         peerActions.ValueKind == JsonValueKind.True ? socket : null;
                     _isTransportRegistered = true;
                     _supportsSessionEndAck = root.TryGetProperty("sessionEndAck", out var endAck) &&
                                              endAck.ValueKind == JsonValueKind.True;
