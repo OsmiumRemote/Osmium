@@ -400,12 +400,14 @@ class RemoteSessionController extends ChangeNotifier {
   int _remoteCursorShape = 32512;
   int get remoteCursorShape => _remoteCursorShape;
 
-  bool _audioMuted = false;
-  bool get audioMuted => _audioMuted;
+  // A session created without audio cannot start playback until reconnect.
+  bool _nativeAudioEnabled = false;
+  bool get audioAvailable =>
+      _settings.enableAudio && (_sessionHandle == null || _nativeAudioEnabled);
+  bool get audioMuted => !audioAvailable || (profile.audioMuted ?? false);
 
   /// Playback level of the received audio on this device, 0..1.
-  double _audioVolume = 1.0;
-  double get audioVolume => _audioVolume;
+  double get audioVolume => (profile.audioVolume ?? 1.0).clamp(0.0, 1.0);
 
   bool _virtualSpeaker = false;
   bool get virtualSpeaker => _virtualSpeaker;
@@ -1389,6 +1391,9 @@ class RemoteSessionController extends ChangeNotifier {
         return;
       }
       if (aborted()) return;
+      _nativeAudioEnabled = effectiveSettings.enableAudio;
+      engine.setAudioMute(_sessionHandle, audioMuted);
+      engine.setAudioVolume(_sessionHandle, audioVolume);
       final debugLog = _sessionDebugLog;
       if (debugLog != null) {
         debugLog.record('transport_started', {'startedOnRelay': usedRelay});
@@ -2997,6 +3002,9 @@ class RemoteSessionController extends ChangeNotifier {
   void applySettings(OsmiumSettings next) {
     final previous = _settings;
     _settings = next;
+    if (previous.enableAudio != next.enableAudio && _sessionHandle != null) {
+      engine.setAudioMute(_sessionHandle, audioMuted);
+    }
     if (previous.externalScrollSensitivity != next.externalScrollSensitivity) {
       _externalScrollRemainder = Offset.zero;
     }
@@ -3133,24 +3141,23 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   void toggleMute() {
-    _audioMuted = !_audioMuted;
-    profile.audioMuted = _audioMuted;
+    if (!audioAvailable) return;
+    profile.audioMuted = !audioMuted;
     _saveProfile();
-    engine.setAudioMute(_sessionHandle, _audioMuted);
+    engine.setAudioMute(_sessionHandle, audioMuted);
     notifyListeners();
   }
 
   /// Controller-side volume of the host's sound. Moving the slider while
   /// muted also unmutes, otherwise the change would not be audible.
   void setAudioVolume(double volume) {
+    if (!audioAvailable) return;
     final next = volume.clamp(0.0, 1.0).toDouble();
-    final changed = (next - _audioVolume).abs() >= 0.005;
-    if (!changed && !_audioMuted) return;
-    _audioVolume = next;
+    final changed = (next - audioVolume).abs() >= 0.005;
+    if (!changed && !audioMuted) return;
     profile.audioVolume = next;
     engine.setAudioVolume(_sessionHandle, next);
-    if (_audioMuted && next > 0.005) {
-      _audioMuted = false;
+    if (audioMuted && next > 0.005) {
       profile.audioMuted = false;
       engine.setAudioMute(_sessionHandle, false);
     }
@@ -3308,13 +3315,6 @@ class RemoteSessionController extends ChangeNotifier {
         canTogglePrivacyScreen &&
         !_hostStatus.privacyScreenActive) {
       sendSystemAction(6);
-    }
-    if (profile.audioMuted == true && !_audioMuted) toggleMute();
-    final volume = profile.audioVolume;
-    if (volume != null &&
-        (volume.clamp(0.0, 1.0) - _audioVolume).abs() > 0.005) {
-      _audioVolume = volume.clamp(0.0, 1.0).toDouble();
-      engine.setAudioVolume(_sessionHandle, _audioVolume);
     }
     final speaker = profile.virtualSpeaker;
     if (speaker != null && speaker != _virtualSpeaker) toggleVirtualSpeaker();

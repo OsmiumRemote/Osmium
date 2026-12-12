@@ -138,6 +138,7 @@ class SessionSignals {
     if (video.value != nextVideo) video.value = nextVideo;
 
     final misc = (
+      _controller.audioAvailable,
       _controller.audioMuted,
       _controller.audioVolume,
       _controller.virtualSpeaker,
@@ -162,6 +163,7 @@ class SessionSignals {
   }
 
   (
+    bool,
     bool,
     double,
     bool,

@@ -377,9 +377,7 @@ class RemoteSessionController extends ChangeNotifier {
       !isExtendedDisplay &&
       !viewOnly &&
       hostStatus.inputAllowed &&
-      (hostStatus.platform != 'macos' ||
-          hostStatus.speakerMuteSupported ||
-          virtualSpeaker);
+      hostStatus.supportsSpeakerToggle;
 
   bool _micEnabled = false;
   bool get micEnabled => _micEnabled;
@@ -389,7 +387,7 @@ class RemoteSessionController extends ChangeNotifier {
       !viewOnlyLocked &&
       !_cancelling &&
       _sessionHandle != null &&
-      (_hostStatus.platform != 'macos' || _hostStatus.micPlayback);
+      _hostStatus.supportsMic;
   bool get canSendFiles => !_viewOnly && _auxChannel?.canSendFile == true;
 
   bool _pointerCaptureActive = false;
@@ -2441,7 +2439,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   void _setMic(bool enabled) {
     _micEnabled = enabled;
-    if (_hostStatus.platform != 'macos') {
+    if (_hostStatus.supportsVirtualMic) {
       engine.setVirtualAudio(
         _sessionHandle,
         virtualSpeaker: _virtualSpeaker,
@@ -2533,7 +2531,10 @@ class RemoteSessionController extends ChangeNotifier {
       sendSystemAction(6);
     }
     if (profile.audioMuted == true && !_audioMuted) toggleMute();
-    if (profile.micEnabled == true && !_micEnabled) {
+    // Linux plays the microphone through the host's output. Require a deliberate start.
+    if (profile.micEnabled == true &&
+        !_micEnabled &&
+        _hostStatus.platform != 'linux') {
       unawaited(toggleMicPassthrough());
     }
   }
