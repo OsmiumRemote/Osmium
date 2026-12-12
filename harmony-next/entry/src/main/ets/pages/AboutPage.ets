@@ -159,7 +159,7 @@ struct AboutPage {
                 .fontColor(C.text2(this.isDark))
 
               Row({ space: 6 }) {
-                Text('v1.0.1')
+                Text('v' + PROTOCOL_VERSION)
                   .fontSize(10)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(C.brand)
@@ -312,7 +312,7 @@ struct AboutPage {
             Divider()
               .strokeWidth(0.7)
               .color(C.line(this.isDark))
-            this.versionRow('客户端版本', '1.0.1')
+            this.versionRow('客户端版本', PROTOCOL_VERSION)
             Divider()
               .strokeWidth(0.7)
               .color(C.line(this.isDark))

@@ -179,12 +179,9 @@ function Get-ShortCommit {
 
 function Get-MobileVersion {
     $pubspec = Join-Path $mobileDir "pubspec.yaml"
-    if (-not (Test-Path $pubspec)) { return "1.0.0" }
-    $line = Get-Content $pubspec | Where-Object { $_ -match '^\s*version:' } | Select-Object -First 1
-    if (-not $line) { return "1.0.0" }
-    $value = ($line -replace '^\s*version:\s*', '').Trim()
-    if ($value -match '^([0-9.]+)') { return $Matches[1] }
-    return "1.0.0"
+    $line = Get-Content -LiteralPath $pubspec -ErrorAction Stop | Where-Object { $_ -match '^\s*version:' } | Select-Object -First 1
+    if ($line -match '^\s*version:\s*(\d+\.\d+\.\d+)(?:\+\d+)?\s*$') { return $Matches[1] }
+    throw "Missing or invalid mobile client version in $pubspec"
 }
 
 function Get-ApkAbis {

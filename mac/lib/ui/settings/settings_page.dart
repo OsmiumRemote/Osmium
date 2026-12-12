@@ -1911,6 +1911,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   List<Widget> _about() {
     final theme = MacosTheme.of(context);
     void open(String url) => _platform.openExternalUrl(url);
+    String displayVersion(String? installed) {
+      if (installed == null) return '';
+      final version = installed.split('+').first;
+      final display = RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)
+          ? '$version.0'
+          : version;
+      return 'Version $display${installed.substring(version.length)}';
+    }
+
     return [
       OsmiumCard(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 34),
@@ -1940,7 +1949,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             trailing: FutureBuilder(
               future: _version,
               builder: (_, v) => OsmiumText(
-                v.data == null ? '' : 'Version ${v.data}',
+                displayVersion(v.data),
                 style: theme.typography.body.copyWith(
                   color: OsmiumMacTheme.secondaryText(context),
                   fontFeatures: OsmiumMacTheme.tabular,

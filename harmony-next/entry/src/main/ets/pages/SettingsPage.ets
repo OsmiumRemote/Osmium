@@ -3,6 +3,7 @@ import { promptAction, router } from '@kit.ArkUI';
 import { C, TextStyles } from '../common/Theme';
 import { AppIcon } from '../common/Icons';
 import { Layout } from '../common/Layout';
+import { PROTOCOL_VERSION } from '../common/ProtocolVersion';
 import { T, Languages } from '../common/I18n';
 import { IconButton, SectionHeader, SliderRow, ToggleRow, ValueRow } from '../components/Basics';
 import { Store } from '../services/Store';
@@ -778,7 +779,7 @@ struct SettingsPage {
           .clip(true)
 
           Column({ space: 4 }) {
-            Text('Osmium HarmonyOS Client · v1.0.1')
+            Text('Osmium HarmonyOS Client - v' + PROTOCOL_VERSION)
               .fontSize(10.5)
               .fontColor(C.text3(this.isDark))
             Text(this.tr('设置会即时保存到本机'))

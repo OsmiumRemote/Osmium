@@ -2,6 +2,7 @@ import { router } from '@kit.ArkUI';
 import { C, TextStyles } from '../common/Theme';
 import { AppIcon } from '../common/Icons';
 import { Layout } from '../common/Layout';
+import { PROTOCOL_VERSION } from '../common/ProtocolVersion';
 import { T, Languages } from '../common/I18n';
 import { AccountSession } from '../models/Models';
 import { Avatar, SectionHeader, ToggleRow, ValueRow } from '../components/Basics';
@@ -302,7 +303,7 @@ export struct MeView {
             ValueRow({
               icon: 'info',
               title: '关于 Osmium',
-              value: 'v1.0.1',
+              value: 'v' + PROTOCOL_VERSION,
               isDark: this.isDark,
               onTap: () => this.onAbout()
             })
@@ -326,7 +327,7 @@ export struct MeView {
           .backgroundColor(C.card(this.isDark))
           .clip(true)
 
-          Text('Osmium for HarmonyOS · v1.0.1')
+          Text('Osmium for HarmonyOS - v' + PROTOCOL_VERSION)
             .fontSize(TextStyles.tiny)
             .fontColor(C.text3(this.isDark))
             .width('100%')
