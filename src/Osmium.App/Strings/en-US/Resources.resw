@@ -1071,7 +1071,7 @@
   <data name="QL_NoEligibleHostDesc" xml:space="preserve"><value>No online same-account computers have Quick Launch enabled yet. Enable "Allow Quick Launch" above or in Settings on your target PC first.</value></data>
   <data name="QL_SelectHostLabel" xml:space="preserve"><value>Target Computer (online same-account PCs with Quick Launch enabled)</value></data>
   <data name="QL_SelectDirLabel" xml:space="preserve"><value>Select Directory or Executable on Target PC</value></data>
-  <data name="QL_PathPlaceholder" xml:space="preserve"><value>Browse or enter a folder or .exe path</value></data>
+  <data name="QL_PathPlaceholder" xml:space="preserve"><value>Enter a folder or application path (.exe, .app)</value></data>
   <data name="QL_DrivesBtn" xml:space="preserve"><value>Drives</value></data>
   <data name="QL_UpBtn" xml:space="preserve"><value>Up</value></data>
   <data name="QL_BrowseBtn" xml:space="preserve"><value>Open</value></data>
@@ -1095,7 +1095,7 @@
   <data name="QL_ErrRemoteDisabled" xml:space="preserve"><value>Remote control is disabled on the target computer.</value></data>
   <data name="QL_ErrHostBusy" xml:space="preserve"><value>Target computer is currently in another remote session.</value></data>
   <data name="QL_ErrDirNotFound" xml:space="preserve"><value>The specified directory does not exist on the target computer.</value></data>
-  <data name="QL_ErrBinaryNotFound" xml:space="preserve"><value>No valid executable binary (.exe) was found at the target path.</value></data>
+  <data name="QL_ErrBinaryNotFound" xml:space="preserve"><value>No valid application was found at the target path.</value></data>
   <data name="QL_ErrExitedEarly" xml:space="preserve"><value>The program exited before its window reached the foreground.</value></data>
   <data name="QL_ErrForegroundTimeout" xml:space="preserve"><value>Timed out waiting for the program window to reach the foreground.</value></data>
   <data name="QL_ErrAccessDenied" xml:space="preserve"><value>Access denied while reading the target folder.</value></data>

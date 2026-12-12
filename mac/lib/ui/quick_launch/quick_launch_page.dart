@@ -1097,7 +1097,7 @@ class _AddWizardState extends State<_AddWizard> {
               Expanded(
                 child: OsmiumField(
                   controller: _path,
-                  placeholder: '输入或浏览程序所在目录及.exe路径',
+                  placeholder: '输入文件夹或应用路径（.exe、.app）',
                   enabled: !_busy,
                   inputFormatters: [LengthLimitingTextInputFormatter(520)],
                   onSubmitted: (_) => _open(),

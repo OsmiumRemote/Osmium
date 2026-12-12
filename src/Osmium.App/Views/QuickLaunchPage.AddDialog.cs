@@ -502,7 +502,8 @@ public sealed partial class QuickLaunchPage : Page
         if (e.Key != VirtualKey.Enter || _wizardBusy) return;
         e.Handled = true;
         string raw = WizardPathBox.Text.Trim();
-        if (raw.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        if (raw.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+            (raw.StartsWith('/') && raw.EndsWith(".app", StringComparison.OrdinalIgnoreCase)))
         {
             _ = ValidateAndAdvanceAsync(raw);
         }

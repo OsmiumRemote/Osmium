@@ -1071,7 +1071,7 @@
   <data name="QL_NoEligibleHostDesc" xml:space="preserve"><value>当前没有在线且已开启快速启动功能的同账户计算机。你可以先开启上方允许快速启动程序开关，或在其他电脑的设置中开启。</value></data>
   <data name="QL_SelectHostLabel" xml:space="preserve"><value>选择目标计算机（仅显示在线且已开启功能的同账户设备）</value></data>
   <data name="QL_SelectDirLabel" xml:space="preserve"><value>选择计算机上的目录或程序文件</value></data>
-  <data name="QL_PathPlaceholder" xml:space="preserve"><value>输入或浏览程序所在目录及.exe路径</value></data>
+  <data name="QL_PathPlaceholder" xml:space="preserve"><value>输入文件夹或应用路径（.exe、.app）</value></data>
   <data name="QL_DrivesBtn" xml:space="preserve"><value>磁盘列表</value></data>
   <data name="QL_UpBtn" xml:space="preserve"><value>上一级</value></data>
   <data name="QL_BrowseBtn" xml:space="preserve"><value>打开</value></data>
