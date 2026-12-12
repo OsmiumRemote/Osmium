@@ -938,7 +938,7 @@ public sealed partial class RemoteSessionWindow : Window
                 SendUpdatedVideoParams();
 
                 RebuildScaleOptions(dto.NativeWidth, dto.NativeHeight);
-                if (dto.StreamWidth > 0 && dto.StreamHeight > 0)
+                if (!_firstVideoFrameSeen && dto.StreamWidth > 0 && dto.StreamHeight > 0)
                 {
                     TryAdaptWindowSizeToHostAspect(dto.StreamWidth, dto.StreamHeight,
                         recenter: !_hasAdaptedToStreamAspect, markAdapted: true);

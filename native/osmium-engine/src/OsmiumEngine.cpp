@@ -3027,6 +3027,7 @@ namespace
                     (ctx->isExtendedDisplay || ctx->sessionDisplayName == captureTargetName))
                     ctx->activeDisplayIndex = frameDisplay;
                 ctx->captureDisplayIndex.store(-1);
+                waitingForPipelineKeyframe = true;
             }
             captureTiming.Record(NowMicros() - captureStartUs);
             if (captured && capFrame.updated) ++freshCaptureCount;
@@ -3186,7 +3187,6 @@ namespace
                                                                   ? proto::kMaxLanVideoChunkPayload
                                                                   : wanChunkPayload);
 
-                        const auto failuresBeforeSend = timingVideoSendFailures;
                         bool sentAnyPacket = false;
                         for (const auto& ep : encodedPackets)
                         {
@@ -3200,7 +3200,6 @@ namespace
                             uint32_t frameId = ctx->frameIdCounter.fetch_add(1);
                             size_t totalChunks = (ep.data.size() + maxChunkPayload - 1) / maxChunkPayload;
                             if (totalChunks > 65535) continue;
-                            waitingForPipelineKeyframe = false;
 
                             const int32_t congLevel = ctx->congestionLevel.load(std::memory_order_relaxed);
 
@@ -3267,6 +3266,7 @@ namespace
 
                             for (int pass = 0; pass < passCount && canSendOnPath(); ++pass)
                             {
+                                const auto failuresBeforePass = timingVideoSendFailures;
                                 for (size_t ci = 0; ci < totalChunks; ++ci)
                                 {
                                     if (!canSendOnPath()) break;
@@ -3296,6 +3296,10 @@ namespace
 
                                     sendVideoPacket(proto::AppPacketType::VideoChunk);
                                 }
+                                // A complete pass is sufficient, even if redundant packets fail.
+                                if (waitingForPipelineKeyframe && timingVideoSendFailures == failuresBeforePass &&
+                                    canSendOnPath())
+                                    waitingForPipelineKeyframe = false;
 
                                 size_t pi = 0;
                                 for (const auto& blk : fecPlan.blocks)
@@ -3345,6 +3349,7 @@ namespace
                             }
 
                             if (!canSendOnPath()) break;
+                            if (waitingForPipelineKeyframe) ctx->encoder.ForceKeyFrame();
                             ctx->framesEncodedWindow.fetch_add(1);
                             ctx->totalEncodedFrames.fetch_add(1);
                             timingMaxFrameBytes = std::max(timingMaxFrameBytes, ep.data.size());
@@ -3371,7 +3376,7 @@ namespace
 
                         if (sentAnyPacket)
                         {
-                            if (timingVideoSendFailures == failuresBeforeSend && !ctx->capture.IsDesktopPair() &&
+                            if (!waitingForPipelineKeyframe && !ctx->capture.IsDesktopPair() &&
                                 ctx->captureDisplayIndex.load() != frameDisplay)
                             {
                                 ctx->captureDisplayIndex.store(frameDisplay);
@@ -5955,6 +5960,8 @@ namespace
                 nowMs, ctx->lastRenderOkMs.load(std::memory_order_relaxed),
                 ctx->lastRecvVideoChunkMs.load(std::memory_order_relaxed), rttMs);
             ctx->transport->SetVideoReassemblyStalled(reassemblyStalled);
+            const auto previousWidth = stats.videoWidth;
+            const auto previousHeight = stats.videoHeight;
             if (!hasFrame)
             {
                 if (ctx->decoder.RepaintIfResized(stats.videoWidth, stats.videoHeight)) recordPresentation(1);
@@ -5977,10 +5984,6 @@ namespace
                 else
                 {
                     double decMs = 0.0;
-                    stats.videoWidth = nextFrame.width;
-                    stats.videoHeight = nextFrame.height;
-                    stats.nativeWidth = ctx->nativeWidth.load() > 0 ? ctx->nativeWidth.load() : nextFrame.width;
-                    stats.nativeHeight = ctx->nativeHeight.load() > 0 ? ctx->nativeHeight.load() : nextFrame.height;
                     stats.receivedFrames = ctx->receivedFrames.load();
                     stats.droppedFrames = ctx->droppedFrames.load();
                     stats.rttMs = ctx->transport->GetLastRttMs();
@@ -6005,6 +6008,8 @@ namespace
                     decodedTotal += output.decoded;
                     if (output.presented != 0)
                     {
+                        stats.videoWidth = nextFrame.width;
+                        stats.videoHeight = nextFrame.height;
                         ctx->decodeOkCount.fetch_add(1, std::memory_order_relaxed);
                         if (nextFrame.captureTimeUs > 0)
                         {
@@ -6033,7 +6038,10 @@ namespace
             }
 
             nowMs = NowMillis();
-            if (nowMs - lastStatsMs >= 500)
+            // Input mapping follows the displayed frame, including a successful repaint.
+            const bool resized = previousWidth > 0 &&
+                (stats.videoWidth != previousWidth || stats.videoHeight != previousHeight);
+            if (nowMs - lastStatsMs >= 500 || (resized && nowMs > lastStatsMs))
             {
                 double sec = static_cast<double>(nowMs - lastStatsMs) / 1000.0;
                 lastStatsMs = nowMs;
@@ -8372,8 +8380,6 @@ OSMIUM_API int32_t Osmium_RunClientSession(
             else
             {
                 double decMs = 0.0;
-                stats.videoWidth = nextFrame.width;
-                stats.videoHeight = nextFrame.height;
                 stats.receivedFrames = receivedFrames.load();
                 stats.droppedFrames = droppedFrames.load();
                 stats.rttMs = t->GetLastRttMs();
@@ -8389,6 +8395,8 @@ OSMIUM_API int32_t Osmium_RunClientSession(
                 decodedTotal += output.decoded;
                 if (output.presented != 0)
                 {
+                    stats.videoWidth = nextFrame.width;
+                    stats.videoHeight = nextFrame.height;
                     avgDecodeMs = avgDecodeMs * 0.85 + decMs * 0.15;
                     recordPresentation(output.presented);
                 }
