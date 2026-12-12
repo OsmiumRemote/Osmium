@@ -2743,8 +2743,8 @@ class AccountService {
 
   Future<void> clearSession() async {
     _session = null;
-    await _secureStorage.clearAccountSession();
     _sessionController.add(null);
+    await _secureStorage.clearAccountSession();
   }
 
   void dispose() {

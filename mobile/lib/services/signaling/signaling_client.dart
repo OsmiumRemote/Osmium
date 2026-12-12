@@ -225,6 +225,7 @@ class SignalingClient {
   bool _connecting = false;
   bool _registered = false;
   bool _accountAuthenticated = false;
+  String? _authenticatedUserId;
   bool _awaitingPong = false;
   int _socketEpoch = 0;
   int _reconnectAttempt = 0;
@@ -289,12 +290,14 @@ class SignalingClient {
       StreamController<ExtendedDisplayInviteEvent>.broadcast();
   final _deviceIdReassignedCtrl = StreamController<(String, String?)>.broadcast();
   final _accountAuthCtrl = StreamController<bool>.broadcast();
+  final _accountRevokedCtrl = StreamController<String>.broadcast();
   final _activityCtrl = StreamController<DateTime>.broadcast();
 
   Stream<SignalingConnectionState> get stateStream => _stateCtrl.stream;
   Stream<List<AccountDeviceDto>> get accountDevicesStream =>
       _devicesCtrl.stream;
   Stream<bool> get accountAuthStatusStream => _accountAuthCtrl.stream;
+  Stream<String> get accountRevokedStream => _accountRevokedCtrl.stream;
   bool get isAccountAuthenticated => _registered && _accountAuthenticated;
   Stream<ConnectChallengeEvent> get challengeStream => _challengeCtrl.stream;
   Stream<String> get authVerifiedStream => _authVerifiedCtrl.stream;
@@ -933,6 +936,7 @@ class SignalingClient {
           sendJson({'type': 'ping', 'sessionIds': sessionIds});
         }
         _accountAuthenticated = root['accountAuthenticated'] == true;
+        _authenticatedUserId = root['userId']?.toString();
         _failures = 0;
         _registerTimer?.cancel();
         if (root['stunHost'] is String &&
@@ -953,13 +957,21 @@ class SignalingClient {
 
       case 'auth_updated':
         _accountAuthenticated = root['accountAuthenticated'] == true;
+        _authenticatedUserId = root['userId']?.toString();
         _accountAuthCtrl.add(_accountAuthenticated);
         break;
 
+      case 'account_revoked':
+        final userId = root['userId']?.toString() ?? _authenticatedUserId;
+        if (userId == null || userId.isEmpty || userId != _authenticatedUserId) break;
+        _accountAuthenticated = false;
+        _authenticatedUserId = null;
+        _accountRevokedCtrl.add(userId);
+        break;
+
       case 'account_devices_sync':
-        if (_ltoken.isNotEmpty && !_accountAuthenticated) {
-          _accountAuthenticated = true;
-        }
+        if (_ltoken.isEmpty) break;
+        _accountAuthenticated = true;
         final rawDevices = root['devices'];
         if (rawDevices is List) {
           final list = rawDevices
@@ -1685,6 +1697,7 @@ class SignalingClient {
     _extendedDisplayInviteCtrl.close();
     _deviceIdReassignedCtrl.close();
     _accountAuthCtrl.close();
+    _accountRevokedCtrl.close();
     _activityCtrl.close();
   }
 }

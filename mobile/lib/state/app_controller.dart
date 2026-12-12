@@ -132,6 +132,7 @@ class AppController extends ChangeNotifier {
 
   StreamSubscription<SignalingConnectionState>? _sigStateSub;
   StreamSubscription<bool>? _sigAccountAuthSub;
+  StreamSubscription<String>? _sigAccountRevokedSub;
   StreamSubscription<List<AccountDeviceDto>>? _sigDevicesSub;
   StreamSubscription<void>? _sigUnreachableSub;
   StreamSubscription<void>? _sigQuickLaunchSyncSub;
@@ -196,6 +197,12 @@ class AppController extends ChangeNotifier {
         }
       } else if (authed && accountService.isLoggedIn) {
         unawaited(refreshAccountDevices(silent: true));
+      }
+    });
+
+    _sigAccountRevokedSub = signaling.accountRevokedStream.listen((userId) {
+      if (accountService.session?.userId == userId) {
+        unawaited(accountService.clearSession());
       }
     });
 
@@ -1130,6 +1137,7 @@ class AppController extends ChangeNotifier {
     unawaited(platformBridge?.setConnectionPresence(enabled: false, sessionActive: false));
     _sigStateSub?.cancel();
     _sigAccountAuthSub?.cancel();
+    _sigAccountRevokedSub?.cancel();
     _sigDevicesSub?.cancel();
     _sigUnreachableSub?.cancel();
     _sigQuickLaunchSyncSub?.cancel();
