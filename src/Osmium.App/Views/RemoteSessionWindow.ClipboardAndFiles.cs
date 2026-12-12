@@ -392,9 +392,9 @@ public sealed partial class RemoteSessionWindow : Window
                     _latestTransferStatusText = string.Empty;
                     ShowTopToast(p.IsOutgoing
                         ? LocalizationService.Format("Session_FileSentFmt", p.ItemCount)
-                        : LocalizationService.Format(p.PasteReplayed
-                            ? "Session_FileReceivedFmt"
-                            : "Session_FileReceivedReadyFmt", p.ItemCount));
+                        : LocalizationService.Format(p.ReadyToPaste
+                            ? "Session_FileReceivedReadyFmt"
+                            : "Session_FileReceivedFmt", p.ItemCount));
                     break;
 
                 case AuxTransferState.Rejected:

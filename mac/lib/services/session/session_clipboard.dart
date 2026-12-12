@@ -164,6 +164,8 @@ class SessionClipboard {
         next = offer;
       } else {
         if (expected == null) return false;
+        // Only publishing needs focus. Finder reads the offer after taking focus.
+        if (!_canWatch()) return true;
         _publishingOffer = offer;
         int? result;
         try {
@@ -331,6 +333,7 @@ class SessionClipboard {
     bool Function() _,
   ) async {
     if (!_active) return false;
+    if (!_canWatch()) return null;
     return _platform.writeSessionClipboard(
       {'formats': formats}, expectedRevision: expected, stamp: origin.encode(),
     );

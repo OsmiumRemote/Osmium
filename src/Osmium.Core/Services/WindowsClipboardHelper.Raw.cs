@@ -132,6 +132,22 @@ public static partial class WindowsClipboardHelper
             oversized = overLimit;
             if (overLimit || tooManyFormats || formats.Count == 0 ||
                 requireImage && !formats.Any(format => ClipboardRaw.IsImage(format.Id))) return null;
+
+            // Keep native bytes for Windows peers. Other platforms can consume a BMP
+            // when the source has not supplied a portable image of its own.
+            if ((seen.Contains(ClipboardRaw.WinDib) || seen.Contains(ClipboardRaw.WinDibV5)) &&
+                formats.Count < ClipboardRaw.MaxFormats &&
+                !formats.Any(format => format.Id.StartsWith("image/", StringComparison.OrdinalIgnoreCase)))
+            {
+                foreach (var id in new[] { ClipboardRaw.WinDibV5, ClipboardRaw.WinDib })
+                {
+                    int index = formats.FindIndex(format => format.Id == id);
+                    if (index < 0 || BuildClipboardBmp(representations[index], limit - bodySize) is not { } bmp) continue;
+                    AddBytes("image/bmp", bmp);
+                    break;
+                }
+            }
+
             byte[] metadata = ClipboardRaw.EncodeManifest(formats);
             if (metadata.Length > ClipboardRaw.MaxMetadataBytes) return null;
             byte[] packet = ClipboardRaw.AllocatePacket(ClipboardSessionIdentity.Stamp(expectedSequence), metadata, bodySize);
@@ -375,6 +391,39 @@ public static partial class WindowsClipboardHelper
         ClipboardRaw.WinDibV5 => bytes.Length >= 124,
         _ => !bytes.IsEmpty
     };
+
+    private static byte[]? BuildClipboardBmp(ReadOnlySpan<byte> dib, long remaining)
+    {
+        const int fileHeader = 14;
+        if (dib.Length < 40 || dib.Length > remaining - fileHeader) return null;
+        int header = BinaryPrimitives.ReadInt32LittleEndian(dib);
+        int width = BinaryPrimitives.ReadInt32LittleEndian(dib[4..]);
+        long height = BinaryPrimitives.ReadInt32LittleEndian(dib[8..]);
+        int planes = BinaryPrimitives.ReadUInt16LittleEndian(dib[12..]);
+        int bits = BinaryPrimitives.ReadUInt16LittleEndian(dib[14..]);
+        int compression = BinaryPrimitives.ReadInt32LittleEndian(dib[16..]);
+        long colors = BinaryPrimitives.ReadUInt32LittleEndian(dib[32..]);
+        if (header is not (40 or 52 or 56 or 108 or 124) || header > dib.Length ||
+            width <= 0 || height == 0 || planes != 1 || bits is not (1 or 4 or 8 or 16 or 24 or 32) ||
+            compression != 0 && !(compression == 3 && bits is 16 or 32)) return null;
+
+        // Packed DIBs can put a color profile before the pixels, unlike BMP files.
+        if (header == 124 && BinaryPrimitives.ReadUInt32LittleEndian(dib[116..]) != 0) return null;
+
+        // BITMAPINFOHEADER stores BI_BITFIELDS masks before the palette. Later
+        // headers include the masks (including alpha) in the header itself.
+        if (bits <= 8 && colors == 0) colors = 1 << bits;
+        long offset = header + (header == 40 && compression == 3 ? 12 : 0) + colors * 4;
+        long stride = ((long)width * bits + 31) / 32 * 4;
+        if (offset > dib.Length || Math.Abs(height) > (dib.Length - offset) / stride) return null;
+
+        var bmp = new byte[fileHeader + dib.Length];
+        "BM"u8.CopyTo(bmp);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(2), bmp.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(bmp.AsSpan(10), fileHeader + (int)offset);
+        dib.CopyTo(bmp.AsSpan(fileHeader));
+        return bmp;
+    }
 
     private static byte[] BuildRawCfHtml(ReadOnlySpan<byte> fragment)
     {
