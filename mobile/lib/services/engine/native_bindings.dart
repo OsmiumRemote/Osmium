@@ -669,6 +669,13 @@ class NativeBindings {
 
   late final void Function(Pointer<Void>, int, double, double) sendMouseMove;
   late final void Function(Pointer<Void>, int, int) sendMouseButton;
+  late final void Function(Pointer<Void>, int)? releaseHeldInput =
+      _lib.providesSymbol('OsmiumMobile_ReleaseHeldInput')
+      ? _lib.lookupFunction<
+          Void Function(Pointer<Void>, Int32),
+          void Function(Pointer<Void>, int)
+        >('OsmiumMobile_ReleaseHeldInput')
+      : null;
   late final void Function(Pointer<Void>, int, int, double, double)?
       sendMouseClick = _lookupSendMouseClick();
   late final void Function(Pointer<Void>, int, int) sendMouseWheel;

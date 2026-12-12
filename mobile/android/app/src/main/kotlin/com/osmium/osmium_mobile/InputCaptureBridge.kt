@@ -39,6 +39,7 @@ class InputCaptureBridge : EventChannel.StreamHandler {
 
     override fun onCancel(arguments: Any?) {
         setGamepadRumble(0, 0)
+        lastMouseButtons = 0
         eventSink = null
         updatePhysicalKeyboardCapture()
     }
@@ -100,6 +101,7 @@ class InputCaptureBridge : EventChannel.StreamHandler {
     fun handleCapturedPointerEvent(event: MotionEvent): Boolean {
         val sink = eventSink ?: return false
         when (event.actionMasked) {
+            MotionEvent.ACTION_CANCEL -> releaseCapturedMouseButtons()
             MotionEvent.ACTION_MOVE, MotionEvent.ACTION_HOVER_MOVE -> {
                 var dx = event.x
                 var dy = event.y

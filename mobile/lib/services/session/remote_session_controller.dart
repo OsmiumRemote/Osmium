@@ -2793,6 +2793,14 @@ class RemoteSessionController extends ChangeNotifier {
     engine.sendMouseButton(_sessionHandle, button: button, isDown: false);
   }
 
+  void _releaseMouseButtons() {
+    for (final timer in _pendingMouseClicks.values) {
+      timer.cancel();
+    }
+    _pendingMouseClicks.clear();
+    engine.releaseMouseButtons(_sessionHandle);
+  }
+
   void sendMouseWheel({int dx = 0, int dy = 0}) {
     if (_viewOnly || _sessionHandle == null) return;
     engine.sendMouseWheel(_sessionHandle, dx: dx, dy: dy);
@@ -3243,7 +3251,10 @@ class RemoteSessionController extends ChangeNotifier {
   /// Stops (or resumes) sending input while keeping the picture live.
   void toggleViewOnly() {
     if (viewOnlyLocked) return;
-    if (!_viewOnly) setPhysicalKeyboardActive(false);
+    if (!_viewOnly) {
+      setPhysicalKeyboardActive(false);
+      _releaseMouseButtons();
+    }
     _viewOnly = !_viewOnly;
     _externalScrollRemainder = Offset.zero;
     if (_settings.controlMode == ControlMode.precisionMouse) {
@@ -3586,9 +3597,7 @@ class RemoteSessionController extends ChangeNotifier {
     }
     _externalScrollRemainder = Offset.zero;
 
-    for (final button in _pendingMouseClicks.keys.toList()) {
-      _finishMouseClick(button);
-    }
+    _releaseMouseButtons();
     for (final release in _tapKeyReleases.values) {
       release.cancel();
     }

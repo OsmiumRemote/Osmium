@@ -311,6 +311,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
     _cursorRepaint = Listenable.merge([_cursorNorm, _loupe]);
     widget.signals.textFocus.addListener(_updateLift);
     widget.signals.hostStatus.addListener(_handleHostDesktopChanged);
+    widget.signals.revision.addListener(_checkPhysicalMouse);
     widget.keyboardBar?.addListener(_updateLift);
   }
 
@@ -343,6 +344,8 @@ class TouchControlLayerState extends State<TouchControlLayer>
       widget.signals.textFocus.addListener(_updateLift);
       oldWidget.signals.hostStatus.removeListener(_handleHostDesktopChanged);
       widget.signals.hostStatus.addListener(_handleHostDesktopChanged);
+      oldWidget.signals.revision.removeListener(_checkPhysicalMouse);
+      widget.signals.revision.addListener(_checkPhysicalMouse);
     }
     if (widget.keyboardBar != oldWidget.keyboardBar) {
       oldWidget.keyboardBar?.removeListener(_updateLift);
@@ -411,6 +414,7 @@ class TouchControlLayerState extends State<TouchControlLayer>
     _rippleRepaint.dispose();
     widget.signals.textFocus.removeListener(_updateLift);
     widget.signals.hostStatus.removeListener(_handleHostDesktopChanged);
+    widget.signals.revision.removeListener(_checkPhysicalMouse);
     widget.keyboardBar?.removeListener(_updateLift);
     _loupe.dispose();
     _zoomSpring.dispose();
@@ -729,7 +733,14 @@ class TouchControlLayerState extends State<TouchControlLayer>
   static bool _isPhysicalMouse(PointerEvent e) =>
       e.kind == PointerDeviceKind.mouse || e.kind == PointerDeviceKind.trackpad;
 
+  void _checkPhysicalMouse() {
+    if (widget.controller.viewOnly || widget.controller.pointerCaptureActive) {
+      _syncPhysicalMouseButtons(0);
+    }
+  }
+
   void _syncPhysicalMouseButtons(int nextButtons) {
+    if (widget.controller.viewOnly) nextButtons = 0;
     final diff = nextButtons ^ _physicalMouseButtons;
     if (diff == 0) return;
     void check(int flutterMask, int osmButton) {
