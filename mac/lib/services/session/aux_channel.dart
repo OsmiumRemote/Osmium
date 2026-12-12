@@ -459,11 +459,11 @@ class AuxTransferChannel {
                 _fileDirection != FileTransferDirection.controllerToHost
           : _hostAllowsFiles != false &&
                 _fileDirection != FileTransferDirection.hostToController);
-  bool get canSendClipboardFiles => canSendClipboard && _peerClipboardFileRanges &&
+  bool get canSendClipboardFiles => canSendClipboard && canSendFile && _peerClipboardFileRanges &&
       (_peerClipboardInfo!.capabilities & _nativeDemandClipboardCapability) != 0;
 
-  bool get canReceiveClipboardFiles => canSendClipboard && _peerClipboardFileRanges &&
-      publishClipboardFileOffer != null;
+  bool get canReceiveClipboardFiles => canSendClipboard && _canReceiveFile &&
+      (_isHost || _hostAllowsFiles == true) && _peerClipboardFileRanges && publishClipboardFileOffer != null;
 
   Future<bool> Function(int revision, Uint8List? manifest, int? expected, ClipboardStamp?, bool Function())?
       publishClipboardFileOffer;
@@ -477,7 +477,8 @@ class AuxTransferChannel {
   }
 
   Uint8List _clipboardConfigPacket(int offset) => clipboardFeaturePacket(
-    offset, _localClipboardCapabilities, _localInlineMiB, _clipboardFeatures, _localClipboardUuid,
+    offset, _localClipboardCapabilities, _localInlineMiB,
+    _clipboardEnabled ? _clipboardFeatures : _rawClipboardFeature, _localClipboardUuid,
   );
 
   void _refreshClipboardConfig() {
@@ -640,6 +641,7 @@ class AuxTransferChannel {
     if (_disposed) return;
     // A file-only AUX channel does not negotiate or initialize the clipboard.
     unawaited(_clipboardIdentity);
+    final policyChanged = _clipboardEnabled != sharedClipboard || _fileEnabled != fileTransfer;
     _clipboardEnabled = sharedClipboard;
     _fileEnabled = fileTransfer;
     if (!_isHost) _fileDirection = direction;
@@ -649,7 +651,7 @@ class AuxTransferChannel {
     _localInlineMiB = inlineLimit;
     _pruneTransfers();
     if (_isHost) {
-      if (limitChanged) _refreshClipboardConfig();
+      if (limitChanged || policyChanged) _refreshClipboardConfig();
       return;
     }
     _publishFeatureConfig();
@@ -680,12 +682,15 @@ class AuxTransferChannel {
         (!_isClipboard(type) || canSendClipboard) &&
         (type != AuxTransferType.fileBatch || filesAllowed);
     for (final transfer in _incoming.values.toList()) {
-      if (!allowed(transfer.type, _canReceiveFile)) {
+      if (!allowed(transfer.type, _canReceiveFile) ||
+          (transfer.type == AuxTransferType.fileClipboard &&
+              !_acceptsFileControl(transfer.itemCount, transfer.totalBytes))) {
         _abortIncoming(transfer.id, notify: true);
       }
     }
     for (final transfer in _outgoing.values.toList()) {
-      if (!allowed(transfer.type, canSendFile)) {
+      if (!allowed(transfer.type, canSendFile) ||
+          (transfer.type == AuxTransferType.fileClipboard && transfer.keepSending?.call() == false)) {
         _closeOutgoing(transfer, false);
         _sendCancel(transfer.id);
       }
@@ -870,7 +875,8 @@ class AuxTransferChannel {
       final payload = Uint8List(ClipboardStamp.headerBytes + manifest.length)
         ..setAll(0, stamp.encode())
         ..setAll(ClipboardStamp.headerBytes, manifest);
-      final sent = await _sendFileControl(_clipboardOffer, selection.revision, 0, payload);
+      final sent = await _sendFileControl(_clipboardOffer, selection.revision, 0, payload,
+          () => allowed() && identical(_offeredFiles, selection));
       if (identical(_offeredFiles, selection)) {
         outgoingClipboardFileStatus?.call(sent ? 'offered' : 'failed');
       }
@@ -898,6 +904,11 @@ class AuxTransferChannel {
     return done.future;
   }
 
+  // A sender also receives open and read requests. Allow cleanup in either direction.
+  bool _acceptsFileControl(int itemCount, int length) => _peerClipboardFileRanges &&
+      (canReceiveClipboardFiles ||
+          (itemCount == 0 && (length == _fileControlHeader || (length == 29 && canSendClipboardFiles))));
+
   Future<bool> _handleFileControl(
     Uint8List packet, Future<int?>? expected, bool Function() receiving,
   ) async {
@@ -912,7 +923,7 @@ class AuxTransferChannel {
     if (kind == _clipboardRangeRequest && packet.length == 29 && request != 0) {
       return _sendClipboardRange(revision, request, header);
     }
-    if (kind == _clipboardRangeData && request != 0) {
+    if (kind == _clipboardRangeData && request != 0 && canReceiveClipboardFiles) {
       for (final paste in _downloads.values) {
         final pending = paste.pending;
         if (paste.revision != revision || pending == null || pending.request != request) continue;
@@ -942,7 +953,8 @@ class AuxTransferChannel {
       final stamp = ClipboardStamp.decode(packet, offset: _fileControlHeader);
       if (stamp == null || !acceptsClipboardStamp(stamp)) return false;
       return await publishClipboardFileOffer?.call(
-          revision, Uint8List.sublistView(packet, manifestOffset), await expected, stamp, receiving) ?? false;
+          revision, Uint8List.sublistView(packet, manifestOffset), await expected, stamp,
+          () => receiving() && canReceiveClipboardFiles) ?? false;
     }
     if (kind == _clipboardWithdraw && request == 0 && packet.length == _fileControlHeader) {
       return await publishClipboardFileOffer?.call(revision, null, null, null, receiving) ?? true;
@@ -1019,7 +1031,8 @@ class AuxTransferChannel {
     _clipboardRangeResponses++;
     final state = _outgoingFileProgress[pasteId];
     if (state != null) state.pending++;
-    unawaited(_sendFileControl(_clipboardRangeData, revision, request, bytes)
+    unawaited(_sendFileControl(_clipboardRangeData, revision, request, bytes,
+        () => canSendClipboardFiles && identical(_clipboardRangePastes[pasteId]?.$1, selection))
         .then((sent) {
           if (state == null || _disposed) return;
           if (sent) state.progress.record(entry, offset, count);
@@ -1270,7 +1283,7 @@ class AuxTransferChannel {
         maxPortPacketBytes,
       AuxTransferType.clipboardRaw => ClipboardExchange.rawPacketLimit(clipboardInlineLimit),
       AuxTransferType.fileBatch => _canReceiveFile ? _maxFileBytes : 0,
-      AuxTransferType.fileClipboard =>
+      AuxTransferType.fileClipboard when _acceptsFileControl(itemCount, totalBytes) =>
         _fileControlHeader + ClipboardStamp.headerBytes + _maxFileManifest,
       AuxTransferType.workspaceControl when workspaceControlReceived != null =>
         maxPortPacketBytes,

@@ -138,6 +138,29 @@ public sealed class AuxTransferChannel : IDisposable
     private uint _pendingConfigSeq;
     private uint _ackedConfigSeq;
     private AuxFeatureConfig? _pendingConfig;
+    private AuxFeatureConfig? _remoteConfig;
+    private bool _hostAllowsFiles;
+
+    internal bool AllowsClipboardFiles(bool outgoing)
+    {
+        lock (_configLock)
+        {
+            var config = _isController ? _pendingConfig : _remoteConfig;
+            bool hostAllows = _isController ? _hostAllowsFiles : GetHostAllowsFileTransfer?.Invoke() == true;
+            if (_disposed || !hostAllows || !PeerSupportsClipboardFileRanges ||
+                config is not { SharedClipboardEnabled: true, FileTransferEnabled: true })
+                return false;
+
+            return config.FileTransferDirection switch
+            {
+                FileTransferDirection.Bidirectional => true,
+                FileTransferDirection.ControllerToHostOnly => outgoing == _isController,
+                FileTransferDirection.HostToControllerOnly => outgoing != _isController,
+                _ => false
+            };
+        }
+    }
+
     private long _lastConfigSendMs;
     private uint _lastRecvConfigSeq;
     private Guid _clipboardPeer;
@@ -280,6 +303,7 @@ public sealed class AuxTransferChannel : IDisposable
             _lastConfigSendMs = Environment.TickCount64;
         }
 
+        _fileClipboard?.RefreshPolicy();
         TransmitFeatureConfigPacket(seq, config);
         _pumpWake.Set();
     }
@@ -789,20 +813,29 @@ public sealed class AuxTransferChannel : IDisposable
 
     private void HandleFeatureConfigPacket(ReadOnlySpan<byte> data)
     {
-        if (data.Length < 12) return;
+        if (_isController || data.Length < 12) return;
         uint seq = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(1, 4));
         bool sharedClipboard = data[5] != 0;
-        bool fileTransfer = data[6] != 0;
+        bool fileTransfer = data[6] != 0 && data[7] <= 2;
         var direction = (FileTransferDirection)Math.Clamp((int)data[7], 0, 2);
         int maxFileMb = Math.Clamp((int)BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(8, 2)), 1, 8192);
         int maxClipMb = Math.Clamp((int)BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(10, 2)), 1, 64);
 
         bool retryClipboard = false;
-        if (unchecked((int)(seq - _lastRecvConfigSeq)) > 0)
+        AuxFeatureConfig? cfg = null;
+        lock (_configLock)
         {
-            _lastRecvConfigSeq = seq;
-            retryClipboard = ReadClipboardCapabilities(data, 12);
-            var cfg = new AuxFeatureConfig(sharedClipboard, fileTransfer, direction, maxFileMb, maxClipMb);
+            if (unchecked((int)(seq - _lastRecvConfigSeq)) > 0)
+            {
+                cfg = new AuxFeatureConfig(sharedClipboard, fileTransfer, direction, maxFileMb, maxClipMb);
+                _lastRecvConfigSeq = seq;
+                _remoteConfig = cfg;
+                retryClipboard = ReadClipboardCapabilities(data, 12);
+            }
+        }
+        if (cfg != null)
+        {
+            _fileClipboard?.RefreshPolicy();
             try
             {
                 RemoteFeatureConfigReceived?.Invoke(cfg);
@@ -811,27 +844,27 @@ public sealed class AuxTransferChannel : IDisposable
             {
             }
         }
-        bool hostAllows = GetHostAllowsFileTransfer?.Invoke() ?? true;
+        bool hostAllows = GetHostAllowsFileTransfer?.Invoke() == true;
         TransmitFeatureConfigAckPacket(seq, hostAllows);
         if (retryClipboard) _contentClipboard?.Check(refresh: true);
     }
 
     private void HandleFeatureConfigAckPacket(ReadOnlySpan<byte> data)
     {
-        if (data.Length < 6) return;
+        if (!_isController || data.Length < 6) return;
         uint seq = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(1, 4));
         bool hostAllows = data[5] != 0;
         bool retryClipboard = false;
 
         lock (_configLock)
         {
-            if (seq == _pendingConfigSeq)
-            {
-                _ackedConfigSeq = seq;
-                retryClipboard = ReadClipboardCapabilities(data, 6);
-            }
+            if (seq != _pendingConfigSeq || _pendingConfig == null) return;
+            _ackedConfigSeq = seq;
+            _hostAllowsFiles = hostAllows;
+            retryClipboard = ReadClipboardCapabilities(data, 6);
         }
 
+        _fileClipboard?.RefreshPolicy();
         _contentClipboard?.Check(refresh: retryClipboard);
         try
         {
@@ -941,6 +974,7 @@ public sealed class AuxTransferChannel : IDisposable
         var reject = type switch
         {
             AuxTransferType.FileClipboard => _fileClipboard != null && PeerSupportsClipboardFileRanges &&
+                _fileClipboard.AcceptsMessage(itemCount, totalBytes) &&
                 totalBytes >= WindowsFileClipboard.MessageSize &&
                 totalBytes <= WindowsFileClipboard.MessageSize + WindowsFileClipboard.StampLength + MaxManifestBytes
                 ? AuxTransferRejectReason.None

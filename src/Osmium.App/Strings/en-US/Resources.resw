@@ -744,10 +744,10 @@
   <data name="Host_AlertConnectedBodyFmt" xml:space="preserve"><value>{0} is now remotely controlling this computer</value></data>
   <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>Clipboard</value></data>
   <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>Shared clipboard</value></data>
-  <data name="Session_FileTransferHeader" xml:space="preserve"><value>File transfer</value></data>
-  <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>File transfer enabled</value></data>
-  <data name="Session_ToastFileTransferOff" xml:space="preserve"><value>File transfer disabled</value></data>
-  <data name="Session_ToastHostFileTransferDisabled" xml:space="preserve"><value>File transfer is disabled in Host settings</value></data>
+  <data name="Session_FileTransferHeader" xml:space="preserve"><value>Clipboard file pasting</value></data>
+  <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>Clipboard file pasting enabled</value></data>
+  <data name="Session_ToastFileTransferOff" xml:space="preserve"><value>Clipboard file pasting disabled</value></data>
+  <data name="Session_ToastHostFileTransferDisabled" xml:space="preserve"><value>The host does not allow clipboard file pasting</value></data>
   <data name="Session_FileSendingFmt" xml:space="preserve"><value>Sending to host: {0} ({1}%)</value></data>
   <data name="Session_FileReceivingFmt" xml:space="preserve"><value>Receiving from host: {0} ({1}%)</value></data>
   <data name="Session_FileSentFmt" xml:space="preserve"><value>Sent {0} item(s) to host</value></data>
@@ -783,9 +783,9 @@
   <data name="Session_ClipboardFileSynced" xml:space="preserve"><value>Clipboard files pasted</value></data>
   <data name="Session_ClipboardFileSyncFailed" xml:space="preserve"><value>Clipboard file transfer failed</value></data>
   <data name="Set_SharedClipboardMaxSizeDesc" xml:space="preserve"><value>Applies to text, rich text, and images. Content over the limit cannot be pasted.</value></data>
-  <data name="Set_FileTransferDefault" xml:space="preserve"><value>Enable file transfer by default</value></data>
-  <data name="Set_FileTransferDefaultDesc" xml:space="preserve"><value>Send and receive files from the File Transfer page. Change this for a session in its menu.</value></data>
-  <data name="Set_FileTransferDirection" xml:space="preserve"><value>File transfer direction</value></data>
+  <data name="Set_FileTransferDefault" xml:space="preserve"><value>Enable clipboard file pasting by default</value></data>
+  <data name="Set_FileTransferDefaultDesc" xml:space="preserve"><value>Requires shared clipboard. Change this in the session’s Clipboard menu. Standalone file transfer has its own setting.</value></data>
+  <data name="Set_FileTransferDirection" xml:space="preserve"><value>File paste direction</value></data>
   <data name="Set_FileDirBidirectional" xml:space="preserve"><value>Bidirectional</value></data>
   <data name="Set_FileDirCtrlToHost" xml:space="preserve"><value>Controller → Host only</value></data>
   <data name="Set_FileDirHostToCtrl" xml:space="preserve"><value>Host → Controller only</value></data>
@@ -803,7 +803,7 @@
   <data name="Set_ClearLogsBtn" xml:space="preserve"><value>Clear Logs</value></data>
   <data name="Set_LocalLogsClearedFmt" xml:space="preserve"><value>Cleared {0} local log file(s) ({1} freed)</value></data>
   <data name="Set_LocalLogsEmpty" xml:space="preserve"><value>No local log files to clear</value></data>
-  <data name="Host_RowAllowFileTransfer" xml:space="preserve"><value>Allow controller file transfer</value></data>
+  <data name="Host_RowAllowFileTransfer" xml:space="preserve"><value>Allow clipboard file pasting during sessions</value></data>
   <data name="Host_RowAllowFileTransferDesc" xml:space="preserve"><value>Allow sending, receiving, and pasting files during remote sessions.</value></data>
   <data name="Host_SecAlerts" xml:space="preserve"><value>Host Connection Alerts</value></data>
   <data name="Host_RowNotifyOnConnect" xml:space="preserve"><value>Show Windows notification on remote connect</value></data>

@@ -744,10 +744,10 @@
   <data name="Host_AlertConnectedBodyFmt" xml:space="preserve"><value>{0}正在远程控制本计算机</value></data>
   <data name="Session_ClipboardTransferTitle" xml:space="preserve"><value>剪贴板</value></data>
   <data name="Session_SharedClipboardHeader" xml:space="preserve"><value>共享剪贴板</value></data>
-  <data name="Session_FileTransferHeader" xml:space="preserve"><value>文件传输</value></data>
-  <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>已开启文件传输</value></data>
-  <data name="Session_ToastFileTransferOff" xml:space="preserve"><value>已关闭文件传输</value></data>
-  <data name="Session_ToastHostFileTransferDisabled" xml:space="preserve"><value>被控端已在设置中关闭文件传输权限</value></data>
+  <data name="Session_FileTransferHeader" xml:space="preserve"><value>剪贴板文件粘贴</value></data>
+  <data name="Session_ToastFileTransferOn" xml:space="preserve"><value>已开启剪贴板文件粘贴</value></data>
+  <data name="Session_ToastFileTransferOff" xml:space="preserve"><value>已关闭剪贴板文件粘贴</value></data>
+  <data name="Session_ToastHostFileTransferDisabled" xml:space="preserve"><value>被控端未允许剪贴板文件粘贴</value></data>
   <data name="Session_FileSendingFmt" xml:space="preserve"><value>正在发送到被控端：{0}（{1}%）</value></data>
   <data name="Session_FileReceivingFmt" xml:space="preserve"><value>正在从被控端接收：{0}（{1}%）</value></data>
   <data name="Session_FileSentFmt" xml:space="preserve"><value>已发送{0}个项目到被控端</value></data>
@@ -783,9 +783,9 @@
   <data name="Session_ClipboardFileSynced" xml:space="preserve"><value>已粘贴剪贴板文件</value></data>
   <data name="Session_ClipboardFileSyncFailed" xml:space="preserve"><value>剪贴板文件传输失败</value></data>
   <data name="Set_SharedClipboardMaxSizeDesc" xml:space="preserve"><value>适用于文本、富文本和图片，超过上限的内容无法粘贴。</value></data>
-  <data name="Set_FileTransferDefault" xml:space="preserve"><value>默认开启文件传输</value></data>
-  <data name="Set_FileTransferDefaultDesc" xml:space="preserve"><value>允许从文件传输页面发送和接收文件，可在远控窗口菜单中调整。</value></data>
-  <data name="Set_FileTransferDirection" xml:space="preserve"><value>文件传输方向</value></data>
+  <data name="Set_FileTransferDefault" xml:space="preserve"><value>默认开启剪贴板文件粘贴</value></data>
+  <data name="Set_FileTransferDefaultDesc" xml:space="preserve"><value>需开启共享剪贴板。可在远控窗口的剪贴板菜单中调整。独立文件传输单独设置。</value></data>
+  <data name="Set_FileTransferDirection" xml:space="preserve"><value>文件粘贴方向</value></data>
   <data name="Set_FileDirBidirectional" xml:space="preserve"><value>双向传输</value></data>
   <data name="Set_FileDirCtrlToHost" xml:space="preserve"><value>仅主控端 → 被控端</value></data>
   <data name="Set_FileDirHostToCtrl" xml:space="preserve"><value>仅被控端 → 主控端</value></data>
@@ -803,7 +803,7 @@
   <data name="Set_ClearLogsBtn" xml:space="preserve"><value>清理日志</value></data>
   <data name="Set_LocalLogsClearedFmt" xml:space="preserve"><value>已清理{0}个本机日志文件，释放{1}</value></data>
   <data name="Set_LocalLogsEmpty" xml:space="preserve"><value>当前没有可清理的本机日志</value></data>
-  <data name="Host_RowAllowFileTransfer" xml:space="preserve"><value>允许主控端使用文件传输</value></data>
+  <data name="Host_RowAllowFileTransfer" xml:space="preserve"><value>允许远控时粘贴文件</value></data>
   <data name="Host_RowAllowFileTransferDesc" xml:space="preserve"><value>允许远控连接期间发送、接收和粘贴文件。</value></data>
   <data name="Host_SecAlerts" xml:space="preserve"><value>被控端连接提醒</value></data>
   <data name="Host_RowNotifyOnConnect" xml:space="preserve"><value>被远控连接时发送Windows系统通知</value></data>
