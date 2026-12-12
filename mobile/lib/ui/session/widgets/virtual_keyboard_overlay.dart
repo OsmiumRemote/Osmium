@@ -54,12 +54,10 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
 
   late KeyboardOverlayMode _shownMode;
   late final AnimationController _reveal;
-  late final Animation<Offset> _slide = _reveal
-      .drive(CurveTween(curve: Curves.easeOutCubic))
-      .drive(Tween(begin: const Offset(0, 1), end: Offset.zero));
   final GlobalKey _barKey = GlobalKey();
   final GlobalKey _floatingKey = GlobalKey();
   double _barHeight = 0;
+  double _imeInset = 0;
   Alignment _floatingAlignment = const Alignment(0.85, 0.9);
   bool _floatingCollapsed = false;
 
@@ -109,15 +107,34 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
       });
       return;
     }
-    notifier.value = _barHeight * _shown;
+    notifier.value = _shownMode == KeyboardOverlayMode.none || _shown == 0
+        ? 0
+        : _imeInset + _barHeight * _shown;
   }
 
-  void _measureBar(Duration _) {
+  double _floatingCover(double bottomPadding) {
+    if (_floatingCollapsed) return 0;
+    final keyboard = _floatingKey.currentContext?.findRenderObject();
+    final overlay = context.findRenderObject();
+    if (keyboard is! RenderBox || overlay is! RenderBox || !keyboard.hasSize) {
+      return 0;
+    }
+    final top = keyboard.localToGlobal(Offset.zero, ancestor: overlay).dy;
+    final bottom = overlay.size.height - bottomPadding;
+    if (top + keyboard.size.height / 2 < bottom / 2) return 0;
+    return math.max(0.0, bottom - top + widget.bottomGap);
+  }
+
+  void _measureBar(double inset, double bottomPadding) {
     if (!mounted) return;
-    final height = _barKey.currentContext?.size?.height ?? 0;
-    final covered = height > 0 ? height + widget.bottomGap : 0.0;
-    if (covered == _barHeight) return;
-    _barHeight = covered;
+    _imeInset = inset;
+    _barHeight = switch (_shownMode) {
+      KeyboardOverlayMode.none => 0,
+      KeyboardOverlayMode.floatingIme => _floatingCover(bottomPadding),
+      _ => (_barKey.currentContext?.size?.height ?? 0) +
+          KeyboardModeSwitcher.height +
+          widget.bottomGap,
+    };
     _publishHeight();
   }
 
@@ -426,12 +443,16 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
 
   @override
   Widget build(BuildContext context) {
-    WidgetsBinding.instance.addPostFrameCallback(_measureBar);
+    final padding = MediaQuery.paddingOf(context);
+    final inset = _shownMode.usesPhoneIme
+        ? MediaQuery.viewInsetsOf(context).bottom
+        : 0.0;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _measureBar(inset, padding.bottom),
+    );
     if (_shownMode == KeyboardOverlayMode.none) return const SizedBox.shrink();
 
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    final inset = MediaQuery.viewInsetsOf(context).bottom;
-    final padding = MediaQuery.paddingOf(context);
     return IgnorePointer(
       ignoring: widget.mode == KeyboardOverlayMode.none,
       child: Padding(
@@ -444,55 +465,68 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
   }
 
   Widget _buildDockedKeyboard(bool isZh) {
-    final body = switch (_shownMode) {
-      KeyboardOverlayMode.draft => _buildDraftBody(isZh),
-      KeyboardOverlayMode.shortcuts => _buildShortcutsBody(isZh),
-      KeyboardOverlayMode.pcFull => _buildPcKeyboardBody(isZh),
-      _ => null,
-    };
     return ClipRect(
       child: LayoutBuilder(
-        builder: (context, area) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: FadeTransition(
-                opacity: _reveal,
-                child: KeyboardModeSwitcher(
-                  mode: _shownMode,
-                  phoneImeRequest: widget.phoneImeRequest,
-                  onModeChanged: widget.onModeChanged,
-                ),
-              ),
+        builder: (context, area) {
+          final videoSpace = math.min(128.0, area.maxHeight * 0.28);
+          final maxHeight = math.max(
+            0.0,
+            area.maxHeight - KeyboardModeSwitcher.height - videoSpace,
+          );
+          final body = switch (_shownMode) {
+            KeyboardOverlayMode.draft => _buildDraftBody(isZh),
+            KeyboardOverlayMode.shortcuts => _buildShortcutsBody(isZh),
+            KeyboardOverlayMode.pcFull => _buildPcKeyboardBody(
+              isZh,
+              maxHeight: maxHeight,
             ),
-            if (body != null)
-              SlideTransition(
-                position: _slide,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: math.max(
-                      0,
-                      area.maxHeight - KeyboardModeSwitcher.height,
-                    ),
-                  ),
-                  child: Material(
-                    key: _barKey,
-                    color: OsmiumColors.keyboardBodyBg,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(14),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: SingleChildScrollView(
-                      key: ValueKey(_shownMode),
-                      primary: false,
-                      padding: const EdgeInsets.all(8),
-                      child: body,
+            _ => null,
+          };
+          return AnimatedBuilder(
+            animation: _reveal,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(
+                0,
+                _shown == 0 ? area.maxHeight : _barHeight * (1 - _shown),
+              ),
+              child: child,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: FadeTransition(
+                    opacity: _reveal,
+                    child: KeyboardModeSwitcher(
+                      mode: _shownMode,
+                      phoneImeRequest: widget.phoneImeRequest,
+                      onModeChanged: widget.onModeChanged,
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
+                if (body != null)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: maxHeight),
+                    child: Material(
+                      key: _barKey,
+                      color: OsmiumColors.keyboardBodyBg,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(14),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: SingleChildScrollView(
+                        key: ValueKey(_shownMode),
+                        primary: false,
+                        reverse: _shownMode == KeyboardOverlayMode.draft,
+                        padding: const EdgeInsets.all(8),
+                        child: body,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -813,15 +847,20 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
   }
 
   /// Exact Image 6 PC Keyboard layout (2 swipeable pages with bottom pill dots).
-  Widget _buildPcKeyboardBody(bool isZh, {bool compact = false}) {
-    final keyHeight = compact ? 27.0 : 40.0;
+  Widget _buildPcKeyboardBody(
+    bool isZh, {
+    bool compact = false,
+    double maxHeight = double.infinity,
+  }) {
+    final pageHeight = compact ? 122.0 : (maxHeight - 75).clamp(114.0, 178.0);
+    final keyHeight = compact ? 27.0 : (pageHeight - 18) / 4;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         _buildModifierRow(isZh, compact: compact),
         const SizedBox(height: 7),
         SizedBox(
-          height: compact ? 122 : 178,
+          height: pageHeight,
           child: PageView(
             controller: _pcPageCtrl,
             onPageChanged: (p) => setState(() => _pcPage = p),

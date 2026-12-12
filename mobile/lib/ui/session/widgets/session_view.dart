@@ -132,7 +132,7 @@ class _SessionViewState extends State<SessionView>
   static bool _savedRailFolded = false;
 
   late final AnimationController _videoReveal;
-  final ValueNotifier<double> _keyboardBar = ValueNotifier(0);
+  final ValueNotifier<double> _keyboardCover = ValueNotifier(0);
   final GlobalKey _precisionDockBoundsKey = GlobalKey();
   late bool _railFolded = widget.initialRailFolded ?? _savedRailFolded;
   int _phoneImeRequest = 0;
@@ -270,7 +270,7 @@ class _SessionViewState extends State<SessionView>
     widget.signals.revision.removeListener(_syncPhysicalKeyboard);
     _lowerTimer?.cancel();
     _videoReveal.dispose();
-    _keyboardBar.dispose();
+    _keyboardCover.dispose();
     super.dispose();
   }
 
@@ -340,6 +340,10 @@ class _SessionViewState extends State<SessionView>
 
   void _setKeyboardMode(KeyboardOverlayMode mode) {
     if (mode.usesPhoneIme) _phoneImeRequest++;
+    if (mode == KeyboardOverlayMode.none) {
+      final focus = widget.signals.textFocus.value;
+      if (focus.active) _raisedForSerial = focus.serial;
+    }
     _lowerTimer?.cancel();
     _imeRaisedByFocus = false;
     if (mode != KeyboardOverlayMode.none && widget.panelOpen) {
@@ -437,7 +441,7 @@ class _SessionViewState extends State<SessionView>
                   pinchZoomEnabled: settings.pinchZoomEnabled,
                   enableHaptics: settings.enableHaptics,
                   onUserInteraction: () {},
-                  keyboardBar: _keyboardBar,
+                  keyboardCover: _keyboardCover,
                   gesturesEnabled:
                       phase == SessionPhase.streaming &&
                       _currentRoute &&
@@ -479,7 +483,7 @@ class _SessionViewState extends State<SessionView>
           if (settings.osdLevel != OsdLevel.off || settings.showNetworkOsd)
             _DraggableOsd(
               controller: widget.controller,
-              keyboardBar: _keyboardBar,
+              keyboardCover: _keyboardCover,
               precisionDockBoundsKey: _precisionDockBoundsKey,
               rightInset: railRightInset,
               bottomInset: railBottomInset,
@@ -584,7 +588,11 @@ class _SessionViewState extends State<SessionView>
                   icon: Icons.keyboard_alt_outlined,
                   label: context.l10n.keyboard,
                   active: keyboardMode != KeyboardOverlayMode.none,
-                  onTap: () => _setKeyboardMode(KeyboardOverlayMode.systemIme),
+                  onTap: () => _setKeyboardMode(
+                    keyboardMode == KeyboardOverlayMode.none
+                        ? KeyboardOverlayMode.systemIme
+                        : KeyboardOverlayMode.none,
+                  ),
                   onLongPress: () =>
                       _setKeyboardMode(KeyboardOverlayMode.pcFull),
                 ),
@@ -637,7 +645,7 @@ class _SessionViewState extends State<SessionView>
                   : railExpanded
                   ? 0
                   : pad.bottom + foldedInset,
-              visibleHeight: _keyboardBar,
+              visibleHeight: _keyboardCover,
             ),
           ),
 
@@ -679,7 +687,7 @@ class _SessionViewState extends State<SessionView>
 class _DraggableOsd extends StatefulWidget {
   const _DraggableOsd({
     required this.controller,
-    required this.keyboardBar,
+    required this.keyboardCover,
     required this.precisionDockBoundsKey,
     required this.rightInset,
     required this.bottomInset,
@@ -692,8 +700,7 @@ class _DraggableOsd extends StatefulWidget {
 
   final RemoteSessionController controller;
 
-  /// Visible height of the keyboard bar above the system IME.
-  final ValueListenable<double> keyboardBar;
+  final ValueListenable<double> keyboardCover;
   final GlobalKey precisionDockBoundsKey;
   final double rightInset;
   final double bottomInset;
@@ -793,9 +800,11 @@ class _DraggableOsdState extends State<_DraggableOsd> {
         curve: Curves.easeOutCubic,
         padding: EdgeInsets.fromLTRB(pad.left + 8, pad.top + 8, right, bottom),
         child: ValueListenableBuilder<double>(
-          valueListenable: widget.keyboardBar,
-          builder: (context, bar, _) {
-            final keyboard = ime + bar;
+          valueListenable: widget.keyboardCover,
+          builder: (context, cover, _) {
+            final keyboard = cover > 0
+                ? math.max(ime, cover + widget.bottomInset)
+                : ime;
             // How far the keyboard (plus a 10dp gap) reaches into the area.
             final covered = keyboard > 0
                 ? math.max(0.0, keyboard + 10 - bottom)
