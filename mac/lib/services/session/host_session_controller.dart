@@ -1062,9 +1062,10 @@ class HostSessionController extends ChangeNotifier {
         );
       }
       String audioCandidates = '[]';
-      if (!fileOnly && settings.hostCaptureAudio &&
-          await _platform.supportsHostAudio() &&
-          attempt.active) {
+      final captureAudio = !fileOnly &&
+          settings.hostCaptureAudio &&
+          await _platform.supportsHostAudio();
+      if (captureAudio && attempt.active) {
         final audioKey = _engine.deriveAudioKey(material.aesKey32);
         if (audioKey != null) {
           try {
@@ -1295,7 +1296,7 @@ class HostSessionController extends ChangeNotifier {
         tag,
         viewOnly,
         settings.hostCaptureCursor,
-        audioTransport != null,
+        captureAudio,
         punched ? 5500 : 12000,
         capture,
       );
@@ -1310,7 +1311,7 @@ class HostSessionController extends ChangeNotifier {
           tag,
           viewOnly,
           settings.hostCaptureCursor,
-          audioTransport != null,
+          captureAudio,
           12000,
           capture,
         );
