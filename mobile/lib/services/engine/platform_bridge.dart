@@ -536,10 +536,7 @@ class PlatformBridge {
   Future<void> destroySurface(int textureId) async {
     if (!_hasMobileBridge) return;
     try {
-      await _methodChannel.invokeMethod(
-        'destroySurface',
-        Platform.isAndroid ? {'textureId': textureId} : null,
-      );
+      await _methodChannel.invokeMethod('destroySurface', {'textureId': textureId});
     } catch (_) {}
   }
 
