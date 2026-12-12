@@ -181,6 +181,8 @@ class _IncomingTransfer {
   final String summaryName;
   final Future<int?>? clipboardRevision;
 
+  bool get needsReceipt => type.isClipboardContent || type == AuxTransferType.fileBatch;
+
   int baseSeq = 0;
   int receivedBytes = 0;
   int lastActivityMs;
@@ -416,7 +418,7 @@ class AuxTransferChannel {
         .toList();
     for (final transfer in incomingBodies) {
       _incoming.remove(transfer.id);
-      _rememberClipboardRejection(transfer.id, _rejectDisabled);
+      _rememberRejection(transfer.id, _rejectDisabled);
       _sendTransferCancel(transfer.id, _rejectDisabled);
     }
     onClipboardStateChanged?.call(true, ClipboardTransferPhase.disabled);
@@ -709,13 +711,12 @@ class AuxTransferChannel {
             }
           }
           final inc = _incoming.remove(id);
-          if (inc != null && inc.type.isClipboardContent) {
+          if (inc != null && inc.needsReceipt) {
             final reason = data[5];
-            _rememberClipboardRejection(id, reason == 0 ? _rejectIoError : reason);
-            _receiver.endTransfer(
-              id,
-              data[5] == _rejectDisabled ? 'disabled' : 'failed',
-            );
+            _rememberRejection(id, reason == 0 ? _rejectIoError : reason);
+            if (inc.type.isClipboardContent) {
+              _receiver.endTransfer(id, reason == _rejectDisabled ? 'disabled' : 'failed');
+            }
           }
         }
         break;
@@ -814,7 +815,7 @@ class AuxTransferChannel {
       }
       if (previous != null && _incoming.remove(previous) != null) {
         unawaited(_cancelPendingClipboardWrite?.call());
-        _rememberClipboardRejection(previous, _rejectIoError);
+        _rememberRejection(previous, _rejectIoError);
         _sendTransferCancel(previous, _rejectIoError);
       }
     }
@@ -888,10 +889,9 @@ class AuxTransferChannel {
     }
 
     final inc = _incoming[id];
-    if (inc == null) return;
-    if (inc.type.isClipboardContent &&
-        (inc.baseSeq >= inc.totalChunks ||
-            chunkIndex >= inc.totalChunks ||
+    if (inc == null || inc.baseSeq >= inc.totalChunks) return;
+    if (inc.needsReceipt &&
+        (chunkIndex >= inc.totalChunks ||
             payload.length !=
                 (inc.totalBytes - chunkIndex * _chunkSize).clamp(
                   0,
@@ -916,7 +916,7 @@ class AuxTransferChannel {
     inc.chunksSinceAck++;
 
     if (inc.baseSeq >= inc.totalChunks) {
-      if (inc.type.isClipboardContent) inc.ackDirty = false;
+      inc.ackDirty = false;
       _completeIncoming(inc);
     } else if (inc.chunksSinceAck >= 6 || now - inc.lastAckSentMs >= 25) {
       final (low, high) = _buildSackMask(inc);
@@ -932,8 +932,12 @@ class AuxTransferChannel {
       unawaited(_completeClipboard(inc));
       return;
     }
+    if (inc.type == AuxTransferType.fileBatch) {
+      unawaited(_receiveFiles(inc));
+      return;
+    }
     _acknowledgeIncoming(inc);
-    unawaited(_finalizeIncoming(inc));
+    _finalizeIncoming(inc);
   }
 
   Future<void> _completeClipboard(_IncomingTransfer inc) async {
@@ -953,7 +957,7 @@ class AuxTransferChannel {
     if (_disposed || !identical(_incoming[inc.id], inc)) return;
     if (receipt == ClipboardReceipt.failed) {
       _incoming.remove(inc.id);
-      _rememberClipboardRejection(inc.id, _rejectIoError);
+      _rememberRejection(inc.id, _rejectIoError);
       _sendTransferCancel(inc.id, _rejectIoError);
     } else {
       _acknowledgeIncoming(inc, superseded: receipt == ClipboardReceipt.cancelled);
@@ -961,7 +965,7 @@ class AuxTransferChannel {
     _receiver.endTransfer(inc.id, receipt.name);
   }
 
-  void _rememberClipboardRejection(int id, int reason) {
+  void _rememberRejection(int id, int reason) {
     _recentlyCompleted[id] = (0, DateTime.now().millisecondsSinceEpoch, false, reason);
   }
 
@@ -1059,71 +1063,90 @@ class AuxTransferChannel {
     return getApplicationDocumentsDirectory();
   }
 
-  Future<void> _finalizeIncoming(_IncomingTransfer inc) async {
+  void _finalizeIncoming(_IncomingTransfer inc) {
     final bytes = inc.assembled.takeBytes();
     if (_disposed) return;
     if (inc.type == AuxTransferType.desktopWallpaper) {
       if (bytes.isNotEmpty && bytes.length == inc.totalBytes) {
         _desktopWallpaperCtrl.add(bytes);
       }
-    } else if (inc.type == AuxTransferType.portMapping) {
-      if (bytes.length >= 5) {
-        _portPacketCtrl.add(bytes);
-      }
-    } else if (inc.type == AuxTransferType.fileBatch && bytes.length >= 4) {
-      try {
-        final manifestLen = ByteData.sublistView(
-          bytes,
-        ).getUint32(0, Endian.little);
-        if (manifestLen > 0 && 4 + manifestLen <= bytes.length) {
-          final manifest =
-              jsonDecode(utf8.decode(bytes.sublist(4, 4 + manifestLen)))
-                  as Map<String, dynamic>;
-          final rawEntries = manifest['items'] ?? manifest['entries'];
-          final entries = rawEntries is List ? rawEntries : const <dynamic>[];
-          final dir = await _resolveReceiveBaseDir();
-          if (_disposed) return;
-          final outDir = Directory('${dir.path}/OsmiumReceived');
-          if (!await outDir.exists()) await outDir.create(recursive: true);
+    } else if (inc.type == AuxTransferType.portMapping && bytes.length >= 5) {
+      _portPacketCtrl.add(bytes);
+    }
+  }
 
-          var offset = 4 + manifestLen;
-          final savedPaths = <String>[];
-          for (final item in entries.whereType<Map<String, dynamic>>()) {
-            final rawRel =
-                (item['rel'] ?? item['relativePath'] ?? 'file.bin').toString();
-            final safeRel = _safeRelativePath(rawRel);
-            if (safeRel == null) continue;
-            final size = (item['size'] as num?)?.toInt() ?? 0;
-            final isDir = (item['dir'] ?? item['isDirectory']) == true;
-            if (size < 0 || offset + size > bytes.length) break;
-            final outPath = '${outDir.path}/$safeRel';
-            if (isDir) {
-              await Directory(outPath).create(recursive: true);
-              continue;
-            }
-            final outFile = File(outPath);
-            await outFile.parent.create(recursive: true);
-            await outFile.writeAsBytes(
-              Uint8List.sublistView(bytes, offset, offset + size),
-            );
-            savedPaths.add(outFile.path);
-            offset += size;
-          }
-          if (!_disposed && savedPaths.isNotEmpty) {
-            _filesReceivedCtrl.add(savedPaths);
-            _progressCtrl.add(
-              AuxTransferProgressEvent(
-                isOutgoing: false,
-                type: AuxTransferType.fileBatch,
-                summaryName: inc.summaryName,
-                transferredBytes: inc.totalBytes,
-                totalBytes: inc.totalBytes,
-                completed: true,
-              ),
-            );
-          }
+  Future<void> _receiveFiles(_IncomingTransfer inc) async {
+    final bytes = inc.assembled.takeBytes();
+    bool active() => !_disposed && identical(_incoming[inc.id], inc);
+    Directory? batch;
+    final savedPaths = <String>[];
+    try {
+      if (bytes.length != inc.totalBytes || bytes.length < 4) return;
+      final manifestLen = ByteData.sublistView(bytes).getUint32(0, Endian.little);
+      var offset = 4 + manifestLen;
+      if (offset > bytes.length) return;
+      final manifest = jsonDecode(utf8.decode(Uint8List.sublistView(bytes, 4, offset)));
+      if (manifest is! Map) return;
+      final entries = manifest['items'] ?? manifest['entries'];
+      if (entries is! List || entries.isEmpty) return;
+      final dir = await _resolveReceiveBaseDir();
+      if (!active()) return;
+      final outDir = Directory('${dir.path}/OsmiumReceived');
+      await outDir.create(recursive: true);
+      // A retry or another transfer with the same name must never replace a saved file.
+      batch = await outDir.createTemp('Transfer-');
+      for (final item in entries) {
+        if (!active() || item is! Map) return;
+        final name = item['rel'] ?? item['relativePath'];
+        final size = item['size'];
+        if (name is! String || size is! int ||
+            size < 0 || size > bytes.length - offset) {
+          return;
         }
-      } catch (_) {}
+        final path = _safeRelativePath(name);
+        if (path == null) return;
+        final output = '${batch.path}/$path';
+        if ((item['dir'] ?? item['isDirectory']) == true) {
+          if (size != 0) return;
+          await Directory(output).create(recursive: true);
+          continue;
+        }
+        final file = File(output);
+        await file.parent.create(recursive: true);
+        await file.create(exclusive: true);
+        await file.writeAsBytes(Uint8List.sublistView(bytes, offset, offset + size));
+        savedPaths.add(file.path);
+        offset += size;
+      }
+      if (offset != bytes.length || !active()) return;
+      batch = null;
+      _acknowledgeIncoming(inc);
+      if (savedPaths.isNotEmpty) _filesReceivedCtrl.add(savedPaths);
+      _progressCtrl.add(
+        AuxTransferProgressEvent(
+          isOutgoing: false,
+          type: AuxTransferType.fileBatch,
+          summaryName: inc.summaryName,
+          transferredBytes: inc.totalBytes,
+          totalBytes: inc.totalBytes,
+          completed: true,
+        ),
+      );
+    } on Exception {
+      // Report write and format failures through the same transfer receipt.
+    } finally {
+      if (active()) {
+        _incoming.remove(inc.id);
+        _rememberRejection(inc.id, _rejectIoError);
+        _sendTransferCancel(inc.id, _rejectIoError);
+      }
+      if (batch != null) {
+        try {
+          await batch.delete(recursive: true);
+        } on FileSystemException {
+          // The destination may have been removed during a transfer.
+        }
+      }
     }
   }
 
@@ -1200,10 +1223,10 @@ class AuxTransferChannel {
     }
     for (final id in expiredIn) {
       final inc = _incoming.remove(id);
-      if (inc == null || !inc.type.isClipboardContent) continue;
-      _rememberClipboardRejection(id, _rejectIoError);
+      if (inc == null || !inc.needsReceipt) continue;
+      _rememberRejection(id, _rejectIoError);
       _sendTransferCancel(id, _rejectIoError);
-      _receiver.endTransfer(id, 'failed');
+      if (inc.type.isClipboardContent) _receiver.endTransfer(id, 'failed');
     }
   }
 
