@@ -148,6 +148,7 @@ public sealed partial class P2PCoordinator
     internal async Task RunLanHostAsync(LanChannel channel, byte[] request, string peerName, string localName,
         Func<bool> isAuthorized, CancellationToken cancellation)
     {
+        bool viewOnly = !EffectiveAllowInputControl;
         ushort peerPort = BinaryPrimitives.ReadUInt16BigEndian(request);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         using var setup = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -204,7 +205,7 @@ public sealed partial class P2PCoordinator
             }
 
             var settings = _settings.Settings;
-            var config = CreateHostCaptureConfig(settings, viewOnly: false, isWebClient: false);
+            var config = CreateHostCaptureConfig(settings, viewOnly, isWebClient: false);
             config.AllowRemoteDriverMgmt = 0;
             bool virtualDisplay = settings.HostDisplayBehavior is HostDisplayBehavior.Extend or HostDisplayBehavior.Primary or
                 HostDisplayBehavior.Only;
@@ -234,6 +235,7 @@ public sealed partial class P2PCoordinator
             {
                 setup.Token.ThrowIfCancellationRequested();
                 if (HasActiveHostPipeline || !EffectiveAllowRemoteControl || !isAuthorized()) return;
+                if (config.AllowInputControl != 0 && !EffectiveAllowInputControl) return;
                 created = StartLanCapture(channel.PeerFingerprint, peerId, transport, lifetime, config, profile,
                     sessionInfo, displaySlot, isAuthorized);
                 if (created == null) return;
@@ -283,9 +285,10 @@ public sealed partial class P2PCoordinator
             finally { _hostNativeHandleLock.ExitReadLock(); }
         }, log: _log)
         {
+            GetHostAllowsFileTransfer = () => false,
             ValidateIncomingTransfer = (_, _) => AuxTransferRejectReason.Disabled
         };
-        if (ConfirmShellAsync is { } confirmShell)
+        if (config.AllowInputControl != 0 && ConfirmShellAsync is { } confirmShell)
         {
             aux.EnablePortMappingHost((_, _, _) => Task.FromResult(false), async (direct, cancellation) =>
             {
@@ -298,7 +301,7 @@ public sealed partial class P2PCoordinator
         {
             lock (_hostLock)
                 return _activeHostSessionId == sessionId && _hostSessionEstablished &&
-                    _settings.Settings.HostAllowInputControl && EffectiveAllowRemoteControl;
+                    EffectiveAllowInputControl;
         }
 
         var host = new LanHostSession(fingerprint, lifetime,
@@ -336,7 +339,7 @@ public sealed partial class P2PCoordinator
         _activeHostSessionId = sessionId;
         Volatile.Write(ref _activeHostPeerId, peerId);
         _activeHostDisplaySlot = displaySlot;
-        _hostViewOnlySession = false;
+        _hostViewOnlySession = config.AllowInputControl == 0;
         _hostSessionEstablished = false;
         _pendingHostSessionInfo = info;
         _pendingHostRefreshTempCode = false;

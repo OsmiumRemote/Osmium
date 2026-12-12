@@ -31,10 +31,12 @@ public sealed partial class P2PCoordinator : IDisposable
 
     private void OnIncomingConnect(IncomingConnectEventArgs args)
     {
-        _ = Task.Run(() => HandleIncomingConnectAsync(args));
+        // A later preference change may narrow this request, never grant it more access.
+        bool viewOnly = args.ViewOnlyRequested || !EffectiveAllowInputControl;
+        _ = Task.Run(() => HandleIncomingConnectAsync(args, viewOnly));
     }
 
-    private async Task HandleIncomingConnectAsync(IncomingConnectEventArgs args)
+    private async Task HandleIncomingConnectAsync(IncomingConnectEventArgs args, bool viewOnly)
     {
         if (args.SessionId.StartsWith(LanSessionPrefix, StringComparison.Ordinal)) return;
         string peerId = DeviceIdentity.NormalizeDeviceId(args.ClientDeviceId);
@@ -82,7 +84,7 @@ public sealed partial class P2PCoordinator : IDisposable
             }
             else
             {
-                await HandleIncomingHostConnectAsync(args, pending, previous);
+                await HandleIncomingHostConnectAsync(args, pending, previous, viewOnly);
             }
         }
         finally
@@ -96,7 +98,7 @@ public sealed partial class P2PCoordinator : IDisposable
     }
 
     private async Task HandleIncomingHostConnectAsync(IncomingConnectEventArgs args,
-        PendingIncomingPeer pending, PendingIncomingPeer? previous)
+        PendingIncomingPeer pending, PendingIncomingPeer? previous, bool requestedViewOnly)
     {
         var lifetime = pending.Lifetime.Token;
         string peerId = pending.PeerId;
@@ -313,13 +315,14 @@ public sealed partial class P2PCoordinator : IDisposable
             try
             {
                 pending.HandshakeStarted = true;
+                requestedViewOnly |= !EffectiveAllowInputControl;
                 await _signaling.SendConnectChallengeAsync(
                     args.SessionId,
                     args.ClientDeviceId,
                     Convert.ToBase64String(hostPubBytes),
                     (args.FileTransferOnly ? FileWorkspaceSignaling.ChallengePrefix : "") + Convert.ToBase64String(challengeNonce),
                     hostEncrypt,
-                    relayOnly: relayOnly);
+                    relayOnly: relayOnly, viewOnly: !args.FileTransferOnly && requestedViewOnly);
 
                 var (stunHost, stunPort) = relayOnly ? (null, (ushort)0) : GetStunEndpoint();
                 if (!relayOnly && _settings.Settings.StunPortOverride <= 0 &&
@@ -1075,7 +1078,10 @@ public sealed partial class P2PCoordinator : IDisposable
                     return;
                 }
 
-                bool viewOnly = args.ViewOnlyRequested;
+                bool isWebClient = args.WebRtcRequested ||
+                                   string.Equals(args.ClientName, "Osmium Web", StringComparison.Ordinal);
+                var hostCfg = CreateHostCaptureConfig(s, requestedViewOnly, isWebClient);
+                bool viewOnly = hostCfg.AllowInputControl == 0;
                 _hostViewOnlySession = viewOnly;
                 _hostRemoteSharedClipboardEnabled = false;
                 _hostRemoteFileTransferEnabled = false;
@@ -1083,10 +1089,6 @@ public sealed partial class P2PCoordinator : IDisposable
                 _hostRemoteMaxFileTransferMb = 256;
 
                 _ = Task.Run(() => WindowsClipboardHelper.CleanupOldStagingDirs(TimeSpan.FromHours(6)));
-
-                bool isWebClient = args.WebRtcRequested ||
-                                   string.Equals(args.ClientName, "Osmium Web", StringComparison.Ordinal);
-                var hostCfg = CreateHostCaptureConfig(s, viewOnly, isWebClient);
 
                 AuxTransferChannel? auxChannel = new AuxTransferChannel(
                     isController: false,
@@ -1096,7 +1098,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         try
                         {
                             IntPtr h;
-                            lock (_hostLock) h = _activeHostHandle;
+                            lock (_hostLock) h = _activeHostSessionId == args.SessionId ? _activeHostHandle : IntPtr.Zero;
                             if (h == IntPtr.Zero) return false;
                             return NativeMethods.Osmium_HostSendAuxData(h, data, len) != 0;
                         }
@@ -1126,16 +1128,16 @@ public sealed partial class P2PCoordinator : IDisposable
                     {
                         lock (_hostLock)
                             return _activeHostSessionId == args.SessionId && _hostSessionEstablished &&
-                                !_hostViewOnlySession && _settings.Settings.HostAllowInputControl && EffectiveAllowRemoteControl;
+                                EffectiveAllowInputControl;
                     }
                 }
 
                 auxChannel.GetHostAllowsFileTransfer = () =>
-                    !_hostViewOnlySession && _settings.Settings.HostAllowFileTransfer;
+                    !viewOnly && EffectiveAllowInputControl && _settings.Settings.HostAllowFileTransfer;
 
                 auxChannel.ValidateIncomingTransfer = (type, totalBytes) =>
                 {
-                    if (_hostViewOnlySession) return AuxTransferRejectReason.Disabled;
+                    if (viewOnly || !EffectiveAllowInputControl) return AuxTransferRejectReason.Disabled;
 
                     if (type == AuxTransferType.FileBatch)
                     {
@@ -1157,7 +1159,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 };
 
                 var clipboard = new WindowsClipboardSync(auxChannel,
-                    isActive: () => !_hostViewOnlySession,
+                    isActive: () => !viewOnly && EffectiveAllowInputControl,
                     canShare: () => _hostRemoteSharedClipboardEnabled,
                     imagesEnabled: () => _settings.Settings.SharedClipboardSyncImages,
                     maxBytes: () => (long)Math.Clamp(_settings.Settings.SharedClipboardMaxSizeMb, 0, 64) * 1024 * 1024,
@@ -1171,6 +1173,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
                 auxChannel.RemoteFeatureConfigReceived += cfg =>
                 {
+                    if (viewOnly || !ReferenceEquals(Volatile.Read(ref _hostAuxChannel), auxChannel)) return;
                     _hostRemoteSharedClipboardEnabled = cfg.SharedClipboardEnabled;
                     _hostRemoteFileTransferEnabled = cfg.FileTransferEnabled;
                     _hostRemoteFileTransferDirection = (int)cfg.FileTransferDirection;
@@ -1182,7 +1185,8 @@ public sealed partial class P2PCoordinator : IDisposable
                     clipboard.Check(refreshFiles: true);
                 };
 
-                clipboard.Bind(OnClipboardThread);
+                // Binding also enables on-demand file clipboard messages, independently of FileBatch.
+                if (!viewOnly) clipboard.Bind(OnClipboardThread);
 
                 _hostStatsDelegate = (in OsmiumHostStats stats) =>
                 {
@@ -1218,7 +1222,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 {
                     if (dataPtr == IntPtr.Zero || length <= 0) return;
                     var ch = Volatile.Read(ref _hostAuxChannel);
-                    if (ch == null) return;
+                    if (!ReferenceEquals(ch, auxChannel)) return;
                     byte[] copy = new byte[length];
                     System.Runtime.InteropServices.Marshal.Copy(dataPtr, copy, 0, length);
                     ch.HandleIncomingPacket(copy);
@@ -1281,6 +1285,7 @@ public sealed partial class P2PCoordinator : IDisposable
                     NativeMethods.Osmium_ConfigureTransportP2pUpgrade(transport, 1, recoveryStunHost,
                         recoveryStunPort, GetEffectiveRelayUpgradeInitialDelayMs(), GetEffectiveRelayUpgradeIntervalMs());
                 }
+                if (!EffectiveAllowRemoteControl || (!viewOnly && !EffectiveAllowInputControl)) return;
                 if (NativeMethods.Osmium_StartHostSession(transport, in hostCfg, in negotiatedProfile, in callbacks,
                         out startingHostHandle, fixedFrameRate: s.HostFixedFrameRate) == 0 ||
                     startingHostHandle == IntPtr.Zero)
@@ -1635,7 +1640,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
             if (auxCh != null)
             {
-                StartHostClipboardWatcher();
+                if (!_hostViewOnlySession) StartHostClipboardWatcher();
                 SendHostDesktopWallpaper(auxCh);
             }
 

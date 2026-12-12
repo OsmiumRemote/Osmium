@@ -7,6 +7,7 @@ public sealed partial class P2PCoordinator
 {
     private OsmiumHostConfig CreateHostCaptureConfig(OsmiumSettings settings, bool viewOnly, bool isWebClient)
     {
+        bool allowInput = !viewOnly && settings.HostAllowInputControl && EffectiveAllowRemoteControl;
         var audioMode = isWebClient ? OsmiumHostAudioMode.Mixed : OsmiumHostAudioMode.Music;
         return new OsmiumHostConfig
         {
@@ -19,9 +20,9 @@ public sealed partial class P2PCoordinator
             CodecPreference = (int)settings.HostCodec,
             EncoderPreference = (int)settings.HostEncoderMode,
             CaptureAudio = (int)(settings.HostCaptureAudio ? audioMode : OsmiumHostAudioMode.Disabled),
-            AllowInputControl = !viewOnly && settings.HostAllowInputControl ? 1 : 0,
+            AllowInputControl = allowInput ? 1 : 0,
             CaptureCursor = settings.HostCaptureCursor ? 1 : 0,
-            AllowRemoteDriverMgmt = !viewOnly && settings.HostAllowRemoteDriverMgmt ? 1 : 0,
+            AllowRemoteDriverMgmt = allowInput && settings.HostAllowRemoteDriverMgmt ? 1 : 0,
             RequireLocalDriverConfirm = settings.HostRequireDriverConfirm ? 1 : 0,
             WakeDisplayOnConnect = settings.HostWakeDisplayOnConnect ? 1 : 0,
             PreferredEncoderGpuId = string.IsNullOrWhiteSpace(settings.PreferredEncoderGpuId)

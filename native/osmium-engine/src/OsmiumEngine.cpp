@@ -3703,6 +3703,16 @@ namespace
                     }
                 }
 
+                // These controls bypass the input injector. Keep stream and display selection available to viewers.
+                if (!ctx->config.allowInputControl &&
+                    (type == proto::AppPacketType::ControlSystemAction ||
+                     type == proto::AppPacketType::ControlMouseMode ||
+                     type == proto::AppPacketType::ControlTextFocus ||
+                     type == proto::AppPacketType::ControlKeyboard ||
+                     type == proto::AppPacketType::ControlVirtualAudio ||
+                     type == proto::AppPacketType::ClientMicAudioFrame))
+                    continue;
+
                 if (type == proto::AppPacketType::VideoIdrRequest)
                 {
                     const auto route = static_cast<TransportRoute>(ctx->transport->GetTransportRoute());
@@ -4178,7 +4188,8 @@ namespace
             if (r == 0 || plain.size() < sizeof(proto::AppPacketHeader)) continue;
 
             auto type = static_cast<proto::AppPacketType>(plain[0]);
-            if (type == proto::AppPacketType::ClientMicAudioFrame && plain.size() >= sizeof(proto::AudioFrameHeader))
+            if (ctx->config.allowInputControl && type == proto::AppPacketType::ClientMicAudioFrame &&
+                plain.size() >= sizeof(proto::AudioFrameHeader))
             {
                 const auto* hdr = reinterpret_cast<const proto::AudioFrameHeader*>(plain.data());
                 if (plain.size() >= sizeof(proto::AudioFrameHeader) + hdr->payloadBytes)

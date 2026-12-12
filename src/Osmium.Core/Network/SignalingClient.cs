@@ -1250,7 +1250,8 @@ public sealed partial class SignalingClient : IDisposable
         string hostChallengeNonceBase64,
         bool enableEncryption = true,
         bool webrtcSupported = true,
-        bool relayOnly = false)
+        bool relayOnly = false,
+        bool viewOnly = false)
     {
         await SendJsonAsync(new
         {
@@ -1262,6 +1263,7 @@ public sealed partial class SignalingClient : IDisposable
             boundAuth = true,
             enableEncryption,
             webrtcSupported,
+            viewOnly,
             relayOnly
         });
     }
