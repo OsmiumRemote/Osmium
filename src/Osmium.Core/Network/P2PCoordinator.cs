@@ -406,6 +406,7 @@ public sealed class RemoteSessionLaunchArgs
 
     public bool Encrypted { get; init; }
     public bool IsLan { get; init; }
+    public bool ViewOnly { get; init; }
 
     public Action<IntPtr>? OnClientHandleReady
     {
@@ -1867,6 +1868,12 @@ public sealed partial class P2PCoordinator : IDisposable
                 var s = _settings.Settings;
                 var clientCfg = CreateClientConfig(normalizedTarget,
                     $"Osmium - {challenge.HostName} ({DeviceIdentity.FormatDeviceId(normalizedTarget)})");
+                bool viewer = !fileTransferOnly && (viewOnly || challenge.ViewOnly);
+                if (viewer)
+                {
+                    clientCfg.EnableVirtualMic = clientCfg.EnableVirtualSpeaker = 0;
+                    clientCfg.LocalMicDeviceId = null;
+                }
                 if (transportRoute == 4)
                     clientCfg.BitrateKbps = Math.Min(clientCfg.BitrateKbps, _signaling.RelayBitrateLimitKbps(sessionId));
 
@@ -2009,8 +2016,9 @@ public sealed partial class P2PCoordinator : IDisposable
                             : (!string.IsNullOrWhiteSpace(challenge.ControllerUserName)
                                 ? challenge.ControllerUserName
                                 : _account.GetEffectiveLocalDeviceName()));
-                    string displayHeader = Tr("Session_WhoControllingWhomFmt", "{0} is controlling {1}", controllerWho,
-                        hostWhom);
+                    string displayHeader = viewer
+                        ? $"{Tr("Peer_ViewOnlyAction", "View only")} · {hostWhom}"
+                        : Tr("Session_WhoControllingWhomFmt", "{0} is controlling {1}", controllerWho, hostWhom);
                     if (!string.IsNullOrWhiteSpace(_signaling.ResolvedServerIp))
                     {
                         sigIp = _signaling.ResolvedServerIp;
@@ -2035,6 +2043,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         SignalingServerHost = sigHost,
                         SignalingServerIp = sigIp,
                         InitialConfig = clientCfg,
+                        ViewOnly = viewer,
                         KcpEnabled = effectiveKcp,
                         Encrypted = clientEncrypt,
                     };
@@ -2087,6 +2096,9 @@ public sealed partial class P2PCoordinator : IDisposable
 
                     return (true, Tr("Conn_SessionEnded", "Session ended"));
                 }
+
+                // The legacy SDL window always forwards input.
+                if (viewer) return (false, Tr("Session_ViewOnlyUnavailable", "Unable to start a view-only session."));
 
                 // Kept as locals (not fields) so concurrent sessions each own their native
                 // callbacks; a shared field would drop the delegate of the session started first

@@ -439,6 +439,11 @@ OSMIUM_API int32_t Osmium_StartClientEmbedded(
     const OsmiumClientCallbacks* callbacks,
     void** outClientHandle);
 
+// View-only is fixed before the first control packet or input worker can start.
+OSMIUM_API int32_t Osmium_StartViewerEmbedded(
+    void* transport, void* swapChainPanelIUnknown, int32_t initialWidth, int32_t initialHeight, float dpiScale,
+    const OsmiumClientConfig* config, const OsmiumClientCallbacks* callbacks, void** outClientHandle);
+
 OSMIUM_API void Osmium_StopClientEmbedded(void* clientHandle);
 OSMIUM_API int32_t Osmium_AttachClientAudioTransport(void* clientHandle, void* audioTransport);
 OSMIUM_API void Osmium_ClientResize(void* clientHandle, int32_t width, int32_t height, float dpiScale);

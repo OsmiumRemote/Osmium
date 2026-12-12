@@ -172,6 +172,7 @@ public sealed class ExtendedDisplayInviteReplyEventArgs : EventArgs
 
 public sealed class ConnectChallengeEventArgs : EventArgs
 {
+    public bool ViewOnly { get; init; }
     public bool BoundAuth { get; init; }
 
     public bool EncryptionRequired

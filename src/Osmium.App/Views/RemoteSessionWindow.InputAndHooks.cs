@@ -511,7 +511,7 @@ public sealed partial class RemoteSessionWindow : Window
             EnumChildWindows(_hwnd, _enumChildDel, IntPtr.Zero);
         }
 
-        AttachClipboardListener();
+        if (!IsViewOnly) AttachClipboardListener();
     }
 
     private void EnsureRawInputRegistration()

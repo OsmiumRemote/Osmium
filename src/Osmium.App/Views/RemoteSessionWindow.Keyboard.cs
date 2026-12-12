@@ -30,7 +30,7 @@ public sealed partial class RemoteSessionWindow
     private bool CanUseLocalKeyboardShortcuts => _sessionUiStarted && !_isClosed && !_hiddenByBossKey &&
         IsKeyboardWindowForeground(_hwnd) && !IsTextInputFocused();
 
-    private bool IsRemoteKeyboardInputEnabled => _clientHandle != IntPtr.Zero && !_remoteSessionEnded && !_linkInterrupted &&
+    private bool IsRemoteKeyboardInputEnabled => !IsViewOnly && _clientHandle != IntPtr.Zero && !_remoteSessionEnded && !_linkInterrupted &&
         _openFlyoutCount == 0 && _hostStatus.Keyboard?.InputAllowed != false;
 
     private bool CanForwardKeyboard => IsRemoteKeyboardInputEnabled && CanUseLocalKeyboardShortcuts;
@@ -102,6 +102,7 @@ public sealed partial class RemoteSessionWindow
 
     private void SyncSessionKeyboardCapture()
     {
+        if (IsViewOnly) return;
         if (!CanUseLocalKeyboardShortcuts)
         {
             StopSessionKeyboardCapture();
@@ -204,6 +205,7 @@ public sealed partial class RemoteSessionWindow
 
     private void UpdateKeyboardStatus()
     {
+        if (IsViewOnly) return;
         UpdateKeyboardMenu();
         if (_clientHandle == IntPtr.Zero || !HasPhysicalKeyboardProtocol) return;
         bool requested = _preferVirtualKeyboard && CanRequestVirtualKeyboard;

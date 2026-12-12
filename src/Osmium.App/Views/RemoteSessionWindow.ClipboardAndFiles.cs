@@ -21,7 +21,7 @@ public sealed partial class RemoteSessionWindow : Window
     internal string MappingDeviceName => string.IsNullOrEmpty(_launchArgs.TargetDeviceName)
         ? _launchArgs.HostName
         : _launchArgs.TargetDeviceName;
-    internal bool TransferSessionReady => !_isClosed && !_remoteSessionEnded && _clientHandle != IntPtr.Zero;
+    internal bool TransferSessionReady => !IsViewOnly && !_isClosed && !_remoteSessionEnded && _clientHandle != IntPtr.Zero;
     internal PortMappingClient? PortMapping => TransferSessionReady && !_launchArgs.IsLan ? _portMapping : null;
     private PortMappingClient? ShellMapping => TransferSessionReady ? _portMapping : null;
     internal bool IsDirectTransferRoute => TransferSessionReady && Volatile.Read(ref _uploadRoute) is >= 1 and <= 3;
@@ -332,8 +332,11 @@ public sealed partial class RemoteSessionWindow : Window
     internal bool OwnsClipboardWindow(IntPtr window) => _hwnd != IntPtr.Zero &&
         (window == _hwnd || GetAncestor(window, GaRoot) == _hwnd || GetAncestor(window, GaRootOwner) == _hwnd);
 
-    private void RememberClipboardOnDeactivation() =>
-        Volatile.Write(ref _clipboardSequenceOnDeactivation, WindowsClipboardHelper.GetSequenceNumber());
+    private void RememberClipboardOnDeactivation()
+    {
+        if (!IsViewOnly)
+            Volatile.Write(ref _clipboardSequenceOnDeactivation, WindowsClipboardHelper.GetSequenceNumber());
+    }
 
     private uint? GetControllerClipboardSequenceForIncoming()
     {

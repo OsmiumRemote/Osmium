@@ -439,6 +439,7 @@
   <data name="Session_DefaultHostTitle" xml:space="preserve"><value>远程设备</value></data>
   <data name="Session_WaitingVideo" xml:space="preserve"><value>正在建立远程桌面画面...</value></data>
   <data name="Session_PipelineInitFailed" xml:space="preserve"><value>无法初始化WinUI 3 D3D11视频渲染管线</value></data>
+  <data name="Session_ViewOnlyUnavailable" xml:space="preserve"><value>无法启动仅观看会话，请检查客户端版本。</value></data>
   <data name="Session_MenuTooltip" xml:space="preserve"><value>控制菜单</value></data>
   <data name="Session_MenuTitle" xml:space="preserve"><value>远程控制与会话参数</value></data>
   <data name="Session_ViewResTitle" xml:space="preserve"><value>画面查看分辨率</value></data>

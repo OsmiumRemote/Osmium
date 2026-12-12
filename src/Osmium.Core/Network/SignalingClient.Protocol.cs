@@ -606,6 +606,7 @@ public sealed partial class SignalingClient : IDisposable
                 {
                     var args = new ConnectChallengeEventArgs
                     {
+                        ViewOnly = root.TryGetProperty("viewOnly", out var viewOnly) && viewOnly.ValueKind == JsonValueKind.True,
                         SessionId = root.GetProperty("sessionId").GetString() ?? string.Empty,
                         HostDeviceId = root.GetProperty("hostDeviceId").GetString() ?? string.Empty,
                         HostName = root.TryGetProperty("hostName", out var hn)

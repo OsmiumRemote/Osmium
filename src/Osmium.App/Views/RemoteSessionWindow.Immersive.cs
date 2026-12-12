@@ -49,7 +49,7 @@ public sealed partial class RemoteSessionWindow
         _isImmersiveFullscreen = true;
         SetFullscreenState(true);
         CollapseFullscreenBar();
-        if (GetDesktopPairLayout() == null) return;
+        if (IsViewOnly || GetDesktopPairLayout() == null) return;
 
         ReleaseHeldRemoteInput(includeKeys: false);
         _desktopPairRestoring = false;

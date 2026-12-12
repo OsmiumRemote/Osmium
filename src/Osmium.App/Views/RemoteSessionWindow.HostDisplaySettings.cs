@@ -28,6 +28,7 @@ public sealed partial class RemoteSessionWindow
 
     private void UpdateHostDisplaySettings(HostSystemDisplayDto display)
     {
+        if (IsViewOnly) return;
         if (_systemDisplay is { } previous && previous.Token == display.Token &&
             previous.Index == display.Index && previous.Scale == display.Scale &&
             previous.RefreshRate == display.RefreshRate && previous.HdrSupported == display.HdrSupported &&
