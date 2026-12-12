@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -915,11 +916,11 @@ void Host::Run() {
                 reconfigure = false;
                 const auto result = RunCapture(recoveryDeadline);
                 if (result == CaptureResult::Ended || Stopping()) break;
-                if (result == CaptureResult::Reconfigure) continue;
                 if (result == CaptureResult::Failed || !HasCapturePermission()) {
                     status.store(-2);
                     break;
                 }
+                if (result == CaptureResult::Reconfigure) continue;
                 if (recoveryDeadline == 0) {
                     ReleaseInput();
                     wakeDisplay();
@@ -971,18 +972,31 @@ void Host::HidePrivacyScreen() {
 
 CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
     if (@available(macOS 12.3, *)) {
-        const auto captureFailure = [&](NSError* error) {
+        const auto captureFailure = [&](std::initializer_list<NSError*> errors, bool paired = false, bool starting = false) {
             if (Stopping()) return CaptureResult::Ended;
-            const bool captureError = [error.domain isEqualToString:SCStreamErrorDomain];
-            if (captureError && error.code == SCStreamErrorUserStopped) return CaptureResult::Ended;
-            if ((captureError && (error.code == SCStreamErrorUserDeclined || error.code == SCStreamErrorMissingEntitlements)) ||
-                !HasCapturePermission()) return CaptureResult::Failed;
+            // Either display can be stopped while the other one reports an unrelated error.
+            bool denied = false;
             bool stoppedBySystem = false;
+            for (NSError* error : errors) {
+                if (![error.domain isEqualToString:SCStreamErrorDomain]) continue;
+                if (error.code == SCStreamErrorUserStopped) return CaptureResult::Ended;
+                if (error.code == SCStreamErrorUserDeclined || error.code == SCStreamErrorMissingEntitlements) denied = true;
 #if defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
-            if (@available(macOS 15.0, *)) {
-                stoppedBySystem = captureError && error.code == SCStreamErrorSystemStoppedStream;
-            }
+                if (@available(macOS 15.0, *)) {
+                    if (error.code == SCStreamErrorSystemStoppedStream) stoppedBySystem = true;
+                }
 #endif
+            }
+            if (denied || !HasCapturePermission()) return CaptureResult::Failed;
+            if (paired) {
+                desktopPairRequested = false;
+                return CaptureResult::Reconfigure;
+            }
+            if (starting && hdrActive && !hdrFallback) {
+                hdrFallback = true;
+                hdrActive = false;
+                return CaptureResult::Reconfigure;
+            }
             const auto target = display == kCGNullDirectDisplay ? CGMainDisplayID() : display;
             if (!isExtendedDisplay && (recoveryDeadline != 0 || ScreenIsLocked() ||
                 DisplayUnavailable(target) || stoppedBySystem)) return CaptureResult::Interrupted;
@@ -1029,7 +1043,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(150));
             }
             if (!selected) {
-                return captureFailure(nil);
+                return captureFailure({});
             }
             displays.clear();
             displays.push_back(targetDisplayId);
@@ -1044,8 +1058,8 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                     contentError = error;
                     dispatch_semaphore_signal(ready);
                 }];
-            if (!wait(ready)) return captureFailure(nil);
-            if (!content.displays.count) return captureFailure(contentError);
+            if (!wait(ready)) return captureFailure({});
+            if (!content.displays.count) return captureFailure({contentError});
             displays.clear();
             const auto primary = CGMainDisplayID();
             for (SCDisplay* screen in content.displays) displays.push_back(screen.displayID);
@@ -1106,11 +1120,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
         if (!selected || (privacyRequested && !filter)) return CaptureResult::Failed;
         if (!SetupEncoder()) {
             ResetEncoder();
-            if (paired) {
-                desktopPairRequested = false;
-                return CaptureResult::Reconfigure;
-            }
-            return captureFailure(nil);
+            return captureFailure({}, paired);
         }
         auto* config = [SCStreamConfiguration new];
         if (paired) {
@@ -1205,7 +1215,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
         bool startCompleted = wait(started);
         SCStream* secondaryStream = nil;
         OsmiumCaptureOutput* secondaryOutput = nil;
-        if (paired && startCompleted && captureOK && !Stopping() && secondary) {
+        if (paired && startCompleted && captureOK && !Stopping() && !output.captureError && secondary) {
             auto* secondaryConfig = [SCStreamConfiguration new];
             secondaryConfig.width = desktopPairCaptureSize.width[1];
             secondaryConfig.height = desktopPairCaptureSize.height[1];
@@ -1228,10 +1238,11 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                 }];
                 startCompleted = wait(secondaryReady);
             }
-        } else if (paired) {
+        } else if (paired && startCompleted) {
             captureOK = NO;
         }
-        if (startCompleted && captureOK && !Stopping()) {
+        const bool running = startCompleted && captureOK && !Stopping();
+        if (running) {
             if (privacyRequested && !privacyScreen && !ShowPrivacyScreen()) {
                 privacyRequested = false;
                 reconfigure = true;
@@ -1242,11 +1253,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             std::vector<uint8_t> packet;
             while (!Stopping() && !reconfigure) {
                 @autoreleasepool {
-                    if (NSError* error = output.captureError ?: secondaryOutput.captureError) {
-                        if (paired) desktopPairRequested = false;
-                        result = paired ? CaptureResult::Reconfigure : captureFailure(error);
-                        break;
-                    }
+                    if (output.captureError || secondaryOutput.captureError) break;
                     const int received = transport.ReceiveEncrypted(packet, 25);
                     const auto now = MobileTransport::NowMillis();
                     if (Stopping() || received < 0 || now - lastRx >= (OnRelay() ? 35000 : 15000)) break;
@@ -1337,21 +1344,12 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                 }
             }
             if (!Stopping() && reconfigure && result == CaptureResult::Ended) result = CaptureResult::Reconfigure;
-        } else if (!Stopping()) {
-            NSError* error = startCompleted && startError ? startError : outputError;
-            if (!error) error = output.captureError;
-            result = captureFailure(error);
-            if (paired && !Stopping()) {
-                desktopPairRequested = false;
-                result = CaptureResult::Reconfigure;
-            }
-            const bool accessDenied = [error.domain isEqualToString:SCStreamErrorDomain] &&
-                (error.code == SCStreamErrorUserDeclined || error.code == SCStreamErrorMissingEntitlements);
-            if (result != CaptureResult::Ended && hdrActive && !hdrFallback && !accessDenied && HasCapturePermission()) {
-                hdrFallback = true;
-                hdrActive = false;
-                result = CaptureResult::Reconfigure;
-            }
+        }
+        NSError* primaryError = output.captureError;
+        NSError* secondaryError = secondaryOutput.captureError;
+        if (!running || primaryError || secondaryError) {
+            result = captureFailure({startCompleted ? startError : nil, outputError, primaryError, secondaryError},
+                                    paired, !running);
         }
         if (frameTimer) dispatch_source_cancel(frameTimer);
         @synchronized (output) { output.host = nullptr; }
