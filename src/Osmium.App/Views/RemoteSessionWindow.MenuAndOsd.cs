@@ -970,18 +970,9 @@ public sealed partial class RemoteSessionWindow : Window
         if (_isUpdatingUi) return;
         if (sender is RadioMenuFlyoutItem { Tag: ScaleOption opt })
         {
-            if (opt.Percent == 100)
-            {
-                _targetScalePercent = 100;
-                _targetCustomWidth = 0;
-                _targetCustomHeight = 0;
-            }
-            else
-            {
-                _targetCustomWidth = opt.TargetW;
-                _targetCustomHeight = opt.TargetH;
-                _targetScalePercent = opt.Percent > 0 ? opt.Percent : 100;
-            }
+            _targetCustomWidth = opt.TargetW;
+            _targetCustomHeight = opt.TargetH;
+            _targetScalePercent = opt.Percent > 0 ? opt.Percent : 100;
 
             App.Engine.SettingsService.Settings.ClientScalePercent = _targetScalePercent;
             SaveSessionProfile();

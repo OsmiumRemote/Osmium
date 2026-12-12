@@ -96,22 +96,13 @@ public sealed partial class SettingsService
                 Settings = new OsmiumSettings();
             }
 
-            if (Settings.SettingsSchemaVersion < 2)
-            {
-                if (Settings.TargetWidth == 1920 && Settings.TargetHeight == 1080)
-                {
-                    Settings.TargetWidth = 0;
-                    Settings.TargetHeight = 0;
-                }
-
-                Settings.SettingsSchemaVersion = 2;
-            }
-
             if (Settings.SettingsSchemaVersion < 3)
             {
                 Settings.HostAllowPrivacyScreen = true;
                 Settings.SettingsSchemaVersion = 3;
             }
+
+            NormalizeStreamPreferences();
 
             DeviceIdentity? loadedIdentity = TryLoadEncryptedIdentity(_identityPath, _isServiceHostMode);
             if (loadedIdentity == null && File.Exists(_legacyIdentityPath))
@@ -129,6 +120,29 @@ public sealed partial class SettingsService
             Identity.EnsureValid();
             SaveIdentity();
             SaveSettings();
+        }
+    }
+
+    private void NormalizeStreamPreferences()
+    {
+        const int legacyHostFps = -1;
+        if (Settings.TargetWidth <= 0 || Settings.TargetHeight <= 0)
+        {
+            Settings.TargetWidth = OsmiumSettings.DefaultStreamWidth;
+            Settings.TargetHeight = OsmiumSettings.DefaultStreamHeight;
+        }
+        if (Settings.Fps == legacyHostFps) Settings.Fps = OsmiumSettings.LocalDisplayFps;
+
+        Settings.RemoteSessionProfiles ??= new(StringComparer.Ordinal);
+        foreach (var profile in Settings.RemoteSessionProfiles.Values)
+        {
+            if (profile == null) continue;
+            if (profile.TargetWidth <= 0 || profile.TargetHeight <= 0)
+            {
+                profile.TargetWidth = Settings.TargetWidth;
+                profile.TargetHeight = Settings.TargetHeight;
+            }
+            if (profile.Fps == legacyHostFps) profile.Fps = OsmiumSettings.LocalDisplayFps;
         }
     }
 

@@ -879,6 +879,7 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
     final s = widget.settings;
     final ctrl = widget.controller;
     final displays = ctrl.hostStatus.displays;
+    final extendedDisplay = widget.onChangeExtendedDisplayResolution != null;
     final applyVideo = widget.onSettingsChanged;
 
     return SessionGroup(
@@ -934,23 +935,21 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
                     : context.l10n.extendedDisplayChange,
               ),
             ),
-          )
-        else ...[
-          _streamDisplayRow(
-            label: context.l10n.streamResolution,
-            options: s.streamResolutionOptions,
-            fixedLabel: streamResolutionLabel,
-            onSelect: (option) =>
-                applyVideo(widget.settings.withStreamResolution(option)),
           ),
-          _streamDisplayRow(
-            label: context.l10n.frameRate,
-            options: s.streamFrameRateOptions,
-            fixedLabel: streamFrameRateLabel,
-            onSelect: (option) =>
-                applyVideo(widget.settings.withStreamFrameRate(option)),
-          ),
-        ],
+        _streamDisplayRow(
+          label: context.l10n.streamResolution,
+          options: s.streamResolutionOptions(extendedDisplay: extendedDisplay),
+          fixedLabel: streamResolutionLabel,
+          onSelect: (option) =>
+              applyVideo(widget.settings.withStreamResolution(option)),
+        ),
+        _streamDisplayRow(
+          label: context.l10n.frameRate,
+          options: s.streamFrameRateOptions(extendedDisplay: extendedDisplay),
+          fixedLabel: streamFrameRateLabel,
+          onSelect: (option) =>
+              applyVideo(widget.settings.withStreamFrameRate(option)),
+        ),
         _panelDivider(),
         SessionToggleRow(
           label: context.l10n.autoBitrate,

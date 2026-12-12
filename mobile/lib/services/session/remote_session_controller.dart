@@ -22,6 +22,7 @@ import 'package:osmium_mobile/core/models/host_status.dart';
 import 'package:osmium_mobile/core/models/osmium_settings.dart';
 import 'package:osmium_mobile/core/models/port_mapping_rule.dart';
 import 'package:osmium_mobile/core/models/remote_session_profile.dart';
+import 'package:osmium_mobile/core/models/stream_display_options.dart';
 import 'package:osmium_mobile/services/engine/osmium_engine.dart';
 import 'package:osmium_mobile/services/engine/platform_bridge.dart';
 import 'package:osmium_mobile/services/signaling/signaling_client.dart';
@@ -800,38 +801,27 @@ class RemoteSessionController extends ChangeNotifier {
       final preStunHost = punchEnabled ? signaling.advertisedStunHost : null;
       final preStunPort = punchEnabled ? signaling.advertisedStunPort : 0;
 
-      final needsNativeExtSpec =
-          req.extendedDisplay &&
-          (req.extendedDisplayWidth <= 0 ||
-              req.extendedDisplayHeight <= 0 ||
-              req.extendedDisplayRefreshRate <= 0);
-      final nativeExtSpec = needsNativeExtSpec
-          ? await resolveNativeExtendedDisplaySpec(platformBridge)
-          : null;
+      final localDisplay = await resolveNativeExtendedDisplaySpec(platformBridge);
       if (aborted()) return;
-      if (!req.extendedDisplay) {
-        final display = await resolveNativeExtendedDisplaySpec(platformBridge);
-        if (aborted()) return;
-        _controllerDisplay = display;
-      }
+      _controllerDisplay = localDisplay;
       final extWidth = req.extendedDisplay
           ? ((req.extendedDisplayWidth > 0
                     ? req.extendedDisplayWidth
-                    : nativeExtSpec!.width)
+                    : localDisplay.width)
                 .clamp(320, OsmiumConstants.maxStreamWidth) &
               ~1)
           : 0;
       final extHeight = req.extendedDisplay
           ? ((req.extendedDisplayHeight > 0
                     ? req.extendedDisplayHeight
-                    : nativeExtSpec!.height)
+                    : localDisplay.height)
                 .clamp(320, OsmiumConstants.maxStreamHeight) &
               ~1)
           : 0;
       final extRefreshHz = req.extendedDisplay
           ? (req.extendedDisplayRefreshRate > 0
                   ? req.extendedDisplayRefreshRate
-                  : nativeExtSpec!.refreshRate)
+                  : localDisplay.refreshRate)
               .clamp(30, OsmiumConstants.maxStreamFps)
           : 0;
       var extPhysicalWidthMm = 0;
@@ -866,14 +856,7 @@ class RemoteSessionController extends ChangeNotifier {
           refreshRate: extRefreshHz,
         );
       }
-      final effectiveSettings = req.extendedDisplay
-          ? _settings.copyWith(
-              desiredWidth: extWidth,
-              desiredHeight: extHeight,
-              desiredFps: extRefreshHz,
-              enableHdr: !Platform.isAndroid && _settings.enableHdr,
-            )
-          : _resolveVideoSettings();
+      final effectiveSettings = _resolveVideoSettings();
 
       preTransportFuture = _engineOpRunner<(int, String)?>(
         _createTransportOp(engineFactory, preStunHost, preStunPort),
@@ -1407,10 +1390,18 @@ class RemoteSessionController extends ChangeNotifier {
       }
       _sessionRelayToken = sessionToken;
       _relayPreferred = relayOnly;
-      _lastVideoParams = _videoParams(effectiveSettings);
+      final overrideDisplayParams = req.extendedDisplay &&
+          (effectiveSettings.desiredWidth != extWidth ||
+              effectiveSettings.desiredHeight != extHeight ||
+              effectiveSettings.desiredFps != extRefreshHz);
       _applyDisplayFrameRate(surface.textureId, effectiveSettings.desiredFps);
-      if (effectiveSettings.enableYuv444) {
-        _sendVideoParams(onRelay: usedRelay, keepSizeAndFps: true);
+      if (overrideDisplayParams) {
+        _sendVideoParams(onRelay: usedRelay);
+      } else {
+        _lastVideoParams = _videoParams(effectiveSettings);
+        if (effectiveSettings.enableYuv444) {
+          _sendVideoParams(onRelay: usedRelay, keepSizeAndFps: true);
+        }
       }
       if (usedRelay) _watchVideoRoute(epoch, _transportHandle!);
 
@@ -2239,9 +2230,9 @@ class RemoteSessionController extends ChangeNotifier {
               if (next.activeDisplayIndex != prev.activeDisplayIndex) {
                 _clearPendingHostDisplayScale();
               }
-              if (!isExtendedDisplay &&
-                  (_settings.resolutionSource != StreamDisplaySource.fixed ||
-                   _settings.frameRateSource != StreamDisplaySource.fixed)) {
+              if (_settings.frameRateSource != StreamDisplaySource.fixed ||
+                  (_extendedDisplaySpec != null &&
+                      _settings.resolutionSource == StreamDisplaySource.host)) {
                 _sendVideoParams(onRelay: _isVideoOnRelay);
               }
               if (sizeChanged ||
@@ -2964,56 +2955,38 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   OsmiumSettings _resolveVideoSettings() {
-    final settings = _settings;
-    final enableHdr = !Platform.isAndroid && settings.enableHdr;
     final extended = _extendedDisplaySpec;
-    if (extended != null) {
-      return settings.copyWith(
-        desiredWidth: extended.width,
-        desiredHeight: extended.height,
-        desiredFps: extended.refreshRate,
-        enableHdr: enableHdr,
-      );
-    }
+    final settings = _settings.forStreamSession(
+      extendedDisplay: extended != null,
+    );
     final local = _controllerDisplay;
+    final host = _hostStatus.displays
+        .where((display) => display.index == _hostStatus.activeDisplayIndex)
+        .firstOrNull;
+    final hostHz = host?.refreshRate ?? 0;
     final (width, height) = switch (settings.resolutionSource) {
-      StreamDisplaySource.host => (0, 0),
-      StreamDisplaySource.controller => (local.width, local.height),
-      StreamDisplaySource.fixed => (
-        settings.desiredWidth,
-        settings.desiredHeight,
-      ),
+      StreamDisplaySource.host when extended != null =>
+        host != null && host.width > 0 && host.height > 0
+            ? (
+                host.width.clamp(320, OsmiumConstants.maxStreamWidth) & ~1,
+                host.height.clamp(320, OsmiumConstants.maxStreamHeight) & ~1,
+              )
+            : (extended.width, extended.height),
+      StreamDisplaySource.fixed =>
+        (settings.desiredWidth, settings.desiredHeight),
+      _ => (local.width, local.height),
     };
-    final hostHz =
-        _hostStatus.displays
-            .where((display) => display.index == _hostStatus.activeDisplayIndex)
-            .firstOrNull
-            ?.refreshRate ??
-        0;
     final fps = switch (settings.frameRateSource) {
-      StreamDisplaySource.host => hostHz > 0 ? hostHz : 60,
-      StreamDisplaySource.controller =>
-        hostHz > 0 ? min(local.refreshRate, hostHz) : local.refreshRate,
+      StreamDisplaySource.host when extended != null =>
+        hostHz > 0 ? hostHz : extended.refreshRate,
       StreamDisplaySource.fixed => settings.desiredFps,
+      _ => hostHz > 0 ? min(local.refreshRate, hostHz) : local.refreshRate,
     }.clamp(OsmiumConstants.minStreamFps, OsmiumConstants.maxStreamFps);
-    final resolved = settings.copyWith(
+    return settings.copyWith(
       desiredWidth: width,
       desiredHeight: height,
       desiredFps: fps,
-      enableHdr: enableHdr,
-    );
-    if (!settings.autoBitrate ||
-        settings.resolutionSource != StreamDisplaySource.host) {
-      return resolved;
-    }
-    return resolved.copyWith(
-      autoBitrate: false,
-      desiredBitrateKbps: OsmiumSettings.recommendedBitrateKbps(
-        _hostStatus.nativeWidth,
-        _hostStatus.nativeHeight,
-        fps,
-        yuv444: settings.enableYuv444,
-      ),
+      enableHdr: !Platform.isAndroid && settings.enableHdr,
     );
   }
 

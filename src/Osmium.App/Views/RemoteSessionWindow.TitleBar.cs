@@ -672,7 +672,7 @@ public sealed partial class RemoteSessionWindow : Window
 
     private void PopulateFpsMenu()
     {
-        int[] options = [OsmiumSettings.FollowHostFps, OsmiumSettings.LocalDisplayFps, .. OsmiumSettings.StreamFpsPresets];
+        int[] options = [OsmiumSettings.LocalDisplayFps, .. OsmiumSettings.StreamFpsPresets];
         MenuSubFps.Items.Clear();
         foreach (int fps in options.Append(_fpsPreference).Distinct())
         {
@@ -680,7 +680,6 @@ public sealed partial class RemoteSessionWindow : Window
             {
                 Text = fps switch
                 {
-                    OsmiumSettings.FollowHostFps => LocalizationService.GetString("Set_FpsFollowHost"),
                     OsmiumSettings.LocalDisplayFps => LocalizationService.GetString("Set_FpsLocalDisplay"),
                     _ => LocalizationService.Format("Settings_FrameRateFmt", fps)
                 },
@@ -700,7 +699,8 @@ public sealed partial class RemoteSessionWindow : Window
 
     private static (int Width, int Height) FitVideoSize(int nativeW, int nativeH, int limitW, int limitH)
     {
-        if (limitW <= 0 || limitH <= 0) return (nativeW, nativeH);
+        if (limitW <= 0 || limitH <= 0)
+            (limitW, limitH) = (OsmiumSettings.DefaultStreamWidth, OsmiumSettings.DefaultStreamHeight);
         if (nativeW != nativeH && (limitW < limitH) != (nativeW < nativeH))
             (limitW, limitH) = (limitH, limitW);
         return ScaledVideoSize(nativeW, nativeH,
@@ -719,11 +719,18 @@ public sealed partial class RemoteSessionWindow : Window
             _lastScaleNativeH = nativeH;
             HostNativeResMenuItem.Text = LocalizationService.Format("Session_NativeResFmt", nativeW, nativeH);
 
-            var opts = new List<ScaleOption>
+            var opts = new List<ScaleOption>();
+            void AddFixedLimit(int width, int height)
             {
-                new(LocalizationService.Format("Session_ScaleNativeFmt", nativeW, nativeH), 100, nativeW, nativeH)
-            };
+                if (opts.Any(o => o.Percent == 0 && o.TargetW == width && o.TargetH == height)) return;
+                var (fw, fh) = FitVideoSize(nativeW, nativeH, width, height);
+                string label = fw == width && fh == height
+                    ? LocalizationService.Format("Session_ScaleFixedFmt", width, height)
+                    : LocalizationService.Format("Session_ScaleBoxFmt", width, height, fw, fh);
+                opts.Add(new(label, 0, width, height));
+            }
 
+            AddFixedLimit(nativeW, nativeH);
             int[] percents = [85, 75, 60, 50, 35];
             foreach (int pct in percents)
             {
@@ -738,49 +745,15 @@ public sealed partial class RemoteSessionWindow : Window
             foreach (var (longSide, shortSide) in presets)
             {
                 var (rw, rh) = nativeW < nativeH ? (shortSide, longSide) : (longSide, shortSide);
-                var (fw, fh) = FitVideoSize(nativeW, nativeH, rw, rh);
-                if (fw < nativeW && fh < nativeH &&
-                    !opts.Any(o => o.TargetW == fw && o.TargetH == fh))
-                {
-                    opts.Add(new(LocalizationService.Format("Session_ScaleBoxFmt", rw, rh, fw, fh), 0, fw, fh));
-                }
+                if (rw < nativeW || rh < nativeH) AddFixedLimit(rw, rh);
             }
 
-            int selectedIdx = 0;
-            if (_targetCustomWidth > 0 && _targetCustomHeight > 0)
+            int selectedIdx = opts.FindIndex(o => o.Percent == _targetScalePercent);
+            if (selectedIdx < 0 && _targetCustomWidth > 0 && _targetCustomHeight > 0)
             {
-                var (fitW, fitH) = FitVideoSize(nativeW, nativeH, _targetCustomWidth, _targetCustomHeight);
-
-                int matchIdx = -1;
-                for (int i = 0; i < opts.Count; i++)
-                {
-                    if (Math.Abs(opts[i].TargetW - fitW) <= 8 && Math.Abs(opts[i].TargetH - fitH) <= 8)
-                    {
-                        matchIdx = i;
-                        break;
-                    }
-                }
-
-                if (matchIdx < 0 && (fitW < nativeW || fitH < nativeH))
-                {
-                    opts.Add(new(
-                        LocalizationService.Format("Session_ScaleBoxFmt", _targetCustomWidth, _targetCustomHeight, fitW,
-                            fitH), 0, fitW, fitH));
-                    matchIdx = opts.Count - 1;
-                }
-
-                selectedIdx = matchIdx >= 0 ? matchIdx : 0;
-            }
-            else
-            {
-                for (int i = 0; i < opts.Count; i++)
-                {
-                    if (opts[i].Percent > 0 && opts[i].Percent == _targetScalePercent)
-                    {
-                        selectedIdx = i;
-                        break;
-                    }
-                }
+                AddFixedLimit(_targetCustomWidth, _targetCustomHeight);
+                selectedIdx = opts.FindIndex(o => o.Percent == 0 &&
+                    o.TargetW == _targetCustomWidth && o.TargetH == _targetCustomHeight);
             }
 
             MenuSubResolution.Items.Clear();
@@ -846,10 +819,7 @@ public sealed partial class RemoteSessionWindow : Window
         int nativeH = _hostStatus.NativeHeight > 0
             ? _hostStatus.NativeHeight
             : _latestStats.NativeHeight > 0 ? _latestStats.NativeHeight : 1080;
-        bool useNative = _targetCustomWidth <= 0 || _targetCustomHeight <= 0;
         var (effW, effH) = FitVideoSize(nativeW, nativeH, _targetCustomWidth, _targetCustomHeight);
-        int sendW = useNative ? 0 : effW;
-        int sendH = useNative ? 0 : effH;
 
         var virtualDisplay = GetViewedSessionVirtualDisplay(_hostStatus);
         int bitrate = _autoAdjustBitrate
@@ -863,12 +833,12 @@ public sealed partial class RemoteSessionWindow : Window
                 App.Engine.Signaling.RelayBitrateLimitKbps(_launchArgs.SessionId));
 
         App.Engine.Logging.Info(
-            $"Client SendUpdatedVideoParams: send={sendW}x{sendH} (native={nativeW}x{nativeH}), fps={_currentFps}, bitrate={_requestedBitrateKbps}kbps, hdr={(_hostStatus.HostHdrEnabled && _enableHdr ? 1 : 0)}, yuv444={(_enableYuv444 ? 1 : 0)}");
+            $"Client SendUpdatedVideoParams: send={effW}x{effH} (native={nativeW}x{nativeH}), fps={_currentFps}, bitrate={_requestedBitrateKbps}kbps, hdr={(_hostStatus.HostHdrEnabled && _enableHdr ? 1 : 0)}, yuv444={(_enableYuv444 ? 1 : 0)}");
 
         NativeMethods.Osmium_ClientUpdateVideoParams(
             _clientHandle,
-            sendW,
-            sendH,
+            effW,
+            effH,
             _currentFps,
             _requestedBitrateKbps,
             (_hostStatus.HostHdrEnabled && _enableHdr) ? 1 : 0,

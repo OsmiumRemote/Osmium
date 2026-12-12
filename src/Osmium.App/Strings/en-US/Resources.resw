@@ -182,12 +182,10 @@
   <data name="Tray_TooltipControlling" xml:space="preserve"><value>Osmium - Remote Control Active</value></data>
   <data name="Set_ResTitle" xml:space="preserve"><value>Resolution</value></data>
   <data name="Set_ResDesc" xml:space="preserve"><value>Stream encoding size cap; scales down proportionally without changing the remote display mode</value></data>
-  <data name="Set_ResAutoHost" xml:space="preserve"><value>Follow Host Native Resolution</value></data>
   <data name="Set_ResNativeLabel" xml:space="preserve"><value>Display {0} - {1}×{2}</value></data>
   <data name="Set_ResCustomLabel" xml:space="preserve"><value>Custom - {0}×{1}</value></data>
   <data name="Set_FpsTitle" xml:space="preserve"><value>Frame Rate Limit</value></data>
   <data name="Set_FpsNativeLabel" xml:space="preserve"><value>{0} FPS - Native</value></data>
-  <data name="Set_FpsFollowHost" xml:space="preserve"><value>Follow host refresh rate</value></data>
   <data name="Set_FpsLocalDisplay" xml:space="preserve"><value>Cap at local display refresh rate</value></data>
   <data name="Session_TitlePacketLossFmt" xml:space="preserve"><value>{0:F2}% loss</value></data>
   <data name="Session_WeakNetworkNotice" xml:space="preserve"><value>Poor network connection. Audio and video may stutter, and input may be delayed.</value></data>
@@ -448,7 +446,7 @@
   <data name="Session_ViewResTitle" xml:space="preserve"><value>View Resolution</value></data>
   <data name="Session_NativeResUnknown" xml:space="preserve"><value>Host native resolution: --</value></data>
   <data name="Session_NativeResFmt" xml:space="preserve"><value>Host native resolution: {0} × {1}</value></data>
-  <data name="Session_ScaleNativeFmt" xml:space="preserve"><value>100% Native Quality - {0}×{1}</value></data>
+  <data name="Session_ScaleFixedFmt" xml:space="preserve"><value>Fixed resolution limit - {0}×{1}</value></data>
   <data name="Session_ScalePercentFmt" xml:space="preserve"><value>{0}% Downscale - {1}×{2}</value></data>
   <data name="Session_ScaleBoxFmt" xml:space="preserve"><value>≤ {0}×{1} Aspect Fit - {2}×{3}</value></data>
   <data name="Session_FpsColorTitle" xml:space="preserve"><value>Frame Rate &amp; Color</value></data>

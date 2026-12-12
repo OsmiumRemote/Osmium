@@ -504,7 +504,7 @@ public sealed partial class SettingsPage : Page
         EnableEncryptionSwitch.IsOn = s.EnableEncryption;
 
         PopulateResolutionCombo(s.TargetWidth, s.TargetHeight);
-        if (s.Fps is not (OsmiumSettings.FollowHostFps or OsmiumSettings.LocalDisplayFps))
+        if (s.Fps != OsmiumSettings.LocalDisplayFps)
             s.Fps = OsmiumSettings.ResolveStreamFps(s.Fps);
         PopulateFpsCombo(s.Fps);
 
@@ -1086,16 +1086,13 @@ public sealed partial class SettingsPage : Page
         }
 
         entries = entries.OrderBy(e => (long)e.w * e.h).ToList();
-        entries.Insert(0, (0, 0, LocalizationService.GetString("Set_ResAutoHost")));
 
         int matchedIdx = -1;
         for (int i = 0; i < entries.Count; i++)
         {
             var e = entries[i];
             ClientResCombo.Items.Add(new ComboBoxItem { Content = e.label, Tag = $"{e.w}x{e.h}" });
-            if ((currentW <= 0 || currentH <= 0) && e.w == 0 && e.h == 0)
-                matchedIdx = i;
-            else if (e.w == currentW && e.h == currentH)
+            if (e.w == currentW && e.h == currentH)
                 matchedIdx = i;
         }
 
@@ -1115,11 +1112,6 @@ public sealed partial class SettingsPage : Page
     private void PopulateFpsCombo(int currentFps)
     {
         ClientFpsCombo.Items.Clear();
-        ClientFpsCombo.Items.Add(new ComboBoxItem
-        {
-            Content = LocalizationService.GetString("Set_FpsFollowHost"),
-            Tag = OsmiumSettings.FollowHostFps.ToString()
-        });
         ClientFpsCombo.Items.Add(new ComboBoxItem
         {
             Content = LocalizationService.GetString("Set_FpsLocalDisplay"),

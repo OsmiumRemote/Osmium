@@ -79,7 +79,10 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
     _touchAccountScope = _touchAccountService.requestScope;
     final deviceId = widget.request.targetDeviceId;
     final profile = app.sessionProfileFor(deviceId);
-    final initialSettings = profile.apply(app.settings);
+    final initialSettings = profile.apply(
+      app.settings,
+      extendedDisplay: widget.request.extendedDisplay,
+    );
     _session = RemoteSessionController(
       engine: ref.read(osmiumEngineProvider),
       platformBridge: ref.read(platformBridgeProvider),
@@ -253,7 +256,10 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
     if (changed.isEmpty) return;
     _session.applySettings(next);
     final app = ref.read(appControllerProvider);
-    _session.profile.settings.addAll(changed);
+    _session.profile.recordChanges(
+      changed,
+      extendedDisplay: widget.request.extendedDisplay,
+    );
     unawaited(
       app.saveSessionProfile(widget.request.targetDeviceId, _session.profile),
     );

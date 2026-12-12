@@ -24,10 +24,11 @@ const _resolutionPresets = <StreamResolution>[
 StreamDisplayOptions<T> _displayOptions<T extends Object>(
   StreamDisplaySource source,
   T current,
-  List<T> presets,
-) => (
+  List<T> presets, {
+  required bool extendedDisplay,
+}) => (
   choices: [
-    (source: StreamDisplaySource.host, fixedValue: null),
+    if (extendedDisplay) (source: StreamDisplaySource.host, fixedValue: null),
     (source: StreamDisplaySource.controller, fixedValue: null),
     for (final preset in presets)
       (source: StreamDisplaySource.fixed, fixedValue: preset),
@@ -39,21 +40,47 @@ StreamDisplayOptions<T> _displayOptions<T extends Object>(
 );
 
 extension StreamDisplaySettings on OsmiumSettings {
-  StreamDisplayOptions<StreamResolution> get streamResolutionOptions {
+  OsmiumSettings forStreamSession({bool extendedDisplay = false}) {
+    final fallback = extendedDisplay
+        ? StreamDisplaySource.host
+        : StreamDisplaySource.controller;
+    final resolution =
+        resolutionSource == StreamDisplaySource.host ||
+            (resolutionSource == StreamDisplaySource.fixed &&
+                (desiredWidth <= 0 || desiredHeight <= 0))
+        ? fallback
+        : resolutionSource;
+    final frameRate = frameRateSource == StreamDisplaySource.host
+        ? fallback
+        : frameRateSource;
+    if (resolution == resolutionSource && frameRate == frameRateSource) {
+      return this;
+    }
+    return copyWith(resolutionSource: resolution, frameRateSource: frameRate);
+  }
+
+  StreamDisplayOptions<StreamResolution> streamResolutionOptions({
+    bool extendedDisplay = false,
+  }) {
     final current = (width: desiredWidth, height: desiredHeight);
     final valid = current.width > 0 && current.height > 0;
     final presets = {..._resolutionPresets, if (valid) current}.toList()
       ..sort((a, b) => (a.width * a.height).compareTo(b.width * b.height));
-    final source = !valid && resolutionSource == StreamDisplaySource.fixed
-        ? StreamDisplaySource.host
-        : resolutionSource;
-    return _displayOptions(source, current, presets);
+    return _displayOptions(
+      forStreamSession(extendedDisplay: extendedDisplay).resolutionSource,
+      current,
+      presets,
+      extendedDisplay: extendedDisplay,
+    );
   }
 
-  StreamDisplayOptions<int> get streamFrameRateOptions => _displayOptions(
-    frameRateSource,
+  StreamDisplayOptions<int> streamFrameRateOptions({
+    bool extendedDisplay = false,
+  }) => _displayOptions(
+    forStreamSession(extendedDisplay: extendedDisplay).frameRateSource,
     desiredFps,
     ({...OsmiumConstants.fpsPresets, desiredFps}.toList()..sort()),
+    extendedDisplay: extendedDisplay,
   );
 
   OsmiumSettings withStreamResolution(
