@@ -603,7 +603,7 @@ class MainActivity : FlutterActivity() {
         if (hasFocus) messageNotifications.requestWhenVisible()
         inputBridge.setPhysicalKeyboardFocused(hasFocus && keyboardCaptureResumed)
         if (hasFocus) sessionClipboard.clearWhenForeground()
-        if (!hasFocus) inputBridge.disconnectGamepad()
+        if (!hasFocus) inputBridge.neutralizeGamepad()
         if (hasFocus && pointerCaptureDesired) {
             applyPointerCaptureOnTarget()
         } else if (!hasFocus) {

@@ -260,19 +260,25 @@ class InputCaptureBridge : EventChannel.StreamHandler, InputManager.InputDeviceL
     override fun onInputDeviceAdded(deviceId: Int) = Unit
     override fun onInputDeviceChanged(deviceId: Int) = Unit
     override fun onInputDeviceRemoved(deviceId: Int) {
-        if (deviceId == gamepadDeviceId) disconnectGamepad()
+        if (deviceId != gamepadDeviceId) return
+        selectGamepad(null)
+        emitGamepadState()
     }
 
-    fun disconnectGamepad() {
+    fun neutralizeGamepad() {
         if (gamepadDeviceId == null) return
-        selectGamepad(null)
+        resetGamepadState()
         emitGamepadState()
     }
 
     private fun selectGamepad(deviceId: Int?) {
         if (deviceId == gamepadDeviceId) return
-        setGamepadRumble(0, 0)
+        resetGamepadState()
         gamepadDeviceId = deviceId
+    }
+
+    private fun resetGamepadState() {
+        setGamepadRumble(0, 0)
         gamepadKeyMask = 0
         gamepadHatMask = 0
         lastLx = 0
