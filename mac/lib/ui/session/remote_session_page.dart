@@ -600,7 +600,8 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
             destructive: true,
           ) ||
           !mounted ||
-          _closing) {
+          _closing ||
+          _session.viewOnly) {
         return;
       }
       final (bool, String) result;
@@ -655,7 +656,9 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
           ),
         _item('鼠标与操控', null),
         _item(
-          !status.inputAllowed ? '被控端未允许键鼠' : (_session.viewOnly ? '启用输入' : '仅查看'),
+          _session.viewOnlyLocked
+              ? '仅观看（请求输入需重连）'
+              : (_session.viewOnly ? '启用输入' : '仅查看'),
           _session.viewOnlyLocked
               ? null
               : () {
