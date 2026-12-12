@@ -1400,6 +1400,7 @@
   <data name="FileTransfer_Transferring" xml:space="preserve"><value>传输中</value></data>
   <data name="FileTransfer_Saved" xml:space="preserve"><value>已保存</value></data>
   <data name="FileTransfer_Cancelled" xml:space="preserve"><value>已取消</value></data>
+  <data name="FileTransfer_RemotePermissionRequired" xml:space="preserve"><value>当前服务要求目标设备允许远程控制，仅授权文件访问仍无法建立独立文件连接。</value></data>
   <data name="FileTransfer_P2pRequired" xml:space="preserve"><value>无法建立 P2P 直连。文件传输仅支持 P2P。</value></data>
   <data name="FileTransfer_DirectDisconnected" xml:space="preserve"><value>P2P直连已断开。</value></data>
   <data name="FileTransfer_UpdateRemote" xml:space="preserve"><value>请将远端Osmium更新到支持此页面的版本。</value></data>

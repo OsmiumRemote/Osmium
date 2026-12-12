@@ -1362,6 +1362,11 @@ public sealed partial class P2PCoordinator : IDisposable
                 pendingCancellation = ct.Register(() =>
                     ReportClientSessionFailure(sessionId, "Client canceled connection", pendingOnly: true));
 
+                string RemoteDisabledMessage() => fileTransferOnly
+                    ? Tr("FileTransfer_RemotePermissionRequired",
+                        "This server requires the target device to allow remote control even for standalone file transfers.")
+                    : Tr("Conn_TargetRemoteDisabled", "Target device has disabled remote control");
+
                 (bool rejected, string rejectMsg) FormatReject(ConnectRejectEventArgs rej)
                 {
                     if (fileTransferOnly && rej.Code == "FILE_TRANSFER_P2P_REQUIRED")
@@ -1403,8 +1408,7 @@ public sealed partial class P2PCoordinator : IDisposable
                             case OsmiumErrorCode.DeviceOffline:
                                 return (true, Tr("Conn_TargetOffline", "Target device is currently offline"));
                             case OsmiumErrorCode.RemoteDisabled:
-                                return (true,
-                                    Tr("Conn_TargetRemoteDisabled", "Target device has disabled remote control"));
+                                return (true, RemoteDisabledMessage());
                             case OsmiumErrorCode.SelfConnect:
                                 return (true, Tr("Conn_SelfConnect", "Cannot connect to this device itself"));
                             case OsmiumErrorCode.ReverseSession:
@@ -1416,7 +1420,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
                     if (string.Equals(rej.Code, "REMOTE_DISABLED", StringComparison.OrdinalIgnoreCase))
                     {
-                        return (true, Tr("Conn_TargetRemoteDisabled", "Target device has disabled remote control"));
+                        return (true, RemoteDisabledMessage());
                     }
 
                     if (string.Equals(rej.Code, "ENCRYPTION_MISMATCH", StringComparison.OrdinalIgnoreCase))
