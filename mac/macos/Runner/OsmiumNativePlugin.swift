@@ -710,7 +710,14 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       } else { result("ready") }
     case "requestMicrophonePermission":
       AVCaptureDevice.requestAccess(for: .audio) { granted in DispatchQueue.main.async { result(granted) } }
-    case "getAppVersion": result(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString"))
+    case "getAppVersion":
+      let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+      if let version, let raw = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+         let build = Int(raw), build > 0 {
+        result("\(version)+\(build)")
+      } else {
+        result(version)
+      }
     case "openExternalUrl":
       guard let text = args["url"] as? String, let url = URL(string: text),
             url.scheme == "https", url.host != nil, url.user == nil else { result(false); return }

@@ -40,10 +40,25 @@ class MacUpdate {
     }
 
     final latest = parts(version);
-    final current = parts(installed);
+    final local = linux ? [installed] : installed.split('+');
+    final current = parts(local.first);
+    final localBuild = local.length == 2 ? int.tryParse(local.last) : null;
+    if (local.length > 1 && (localBuild == null || localBuild < 1)) {
+      throw const FormatException('Invalid installed build number');
+    }
+    final build = linux ? null : data['versionCode'];
+    if (build != null && (build is! int || build < 1 || build > 2147483647)) {
+      throw const FormatException('Invalid update build number');
+    }
+    // A Mac build is relative to its short version. Legacy manifests and
+    // Linux still use the fourth dotted component for version ordering.
+    final count = build == null ? latest.length : 3;
     var comparison = 0;
-    for (var i = 0; i < latest.length && comparison == 0; i++) {
+    for (var i = 0; i < count && comparison == 0; i++) {
       comparison = latest[i].compareTo(current[i]);
+    }
+    if (comparison == 0 && build is int && localBuild != null) {
+      comparison = build.compareTo(localBuild);
     }
     if (comparison <= 0) return null;
     final downloads = data['downloads'];
@@ -54,7 +69,7 @@ class MacUpdate {
         : null;
     final uri = raw is String ? Uri.tryParse(raw) : null;
     return MacUpdate(
-      version,
+      build == null ? version : '${latest.take(3).join('.')}+$build',
       data['notes'] is String ? data['notes'] as String : '',
       uri != null &&
               uri.scheme == 'https' &&
