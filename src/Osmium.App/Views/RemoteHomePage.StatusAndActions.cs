@@ -237,6 +237,7 @@ public sealed partial class RemoteHomePage : Page
         var s = App.Engine.SettingsService.Settings;
         s.HostAllowInputControl = !s.HostAllowInputControl;
         App.Engine.SettingsService.SaveSettings();
+        _ = App.Engine.SyncSignalingStatusAsync();
         UpdateDockActionLabels();
     }
 

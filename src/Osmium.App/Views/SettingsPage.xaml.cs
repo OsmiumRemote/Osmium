@@ -995,6 +995,7 @@ public sealed partial class SettingsPage : Page
         if (_loading || App.Engine.Coordinator.IsHostStreaming) return;
         var s = App.Engine.SettingsService.Settings;
         s.HostCaptureAudio = HostCaptureAudioSwitch.IsOn;
+        bool inputChanged = s.HostAllowInputControl != HostAllowInputSwitch.IsOn;
         s.HostAllowInputControl = HostAllowInputSwitch.IsOn;
         s.HostCaptureCursor = HostCaptureCursorSwitch.IsOn;
         s.HostWakeDisplayOnConnect = HostWakeDisplayOnConnectSwitch.IsOn;
@@ -1014,7 +1015,7 @@ public sealed partial class SettingsPage : Page
         s.HostLockScreenAfterSession = HostLockScreenAfterSessionSwitch.IsOn;
         HostRequireDriverConfirmSwitch.IsEnabled = s.HostAllowRemoteDriverMgmt;
         App.Engine.SettingsService.SaveSettings();
-        if (quickLaunchChanged)
+        if (inputChanged || quickLaunchChanged)
         {
             _ = App.Engine.SyncSignalingStatusAsync();
         }

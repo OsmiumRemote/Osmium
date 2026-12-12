@@ -652,6 +652,7 @@ public sealed partial class P2PCoordinator : IDisposable
     /// preference decides.
     /// </summary>
     public bool EffectiveAllowRemoteControl => _settings.Settings.AllowRemoteControl;
+    private bool EffectiveAllowInputControl => EffectiveAllowRemoteControl && _settings.Settings.HostAllowInputControl;
 
     public int ActiveClientSessionCount
     {
@@ -775,6 +776,7 @@ public sealed partial class P2PCoordinator : IDisposable
         _account = account;
         _log = log;
 
+        _signaling.CanHostInput = () => EffectiveAllowInputControl;
         _signaling.IncomingConnect += OnIncomingConnect;
         _signaling.SessionEnded += OnSignalingSessionEnded;
         _signaling.SessionEstablishedReceived += OnSignalingSessionEstablished;
@@ -1284,7 +1286,7 @@ public sealed partial class P2PCoordinator : IDisposable
         {
             // Announce that we are a controller, but keep the "accepting remote control" flag as
             // the user configured it: being a controller must not disable being a host (#28).
-            _ = _signaling.UpdateStatusAsync(_settings.Settings.AllowRemoteControl, _settings.Identity.DeviceName);
+            _ = _signaling.UpdateStatusAsync(EffectiveAllowRemoteControl, _settings.Identity.DeviceName);
         }
 
         RemoteSessionStateChanged?.Invoke();
@@ -2213,7 +2215,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
             if (noMoreClientSessions)
             {
-                _ = _signaling.UpdateStatusAsync(_settings.Settings.AllowRemoteControl, _settings.Identity.DeviceName);
+                _ = _signaling.UpdateStatusAsync(EffectiveAllowRemoteControl, _settings.Identity.DeviceName);
             }
 
             RemoteSessionStateChanged?.Invoke();

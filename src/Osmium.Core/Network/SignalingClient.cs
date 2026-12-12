@@ -800,6 +800,7 @@ public sealed partial class SignalingClient : IDisposable
     private volatile bool _isTransportRegistered;
     private volatile bool _accountAuthenticated;
     private volatile bool _registerInFlight;
+    private volatile bool _statusPending;
     private int _consecutiveFailures;
     private int _lastSignalingRttMs;
     private TaskCompletionSource<bool>? _pendingRegister;
@@ -823,6 +824,7 @@ public sealed partial class SignalingClient : IDisposable
 
     public bool IsAccountAuthenticated => _isTransportRegistered && _accountAuthenticated;
     internal bool IsTransportRegistered => _isTransportRegistered;
+    internal Func<bool> CanHostInput { private get; set; } = static () => false;
 
     public bool IsDeviceIdRejectedForAuth(string? deviceId)
     {
@@ -1060,6 +1062,7 @@ public sealed partial class SignalingClient : IDisposable
             instanceId = _instanceId,
             supportsDeviceIdReassign = true,
             deviceName = _deviceName,
+            allowInput = _allowRemote && CanHostInput(),
             allowRemote = _allowRemote,
             allowQuickLaunch = _allowQuickLaunch,
             capabilities = new { remoteUpdate = CanReceiveRemoteUpdate },
@@ -1185,12 +1188,15 @@ public sealed partial class SignalingClient : IDisposable
         _deviceName = deviceName;
         if (powerProfile != null) _powerProfile = powerProfile;
         if (allowQuickLaunch.HasValue) _allowQuickLaunch = allowQuickLaunch.Value;
-        if (!_isTransportRegistered) return;
+        _statusPending = true;
+        if (!_isTransportRegistered || _registerInFlight) return;
+        _statusPending = false;
 
         var profile = _powerProfile;
         await SendJsonAsync(new
         {
             type = "update_status",
+            allowInput = allowRemote && CanHostInput(),
             allowRemote,
             allowQuickLaunch = _allowQuickLaunch,
             deviceName,
