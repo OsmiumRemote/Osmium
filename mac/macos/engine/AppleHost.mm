@@ -1935,6 +1935,7 @@ void Host::SendFrame(CMSampleBufferRef sample) {
         if (chunks >= 2) key.data = annexB;
         else key.data.clear();
     }
+    size_t sentChunks = 0;
     for (size_t i = 0; i < chunks && !Stopping(); ++i) {
         if (transport.GetRoute() != route) {
             forceKey.store(true);
@@ -1945,6 +1946,7 @@ void Host::SendFrame(CMSampleBufferRef sample) {
         const size_t len = std::min(chunkSize, annexB.size() - offset);
         std::memcpy(packet.data() + sizeof(*hdr), annexB.data() + offset, len);
         if (transport.SendEncrypted(Type::VideoChunk, packet.data(), sizeof(*hdr) + len)) {
+            ++sentChunks;
             sentVideoBytes.fetch_add(len, std::memory_order_relaxed);
         } else {
             lastVideoSendFailureMs.store(MobileTransport::NowMillis());
@@ -1997,6 +1999,8 @@ void Host::SendFrame(CMSampleBufferRef sample) {
             }
         }
     }
+    // In-flight delta frames cannot replace an incomplete initial keyframe.
+    if (!keyframe || sentChunks != chunks || Stopping()) return;
     int32_t starting = 0;
     status.compare_exchange_strong(starting, 1);
 }
