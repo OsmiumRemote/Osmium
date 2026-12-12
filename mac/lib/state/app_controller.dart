@@ -870,6 +870,9 @@ class AppController extends ChangeNotifier {
         _settings.standaloneFileTransferEnabled !=
         effective.standaloneFileTransferEnabled;
     _settings = effective;
+    if (hostInputChanged && !effective.hostAllowInputControl) {
+      host.disconnectInteractiveExtendedDisplays();
+    }
     if (standaloneRootChanged) {
       _standaloneFileDirectoryCheck++;
       _accessibleStandaloneFileRoots = const [];

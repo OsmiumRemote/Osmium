@@ -476,6 +476,13 @@ class HostSessionController extends ChangeNotifier {
     _engine.destroyAllVirtualDisplays();
   }
 
+  void disconnectInteractiveExtendedDisplays() {
+    // Input is fixed when the native host starts. Keep read-only displays alive.
+    for (final rt in _extendedDisplays.values.toList()) {
+      if (!rt.viewOnly) disconnectExtendedDisplay(rt.info.sessionId);
+    }
+  }
+
   int? _allocateVirtualDisplaySlot() {
     final used = _extendedDisplays.values.map((r) => r.slotId).toSet();
     for (var slot = 1; slot <= maxConcurrentExtendedDisplays; slot++) {
@@ -1718,6 +1725,10 @@ class HostSessionController extends ChangeNotifier {
 
     final rt = _ExtendedDisplayRuntime(
       request: request,
+      viewOnly: request.viewOnly ||
+          !settings.hostAllowInputControl ||
+          !_settings().hostAllowInputControl ||
+          !perms.hasInput,
       slotId: slotId,
       info: ExtendedDisplaySessionInfo(
         sessionId: sid,
@@ -2046,13 +2057,12 @@ class HostSessionController extends ChangeNotifier {
         fixedFrameRate: settings.hostFixedFrameRate,
         allowPrivacyScreen: false,
       );
-      final viewOnly = request.viewOnly || !perms.hasInput;
       final tag = material.authTag32;
 
       var (result, hostAddress) = await _startHostExtendedFn(
         address,
         tag,
-        viewOnly,
+        rt.viewOnly,
         true,
         punched ? 5500 : 12000,
         capture,
@@ -2067,7 +2077,7 @@ class HostSessionController extends ChangeNotifier {
         (result, hostAddress) = await _startHostExtendedFn(
           address,
           tag,
-          viewOnly,
+          rt.viewOnly,
           true,
           12000,
           capture,
@@ -2211,11 +2221,13 @@ abstract class _ActiveSignal {
 class _ExtendedDisplayRuntime implements _ActiveSignal {
   _ExtendedDisplayRuntime({
     required this.request,
+    required this.viewOnly,
     required this.slotId,
     required this.info,
   });
 
   final IncomingConnectEvent request;
+  final bool viewOnly;
   final int slotId;
   ExtendedDisplaySessionInfo info;
   final cancelled = Completer<void>();
