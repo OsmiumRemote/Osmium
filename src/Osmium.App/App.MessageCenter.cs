@@ -16,7 +16,7 @@ public partial class App
             var manager = AppNotificationManager.Default;
             if (AppNotificationManager.IsSupported())
             {
-                manager.NotificationInvoked += OnMessageNotificationInvoked;
+                manager.NotificationInvoked += OnAppNotificationInvoked;
                 manager.Register();
                 _notificationManager = manager;
             }
@@ -48,12 +48,16 @@ public partial class App
     private void OnMessageCenterChanged() =>
         MainWindowInstance?.DispatcherQueue.TryEnqueue(() => _ = MessageCenter?.RefreshAsync(queueIfBusy: true));
 
-    private void OnMessageNotificationInvoked(AppNotificationManager sender, AppNotificationActivatedEventArgs args)
+    internal bool? TryShowHostConnectionNotification(string title, string body) =>
+        _notificationManager is { } manager ? HostConnectionNotification.TryShow(manager, title, body) : null;
+
+    private void OnAppNotificationInvoked(AppNotificationManager sender, AppNotificationActivatedEventArgs args)
     {
+        bool isHostConnection = HostConnectionNotification.IsHostConnection(args);
         MainWindowInstance?.DispatcherQueue.TryEnqueue(() =>
         {
             MainWindowInstance?.RestoreFromTray();
-            MainWindowInstance?.OpenMessageCenter();
+            if (!isHostConnection) MainWindowInstance?.OpenMessageCenter();
         });
     }
 
@@ -69,7 +73,7 @@ public partial class App
         }
         if (_notificationManager is { } manager)
         {
-            manager.NotificationInvoked -= OnMessageNotificationInvoked;
+            manager.NotificationInvoked -= OnAppNotificationInvoked;
             try { manager.Unregister(); } catch { }
             _notificationManager = null;
         }
