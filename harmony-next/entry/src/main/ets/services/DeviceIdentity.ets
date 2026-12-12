@@ -1,3 +1,4 @@
+import { Device } from '../models/Models';
 import { Store } from './Store';
 
 /**
@@ -57,6 +58,11 @@ export class DeviceIdentity {
       }
     }
     return out;
+  }
+
+  static findDevice(devices: Device[], raw: string): Device | undefined {
+    const id = DeviceIdentity.normalize(raw);
+    return devices.find((device: Device) => DeviceIdentity.normalize(device.deviceId) === id);
   }
 
   static isNineDigits(raw: string): boolean {

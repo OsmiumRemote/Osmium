@@ -2,7 +2,7 @@ import { C, TextStyles } from '../common/Theme';
 import { AppIcon } from '../common/Icons';
 import { Layout } from '../common/Layout';
 import { T } from '../common/I18n';
-import { HistoryEntry } from '../models/Models';
+import { Device, HistoryEntry } from '../models/Models';
 import { DeviceIdentity } from '../services/DeviceIdentity';
 import { GradientButton, SectionHeader, EmptyState } from '../components/Basics';
 import { HistoryRow } from '../components/Cards';
@@ -11,6 +11,7 @@ import { HistoryRow } from '../components/Cards';
 export struct ConnectView {
   @Link isDark: boolean;
   @Link history: HistoryEntry[];
+  @Link devices: Device[];
   @Prop vpWidth: number = 360;
   onConnect: (deviceId: string, accessCode: string, sameAccount: boolean) => void = () => {
   };
@@ -43,6 +44,12 @@ export struct ConnectView {
       out += digits.charAt(i);
     }
     return out;
+  }
+
+  private connectionLabel(): string {
+    if (!this.ready()) return this.tr('输入 9 位设备码');
+    const hint = DeviceIdentity.findDevice(this.devices, this.idInput)?.connectionHint();
+    return hint ? this.tr(hint) : this.trf('连接到 {0}', this.pretty(this.idInput));
   }
 
   private ready(): boolean {
@@ -169,8 +176,8 @@ export struct ConnectView {
             .padding({ top: 12, bottom: 4 })
 
             GradientButton({
-              label: this.ready() ? this.trf('连接到 {0}', this.pretty(this.idInput)) : this.tr('输入 9 位设备码'),
-              isEnabled: this.ready(),
+              label: this.connectionLabel(),
+              isEnabled: this.ready() && DeviceIdentity.findDevice(this.devices, this.idInput)?.allowRemote !== false,
               isDark: this.isDark,
               onTap: () => this.onConnect(this.idInput, this.accessCode, this.sameAccount)
             })
@@ -220,6 +227,8 @@ export struct ConnectView {
                 HistoryRow({
                   name: entry.deviceName,
                   deviceId: entry.deviceId,
+                  allowRemote: DeviceIdentity.findDevice(this.devices, entry.deviceId)?.allowRemote !== false,
+                  connectionHint: DeviceIdentity.findDevice(this.devices, entry.deviceId)?.connectionHint() ?? '',
                   isDark: this.isDark,
                   grouped: true,
                   onTap: () => this.onConnect(entry.deviceId, entry.accessCode, entry.sameAccount),
@@ -231,7 +240,8 @@ export struct ConnectView {
                     .color(C.line(this.isDark))
                     .margin({ left: 68, right: 16 })
                 }
-              }, (entry: HistoryEntry) => entry.deviceId + '|' + entry.accessCode + '|' + entry.sameAccount)
+              }, (entry: HistoryEntry) => entry.deviceId + '|' + entry.accessCode + '|' + entry.sameAccount +
+                '|' + (DeviceIdentity.findDevice(this.devices, entry.deviceId)?.connectionHint() ?? ''))
             }
             .width('100%')
             .borderRadius(16)

@@ -18,6 +18,8 @@ export interface DeviceJson {
   isOnline?: boolean;
   allow_remote?: boolean;
   allowRemote?: boolean;
+  allow_input?: boolean;
+  allowInput?: boolean;
   allow_remote_power?: boolean;
   allowRemotePower?: boolean;
   allow_quick_launch?: boolean;
@@ -228,6 +230,7 @@ export class Device {
   lastIp: string = '';
   isOnline: boolean = false;
   allowRemote: boolean = true;
+  allowInput: boolean = true;
   allowRemotePower: boolean = false;
   allowQuickLaunch: boolean = false;
   supportsRemoteUpdate: boolean = false;
@@ -252,6 +255,11 @@ export class Device {
   isComputer(): boolean {
     const lower = this.osVersion.toLowerCase();
     return !(lower.includes('android') || lower.includes('ios') || lower.includes('harmonyos'));
+  }
+
+  connectionHint(): string {
+    if (!this.allowRemote) return '远程控制已关闭';
+    return this.allowInput ? '' : '开始观看';
   }
 
   statusText(lang: string = ''): string {
@@ -312,6 +320,7 @@ export class Device {
     device.lastIp = ip === undefined || ip === null ? '' : ip.toString();
     device.isOnline = json.is_online === true || json.isOnline === true;
     device.allowRemote = !(json.allow_remote === false || json.allowRemote === false);
+    device.allowInput = !(json.allow_input === false || json.allowInput === false);
     device.allowRemotePower = json.allow_remote_power === true || json.allowRemotePower === true;
     device.allowQuickLaunch = json.allow_quick_launch === true || json.allowQuickLaunch === true;
     device.supportsRemoteUpdate = json.supports_remote_update === true;
@@ -334,6 +343,7 @@ export class Device {
       last_ip: this.lastIp,
       is_online: this.isOnline,
       allow_remote: this.allowRemote,
+      allow_input: this.allowInput,
       allow_remote_power: this.allowRemotePower,
       allow_quick_launch: this.allowQuickLaunch,
       supports_remote_update: this.supportsRemoteUpdate,
@@ -486,6 +496,7 @@ export class SessionParams {
   deviceName: string = '';
   accessCode: string = '';
   sameAccount: boolean = true;
+  viewOnly: boolean = false;
 
   static fromObject(raw: Object | undefined): SessionParams {
     const params = new SessionParams();
@@ -497,6 +508,7 @@ export class SessionParams {
     params.deviceName = obj.deviceName === undefined ? '' : obj.deviceName;
     params.accessCode = obj.accessCode === undefined ? '' : obj.accessCode;
     params.sameAccount = obj.sameAccount !== false;
+    params.viewOnly = obj.viewOnly === true;
     return params;
   }
 }

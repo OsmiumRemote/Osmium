@@ -26,6 +26,7 @@ export class ConnectChallengeInfo {
   hostChallengeNonce: string = '';
   enableEncryption: boolean = true;
   boundAuth: boolean = false;
+  viewOnly: boolean = false;
   relayOnly: boolean = false;
   sameAccountAuthSecret: string = '';
   stunHost: string = '';
@@ -68,6 +69,7 @@ interface SignalMessage {
   useFallbackSecret?: boolean;
   enableEncryption?: boolean;
   boundAuth?: boolean;
+  viewOnly?: boolean;
   relayOnly?: boolean;
   sameAccountAuthSecret?: string;
   stunHost?: string;
@@ -557,6 +559,7 @@ export class SignalClient {
         info.hostChallengeNonce = root.hostChallengeNonce === undefined ? '' : root.hostChallengeNonce;
         info.enableEncryption = root.enableEncryption !== false;
         info.boundAuth = root.boundAuth === true;
+        info.viewOnly = root.viewOnly === true;
         info.relayOnly = root.relayOnly === true;
         info.sameAccountAuthSecret = root.sameAccountAuthSecret === undefined ? '' : root.sameAccountAuthSecret;
         info.stunHost = root.stunHost === undefined || root.stunHost.length === 0 ? this.lastStunHost : root.stunHost;

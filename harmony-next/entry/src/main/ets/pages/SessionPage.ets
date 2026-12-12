@@ -37,6 +37,7 @@ struct SessionPage {
   @State audioOn: boolean = true;
   @State micOn: boolean = false;
   @State keyboardOn: boolean = false;
+  @State viewOnly: boolean = false;
   @State clipboardOn: boolean = true;
   @State showTools: boolean = false;
   @State preset: number = 2;
@@ -124,12 +125,14 @@ struct SessionPage {
     this.forceLandscape();
 
     const params = this.sessionParams;
+    this.viewOnly = this.viewOnly || params.viewOnly;
     this.audioOn = Store.getBool('audio', true);
     const ctrl = new SessionController();
     this.controller = ctrl;
     this.startedAt = Date.now();
     ctrl.onPhase = (phase: string, detail: string) => {
       if (this.controller !== ctrl) return;
+      if (ctrl.isViewOnly()) this.viewOnly = true;
       this.phase = phase;
       this.phaseDetail = detail;
       if (phase === 'waiting') {
@@ -213,7 +216,7 @@ struct SessionPage {
       }
     }
     ctrl.start(params.deviceId, params.deviceName, params.accessCode, params.sameAccount,
-      targetW, targetH, targetFps, pref, customBitrate).catch((err: Error) => {
+      targetW, targetH, targetFps, pref, customBitrate, this.viewOnly).catch((err: Error) => {
       if (this.controller !== ctrl) return;
       this.errorText = this.tr('连接异常') + '：' + err.message;
       this.connecting = false;
@@ -365,7 +368,7 @@ struct SessionPage {
   }
 
   private handleTouch(event: TouchEvent): void {
-    if (!this.streamStarted || event.touches.length === 0) {
+    if (this.viewOnly || !this.streamStarted || event.touches.length === 0) {
       return;
     }
     const ctrl = this.controller;
@@ -566,6 +569,7 @@ struct SessionPage {
   }
 
   private onDockTap(role: string): void {
+    if (this.viewOnly && (role === 'pointer' || role === 'keyboard')) return;
     if (role === 'pointer') {
       promptAction.showToast({ message: this.tr('已切换为屏幕点控') });
     } else if (role === 'keyboard') {
@@ -1025,8 +1029,15 @@ struct SessionPage {
         // Bottom control dock
         Column() {
           Row({ space: 2 }) {
-            this.dockButton('mouse', '点控', 'pointer')
-            this.dockButton('keyboard', '键盘', 'keyboard')
+            if (this.viewOnly) {
+              Text(this.tr('仅观看'))
+                .fontSize(12)
+                .fontColor('#DCE8FF')
+                .padding({ left: 12, right: 12 })
+            } else {
+              this.dockButton('mouse', '点控', 'pointer')
+              this.dockButton('keyboard', '键盘', 'keyboard')
+            }
             this.dockButton('camera', '截图', 'normal')
             this.dockButton('settings', '设置', 'settings')
             this.dockButton('logout', '断开', 'danger')
@@ -1044,7 +1055,7 @@ struct SessionPage {
         .hitTestBehavior(HitTestMode.None)
       }
 
-      if (this.streamStarted && this.keyboardOn) {
+      if (this.streamStarted && !this.viewOnly && this.keyboardOn) {
         Column() {
           Row({ space: 8 }) {
             TextInput({

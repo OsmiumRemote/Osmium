@@ -126,6 +126,7 @@ export class SessionController {
 
   private snapshot: SessionSnapshot = new SessionSnapshot();
   private negotiated: boolean = false;
+  private viewOnly: boolean = false;
   private firstFrameSeen: boolean = false;
   private windowsFpsLimit: HostFpsLimit | null = null;
   private frameCountWindow: number = 0;
@@ -265,7 +266,7 @@ export class SessionController {
 
   async start(deviceId: string, deviceName: string, accessCode: string, sameAccount: boolean,
     width: number, height: number, fps: number, codecPreference: number,
-    bitrateKbps: number = 0): Promise<void> {
+    bitrateKbps: number = 0, viewOnly: boolean = false): Promise<void> {
     /* A host accepts only one session; drop any previous controller first so a
        stale instance cannot keep the host busy. */
     const previous = SessionController.activeSession;
@@ -290,6 +291,14 @@ export class SessionController {
       this.fail('设备 ID 无效');
       return;
     }
+
+    // Scanned codes and manually entered IDs can bypass the device card.
+    const known = DeviceIdentity.findDevice(Store.loadDevices(), this.config.deviceId);
+    if (known?.allowRemote === false) {
+      this.fail('远程控制已关闭');
+      return;
+    }
+    this.viewOnly = viewOnly || known?.allowInput === false;
 
     // Never bypass a saved relay-only preference with a direct connection.
     if (Store.getBool('relayOnly', false)) {
@@ -378,7 +387,7 @@ export class SessionController {
 
     const publicKey = Bytes.base64(keyPair.pubSpki);
     this.requestSubmitted = signal.sendConnectRequest(this.sessionId, this.config.deviceId, publicKey,
-      true, this.config.sameAccount, false);
+      true, this.config.sameAccount, this.viewOnly);
     if (!this.requestSubmitted) {
       this.fail('信令连接已断开，请重试');
       return;
@@ -412,6 +421,8 @@ export class SessionController {
   }
 
   private async continueWithChallenge(challenge: ConnectChallengeInfo): Promise<void> {
+    // A challenge can tighten the requested mode, never grant input for this session.
+    this.viewOnly = this.viewOnly || challenge.viewOnly;
     if (challenge.relayOnly) {
       this.fail('此版本仅支持直连，无法使用中继');
       return;
@@ -986,37 +997,45 @@ export class SessionController {
     }
   }
 
+  isViewOnly(): boolean {
+    return this.viewOnly;
+  }
+
+  private inputTransport(): UdpTransport | null {
+    return this.negotiated && !this.viewOnly ? this.transport : null;
+  }
+
   mouseMove(x: number, y: number): void {
-    const transport = this.transport;
-    if (transport !== null && this.negotiated) {
+    const transport = this.inputTransport();
+    if (transport !== null) {
       transport.sendApp(WireCodec.buildMouseMove(true, x, y));
     }
   }
 
   mouseButton(button: number, down: boolean): void {
-    const transport = this.transport;
-    if (transport !== null && this.negotiated) {
+    const transport = this.inputTransport();
+    if (transport !== null) {
       transport.sendApp(WireCodec.buildMouseButton(button, down));
     }
   }
 
   mouseWheel(dx: number, dy: number): void {
-    const transport = this.transport;
-    if (transport !== null && this.negotiated) {
+    const transport = this.inputTransport();
+    if (transport !== null) {
       transport.sendApp(WireCodec.buildMouseWheel(dx, dy));
     }
   }
 
   sendText(text: string): void {
-    const transport = this.transport;
-    if (transport !== null && this.negotiated && text.length > 0) {
+    const transport = this.inputTransport();
+    if (transport !== null && text.length > 0) {
       transport.sendApp(WireCodec.buildUnicodeText(text));
     }
   }
 
   sendKey(vk: number, scan: number, down: boolean, extended: boolean): void {
-    const transport = this.transport;
-    if (transport !== null && this.negotiated) {
+    const transport = this.inputTransport();
+    if (transport !== null) {
       transport.sendApp(WireCodec.buildKey(vk, scan, down, extended));
     }
   }
