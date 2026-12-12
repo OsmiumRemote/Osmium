@@ -682,7 +682,8 @@ void Host::Input(Type type, const std::vector<uint8_t>& packet) {
         }
         return;
     }
-    if ((type == Type::InputKey || type == Type::InputMouseButton || type == Type::InputMouseWheel) &&
+    if ((type == Type::InputKey || type == Type::InputMouseButton || type == Type::InputMouseWheel ||
+         type == Type::InputUnicodeText) &&
         (header.flags & proto::kAppFlagHasActionSeq)) {
         if (hasAction_ && static_cast<int16_t>(header.reserved - lastAction_) <= 0) return;
         hasAction_ = true;
