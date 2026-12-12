@@ -174,21 +174,32 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
               },
               overlaySince: host.streamingSince,
               actions: [
-                s.hostAllowInputControl
-                    ? DockAction(
-                        CupertinoIcons.keyboard,
-                        '键鼠可控',
-                        () => app.updateSettings(
-                          s.copyWith(hostAllowInputControl: false),
-                        ),
-                      )
-                    : DockAction(
-                        CupertinoIcons.eye,
-                        '观看模式',
-                        () => app.updateSettings(
-                          s.copyWith(hostAllowInputControl: true),
-                        ),
-                      ),
+                if (host.needsViewConsent)
+                  DockAction(
+                    CupertinoIcons.eye,
+                    '允许仅观看',
+                    host.changing
+                        ? null
+                        : () => app.setAllowRemoteControl(true, viewOnly: true),
+                  )
+                else if (s.hostAllowInputControl && (!host.enabled || host.inputEnabled))
+                  DockAction(
+                    CupertinoIcons.keyboard,
+                    '键鼠可控',
+                    () => app.updateSettings(
+                      s.copyWith(hostAllowInputControl: false),
+                    ),
+                  )
+                else
+                  DockAction(
+                    CupertinoIcons.eye,
+                    '观看模式',
+                    s.hostAllowInputControl
+                        ? host.authorizeRemoteAccess
+                        : () => app.updateSettings(
+                            s.copyWith(hostAllowInputControl: true),
+                          ),
+                  ),
                 DockAction(
                   s.hostCaptureAudio
                       ? CupertinoIcons.speaker_2
@@ -253,9 +264,9 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
             final needsFiles = Platform.isMacOS &&
                 app.initialized &&
                 app.supportsStandaloneFileHost &&
-                app.settings.standaloneFileTransferEnabled &&
+                host.standaloneFileTransferEnabled &&
                 !app.standaloneFileDirectoryAvailable;
-            if (prompt == null && !needsFiles) return extendedDisplays;
+            if (prompt == null && !needsFiles && host.error == null) return extendedDisplays;
             final authorize = !app.initialized || host.changing
                 ? null
                 : () => unawaited(host.authorizeRemoteAccess());
@@ -263,7 +274,7 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 18,
               children: [
-                  if (prompt != null)
+                if (prompt != null)
                 GlassFocus(
                   onActivate: authorize,
                   child: GlassButton(

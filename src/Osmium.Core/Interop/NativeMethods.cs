@@ -777,8 +777,15 @@ public static partial class NativeMethods
         float dpiScale,
         in OsmiumClientConfig config,
         in OsmiumClientCallbacks callbacks,
-        out IntPtr outClientHandle) =>
-        StartClientEmbeddedBinding.Value(transport, swapChainPanelIUnknown, initialWidth, initialHeight, dpiScale, in config, in callbacks, out outClientHandle);
+        out IntPtr outClientHandle,
+        bool viewOnly = false)
+    {
+        var start = viewOnly ? StartViewerEmbeddedBinding.Value : StartClientEmbeddedBinding.Value;
+        outClientHandle = IntPtr.Zero;
+        if (start == null) return 0;
+        return start(transport, swapChainPanelIUnknown, initialWidth, initialHeight, dpiScale,
+            in config, in callbacks, out outClientHandle);
+    }
 
     [LibraryImport(DllName)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -1076,6 +1083,10 @@ public static partial class NativeMethods
 
     private static readonly Lazy<StartClientEmbeddedExport> StartClientEmbeddedBinding =
         new(() => GetEngineExport<StartClientEmbeddedExport>(nameof(Osmium_StartClientEmbedded)));
+
+    private static readonly Lazy<StartClientEmbeddedExport?> StartViewerEmbeddedBinding =
+        new(() => NativeLibrary.TryGetExport(EngineModule.Value, "Osmium_StartViewerEmbedded", out var address)
+            ? Marshal.GetDelegateForFunctionPointer<StartClientEmbeddedExport>(address) : null);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void ClientSetCursorShapeCallbackExport(IntPtr clientHandle,

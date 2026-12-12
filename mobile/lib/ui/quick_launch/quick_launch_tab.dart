@@ -122,6 +122,10 @@ class _QuickLaunchTabState extends ConsumerState<QuickLaunchTab> {
 
     setState(() => _launchDialogVisible = false);
     _syncDock();
+    final device = ref
+        .read(appControllerProvider)
+        .findAccountDevice(app.deviceId);
+    if (device == null || !device.canViewDesktop) return;
     OsmiumHaptics.confirm();
 
     widget.onConnect(
@@ -129,7 +133,7 @@ class _QuickLaunchTabState extends ConsumerState<QuickLaunchTab> {
         targetDeviceId: app.deviceId,
         targetDeviceName: result.deviceName,
         sameAccount: true,
-        viewOnly: false,
+        viewOnly: !device.allowInput,
       ),
       sourceKey: _tileKey(app.id),
     );

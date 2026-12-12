@@ -313,6 +313,7 @@ public sealed partial class RemoteSessionWindow : Window
             {
                 ReleaseCursorCapture(manualPause: false);
                 ReleaseHeldRemoteInput(includeKeys: true);
+                PollGamepads();
                 SyncKeyboardHookAndCursorCapture();
             }
 
@@ -334,6 +335,7 @@ public sealed partial class RemoteSessionWindow : Window
                 DefaultButton = ContentDialogButton.Close
             };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary || _isClosed) return;
+            _gamepadTimer.Stop();
             sender.Closing -= RemoteSessionWindow_Closing;
             Close();
         }

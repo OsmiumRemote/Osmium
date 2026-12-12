@@ -60,7 +60,8 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private Task<bool> ConfirmIncomingConnectionOnUiAsync(IncomingConnectEventArgs args, CancellationToken cancellation)
+    private Task<bool> ConfirmIncomingConnectionOnUiAsync(IncomingConnectEventArgs args, bool viewOnly,
+        CancellationToken cancellation)
     {
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!DispatcherQueue.TryEnqueue(async () =>
@@ -68,9 +69,9 @@ public sealed partial class MainWindow : Window
             try
             {
                 cancellation.ThrowIfCancellationRequested();
-                string title = LocalizationService.GetString("Dialog_IncomingTitle");
+                string title = LocalizationService.GetString(viewOnly ? "Dialog_IncomingViewTitle" : "Dialog_IncomingTitle");
                 string body = LocalizationService.Format(
-                    "Dialog_IncomingBody",
+                    viewOnly ? "Dialog_IncomingViewBody" : "Dialog_IncomingBody",
                     args.ClientName,
                     DeviceIdentity.FormatDeviceId(args.ClientDeviceId),
                     args.ObservedClientIp);

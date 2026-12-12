@@ -312,7 +312,11 @@ class _SessionViewState extends State<SessionView>
   /// A text field taking focus on the host brings up the phone IME; focus
   /// leaving takes it down again, unless the user has since taken over.
   void _onTextFocus() {
-    if (!mounted || !widget.settings.autoShowIme) return;
+    if (!mounted ||
+        widget.controller.viewOnlyLocked ||
+        !widget.settings.autoShowIme) {
+      return;
+    }
     final focus = widget.signals.textFocus.value;
     if (focus.active) {
       _lowerTimer?.cancel();
@@ -365,7 +369,11 @@ class _SessionViewState extends State<SessionView>
     final pad = MediaQuery.paddingOf(context);
     final isLandscape = size.width > size.height;
     final phase = widget.signals.phase.value;
-    final phoneIme = widget.keyboardMode == KeyboardOverlayMode.systemIme;
+    final viewOnlyLocked = widget.controller.viewOnlyLocked;
+    final keyboardMode = viewOnlyLocked
+        ? KeyboardOverlayMode.none
+        : widget.keyboardMode;
+    final phoneIme = keyboardMode == KeyboardOverlayMode.systemIme;
     final sessionInputEnabled =
         phase == SessionPhase.streaming &&
         _currentRoute &&
@@ -376,8 +384,7 @@ class _SessionViewState extends State<SessionView>
     final keepRailWithKeyboard = _railKeyboardRequest != null;
     final railVisible =
         phase == SessionPhase.streaming &&
-        (widget.keyboardMode == KeyboardOverlayMode.none ||
-            keepRailWithKeyboard);
+        (keyboardMode == KeyboardOverlayMode.none || keepRailWithKeyboard);
     final railExpanded = railVisible && !_railFolded;
     final railRightInset = railExpanded && isLandscape
         ? SessionRail.landscapeWidth
@@ -438,7 +445,7 @@ class _SessionViewState extends State<SessionView>
                       phase == SessionPhase.streaming &&
                       _currentRoute &&
                       !widget.touchEditing,
-                  inputOverlayBuilder: phoneIme
+                  inputOverlayBuilder: phoneIme || viewOnlyLocked
                       ? null
                       : (input, placeCursor) => TouchKeyOverlay(
                           key: ValueKey(settings.controlMode),
@@ -500,7 +507,8 @@ class _SessionViewState extends State<SessionView>
               networkSize: NetworkOsd.dimensions(settings.networkOsdSize),
             ),
 
-          if (widget.touchEditing &&
+          if (!viewOnlyLocked &&
+              widget.touchEditing &&
               !widget.touchEditorOpen &&
               !widget.touchSchemePickerOpen &&
               !widget.panelOpen &&
@@ -544,7 +552,7 @@ class _SessionViewState extends State<SessionView>
             ),
 
           // Second-level page over the control panel, same glass and dock
-          if (!phoneIme)
+          if (!phoneIme && !viewOnlyLocked)
             RepaintBoundary(
               child: PortMappingPanel(
                 controller: widget.controller,
@@ -577,54 +585,56 @@ class _SessionViewState extends State<SessionView>
                       ? widget.onClosePanel
                       : widget.onOpenPanel,
                 ),
-                SessionRailAction(
-                  icon: Icons.keyboard_alt_outlined,
-                  label: context.l10n.keyboard,
-                  onTap: () => _setKeyboardMode(
-                    KeyboardOverlayMode.systemIme,
-                    fromRail: true,
-                  ),
-                  onLongPress: () => _setKeyboardMode(
-                    KeyboardOverlayMode.pcFull,
-                    fromRail: true,
-                  ),
-                ),
-                if (widget.onOpenTouchSchemePicker != null)
+                if (!viewOnlyLocked) ...[
                   SessionRailAction(
-                    icon: Icons.gamepad_outlined,
-                    label: Localizations.localeOf(context).languageCode == 'zh'
-                        ? '操控方案'
-                        : 'Schemes',
-                    active: widget.touchSchemePickerOpen || widget.touchEnabled,
-                    onTap: widget.onOpenTouchSchemePicker!,
+                    icon: Icons.keyboard_alt_outlined,
+                    label: context.l10n.keyboard,
+                    onTap: () => _setKeyboardMode(
+                      KeyboardOverlayMode.systemIme,
+                      fromRail: true,
+                    ),
+                    onLongPress: () => _setKeyboardMode(
+                      KeyboardOverlayMode.pcFull,
+                      fromRail: true,
+                    ),
                   ),
-                SessionRailAction(
-                  icon: Icons.desktop_windows_outlined,
-                  label: context.l10n.desktop,
-                  onTap: () => widget.controller.sendCombo([
-                    WinKeys.lWin,
-                    WinKeys.byLabel['D']!,
-                  ]),
-                ),
-                SessionRailAction(
-                  icon: Icons.grid_view_outlined,
-                  label: context.l10n.taskView,
-                  onTap: () =>
-                      widget.controller.sendCombo([WinKeys.lWin, WinKeys.tab]),
-                ),
-                if (widget.touchEditing && widget.onApplyTouchEditing != null)
+                  if (widget.onOpenTouchSchemePicker != null)
+                    SessionRailAction(
+                      icon: Icons.gamepad_outlined,
+                      label: Localizations.localeOf(context).languageCode == 'zh'
+                          ? '操控方案'
+                          : 'Schemes',
+                      active: widget.touchSchemePickerOpen || widget.touchEnabled,
+                      onTap: widget.onOpenTouchSchemePicker!,
+                    ),
                   SessionRailAction(
-                    icon: Icons.check_rounded,
-                    label: OsmiumStrings.apply,
-                    active: true,
-                    onTap: widget.onApplyTouchEditing!,
+                    icon: Icons.desktop_windows_outlined,
+                    label: context.l10n.desktop,
+                    onTap: () => widget.controller.sendCombo([
+                      WinKeys.lWin,
+                      WinKeys.byLabel['D']!,
+                    ]),
                   ),
+                  SessionRailAction(
+                    icon: Icons.grid_view_outlined,
+                    label: context.l10n.taskView,
+                    onTap: () =>
+                        widget.controller.sendCombo([WinKeys.lWin, WinKeys.tab]),
+                  ),
+                  if (widget.touchEditing && widget.onApplyTouchEditing != null)
+                    SessionRailAction(
+                      icon: Icons.check_rounded,
+                      label: OsmiumStrings.apply,
+                      active: true,
+                      onTap: widget.onApplyTouchEditing!,
+                    ),
+                ],
               ],
             ),
 
           // Keyboard overlay (sticky modifiers + system IME / full PC keyboard)
           VirtualKeyboardOverlay(
-            mode: widget.keyboardMode,
+            mode: keyboardMode,
             opacity: settings.keyboardOpacity,
             controller: widget.controller,
             onModeChanged: _setKeyboardMode,

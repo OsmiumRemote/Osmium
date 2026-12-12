@@ -106,6 +106,8 @@
   "connectNow": "Connect now",
   "recentConnections": "Recent connections",
   "viewOnly": "View only",
+  "startViewing": "Start viewing",
+  "hostInputNotAllowed": "The target device hasn’t allowed keyboard and mouse control.",
   "deleteRecord": "Delete record",
   "checkingTheTargetDeviceSStatusPermissionsAndAppF": "Checking the target device's status, permissions and app folder…",
   "canTLaunch": "Can't launch",

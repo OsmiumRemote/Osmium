@@ -210,6 +210,9 @@ public sealed partial class SignalingClient : IDisposable
                     CompletePendingPong(true);
                     SetState(SignalingConnectionState.Connected, $"Connected ({ObservedPublicIp})");
 
+                    // Replay changes made while this socket was registering.
+                    if (_statusPending) _ = UpdateStatusAsync(_allowRemote, _deviceName);
+
                     bool tokenChangedInFlight = !string.Equals(_ltoken, _registeredLtoken, StringComparison.Ordinal);
                     if (tokenChangedInFlight)
                     {
@@ -603,6 +606,7 @@ public sealed partial class SignalingClient : IDisposable
                 {
                     var args = new ConnectChallengeEventArgs
                     {
+                        ViewOnly = root.TryGetProperty("viewOnly", out var viewOnly) && viewOnly.ValueKind == JsonValueKind.True,
                         SessionId = root.GetProperty("sessionId").GetString() ?? string.Empty,
                         HostDeviceId = root.GetProperty("hostDeviceId").GetString() ?? string.Empty,
                         HostName = root.TryGetProperty("hostName", out var hn)
@@ -1504,6 +1508,7 @@ public sealed partial class SignalingClient : IDisposable
                     instanceId = _instanceId,
                     supportsDeviceIdReassign = true,
                     deviceName = _deviceName,
+                    allowInput = _allowRemote && CanHostInput(),
                     allowRemote = _allowRemote,
                     allowQuickLaunch = _allowQuickLaunch,
                     capabilities = new { remoteUpdate = CanReceiveRemoteUpdate },

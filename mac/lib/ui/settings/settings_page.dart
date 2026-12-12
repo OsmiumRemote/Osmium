@@ -356,7 +356,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               caption: '同账号设备可在已授权目录内浏览、上传和下载。',
               trailing: _Switch(
                 label: '允许同账号设备传输文件',
-                value: app.standaloneFileTransferAvailable,
+                value: app.host.standaloneFileTransferAvailable,
                 onChanged: app.choosingStandaloneFileDirectory
                     ? null
                     : (enabled) async {
@@ -368,6 +368,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         await save(
                           app.settings.copyWith(
                             standaloneFileTransferEnabled: enabled,
+                            standaloneFileTransferExplicit: enabled,
                           ),
                         );
                       },
@@ -706,29 +707,35 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             ),
           ),
           if (Platform.isMacOS)
-            _Row(
-              title: _hostLockScreenLabel,
-              caption: '被控串流结束后锁定本机屏幕，需要Osmium的辅助功能权限。',
-              trailing: _Switch(
-                label: _hostLockScreenLabel,
-                value: s.hostLockScreenAfterSession,
-                onChanged: locked
-                    ? null
-                    : (v) async {
-                        if (v &&
-                            (await _platform.hostPermissionStatus())['input'] !=
-                                true) {
-                          if (mounted) {
-                            await _platform.openHostPermissionSettings('input');
+            FutureBuilder(
+              future: _hostPermissions,
+              builder: (_, snapshot) => _Row(
+                title: _hostLockScreenLabel,
+                caption: s.hostLockScreenAfterSession &&
+                        snapshot.data?['input'] == false
+                    ? '自动锁屏暂不可用，请恢复 Osmium 的辅助功能权限。'
+                    : '被控串流结束后锁定本机屏幕，需要 Osmium 的辅助功能权限。',
+                trailing: _Switch(
+                  label: _hostLockScreenLabel,
+                  value: s.hostLockScreenAfterSession,
+                  onChanged: locked
+                      ? null
+                      : (v) async {
+                          if (v &&
+                              (await _platform.hostPermissionStatus())['input'] !=
+                                  true) {
+                            if (mounted) {
+                              await _platform.openHostPermissionSettings('input');
+                            }
+                            return;
                           }
-                          return;
-                        }
-                        if (mounted && !app.host.streaming) {
-                          await save(
-                            app.settings.copyWith(hostLockScreenAfterSession: v),
-                          );
-                        }
-                      },
+                          if (mounted && !app.host.streaming) {
+                            await save(
+                              app.settings.copyWith(hostLockScreenAfterSession: v),
+                            );
+                          }
+                        },
+                ),
               ),
             ),
         ],

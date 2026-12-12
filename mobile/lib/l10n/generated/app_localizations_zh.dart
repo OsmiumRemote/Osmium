@@ -328,6 +328,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get viewOnly => '仅观看';
 
   @override
+  String get startViewing => '开始观看';
+
+  @override
+  String get hostInputNotAllowed => '目标设备尚未授权键鼠控制。';
+
+  @override
   String get deleteRecord => '删除记录';
 
   @override

@@ -877,6 +877,7 @@ public sealed partial class RemoteSessionWindow : Window
 
     private void RefreshLocalMicList()
     {
+        if (IsViewOnly) return;
         bool prev = _isUpdatingUi;
         _isUpdatingUi = true;
         try
@@ -941,7 +942,7 @@ public sealed partial class RemoteSessionWindow : Window
     private bool IsVirtualMouseEngagedNow => _mouseMode == 1;
 
     private bool CanUseRemoteCursor
-        => _isWindowFocused &&
+        => !IsViewOnly && _isWindowFocused &&
            !_desktopPairRequested &&
            !DesktopPairTransitionBlocksPointer &&
            !_isClosed &&
@@ -967,7 +968,7 @@ public sealed partial class RemoteSessionWindow : Window
 
     private void SyncKeyboardHookAndCursorCapture(bool allowSmartMouseEntry = true)
     {
-        if (_isClosed) return;
+        if (_isClosed || IsViewOnly) return;
 
         if (IsWindowMinimizedOrHidden())
         {

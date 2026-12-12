@@ -201,9 +201,7 @@ class _DeviceMoreToolsPageState extends ConsumerState<DeviceMoreToolsPage> {
   }
 
   void _connect(AccountDeviceDto device, {bool viewOnly = false}) {
-    if (!device.isOnline || !device.supportsRemoteHost || !device.allowRemote) {
-      return;
-    }
+    if (!device.canViewDesktop || (!viewOnly && !device.allowInput)) return;
     widget.onConnect(
       SessionConnectRequest(
         targetDeviceId: device.deviceId,
@@ -259,8 +257,7 @@ class _DeviceMoreToolsPageState extends ConsumerState<DeviceMoreToolsPage> {
       );
     }
 
-    final controllable =
-        device.isOnline && device.supportsRemoteHost && device.allowRemote;
+    final canView = device.canViewDesktop;
     final supportsExtended =
         device.isComputerDevice &&
         (device.osVersion.toLowerCase().contains('windows') ||
@@ -339,14 +336,17 @@ class _DeviceMoreToolsPageState extends ConsumerState<DeviceMoreToolsPage> {
                                 MobileListTile(
                                   icon: Icons.desktop_windows_outlined,
                                   title: context.l10n.remoteControl,
-                                  enabled: controllable,
+                                  subtitle: canView && !device.allowInput
+                                      ? context.l10n.hostInputNotAllowed
+                                      : null,
+                                  enabled: device.canControlDesktop,
                                   onTap: () => _connect(device),
                                 ),
                                 const MobileDivider(indent: 52),
                                 MobileListTile(
                                   icon: Icons.smart_display_outlined,
                                   title: isZh ? '观看模式' : context.l10n.viewOnly,
-                                  enabled: controllable,
+                                  enabled: canView,
                                   onTap: () => _connect(device, viewOnly: true),
                                 ),
                                 if (supportsExtended) ...[
@@ -354,7 +354,7 @@ class _DeviceMoreToolsPageState extends ConsumerState<DeviceMoreToolsPage> {
                                   MobileListTile(
                                     icon: Icons.connected_tv_rounded,
                                     title: context.l10n.useAsExtendedDisplay2,
-                                    enabled: controllable,
+                                    enabled: canView,
                                     onTap: () =>
                                         _connectExtendedDisplay(device),
                                   ),

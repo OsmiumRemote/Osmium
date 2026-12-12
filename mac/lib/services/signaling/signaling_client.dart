@@ -34,6 +34,7 @@ class ConnectChallengeEvent {
     required this.hostChallengeNonceBase64,
     required this.enableEncryption,
     this.relayOnly = false,
+    this.viewOnly = false,
     this.boundAuth = false,
     this.sameAccountAuthSecret,
     required this.stunHost,
@@ -47,6 +48,7 @@ class ConnectChallengeEvent {
   final String hostChallengeNonceBase64;
   final bool enableEncryption;
   final bool relayOnly;
+  final bool viewOnly;
   final bool boundAuth;
   final String? sameAccountAuthSecret;
   final String stunHost;
@@ -426,6 +428,7 @@ class SignalingClient {
     24,
   );
   String _deviceName = 'Mac';
+  bool hostInputAllowed = false;
   bool _allowRemote = false;
   String _ltoken = '';
   String _registeredLtoken = '';
@@ -681,6 +684,7 @@ class SignalingClient {
         'instanceId': _instanceId,
         'supportsDeviceIdReassign': true,
         'deviceName': _deviceName,
+        'allowInput': _allowRemote && hostInputAllowed,
         'allowRemote': _allowRemote,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,
@@ -880,6 +884,7 @@ class SignalingClient {
     if (_registered) {
       sendJson({
         'type': 'update_status',
+        'allowInput': _allowRemote && hostInputAllowed,
         'allowRemote': _allowRemote,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,
@@ -934,6 +939,7 @@ class SignalingClient {
         'instanceId': _instanceId,
         'supportsDeviceIdReassign': true,
         'deviceName': _deviceName,
+        'allowInput': _allowRemote && hostInputAllowed,
         'allowRemote': _allowRemote,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,
@@ -1297,6 +1303,7 @@ class SignalingClient {
                 .toString(),
             enableEncryption: root['enableEncryption'] != false,
             relayOnly: root['relayOnly'] == true,
+            viewOnly: root['viewOnly'] == true,
             boundAuth: root['boundAuth'] == true,
             sameAccountAuthSecret: root['sameAccountAuthSecret'] as String?,
             stunHost: (root['stunHost'] as String?)?.isNotEmpty == true

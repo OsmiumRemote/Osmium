@@ -182,12 +182,14 @@ class HostSessionController extends ChangeNotifier {
   _HostAttempt? _standaloneAttempt;
   final Map<String, _ExtendedDisplayRuntime> _extendedDisplays = {};
   bool _enabled = false, _changing = false, _disposed = false;
+  bool _inputEnabled = false;
   _HostAuthorization _authorization = Platform.isMacOS
       ? _HostAuthorization.systemSettings
       : Platform.isLinux
       ? _HostAuthorization.x11
       : _HostAuthorization.unavailable;
   int? _remainingMacPermissions = 0;
+  bool _macInputMissing = false;
   bool _requestingPortal = false;
   ({bool screen, bool input})? _portalPermissions;
   StreamSubscription<void>? _portalPermissionChanges;
@@ -220,7 +222,21 @@ class HostSessionController extends ChangeNotifier {
     }
   }
 
+  bool get inputEnabled => _enabled && _inputEnabled;
+  bool get needsViewConsent => _macInputMissing &&
+      _settings().allowRemoteControl && !_settings().hostViewOnlyApproved;
+
   bool get enabled => _enabled;
+  bool get standaloneFileTransferEnabled {
+    final settings = _settings();
+    // A grant to watch the screen must never implicitly expose files.
+    return settings.standaloneFileTransferEnabled &&
+        ((_enabled && _inputEnabled) || settings.standaloneFileTransferExplicit);
+  }
+
+  bool get standaloneFileTransferAvailable =>
+      standaloneFileTransferEnabled && _standaloneFileRoots().isNotEmpty;
+
   bool get canAcceptConnection =>
       _enabled && _attempt == null && _replacement == null;
   bool get changing => _changing;
@@ -236,10 +252,13 @@ class HostSessionController extends ChangeNotifier {
   String? get authorizationPrompt {
     if (!_settings().allowRemoteControl) return null;
     if (_usesSystemSettings) {
+      if (_macInputMissing && _settings().hostAllowInputControl) {
+        return '授权键鼠控制';
+      }
       return switch (_remainingMacPermissions) {
         0 => null,
         2 => '授权远程连接（还需 2 项权限）',
-        1 => '授权远程连接（已获得 1 项权限，还需 1 项权限）',
+        1 => '授权远程连接（还需 1 项权限）',
         _ => '授权远程连接',
       };
     }
@@ -269,7 +288,7 @@ class HostSessionController extends ChangeNotifier {
 
   /// Shown on this Mac before a code-verified peer connects when
   /// [OsmiumSettings.requireApprovalDialog] is on; resolves true to allow.
-  Future<bool> Function(IncomingConnectEvent request)? confirmIncoming;
+  Future<bool> Function(IncomingConnectEvent request, bool viewOnly)? confirmIncoming;
   Future<bool> Function(IncomingConnectEvent request, String address, int port)?
   confirmPortMapping;
   Future<bool> Function(IncomingConnectEvent request)? confirmShell;
@@ -478,6 +497,27 @@ class HostSessionController extends ChangeNotifier {
     _engine.destroyAllVirtualDisplays();
   }
 
+  void revokeInput() {
+    if (_enabled && _inputEnabled) {
+      _updateEnabled(true, inputGranted: false);
+    } else {
+      _disconnectInteractiveSessions();
+    }
+  }
+
+  void _disconnectInteractiveSessions() {
+    if (_replacement case final pending? when !pending.viewOnly) {
+      _cancelAttempt(pending);
+    }
+    if (_attempt case final owner? when !owner.viewOnly) {
+      _cancelAttempt(owner);
+    }
+    // Input is fixed when the native host starts. Keep read-only displays alive.
+    for (final rt in _extendedDisplays.values.toList()) {
+      if (!rt.viewOnly) disconnectExtendedDisplay(rt.info.sessionId);
+    }
+  }
+
   int? _allocateVirtualDisplaySlot() {
     final used = _extendedDisplays.values.map((r) => r.slotId).toSet();
     for (var slot = 1; slot <= maxConcurrentExtendedDisplays; slot++) {
@@ -501,7 +541,11 @@ class HostSessionController extends ChangeNotifier {
   Future<void> setEnabled(bool enabled) async {
     if (_changing || _disposed) return;
     if (enabled) {
-      await authorizeRemoteAccess();
+      await _checkHostAuthorization(
+        request: _usesLinuxAuthorization,
+        openSettings: _usesSystemSettings,
+        enabling: true,
+      );
       return;
     }
     _error = null;
@@ -584,9 +628,13 @@ class HostSessionController extends ChangeNotifier {
     await _platform.releaseHostPermissions();
   }
 
-  Future<int?> _countMissingMacPermissions(String? permission) async {
+  Future<int?> _countMissingMacPermissions(
+    String? permission, {
+    required bool input,
+  }) async {
     return switch (permission) {
-      'input' => 1,
+      'input' => input ? 1 : 0,
+      'screen' when !input => 1,
       'screen' => switch ((await _platform.hostPermissionStatus())['input']) {
         true => 1,
         false => 2,
@@ -599,6 +647,7 @@ class HostSessionController extends ChangeNotifier {
   Future<void> _checkHostAuthorization({
     required bool request,
     bool openSettings = false,
+    bool enabling = false,
   }) async {
     if (_changing || _disposed) return;
     _changing = true;
@@ -606,32 +655,38 @@ class HostSessionController extends ChangeNotifier {
     if (_requestingPortal) _updateEnabled(false);
     _changed();
     final input = _settings().hostAllowInputControl;
+    // A saved default is not consent to start sharing a previously unavailable Mac.
+    final needsConsent = _usesSystemSettings && !_settings().hostViewOnlyApproved;
     final permission = await _platform.hostPermissions(
       request: request,
-      input: input,
+      input: input || needsConsent,
       remember: request && _settings().hostRememberAuthorization,
     );
     if (_disposed) return;
     if (_usesSystemSettings && permission != null) {
-      _remainingMacPermissions = await _countMissingMacPermissions(permission);
+      _macInputMissing = permission == 'input';
+      _remainingMacPermissions = await _countMissingMacPermissions(
+        permission,
+        input: input,
+      );
       if (_disposed) return;
     }
-    if (openSettings && (permission == 'screen' || permission == 'input')) {
+    if (openSettings && (permission == 'screen' || (!enabling && permission == 'input'))) {
       await _platform.openHostPermissionSettings(permission!);
       if (_disposed) return;
     }
     if (permission == null && _usesSystemSettings) {
       _changing = false;
-      if (!_enabled && _remainingMacPermissions == 0) {
-        debugPrint('macOS remote authorization check did not return a result');
-        _remainingMacPermissions = null;
-        _error = '暂时无法读取受控权限，请重试。';
-      }
+      _updateEnabled(false);
+      _macInputMissing = false;
+      _remainingMacPermissions = null;
+      _error = '暂时无法读取受控权限，请重试。';
       _changed();
       return;
     }
     _error = switch (permission) {
       'ready' when _engine.isAvailable => null,
+      'input' when _usesSystemSettings && _engine.isAvailable => null,
       'screen' => '请在系统设置中允许 Osmium 屏幕录制。',
       'input' => '请在系统设置中允许 Osmium 使用辅助功能。',
       'wayland_cancelled' => '已取消共享授权。点击「授权远程连接」可以重新申请。',
@@ -653,23 +708,28 @@ class HostSessionController extends ChangeNotifier {
     if (_disposed) return;
     _requestingPortal = false;
     _changing = false;
-    if (_portalRefreshPending ||
-        (_usesLinuxAuthorization && input != _settings().hostAllowInputControl)) {
+    if (_portalRefreshPending || input != _settings().hostAllowInputControl) {
       await refreshAuthorization();
       return;
     }
     _updateEnabled(
       _error == null &&
           _settings().allowRemoteControl &&
+          !needsViewConsent &&
           (!_usesWaylandPortal || _portalReady),
+      inputGranted: permission == 'ready',
     );
     _changed();
   }
 
-  void _updateEnabled(bool enabled) {
-    if (_enabled == enabled) return;
+  void _updateEnabled(bool enabled, {bool inputGranted = true}) {
+    final input = enabled && inputGranted && _settings().hostAllowInputControl;
+    if (_enabled == enabled && _inputEnabled == input) return;
+    _inputEnabled = input;
     _enabled = enabled;
     if (enabled) {
+      _signaling.hostInputAllowed = input;
+      if (!input) _disconnectInteractiveSessions();
       if (_code.isEmpty) _rotateCode();
     } else {
       _end();
@@ -767,7 +827,7 @@ class HostSessionController extends ChangeNotifier {
     final settings = _settings();
     final selectedRoots = fileOnly ? _standaloneFileRoots() : const <String>[];
     bool filesAllowed() =>
-        _settings().standaloneFileTransferEnabled &&
+        standaloneFileTransferEnabled &&
         selectedRoots.isNotEmpty &&
         listEquals(_standaloneFileRoots(), selectedRoots);
     if (fileOnly) {
@@ -818,8 +878,9 @@ class HostSessionController extends ChangeNotifier {
       return _reject(request, 'HOST_BUSY', 'Mac host is busy');
     }
     final relayOnly = !fileOnly && (settings.relayOnly || request.relayOnly);
-    final viewOnly = request.viewOnly || !settings.hostAllowInputControl;
-    final attempt = _HostAttempt(request);
+    final viewOnly = !fileOnly &&
+        (request.viewOnly || !inputEnabled || !settings.hostAllowInputControl);
+    final attempt = _HostAttempt(request, viewOnly);
     if (fileOnly) {
       _standaloneAttempt = attempt;
     } else if (previous == null) {
@@ -847,6 +908,11 @@ class HostSessionController extends ChangeNotifier {
     var filePeerReady = false;
     try {
       if (fileOnly) {
+        if (_usesSystemSettings && !settings.standaloneFileTransferExplicit &&
+            await _platform.hostPermissions(input: true) != 'ready') {
+          await refreshAuthorization();
+          return _reject(request, 'FILE_TRANSFER_DISABLED', 'File access unavailable');
+        }
         allowedRoots = [
           for (final path in selectedRoots)
             if (await canAccessStandaloneFileDirectory(path)) path,
@@ -863,7 +929,7 @@ class HostSessionController extends ChangeNotifier {
         if (!request.sameAccountVerified &&
             settings.requireApprovalDialog &&
             confirm != null) {
-          final allowed = await confirm(request);
+          final allowed = await confirm(request, viewOnly);
           if (!attempt.active) return;
           if (!allowed) {
             return _reject(
@@ -883,12 +949,20 @@ class HostSessionController extends ChangeNotifier {
         final permission = await _platform.hostPermissions(input: !viewOnly);
         if (permission != 'ready') {
           if (!attempt.active) return;
+          if (_usesSystemSettings && permission == 'input') {
+            _reject(request, 'REMOTE_DISABLED', 'Keyboard and mouse access is unavailable');
+            await refreshAuthorization();
+            return;
+          }
           if (permission == null && _usesSystemSettings) {
             debugPrint('macOS remote authorization unavailable for this connection');
             return _reject(request, 'REMOTE_DISABLED', 'Could not verify Mac host permissions');
           }
           if (_usesSystemSettings) {
-            final remaining = await _countMissingMacPermissions(permission);
+            final remaining = await _countMissingMacPermissions(
+              permission,
+              input: !viewOnly,
+            );
             if (!attempt.active) return;
             _remainingMacPermissions = remaining;
           }
@@ -958,6 +1032,7 @@ class HostSessionController extends ChangeNotifier {
         'targetClientDeviceId': request.clientId,
         'hostPublicKey': key.publicKeyBase64,
         'hostChallengeNonce': (fileOnly ? fileWorkspaceChallengePrefix : '') + base64Encode(nonce),
+        if (viewOnly) 'viewOnly': true,
         'boundAuth': true,
         'enableEncryption': request.encrypted,
         'webrtcSupported': false,
@@ -1427,6 +1502,7 @@ class HostSessionController extends ChangeNotifier {
         final status = _engine.hostStatus(host);
         if (status < 0) {
           if (status == -2) {
+            if (_usesSystemSettings) await refreshAuthorization();
             if (Platform.isMacOS) endReason = 'HOST_CAPTURE_INIT_FAILED';
             _error = Platform.isLinux
                 ? '屏幕共享已中止，请检查授权或重新开启「允许远程控制」。'
@@ -1518,7 +1594,7 @@ class HostSessionController extends ChangeNotifier {
         await _platform.hostSessionEnded();
         attempt.lockWindow = false;
         if (lockScreen && !_engine.requestScreenLock()) {
-          debugPrint('Could not request macOS screen lock after the host session ended.');
+          _error = '未能自动锁屏，请检查 Osmium 的辅助功能权限。';
         }
         _changed();
       }
@@ -1712,6 +1788,10 @@ class HostSessionController extends ChangeNotifier {
 
     final rt = _ExtendedDisplayRuntime(
       request: request,
+      viewOnly: request.viewOnly ||
+          !settings.hostAllowInputControl ||
+          !_settings().hostAllowInputControl ||
+          !perms.hasInput,
       slotId: slotId,
       info: ExtendedDisplaySessionInfo(
         sessionId: sid,
@@ -2040,13 +2120,12 @@ class HostSessionController extends ChangeNotifier {
         fixedFrameRate: settings.hostFixedFrameRate,
         allowPrivacyScreen: false,
       );
-      final viewOnly = request.viewOnly || !perms.hasInput;
       final tag = material.authTag32;
 
       var (result, hostAddress) = await _startHostExtendedFn(
         address,
         tag,
-        viewOnly,
+        rt.viewOnly,
         true,
         punched ? 5500 : 12000,
         capture,
@@ -2061,7 +2140,7 @@ class HostSessionController extends ChangeNotifier {
         (result, hostAddress) = await _startHostExtendedFn(
           address,
           tag,
-          viewOnly,
+          rt.viewOnly,
           true,
           12000,
           capture,
@@ -2205,11 +2284,13 @@ abstract class _ActiveSignal {
 class _ExtendedDisplayRuntime implements _ActiveSignal {
   _ExtendedDisplayRuntime({
     required this.request,
+    required this.viewOnly,
     required this.slotId,
     required this.info,
   });
 
   final IncomingConnectEvent request;
+  final bool viewOnly;
   final int slotId;
   ExtendedDisplaySessionInfo info;
   final cancelled = Completer<void>();
@@ -2245,8 +2326,9 @@ class _ExtendedDisplayRuntime implements _ActiveSignal {
 }
 
 class _HostAttempt implements _ActiveSignal {
-  _HostAttempt(this.request);
+  _HostAttempt(this.request, this.viewOnly);
   final IncomingConnectEvent request;
+  final bool viewOnly;
   final cancelled = Completer<void>();
   final released = Completer<bool>();
   bool handshakeStarted = false;

@@ -878,8 +878,9 @@ public sealed class AuxTransferChannel : IDisposable
         }
     }
 
-    private static Guid LocalClipboardSource()
+    private Guid LocalClipboardSource()
     {
+        if (_contentClipboard == null) return Guid.Empty;
         try { return ClipboardSessionIdentity.SourceUuid; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
         {

@@ -1517,6 +1517,7 @@ namespace
     {
         if (ctx->isExtendedDisplay) return ctx->config.captureCursor != 0;
         if (ctx->desktopPairActive.load(std::memory_order_relaxed)) return false;
+        if (!ctx->config.allowInputControl) return ctx->config.captureCursor != 0;
         return ctx->sessionLocked || ctx->secureDesktopActive || ctx->mouseMode == 1 ||
             !ctx->hideHostCursorInHostMode || (ctx->mouseMode == 2 &&
                 ctx->smartMouseDisplayIndex == ctx->activeDisplayIndex && ctx->smartMouse.mode == SmartMouseMode::Confined);
@@ -3751,6 +3752,16 @@ namespace
                     }
                 }
 
+                // These controls bypass the input injector. Keep stream and display selection available to viewers.
+                if (!ctx->config.allowInputControl &&
+                    (type == proto::AppPacketType::ControlSystemAction ||
+                     type == proto::AppPacketType::ControlMouseMode ||
+                     type == proto::AppPacketType::ControlTextFocus ||
+                     type == proto::AppPacketType::ControlKeyboard ||
+                     type == proto::AppPacketType::ControlVirtualAudio ||
+                     type == proto::AppPacketType::ClientMicAudioFrame))
+                    continue;
+
                 if (type == proto::AppPacketType::VideoIdrRequest)
                 {
                     const auto route = static_cast<TransportRoute>(ctx->transport->GetTransportRoute());
@@ -4240,7 +4251,8 @@ namespace
             if (r == 0 || plain.size() < sizeof(proto::AppPacketHeader)) continue;
 
             auto type = static_cast<proto::AppPacketType>(plain[0]);
-            if (type == proto::AppPacketType::ClientMicAudioFrame && plain.size() >= sizeof(proto::AudioFrameHeader))
+            if (ctx->config.allowInputControl && type == proto::AppPacketType::ClientMicAudioFrame &&
+                plain.size() >= sizeof(proto::AudioFrameHeader))
             {
                 const auto* hdr = reinterpret_cast<const proto::AudioFrameHeader*>(plain.data());
                 if (plain.size() >= sizeof(proto::AudioFrameHeader) + hdr->payloadBytes)
@@ -4767,6 +4779,8 @@ namespace
 
     struct EmbeddedClientContext
     {
+        explicit EmbeddedClientContext(bool viewer) : viewOnly(viewer) {}
+        const bool viewOnly;
         OsmiumTransport* transport = nullptr;
         std::atomic<OsmiumTransport*> audioTransport{nullptr};
         std::mutex audioAttachMutex;
@@ -4865,6 +4879,7 @@ namespace
 
         SDL_Gamepad* gamepads[4]{};
         SDL_JoystickID gamepadIds[4]{};
+        bool gamepadsActive = false;
 
         std::mutex callbackMutex;
         std::condition_variable callbackCv;
@@ -5678,6 +5693,9 @@ namespace
     void SendMustExecuteAction(EmbeddedClientContext* ctx, proto::AppPacketType type, void* payload, size_t payloadLen)
     {
         if (!ctx || !ctx->transport || !payload || payloadLen < sizeof(proto::AppPacketHeader)) return;
+        if (ctx->viewOnly && type != proto::AppPacketType::ControlVideoParams &&
+            type != proto::AppPacketType::ControlSwitchDisplay &&
+            type != proto::AppPacketType::ControlDesktopPair) return;
 
         auto* hdr = reinterpret_cast<proto::AppPacketHeader*>(payload);
         hdr->flags |= proto::kAppFlagHasActionSeq;
@@ -5756,7 +5774,8 @@ namespace
 
     void MaybeSendInputStateSync(EmbeddedClientContext* ctx, uint64_t nowMs)
     {
-        if (!ctx || !ctx->transport || (ctx->transport->GetPeerCaps() & proto::kPeerCapInputStateSync) == 0) return;
+        if (!ctx || ctx->viewOnly || !ctx->transport ||
+            (ctx->transport->GetPeerCaps() & proto::kPeerCapInputStateSync) == 0) return;
         proto::InputStateSyncPayload sync{};
         {
             std::lock_guard<std::mutex> il(ctx->inputStateMutex);
@@ -5778,7 +5797,7 @@ namespace
 
     void QueueKeyboardCommand(EmbeddedClientContext* ctx, KeyboardCommand command)
     {
-        if (ctx->stopFlag.load() || ctx->remoteEnded.load()) return;
+        if (ctx->viewOnly || ctx->stopFlag.load() || ctx->remoteEnded.load()) return;
         {
             std::lock_guard<std::mutex> lock(ctx->keyboardMutex);
             if (command.kind == KeyboardCommandKind::Preference)
@@ -7447,7 +7466,8 @@ OSMIUM_API int32_t Osmium_HostSendAuxData(void* hostHandle, const uint8_t* data,
                : 0;
 }
 
-OSMIUM_API int32_t Osmium_StartClientEmbedded(
+static int32_t StartEmbeddedClient(
+    bool viewOnly,
     void* transport,
     void* swapChainPanelIUnknown,
     int32_t initialWidth,
@@ -7459,7 +7479,7 @@ OSMIUM_API int32_t Osmium_StartClientEmbedded(
 {
     if (!transport || !swapChainPanelIUnknown || !config || !outClientHandle) return 0;
 
-    auto* ctx = new EmbeddedClientContext();
+    auto* ctx = new EmbeddedClientContext(viewOnly);
     ctx->transport = static_cast<OsmiumTransport*>(transport);
     ctx->config = *config;
     if (config->preferredDecoderGpuId)
@@ -7492,7 +7512,7 @@ OSMIUM_API int32_t Osmium_StartClientEmbedded(
     ctx->callbackThread = std::thread(EmbeddedClientCallbackLoop, ctx);
     ctx->recvThread = std::thread(EmbeddedClientRecvLoop, ctx);
     ctx->renderThread = std::thread(EmbeddedClientRenderLoop, ctx);
-    ctx->keyboardThread = std::thread(EmbeddedClientKeyboardLoop, ctx);
+    if (!viewOnly) ctx->keyboardThread = std::thread(EmbeddedClientKeyboardLoop, ctx);
 
     {
         proto::ControlVideoParamsPayload vp{};
@@ -7513,7 +7533,7 @@ OSMIUM_API int32_t Osmium_StartClientEmbedded(
     ctx->audioPlayer.Initialize();
 
     int count = 0;
-    SDL_JoystickID* ids = SDL_GetJoysticks(&count);
+    SDL_JoystickID* ids = viewOnly ? nullptr : SDL_GetJoysticks(&count);
     if (ids)
     {
         int slot = 0;
@@ -7532,6 +7552,22 @@ OSMIUM_API int32_t Osmium_StartClientEmbedded(
 
     *outClientHandle = ctx;
     return 1;
+}
+
+OSMIUM_API int32_t Osmium_StartClientEmbedded(
+    void* transport, void* swapChainPanelIUnknown, int32_t initialWidth, int32_t initialHeight, float dpiScale,
+    const OsmiumClientConfig* config, const OsmiumClientCallbacks* callbacks, void** outClientHandle)
+{
+    return StartEmbeddedClient(false, transport, swapChainPanelIUnknown, initialWidth, initialHeight, dpiScale,
+                               config, callbacks, outClientHandle);
+}
+
+OSMIUM_API int32_t Osmium_StartViewerEmbedded(
+    void* transport, void* swapChainPanelIUnknown, int32_t initialWidth, int32_t initialHeight, float dpiScale,
+    const OsmiumClientConfig* config, const OsmiumClientCallbacks* callbacks, void** outClientHandle)
+{
+    return StartEmbeddedClient(true, transport, swapChainPanelIUnknown, initialWidth, initialHeight, dpiScale,
+                               config, callbacks, outClientHandle);
 }
 
 OSMIUM_API int32_t Osmium_AttachClientAudioTransport(void* clientHandle, void* audioTransport)
@@ -7804,7 +7840,7 @@ OSMIUM_API void Osmium_ClientSetVirtualAudio(
     int32_t virtualMic,
     const char* localMicDeviceId)
 {
-    if (!clientHandle) return;
+    if (!clientHandle || static_cast<EmbeddedClientContext*>(clientHandle)->viewOnly) return;
     auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
     std::lock_guard<std::mutex> lock(ctx->micMutex);
     StopClientMicLocked(ctx);
@@ -7890,7 +7926,7 @@ OSMIUM_API void Osmium_ClientSendMouseMove(void* clientHandle, int32_t isAbsolut
 {
     if (!clientHandle) return;
     auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
-    if (!ctx->transport) return;
+    if (ctx->viewOnly || !ctx->transport) return;
     std::lock_guard<std::mutex> lock(ctx->inputStateMutex);
     ctx->SetMouseMotionMode(isAbsolute != 0);
     if (isAbsolute)
@@ -7915,7 +7951,7 @@ OSMIUM_API void Osmium_ClientSetMouseMotionMode(void* clientHandle, int32_t isAb
 {
     if (!clientHandle) return;
     auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
-    if (!ctx->transport) return;
+    if (ctx->viewOnly || !ctx->transport) return;
     std::lock_guard<std::mutex> lock(ctx->inputStateMutex);
     if (!ctx->SetMouseMotionMode(isAbsolute != 0)) return;
 
@@ -7930,7 +7966,7 @@ OSMIUM_API void Osmium_ClientSendMouseButton(void* clientHandle, uint8_t button,
 {
     if (!clientHandle || button == 0 || button > proto::kMouseButtonCount) return;
     auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
-    if (!ctx->transport) return;
+    if (ctx->viewOnly || !ctx->transport) return;
     std::lock_guard<std::mutex> il(ctx->inputStateMutex);
     const bool down = isDown != 0;
     const auto bit = static_cast<uint8_t>(1U << (button - 1));
@@ -7968,7 +8004,7 @@ OSMIUM_API void Osmium_ClientReleaseHeldInput(void* clientHandle, int32_t includ
 {
     if (!clientHandle) return;
     auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
-    if (!ctx->transport) return;
+    if (ctx->viewOnly || !ctx->transport) return;
     if (includeKeys) QueueKeyboardCommand(ctx, {KeyboardCommandKind::Reset});
     std::lock_guard<std::mutex> il(ctx->inputStateMutex);
     bool released = false;
@@ -7990,7 +8026,7 @@ OSMIUM_API void Osmium_ClientSendMouseWheel(void* clientHandle, int16_t deltaX, 
 {
     if (!clientHandle) return;
     auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
-    if (!ctx->transport) return;
+    if (ctx->viewOnly || !ctx->transport) return;
     proto::InputMouseWheelPayload pkt{};
     pkt.deltaX = deltaX;
     pkt.deltaY = deltaY;
@@ -8001,15 +8037,27 @@ OSMIUM_API void Osmium_ClientPollInput(void* clientHandle, int32_t windowFocused
 {
     if (!clientHandle) return;
     auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
-    if (!ctx->transport) return;
+    if (ctx->viewOnly || !ctx->transport) return;
 
     SDL_PumpEvents();
-    if (!windowFocused && !ctx->config.backgroundGamepad) return;
+    const bool suspended = !windowFocused && !ctx->config.backgroundGamepad;
+    // Release held controls once on focus loss. A modal (-1) still forces neutral input.
+    if (suspended && !ctx->gamepadsActive) return;
+    ctx->gamepadsActive = !suspended && windowFocused >= 0;
 
     for (int i = 0; i < 4; ++i)
     {
         SDL_Gamepad* gp = ctx->gamepads[i];
         if (!gp) continue;
+
+        proto::InputGamepadPayload pkt{};
+        pkt.controllerIndex = static_cast<uint8_t>(i);
+        pkt.connected = 1;
+        if (!ctx->gamepadsActive)
+        {
+            ctx->transport->SendEncrypted(proto::AppPacketType::InputGamepad, &pkt, sizeof(pkt));
+            continue;
+        }
 
         uint16_t mask = 0;
         bool swapFace = ctx->config.swapFaceButtons != 0;
@@ -8029,9 +8077,6 @@ OSMIUM_API void Osmium_ClientPollInput(void* clientHandle, int32_t windowFocused
         if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) mask |= 0x0200;
         if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_GUIDE)) mask |= 0x0400;
 
-        proto::InputGamepadPayload pkt{};
-        pkt.controllerIndex = static_cast<uint8_t>(i);
-        pkt.connected = 1;
         pkt.buttonsMask = mask;
         pkt.leftTrigger = static_cast<uint8_t>(SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >> 7);
         pkt.rightTrigger = static_cast<uint8_t>(SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >> 7);
@@ -8093,7 +8138,7 @@ OSMIUM_API int32_t Osmium_ClientSendAuxData(void* clientHandle, const uint8_t* d
     }
 
     auto* ctx = static_cast<EmbeddedClientContext*>(clientHandle);
-    if (!ctx->transport || ctx->stopFlag.load(std::memory_order_acquire) ||
+    if (ctx->viewOnly || !ctx->transport || ctx->stopFlag.load(std::memory_order_acquire) ||
         ctx->remoteEnded.load(std::memory_order_acquire))
     {
         return 0;

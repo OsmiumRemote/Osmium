@@ -396,9 +396,9 @@ class RemoteSessionController extends ChangeNotifier {
   bool _viewOnly = false;
   bool get viewOnly => _viewOnly;
 
-  /// The host granted this session view-only, so input can't be turned back on.
-  bool get viewOnlyLocked =>
-      _request?.viewOnly == true || !_hostStatus.inputAllowed;
+  // Only a new handshake can restore a denied input grant.
+  bool _viewOnlyLocked = false;
+  bool get viewOnlyLocked => _viewOnlyLocked || !_hostStatus.inputAllowed;
 
   AuxTransferProgressEvent? _lastTransferProgress;
   AuxTransferProgressEvent? get lastTransferProgress => _lastTransferProgress;
@@ -431,11 +431,8 @@ class RemoteSessionController extends ChangeNotifier {
   late final _gamepadMouse = GamepadMouse(
     onActivate: (index) => _sendGamepad(index, _gamepads[index], neutral: true),
     move: sendRelativeMouse,
-    button: (button, down) => engine.sendMouseButton(
-      _sessionHandle,
-      button: _settings.swapMouseButtons ? 4 - button : button,
-      isDown: down,
-    ),
+    button: (button, down) =>
+        sendMouseButton(_settings.swapMouseButtons ? 4 - button : button, down),
     scroll: (dx, dy) {
       final sign = _settings.reverseScroll ? -1 : 1;
       sendMouseWheel(dx: dx * sign, dy: dy * sign);
@@ -584,6 +581,7 @@ class RemoteSessionController extends ChangeNotifier {
     _request = req;
     _hostName = req.targetDeviceName;
     _viewOnly = req.viewOnly;
+    _viewOnlyLocked = req.viewOnly;
     _hostStatus = const HostSessionStatusDto();
     _shownWindowsFpsLimit = null;
     _virtualSpeaker = false;
@@ -845,6 +843,10 @@ class RemoteSessionController extends ChangeNotifier {
         return;
       }
       if (challenge == null) return;
+      if (!req.fileTransferOnly && !req.extendedDisplay) {
+        _viewOnlyLocked = req.viewOnly || challenge.viewOnly;
+        _viewOnly = _viewOnlyLocked;
+      }
       final encodedNonce = challenge.hostChallengeNonceBase64;
       final fileChallenge = encodedNonce.startsWith(fileWorkspaceChallengePrefix);
       if (req.fileTransferOnly && challenge.relayOnly) {
@@ -1779,6 +1781,9 @@ class RemoteSessionController extends ChangeNotifier {
                   next.streamWidth != prev.streamWidth ||
                   next.streamHeight != prev.streamHeight;
               _hostStatus = next;
+              if (!next.inputAllowed && _request?.extendedDisplay == false) {
+                _viewOnlyLocked = true;
+              }
               if (actionChanged) {
                 if (next.lastAction == 'VIRTUAL_SPEAKER_ROUTE_FAILED') {
                   _emitToast('被控端静音切换失败，请重试');
@@ -2069,7 +2074,9 @@ class RemoteSessionController extends ChangeNotifier {
     bool suppressStart = false,
     bool neutral = false,
   }) {
-    if (state != null && index != 0 && !_settings.multiController) return;
+    if (state != null && (_viewOnly || (index != 0 && !_settings.multiController))) {
+      return;
+    }
     var buttons = state?.buttonsMask ?? 0;
     if (suppressStart) buttons &= ~GamepadMouse.start;
     if (_startTaps.containsKey(index)) buttons |= GamepadMouse.start;
@@ -2112,10 +2119,11 @@ class RemoteSessionController extends ChangeNotifier {
   /// request can be lost, and hosts that predate it never answer at all.
   void _requestTextFocus() {
     _textFocusTimer?.cancel();
+    if (_viewOnlyLocked) return;
     var tries = 1;
     engine.setTextFocusTracking(_sessionHandle, true);
     _textFocusTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
-      if (_disposed || _textFocusAnswered || tries >= 5) {
+      if (_disposed || _viewOnlyLocked || _textFocusAnswered || tries >= 5) {
         timer.cancel();
         return;
       }
@@ -2259,9 +2267,9 @@ class RemoteSessionController extends ChangeNotifier {
 
   void sendMouseClick(int button) {
     if (_viewOnly || _sessionHandle == null) return;
-    engine.sendMouseButton(_sessionHandle, button: button, isDown: true);
+    sendMouseButton(button, true);
     Future.delayed(const Duration(milliseconds: 24), () {
-      engine.sendMouseButton(_sessionHandle, button: button, isDown: false);
+      sendMouseButton(button, false);
     });
   }
 
@@ -2300,6 +2308,7 @@ class RemoteSessionController extends ChangeNotifier {
   /// Releases everything the host may still think is held, e.g. after the
   /// window loses focus mid-chord.
   void releaseHeldInput() {
+    if (_viewOnly && _viewOnlyLocked) return;
     _resetGamepadMouse();
     if (_sessionHandle == null) return;
     engine.releaseHeldInput(_sessionHandle, includeKeys: true);
@@ -2431,13 +2440,17 @@ class RemoteSessionController extends ChangeNotifier {
         return;
       }
     }
-    _setMic(enabled);
+    if (!_setMic(enabled)) {
+      _emitToast('无法启动麦克风');
+      return;
+    }
     profile.micEnabled = enabled;
     _saveProfile();
     notifyListeners();
   }
 
-  void _setMic(bool enabled) {
+  bool _setMic(bool enabled) {
+    if (!engine.setMicCaptureEnabled(_sessionHandle, enabled)) return false;
     _micEnabled = enabled;
     if (_hostStatus.supportsVirtualMic) {
       engine.setVirtualAudio(
@@ -2446,7 +2459,7 @@ class RemoteSessionController extends ChangeNotifier {
         virtualMic: enabled,
       );
     }
-    engine.setMicCaptureEnabled(_sessionHandle, enabled);
+    return true;
   }
 
   bool get _shouldHideHostCursor =>
@@ -2457,7 +2470,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   void _syncMouseMode() {
     final sess = _sessionHandle;
-    if (sess == null) return;
+    if (sess == null || _viewOnlyLocked) return;
     engine.setMouseMode(
       sess,
       mouseMode: _pointerCaptureActive ? 1 : 0,
@@ -2467,8 +2480,12 @@ class RemoteSessionController extends ChangeNotifier {
 
   Future<void> togglePointerCapture() async {
     final next = !_pointerCaptureActive;
-    if (next && _hostStatus.requiresSecureDesktopInput) return;
+    if (next && (_viewOnly || _hostStatus.requiresSecureDesktopInput)) return;
     final ok = await platformBridge.setPointerCapture(next);
+    if (ok && next && (_viewOnly || _cancelling || _disposed)) {
+      await platformBridge.setPointerCapture(false);
+      return;
+    }
     _pointerCaptureActive = ok;
     _syncMouseMode();
     notifyListeners();
@@ -2540,7 +2557,7 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   void sendSystemAction(int action) {
-    if (isExtendedDisplay) return;
+    if (_viewOnly || isExtendedDisplay) return;
     engine.sendSystemAction(_sessionHandle, action);
   }
 

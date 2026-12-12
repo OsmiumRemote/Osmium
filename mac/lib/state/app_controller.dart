@@ -850,16 +850,19 @@ class AppController extends ChangeNotifier {
     final normalizedOverride = SignalingClient.normalizeServerOverride(
       next.signalingServerOverride,
     );
+    final hostInputChanged =
+        _settings.hostAllowInputControl != next.hostAllowInputControl;
+    if (hostInputChanged && !next.hostAllowInputControl &&
+        next.allowRemoteControl && host.inputEnabled) {
+      next = next.copyWith(hostViewOnlyApproved: true);
+    }
     final effective = normalizedOverride == next.signalingServerOverride
         ? next
         : next.copyWith(signalingServerOverride: normalizedOverride);
     final serverChanged =
         effective.signalingServerUrl != _settings.signalingServerUrl;
-    final hostInputChanged =
-        _settings.hostAllowInputControl != effective.hostAllowInputControl;
     if (serverChanged ||
         _settings.enableEncryption != effective.enableEncryption ||
-        hostInputChanged ||
         _settings.hostAllowPrivacyScreen != effective.hostAllowPrivacyScreen ||
         _settings.hostCaptureAudio != effective.hostCaptureAudio ||
         _settings.hostCaptureCursor != effective.hostCaptureCursor) {
@@ -878,6 +881,9 @@ class AppController extends ChangeNotifier {
         _settings.standaloneFileTransferEnabled !=
         effective.standaloneFileTransferEnabled;
     _settings = effective;
+    if (hostInputChanged && !effective.hostAllowInputControl) {
+      host.revokeInput();
+    }
     if (standaloneRootChanged) {
       _standaloneFileDirectoryCheck++;
       _accessibleStandaloneFileRoots = const [];
@@ -907,10 +913,15 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> setAllowRemoteControl(bool allow) async {
+  Future<void> setAllowRemoteControl(bool allow, {bool viewOnly = false}) async {
     if (host.changing || host.streaming) return;
+    final onlyView = allow && (viewOnly || host.needsViewConsent);
     await Future.wait([
-      updateSettings(_settings.copyWith(allowRemoteControl: allow)),
+      updateSettings(_settings.copyWith(
+        allowRemoteControl: allow,
+        hostAllowInputControl: onlyView ? false : null,
+        hostViewOnlyApproved: allow,
+      )),
       host.setEnabled(allow),
     ]);
   }

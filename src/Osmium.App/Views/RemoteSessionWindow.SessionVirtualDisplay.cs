@@ -21,13 +21,13 @@ public sealed partial class RemoteSessionWindow
             ? display : null;
 
     private bool CanUseSessionVirtualDisplay =>
-        !_isClosed && !_remoteSessionEnded && _clientHandle != IntPtr.Zero &&
+        !IsViewOnly && !_isClosed && !_remoteSessionEnded && _clientHandle != IntPtr.Zero &&
         _hostStatus.SessionVirtualDisplay != null && !_hostStatus.RequiresSecureDesktopInput &&
         _pendingVirtualDisplayRequest == 0;
 
     private void SyncSessionVirtualDisplayMenu()
     {
-        var display = _hostStatus.SessionVirtualDisplay;
+        var display = IsViewOnly ? null : _hostStatus.SessionVirtualDisplay;
         bool exists = display is { Width: > 0 };
         MenuSubSessionVirtualDisplay.Visibility = display == null ? Visibility.Collapsed : Visibility.Visible;
         MenuSubSessionVirtualDisplay.Text = LocalizationService.GetString("Session_VirtualDisplay");

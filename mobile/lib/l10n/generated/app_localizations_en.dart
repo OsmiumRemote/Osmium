@@ -332,6 +332,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get viewOnly => 'View only';
 
   @override
+  String get startViewing => 'Start viewing';
+
+  @override
+  String get hostInputNotAllowed =>
+      'The target device hasn’t allowed keyboard and mouse control.';
+
+  @override
   String get deleteRecord => 'Delete record';
 
   @override

@@ -99,6 +99,7 @@ public sealed partial class RemoteSessionWindow : Window
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
 
     private RemoteSessionLaunchArgs _launchArgs = null!;
+    private bool IsViewOnly => _launchArgs?.ViewOnly == true;
     private readonly Stopwatch _sessionClock = new();
     private int _clientConfirmSent;
     private bool _sessionMutuallyEstablished;
@@ -280,14 +281,7 @@ public sealed partial class RemoteSessionWindow : Window
 
         _gamepadTimer = DispatcherQueue.CreateTimer();
         _gamepadTimer.Interval = TimeSpan.FromMilliseconds(16);
-        _gamepadTimer.Tick += (_, _) =>
-        {
-            if (!_isClosed && !_remoteSessionEnded && _clientHandle != IntPtr.Zero)
-            {
-                NativeMethods.Osmium_ClientPollInput(_clientHandle,
-                    (_isWindowFocused && !IsTextInputFocused()) ? 1 : 0);
-            }
-        };
+        _gamepadTimer.Tick += (_, _) => PollGamepads();
 
         _toastHideTimer = DispatcherQueue.CreateTimer();
         _toastHideTimer.Interval = TimeSpan.FromSeconds(3.2);
@@ -352,7 +346,7 @@ public sealed partial class RemoteSessionWindow : Window
         _preferredBitrateKbps = _savedProfile?.BitrateKbps > 0 ? _savedProfile.BitrateKbps : s.BitrateKbps;
         _autoAdjustBitrate = _savedProfile?.AutoAdjustBitrate ?? s.AutoAdjustBitrate;
         _displayIndex = _savedProfile?.DisplayIndex ?? -1;
-        _privacyScreenWanted = _savedProfile?.PrivacyScreen == true;
+        _privacyScreenWanted = !IsViewOnly && _savedProfile?.PrivacyScreen == true;
         _enableHdr = launchArgs.InitialConfig.EnableHdr != 0;
         _enableYuv444 = launchArgs.InitialConfig.EnableYuv444 != 0;
         _enableVsync = launchArgs.InitialConfig.EnableVsync != 0;
@@ -555,7 +549,17 @@ public sealed partial class RemoteSessionWindow : Window
             OsdDetailStandardMenuItem.IsChecked = osdIdx == 1;
             OsdDetailDetailedMenuItem.IsChecked = osdIdx == 2;
             ApplyOsdVisibilityAndDetailLayout();
-            InitializeClipboardAndTransferDefaults();
+            if (IsViewOnly)
+            {
+                MenuSubMouse.Visibility = MenuSubKeyboard.Visibility = MenuSubTools.Visibility =
+                    MenuSubClipboardTransfer.Visibility = Visibility.Collapsed;
+                ClipboardStatus.SetIndicatorEnabled(false);
+                foreach (var separator in MenuSubAudio.Items.OfType<MenuFlyoutSeparator>())
+                    separator.Visibility = Visibility.Collapsed;
+                VirtualSpeakerMenuItem.Visibility = VirtualMicMenuItem.Visibility =
+                    MenuSubLocalMic.Visibility = Visibility.Collapsed;
+            }
+            else InitializeClipboardAndTransferDefaults();
 
             ApplyLocalization();
         }
@@ -573,15 +577,21 @@ public sealed partial class RemoteSessionWindow : Window
         _isUpdatingUi = true;
         try
         {
-            if (string.IsNullOrWhiteSpace(_launchArgs.HostName) &&
-                string.IsNullOrWhiteSpace(_launchArgs.TargetDeviceId))
+            if (IsViewOnly)
+            {
+                var peer = string.IsNullOrWhiteSpace(_launchArgs.TargetDeviceName)
+                    ? DeviceIdentity.FormatDeviceId(_launchArgs.TargetDeviceId) : _launchArgs.TargetDeviceName;
+                RemoteHostTitleText.Text = $"{LocalizationService.GetString("Peer_ViewOnlyAction")} · {peer}";
+            }
+            else if (string.IsNullOrWhiteSpace(_launchArgs.HostName) &&
+                     string.IsNullOrWhiteSpace(_launchArgs.TargetDeviceId))
             {
                 RemoteHostTitleText.Text = LocalizationService.GetString("Session_DefaultHostTitle");
             }
 
             if (_pipelineInitFailed)
             {
-                WaitingVideoText.Text = LocalizationService.GetString("Session_PipelineInitFailed");
+                WaitingVideoText.Text = LocalizationService.GetString(IsViewOnly ? "Session_ViewOnlyUnavailable" : "Session_PipelineInitFailed");
             }
             else if (!_firstVideoFrameSeen)
             {
@@ -691,7 +701,7 @@ public sealed partial class RemoteSessionWindow : Window
         AttachInputWndProc();
         UpdateCachedVideoSurfaceBounds();
         StartEmbeddedNativeSession();
-        StartMousePacer();
+        if (!IsViewOnly) StartMousePacer();
         ApplyTitleBarChromeTheme();
         UpdateTitleBarPassthroughRegions();
         if (_lastAutoSizedHostW > 0 && _lastAutoSizedHostH > 0)
@@ -702,8 +712,17 @@ public sealed partial class RemoteSessionWindow : Window
         }
 
         _uiTimer.Start();
-        _gamepadTimer.Start();
+        if (!IsViewOnly) _gamepadTimer.Start();
         SyncKeyboardHookAndCursorCapture();
+    }
+
+    private void PollGamepads()
+    {
+        if (IsViewOnly || _isClosed || _remoteSessionEnded || _clientHandle == IntPtr.Zero) return;
+        // A modal confirmation suppresses even background gamepad input.
+        const int neutral = -1;
+        int focus = _isWindowFocused && !IsTextInputFocused() ? 1 : 0;
+        NativeMethods.Osmium_ClientPollInput(_clientHandle, _showingCloseConfirmation ? neutral : focus);
     }
 
     private void CompleteFirstVideoFrame(int width, int height)
@@ -817,7 +836,7 @@ public sealed partial class RemoteSessionWindow : Window
             MenuSubClipboardTransfer.Visibility = Visibility.Collapsed;
             MenuSubDrivers.Visibility = Visibility.Collapsed;
         }
-        if (!_launchArgs.IsLan || _launchArgs.Encrypted)
+        if (!IsViewOnly && (!_launchArgs.IsLan || _launchArgs.Encrypted))
             SetupAuxTransferChannel();
 
         var cfg = _launchArgs.InitialConfig;
@@ -841,13 +860,13 @@ public sealed partial class RemoteSessionWindow : Window
                 exactScale,
                 in cfg,
                 in callbacks,
-                out IntPtr handle) == 0 || handle == IntPtr.Zero)
+                out IntPtr handle, IsViewOnly) == 0 || handle == IntPtr.Zero)
         {
             DisposeAuxTransferChannel();
             _pipelineInitFailed = true;
             WaitingProgressRing.IsActive = false;
             WaitingProgressRing.Visibility = Visibility.Collapsed;
-            WaitingVideoText.Text = LocalizationService.GetString("Session_PipelineInitFailed");
+            WaitingVideoText.Text = LocalizationService.GetString(IsViewOnly ? "Session_ViewOnlyUnavailable" : "Session_PipelineInitFailed");
             DispatcherQueue.TryEnqueue(() => HandleRemoteSessionEnded(WaitingVideoText.Text));
             return;
         }
@@ -865,13 +884,16 @@ public sealed partial class RemoteSessionWindow : Window
                 ApplyRemoteCursorShapeToSurface();
             });
         };
-        NativeMethods.Osmium_ClientSetCursorShapeCallback(handle, _cursorShapeDel);
-        _cursorImageDel = QueueRemoteCursorImage;
-        NativeMethods.Osmium_ClientSetCursorImageCallback(handle, _cursorImageDel);
+        if (!IsViewOnly)
+        {
+            NativeMethods.Osmium_ClientSetCursorShapeCallback(handle, _cursorShapeDel);
+            _cursorImageDel = QueueRemoteCursorImage;
+            NativeMethods.Osmium_ClientSetCursorImageCallback(handle, _cursorImageDel);
+        }
         _launchArgs.OnClientHandleReady?.Invoke(handle);
         if (_fpsPreference == OsmiumSettings.LocalDisplayFps)
             UpdateEffectiveFps();
-        if (!_launchArgs.IsLan) StartAuxTransferAfterSessionReady();
+        if (!IsViewOnly && !_launchArgs.IsLan) StartAuxTransferAfterSessionReady();
         DispatcherQueue.TryEnqueue(UpdateVideoSwapChainSize);
         SyncKeyboardHookAndCursorCapture();
 
@@ -1033,7 +1055,7 @@ public sealed partial class RemoteSessionWindow : Window
 
     private void SaveSessionProfile()
     {
-        if (string.IsNullOrWhiteSpace(_launchArgs.TargetDeviceId)) return;
+        if (IsViewOnly || string.IsNullOrWhiteSpace(_launchArgs.TargetDeviceId)) return;
         App.Engine.SettingsService.SaveSessionProfile(_launchArgs.TargetDeviceId, new RemoteSessionProfile
         {
             TargetWidth = _targetCustomWidth,

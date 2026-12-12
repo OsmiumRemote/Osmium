@@ -126,9 +126,7 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
       return;
     }
     final app = ref.read(appControllerProvider);
-    final matched = app.accountDevices
-        .where((d) => d.deviceId == digits)
-        .firstOrNull;
+    final matched = app.findAccountDevice(digits);
     final accessCode = DeviceIdentity.normalizeAccessCode(_accessCodeCtrl.text);
     final sameAccount = matched != null && accessCode.isEmpty;
 
@@ -139,7 +137,7 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
             matched?.displayName ?? DeviceIdentity.formatDeviceId(digits),
         accessCode: accessCode,
         sameAccount: sameAccount,
-        viewOnly: _viewOnly,
+        viewOnly: _viewOnly || matched?.allowInput == false,
       ),
       sourceKey: _connectButtonKey,
     );
@@ -149,19 +147,34 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
     if (_launching) return;
     _deviceIdCtrl.text = DeviceIdentity.formatDeviceId(entry.deviceId);
     _accessCodeCtrl.text = entry.savedAccessCode;
+    final matched = ref
+        .read(appControllerProvider)
+        .findAccountDevice(entry.deviceId);
     _launch(
       SessionConnectRequest(
         targetDeviceId: entry.deviceId,
         targetDeviceName: entry.deviceName,
         accessCode: entry.savedAccessCode,
         sameAccount: entry.sameAccount,
-        viewOnly: _viewOnly,
+        viewOnly: _viewOnly || matched?.allowInput == false,
       ),
       sourceKey: _historyKey(entry.deviceId),
     );
   }
 
   void _launch(SessionConnectRequest request, {GlobalKey? sourceKey}) {
+    final device = ref
+        .read(appControllerProvider)
+        .findAccountDevice(request.targetDeviceId);
+    if (device != null && !device.canViewDesktop) {
+      showMiuixToast(
+        context,
+        device.isOnline
+            ? context.l10n.remoteControlIsDisabledOnTheTargetDevice
+            : context.l10n.theTargetDeviceIsOffline,
+      );
+      return;
+    }
     setState(() => _launching = true);
     widget.onConnect(request, sourceKey: sourceKey);
     Future<void>.delayed(OsmiumMotion.containerTransform).then((_) {
@@ -237,9 +250,9 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
 
     final digits = DeviceIdentity.normalizeDeviceId(_deviceIdCtrl.text);
     final ready = digits.length == 9;
-    final matched = ready
-        ? app.accountDevices.where((d) => d.deviceId == digits).firstOrNull
-        : null;
+    final matched = ready ? app.findAccountDevice(digits) : null;
+    final viewOnlyRequired =
+        matched != null && matched.canViewDesktop && !matched.allowInput;
     final accessCodeEmpty = DeviceIdentity.normalizeAccessCode(
       _accessCodeCtrl.text,
     ).isEmpty;
@@ -521,7 +534,9 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
                                     ),
                                   )
                                 : Text(
-                                    context.l10n.connectNow,
+                                    viewOnlyRequired
+                                        ? context.l10n.startViewing
+                                        : context.l10n.connectNow,
                                     style: TextStyle(
                                       fontFamily: OsmiumTheme.fontFamily,
                                       fontSize: 16,
@@ -548,12 +563,19 @@ class _ConnectTabState extends ConsumerState<ConnectTab> {
                             onTap: () => _openHistorySheet(app),
                           ),
                           _CardTextLink(
-                            label: _viewOnly
+                            label: _viewOnly || viewOnlyRequired
                                 ? '${context.l10n.viewOnly} ✓'
                                 : context.l10n.viewOnly,
                             color: OsmiumColors.brand(isDark),
-                            bold: _viewOnly,
+                            bold: _viewOnly || viewOnlyRequired,
                             onTap: () {
+                              if (viewOnlyRequired) {
+                                showMiuixToast(
+                                  context,
+                                  context.l10n.hostInputNotAllowed,
+                                );
+                                return;
+                              }
                               OsmiumHaptics.selection();
                               setState(() => _viewOnly = !_viewOnly);
                             },

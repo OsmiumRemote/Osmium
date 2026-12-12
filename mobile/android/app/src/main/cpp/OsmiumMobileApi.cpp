@@ -2093,13 +2093,13 @@ extern "C"
         ctx->SendMustExecuteAction(osmium::proto::AppPacketType::ControlVirtualAudio, &pkt, sizeof(pkt));
     }
 
-    void OsmiumMobile_SetMicCaptureEnabled(void* session, int32_t enabled)
+    int32_t OsmiumMobile_SetMicCaptureEnabled(void* session, int32_t enabled)
     {
-        if (!session) return;
+        if (!session) return 0;
         auto* ctx = static_cast<MobileSessionContext*>(session);
         if (enabled)
         {
-            ctx->audio.StartMicCapture(
+            return ctx->audio.StartMicCapture(
                 [ctx](const uint8_t* opusData, uint16_t payloadBytes,
                       uint16_t sampleRate, uint8_t channels, uint16_t sampleCount)
                 {
@@ -2121,10 +2121,8 @@ extern "C"
                         osmium::proto::AppPacketType::ClientMicAudioFrame, buf.data(), buf.size());
                 });
         }
-        else
-        {
-            ctx->audio.StopMicCapture();
-        }
+        ctx->audio.StopMicCapture();
+        return 1;
     }
 
     void OsmiumMobile_SendSystemAction(void* session, int32_t action)

@@ -406,6 +406,7 @@ public sealed class RemoteSessionLaunchArgs
 
     public bool Encrypted { get; init; }
     public bool IsLan { get; init; }
+    public bool ViewOnly { get; init; }
 
     public Action<IntPtr>? OnClientHandleReady
     {
@@ -548,6 +549,7 @@ public sealed partial class P2PCoordinator : IDisposable
     {
         public TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public volatile bool HandshakeStarted;
+        public volatile bool StartingWithInput;
     }
 
     private readonly Dictionary<string, PendingIncomingPeer> _pendingIncomingPeers =
@@ -568,7 +570,7 @@ public sealed partial class P2PCoordinator : IDisposable
     private volatile int _hostRemoteMaxFileTransferMb = 256;
     private WindowsClipboardSync? _hostClipboardSync;
 
-    public Func<IncomingConnectEventArgs, CancellationToken, Task<bool>>? ConfirmIncomingConnectionAsync
+    public Func<IncomingConnectEventArgs, bool, CancellationToken, Task<bool>>? ConfirmIncomingConnectionAsync
     {
         get;
         set;
@@ -652,6 +654,7 @@ public sealed partial class P2PCoordinator : IDisposable
     /// preference decides.
     /// </summary>
     public bool EffectiveAllowRemoteControl => _settings.Settings.AllowRemoteControl;
+    private bool EffectiveAllowInputControl => EffectiveAllowRemoteControl && _settings.Settings.HostAllowInputControl;
 
     public int ActiveClientSessionCount
     {
@@ -775,6 +778,7 @@ public sealed partial class P2PCoordinator : IDisposable
         _account = account;
         _log = log;
 
+        _signaling.CanHostInput = () => EffectiveAllowInputControl;
         _signaling.IncomingConnect += OnIncomingConnect;
         _signaling.SessionEnded += OnSignalingSessionEnded;
         _signaling.SessionEstablishedReceived += OnSignalingSessionEstablished;
@@ -1284,7 +1288,7 @@ public sealed partial class P2PCoordinator : IDisposable
         {
             // Announce that we are a controller, but keep the "accepting remote control" flag as
             // the user configured it: being a controller must not disable being a host (#28).
-            _ = _signaling.UpdateStatusAsync(_settings.Settings.AllowRemoteControl, _settings.Identity.DeviceName);
+            _ = _signaling.UpdateStatusAsync(EffectiveAllowRemoteControl, _settings.Identity.DeviceName);
         }
 
         RemoteSessionStateChanged?.Invoke();
@@ -1862,6 +1866,12 @@ public sealed partial class P2PCoordinator : IDisposable
                 var s = _settings.Settings;
                 var clientCfg = CreateClientConfig(normalizedTarget,
                     $"Osmium - {challenge.HostName} ({DeviceIdentity.FormatDeviceId(normalizedTarget)})");
+                bool viewer = !fileTransferOnly && (viewOnly || challenge.ViewOnly);
+                if (viewer)
+                {
+                    clientCfg.EnableVirtualMic = clientCfg.EnableVirtualSpeaker = 0;
+                    clientCfg.LocalMicDeviceId = null;
+                }
                 if (transportRoute == 4)
                     clientCfg.BitrateKbps = Math.Min(clientCfg.BitrateKbps, _signaling.RelayBitrateLimitKbps(sessionId));
 
@@ -2004,8 +2014,9 @@ public sealed partial class P2PCoordinator : IDisposable
                             : (!string.IsNullOrWhiteSpace(challenge.ControllerUserName)
                                 ? challenge.ControllerUserName
                                 : _account.GetEffectiveLocalDeviceName()));
-                    string displayHeader = Tr("Session_WhoControllingWhomFmt", "{0} is controlling {1}", controllerWho,
-                        hostWhom);
+                    string displayHeader = viewer
+                        ? $"{Tr("Peer_ViewOnlyAction", "View only")} · {hostWhom}"
+                        : Tr("Session_WhoControllingWhomFmt", "{0} is controlling {1}", controllerWho, hostWhom);
                     if (!string.IsNullOrWhiteSpace(_signaling.ResolvedServerIp))
                     {
                         sigIp = _signaling.ResolvedServerIp;
@@ -2030,6 +2041,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         SignalingServerHost = sigHost,
                         SignalingServerIp = sigIp,
                         InitialConfig = clientCfg,
+                        ViewOnly = viewer,
                         KcpEnabled = effectiveKcp,
                         Encrypted = clientEncrypt,
                     };
@@ -2082,6 +2094,9 @@ public sealed partial class P2PCoordinator : IDisposable
 
                     return (true, Tr("Conn_SessionEnded", "Session ended"));
                 }
+
+                // The legacy SDL window always forwards input.
+                if (viewer) return (false, Tr("Session_ViewOnlyUnavailable", "Unable to start a view-only session."));
 
                 // Kept as locals (not fields) so concurrent sessions each own their native
                 // callbacks; a shared field would drop the delegate of the session started first
@@ -2212,7 +2227,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
             if (noMoreClientSessions)
             {
-                _ = _signaling.UpdateStatusAsync(_settings.Settings.AllowRemoteControl, _settings.Identity.DeviceName);
+                _ = _signaling.UpdateStatusAsync(EffectiveAllowRemoteControl, _settings.Identity.DeviceName);
             }
 
             RemoteSessionStateChanged?.Invoke();

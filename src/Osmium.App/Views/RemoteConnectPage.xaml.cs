@@ -297,6 +297,7 @@ public sealed partial class RemoteConnectPage : Page
         if (_isInitializing || App.Engine.Coordinator.IsHostStreaming)
             return;
         App.Engine.SettingsService.Settings.AllowRemoteControl = AllowRemoteSwitch.IsOn;
+        App.Engine.Coordinator.EnforceHostPermissions();
         App.Engine.SettingsService.SaveSettings();
         await App.Engine.SyncSignalingStatusAsync();
     }
