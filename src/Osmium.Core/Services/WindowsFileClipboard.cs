@@ -40,6 +40,7 @@ internal sealed class WindowsFileClipboard : IDisposable
     private sealed record TargetPaste(uint Revision, uint Id, ClipboardFileOffer Offer)
     {
         public long TotalBytes => Offer.TotalBytes;
+        public readonly int FileCount = Offer.Entries.Count(entry => !entry.IsDirectory);
         public volatile bool Closed;
         public long LastReadAt { get; set; } = Environment.TickCount64;
         public RangeProgress Progress { get; } = new();
@@ -58,6 +59,7 @@ internal sealed class WindowsFileClipboard : IDisposable
         private int _extraRanges;
         private long _lastReportAt = Environment.TickCount64;
         public long Bytes { get; private set; }
+        public int FilesRead => _files.Count;
 
         public bool Add(int index, long start, int length, long totalBytes)
         {
@@ -434,12 +436,14 @@ internal sealed class WindowsFileClipboard : IDisposable
         }
     }
 
-    private void ReportTargetBytes(TargetPaste paste, int index, long offset, int count)
+    private bool ReportTargetBytes(TargetPaste paste, int index, long offset, int count)
     {
         lock (_gate)
         {
-            if (!_targets.ContainsKey(paste.Id) || !paste.Progress.Add(index, offset, count, paste.TotalBytes)) return;
-            ReportPaste(false, ClipboardFileState.Downloading, paste.Id, paste.Offer, paste.Progress);
+            if (paste.Closed) throw new IOException("The clipboard file transfer has ended.");
+            if (paste.Progress.Add(index, offset, count, paste.TotalBytes))
+                ReportPaste(false, ClipboardFileState.Downloading, paste.Id, paste.Offer, paste.Progress);
+            return paste.Progress.Bytes == paste.TotalBytes && paste.Progress.FilesRead == paste.FileCount;
         }
     }
 
