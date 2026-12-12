@@ -501,6 +501,7 @@ float2 Chroma(float4 pos : SV_POSITION) : SV_TARGET {
         if (!RefreshMonitorBoundsForGdi())
         {
             if (!targetDeviceName.empty()) return false;
+            m_DisplayIndex = -1;
             m_DesktopRect.left = 0;
             m_DesktopRect.top = 0;
             m_Width = GetSystemMetrics(SM_CXSCREEN);
@@ -1096,25 +1097,24 @@ float2 Chroma(float4 pos : SV_POSITION) : SV_TARGET {
                 return true;
             }
             if (!m_TargetDeviceName.empty()) return false;
+            m_DeviceName.clear();
         }
-        auto displays = EnumerateDisplays();
+        const auto displays = EnumerateDisplays();
+        const OsmiumDisplayInfo* selected = nullptr;
         for (const auto& d : displays)
         {
+            if (d.width <= 0 || d.height <= 0) continue;
+            if (!selected) selected = &d;
             if (d.index == m_DisplayIndex || (m_DisplayIndex < 0 && d.isPrimary))
             {
-                if (d.width > 0 && d.height > 0)
-                {
-                    m_DesktopRect = {d.left, d.top, d.left + d.width, d.top + d.height};
-                    m_Width = d.width;
-                    m_Height = d.height;
-                    m_RefreshRateHz = (d.refreshRate >= 24 && d.refreshRate <= 500) ? d.refreshRate : 0;
-                    return true;
-                }
+                selected = &d;
+                break;
             }
         }
-        if (!displays.empty() && displays[0].width > 0 && displays[0].height > 0)
+        if (selected)
         {
-            const auto& d = displays[0];
+            const auto& d = *selected;
+            m_DisplayIndex = d.index;
             m_DesktopRect = {d.left, d.top, d.left + d.width, d.top + d.height};
             m_Width = d.width;
             m_Height = d.height;
@@ -1125,6 +1125,7 @@ float2 Chroma(float4 pos : SV_POSITION) : SV_TARGET {
         int h = GetSystemMetrics(SM_CYSCREEN);
         if (w > 0 && h > 0)
         {
+            m_DisplayIndex = -1;
             m_DesktopRect = {0, 0, w, h};
             m_Width = w;
             m_Height = h;
@@ -2370,7 +2371,7 @@ float2 Chroma(float4 pos : SV_POSITION) : SV_TARGET {
         {
             // Only the duplication path is used while the excluded overlay is visible.
             if (privacyActive()) return false;
-            if (refreshBounds) RefreshMonitorBoundsForGdi();
+            if (refreshBounds && !RefreshMonitorBoundsForGdi()) return false;
             return CaptureViaGdi(outFrame, captureCursor) && !privacyActive();
         };
         outFrame.captureTimeUs = NowMicros();

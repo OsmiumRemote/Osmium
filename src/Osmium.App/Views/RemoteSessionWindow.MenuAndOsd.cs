@@ -670,6 +670,11 @@ public sealed partial class RemoteSessionWindow : Window
         if (_isClosed) return;
         UpdateDesktopPair();
         CheckSessionVirtualDisplayRequestTimeout();
+        if (_pendingDisplaySwitchIndex >= 0 && Environment.TickCount64 - _lastDisplaySwitchTickMs >= 5000)
+        {
+            _pendingDisplaySwitchIndex = -1;
+            SyncHostDisplaySettingsMenu();
+        }
         bool isOurFgNow = _hwnd != IntPtr.Zero && IsSessionWindowForeground(out _);
         if (_isWindowFocused != isOurFgNow)
         {
@@ -920,8 +925,7 @@ public sealed partial class RemoteSessionWindow : Window
     private void SwitchToHostDisplay(int idx)
     {
         if (_clientHandle == IntPtr.Zero || _isClosed || _remoteSessionEnded) return;
-        bool changed = _hostStatus.ActiveDisplayIndex != idx;
-        bool wasViewingVirtualDisplay = IsViewingSessionVirtualDisplay;
+        if (_pendingDisplaySwitchIndex < 0 && _hostStatus.ActiveDisplayIndex == idx) return;
         _pendingDisplaySwitchIndex = idx;
         _lastDisplaySwitchTickMs = Environment.TickCount64;
         _smartMouseStatus = null;
@@ -931,26 +935,8 @@ public sealed partial class RemoteSessionWindow : Window
             ReleaseCursorCapture(manualPause: false);
         }
         NativeMethods.Osmium_ClientSwitchDisplay(_clientHandle, idx);
-        _hostStatus.ActiveDisplayIndex = idx;
-        if (wasViewingVirtualDisplay != IsViewingSessionVirtualDisplay && _autoAdjustBitrate)
-            SendUpdatedVideoParams();
-        UpdateTabSelectionStyles();
-        if (_displayIndex != idx && _hostStatus.SessionVirtualDisplay?.Index != idx)
-        {
-            _displayIndex = idx;
-            SaveSessionProfile();
-        }
-
-        if (changed)
-        {
-            var disp = _renderedTabs.FirstOrDefault(t => t.Index == idx);
-            string dispLabel = disp != null
-                ? (!string.IsNullOrWhiteSpace(disp.DeviceName)
-                    ? $"{idx + 1}. {disp.DeviceName.Trim()}"
-                    : $"#{idx + 1}")
-                : $"#{idx + 1}";
-            ShowTopToast(LocalizationService.Format("Session_SwitchedDisplayFmt", dispLabel));
-        }
+        UpdateDisplayMenuSelection();
+        SyncHostDisplaySettingsMenu();
 
         DispatcherQueue.TryEnqueue(() =>
         {
@@ -959,6 +945,23 @@ public sealed partial class RemoteSessionWindow : Window
                 VideoInputSurface.Focus(FocusState.Programmatic);
             }
         });
+    }
+
+    private void ConfirmDisplaySwitch(HostSessionStatusDto status)
+    {
+        int idx = _pendingDisplaySwitchIndex;
+        if (idx < 0 || status.ActiveDisplayIndex != idx || status.DesktopPair?.Active == true) return;
+        var display = status.Displays.FirstOrDefault(d => d.Index == idx);
+        if (display == null) return;
+        _pendingDisplaySwitchIndex = -1;
+        if (_displayIndex != idx && status.SessionVirtualDisplay?.Index != idx)
+        {
+            _displayIndex = idx;
+            SaveSessionProfile();
+        }
+        string label = string.IsNullOrWhiteSpace(display.DeviceName)
+            ? $"#{idx + 1}" : $"{idx + 1}. {display.DeviceName.Trim()}";
+        ShowTopToast(LocalizationService.Format("Session_SwitchedDisplayFmt", label));
     }
 
     private void ViewScaleMenuItem_Click(object sender, RoutedEventArgs e)

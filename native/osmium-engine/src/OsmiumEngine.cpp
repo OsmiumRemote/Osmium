@@ -885,7 +885,8 @@ namespace
 
         {
             std::lock_guard<std::mutex> lock(ctx->cfgMutex);
-            activeIdx = ctx->activeDisplayIndex;
+            // A requested display is not active until its capture has produced a video packet.
+            activeIdx = ctx->desktopPairActive.load() ? ctx->activeDisplayIndex : ctx->captureDisplayIndex.load();
             video = ctx->videoSettings;
             requestedFps = GetRequestedSessionVideoSettings(ctx).fps;
             if (ctx->desktopPairRequested == ctx->desktopPairActive.load(std::memory_order_relaxed))
@@ -910,7 +911,7 @@ namespace
                 display.info.displayIndex = FindSessionDisplay(ctx->displayGdiNames, display.name);
                 sessionVirtual = display.info;
                 sessionVirtualStreamFailed = display.streamFailed;
-                if (IsSessionVirtualDisplaySelected(ctx) && display.info.displayIndex >= 0)
+                if (activeIdx >= 0 && activeIdx == ctx->activeDisplayIndex && IsSessionVirtualDisplaySelected(ctx))
                     activeIdx = display.info.displayIndex;
             }
         }
@@ -1919,7 +1920,6 @@ namespace
                 }
                 ctx->injector.SetTargetDisplayRect(ctx->capture.GetDesktopRect());
                 ctx->textFocus.SetDisplayRect(ctx->capture.GetDesktopRect());
-                if (!paired) ctx->captureDisplayIndex.store(ctx->capture.GetDisplayIndex());
             }
             attemptedDesktopPair = ctx->capture.IsDesktopPair();
 
@@ -3007,6 +3007,7 @@ namespace
             const bool fixedFrameRate = ctx->fixedFrameRate.load(std::memory_order_relaxed);
             const int cachedFrameWaitMs = fixedFrameRate ? std::clamp(initialCaptureWaitMs / 4, 1, 6) : -1;
 
+            const int previousDisplay = ctx->capture.GetDisplayIndex();
             const uint64_t captureStartUs = NowMicros();
             const bool captured = ctx->capture.CaptureNextFrame(capFrame, initialCaptureWaitMs, wantPqCapture,
                                                                 &ctx->privacyScreen.ActiveFlag(), cachedFrameWaitMs);
@@ -3016,6 +3017,16 @@ namespace
                 ctx->desktopPairRequested = false;
                 ctx->reconfigNeeded.store(true);
                 continue;
+            }
+            const int frameDisplay = ctx->capture.GetDisplayIndex();
+            if (frameDisplay != previousDisplay)
+            {
+                // A display can disappear during capture. Do not overwrite a newer switch request.
+                std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+                if (ctx->activeDisplayIndex == previousDisplay &&
+                    (ctx->isExtendedDisplay || ctx->sessionDisplayName == captureTargetName))
+                    ctx->activeDisplayIndex = frameDisplay;
+                ctx->captureDisplayIndex.store(-1);
             }
             captureTiming.Record(NowMicros() - captureStartUs);
             if (captured && capFrame.updated) ++freshCaptureCount;
@@ -3080,7 +3091,8 @@ namespace
                 const auto inputFormat = capFrame.isHdr10Pq
                     ? (capFrame.isYuv420 ? AV_PIX_FMT_P010LE : AV_PIX_FMT_X2BGR10LE)
                     : (capFrame.isYuv420 ? AV_PIX_FMT_NV12 : AV_PIX_FMT_BGRA);
-                if (capFrame.width != expectedWidth || capFrame.height != expectedHeight ||
+                if (ctx->capture.GetDisplayIndex() != frameDisplay ||
+                    capFrame.width != expectedWidth || capFrame.height != expectedHeight ||
                     (ctx->encoder.IsPqHdrActive() != capFrame.isHdr10Pq) ||
                     (capFrame.isYuv420 && inputFormat != ctx->encoder.GetYuv420InputFormat()) ||
                     (capFrame.yuv420Texture && !ctx->encoder.GetD3dInputDevice()))
@@ -3174,6 +3186,7 @@ namespace
                                                                   ? proto::kMaxLanVideoChunkPayload
                                                                   : wanChunkPayload);
 
+                        const auto failuresBeforeSend = timingVideoSendFailures;
                         bool sentAnyPacket = false;
                         for (const auto& ep : encodedPackets)
                         {
@@ -3358,6 +3371,12 @@ namespace
 
                         if (sentAnyPacket)
                         {
+                            if (timingVideoSendFailures == failuresBeforeSend && !ctx->capture.IsDesktopPair() &&
+                                ctx->captureDisplayIndex.load() != frameDisplay)
+                            {
+                                ctx->captureDisplayIndex.store(frameDisplay);
+                                NotifyHostStatusDirty(ctx, true);
+                            }
                             sendTiming.Record(NowMicros() - sendStartUs);
                             consecutiveEncodesWithoutOutput = 0;
                             lastEncodedPacketMs = NowMillis();

@@ -902,18 +902,7 @@ public sealed partial class RemoteSessionWindow : Window
                                       dto.LastAction != _hostStatus.LastAction);
 
             ObserveSessionVirtualDisplayStatus(dto);
-            if (_pendingDisplaySwitchIndex >= 0)
-            {
-                if (dto.ActiveDisplayIndex == _pendingDisplaySwitchIndex ||
-                    Environment.TickCount64 - _lastDisplaySwitchTickMs > 1200)
-                {
-                    _pendingDisplaySwitchIndex = -1;
-                }
-                else
-                {
-                    dto.ActiveDisplayIndex = _pendingDisplaySwitchIndex;
-                }
-            }
+            ConfirmDisplaySwitch(dto);
 
             var previousVirtual = GetViewedSessionVirtualDisplay(_hostStatus);
             var currentVirtual = GetViewedSessionVirtualDisplay(dto);
@@ -1033,7 +1022,8 @@ public sealed partial class RemoteSessionWindow : Window
             SendUpdatedVideoParams();
         }
 
-        if (_displayIndex >= 0 && _displayIndex != _hostStatus.ActiveDisplayIndex && !IsViewingSessionVirtualDisplay &&
+        if (_pendingDisplaySwitchIndex < 0 && _displayIndex >= 0 &&
+            _displayIndex != _hostStatus.ActiveDisplayIndex && !IsViewingSessionVirtualDisplay &&
             _hostStatus.Displays.Any(d => d.Index == _displayIndex))
         {
             SwitchToHostDisplay(_displayIndex);
