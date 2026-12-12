@@ -226,7 +226,8 @@ public sealed partial class RemoteSessionWindow : Window
     private List<HostStatusDisplayDto> _renderedTabs = [];
     private readonly List<DisplayTabVisual> _tabVisuals = [];
     private int _pendingDisplaySwitchIndex = -1;
-    private long _lastDisplaySwitchTickMs;
+    private long _displaySwitchDeadline;
+    private bool WaitingForDisplaySwitch => _pendingDisplaySwitchIndex >= 0 && _displaySwitchDeadline != 0;
     private bool _isDebugDialogOpen;
     private List<OsmiumAudioDeviceInfo> _localMicDevices = [];
     private bool _firstVideoFrameSeen;
@@ -902,18 +903,7 @@ public sealed partial class RemoteSessionWindow : Window
                                       dto.LastAction != _hostStatus.LastAction);
 
             ObserveSessionVirtualDisplayStatus(dto);
-            if (_pendingDisplaySwitchIndex >= 0)
-            {
-                if (dto.ActiveDisplayIndex == _pendingDisplaySwitchIndex ||
-                    Environment.TickCount64 - _lastDisplaySwitchTickMs > 1200)
-                {
-                    _pendingDisplaySwitchIndex = -1;
-                }
-                else
-                {
-                    dto.ActiveDisplayIndex = _pendingDisplaySwitchIndex;
-                }
-            }
+            ConfirmDisplaySwitch(dto);
 
             var previousVirtual = GetViewedSessionVirtualDisplay(_hostStatus);
             var currentVirtual = GetViewedSessionVirtualDisplay(dto);
@@ -948,7 +938,7 @@ public sealed partial class RemoteSessionWindow : Window
                 SendUpdatedVideoParams();
 
                 RebuildScaleOptions(dto.NativeWidth, dto.NativeHeight);
-                if (dto.StreamWidth > 0 && dto.StreamHeight > 0)
+                if (!_firstVideoFrameSeen && dto.StreamWidth > 0 && dto.StreamHeight > 0)
                 {
                     TryAdaptWindowSizeToHostAspect(dto.StreamWidth, dto.StreamHeight,
                         recenter: !_hasAdaptedToStreamAspect, markAdapted: true);
@@ -1033,7 +1023,8 @@ public sealed partial class RemoteSessionWindow : Window
             SendUpdatedVideoParams();
         }
 
-        if (_displayIndex >= 0 && _displayIndex != _hostStatus.ActiveDisplayIndex && !IsViewingSessionVirtualDisplay &&
+        if (_pendingDisplaySwitchIndex < 0 && _displayIndex >= 0 &&
+            _displayIndex != _hostStatus.ActiveDisplayIndex && !IsViewingSessionVirtualDisplay &&
             _hostStatus.Displays.Any(d => d.Index == _displayIndex))
         {
             SwitchToHostDisplay(_displayIndex);

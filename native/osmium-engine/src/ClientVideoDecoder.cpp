@@ -417,6 +417,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         m_LastHwSnapshotMs = 0;
         m_LastSrcHdr = false;
         m_HasLastFrame = false;
+        m_SnapshotPending = false;
         m_LastWasHw = false;
         m_NeedsKeyframe = true;
         m_ConsecutiveNoOutput = 0;
@@ -1249,29 +1250,37 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         m_NeedsRepaint.store(true, std::memory_order_relaxed);
     }
 
-    void ClientVideoDecoder::RepaintIfResized()
+    bool ClientVideoDecoder::RepaintIfResized(int32_t& width, int32_t& height)
     {
         std::lock_guard<std::mutex> lock(m_RenderMutex);
         const bool viewChanged = m_NeedsRepaint.exchange(false);
-        if ((!m_NeedsResize && !viewChanged) || !m_SwapChain) return;
+        if ((!m_NeedsResize && !viewChanged) || !m_SwapChain) return false;
         ResizeSwapChainIfNeeded(m_LastSrcHdr);
-        if (!m_BackbufferRtv || !m_SwapChain) return;
+        if (!m_BackbufferRtv || !m_SwapChain) return false;
 
+        auto presentSnapshot = [&](int w, int h)
+        {
+            const bool pending = m_SnapshotPending;
+            if (!PresentSwapChainLocked(0) || !pending) return false;
+            width = w;
+            height = h;
+            return true;
+        };
         if (m_HasLastFrame)
         {
             if (m_LastWasHw && m_LastHwTex && m_LastHwW > 0 && m_LastHwH > 0)
             {
                 if (RenderHwSurfaceLocked(m_LastHwTex.Get(), 0, m_LastHwW, m_LastHwH, m_LastHwHdr,
-                                          m_LastHwFullRange, m_LastHwChromaLocation, 0, nullptr))
+                                          m_LastHwFullRange, m_LastHwChromaLocation, nullptr))
                 {
-                    return;
+                    return presentSnapshot(m_LastHwW, m_LastHwH);
                 }
             }
-            else if (m_BgraSrv && m_BgraTexW > 0 && m_BgraTexH > 0)
+            else if (!m_LastWasHw && m_BgraSrv && m_BgraTexW > 0 && m_BgraTexH > 0)
             {
-                if (RenderBgraQuadLocked(m_BgraTexW, m_BgraTexH, m_LastSrcHdr, 0, nullptr))
+                if (RenderBgraQuadLocked(m_BgraTexW, m_BgraTexH, m_LastSrcHdr, nullptr))
                 {
-                    return;
+                    return presentSnapshot(m_BgraTexW, m_BgraTexH);
                 }
             }
         }
@@ -1280,6 +1289,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         const float bgHdr[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         m_Context->ClearRenderTargetView(m_BackbufferRtv.Get(), m_SwapChainIsHdr ? bgHdr : bgSdr);
         m_SwapChain->Present(0, 0);
+        return false;
     }
 
     void ClientVideoDecoder::ResizeSwapChainIfNeeded(bool srcHdr)
@@ -1615,13 +1625,13 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         const OsmiumClientStats& statsSnapshot,
         double& outDecodeMs,
         bool& outVideoFailure,
-        bool& outPresented,
+        FrameOutput& output,
         bool forceImmediatePresent)
     {
         std::lock_guard<std::mutex> lock(m_RenderMutex);
         outDecodeMs = 0.0;
         outVideoFailure = false;
-        outPresented = false;
+        output = {};
         const bool isH264 = codecId == proto::VideoCodecId::H264;
         const bool srcHdr = (colorFlags & proto::kVideoFlagHdr) != 0;
         const bool reportVideoFailure = isH264 || srcHdr;
@@ -1694,7 +1704,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             m_DiagNeedsKeyframe.store(false, std::memory_order_relaxed);
         }
 
-        bool decodedAny = false;
+        bool drewAny = false;
         while (err >= 0)
         {
             err = avcodec_receive_frame(m_CodecCtx, m_Frame);
@@ -1720,7 +1730,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
                     const uint32_t fl = flushDecoder();
                     OSM_LOG_WARN("ClientVideoDecoder flushed after receive errors (flushes=%u, lastErr=%d)", fl, err);
                 }
-                return outPresented;
+                return output.presented != 0;
             }
 
             if (reportVideoFailure && ((m_Frame->flags & AV_FRAME_FLAG_CORRUPT) != 0 ||
@@ -1733,13 +1743,15 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
                 av_frame_unref(m_Frame);
                 flushDecoder();
                 outVideoFailure = true;
-                return outPresented;
+                return output.presented != 0;
             }
 
-            decodedAny = true;
-            bool presented = false;
+            ++output.decoded;
+            bool drawn = false;
             m_LastSrcHdr = srcHdr;
-            m_RenderDesktopPair = (colorFlags & proto::kVideoFlagDesktopPair) != 0;
+            const bool pair = (colorFlags & proto::kVideoFlagDesktopPair) != 0;
+            if (pair != m_RenderDesktopPair) m_HasLastFrame = false;
+            m_RenderDesktopPair = pair;
 
             outDecodeMs = static_cast<double>(NowMicros() - t0) / 1000.0;
             ResizeSwapChainIfNeeded(srcHdr);
@@ -1752,8 +1764,8 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
                     const int xferErr = av_hwframe_transfer_data(m_SwFrame, m_Frame, 0);
                     if (xferErr >= 0)
                     {
-                        presented = PresentSoftwareFrame(m_SwFrame, srcHdr, statsSnapshot, forceImmediatePresent);
-                        if (!presented)
+                        drawn = DrawSoftwareFrame(m_SwFrame, srcHdr, statsSnapshot);
+                        if (!drawn)
                         {
                             const uint32_t swFails = m_DiagPresentSwFails.fetch_add(1, std::memory_order_relaxed) + 1;
                             if (swFails <= 5 || (swFails % 60) == 0)
@@ -1772,15 +1784,15 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
                         }
                     }
                 }
-                else if (!(presented = PresentD3D11Frame(m_Frame, srcHdr, statsSnapshot, forceImmediatePresent)))
+                else if (!(drawn = DrawD3D11Frame(m_Frame, srcHdr, statsSnapshot)))
                 {
                     const uint32_t hwFails = m_DiagPresentHwFails.fetch_add(1, std::memory_order_relaxed) + 1;
                     av_frame_unref(m_SwFrame);
                     const int xferErr = av_hwframe_transfer_data(m_SwFrame, m_Frame, 0);
                     if (xferErr >= 0)
                     {
-                        presented = PresentSoftwareFrame(m_SwFrame, srcHdr, statsSnapshot, forceImmediatePresent);
-                        if (!presented)
+                        drawn = DrawSoftwareFrame(m_SwFrame, srcHdr, statsSnapshot);
+                        if (!drawn)
                         {
                             const uint32_t swFails = m_DiagPresentSwFails.fetch_add(1, std::memory_order_relaxed) + 1;
                             if (swFails <= 5 || (swFails % 60) == 0)
@@ -1792,36 +1804,43 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
                     }
                     else if (hwFails <= 5 || (hwFails % 60) == 0)
                     {
-                        OSM_LOG_WARN("ClientVideoDecoder PresentD3D11Frame failed and hwframe_transfer failed (%d, hwFails=%u)",
+                        OSM_LOG_WARN("ClientVideoDecoder DrawD3D11Frame failed and hwframe_transfer failed (%d, hwFails=%u)",
                                      xferErr, hwFails);
                     }
                 }
             }
             else
             {
-                presented = PresentSoftwareFrame(m_Frame, srcHdr, statsSnapshot, forceImmediatePresent);
-                if (!presented)
+                drawn = DrawSoftwareFrame(m_Frame, srcHdr, statsSnapshot);
+                if (!drawn)
                 {
                     const uint32_t swFails = m_DiagPresentSwFails.fetch_add(1, std::memory_order_relaxed) + 1;
                     if (swFails <= 5 || (swFails % 60) == 0)
                     {
-                        OSM_LOG_WARN("ClientVideoDecoder PresentSoftwareFrame failed (swFails=%u, fmt=%d)",
+                        OSM_LOG_WARN("ClientVideoDecoder DrawSoftwareFrame failed (swFails=%u, fmt=%d)",
                                      swFails, m_Frame->format);
                     }
                 }
             }
-            if (presented) m_DesktopPairDisplayed.store(m_RenderDesktopPair, std::memory_order_relaxed);
-            outPresented = outPresented || presented;
+            if (drawn)
+            {
+                // A swap-chain failure cannot be repaired by re-decoding or changing draw paths.
+                drewAny = true;
+                if (PresentSwapChainLocked((forceImmediatePresent || !m_Vsync.load()) ? 0U : 1U))
+                {
+                    ++output.presented;
+                }
+            }
             av_frame_unref(m_Frame);
         }
 
-        if (decodedAny)
+        if (output.decoded != 0)
         {
             m_ConsecutiveNoOutput = 0;
             m_NeedsKeyframe = false;
             m_DiagNeedsKeyframe.store(false, std::memory_order_relaxed);
-            outVideoFailure = srcHdr && !outPresented;
-            return outPresented;
+            outVideoFailure = srcHdr && !drewAny;
+            return drewAny;
         }
         if (err == AVERROR(EAGAIN))
         {
@@ -1841,6 +1860,29 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         return false;
     }
 
+    bool ClientVideoDecoder::PresentSwapChainLocked(UINT syncInterval)
+    {
+        const int32_t syncMode = GetAdvancedTuning().presentSyncMode.load(std::memory_order_relaxed);
+        const UINT effectiveSyncInterval = (syncMode == 1) ? 0U : (syncMode == 2 ? 1U : syncInterval);
+        const HRESULT hr = m_SwapChain->Present(effectiveSyncInterval, 0);
+        m_DiagLastPresentHr.store(static_cast<uint32_t>(hr), std::memory_order_relaxed);
+        if (FAILED(hr))
+        {
+            const uint32_t failures = m_DiagSwapPresentFails.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (failures <= 5 || (failures % 60) == 0)
+            {
+                OSM_LOG_WARN("ClientVideoDecoder SwapChain::Present failed: hr=0x%08X (fails=%u, sync=%u)",
+                             static_cast<uint32_t>(hr), failures, effectiveSyncInterval);
+            }
+        }
+        // DXGI_STATUS_OCCLUDED is non-negative but no frame was presented.
+        if (hr != S_OK) return false;
+        m_DesktopPairDisplayed.store(m_RenderDesktopPair, std::memory_order_relaxed);
+        m_SnapshotPending = false;
+        m_DiagActualPresents.fetch_add(1, std::memory_order_relaxed);
+        return true;
+    }
+
     bool ClientVideoDecoder::RenderYuvShaderLocked(
         ID3D11Texture2D* srcTex,
         UINT subresource,
@@ -1850,7 +1892,6 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         bool srcHdr,
         bool fullRange,
         AVChromaLocation chromaLocation,
-        UINT syncInterval,
         const OsmiumClientStats* stats)
     {
         if (!m_SwapChain || !m_BackbufferRtv || !m_VS || !m_YuvPS || !m_YuvCb || !m_Sampler || !srcTex)
@@ -2015,24 +2056,6 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         {
             DrawOverlay(*stats);
         }
-
-        const int32_t syncMode = GetAdvancedTuning().presentSyncMode.load(std::memory_order_relaxed);
-        const UINT effectiveSyncInterval = (syncMode == 1) ? 0U : (syncMode == 2 ? 1U : syncInterval);
-        const HRESULT presentHr = m_SwapChain->Present(effectiveSyncInterval, 0);
-        m_DiagLastPresentHr.store(static_cast<uint32_t>(presentHr), std::memory_order_relaxed);
-        if (FAILED(presentHr))
-        {
-            const uint32_t pf = m_DiagSwapPresentFails.fetch_add(1, std::memory_order_relaxed) + 1;
-            if (pf <= 5 || (pf % 60) == 0)
-            {
-                OSM_LOG_WARN("ClientVideoDecoder YUV-Shader SwapChain::Present failed: hr=0x%08X (fails=%u, sync=%u)",
-                             static_cast<uint32_t>(presentHr), pf, syncInterval);
-            }
-        }
-        else
-        {
-            m_DiagActualPresents.fetch_add(1, std::memory_order_relaxed);
-        }
         return true;
     }
 
@@ -2044,7 +2067,6 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         bool srcHdr,
         bool fullRange,
         AVChromaLocation chromaLocation,
-        UINT syncInterval,
         const OsmiumClientStats* stats)
     {
         if (!m_SwapChain || !m_BackbufferRtv || !srcTex) return false;
@@ -2055,7 +2077,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         // Fast path: direct NV12/P010 pixel shader (single 3D draw call, zero VideoProcessorBlt,
         // avoids AMD RDNA2/3 VideoProcessor overhead and cross-engine synchronization).
         if (RenderYuvShaderLocked(srcTex, subresource, srcDesc, frameW, frameH, srcHdr, fullRange,
-                                  chromaLocation, syncInterval, stats))
+                                  chromaLocation, stats))
         {
             return true;
         }
@@ -2140,7 +2162,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             stream.pInputSurface = inputViewPtr;
             if (SUCCEEDED(m_VideoContext->VideoProcessorBlt(m_Vp.Get(), m_HdrIntermVpOutView.Get(), 0, 1, &stream)))
             {
-                return RenderQuadSrvLocked(m_HdrIntermSrv.Get(), frameW, frameH, srcHdr, syncInterval, stats);
+                return RenderQuadSrvLocked(m_HdrIntermSrv.Get(), frameW, frameH, srcHdr, stats);
             }
             m_HdrIntermVpOutView.Reset();
             return false;
@@ -2240,29 +2262,10 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         {
             DrawOverlay(*stats);
         }
-
-        const int32_t syncMode = GetAdvancedTuning().presentSyncMode.load(std::memory_order_relaxed);
-        const UINT effectiveSyncInterval = (syncMode == 1) ? 0U : (syncMode == 2 ? 1U : syncInterval);
-        const HRESULT presentHr = m_SwapChain->Present(effectiveSyncInterval, 0);
-        m_DiagLastPresentHr.store(static_cast<uint32_t>(presentHr), std::memory_order_relaxed);
-        if (FAILED(presentHr))
-        {
-            const uint32_t pf = m_DiagSwapPresentFails.fetch_add(1, std::memory_order_relaxed) + 1;
-            if (pf <= 5 || (pf % 60) == 0)
-            {
-                OSM_LOG_WARN("ClientVideoDecoder HW SwapChain::Present failed: hr=0x%08X (fails=%u, sync=%u)",
-                             static_cast<uint32_t>(presentHr), pf, syncInterval);
-            }
-        }
-        else
-        {
-            m_DiagActualPresents.fetch_add(1, std::memory_order_relaxed);
-        }
         return true;
     }
 
-    bool ClientVideoDecoder::PresentD3D11Frame(AVFrame* frame, bool srcHdr, const OsmiumClientStats& stats,
-                                               bool forceImmediatePresent)
+    bool ClientVideoDecoder::DrawD3D11Frame(AVFrame* frame, bool srcHdr, const OsmiumClientStats& stats)
     {
         auto* srcTex = reinterpret_cast<ID3D11Texture2D*>(frame->data[0]);
         UINT subresource = static_cast<UINT>(reinterpret_cast<intptr_t>(frame->data[1]));
@@ -2299,8 +2302,10 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             views != m_CachedYuvSrvs.end() && !views->second.ySrv;
         const bool canPresentCopy = m_LastHwTex && planar && m_YuvPS && m_YuvCb && !shaderViewsFailed;
         const uint64_t nowMs = NowMillis();
-        if (m_LastHwTex && (canPresentCopy || m_LastHwSnapshotMs == 0 ||
-            (nowMs - m_LastHwSnapshotMs) >= 500ULL || m_LastHwW != frame->width || m_LastHwH != frame->height))
+        const bool snapshot = m_LastHwTex && (canPresentCopy || !m_HasLastFrame || !m_LastWasHw ||
+            m_LastHwSnapshotMs == 0 || (nowMs - m_LastHwSnapshotMs) >= 500ULL ||
+            m_LastHwW != frame->width || m_LastHwH != frame->height);
+        if (snapshot)
         {
             m_Context->CopySubresourceRegion(m_LastHwTex.Get(), 0, 0, 0, 0, srcTex, subresource, nullptr);
             m_LastHwSnapshotMs = nowMs;
@@ -2311,30 +2316,30 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             m_LastHwChromaLocation = chromaLocation;
         }
 
-        const UINT syncInterval = (forceImmediatePresent || !m_Vsync.load()) ? 0U : 1U;
-        bool presented = false;
+        bool drawn = false;
         if (canPresentCopy)
         {
             D3D11_TEXTURE2D_DESC copyDesc{};
             m_LastHwTex->GetDesc(&copyDesc);
-            presented = RenderYuvShaderLocked(m_LastHwTex.Get(), 0, copyDesc, frame->width, frame->height, srcHdr,
-                                              fullRange, chromaLocation, syncInterval, &stats);
+            drawn = RenderYuvShaderLocked(m_LastHwTex.Get(), 0, copyDesc, frame->width, frame->height, srcHdr,
+                                              fullRange, chromaLocation, &stats);
         }
-        if (!presented && !RenderHwSurfaceLocked(srcTex, subresource, frame->width, frame->height, srcHdr, fullRange,
-                                                chromaLocation, syncInterval, &stats))
+        if (!drawn && !RenderHwSurfaceLocked(srcTex, subresource, frame->width, frame->height, srcHdr, fullRange,
+                                                chromaLocation, &stats))
         {
             return false;
         }
 
-        m_HasLastFrame = true;
+        m_HasLastFrame = m_LastHwTex != nullptr;
+        if (snapshot) m_SnapshotPending = true;
         m_LastWasHw = true;
         return true;
     }
 
-    bool ClientVideoDecoder::RenderBgraQuadLocked(int fw, int fh, bool srcHdr, UINT syncInterval,
+    bool ClientVideoDecoder::RenderBgraQuadLocked(int fw, int fh, bool srcHdr,
                                                   const OsmiumClientStats* stats)
     {
-        return RenderQuadSrvLocked(m_BgraSrv.Get(), fw, fh, srcHdr, syncInterval, stats);
+        return RenderQuadSrvLocked(m_BgraSrv.Get(), fw, fh, srcHdr, stats);
     }
 
     D3D11_VIEWPORT ClientVideoDecoder::ComputeVideoViewport(int frameW, int frameH, int quarterTurns) const
@@ -2407,7 +2412,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
     }
 
     bool ClientVideoDecoder::RenderQuadSrvLocked(ID3D11ShaderResourceView* srv, int fw, int fh, bool srcHdr,
-                                                 UINT syncInterval, const OsmiumClientStats* stats)
+                                                 const OsmiumClientStats* stats)
     {
         if (!m_SwapChain || !m_BackbufferRtv || !m_VS || !m_PS || !m_QuadCb || !srv) return false;
 
@@ -2458,29 +2463,10 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         {
             DrawOverlay(*stats);
         }
-
-        const int32_t syncMode = GetAdvancedTuning().presentSyncMode.load(std::memory_order_relaxed);
-        const UINT effectiveSyncInterval = (syncMode == 1) ? 0U : (syncMode == 2 ? 1U : syncInterval);
-        const HRESULT presentHr = m_SwapChain->Present(effectiveSyncInterval, 0);
-        m_DiagLastPresentHr.store(static_cast<uint32_t>(presentHr), std::memory_order_relaxed);
-        if (FAILED(presentHr))
-        {
-            const uint32_t pf = m_DiagSwapPresentFails.fetch_add(1, std::memory_order_relaxed) + 1;
-            if (pf <= 5 || (pf % 60) == 0)
-            {
-                OSM_LOG_WARN("ClientVideoDecoder SW SwapChain::Present failed: hr=0x%08X (fails=%u, sync=%u)",
-                             static_cast<uint32_t>(presentHr), pf, syncInterval);
-            }
-        }
-        else
-        {
-            m_DiagActualPresents.fetch_add(1, std::memory_order_relaxed);
-        }
         return true;
     }
 
-    bool ClientVideoDecoder::PresentSoftwareFrame(AVFrame* frame, bool srcHdr, const OsmiumClientStats& stats,
-                                                  bool forceImmediatePresent)
+    bool ClientVideoDecoder::DrawSoftwareFrame(AVFrame* frame, bool srcHdr, const OsmiumClientStats& stats)
     {
         if (!m_SwapChain || !m_BackbufferRtv || !m_VS || !m_PS) return false;
 
@@ -2543,12 +2529,12 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         m_Context->Unmap(m_BgraTex.Get(), 0);
         if (rows != fh) return false;
 
-        const UINT syncInterval = (forceImmediatePresent || !m_Vsync.load()) ? 0U : 1U;
-        if (!RenderBgraQuadLocked(fw, fh, srcHdr, syncInterval, &stats))
+        if (!RenderBgraQuadLocked(fw, fh, srcHdr, &stats))
         {
             return false;
         }
         m_HasLastFrame = true;
+        m_SnapshotPending = true;
         m_LastWasHw = false;
         return true;
     }
