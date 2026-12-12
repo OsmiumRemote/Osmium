@@ -1044,8 +1044,9 @@ class AuxTransferChannel {
     _clipboardRangeResponses++;
     final state = _outgoingFileProgress[pasteId];
     if (state != null) state.pending++;
+    // Close may precede the last data ACK. Only expiry or revocation cancels an in-flight reply.
     unawaited(_sendFileControl(_clipboardRangeData, revision, request, bytes,
-        () => canSendClipboardFiles && identical(_clipboardRangePastes[pasteId]?.$1, selection))
+        () => canSendClipboardFiles && state?.expired != true)
         .then((sent) {
           if (state == null || _disposed) return;
           if (sent) state.progress.record(entry, offset, count);

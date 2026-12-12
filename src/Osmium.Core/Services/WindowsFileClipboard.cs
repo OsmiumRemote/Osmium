@@ -33,6 +33,7 @@ internal sealed class WindowsFileClipboard : IDisposable
         public long LastReadAt { get; set; } = Environment.TickCount64;
         public int PendingRanges { get; set; }
         public volatile bool Closed;
+        public volatile bool Revoked;
         public bool ReportedTransfer { get; set; }
         public RangeProgress Progress { get; } = new();
     }
@@ -482,8 +483,9 @@ internal sealed class WindowsFileClipboard : IDisposable
                 reply = Encode(MessageKind.RangeData, paste.Revision, request);
             }
 
+            // Close stops new reads, but it can arrive before the final range ACK.
             sent = await _channel.SendFileClipboardMessageAsync(
-                reply, keepSending: () => !paste.Closed && CanPublish).ConfigureAwait(false);
+                reply, keepSending: () => !paste.Revoked && CanPublish).ConfigureAwait(false);
         }
         finally
         {
@@ -542,13 +544,14 @@ internal sealed class WindowsFileClipboard : IDisposable
             _closedSources.Enqueue((revision, pasteId));
             if (_closedSources.Count > MaxConcurrentRanges * 8) _closedSources.Dequeue();
             if (_sources.TryGetValue(pasteId, out var paste) && paste.Revision == revision)
-                StopSource(pasteId, paste);
+                StopSource(pasteId, paste, revoke: false);
         }
     }
 
-    private void StopSource(uint pasteId, SourcePaste paste)
+    private void StopSource(uint pasteId, SourcePaste paste, bool revoke = true)
     {
         // In-flight ranges borrow the paste's one retained source.
+        if (revoke) paste.Revoked = true;
         paste.Closed = true;
         if (paste.PendingRanges == 0) FinishSource(pasteId, paste);
     }
