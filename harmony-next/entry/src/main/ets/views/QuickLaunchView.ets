@@ -2,7 +2,8 @@ import { C, TextStyles } from '../common/Theme';
 import { AppIcon } from '../common/Icons';
 import { Layout } from '../common/Layout';
 import { T } from '../common/I18n';
-import { QuickApp } from '../models/Models';
+import { Device, QuickApp } from '../models/Models';
+import { DeviceIdentity } from '../services/DeviceIdentity';
 import { QuickAppTile } from '../components/Cards';
 import { EmptyState, IconButton } from '../components/Basics';
 
@@ -10,6 +11,7 @@ import { EmptyState, IconButton } from '../components/Basics';
 export struct QuickLaunchView {
   @Link isDark: boolean;
   @Link apps: QuickApp[];
+  @Link devices: Device[];
   @Prop vpWidth: number = 360;
   @Prop loading: boolean = false;
   @Prop error: string = '';
@@ -31,6 +33,12 @@ export struct QuickLaunchView {
   }
 
   private categories: string[] = ['全部', '办公', '游戏', '设计', '娱乐', '工具'];
+
+  private launchLabel(app: QuickApp): string {
+    if (!app.online) return app.deviceName;
+    const hint = DeviceIdentity.findOnlineDevice(this.devices, app.deviceId)?.connectionHint();
+    return hint ? this.tr(hint) + ' · ' + app.deviceName : app.deviceName;
+  }
 
   private filtered(): QuickApp[] {
     const result: QuickApp[] = [];
@@ -198,15 +206,16 @@ export struct QuickLaunchView {
                     icon: app.icon,
                     colorA: app.colorA,
                     colorB: app.colorB,
-                    deviceName: app.deviceName,
+                    deviceName: this.launchLabel(app),
                     online: app.online,
+                    allowRemote: DeviceIdentity.findOnlineDevice(this.devices, app.deviceId)?.allowRemote !== false,
                     isDark: this.isDark,
                     onLaunch: () => this.onLaunch(app)
                   })
                 }
                 .width(Layout.quickTileWidth(this.vpWidth))
                 .margin({ bottom: 8 })
-              }, (app: QuickApp) => app.id + '|' + app.name + '|' + app.online + '|' + app.deviceName)
+              }, (app: QuickApp) => app.id + '|' + app.name + '|' + app.online + '|' + this.launchLabel(app))
             }
             .width('100%')
             .margin({ top: 12 })

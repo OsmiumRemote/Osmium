@@ -354,6 +354,8 @@ export struct DevicesView {
                   os: device.osVersion,
                   deviceId: device.deviceId,
                   online: device.isOnline,
+                  allowRemote: device.allowRemote,
+                  connectionHint: device.connectionHint(),
                   beingControlled: device.isBeingControlled,
                   isComputer: device.isComputer(),
                   lastActive: device.lastActiveText(this.lang),
@@ -378,7 +380,8 @@ export struct DevicesView {
                     .margin({ left: 74, right: 16 })
                 }
               }, (device: Device) => device.deviceId + '|' + device.displayName() + '|' + device.isOnline + '|' +
-                device.isBeingControlled + '|' + device.tagColor + '|' + device.note)
+                device.allowRemote + '|' + device.allowInput + '|' + device.isBeingControlled + '|' +
+                device.tagColor + '|' + device.note)
             }
             .width('100%')
             .borderRadius(16)
@@ -395,6 +398,8 @@ export struct DevicesView {
                     os: device.osVersion,
                     deviceId: device.deviceId,
                     online: device.isOnline,
+                    allowRemote: device.allowRemote,
+                    connectionHint: device.connectionHint(),
                     beingControlled: device.isBeingControlled,
                     isComputer: device.isComputer(),
                     lastActive: device.lastActiveText(this.lang),
@@ -415,7 +420,8 @@ export struct DevicesView {
                 .width(Layout.deviceCardWidth(this.vpWidth))
                 .margin({ bottom: 10 })
               }, (device: Device) => device.deviceId + '|' + device.displayName() + '|' + device.isOnline + '|' +
-                device.isBeingControlled + '|' + device.tagColor + '|' + device.note)
+                device.allowRemote + '|' + device.allowInput + '|' + device.isBeingControlled + '|' +
+                device.tagColor + '|' + device.note)
             }
             .width('100%')
           }

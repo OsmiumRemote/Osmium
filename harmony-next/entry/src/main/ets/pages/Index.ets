@@ -83,6 +83,11 @@ struct Index {
   }
 
   onPageShow(): void {
+    const saved = Store.loadSession();
+    if (this.session !== null) {
+      if (saved === null) this.showSignedOut();
+      else if (saved.ltoken !== this.session.ltoken) this.session = saved;
+    }
     this.history = Store.loadHistory();
     if (Store.getBool('devices_dirty', false)) {
       Store.setBool('devices_dirty', false);
@@ -170,9 +175,14 @@ struct Index {
 
     try {
       const deviceOutcome = await OsmiumApi.fetchDevices(current);
+      if (this.session !== current) return;
       this.loadingDevices = false;
       if (deviceOutcome.ok) {
         this.devices = deviceOutcome.devices;
+        if (this.showActions) {
+          const updated = DeviceIdentity.findDevice(this.devices, this.actionDevice.deviceId);
+          if (updated !== undefined) this.actionDevice = updated;
+        }
         this.deviceError = '';
         Store.saveDevices(this.devices);
         Store.setNumber('devices_synced_at', Date.now());
@@ -195,6 +205,7 @@ struct Index {
       }
 
       const appOutcome = await OsmiumApi.fetchQuickApps(current);
+      if (this.session !== current) return;
       this.loadingApps = false;
       if (appOutcome.ok) {
         this.apps = appOutcome.apps;
@@ -223,7 +234,10 @@ struct Index {
     });
   }
 
-  private openSession(deviceId: string, deviceName: string, accessCode: string, sameAccount: boolean): void {
+  private openSession(deviceId: string, deviceName: string, accessCode: string, sameAccount: boolean,
+    viewOnly: boolean = false): void {
+    const known = DeviceIdentity.findOnlineDevice(this.devices, deviceId);
+    if (known?.allowRemote === false) return;
     const entry = new HistoryEntry();
     entry.deviceId = deviceId;
     entry.deviceName = deviceName;
@@ -238,11 +252,13 @@ struct Index {
     params.deviceName = deviceName;
     params.accessCode = accessCode;
     params.sameAccount = sameAccount;
+    params.viewOnly = viewOnly || known?.allowInput === false;
     router.pushUrl({ url: 'pages/SessionPage', params: params });
   }
 
   private connectDevice(device: Device): void {
-    this.openSession(device.deviceId, device.displayName(), '', true);
+    if (!device.isOnline || !device.allowRemote) return;
+    this.openSession(device.deviceId, device.displayName(), '', true, !device.allowInput);
   }
 
   private openActions(device: Device): void {
@@ -287,6 +303,16 @@ struct Index {
     ThemeManager.apply(next, context);
   }
 
+  private showSignedOut(): void {
+    this.session = null;
+    this.loadingDevices = false;
+    this.loadingApps = false;
+    this.devices = [];
+    this.apps = [];
+    this.showActions = false;
+    this.showLogin = true;
+  }
+
   private logout(): void {
     AlertDialog.show({
       title: this.tr('退出登录'),
@@ -303,10 +329,7 @@ struct Index {
         action: () => {
           Store.saveSession(null);
           Store.clearDevices();
-          this.session = null;
-          this.devices = [];
-          this.apps = [];
-          this.showLogin = true;
+          this.showSignedOut();
           this.syncSystemBars();
           this.toast(this.tr('已退出登录'));
         }
@@ -666,10 +689,13 @@ struct Index {
         .width('100%')
         .padding({ top: 10, bottom: 6 })
       } else {
-        this.sheetAction('play', '连接到设备', '开始远程桌面或游戏串流', C.brand, false, () => {
-          this.showActions = false;
-          this.connectDevice(this.actionDevice);
-        })
+        if (this.actionDevice.isOnline && this.actionDevice.allowRemote) {
+          this.sheetAction('play', this.actionDevice.allowInput ? '连接到设备' : '开始观看',
+            this.actionDevice.allowInput ? '开始远程桌面或游戏串流' : '仅观看', C.brand, false, () => {
+              this.showActions = false;
+              this.connectDevice(this.actionDevice);
+            })
+        }
         this.sheetAction('edit', '重命名设备', '仅修改本账号中的显示名称', C.brand, false, () => {
           this.renaming = true;
         })
@@ -752,6 +778,7 @@ struct Index {
                 isDark: this.isDark,
                 vpWidth: this.vpWidth,
                 apps: this.apps,
+                devices: this.devices,
                 loading: this.loadingApps,
                 error: this.appError,
                 onLaunch: (app: QuickApp) => {
@@ -766,6 +793,7 @@ struct Index {
                 isDark: this.isDark,
                 vpWidth: this.vpWidth,
                 history: this.history,
+                devices: this.devices,
                 onConnect: (deviceId: string, accessCode: string, sameAccount: boolean) => {
                   this.openSession(deviceId, this.tr('远程设备'), accessCode, sameAccount);
                 },

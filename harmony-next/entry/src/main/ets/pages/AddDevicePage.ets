@@ -3,7 +3,8 @@ import { C, TextStyles } from '../common/Theme';
 import { AppIcon } from '../common/Icons';
 import { Layout } from '../common/Layout';
 import { T } from '../common/I18n';
-import { SessionParams } from '../models/Models';
+import { Device, SessionParams } from '../models/Models';
+import { Store } from '../services/Store';
 import { DeviceIdentity } from '../services/DeviceIdentity';
 import { GradientButton, IconButton } from '../components/Basics';
 
@@ -23,6 +24,7 @@ struct AddDevicePage {
   @State code: string = '';
   @State name: string = '';
   @State pageWidth: number = 360;
+  private devices: Device[] = Store.loadDevices();
 
   private pretty(raw: string): string {
     const digits = DeviceIdentity.normalize(raw);
@@ -36,6 +38,12 @@ struct AddDevicePage {
     return out;
   }
 
+  private connectionLabel(): string {
+    if (!this.ready()) return this.tr('输入 9 位设备码');
+    const hint = DeviceIdentity.findOnlineDevice(this.devices, this.code)?.connectionHint();
+    return hint ? this.tr(hint) : this.tr('连接并添加');
+  }
+
   private ready(): boolean {
     return this.code.length === 9;
   }
@@ -45,7 +53,10 @@ struct AddDevicePage {
       promptAction.showToast({ message: this.tr('请输入 9 位设备码') });
       return;
     }
+    const known = DeviceIdentity.findOnlineDevice(this.devices, this.code);
+    if (known?.allowRemote === false) return;
     const params = new SessionParams();
+    params.viewOnly = known?.allowInput === false;
     params.deviceId = this.code;
     params.deviceName = this.name.trim().length > 0 ? this.name.trim() : this.tr('远程设备');
     params.accessCode = '';
@@ -178,9 +189,9 @@ struct AddDevicePage {
               })
 
             GradientButton({
-              label: this.ready() ? this.tr('连接并添加') : this.tr('输入 9 位设备码'),
+              label: this.connectionLabel(),
               icon: 'link',
-              isEnabled: this.ready(),
+              isEnabled: this.ready() && DeviceIdentity.findOnlineDevice(this.devices, this.code)?.allowRemote !== false,
               isDark: this.isDark,
               onTap: () => this.submit()
             })

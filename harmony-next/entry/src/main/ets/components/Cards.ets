@@ -11,6 +11,8 @@ export struct DeviceCard {
   @Prop os: string = '';
   @Prop deviceId: string = '';
   @Prop online: boolean = false;
+  @Prop allowRemote: boolean = true;
+  @Prop connectionHint: string = '';
   @Prop beingControlled: boolean = false;
   @Prop isComputer: boolean = true;
   @Prop lastActive: string = '';
@@ -96,10 +98,21 @@ export struct DeviceCard {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
 
-        Text(DeviceIdentity.format(this.deviceId))
-          .fontSize(TextStyles.tiny)
-          .fontColor(C.text3(this.isDark))
-          .letterSpacing(0.5)
+        Row({ space: 8 }) {
+          Text(DeviceIdentity.format(this.deviceId))
+            .fontSize(TextStyles.tiny)
+            .fontColor(C.text3(this.isDark))
+            .letterSpacing(0.5)
+          if (this.online && this.connectionHint.length > 0) {
+            Text(this.tr(this.connectionHint))
+              .fontSize(TextStyles.tiny)
+              .fontColor(this.allowRemote ? C.brand : C.text3(this.isDark))
+              .layoutWeight(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+        }
+        .width('100%')
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
@@ -125,7 +138,9 @@ export struct DeviceCard {
       width: this.grouped ? 0 : 0.5,
       color: this.grouped ? Color.Transparent : C.line(this.isDark)
     })
-    .onClick(() => this.onConnect())
+    .onClick(() => {
+      if (this.online && this.allowRemote) this.onConnect();
+    })
     .gesture(LongPressGesture({ repeat: false }).onAction(() => this.onMore()))
   }
 }
@@ -138,6 +153,7 @@ export struct QuickAppTile {
   @Prop colorB: string = '#4C8DFF';
   @Prop deviceName: string = '';
   @Prop online: boolean = true;
+  @Prop allowRemote: boolean = true;
   @Prop isDark: boolean = false;
   onLaunch: () => void = () => {
   };
@@ -182,16 +198,17 @@ export struct QuickAppTile {
     }
     .width('100%')
     .padding({ top: 6, bottom: 8, left: 4, right: 4 })
+    .enabled(this.online && this.allowRemote)
     .onClick(() => {
-      if (this.online) {
-        this.onLaunch();
-      }
+      if (this.online && this.allowRemote) this.onLaunch();
     })
   }
 }
 
 @Component
 export struct HistoryRow {
+  @Prop allowRemote: boolean = true;
+  @Prop connectionHint: string = '';
   @Prop name: string = '';
   @Prop deviceId: string = '';
   @Prop isDark: boolean = false;
@@ -226,7 +243,8 @@ export struct HistoryRow {
           .fontWeight(FontWeight.Medium)
           .fontColor(C.text(this.isDark))
           .maxLines(1)
-        Text(DeviceIdentity.format(this.deviceId))
+        Text(DeviceIdentity.format(this.deviceId) +
+          (this.connectionHint.length > 0 ? ' · ' + this.tr(this.connectionHint) : ''))
           .fontSize(TextStyles.tiny)
           .fontColor(C.text3(this.isDark))
       }
@@ -256,6 +274,8 @@ export struct HistoryRow {
       width: this.grouped ? 0 : 0.5,
       color: this.grouped ? Color.Transparent : C.line(this.isDark)
     })
-    .onClick(() => this.onTap())
+    .onClick(() => {
+      if (this.allowRemote) this.onTap();
+    })
   }
 }

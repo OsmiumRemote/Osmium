@@ -1,6 +1,7 @@
 import { http } from '@kit.NetworkKit';
 import { url } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { PROTOCOL_VERSION } from '../common/ProtocolVersion';
 import { Store } from './Store';
 import {
   AccountSession,
@@ -23,7 +24,6 @@ import {
 } from '../models/Models';
 
 const BASE_URL: string = 'https://api.osmiumremote.org';
-const CLIENT_VERSION: string = '1.3.0.0';
 
 export class ActionResult {
   ok: boolean = false;
@@ -119,7 +119,7 @@ export class OsmiumApi {
     return {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
-      'X-Client-Version': CLIENT_VERSION
+      'X-Client-Version': PROTOCOL_VERSION
     };
   }
 
@@ -359,7 +359,7 @@ export class OsmiumApi {
       encodeURIComponent(challenge.challengeId) + '&wait=1';
     const headers: Record<string, string> = {
       'Accept': 'application/json',
-      'X-Client-Version': CLIENT_VERSION,
+      'X-Client-Version': PROTOCOL_VERSION,
       'X-Challenge-Secret': challenge.challengeSecret
     };
     const res = await OsmiumApi.request(url, http.RequestMethod.GET, '', headers);
@@ -413,6 +413,7 @@ export class OsmiumApi {
       OsmiumApi.lastRefreshError = '请求过于频繁，请稍后再试';
       return false;
     }
+    const previousToken = session.ltoken;
     const res = await OsmiumApi.request(
       BASE_URL + '/api/auth/ltoken',
       http.RequestMethod.POST,
@@ -434,6 +435,8 @@ export class OsmiumApi {
     if (envelope === null || envelope.ok !== true || OsmiumApi.serverCode(envelope) !== 0) {
       return false;
     }
+    // A late refresh must not restore a revoked or replaced login.
+    if (Store.loadSession()?.ltoken !== previousToken) return false;
     const data = envelope.data as LtokenData;
     const now = Math.floor(Date.now() / 1000);
     if (data.ltoken !== undefined && data.ltoken.length > 0) {
@@ -473,7 +476,8 @@ export class OsmiumApi {
     }
     // A 2xx proves the server still accepts this ltoken. Heal a stale local
     // expiry so the connect flow does not try to refresh on every launch.
-    if (res.reachable && res.code >= 200 && res.code < 300 && !session.isLtokenValid()) {
+    if (res.reachable && res.code >= 200 && res.code < 300 && !session.isLtokenValid() &&
+      Store.loadSession()?.ltoken === session.ltoken) {
       session.ltokenExpiresAt = Math.floor(Date.now() / 1000) + 86400;
       Store.saveSession(session);
     }
