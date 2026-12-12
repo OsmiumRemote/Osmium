@@ -434,6 +434,7 @@ class RemoteSessionController extends ChangeNotifier {
       canChooseCursorSize &&
       _settings.cursorSizeMode == CursorSizeMode.controller;
 
+  final _connectedGamepads = <int>{};
   bool _viewOnly = false;
   bool get viewOnly => _viewOnly;
 
@@ -2583,6 +2584,11 @@ class RemoteSessionController extends ChangeNotifier {
         break;
       case NativeGamepadEvent():
         if (!_viewOnly) {
+          if (event.connected) {
+            _connectedGamepads.add(event.controllerIndex);
+          } else {
+            _connectedGamepads.remove(event.controllerIndex);
+          }
           engine.sendGamepad(
             _sessionHandle,
             controllerIndex: event.controllerIndex,
@@ -2796,6 +2802,14 @@ class RemoteSessionController extends ChangeNotifier {
     if (pending == null) return;
     pending.cancel();
     engine.sendMouseButton(_sessionHandle, button: button, isDown: false);
+  }
+
+  void _releaseMouseButtons() {
+    for (final timer in _pendingMouseClicks.values) {
+      timer.cancel();
+    }
+    _pendingMouseClicks.clear();
+    engine.releaseMouseButtons(_sessionHandle);
   }
 
   void sendMouseWheel({int dx = 0, int dy = 0}) {
@@ -3211,12 +3225,10 @@ class RemoteSessionController extends ChangeNotifier {
     if (next && _hostStatus.requiresSecureDesktopInput) return;
     final ok = await platformBridge.setPointerCapture(next);
     if (_disposed || _sessionHandle == null) return;
-    if (Platform.isIOS) {
-      // UIKit reports the actual lock state through NativePointerCaptureEvent.
-      if (next && !ok) _emitToast(OsmiumI18n.current.connectAnExternalMouseThatSupportsCapture);
-      return;
+    // Both platforms report the actual lock through NativePointerCaptureEvent.
+    if (Platform.isIOS && next && !ok) {
+      _emitToast(OsmiumI18n.current.connectAnExternalMouseThatSupportsCapture);
     }
-    _setPointerCaptureActive(ok);
   }
 
   void _setPointerCaptureActive(bool active) {
@@ -3250,7 +3262,25 @@ class RemoteSessionController extends ChangeNotifier {
   /// Stops (or resumes) sending input while keeping the picture live.
   void toggleViewOnly() {
     if (viewOnlyLocked) return;
-    if (!_viewOnly) setPhysicalKeyboardActive(false);
+    if (!_viewOnly) {
+      setPhysicalKeyboardActive(false);
+      _releaseMouseButtons();
+      for (final index in _connectedGamepads) {
+        engine.sendGamepad(
+          _sessionHandle,
+          controllerIndex: index,
+          connected: true,
+          buttonsMask: 0,
+          leftTrigger: 0,
+          rightTrigger: 0,
+          leftThumbX: 0,
+          leftThumbY: 0,
+          rightThumbX: 0,
+          rightThumbY: 0,
+        );
+      }
+      _connectedGamepads.clear();
+    }
     _viewOnly = !_viewOnly;
     _externalScrollRemainder = Offset.zero;
     if (_settings.controlMode == ControlMode.precisionMouse) {
@@ -3580,15 +3610,15 @@ class RemoteSessionController extends ChangeNotifier {
     await _auxProgressSub?.cancel();
     _auxProgressSub = null;
 
-    if (_pointerCaptureActive) {
+    // An Android capture request can still be pending when the stream ends.
+    if (_pointerCaptureActive || (Platform.isAndroid && _sessionHandle != null)) {
       _pointerCaptureActive = false;
       await platformBridge.setPointerCapture(false);
     }
     _externalScrollRemainder = Offset.zero;
 
-    for (final button in _pendingMouseClicks.keys.toList()) {
-      _finishMouseClick(button);
-    }
+    _releaseMouseButtons();
+    _connectedGamepads.clear();
     for (final release in _tapKeyReleases.values) {
       release.cancel();
     }

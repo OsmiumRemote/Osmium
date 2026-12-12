@@ -742,6 +742,19 @@ class OsmiumEngine {
     _bindings?.sendMouseButton(session, button, isDown ? 1 : 0);
   }
 
+  void releaseMouseButtons(Pointer<Void>? session) {
+    if (session == null || session == nullptr) return;
+    final release = _bindings?.releaseHeldInput;
+    if (release != null) {
+      release(session, 0);
+      return;
+    }
+    // Older engines ignore releases for buttons that aren't held.
+    for (var button = 1; button <= 5; button++) {
+      sendMouseButton(session, button: button, isDown: false);
+    }
+  }
+
   bool sendMouseClick(
     Pointer<Void>? session, {
     required int button,

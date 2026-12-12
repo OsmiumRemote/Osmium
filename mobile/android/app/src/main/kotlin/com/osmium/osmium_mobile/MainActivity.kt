@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.hardware.input.InputManager
 import android.media.ExifInterface
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -75,6 +76,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        getSystemService(InputManager::class.java)?.registerInputDeviceListener(inputBridge, null)
         extractDeepLink(intent)?.let { initialDeepLink = it }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -562,11 +564,11 @@ class MainActivity : FlutterActivity() {
         target.isFocusable = true
         target.isFocusableInTouchMode = true
         target.setOnCapturedPointerListener { _, event ->
-            inputBridge.handleCapturedPointerEvent(event)
+            pointerCaptureActive && inputBridge.handleCapturedPointerEvent(event)
         }
         target.requestFocus()
         target.post {
-            if (pointerCaptureDesired && hasWindowFocus()) {
+            if (pointerCaptureDesired && captureTargetView === target && hasWindowFocus()) {
                 if (!target.hasFocus()) target.requestFocus()
                 target.requestPointerCapture()
             }
@@ -581,15 +583,19 @@ class MainActivity : FlutterActivity() {
         }
         if (enabled) {
             applyPointerCaptureOnTarget()
-            pointerCaptureActive = true
         } else {
             val target = captureTargetView ?: window.decorView
             target.releasePointerCapture()
             target.setOnCapturedPointerListener(null)
             captureTargetView = null
-            inputBridge.releaseCapturedMouseButtons()
-            pointerCaptureActive = false
+            updatePointerCapture(false)
         }
+    }
+
+    private fun updatePointerCapture(active: Boolean) {
+        if (pointerCaptureActive == active) return
+        pointerCaptureActive = active
+        inputBridge.emitPointerCapture(active)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -597,20 +603,24 @@ class MainActivity : FlutterActivity() {
         if (hasFocus) messageNotifications.requestWhenVisible()
         inputBridge.setPhysicalKeyboardFocused(hasFocus && keyboardCaptureResumed)
         if (hasFocus) sessionClipboard.clearWhenForeground()
-        if (!hasFocus) inputBridge.setGamepadRumble(0, 0)
+        if (!hasFocus) inputBridge.neutralizeGamepad()
         if (hasFocus && pointerCaptureDesired) {
             applyPointerCaptureOnTarget()
-        } else if (!hasFocus && pointerCaptureActive) {
-            inputBridge.releaseCapturedMouseButtons()
+        } else if (!hasFocus) {
+            updatePointerCapture(false)
         }
     }
 
     override fun onPointerCaptureChanged(hasCapture: Boolean) {
         super.onPointerCaptureChanged(hasCapture)
-        pointerCaptureActive = hasCapture
-        if (!hasCapture) {
-            inputBridge.releaseCapturedMouseButtons()
+        if (hasCapture && (!pointerCaptureDesired || !hasWindowFocus())) {
+            window.decorView.releasePointerCapture()
+            return
         }
+        if (!hasCapture && pointerCaptureActive && hasWindowFocus()) {
+            pointerCaptureDesired = false
+        }
+        updatePointerCapture(hasCapture)
     }
 
     private fun setImmersiveSystemBars(enabled: Boolean) {
@@ -778,6 +788,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(inputBridge)
         inputBridge.setPhysicalKeyboardFocused(false)
         ConnectionService.update(this, false, false)
         setLowLatencyWifiLock(false)
