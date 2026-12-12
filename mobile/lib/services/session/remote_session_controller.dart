@@ -435,8 +435,9 @@ class RemoteSessionController extends ChangeNotifier {
   bool _viewOnly = false;
   bool get viewOnly => _viewOnly;
 
-  /// The host granted this session view-only, so input can't be turned back on.
-  bool get viewOnlyLocked => _request?.viewOnly ?? false;
+  /// A session requested or granted as view-only cannot be upgraded locally.
+  bool _viewOnlyLocked = false;
+  bool get viewOnlyLocked => _viewOnlyLocked;
 
   late int _orientationMode =
       profile.orientationMode ?? 2; // 0=system, 1=portrait, 2=landscape
@@ -621,7 +622,7 @@ class RemoteSessionController extends ChangeNotifier {
     _cancelling = false;
     _request = req;
     _hostName = req.targetDeviceName;
-    _viewOnly = req.viewOnly;
+    _viewOnly = _viewOnlyLocked = req.viewOnly;
     _errorMessage = null;
     _pendingCaptcha = null;
     _hasReceivedFirstFrame = false;
@@ -923,6 +924,10 @@ class RemoteSessionController extends ChangeNotifier {
         return;
       }
       if (challenge == null) return;
+      if (challenge.viewOnly && !_viewOnlyLocked) {
+        _viewOnly = _viewOnlyLocked = true;
+        _emitToast(OsmiumI18n.current.hostInputNotAllowed);
+      }
       if (challenge.hostName.isNotEmpty) {
         _hostName = challenge.hostName;
       }
@@ -2534,7 +2539,7 @@ class RemoteSessionController extends ChangeNotifier {
         }
         break;
       case NativePointerCaptureEvent(:final active):
-        if (active && _hostStatus.requiresSecureDesktopInput) {
+        if (active && (viewOnlyLocked || _hostStatus.requiresSecureDesktopInput)) {
           unawaited(platformBridge.setPointerCapture(false));
         } else {
           _setPointerCaptureActive(active);
@@ -2618,7 +2623,7 @@ class RemoteSessionController extends ChangeNotifier {
     unawaited(platformBridge.setRemotePlayback(_sessionId, active: true));
     _sessionDebugLog?.record('first_frame_rendered');
     _confirmSessionAfterFirstFrame();
-    _requestTextFocus();
+    if (!viewOnlyLocked) _requestTextFocus();
     if (_settings.controlMode == ControlMode.precisionMouse) {
       _syncMouseMode();
     }
@@ -2850,6 +2855,7 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   void setPhysicalKeyboardActive(bool active) {
+    if (active && viewOnlyLocked) return;
     if (_physicalKeyboardActive == active) return;
     _physicalKeyboardActive = active;
     if (!active) {
@@ -3159,6 +3165,7 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   void toggleVirtualSpeaker() {
+    if (viewOnlyLocked) return;
     _virtualSpeaker = !_virtualSpeaker;
     profile.virtualSpeaker = _virtualSpeaker;
     _saveProfile();
@@ -3172,6 +3179,8 @@ class RemoteSessionController extends ChangeNotifier {
 
   Future<void> toggleMicPassthrough() async {
     final session = _sessionHandle;
+    if (viewOnlyLocked || session == null) return;
+    final epoch = _connectEpoch;
     final enabled = !_micEnabled;
     if (enabled) {
       final status = await Permission.microphone.request();
@@ -3179,13 +3188,18 @@ class RemoteSessionController extends ChangeNotifier {
         _emitToast(OsmiumI18n.current.grantMicrophoneAccess);
         return;
       }
-      if (_disposed || _sessionHandle != session) return;
+      if (_isStale(epoch) || _sessionHandle != session) return;
       if (!await platformBridge.setMicrophoneAudioSession(true)) {
         _emitToast(OsmiumI18n.current.canTStartTheMicrophone);
         return;
       }
     }
-    if (_disposed || _sessionHandle != session) return;
+    if (_isStale(epoch) || _sessionHandle != session) {
+      if (enabled && !_micEnabled) {
+        unawaited(platformBridge.setMicrophoneAudioSession(false));
+      }
+      return;
+    }
     _micEnabled = enabled;
     profile.micEnabled = _micEnabled;
     _saveProfile();
@@ -3201,7 +3215,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   Future<void> togglePointerCapture() async {
     final next = !_pointerCaptureActive;
-    if (next && _hostStatus.requiresSecureDesktopInput) return;
+    if (next && (viewOnlyLocked || _hostStatus.requiresSecureDesktopInput)) return;
     final ok = await platformBridge.setPointerCapture(next);
     if (_disposed || _sessionHandle == null) return;
     if (Platform.isIOS) {
@@ -3224,7 +3238,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   void _syncMouseMode({bool restoreDirectTouch = false}) {
     final session = _sessionHandle;
-    if (session == null || _cancelling) return;
+    if (session == null || _cancelling || viewOnlyLocked) return;
     final precisionMouse = _settings.controlMode == ControlMode.precisionMouse;
     final mouseMode = _pointerCaptureActive ? 1 : 0;
     final hideHostCursor =
@@ -3324,6 +3338,7 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   void sendSystemAction(int action) {
+    if (viewOnlyLocked) return;
     engine.sendSystemAction(_sessionHandle, action);
   }
 
@@ -3350,7 +3365,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   void _sendAuxFeatureConfig() {
     _auxChannel?.sendFeatureConfig(
-      sharedClipboard: _settings.sharedClipboardEnabled,
+      sharedClipboard: !viewOnlyLocked && _settings.sharedClipboardEnabled,
       fileTransfer: !_viewOnly && _settings.fileTransferEnabled,
       clipboardInlineMb: _settings.clipboardInlineMb,
     );
@@ -3389,7 +3404,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   Future<void> _pushLocalClipboard({bool automatic = false}) async {
     final channel = _auxChannel;
-    if (channel == null || !_settings.sharedClipboardEnabled) return;
+    if (viewOnlyLocked || channel == null || !_settings.sharedClipboardEnabled) return;
     if (!channel.clipboardSharingActive) {
       if (!automatic) _setClipboardStatus(ClipboardTransferPhase.disabled);
       return;
@@ -3452,12 +3467,12 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   Future<bool> sendFile(File file, {String? fileName}) async {
-    if (_auxChannel == null) return false;
+    if (viewOnlyLocked || _auxChannel == null) return false;
     return _auxChannel!.sendFile(file, fileName: fileName);
   }
 
   bool sendFileBytes(Uint8List bytes, String fileName) {
-    if (_auxChannel == null) return false;
+    if (viewOnlyLocked || _auxChannel == null) return false;
     return _auxChannel!.sendFileBytes(bytes, fileName);
   }
 
@@ -3521,6 +3536,10 @@ class RemoteSessionController extends ChangeNotifier {
   }
 
   Future<void> _releaseNative() async {
+    if (_micEnabled) {
+      _micEnabled = false;
+      unawaited(platformBridge.setMicrophoneAudioSession(false));
+    }
     _clipboardWatch?.cancel();
     _clipboardWatch = null;
     _clipboardGeneration++;

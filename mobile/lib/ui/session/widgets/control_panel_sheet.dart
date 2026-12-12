@@ -360,17 +360,19 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
             const SizedBox(height: 10),
             _buildVolumeGroup(),
           ],
-          SessionSectionTitle(context.l10n.controls),
-          SessionGroupButton(
-            icon: Icons.keyboard_alt_outlined,
-            label: context.l10n.floatingKeyboard,
-            onTap: () =>
-                widget.onOpenKeyboard(KeyboardOverlayMode.floatingIme),
-          ),
-          const SizedBox(height: 12),
-          _buildKeyMappingCard(isZh),
-          const SizedBox(height: 12),
-          _buildControlModeCard(isZh),
+          if (!widget.controller.viewOnlyLocked) ...[
+            SessionSectionTitle(context.l10n.controls),
+            SessionGroupButton(
+              icon: Icons.keyboard_alt_outlined,
+              label: context.l10n.floatingKeyboard,
+              onTap: () =>
+                  widget.onOpenKeyboard(KeyboardOverlayMode.floatingIme),
+            ),
+            const SizedBox(height: 12),
+            _buildKeyMappingCard(isZh),
+            const SizedBox(height: 12),
+            _buildControlModeCard(isZh),
+          ],
           SessionSectionTitle(context.l10n.display),
           _buildDisplayGroup(),
         ],
@@ -1080,11 +1082,12 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Card 1: File Transfer (Image 7)
-          _MoreActionCard(
-            icon: Icons.drive_file_move_outlined,
-            title: isZh ? '文件传输' : context.l10n.sendFile,
-            onTap: _pickAndSendFile,
-          ),
+          if (!ctrl.viewOnlyLocked)
+            _MoreActionCard(
+              icon: Icons.drive_file_move_outlined,
+              title: isZh ? '文件传输' : context.l10n.sendFile,
+              onTap: _pickAndSendFile,
+            ),
           ValueListenableBuilder<AuxTransferProgressEvent?>(
             valueListenable: widget.signals.transfer,
             builder: (_, progress, _) {
@@ -1181,18 +1184,20 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
           const SizedBox(height: 10),
 
           // Card 5: Send Clipboard
-          _MoreActionCard(
-            icon: Icons.content_paste_go_rounded,
-            title: context.l10n.sendClipboard,
-            onTap: () {
-              ctrl.pushLocalClipboard();
-              widget.onClose();
-            },
-          ),
-          const SizedBox(height: 10),
+          if (!ctrl.viewOnlyLocked) ...[
+            _MoreActionCard(
+              icon: Icons.content_paste_go_rounded,
+              title: context.l10n.sendClipboard,
+              onTap: () {
+                ctrl.pushLocalClipboard();
+                widget.onClose();
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
 
           // Card 6: Audio passthrough toggles
-          SessionGroup(
+          if (!ctrl.viewOnlyLocked) SessionGroup(
             children: [
               SessionToggleRow(
                 label: context.l10n.microphone,
@@ -1222,7 +1227,7 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
           const SizedBox(height: 10),
 
           // Card 7: System actions
-          SessionGroup(
+          if (!ctrl.viewOnlyLocked) SessionGroup(
             padding: const EdgeInsets.all(10),
             children: [
               Row(

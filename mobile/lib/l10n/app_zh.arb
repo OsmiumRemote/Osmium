@@ -106,6 +106,8 @@
   "connectNow": "开始远控",
   "recentConnections": "最近连接",
   "viewOnly": "仅观看",
+  "startViewing": "开始观看",
+  "hostInputNotAllowed": "目标设备尚未授权键鼠控制。",
   "deleteRecord": "删除记录",
   "checkingTheTargetDeviceSStatusPermissionsAndAppF": "正在校验目标设备在线状态、权限与程序目录…",
   "canTLaunch": "无法启动",

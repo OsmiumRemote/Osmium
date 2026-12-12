@@ -888,7 +888,11 @@ class AppController extends ChangeNotifier {
         );
       }
       if (evt.ok && evt.status.toLowerCase() == 'ready') {
-        onStage(OsmiumI18n.current.theAppWindowIsReadyStartingRemoteControl);
+        onStage(
+          findAccountDevice(targetId)?.allowInput == false
+              ? OsmiumI18n.current.startViewing
+              : OsmiumI18n.current.theAppWindowIsReadyStartingRemoteControl,
+        );
         return (
           ok: true,
           message: '',

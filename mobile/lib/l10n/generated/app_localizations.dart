@@ -674,6 +674,18 @@ abstract class AppLocalizations {
   /// **'View only'**
   String get viewOnly;
 
+  /// No description provided for @startViewing.
+  ///
+  /// In en, this message translates to:
+  /// **'Start viewing'**
+  String get startViewing;
+
+  /// No description provided for @hostInputNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'The target device hasn’t allowed keyboard and mouse control.'**
+  String get hostInputNotAllowed;
+
   /// No description provided for @deleteRecord.
   ///
   /// In en, this message translates to:
