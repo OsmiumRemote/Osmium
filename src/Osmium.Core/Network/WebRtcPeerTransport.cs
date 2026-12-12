@@ -266,27 +266,26 @@ public sealed class WebRtcPeerTransport : IDisposable
 
     public async Task<bool> WaitForChannelsReadyAsync(int timeoutMs, CancellationToken ct)
     {
-        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(Math.Max(3000, timeoutMs)));
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token, timeoutCts.Token);
-        using var reg = linked.Token.Register(() => _readyTcs.TrySetResult(false));
-
-        bool ctrlReady = await _readyTcs.Task;
-        if (!ctrlReady) return false;
-
-        if (!_mediaReadyTcs.Task.IsCompleted)
+        ct.ThrowIfCancellationRequested();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
+        linked.CancelAfter(Math.Max(3000, timeoutMs));
+        try
         {
-            using var mediaWait = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
-            using var mediaLinked = CancellationTokenSource.CreateLinkedTokenSource(linked.Token, mediaWait.Token);
-            try
-            {
-                await _mediaReadyTcs.Task.WaitAsync(mediaLinked.Token);
-            }
-            catch
-            {
-            }
+            if (!await _readyTcs.Task.WaitAsync(linked.Token)) return false;
+            if (!await _mediaReadyTcs.Task.WaitAsync(TimeSpan.FromMilliseconds(1500), linked.Token)) return false;
+        }
+        catch (TimeoutException)
+        {
+            // Only the optional media channel can time out while control remains usable.
+        }
+        catch (OperationCanceledException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return false;
         }
 
-        return true;
+        ct.ThrowIfCancellationRequested();
+        return !linked.IsCancellationRequested && Volatile.Read(ref _disposed) == 0;
     }
 
     private void AttachDataChannel(RTCDataChannel dc)

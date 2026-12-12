@@ -1430,6 +1430,11 @@ public sealed partial class P2PCoordinator : IDisposable
                         return (true, Tr("Conn_InvalidCode", "Incorrect access code"));
                     }
 
+                    if (string.Equals(rej.Code, "AUTH_TIMEOUT", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return (true, Tr("Conn_AuthTimeout", "Verification timed out"));
+                    }
+
                     if (string.Equals(rej.Code, ApprovalTimeoutCode, StringComparison.OrdinalIgnoreCase))
                     {
                         return (true, Tr("Conn_Timeout", ApprovalTimeoutCode));

@@ -674,7 +674,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
                 if (authOk != 1)
                 {
-                    await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId, "INVALID_ACCESS_CODE", "Tunnel auth failed");
+                    await RejectTunnelAuthAsync(args, authOk);
                     return;
                 }
 
