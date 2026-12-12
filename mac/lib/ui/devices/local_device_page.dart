@@ -174,7 +174,7 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
               },
               overlaySince: host.streamingSince,
               actions: [
-                s.hostAllowInputControl
+                s.hostAllowInputControl && (!host.enabled || host.inputEnabled)
                     ? DockAction(
                         CupertinoIcons.keyboard,
                         '键鼠可控',
@@ -185,9 +185,11 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
                     : DockAction(
                         CupertinoIcons.eye,
                         '观看模式',
-                        () => app.updateSettings(
-                          s.copyWith(hostAllowInputControl: true),
-                        ),
+                        s.hostAllowInputControl
+                            ? host.authorizeRemoteAccess
+                            : () => app.updateSettings(
+                                s.copyWith(hostAllowInputControl: true),
+                              ),
                       ),
                 DockAction(
                   s.hostCaptureAudio
@@ -253,9 +255,11 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
             final needsFiles = Platform.isMacOS &&
                 app.initialized &&
                 app.supportsStandaloneFileHost &&
-                app.settings.standaloneFileTransferEnabled &&
+                host.standaloneFileTransferEnabled &&
                 !app.standaloneFileDirectoryAvailable;
-            if (prompt == null && !needsFiles) return extendedDisplays;
+            if (prompt == null && !needsFiles && !host.needsViewConsent) {
+              return extendedDisplays;
+            }
             final authorize = !app.initialized || host.changing
                 ? null
                 : () => unawaited(host.authorizeRemoteAccess());
@@ -263,7 +267,14 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 18,
               children: [
-                  if (prompt != null)
+                if (host.needsViewConsent)
+                  OsmiumButton(
+                    onPressed: app.initialized && !host.changing
+                        ? () => app.setAllowRemoteControl(true)
+                        : null,
+                    child: const Text('允许仅观看'),
+                  ),
+                if (prompt != null)
                 GlassFocus(
                   onActivate: authorize,
                   child: GlassButton(

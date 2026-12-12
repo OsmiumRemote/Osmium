@@ -425,6 +425,7 @@ class SignalingClient {
     24,
   );
   String _deviceName = 'Mac';
+  bool hostInputAllowed = false;
   bool _allowRemote = false;
   String _ltoken = '';
   String _registeredLtoken = '';
@@ -678,6 +679,7 @@ class SignalingClient {
         'instanceId': _instanceId,
         'supportsDeviceIdReassign': true,
         'deviceName': _deviceName,
+        'allowInput': _allowRemote && hostInputAllowed,
         'allowRemote': _allowRemote,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,
@@ -876,6 +878,7 @@ class SignalingClient {
     if (_registered) {
       sendJson({
         'type': 'update_status',
+        'allowInput': _allowRemote && hostInputAllowed,
         'allowRemote': _allowRemote,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,
@@ -930,6 +933,7 @@ class SignalingClient {
         'instanceId': _instanceId,
         'supportsDeviceIdReassign': true,
         'deviceName': _deviceName,
+        'allowInput': _allowRemote && hostInputAllowed,
         'allowRemote': _allowRemote,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,

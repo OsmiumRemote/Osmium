@@ -85,11 +85,13 @@ class OsmiumSettings {
     this.requireApprovalDialog = false,
     this.useFixedAccessCode = false,
     this.allowRemoteControl = true,
+    this.hostViewOnlyApproved = false,
     this.hostCaptureAudio = true,
     this.hostCaptureCursor = true,
     this.hostAllowInputControl = true,
     this.hostAllowFileTransfer = true,
     this.standaloneFileTransferEnabled = true,
+    this.standaloneFileTransferExplicit = false,
     this.standaloneFileTransferRoot = '',
     this.standaloneFileTransferExtraRoots = const [],
     this.hostAllowClipboard = false,
@@ -217,11 +219,15 @@ class OsmiumSettings {
   /// Also accept the Keychain-stored fixed code (Windows UseFixedAccessCode).
   final bool useFixedAccessCode;
   final bool allowRemoteControl;
+  // The old default for allowRemoteControl was true even on Macs without input access.
+  final bool hostViewOnlyApproved;
   final bool hostCaptureAudio;
   final bool hostCaptureCursor;
   final bool hostAllowInputControl;
   final bool hostAllowFileTransfer;
   final bool standaloneFileTransferEnabled;
+  // Older versions saved the enabled default even without a user choice.
+  final bool standaloneFileTransferExplicit;
   final String standaloneFileTransferRoot;
   final List<String> standaloneFileTransferExtraRoots;
   List<String> get standaloneFileTransferRoots => [
@@ -322,11 +328,13 @@ class OsmiumSettings {
     bool? requireApprovalDialog,
     bool? useFixedAccessCode,
     bool? allowRemoteControl,
+    bool? hostViewOnlyApproved,
     bool? hostCaptureAudio,
     bool? hostCaptureCursor,
     bool? hostAllowInputControl,
     bool? hostAllowFileTransfer,
     bool? standaloneFileTransferEnabled,
+    bool? standaloneFileTransferExplicit,
     String? standaloneFileTransferRoot,
     List<String>? standaloneFileTransferExtraRoots,
     bool? hostAllowClipboard,
@@ -398,6 +406,9 @@ class OsmiumSettings {
           requireApprovalDialog ?? this.requireApprovalDialog,
       useFixedAccessCode: useFixedAccessCode ?? this.useFixedAccessCode,
       allowRemoteControl: allowRemoteControl ?? this.allowRemoteControl,
+      hostViewOnlyApproved: allowRemoteControl == false
+          ? false
+          : hostViewOnlyApproved ?? this.hostViewOnlyApproved,
       hostCaptureAudio: hostCaptureAudio ?? this.hostCaptureAudio,
       hostCaptureCursor: hostCaptureCursor ?? this.hostCaptureCursor,
       hostAllowInputControl:
@@ -405,6 +416,9 @@ class OsmiumSettings {
       hostAllowFileTransfer: hostAllowFileTransfer ?? this.hostAllowFileTransfer,
       standaloneFileTransferEnabled:
           standaloneFileTransferEnabled ?? this.standaloneFileTransferEnabled,
+      standaloneFileTransferExplicit: standaloneFileTransferEnabled == false
+          ? false
+          : standaloneFileTransferExplicit ?? this.standaloneFileTransferExplicit,
       standaloneFileTransferRoot:
           standaloneFileTransferRoot ?? this.standaloneFileTransferRoot,
       standaloneFileTransferExtraRoots:
@@ -489,11 +503,13 @@ class OsmiumSettings {
     'requireApprovalDialog': requireApprovalDialog,
     'useFixedAccessCode': useFixedAccessCode,
     'allowRemoteControl': allowRemoteControl,
+    'hostViewOnlyApproved': hostViewOnlyApproved,
     'hostCaptureAudio': hostCaptureAudio,
     'hostCaptureCursor': hostCaptureCursor,
     'hostAllowInputControl': hostAllowInputControl,
     'hostAllowFileTransfer': hostAllowFileTransfer,
     'standaloneFileTransferEnabled': standaloneFileTransferEnabled,
+    'standaloneFileTransferExplicit': standaloneFileTransferExplicit,
     'standaloneFileTransferRoot': standaloneFileTransferRoot,
     'standaloneFileTransferExtraRoots': standaloneFileTransferExtraRoots,
     'hostAllowClipboard': hostAllowClipboard,
@@ -581,11 +597,16 @@ class OsmiumSettings {
       requireApprovalDialog: json['requireApprovalDialog'] == true,
       useFixedAccessCode: json['useFixedAccessCode'] == true,
       allowRemoteControl: json['allowRemoteControl'] != false,
+      hostViewOnlyApproved: json['allowRemoteControl'] == true &&
+          json['hostViewOnlyApproved'] == true,
       hostCaptureAudio: json['hostCaptureAudio'] != false,
       hostCaptureCursor: json['hostCaptureCursor'] != false,
       hostAllowInputControl: json['hostAllowInputControl'] != false,
       hostAllowFileTransfer: json['hostAllowFileTransfer'] != false,
       standaloneFileTransferEnabled: json['standaloneFileTransferEnabled'] != false,
+      standaloneFileTransferExplicit:
+          json['standaloneFileTransferEnabled'] == true &&
+          json['standaloneFileTransferExplicit'] == true,
       standaloneFileTransferRoot: json['standaloneFileTransferRoot'] is String
           ? json['standaloneFileTransferRoot'] as String : '',
       standaloneFileTransferExtraRoots: (json['standaloneFileTransferExtraRoots'] is List

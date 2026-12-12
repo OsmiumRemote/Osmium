@@ -356,7 +356,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               caption: '同账号设备可在已授权目录内浏览、上传和下载。',
               trailing: _Switch(
                 label: '允许同账号设备传输文件',
-                value: app.standaloneFileTransferAvailable,
+                value: app.host.standaloneFileTransferAvailable,
                 onChanged: app.choosingStandaloneFileDirectory
                     ? null
                     : (enabled) async {
@@ -368,6 +368,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         await save(
                           app.settings.copyWith(
                             standaloneFileTransferEnabled: enabled,
+                            standaloneFileTransferExplicit: enabled,
                           ),
                         );
                       },
