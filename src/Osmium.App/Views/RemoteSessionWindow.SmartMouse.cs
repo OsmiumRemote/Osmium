@@ -16,7 +16,7 @@ public sealed partial class RemoteSessionWindow
     private bool IsSmartMouse => _mouseMode == 2;
 
     private HostSmartMouseStatusDto? CurrentSmartMouseStatus =>
-        IsSmartMouse && _pendingDisplaySwitchIndex < 0 &&
+        IsSmartMouse && !WaitingForDisplaySwitch &&
         _smartMouseStatus is { DisplayIndex: >= 0 } state && state.DisplayIndex == _hostStatus.ActiveDisplayIndex &&
         Environment.TickCount64 - _smartMouseStatusTickMs <= SmartMouseStatusTimeoutMs
             ? state : null;

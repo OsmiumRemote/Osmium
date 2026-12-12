@@ -549,7 +549,7 @@ public sealed partial class RemoteSessionWindow : Window
 
     private void ShowWindowsFpsLimitNotice()
     {
-        if (!_firstVideoFrameSeen || _remoteSessionEnded || _pendingDisplaySwitchIndex >= 0) return;
+        if (!_firstVideoFrameSeen || _remoteSessionEnded || WaitingForDisplaySwitch) return;
         int requestedFps = GetViewedSessionVirtualDisplay(_hostStatus)?.RefreshRate ?? _currentFps;
         var limit = _hostStatus.WindowsFpsLimit;
         if (limit == null || limit.Max <= 0 || limit.Requested <= limit.Max || limit.Requested != requestedFps)
@@ -670,9 +670,10 @@ public sealed partial class RemoteSessionWindow : Window
         if (_isClosed) return;
         UpdateDesktopPair();
         CheckSessionVirtualDisplayRequestTimeout();
-        if (_pendingDisplaySwitchIndex >= 0 && Environment.TickCount64 - _lastDisplaySwitchTickMs >= 5000)
+        if (WaitingForDisplaySwitch && Environment.TickCount64 >= _displaySwitchDeadline)
         {
-            _pendingDisplaySwitchIndex = -1;
+            // Release the UI while retaining the latest target for a late confirmation.
+            _displaySwitchDeadline = 0;
             SyncHostDisplaySettingsMenu();
         }
         bool isOurFgNow = _hwnd != IntPtr.Zero && IsSessionWindowForeground(out _);
@@ -927,7 +928,7 @@ public sealed partial class RemoteSessionWindow : Window
         if (_clientHandle == IntPtr.Zero || _isClosed || _remoteSessionEnded) return;
         if (_pendingDisplaySwitchIndex < 0 && _hostStatus.ActiveDisplayIndex == idx) return;
         _pendingDisplaySwitchIndex = idx;
-        _lastDisplaySwitchTickMs = Environment.TickCount64;
+        _displaySwitchDeadline = Environment.TickCount64 + 5000;
         _smartMouseStatus = null;
         if (_smartMousePointerCaptured)
         {

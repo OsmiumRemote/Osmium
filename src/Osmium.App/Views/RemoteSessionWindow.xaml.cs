@@ -226,7 +226,8 @@ public sealed partial class RemoteSessionWindow : Window
     private List<HostStatusDisplayDto> _renderedTabs = [];
     private readonly List<DisplayTabVisual> _tabVisuals = [];
     private int _pendingDisplaySwitchIndex = -1;
-    private long _lastDisplaySwitchTickMs;
+    private long _displaySwitchDeadline;
+    private bool WaitingForDisplaySwitch => _pendingDisplaySwitchIndex >= 0 && _displaySwitchDeadline != 0;
     private bool _isDebugDialogOpen;
     private List<OsmiumAudioDeviceInfo> _localMicDevices = [];
     private bool _firstVideoFrameSeen;
