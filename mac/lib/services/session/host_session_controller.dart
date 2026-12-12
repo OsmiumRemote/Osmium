@@ -736,6 +736,20 @@ class HostSessionController extends ChangeNotifier {
     if (_standaloneAttempt case final active?) _cancelAttempt(active);
   }
 
+  // macOS can revoke input while the app stays in the background. Only an
+  // implicit file grant depends on that permission. Never prompt while checking.
+  Future<void> _checkFileGrant(_HostAttempt attempt) async {
+    if (!attempt.active || _settings().standaloneFileTransferExplicit) return;
+    final permission = await _platform.hostPermissions(input: true);
+    if (!attempt.active || _settings().standaloneFileTransferExplicit) return;
+    if (permission != 'ready') {
+      _cancelAttempt(attempt);
+      await refreshAuthorization();
+      return;
+    }
+    attempt.auxPoll = Timer(const Duration(seconds: 2), () => _checkFileGrant(attempt));
+  }
+
   void _cancelAttempt(_HostAttempt attempt, {bool notifyPeer = true}) {
     if (!attempt.active) return;
     attempt.cancelled.complete();
@@ -1277,6 +1291,10 @@ class HostSessionController extends ChangeNotifier {
         }
         if (verified != 1) {
           return _reject(request, 'INVALID_ACCESS_CODE', 'File session authentication failed');
+        }
+        if (_usesSystemSettings) {
+          await _checkFileGrant(attempt);
+          if (!attempt.active || !filesAllowed()) return;
         }
         final workspace = attempt.standaloneFiles = StandaloneFileChannel(
           isHost: true,
