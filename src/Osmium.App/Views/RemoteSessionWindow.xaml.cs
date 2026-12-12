@@ -283,8 +283,9 @@ public sealed partial class RemoteSessionWindow : Window
         {
             if (!_isClosed && !_remoteSessionEnded && _clientHandle != IntPtr.Zero)
             {
-                NativeMethods.Osmium_ClientPollInput(_clientHandle,
-                    (_isWindowFocused && !IsTextInputFocused()) ? 1 : 0);
+                // A modal confirmation suppresses even background gamepad input.
+                int focus = _showingCloseConfirmation ? -1 : _isWindowFocused && !IsTextInputFocused() ? 1 : 0;
+                NativeMethods.Osmium_ClientPollInput(_clientHandle, focus);
             }
         };
 

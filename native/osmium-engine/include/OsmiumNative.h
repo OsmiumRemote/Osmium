@@ -490,6 +490,7 @@ OSMIUM_API void Osmium_ClientSendMouseButton(void* clientHandle, uint8_t button,
 
 OSMIUM_API void Osmium_ClientReleaseHeldInput(void* clientHandle, int32_t includeKeys);
 OSMIUM_API void Osmium_ClientSendMouseWheel(void* clientHandle, int16_t deltaX, int16_t deltaY);
+// windowFocused: 1 foreground, 0 background, -1 modal (keep connected with neutral input).
 OSMIUM_API void Osmium_ClientPollInput(void* clientHandle, int32_t windowFocused);
 OSMIUM_API void Osmium_ClientSetOverlayVisible(void* clientHandle, int32_t visible);
 OSMIUM_API void Osmium_ClientSetVsync(void* clientHandle, int32_t enableVsync);

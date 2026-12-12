@@ -7889,6 +7889,15 @@ OSMIUM_API void Osmium_ClientPollInput(void* clientHandle, int32_t windowFocused
         SDL_Gamepad* gp = ctx->gamepads[i];
         if (!gp) continue;
 
+        proto::InputGamepadPayload pkt{};
+        pkt.controllerIndex = static_cast<uint8_t>(i);
+        pkt.connected = 1;
+        if (windowFocused < 0)
+        {
+            ctx->transport->SendEncrypted(proto::AppPacketType::InputGamepad, &pkt, sizeof(pkt));
+            continue;
+        }
+
         uint16_t mask = 0;
         bool swapFace = ctx->config.swapFaceButtons != 0;
         if (SDL_GetGamepadButton(gp, swapFace ? SDL_GAMEPAD_BUTTON_EAST : SDL_GAMEPAD_BUTTON_SOUTH)) mask |= 0x1000;
@@ -7907,9 +7916,6 @@ OSMIUM_API void Osmium_ClientPollInput(void* clientHandle, int32_t windowFocused
         if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) mask |= 0x0200;
         if (SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_GUIDE)) mask |= 0x0400;
 
-        proto::InputGamepadPayload pkt{};
-        pkt.controllerIndex = static_cast<uint8_t>(i);
-        pkt.connected = 1;
         pkt.buttonsMask = mask;
         pkt.leftTrigger = static_cast<uint8_t>(SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >> 7);
         pkt.rightTrigger = static_cast<uint8_t>(SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >> 7);
