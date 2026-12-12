@@ -594,6 +594,7 @@ class AuxTransferChannel {
   final _clipboardRangePastes = <int, (_ClipboardFileSelection, int)>{};
   final _closedClipboardRangePastes = <(int, int)>{};
   int _clipboardRangeResponses = 0;
+  int _rangeAckBudget = _windowSize;
 
   void _expireClipboardRanges([int? now]) {
     _clipboardRangePastes.removeWhere((key, paste) {
@@ -1522,12 +1523,14 @@ class AuxTransferChannel {
         : wireBase;
     if (baseSeq < 0 ||
         baseSeq > tr.totalChunks ||
+        (tr.type == AuxTransferType.fileClipboard && baseSeq > tr.nextSendSeq) ||
         (tr.source != null &&
             (baseSeq > tr.nextSendSeq ||
                 (complete && baseSeq != tr.totalChunks)))) {
       return;
     }
-    if (baseSeq > tr.baseSeq) {
+    final advanced = baseSeq - tr.baseSeq;
+    if (advanced > 0) {
       for (var seq = tr.baseSeq; seq < baseSeq; seq++) {
         tr.inFlightLastSentMs.remove(seq);
         tr.acked.remove(seq);
@@ -1569,6 +1572,12 @@ class AuxTransferChannel {
           ),
         );
       }
+    } else if (tr.type == AuxTransferType.fileClipboard && tr.payload.first == _clipboardRangeData &&
+        advanced > 0 && _rangeAckBudget > 0 && tr.keepSending?.call() == true) {
+      // Refill only newly acknowledged slots. Share one extra window per tick across all pastes.
+      final count = min(advanced, min(8, _rangeAckBudget));
+      _rangeAckBudget -= count;
+      _sendNewChunks(tr, tr.lastActivityMs, count);
     } else if (tr.source != null) {
       _scheduleWorkspacePump();
     } else if (tr.type == AuxTransferType.fileBatch) {
@@ -1761,6 +1770,19 @@ class AuxTransferChannel {
     return path;
   }
 
+  int _sendNewChunks(_OutgoingTransfer tr, int now, int budget) {
+    final window = _isClipboard(tr.type) ? _clipboardWindowSize : _windowSize;
+    final end = min(tr.totalChunks, min(tr.baseSeq + window, tr.nextSendSeq + budget));
+    var sent = 0;
+    while (tr.nextSendSeq < end) {
+      final seq = tr.nextSendSeq++;
+      tr.inFlightLastSentMs[seq] = now;
+      _sendTransferChunk(tr, seq);
+      sent++;
+    }
+    return sent;
+  }
+
   void _pump() {
     if (_disposed) return;
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -1785,6 +1807,7 @@ class AuxTransferChannel {
 
     final expiredOut = <int>[];
     var portBudget = 16;
+    _rangeAckBudget = _windowSize;
     for (final tr in _outgoing.values) {
       if (tr.keepSending?.call() == false) {
         expiredOut.add(tr.id);
@@ -1812,8 +1835,6 @@ class AuxTransferChannel {
       // Raw clipboard is bounded and must arrive in full before paste can work.
       final clipboard = _isClipboard(tr.type);
       final maxBurst = portMapping ? portBudget.clamp(0, 4) : clipboard ? 32 : _maxBurst;
-      final window = clipboard ? _clipboardWindowSize : _windowSize;
-      final winEnd = (tr.baseSeq + window).clamp(0, tr.totalChunks);
 
       for (
         var seq = tr.baseSeq;
@@ -1829,12 +1850,7 @@ class AuxTransferChannel {
         }
       }
 
-      while (tr.nextSendSeq < winEnd && burst < maxBurst) {
-        final seq = tr.nextSendSeq++;
-        tr.inFlightLastSentMs[seq] = now;
-        _sendTransferChunk(tr, seq);
-        burst++;
-      }
+      burst += _sendNewChunks(tr, now, maxBurst - burst);
       if (portMapping) portBudget -= burst;
     }
     for (final id in expiredOut) {
