@@ -546,6 +546,7 @@ public sealed partial class P2PCoordinator : IDisposable
     private readonly Dictionary<string, ClientSessionState> _clientSessions = new(StringComparer.Ordinal);
     private sealed record PendingIncomingPeer(string PeerId, bool ExtendedDisplay, CancellationTokenSource Lifetime, bool FileTransferOnly = false)
     {
+        public bool ReservesControlSlot => !ExtendedDisplay && !FileTransferOnly;
         public TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public volatile bool HandshakeStarted;
     }

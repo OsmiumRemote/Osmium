@@ -50,11 +50,11 @@ public sealed partial class P2PCoordinator : IDisposable
             {
                 rejectionCode = OsmiumErrorCode.ReverseSession.ToString();
             }
-            else if (!args.ExtendedDisplay && !args.FileTransferOnly)
+            else if (pending.ReservesControlSlot)
             {
                 foreach (var other in _pendingIncomingPeers)
                 {
-                    if (other.Value.ExtendedDisplay || other.Value.FileTransferOnly) continue;
+                    if (!other.Value.ReservesControlSlot) continue;
                     if (previous != null || other.Value.PeerId != peerId || !other.Value.HandshakeStarted)
                     {
                         rejectionCode = "HOST_BUSY";
