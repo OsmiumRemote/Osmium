@@ -117,6 +117,10 @@ final class OsmiumNativeBridge: NSObject, FlutterStreamHandler, FlutterSceneLife
     case "rebindSurface":
       result(video?.rebindSurface() ?? 0)
     case "destroySurface":
+      guard let id = args?["textureId"] as? Int64, video?.textureId == id else {
+        result(nil)
+        return
+      }
       _ = inputEvents.bridge.setPointerCapture(false)
       inputEvents.bridge.setKeyboardCapture(false)
       video?.close()
