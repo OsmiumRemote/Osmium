@@ -7,6 +7,10 @@ namespace Osmium.Update;
 public static class WindowsUpdateLocation
 {
     public static string InstallLock(string root) => Path.Combine(root, ".osmium-update.lock");
+    public static string ServiceRestartPath(string root) => Path.Combine(root, ".osmium-update.restart");
+
+    public static bool RequiresRecovery(string root) =>
+        File.Exists(Path.Combine(root, ".osmium-update", "journal.json")) || File.Exists(ServiceRestartPath(root));
 
     public static bool IsInstalling(string root)
     {

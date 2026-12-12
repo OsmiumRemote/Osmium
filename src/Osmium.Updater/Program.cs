@@ -40,7 +40,7 @@ internal static class Program
     private static int Launch(bool startup, int parentPid = 0, long started = 0)
     {
         if (WindowsUpdateLocation.IsInstalling(Root)) return 1;
-        if (!UpdateTransaction.RequiresRecovery(Root))
+        if (!WindowsUpdateLocation.RequiresRecovery(Root))
         {
             StartOsmium(startup);
             return 0;
@@ -66,7 +66,7 @@ internal static class Program
             ReleaseIndex.RequirePlainPath(UpdateHandoff.LockPath(State));
             using (var gate = new FileStream(UpdateHandoff.LockPath(State), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
             {
-                if (UpdateTransaction.RequiresRecovery(Root))
+                if (WindowsUpdateLocation.RequiresRecovery(Root))
                 {
                     int recovered = UpdateTransaction.IsProtectedInstall(Root) && !UpdateTransaction.IsElevated ?
                         await ElevatedAsync("--recover") : await RecoverAsync(progress, token);
@@ -118,7 +118,7 @@ internal static class Program
         using var service = InstalledService.Open(Root);
         try
         {
-            if (service != null) await service.StopAsync(progress, token);
+            if (service != null && UpdateTransaction.HasJournal(Root)) await service.StopAsync(progress, token);
             await Task.Run(() => UpdateTransaction.Recover(Root), token);
             return 0;
         }

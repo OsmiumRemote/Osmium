@@ -13,7 +13,7 @@ internal static class UpdateTransaction
     private const string TransactionDirectory = ".osmium-update";
     private static string RecoveryPath(string root) => Path.Combine(root, TransactionDirectory, "journal.json");
 
-    public static bool RequiresRecovery(string root) => File.Exists(RecoveryPath(root));
+    public static bool HasJournal(string root) => File.Exists(RecoveryPath(root));
 
     public static bool IsProtectedInstall(string root) => WindowsUpdateLocation.IsProtectedInstall(root);
 
@@ -33,7 +33,7 @@ internal static class UpdateTransaction
         string incoming = Path.Combine(workspace, "files");
         string transaction = Path.Combine(root, TransactionDirectory);
         ReleaseIndex.RequirePlainPath(transaction);
-        if (RequiresRecovery(root)) Recover(root);
+        if (HasJournal(root)) Recover(root);
         Directory.CreateDirectory(transaction);
         string staging = Path.Combine(transaction, "staging");
         string backups = Path.Combine(transaction, "backup");
@@ -114,12 +114,12 @@ internal static class UpdateTransaction
         }
         catch
         {
-            if (RequiresRecovery(root)) Recover(root);
+            if (HasJournal(root)) Recover(root);
             throw;
         }
         finally
         {
-            if (!RequiresRecovery(root)) RemoveTransactionDirectory(transaction);
+            if (!HasJournal(root)) RemoveTransactionDirectory(transaction);
         }
     }
 
