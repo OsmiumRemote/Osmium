@@ -154,7 +154,10 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
     await _loadRemote('');
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(
+    Future<void> Function() action, {
+    TextEditingController? submittedPath,
+  }) async {
     if (_busy || _closing) return;
     setState(() {
       _busy = true;
@@ -168,10 +171,12 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
       if (mounted && !_closing) setState(() => _message = '等待文件操作超时');
     } finally {
       if (mounted && !_closing) {
-        // Both fields are disabled during navigation. Restore the confirmed
-        // paths even if the listing failed or returned the same directory.
-        _localPath.text = _local?.path ?? '';
-        _remotePath.text = _remote?.path ?? '';
+        // A failed or same-directory submission only resets its own field.
+        if (submittedPath == _localPath) {
+          _localPath.text = _local?.path ?? '';
+        } else if (submittedPath == _remotePath) {
+          _remotePath.text = _remote?.path ?? '';
+        }
         setState(() => _busy = false);
       }
     }
@@ -217,6 +222,7 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
     final listing = await client.list(normalized);
     if (!mounted || !identical(client, _workspace)) return;
     setState(() {
+      if (_remote?.path != listing.path) _remotePath.text = listing.path;
       _remote = listing;
       _remoteSelected = null;
     });
@@ -338,7 +344,10 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
                         ? (entry) => _openEntry(entry, remote: false)
                         : null,
                     onPath: available
-                        ? (path) => _run(() => _loadLocal(path))
+                        ? (path) => _run(
+                            () => _loadLocal(path),
+                            submittedPath: _localPath,
+                          )
                         : null,
                     onUp: available && canGoUpLocally
                         ? () => _run(() => _loadLocal(local.parent.path))
@@ -369,7 +378,10 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
                         ? (entry) => _openEntry(entry, remote: true)
                         : null,
                     onPath: available && connected
-                        ? (path) => _run(() => _loadRemote(path))
+                        ? (path) => _run(
+                            () => _loadRemote(path),
+                            submittedPath: _remotePath,
+                          )
                         : null,
                     onUp: available && remote?.parent != null
                         ? () => _run(() => _loadRemote(remote!.parent!))
