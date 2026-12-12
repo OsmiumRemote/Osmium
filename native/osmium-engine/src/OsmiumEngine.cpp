@@ -4811,6 +4811,7 @@ namespace
 
         SDL_Gamepad* gamepads[4]{};
         SDL_JoystickID gamepadIds[4]{};
+        bool gamepadsActive = false;
 
         std::mutex callbackMutex;
         std::condition_variable callbackCv;
@@ -7917,7 +7918,10 @@ OSMIUM_API void Osmium_ClientPollInput(void* clientHandle, int32_t windowFocused
     if (ctx->viewOnly || !ctx->transport) return;
 
     SDL_PumpEvents();
-    if (!windowFocused && !ctx->config.backgroundGamepad) return;
+    const bool suspended = !windowFocused && !ctx->config.backgroundGamepad;
+    // Release held controls once on focus loss. A modal (-1) still forces neutral input.
+    if (suspended && !ctx->gamepadsActive) return;
+    ctx->gamepadsActive = !suspended && windowFocused >= 0;
 
     for (int i = 0; i < 4; ++i)
     {
@@ -7927,7 +7931,7 @@ OSMIUM_API void Osmium_ClientPollInput(void* clientHandle, int32_t windowFocused
         proto::InputGamepadPayload pkt{};
         pkt.controllerIndex = static_cast<uint8_t>(i);
         pkt.connected = 1;
-        if (windowFocused < 0)
+        if (!ctx->gamepadsActive)
         {
             ctx->transport->SendEncrypted(proto::AppPacketType::InputGamepad, &pkt, sizeof(pkt));
             continue;
