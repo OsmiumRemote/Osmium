@@ -707,6 +707,7 @@ class _SidebarList extends ConsumerWidget {
     final localName = ref.watch(
       appControllerProvider.select((app) => app.identity.deviceName),
     );
+    final host = ref.watch(appControllerProvider.select((app) => app.host));
     final localTag = ref.watch(
       appControllerProvider.select((app) => app.localAccountDevice?.tagColor),
     );
@@ -715,14 +716,18 @@ class _SidebarList extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       children: [
         const _SidebarHeader('本机设备'),
-        SidebarTile(
-          icon: CupertinoIcons.desktopcomputer,
-          label: localName,
-          tagColor: localTag,
-          deviceOnline: online,
-          trailing: const _SidebarDeviceTag('本机', outlined: true),
-          selected: destination == ShellDestination.localDevice,
-          onTap: () => onSelect(ShellDestination.localDevice),
+        ListenableBuilder(
+          listenable: host,
+          builder: (context, _) => SidebarTile(
+            icon: CupertinoIcons.desktopcomputer,
+            label: localName,
+            tagColor: localTag,
+            deviceOnline: online,
+            controlled: host.streaming,
+            local: true,
+            selected: destination == ShellDestination.localDevice,
+            onTap: () => onSelect(ShellDestination.localDevice),
+          ),
         ),
         if (peers.isNotEmpty) ...[
           for (final p in peers)
@@ -731,11 +736,8 @@ class _SidebarList extends ConsumerWidget {
               label: p.displayName,
               tagColor: p.tagColor,
               deviceOnline: p.isOnline,
-              tooltip: '${p.displayName} - ${p.isOnline ? '在线' : '离线'}',
+              controlled: p.isBeingControlled,
               dimmed: !p.isOnline,
-              trailing: p.isBeingControlled
-                  ? const _SidebarDeviceTag('被控中')
-                  : null,
               selected: destination == ShellDestination.peer(p.deviceId),
               onTap: () => onSelect(ShellDestination.peer(p.deviceId)),
             ),
@@ -776,35 +778,36 @@ class _SidebarList extends ConsumerWidget {
 }
 
 class _SidebarDeviceTag extends StatelessWidget {
-  const _SidebarDeviceTag(this.label, {this.outlined = false});
+  const _SidebarDeviceTag(this.label, {this.controlled = false});
 
   final String label;
-  final bool outlined;
+  final bool controlled;
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(
-      label,
-      style: TextStyle(
-        color: OsmiumMacTheme.secondaryText(context),
-        fontSize: 11,
-      ),
-    );
+    final textColor = controlled
+        ? OsmiumMacTheme.controlledStatusColor(context)
+        : OsmiumMacTheme.secondaryText(context);
     return Padding(
       padding: const EdgeInsets.only(left: 6),
-      child: outlined
-          ? DecoratedBox(
-              decoration: BoxDecoration(
-                color: OsmiumMacTheme.cardFill(context),
-                border: Border.all(color: OsmiumMacTheme.cardStroke(context)),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                child: text,
-              ),
-            )
-          : text,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: controlled
+              ? OsmiumMacTheme.controlledStatusFill(context)
+              : OsmiumMacTheme.cardFill(context),
+          border: Border.all(
+            color: controlled ? textColor : OsmiumMacTheme.cardStroke(context),
+          ),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          child: Text(
+            label,
+            style: TextStyle(color: textColor, fontSize: 11),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -886,9 +889,10 @@ class SidebarTile extends StatefulWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.tooltip,
     this.trailing,
     this.deviceOnline,
+    this.controlled = false,
+    this.local = false,
     this.alignDeviceIcon = false,
     this.dimmed = false,
     this.tagColor,
@@ -898,9 +902,10 @@ class SidebarTile extends StatefulWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final String? tooltip;
   final Widget? trailing;
   final bool? deviceOnline;
+  final bool controlled;
+  final bool local;
   final bool alignDeviceIcon;
   final bool dimmed;
   final String? tagColor;
@@ -928,6 +933,13 @@ class _SidebarTileState extends State<SidebarTile> {
         : const Color(0x0A000000);
     final fg = theme.typography.body.color;
     final taggedNameColor = deviceAnnotationTint(widget.tagColor, isDark);
+    final badge = switch ((widget.local, widget.controlled)) {
+      (true, true) => '本机被控中',
+      (true, false) => '本机',
+      (false, true) => '被控中',
+      _ => null,
+    };
+    final status = widget.deviceOnline == true ? '在线' : '离线';
 
     Widget tile = MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -952,12 +964,14 @@ class _SidebarTileState extends State<SidebarTile> {
               children: [
                 if (widget.deviceOnline case final deviceOnline?) ...[
                   Semantics(
-                    label: deviceOnline ? '在线' : '离线',
+                    label: widget.controlled ? null : status,
                     child: SizedBox.square(
                       dimension: _statusDotSize,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: deviceOnline
+                          color: widget.controlled
+                              ? OsmiumMacTheme.controlledStatusColor(context)
+                              : deviceOnline
                               ? OsmiumMacTheme.success
                               : OsmiumMacTheme.secondaryText(context),
                           shape: BoxShape.circle,
@@ -989,6 +1003,8 @@ class _SidebarTileState extends State<SidebarTile> {
                     ),
                   ),
                 ),
+                if (badge != null)
+                  _SidebarDeviceTag(badge, controlled: widget.controlled),
                 ?widget.trailing,
               ],
             ),
@@ -996,8 +1012,11 @@ class _SidebarTileState extends State<SidebarTile> {
         ),
       ),
     );
-    if (widget.tooltip != null) {
-      tile = MacosTooltip(message: widget.tooltip!, child: tile);
+    if (widget.deviceOnline != null) {
+      tile = MacosTooltip(
+        message: '${widget.label} - ${widget.controlled ? badge : status}',
+        child: tile,
+      );
     }
     return Semantics(
       button: true,

@@ -1,8 +1,6 @@
-using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Osmium.App.Helpers;
 using Osmium.App.Services;
 
@@ -10,9 +8,6 @@ namespace Osmium.App.Controls;
 
 public sealed partial class DevicePresenceLabel : UserControl
 {
-    private static readonly SolidColorBrush OnlineBrush = new(ColorHelper.FromArgb(255, 40, 157, 79));
-    private static readonly SolidColorBrush OfflineBrush = new(ColorHelper.FromArgb(255, 125, 125, 125));
-
     private string? _tagColor;
 
     public DevicePresenceLabel()
@@ -42,17 +37,26 @@ public sealed partial class DevicePresenceLabel : UserControl
         AutomationProperties.SetName(this, name);
     }
 
-    internal void Update(string name, bool online, bool isLocal = false, string? tagColor = null)
+    internal void Update(string name, bool online, bool isLocal = false, string? tagColor = null, bool isBeingControlled = false)
     {
-        Dot.Fill = online ? OnlineBrush : OfflineBrush;
         IconSlot.Opacity = online || isLocal ? 1.0 : 0.55;
         DeviceName.Text = name;
         DeviceName.Opacity = online || isLocal || tagColor != null ? 1.0 : 0.65;
         _tagColor = tagColor;
         RefreshTagColor();
-        LocalBadge.Visibility = isLocal ? Visibility.Visible : Visibility.Collapsed;
-        LocalLabel.Text = isLocal ? LocalizationService.GetString("Nav_LocalDeviceBadge") : string.Empty;
+        string? badgeKey = (isLocal, isBeingControlled) switch
+        {
+            (true, true) => "Nav_LocalControlledBadge",
+            (true, false) => "Nav_LocalDeviceBadge",
+            (false, true) => "Nav_ControlledDeviceBadge",
+            _ => null
+        };
+        DeviceBadge.Visibility = badgeKey == null ? Visibility.Collapsed : Visibility.Visible;
+        DeviceBadgeText.Text = badgeKey == null ? string.Empty : LocalizationService.GetString(badgeKey);
+        string state = isBeingControlled ? "ControlledBadge" : online ? "Online" : "Offline";
+        VisualStateManager.GoToState(this, state, false);
         var status = LocalizationService.GetString(online ? "Status_Online" : "Status_Offline");
-        AutomationProperties.SetName(this, isLocal ? $"{name}, {LocalLabel.Text}, {status}" : $"{name}, {status}");
+        string description = isBeingControlled ? DeviceBadgeText.Text : isLocal ? $"{DeviceBadgeText.Text}, {status}" : status;
+        AutomationProperties.SetName(this, $"{name}, {description}");
     }
 }
