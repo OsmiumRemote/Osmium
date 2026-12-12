@@ -1,5 +1,6 @@
 package com.osmium.osmium_mobile
 
+import android.hardware.input.InputManager
 import android.os.Build
 import android.os.CombinedVibration
 import android.os.VibrationEffect
@@ -11,15 +12,16 @@ import io.flutter.plugin.common.EventChannel
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-class InputCaptureBridge : EventChannel.StreamHandler {
+class InputCaptureBridge : EventChannel.StreamHandler, InputManager.InputDeviceListener {
     private var eventSink: EventChannel.EventSink? = null
     private var physicalKeyboardFocused = false
     private var physicalKeyboardScanCodes = emptySet<Int>()
     private var physicalKeyboardKeyCodes = emptySet<Int>()
     private var pendingSurfaceHandleId: Long? = null
     private var lastMouseButtons: Int = 0
-    private var gamepadButtonsMask: Int = 0
-    private var gamepadDeviceId: Int = -1
+    private var gamepadKeyMask: Int = 0
+    private var gamepadHatMask: Int = 0
+    private var gamepadDeviceId: Int? = null
     private var lastLx: Int = 0
     private var lastLy: Int = 0
     private var lastRx: Int = 0
@@ -38,7 +40,7 @@ class InputCaptureBridge : EventChannel.StreamHandler {
     }
 
     override fun onCancel(arguments: Any?) {
-        setGamepadRumble(0, 0)
+        selectGamepad(null)
         lastMouseButtons = 0
         eventSink = null
         updatePhysicalKeyboardCapture()
@@ -185,6 +187,7 @@ class InputCaptureBridge : EventChannel.StreamHandler {
     }
 
     fun handleGamepadKeyEvent(event: KeyEvent): Boolean {
+        if (eventSink == null) return false
         val source = event.source
         val isGamepad = (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
         val isJoystick = (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
@@ -211,18 +214,21 @@ class InputCaptureBridge : EventChannel.StreamHandler {
             else -> return false
         }
         if (event.repeatCount > 0) return true
+        if (event.action != KeyEvent.ACTION_DOWN && event.deviceId != gamepadDeviceId) return true
 
-        gamepadButtonsMask = if (event.action == KeyEvent.ACTION_DOWN) {
-            gamepadButtonsMask or bit
+        selectGamepad(event.deviceId)
+        gamepadKeyMask = if (event.action == KeyEvent.ACTION_DOWN) {
+            gamepadKeyMask or bit
         } else {
-            gamepadButtonsMask and bit.inv()
+            gamepadKeyMask and bit.inv()
         }
-        emitGamepadState(event.deviceId)
+        emitGamepadState()
         return true
     }
 
     fun handleGamepadMotionEvent(event: MotionEvent): Boolean {
-        if ((event.source and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK ||
+        if (eventSink == null ||
+            (event.source and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK ||
             event.action != MotionEvent.ACTION_MOVE) {
             return false
         }
@@ -231,6 +237,7 @@ class InputCaptureBridge : EventChannel.StreamHandler {
             return (clean * 32767f).roundToInt()
         }
 
+        selectGamepad(event.deviceId)
         lastLx = normStick(event.getAxisValue(MotionEvent.AXIS_X))
         lastLy = normStick(event.getAxisValue(MotionEvent.AXIS_Y))
         lastRx = normStick(event.getAxisValue(MotionEvent.AXIS_Z))
@@ -240,27 +247,49 @@ class InputCaptureBridge : EventChannel.StreamHandler {
 
         val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
         val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
-        gamepadButtonsMask = gamepadButtonsMask and 0x000F.inv()
-        if (hatY < -0.5f) gamepadButtonsMask = gamepadButtonsMask or 0x0001
-        if (hatY > 0.5f) gamepadButtonsMask = gamepadButtonsMask or 0x0002
-        if (hatX < -0.5f) gamepadButtonsMask = gamepadButtonsMask or 0x0004
-        if (hatX > 0.5f) gamepadButtonsMask = gamepadButtonsMask or 0x0008
+        gamepadHatMask = 0
+        if (hatY < -0.5f) gamepadHatMask = gamepadHatMask or 0x0001
+        if (hatY > 0.5f) gamepadHatMask = gamepadHatMask or 0x0002
+        if (hatX < -0.5f) gamepadHatMask = gamepadHatMask or 0x0004
+        if (hatX > 0.5f) gamepadHatMask = gamepadHatMask or 0x0008
 
-        emitGamepadState(event.deviceId)
+        emitGamepadState()
         return true
     }
 
-    private fun emitGamepadState(deviceId: Int) {
-        if (deviceId != gamepadDeviceId) {
-            setGamepadRumble(0, 0)
-            gamepadDeviceId = deviceId
-        }
+    override fun onInputDeviceAdded(deviceId: Int) = Unit
+    override fun onInputDeviceChanged(deviceId: Int) = Unit
+    override fun onInputDeviceRemoved(deviceId: Int) {
+        if (deviceId == gamepadDeviceId) disconnectGamepad()
+    }
+
+    fun disconnectGamepad() {
+        if (gamepadDeviceId == null) return
+        selectGamepad(null)
+        emitGamepadState()
+    }
+
+    private fun selectGamepad(deviceId: Int?) {
+        if (deviceId == gamepadDeviceId) return
+        setGamepadRumble(0, 0)
+        gamepadDeviceId = deviceId
+        gamepadKeyMask = 0
+        gamepadHatMask = 0
+        lastLx = 0
+        lastLy = 0
+        lastRx = 0
+        lastRy = 0
+        lastLt = 0
+        lastRt = 0
+    }
+
+    private fun emitGamepadState() {
         eventSink?.success(
             mapOf(
                 "kind" to "gamepad",
                 "controllerIndex" to 0,
-                "connected" to 1,
-                "buttonsMask" to gamepadButtonsMask,
+                "connected" to if (gamepadDeviceId == null) 0 else 1,
+                "buttonsMask" to (gamepadKeyMask or gamepadHatMask),
                 "leftTrigger" to lastLt,
                 "rightTrigger" to lastRt,
                 "leftThumbX" to lastLx,
@@ -273,7 +302,7 @@ class InputCaptureBridge : EventChannel.StreamHandler {
 
     @Suppress("DEPRECATION")
     fun setGamepadRumble(left: Int, right: Int) {
-        val device = InputDevice.getDevice(gamepadDeviceId) ?: return
+        val device = InputDevice.getDevice(gamepadDeviceId ?: return) ?: return
         val strength = maxOf(left, right)
         // Host refreshes sustained effects, and a lost stop packet expires locally.
         fun effect(vibrator: Vibrator, level: Int) = VibrationEffect.createOneShot(

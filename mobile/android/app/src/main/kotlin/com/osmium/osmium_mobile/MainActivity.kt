@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.hardware.input.InputManager
 import android.media.ExifInterface
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -75,6 +76,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        getSystemService(InputManager::class.java)?.registerInputDeviceListener(inputBridge, null)
         extractDeepLink(intent)?.let { initialDeepLink = it }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -601,7 +603,7 @@ class MainActivity : FlutterActivity() {
         if (hasFocus) messageNotifications.requestWhenVisible()
         inputBridge.setPhysicalKeyboardFocused(hasFocus && keyboardCaptureResumed)
         if (hasFocus) sessionClipboard.clearWhenForeground()
-        if (!hasFocus) inputBridge.setGamepadRumble(0, 0)
+        if (!hasFocus) inputBridge.disconnectGamepad()
         if (hasFocus && pointerCaptureDesired) {
             applyPointerCaptureOnTarget()
         } else if (!hasFocus) {
@@ -786,6 +788,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        getSystemService(InputManager::class.java)?.unregisterInputDeviceListener(inputBridge)
         inputBridge.setPhysicalKeyboardFocused(false)
         ConnectionService.update(this, false, false)
         setLowLatencyWifiLock(false)
