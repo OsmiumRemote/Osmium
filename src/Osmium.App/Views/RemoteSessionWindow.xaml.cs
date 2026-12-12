@@ -279,15 +279,7 @@ public sealed partial class RemoteSessionWindow : Window
 
         _gamepadTimer = DispatcherQueue.CreateTimer();
         _gamepadTimer.Interval = TimeSpan.FromMilliseconds(16);
-        _gamepadTimer.Tick += (_, _) =>
-        {
-            if (!_isClosed && !_remoteSessionEnded && _clientHandle != IntPtr.Zero)
-            {
-                // A modal confirmation suppresses even background gamepad input.
-                int focus = _showingCloseConfirmation ? -1 : _isWindowFocused && !IsTextInputFocused() ? 1 : 0;
-                NativeMethods.Osmium_ClientPollInput(_clientHandle, focus);
-            }
-        };
+        _gamepadTimer.Tick += (_, _) => PollGamepads();
 
         _toastHideTimer = DispatcherQueue.CreateTimer();
         _toastHideTimer.Interval = TimeSpan.FromSeconds(3.2);
@@ -704,6 +696,15 @@ public sealed partial class RemoteSessionWindow : Window
         _uiTimer.Start();
         _gamepadTimer.Start();
         SyncKeyboardHookAndCursorCapture();
+    }
+
+    private void PollGamepads()
+    {
+        if (_isClosed || _remoteSessionEnded || _clientHandle == IntPtr.Zero) return;
+        // A modal confirmation suppresses even background gamepad input.
+        const int neutral = -1;
+        int focus = _isWindowFocused && !IsTextInputFocused() ? 1 : 0;
+        NativeMethods.Osmium_ClientPollInput(_clientHandle, _showingCloseConfirmation ? neutral : focus);
     }
 
     private void CompleteFirstVideoFrame(int width, int height)
