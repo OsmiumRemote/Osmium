@@ -170,15 +170,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             onChanged: (i) => setState(() => _tab = i),
           ),
         ),
-        if (_tab == 1)
+        if (_tab == 0 || _tab == 1)
           ListenableBuilder(
             listenable: app.host,
-            builder: (_, _) => _Panel(children: _captureSecurity(app)),
+            builder: (_, _) => _Panel(
+              children: _tab == 0 ? _general(app) : _captureSecurity(app),
+            ),
           )
         else
           _Panel(
             children: switch (_tab) {
-              0 => _general(app),
               2 => _remotePower(app),
               3 => _video(app),
               4 => _audioInput(app),
@@ -356,7 +357,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               title: '允许同账号设备传输文件',
               footer: OsmiumText(
                 [
-                  '开启后，同账号设备可按系统权限浏览、上传和下载文件。关闭后将断开现有独立文件连接并阻止新连接。',
+                  '同账号设备可按系统权限浏览、上传和下载文件。手动开启后，即使关闭远程控制也可传输文件。关闭此开关会断开现有独立文件连接并阻止新连接。',
                   if (roots.isEmpty)
                     '当前没有可用目录。'
                   else ...[
@@ -384,6 +385,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         await save(
                           app.settings.copyWith(
                             standaloneFileTransferEnabled: enabled,
+                            standaloneFileTransferExplicit: enabled,
                           ),
                         );
                       },

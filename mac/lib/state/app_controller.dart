@@ -262,13 +262,7 @@ class AppController extends ChangeNotifier {
       _accessibleStandaloneFileRoots.contains(path);
   bool get choosingStandaloneFileDirectory => _choosingStandaloneFileDirectory;
   bool get standaloneFileTransferAvailable =>
-      _settings.standaloneFileTransferEnabled &&
-      standaloneFileDirectoryAvailable;
-
-  void _disconnectUnavailableFileSessions() {
-    final available = standaloneFileTransferAvailable;
-    if (!available) host.disconnectStandaloneFiles();
-  }
+      host.standaloneFileTransferAvailable;
 
   Future<void> _refreshStandaloneFileDirectory() async {
     final check = ++_standaloneFileDirectoryCheck;
@@ -288,7 +282,7 @@ class AppController extends ChangeNotifier {
     }
     host.disconnectStandaloneFiles();
     _accessibleStandaloneFileRoots = List.unmodifiable(available);
-    _disconnectUnavailableFileSessions();
+    host.refreshHostAccess();
     notifyListeners();
   }
 
@@ -869,7 +863,9 @@ class AppController extends ChangeNotifier {
     );
     final standaloneEnabledChanged =
         _settings.standaloneFileTransferEnabled !=
-        effective.standaloneFileTransferEnabled;
+            effective.standaloneFileTransferEnabled ||
+        _settings.standaloneFileTransferExplicit !=
+            effective.standaloneFileTransferExplicit;
     _settings = effective;
     if (standaloneRootChanged) {
       _standaloneFileDirectoryCheck++;
@@ -877,7 +873,7 @@ class AppController extends ChangeNotifier {
     }
     if (serverChanged) host.disconnectStandaloneFiles();
     if (standaloneRootChanged || standaloneEnabledChanged) {
-      _disconnectUnavailableFileSessions();
+      host.refreshHostAccess();
     }
     if (hostInputChanged) unawaited(host.refreshAuthorization());
     if (serverChanged) {

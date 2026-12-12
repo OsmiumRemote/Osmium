@@ -90,6 +90,7 @@ class OsmiumSettings {
     this.hostAllowInputControl = true,
     this.hostAllowFileTransfer = true,
     this.standaloneFileTransferEnabled = true,
+    this.standaloneFileTransferExplicit = false,
     this.standaloneFileTransferRoot = '',
     this.standaloneFileTransferExtraRoots = const [],
     this.hostAllowClipboard = false,
@@ -222,6 +223,8 @@ class OsmiumSettings {
   final bool hostAllowInputControl;
   final bool hostAllowFileTransfer;
   final bool standaloneFileTransferEnabled;
+  // Older versions saved the enabled default even without a user choice.
+  final bool standaloneFileTransferExplicit;
   final String standaloneFileTransferRoot;
   final List<String> standaloneFileTransferExtraRoots;
   List<String> get standaloneFileTransferRoots => [
@@ -327,6 +330,7 @@ class OsmiumSettings {
     bool? hostAllowInputControl,
     bool? hostAllowFileTransfer,
     bool? standaloneFileTransferEnabled,
+    bool? standaloneFileTransferExplicit,
     String? standaloneFileTransferRoot,
     List<String>? standaloneFileTransferExtraRoots,
     bool? hostAllowClipboard,
@@ -405,6 +409,9 @@ class OsmiumSettings {
       hostAllowFileTransfer: hostAllowFileTransfer ?? this.hostAllowFileTransfer,
       standaloneFileTransferEnabled:
           standaloneFileTransferEnabled ?? this.standaloneFileTransferEnabled,
+      standaloneFileTransferExplicit: standaloneFileTransferEnabled == false
+          ? false
+          : standaloneFileTransferExplicit ?? this.standaloneFileTransferExplicit,
       standaloneFileTransferRoot:
           standaloneFileTransferRoot ?? this.standaloneFileTransferRoot,
       standaloneFileTransferExtraRoots:
@@ -494,6 +501,7 @@ class OsmiumSettings {
     'hostAllowInputControl': hostAllowInputControl,
     'hostAllowFileTransfer': hostAllowFileTransfer,
     'standaloneFileTransferEnabled': standaloneFileTransferEnabled,
+    'standaloneFileTransferExplicit': standaloneFileTransferExplicit,
     'standaloneFileTransferRoot': standaloneFileTransferRoot,
     'standaloneFileTransferExtraRoots': standaloneFileTransferExtraRoots,
     'hostAllowClipboard': hostAllowClipboard,
@@ -586,6 +594,9 @@ class OsmiumSettings {
       hostAllowInputControl: json['hostAllowInputControl'] != false,
       hostAllowFileTransfer: json['hostAllowFileTransfer'] != false,
       standaloneFileTransferEnabled: json['standaloneFileTransferEnabled'] != false,
+      standaloneFileTransferExplicit:
+          json['standaloneFileTransferEnabled'] == true &&
+          json['standaloneFileTransferExplicit'] == true,
       standaloneFileTransferRoot: json['standaloneFileTransferRoot'] is String
           ? json['standaloneFileTransferRoot'] as String : '',
       standaloneFileTransferExtraRoots: (json['standaloneFileTransferExtraRoots'] is List

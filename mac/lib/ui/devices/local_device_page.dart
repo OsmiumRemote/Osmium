@@ -253,7 +253,7 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
             final needsFiles = Platform.isMacOS &&
                 app.initialized &&
                 app.supportsStandaloneFileHost &&
-                app.settings.standaloneFileTransferEnabled &&
+                host.standaloneFileTransferEnabled &&
                 !app.standaloneFileDirectoryAvailable;
             if (prompt == null && !needsFiles) return extendedDisplays;
             final authorize = !app.initialized || host.changing

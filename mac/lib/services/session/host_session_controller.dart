@@ -221,6 +221,21 @@ class HostSessionController extends ChangeNotifier {
   }
 
   bool get enabled => _enabled;
+  bool get standaloneFileTransferEnabled {
+    final settings = _settings();
+    return settings.standaloneFileTransferEnabled &&
+        (_enabled || settings.standaloneFileTransferExplicit);
+  }
+
+  bool get standaloneFileTransferAvailable =>
+      standaloneFileTransferEnabled && _standaloneFileRoots().isNotEmpty;
+
+  void refreshHostAccess() {
+    final files = !_disposed && standaloneFileTransferAvailable;
+    if (!files) disconnectStandaloneFiles();
+    _signaling.setHostAccess(remote: _enabled, standaloneFiles: files);
+  }
+
   bool get canAcceptConnection =>
       _enabled && _attempt == null && _replacement == null;
   bool get changing => _changing;
@@ -672,7 +687,7 @@ class HostSessionController extends ChangeNotifier {
     } else {
       _end();
     }
-    _signaling.setAllowRemote(enabled);
+    refreshHostAccess();
   }
 
   void refreshCode() {
@@ -765,7 +780,7 @@ class HostSessionController extends ChangeNotifier {
     final settings = _settings();
     final selectedRoots = fileOnly ? _standaloneFileRoots() : const <String>[];
     bool filesAllowed() =>
-        _settings().standaloneFileTransferEnabled &&
+        standaloneFileTransferEnabled &&
         selectedRoots.isNotEmpty &&
         listEquals(_standaloneFileRoots(), selectedRoots);
     if (fileOnly) {
@@ -891,7 +906,7 @@ class HostSessionController extends ChangeNotifier {
             _remainingMacPermissions = remaining;
           }
           _enabled = false;
-          _signaling.setAllowRemote(false);
+          refreshHostAccess();
           _error = _authorization == _HostAuthorization.x11
               ? '远程控制暂不可用，请重新检查。'
               : '受控权限已失效，请点击「授权远程连接」。';
@@ -2182,9 +2197,8 @@ class HostSessionController extends ChangeNotifier {
     _enabled = false;
     unawaited(_portalPermissionChanges?.cancel());
     if (_usesLinuxAuthorization) unawaited(_releaseRemotePermissions());
-    _signaling.setAllowRemote(false);
+    refreshHostAccess();
     disconnectAllExtendedDisplays(notifyPeers: true);
-    disconnectStandaloneFiles();
     _end();
     unawaited(_incoming.cancel());
     unawaited(_ended.cancel());

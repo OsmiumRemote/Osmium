@@ -157,7 +157,7 @@ String formatConnectReject(
   bool fileTransferOnly = false,
 }) {
   final remoteDisabled = fileTransferOnly
-      ? '当前服务要求目标设备允许远程控制，仅授权文件访问仍无法建立独立文件连接。'
+      ? '请在目标设备上开启独立文件传输。若已开启，请确认目标设备和服务器支持在关闭远程控制时传输文件。'
       : '目标设备已关闭允许远程控制';
   final code = rej.code.trim().toUpperCase();
   if (int.tryParse(code) == OsmiumErrorCode.versionUnsupported ||

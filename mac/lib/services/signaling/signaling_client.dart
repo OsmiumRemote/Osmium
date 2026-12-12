@@ -426,6 +426,7 @@ class SignalingClient {
   );
   String _deviceName = 'Mac';
   bool _allowRemote = false;
+  bool _allowStandaloneFiles = false;
   String _ltoken = '';
   String _registeredLtoken = '';
 
@@ -679,6 +680,7 @@ class SignalingClient {
         'supportsDeviceIdReassign': true,
         'deviceName': _deviceName,
         'allowRemote': _allowRemote,
+        'allowStandaloneFiles': _allowStandaloneFiles,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,
         'clientVersion': OsmiumConstants.protocolVersion,
@@ -847,8 +849,12 @@ class SignalingClient {
     _publishHostStatus();
   }
 
-  void setAllowRemote(bool enabled) {
-    _allowRemote = enabled;
+  void setHostAccess({required bool remote, required bool standaloneFiles}) {
+    if (_allowRemote == remote && _allowStandaloneFiles == standaloneFiles) {
+      return;
+    }
+    _allowRemote = remote;
+    _allowStandaloneFiles = standaloneFiles;
     _publishHostStatus();
   }
 
@@ -877,6 +883,7 @@ class SignalingClient {
       sendJson({
         'type': 'update_status',
         'allowRemote': _allowRemote,
+        'allowStandaloneFiles': _allowStandaloneFiles,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,
         'deviceName': _deviceName,
@@ -931,6 +938,7 @@ class SignalingClient {
         'supportsDeviceIdReassign': true,
         'deviceName': _deviceName,
         'allowRemote': _allowRemote,
+        'allowStandaloneFiles': _allowStandaloneFiles,
         'allowQuickLaunch': _allowQuickLaunch,
         'powerProfile': _powerProfile,
         'clientVersion': OsmiumConstants.protocolVersion,
