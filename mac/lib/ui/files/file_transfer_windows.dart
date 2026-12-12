@@ -25,6 +25,8 @@ class FileTransferWindows {
   final _sessions = <String, _FileWindow>{};
 
   Future<bool> open(SessionConnectRequest request) async {
+    final user = _app.accountService.session?.userId;
+    if (user == null || user.isEmpty) return false;
     final target = DeviceIdentity.normalizeDeviceId(request.targetDeviceId);
     if (_windows.containsKey(target)) return true;
     final port = ReceivePort();
@@ -33,7 +35,7 @@ class FileTransferWindows {
       port.close();
       return false;
     }
-    final window = _FileWindow(target, name, port);
+    final window = _FileWindow(target, name, port, user);
     _windows[target] = window;
     final signaling = _app.signaling;
     if (_windows.length == 1) {
@@ -43,6 +45,9 @@ class FileTransferWindows {
     final auth = signaling.accountAuthStatusStream.listen(
       (_) => _publish(window),
     );
+    final account = _app.accountService.sessionStream.listen((session) {
+      if (session?.userId != user) window.revoke();
+    });
     port.listen((message) => unawaited(_receive(window, request, message)));
     try {
       return await _native.invokeMethod<bool>('openFileTransferWindow', {
@@ -51,6 +56,7 @@ class FileTransferWindows {
           }) ??
           false;
     } finally {
+      await account.cancel();
       await state.cancel();
       await auth.cancel();
       _detach(window);
@@ -63,11 +69,17 @@ class FileTransferWindows {
     'bypass': _app.signaling.proxy.bypass,
   };
 
-  void _publish(_FileWindow window) =>
-      window.client?.send(['state', jsonEncode(_state())]);
+  bool _owns(_FileWindow window) =>
+      !window.revoked && _app.accountService.session?.userId == window.user;
+
+  void _publish(_FileWindow window) {
+    if (_owns(window)) window.client?.send(['state', jsonEncode(_state())]);
+  }
 
   bool _forward(String session, String raw) {
-    final client = _sessions[session.toUpperCase()]?.client;
+    final window = _sessions[session.toUpperCase()];
+    if (window == null || !_owns(window)) return false;
+    final client = window.client;
     if (client == null) return false;
     client.send(['signal', raw]);
     return true;
@@ -82,6 +94,10 @@ class FileTransferWindows {
     if (message case ['hello', final SendPort client]
         when window.client == null) {
       window.client = client;
+      if (!_owns(window)) {
+        window.revoke();
+        return;
+      }
       client.send([
         'ready',
         jsonEncode({
@@ -92,6 +108,8 @@ class FileTransferWindows {
           'settings': _app.settings.toJson(),
         }),
       ]);
+    } else if (!_owns(window)) {
+      return;
     } else if (message case ['send', final String payload]) {
       _send(window, jsonDecode(payload) as Map<String, dynamic>);
     } else if (message case [
@@ -111,7 +129,7 @@ class FileTransferWindows {
           _ => null,
         };
         _publish(window);
-        reply.send(result);
+        reply.send(_owns(window) ? result : null);
       } catch (_) {
         reply.send(null);
       }
@@ -192,18 +210,26 @@ class FileTransferWindows {
 
   void dispose() {
     for (final window in _windows.values.toList()) {
+      window.revoke();
       _detach(window);
     }
   }
 }
 
 class _FileWindow {
-  _FileWindow(this.target, this.name, this.port);
+  _FileWindow(this.target, this.name, this.port, this.user);
   final String target;
+  final String user;
   final String name;
   final ReceivePort port;
   final sessions = <String, String>{};
   SendPort? client;
+  bool revoked = false;
+
+  void revoke() {
+    revoked = true;
+    client?.send(['close']);
+  }
 }
 
 class FileTransferWindowClient {
@@ -221,7 +247,8 @@ class FileTransferWindowClient {
   final SendPort _owner;
   late final SignalingClient signaling;
   final _boot = Completer<Map<String, dynamic>>();
-  final closeRequests = StreamController<void>.broadcast();
+  // An account change can race the first frame, before the page is listening.
+  final closeRequests = StreamController<void>();
 
   void _receive(Object? message) {
     if (message case ['ready' || 'state', final String payload]) {
@@ -237,6 +264,12 @@ class FileTransferWindowClient {
         _boot.complete(state);
     } else if (message case ['signal', final String raw]) {
       signaling.receiveSessionWindowMessage(raw);
+    } else if (message case ['close']) {
+      if (_boot.isCompleted) {
+        closeRequests.add(null);
+      } else {
+        close();
+      }
     }
   }
 

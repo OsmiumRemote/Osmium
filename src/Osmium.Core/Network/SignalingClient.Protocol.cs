@@ -229,6 +229,10 @@ public sealed partial class SignalingClient : IDisposable
                         });
                     }
 
+                    // The host may have changed its grant while registration was in flight.
+                    if (_registeredStandaloneFiles != CanHostStandaloneFiles())
+                        _ = UpdateStatusAsync(_allowRemote, _deviceName);
+
                     _ = RestoreSessionStateAsync(_ws);
                     Registered?.Invoke();
                     if (!tokenChangedInFlight)
@@ -1499,6 +1503,7 @@ public sealed partial class SignalingClient : IDisposable
                 _lastRegisterLtoken = reqLtoken;
                 _registeredLtoken = reqLtoken;
                 _pendingFallbackDeviceSecret = DeviceIdentity.GenerateDeviceSecret();
+                _registeredStandaloneFiles = CanHostStandaloneFiles();
                 bool registerSent = await SendJsonAsync(ws, new
                 {
                     type = "register",
@@ -1510,6 +1515,7 @@ public sealed partial class SignalingClient : IDisposable
                     deviceName = _deviceName,
                     allowInput = _allowRemote && CanHostInput(),
                     allowRemote = _allowRemote,
+                    allowStandaloneFiles = _registeredStandaloneFiles,
                     allowQuickLaunch = _allowQuickLaunch,
                     capabilities = new { remoteUpdate = CanReceiveRemoteUpdate },
                     clientVersion = AppVersionInfo.Current,

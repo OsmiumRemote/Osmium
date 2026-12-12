@@ -223,8 +223,8 @@ class StandaloneWorkspaceClient {
         throw const FileSystemException('下载未完成或目标文件已存在');
       }
     } finally {
+      await job.abort();
       _downloads.remove(id);
-      await job.sink?.abort();
     }
   }
 
@@ -259,7 +259,7 @@ class StandaloneWorkspaceClient {
     }
   }
 
-  void dispose() {
+  Future<void> dispose() async {
     if (_closed) return;
     _closed = true;
     _aux.workspaceControlReceived = null;
@@ -268,11 +268,7 @@ class StandaloneWorkspaceClient {
       if (!reply.isCompleted) reply.complete({'error': 'disconnected'});
     }
     _replies.clear();
-    for (final job in _downloads.values) {
-      if (!job.opened.isCompleted) job.opened.complete(false);
-      if (!job.done.isCompleted) job.done.complete(false);
-      unawaited(job.sink?.abort());
-    }
+    await Future.wait(_downloads.values.map((job) => job.abort()));
     _downloads.clear();
   }
 }
@@ -285,4 +281,13 @@ class _Download {
   final opened = Completer<bool>();
   final done = Completer<bool>();
   WorkspaceFileSink? sink;
+
+  Future<void> abort() async {
+    if (!opened.isCompleted) opened.complete(false);
+    final file = sink;
+    if (file == null || done.isCompleted) return;
+    await file.abort();
+    // AUX may already be aborting or committing. Only finished runs after cleanup.
+    await done.future;
+  }
 }

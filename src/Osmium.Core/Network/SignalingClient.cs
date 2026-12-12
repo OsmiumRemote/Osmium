@@ -815,6 +815,7 @@ public sealed partial class SignalingClient : IDisposable
     private string _deviceName = Environment.MachineName;
     private bool _allowRemote = true;
     private bool _allowQuickLaunch;
+    private bool _registeredStandaloneFiles;
     private string _ltoken = string.Empty;
     private string _registeredLtoken = string.Empty;
     private string _lastRegisterDeviceId = string.Empty;
@@ -823,6 +824,7 @@ public sealed partial class SignalingClient : IDisposable
     private string _rejectedAuthDeviceId = string.Empty;
     private LocalPowerProfile? _powerProfile;
 
+    internal Func<bool> CanHostStandaloneFiles { private get; set; } = static () => false;
     public bool IsAccountAuthenticated => _isTransportRegistered && _accountAuthenticated;
     internal bool IsTransportRegistered => _isTransportRegistered;
     internal Func<bool> CanHostInput { private get; set; } = static () => false;
@@ -1054,6 +1056,7 @@ public sealed partial class SignalingClient : IDisposable
         _lastRegisterLtoken = reqLtoken;
         _registeredLtoken = reqLtoken;
         _pendingFallbackDeviceSecret = DeviceIdentity.GenerateDeviceSecret();
+        _registeredStandaloneFiles = CanHostStandaloneFiles();
         bool sent = await SendJsonAsync(ws, new
         {
             type = "register",
@@ -1065,6 +1068,7 @@ public sealed partial class SignalingClient : IDisposable
             deviceName = _deviceName,
             allowInput = _allowRemote && CanHostInput(),
             allowRemote = _allowRemote,
+            allowStandaloneFiles = _registeredStandaloneFiles,
             allowQuickLaunch = _allowQuickLaunch,
             capabilities = new { remoteUpdate = CanReceiveRemoteUpdate },
             clientVersion = AppVersionInfo.Current,
@@ -1199,6 +1203,7 @@ public sealed partial class SignalingClient : IDisposable
             type = "update_status",
             allowInput = allowRemote && CanHostInput(),
             allowRemote,
+            allowStandaloneFiles = CanHostStandaloneFiles(),
             allowQuickLaunch = _allowQuickLaunch,
             deviceName,
             powerProfile = profile == null

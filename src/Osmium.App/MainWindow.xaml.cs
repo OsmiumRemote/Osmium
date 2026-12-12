@@ -831,8 +831,10 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    public void ForceExit()
+    public async void ForceExit()
     {
+        await CloseFileTransferWindowsAsync();
+        if (_forceExit) return;
         _forceExit = true;
         ExitRemoteWindowLockMode();
         _taskbarFlasher?.Dispose();

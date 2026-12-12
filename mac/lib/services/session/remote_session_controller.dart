@@ -151,7 +151,14 @@ const String _accountRequiredText = '仅已登录且状态正常的账户可发�
 const String _captchaRequiredText = '当日远控次数已达安全验证阈值，请先完成人机验证';
 
 /// Mirrors Windows `P2PCoordinator.FormatReject` (zh-CN strings).
-String formatConnectReject(ConnectRejectEvent rej, {String targetOsVersion = ''}) {
+String formatConnectReject(
+  ConnectRejectEvent rej, {
+  String targetOsVersion = '',
+  bool fileTransferOnly = false,
+}) {
+  final remoteDisabled = fileTransferOnly
+      ? '请在目标设备上开启独立文件传输。若已开启，请确认目标设备和服务器支持在关闭远程控制时传输文件。'
+      : '目标设备已关闭允许远程控制';
   final code = rej.code.trim().toUpperCase();
   if (int.tryParse(code) == OsmiumErrorCode.versionUnsupported ||
       code == 'VERSION_INCOMPATIBLE' ||
@@ -174,7 +181,7 @@ String formatConnectReject(ConnectRejectEvent rej, {String targetOsVersion = ''}
     case OsmiumErrorCode.deviceOffline:
       return '目标设备当前不在线';
     case OsmiumErrorCode.remoteDisabled:
-      return '目标设备已关闭允许远程控制';
+      return remoteDisabled;
     case OsmiumErrorCode.selfConnect:
       return '不能连接本机自身';
     case OsmiumErrorCode.reverseSession:
@@ -186,7 +193,7 @@ String formatConnectReject(ConnectRejectEvent rej, {String targetOsVersion = ''}
   // Host-originated string codes; the host sends English reasons.
   switch (code) {
     case 'REMOTE_DISABLED':
-      return '目标设备已关闭允许远程控制';
+      return remoteDisabled;
     case 'FILE_TRANSFER_DISABLED':
     case 'FILE_TRANSFER_NOT_ALLOWED':
       final platform = targetOsVersion.trim().toLowerCase();
@@ -736,7 +743,11 @@ class RemoteSessionController extends ChangeNotifier {
           return null;
         }
         _pendingCaptcha = challenge;
-        _fail(formatConnectReject(result, targetOsVersion: req.targetOsVersion));
+        _fail(formatConnectReject(
+          result,
+          targetOsVersion: req.targetOsVersion,
+          fileTransferOnly: req.fileTransferOnly,
+        ));
         return null;
       }
       if (result is _TimeoutSentinel) {

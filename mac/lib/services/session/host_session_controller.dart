@@ -734,7 +734,7 @@ class HostSessionController extends ChangeNotifier {
     } else {
       _end();
     }
-    _signaling.setAllowRemote(enabled);
+    refreshHostAccess();
   }
 
   void refreshCode() {
@@ -775,8 +775,28 @@ class HostSessionController extends ChangeNotifier {
     if (_attempt case final owner?) _cancelAttempt(owner);
   }
 
+  void refreshHostAccess() {
+    final files = !_disposed && standaloneFileTransferAvailable;
+    if (!files) disconnectStandaloneFiles();
+    _signaling.setHostAccess(remote: _enabled, standaloneFiles: files);
+  }
+
   void disconnectStandaloneFiles() {
     if (_standaloneAttempt case final active?) _cancelAttempt(active);
+  }
+
+  // macOS can revoke input while the app stays in the background. Only an
+  // implicit file grant depends on that permission. Never prompt while checking.
+  Future<void> _checkFileGrant(_HostAttempt attempt) async {
+    if (!attempt.active || _settings().standaloneFileTransferExplicit) return;
+    final permission = await _platform.hostPermissions(input: true);
+    if (!attempt.active || _settings().standaloneFileTransferExplicit) return;
+    if (permission != 'ready') {
+      _cancelAttempt(attempt);
+      await refreshAuthorization();
+      return;
+    }
+    attempt.auxPoll = Timer(const Duration(seconds: 2), () => _checkFileGrant(attempt));
   }
 
   void _cancelAttempt(_HostAttempt attempt, {bool notifyPeer = true}) {
@@ -967,7 +987,7 @@ class HostSessionController extends ChangeNotifier {
             _remainingMacPermissions = remaining;
           }
           _enabled = false;
-          _signaling.setAllowRemote(false);
+          refreshHostAccess();
           _error = _authorization == _HostAuthorization.x11
               ? '远程控制暂不可用，请重新检查。'
               : '受控权限已失效，请点击「授权远程连接」。';
@@ -1336,6 +1356,10 @@ class HostSessionController extends ChangeNotifier {
         }
         if (verified != 1) {
           return _reject(request, 'INVALID_ACCESS_CODE', 'File session authentication failed');
+        }
+        if (_usesSystemSettings) {
+          await _checkFileGrant(attempt);
+          if (!attempt.active || !filesAllowed()) return;
         }
         final workspace = attempt.standaloneFiles = StandaloneFileChannel(
           isHost: true,
@@ -2264,9 +2288,8 @@ class HostSessionController extends ChangeNotifier {
     _enabled = false;
     unawaited(_portalPermissionChanges?.cancel());
     if (_usesLinuxAuthorization) unawaited(_releaseRemotePermissions());
-    _signaling.setAllowRemote(false);
+    refreshHostAccess();
     disconnectAllExtendedDisplays(notifyPeers: true);
-    disconnectStandaloneFiles();
     _end();
     unawaited(_incoming.cancel());
     unawaited(_ended.cancel());

@@ -10,7 +10,7 @@ public sealed partial class FileTransferPage
 {
     private void Parallelism_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (Parallelism.SelectedItem is not int value) return;
+        if (_pageLifetime == null || Parallelism.SelectedItem is not int value) return;
         _queue?.SetParallelism(value);
         var settings = App.Engine.SettingsService.Settings;
         if (settings.ParallelFileTransfers == value) return;

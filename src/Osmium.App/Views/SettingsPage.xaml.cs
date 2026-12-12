@@ -480,7 +480,7 @@ public sealed partial class SettingsPage : Page
         HostRequireDriverConfirmSwitch.IsOn = s.HostRequireDriverConfirm;
         HostRequireDriverConfirmSwitch.IsEnabled = !locked && s.HostAllowRemoteDriverMgmt;
         HostAllowFileTransferSwitch.IsOn = s.HostAllowFileTransfer;
-        AllowStandaloneFileTransferSwitch.IsOn = s.StandaloneFileTransferEnabled;
+        AllowStandaloneFileTransferSwitch.IsOn = s.AllowStandaloneFiles;
         HostAllowQuickLaunchSwitch.IsOn = s.HostAllowQuickLaunch;
         HostAllowRemotePowerSwitch.IsOn = s.HostAllowRemotePower;
         HostNotifyOnConnectSwitch.IsOn = s.HostNotifyOnConnect;
@@ -701,7 +701,7 @@ public sealed partial class SettingsPage : Page
         RowHostRequireDriverConfirm.Description = LocalizationService.GetString("Host_RowRequireDriverConfirmDesc");
         SecStandaloneFileTransferTitle.Text = LocalizationService.GetString("FileTransfer_Title");
         RowAllowStandaloneFileTransfer.Title = LocalizationService.GetString("Host_StandaloneFileTransfer");
-        RowAllowStandaloneFileTransfer.Description = LocalizationService.GetString("Host_StandaloneFileTransferDescription");
+        StandaloneFileTransferDescription.Text = LocalizationService.GetString("Host_StandaloneFileTransferDescription");
         RowHostAllowFileTransfer.Title = LocalizationService.GetString("Host_RowAllowFileTransfer");
         RowHostAllowFileTransfer.Description = LocalizationService.GetString("Host_RowAllowFileTransferDesc");
         RowHostAllowQuickLaunch.Title = LocalizationService.GetString("Host_RowAllowQuickLaunch");
@@ -985,7 +985,11 @@ public sealed partial class SettingsPage : Page
     private async void StandaloneFileTransfer_Toggled(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        App.Engine.SettingsService.Settings.StandaloneFileTransferEnabled = AllowStandaloneFileTransferSwitch.IsOn;
+        var settings = App.Engine.SettingsService.Settings;
+        bool enabled = AllowStandaloneFileTransferSwitch.IsOn;
+        if (settings.AllowStandaloneFiles == enabled) return;
+        settings.StandaloneFileTransferEnabled = enabled;
+        settings.StandaloneFileTransferExplicitlyEnabled = enabled;
         App.Engine.SettingsService.SaveSettings();
         await App.Engine.SyncSignalingStatusAsync();
     }
@@ -1008,6 +1012,7 @@ public sealed partial class SettingsPage : Page
         HostAllowVirtualKeyboardSwitch.IsEnabled = s.HostAllowInputControl;
         s.HostRequireDriverConfirm = HostRequireDriverConfirmSwitch.IsOn;
         s.HostAllowFileTransfer = HostAllowFileTransferSwitch.IsOn;
+        AllowStandaloneFileTransferSwitch.IsOn = s.AllowStandaloneFiles;
         bool quickLaunchChanged = s.HostAllowQuickLaunch != HostAllowQuickLaunchSwitch.IsOn;
         s.HostAllowQuickLaunch = HostAllowQuickLaunchSwitch.IsOn;
         s.HostNotifyOnConnect = HostNotifyOnConnectSwitch.IsOn;

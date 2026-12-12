@@ -137,6 +137,7 @@ public sealed class EngineService : IDisposable
         Signaling = new SignalingClient(Logging);
         AccountService = new AccountService(SettingsService, Logging);
         Coordinator = new P2PCoordinator(SettingsService, Signaling, AccountService, Logging);
+        Signaling.CanHostStandaloneFiles = Coordinator.CanHostStandaloneFiles;
         LanRemote = new LanRemoteService(SettingsService, Coordinator, Logging);
         DeviceWallpapers = new DeviceWallpaperStore(SettingsService.DataDirectory, Logging);
         RemotePower = new RemotePowerService(SettingsService, AccountService, Coordinator, Logging);
@@ -367,6 +368,7 @@ public sealed class EngineService : IDisposable
 
     public Task SyncSignalingStatusAsync()
     {
+        if (!Coordinator.CanHostStandaloneFiles()) Coordinator.StopStandaloneFileHosts();
         var powerProfile = GetLocalPowerProfile();
         return Signaling.UpdateStatusAsync(
             Coordinator.EffectiveAllowRemoteControl,

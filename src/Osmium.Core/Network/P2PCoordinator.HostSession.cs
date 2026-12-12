@@ -61,11 +61,11 @@ public sealed partial class P2PCoordinator : IDisposable
             {
                 rejectionCode = OsmiumErrorCode.ReverseSession.ToString();
             }
-            else if (!args.ExtendedDisplay && !args.FileTransferOnly)
+            else if (pending.ReservesControlSlot)
             {
                 foreach (var other in _pendingIncomingPeers)
                 {
-                    if (other.Value.ExtendedDisplay || other.Value.FileTransferOnly) continue;
+                    if (!other.Value.ReservesControlSlot) continue;
                     if (previous != null || other.Value.PeerId != peerId || !other.Value.HandshakeStarted)
                     {
                         rejectionCode = "HOST_BUSY";
@@ -1073,7 +1073,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 var s = _settings.Settings;
                 if (args.FileTransferOnly)
                 {
-                    bool Allowed() => CanHostStandaloneFiles();
+                    bool Allowed() => !lifetime.IsCancellationRequested && CanHostStandaloneFiles();
                     if (!IsFileWorkspaceP2p(transport)) return;
                     using var files = CreateFileWorkspaceChannel(transport, controller: false);
                     using var workspace = FileWorkspace.ForHost(files,

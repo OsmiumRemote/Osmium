@@ -11,7 +11,7 @@ internal sealed record FileJobSnapshot(long Id, long Batch, string Name, bool Up
     public bool Active => State is FileJobState.Transferring or FileJobState.Queued;
 }
 
-internal sealed class FileWorkspaceQueue(FileWorkspace workspace, int initialParallelism) : IDisposable
+internal sealed class FileWorkspaceQueue(FileWorkspace workspace, int initialParallelism) : IAsyncDisposable
 {
     private sealed class Job(long id, long batch, bool upload, string name, string source, string target, string displayTarget,
         long size)
@@ -39,6 +39,7 @@ internal sealed class FileWorkspaceQueue(FileWorkspace workspace, int initialPar
     private long _batch;
     private int _running;
     private bool _closed;
+    private readonly TaskCompletionSource _drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public void SetParallelism(int value)
     {
@@ -147,17 +148,20 @@ internal sealed class FileWorkspaceQueue(FileWorkspace workspace, int initialPar
                 job.Stop = null;
                 stop.Dispose();
                 _running--;
+                if (_closed && _running == 0) _drained.TrySetResult();
                 StartAvailableLocked();
             }
         }
     }
 
-    public void Dispose()
+    public ValueTask DisposeAsync()
     {
         lock (_sync)
         {
             _closed = true;
             Cancel();
+            if (_running == 0) _drained.TrySetResult();
+            return new ValueTask(_drained.Task);
         }
     }
 
