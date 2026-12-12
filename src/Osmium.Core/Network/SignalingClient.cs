@@ -10,6 +10,17 @@ using Osmium.Core.Services;
 
 namespace Osmium.Core.Network;
 
+public enum PeerSessionResult { Unconfirmed, Applied, Changed, Failed }
+
+public sealed record PeerSessionTarget(string HostDeviceId, string SessionId, string ControllerDeviceId, string? ControllerUserId)
+{
+    public static PeerSessionTarget? From(AccountDeviceDto? device) =>
+        device is { IsOnline: true, IsBeingControlled: true } &&
+        !string.IsNullOrWhiteSpace(device.ActiveSessionId) && !string.IsNullOrWhiteSpace(device.ControllerDeviceId)
+            ? new(device.DeviceId, device.ActiveSessionId, device.ControllerDeviceId, device.ControllerUserId)
+            : null;
+}
+
 public enum SignalingConnectionState
 {
     Disconnected,
@@ -799,6 +810,7 @@ public sealed partial class SignalingClient : IDisposable
     private long _activeConnectStartedTickMs;
     private int _disposed;
     private volatile bool _isTransportRegistered;
+    private volatile ClientWebSocket? _peerSessionSocket;
     private volatile bool _accountAuthenticated;
     private volatile bool _registerInFlight;
     private volatile bool _statusPending;
@@ -826,6 +838,7 @@ public sealed partial class SignalingClient : IDisposable
 
     internal Func<bool> CanHostStandaloneFiles { private get; set; } = static () => false;
     public bool IsAccountAuthenticated => _isTransportRegistered && _accountAuthenticated;
+    public bool SupportsPeerSessionActions => _isTransportRegistered && _peerSessionSocket is { } socket && socket == _ws;
     internal bool IsTransportRegistered => _isTransportRegistered;
     internal Func<bool> CanHostInput { private get; set; } = static () => false;
 
@@ -1781,14 +1794,33 @@ public sealed partial class SignalingClient : IDisposable
         await SendSessionEndNoticeAsync(_ws, notice);
     }
 
-    public async Task SendAccountForceDisconnectAsync(string targetHostDeviceId)
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource<PeerSessionResult>>
+        _peerActions = new();
+
+    public async Task<PeerSessionResult> SendPeerSessionActionAsync(PeerSessionTarget target, bool blacklist)
     {
-        if (!_isTransportRegistered) return;
-        await SendJsonAsync(new
+        // Older servers ignore the expected session. Send only on the socket that advertised support.
+        var socket = _peerSessionSocket;
+        if (!_isTransportRegistered || socket == null || socket != _ws) return PeerSessionResult.Failed;
+        string requestId = Guid.NewGuid().ToString("N");
+        var reply = new TaskCompletionSource<PeerSessionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _peerActions[requestId] = reply;
+        try
         {
-            type = "account_force_disconnect",
-            targetHostDeviceId = DeviceIdentity.NormalizeDeviceId(targetHostDeviceId)
-        });
+            if (!await SendJsonAsync(socket, new
+            {
+                type = blacklist ? "account_blacklist_user" : "account_force_disconnect",
+                requestId,
+                targetHostDeviceId = target.HostDeviceId,
+                expectedSessionId = target.SessionId,
+                expectedControllerDeviceId = target.ControllerDeviceId,
+                expectedControllerUserId = target.ControllerUserId ?? string.Empty
+            })) return PeerSessionResult.Failed;
+
+            return await reply.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        }
+        catch (TimeoutException) { return PeerSessionResult.Unconfirmed; }
+        finally { _peerActions.TryRemove(requestId, out _); }
     }
 
     public async Task SendAccountBlacklistUserAsync(string targetHostDeviceId)

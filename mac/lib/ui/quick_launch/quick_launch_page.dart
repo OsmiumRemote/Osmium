@@ -222,6 +222,7 @@ class _QuickLaunchPageState extends ConsumerState<QuickLaunchPage> {
             targetDeviceId: entry.deviceId,
             targetDeviceName: result.deviceName,
             sameAccount: true,
+            viewOnly: app.findAccountDevice(entry.deviceId)?.requiresViewOnly ?? false,
           ),
         );
       } else if (dialogOpen) {

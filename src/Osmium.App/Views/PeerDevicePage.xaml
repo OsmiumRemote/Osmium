@@ -49,6 +49,7 @@
                             <MenuFlyoutItem x:Name="MenuViewOnlyItem" Click="ConnectViewOnly_Click" />
                             <MenuFlyoutItem x:Name="MenuExtendedDisplayItem" Click="ToggleExtendedDisplay_Click" Visibility="Collapsed" />
                             <MenuFlyoutItem x:Name="MenuRemoteUpdateItem" Click="RemoteUpdate_Click" Visibility="Collapsed" />
+                            <MenuFlyoutItem x:Name="MenuBlacklistControllerItem" Click="BlacklistController_Click" Visibility="Collapsed" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="MenuRenameItem" Click="RenamePeerDevice_Click" />
                             <MenuFlyoutItem x:Name="MenuDeviceAnnotationsItem" Click="EditDeviceAnnotations_Click" />
@@ -78,12 +79,13 @@
                                    FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis"
                                    TextWrapping="NoWrap"
+                                   helpers:TrimmedToolTip.IsEnabled="True"
                                    VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Button x:Name="BannerDisconnectBtn" Click="DisconnectPeerSession_Click" CornerRadius="6" />
-                            <Button x:Name="BannerBlacklistBtn"
-                                    Click="BlacklistController_Click"
-                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                            <Button x:Name="BannerDisconnectBtn" Click="DisconnectPeerSession_Click" Visibility="Collapsed" CornerRadius="6" />
+                            <Button x:Name="BannerDisconnectDisplayBtn"
+                                    Click="ToggleExtendedDisplay_Click"
+                                    Visibility="Collapsed"
                                     CornerRadius="6" />
                         </StackPanel>
                     </Grid>
@@ -183,7 +185,7 @@
                                 HorizontalAlignment="Stretch"
                                 VerticalAlignment="Stretch"
                                 UseSystemFocusVisuals="True"
-                                IsEnabled="{Binding IsEnabled, ElementName=DockConnectBtn, Mode=OneWay}"
+                                IsEnabled="False"
                                 PointerEntered="WallpaperConnectBtn_PointerEntered"
                                 PointerExited="WallpaperConnectBtn_PointerExited"
                                 IsEnabledChanged="WallpaperConnectBtn_IsEnabledChanged"
@@ -202,7 +204,7 @@
                             BorderThickness="0,1,0,0">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition x:Name="ColDockConnect" Width="*" />
+                                <ColumnDefinition x:Name="ColDockFileTransfer" Width="0" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition x:Name="ColDockViewOnly" Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -214,24 +216,28 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition x:Name="ColDockShutdown" Width="0" />
                                 <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition x:Name="ColDockBlacklist" Width="*" />
-                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="52" />
                             </Grid.ColumnDefinitions>
 
-                            <Button x:Name="DockConnectBtn"
+                            <Button x:Name="DockFileTransferBtn"
                                     Grid.Column="0"
                                     Style="{StaticResource OsmiumHeroDockButtonStyle}"
-                                    Click="ConnectInteractive_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xEABB;" />
-                                    <TextBlock x:Name="DockConnectLabel" FontSize="13" VerticalAlignment="Center" />
-                                </StackPanel>
+                                    Visibility="Collapsed"
+                                    Click="FileTransfer_Click">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                    <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xE661;" />
+                                    <TextBlock x:Name="DockFileTransferLabel"
+                                               Grid.Column="1"
+                                               FontSize="13"
+                                               TextTrimming="CharacterEllipsis"
+                                               helpers:TrimmedToolTip.IsEnabled="True"
+                                               VerticalAlignment="Center" />
+                                </Grid>
                             </Button>
 
-                            <Border x:Name="DockConnectDivider" Grid.Column="1" Style="{StaticResource OsmiumVerticalDividerStyle}" />
+                            <Border x:Name="DockFileTransferDivider" Grid.Column="1"
+                                    Style="{StaticResource OsmiumVerticalDividerStyle}"
+                                    Visibility="Collapsed" />
 
                             <Button x:Name="DockViewOnlyBtn"
                                     Grid.Column="2"
@@ -310,32 +316,7 @@
 
                             <Border Grid.Column="11" Style="{StaticResource OsmiumVerticalDividerStyle}" />
 
-                            <Button x:Name="DockDisconnectBtn"
-                                    Grid.Column="12"
-                                    Style="{StaticResource OsmiumHeroDockButtonStyle}"
-                                    Click="DisconnectPeerSession_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xEAFA;" />
-                                    <TextBlock x:Name="DockDisconnectLabel" FontSize="13" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-
-                            <Border x:Name="DockBlacklistDivider" Grid.Column="13"
-                                    Style="{StaticResource OsmiumVerticalDividerStyle}" />
-
-                            <Button x:Name="DockBlacklistBtn"
-                                    Grid.Column="14"
-                                    Style="{StaticResource OsmiumHeroDockButtonStyle}"
-                                    Click="BlacklistController_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xF34C;" />
-                                    <TextBlock x:Name="DockBlacklistLabel" FontSize="13" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Button>
-
-                            <Border Grid.Column="15" Style="{StaticResource OsmiumVerticalDividerStyle}" />
-
-                            <Button Grid.Column="16" Style="{StaticResource OsmiumHeroDockButtonStyle}">
+                            <Button Grid.Column="12" Style="{StaticResource OsmiumHeroDockButtonStyle}">
                                 <FontIcon Style="{StaticResource OsmiumDockActionIconStyle}" Glyph="&#xF134;" />
                                 <Button.Flyout>
                                     <MenuFlyout x:Name="DockMoreFlyout" Placement="BottomEdgeAlignedRight">
@@ -361,13 +342,6 @@
 
             <TextBlock x:Name="DeviceNoteText" Visibility="Collapsed" TextWrapping="Wrap"
                        IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-            <Button x:Name="FileTransferButton" Click="FileTransfer_Click" HorizontalAlignment="Left">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <SymbolIcon Symbol="Upload" />
-                    <TextBlock x:Name="FileTransferButtonLabel" VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
 
             <Border Style="{StaticResource OsmiumCardContainerStyle}" Padding="20,16">
                 <Grid ColumnSpacing="24" RowSpacing="10">

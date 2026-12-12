@@ -787,16 +787,6 @@ public sealed partial class P2PCoordinator : IDisposable
         _account.SessionChanged += RevokeSessionVirtualDisplayOnAccountChange;
     }
 
-    public async Task ForceDisconnectAccountDeviceAsync(string targetHostDeviceId)
-    {
-        string norm = DeviceIdentity.NormalizeDeviceId(targetHostDeviceId);
-        await _signaling.SendAccountForceDisconnectAsync(norm);
-        if (norm == _settings.Identity.DeviceId && HasActiveHostPipeline)
-        {
-            StopHostSession();
-        }
-    }
-
     public async Task BlacklistControllerOnDeviceAsync(string targetHostDeviceId)
     {
         string norm = DeviceIdentity.NormalizeDeviceId(targetHostDeviceId);
@@ -1169,6 +1159,9 @@ public sealed partial class P2PCoordinator : IDisposable
         {
             return (false, Tr("Conn_InvalidId", "Please enter a valid target Device ID"));
         }
+
+        if (!fileTransferOnly)
+            viewOnly |= _account.FindPeerDevice(normalizedTarget)?.AllowInput == false;
 
         string ReverseSessionMessage()
             => Tr("Conn_ReverseSession", OsmiumErrorCode.ReverseSession.ToString());

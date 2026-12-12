@@ -23,6 +23,8 @@ void reportRelayWait(RelayWaitSink? progress, RelayWaitPhase phase, {
   RelayQueueStatus? queue,
 }) => progress?.call((phase: phase, deadlineMs: deadlineMs, queue: queue));
 
+enum PeerSessionResult { applied, changed, failed, unconfirmed }
+
 enum SignalingConnectionState { disconnected, connecting, connected }
 
 class ConnectChallengeEvent {
@@ -414,6 +416,8 @@ class SignalingClient {
   String _serverUrl = OsmiumConstants.defaultSignalingUrl;
   String _deviceId = '';
   bool _supportsSessionEndAck = false;
+  bool _peerSessionActions = false;
+  bool get supportsPeerSessionActions => _registered && _peerSessionActions;
   final _liveSessions = <String, (String, String)>{};
   final _pendingSessionEnds = <String, ({
     Map<String, dynamic> payload,
@@ -1180,6 +1184,14 @@ class SignalingClient {
       return;
     }
     switch (type) {
+      case 'peer_session_result':
+        _peerActions.remove(root['requestId'])?.complete(switch (root['status']) {
+          'ok' => PeerSessionResult.applied,
+          'changed' => PeerSessionResult.changed,
+          _ => PeerSessionResult.failed,
+        });
+        break;
+
       case 'pong':
         if (state == SignalingConnectionState.connected) _requestRelayPathProbe();
         final clientTs = (root['clientTs'] as num?)?.toInt();
@@ -1220,6 +1232,7 @@ class SignalingClient {
         }
         _registered = true;
         _supportsSessionEndAck = root['sessionEndAck'] == true;
+        _peerSessionActions = root['peerSessionActions'] == true;
         _flushSessionEnds();
         final sessionIds = _liveSessionIds();
         if (sessionIds.isNotEmpty) {
@@ -2052,13 +2065,37 @@ class SignalingClient {
     }
   }
 
-  void sendForceDisconnect(String targetHostDeviceId) {
-    sendJson({
-      'type': 'account_force_disconnect',
-      'targetHostDeviceId': DeviceIdentity.normalizeDeviceId(
-        targetHostDeviceId,
-      ),
-    });
+  int _peerActionId = 0;
+  final _peerActions = <String, Completer<PeerSessionResult>>{};
+
+  Future<PeerSessionResult> sendPeerSessionAction(
+    AccountDeviceDto device, {
+    required bool blacklist,
+  }) async {
+    // Older servers ignore the expected session.
+    if (!supportsPeerSessionActions ||
+        device.activeSessionId?.isNotEmpty != true ||
+        device.controllerDeviceId?.isNotEmpty != true) {
+      return PeerSessionResult.failed;
+    }
+    final id = (++_peerActionId).toString();
+    final reply = _peerActions[id] = Completer<PeerSessionResult>();
+    try {
+      if (!sendJson({
+        'type': blacklist ? 'account_blacklist_user' : 'account_force_disconnect',
+        'requestId': id,
+        'targetHostDeviceId': device.deviceId,
+        'expectedSessionId': device.activeSessionId,
+        'expectedControllerDeviceId': device.controllerDeviceId,
+        'expectedControllerUserId': device.controllerUserId ?? '',
+      })) return PeerSessionResult.failed;
+      return await reply.future.timeout(
+        const Duration(seconds: 8),
+        onTimeout: () => PeerSessionResult.unconfirmed,
+      );
+    } finally {
+      _peerActions.remove(id);
+    }
   }
 
   void sendBlacklistUser(String targetHostDeviceId) {

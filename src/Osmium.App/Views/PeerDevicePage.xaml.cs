@@ -10,7 +10,6 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using Osmium.App.Helpers;
 using Osmium.App.Services;
-using Osmium.Core.Interop;
 using Osmium.Core.Models;
 using Osmium.Core.Network;
 using Windows.ApplicationModel.DataTransfer;
@@ -20,7 +19,9 @@ namespace Osmium.App.Views;
 public sealed partial class PeerDevicePage : Page
 {
     private string _targetDeviceId = string.Empty;
+    private PeerSessionTarget? _displayedSession;
     private bool _isConnecting;
+    private bool _wallpaperViewOnly;
     private bool _isPowerBusy;
     private int _wallpaperVersion;
     private bool? _appliedWallpaperDark;
@@ -162,10 +163,8 @@ public sealed partial class PeerDevicePage : Page
 
     private void ApplyLocalization()
     {
-        MenuConnectItem.Text = LocalizationService.GetString("Peer_ConnectAction");
-        FileTransferButtonLabel.Text = LocalizationService.GetString("Peer_UploadFilesAction");
-        WallpaperConnectLabel.Text = LocalizationService.GetString("Peer_StartControlAction");
-        AutomationProperties.SetName(WallpaperConnectBtn, WallpaperConnectLabel.Text);
+        DockFileTransferLabel.Text = LocalizationService.GetString("FileTransfer_Title");
+        AutomationProperties.SetName(DockFileTransferBtn, DockFileTransferLabel.Text);
         MenuViewOnlyItem.Text = LocalizationService.GetString("Peer_ViewOnlyAction");
         MenuRenameItem.Text = LocalizationService.GetString("Set_DeviceRenameTitle");
         MenuDeviceAnnotationsItem.Text = LocalizationService.GetString("DeviceAnnotation_Edit");
@@ -174,14 +173,14 @@ public sealed partial class PeerDevicePage : Page
         MenuRemoteUpdateItem.Text = FlyoutRemoteUpdate.Text = LocalizationService.GetString("Peer_RemoteUpdate");
 
         BannerDisconnectBtn.Content = LocalizationService.GetString("Home_DisconnectBtn");
-        BannerBlacklistBtn.Content = LocalizationService.GetString("Peer_BlacklistControllerBtn");
+        BannerDisconnectDisplayBtn.Content = LocalizationService.GetString("ExtDisplay_DisconnectAction");
+        MenuBlacklistControllerItem.Text = LocalizationService.GetString("Peer_BlockControllerMenu");
 
         DockViewOnlyLabel.Text = LocalizationService.GetString("Peer_ViewOnlyAction");
+        AutomationProperties.SetName(DockViewOnlyBtn, DockViewOnlyLabel.Text);
         DockWakeLabel.Text = LocalizationService.GetString("Power_ActionWake");
         DockRestartLabel.Text = LocalizationService.GetString("Power_ActionRestart");
         DockShutdownLabel.Text = LocalizationService.GetString("Power_ActionShutdown");
-        DockDisconnectLabel.Text = LocalizationService.GetString("Home_DisconnectBtn");
-        DockBlacklistLabel.Text = LocalizationService.GetString("Peer_BlacklistControllerBtn");
 
         FlyoutRenameDevice.Text = LocalizationService.GetString("Set_DeviceRenameTitle");
         FlyoutCopyId.Text = LocalizationService.GetString("Peer_CopyIdAction");
@@ -222,36 +221,33 @@ public sealed partial class PeerDevicePage : Page
         // Being controlled by someone else no longer blocks outgoing control (issue #28), but a
         // device that already has its own session window should not be opened twice.
         bool alreadyControlling = App.Engine.Coordinator.IsControllingDevice(_targetDeviceId);
-        bool canConnect = !alreadyControlling && dev is { IsOnline: true, AllowRemote: true } && !_isConnecting;
-        if (alreadyControlling)
-        {
-            if (_cooldownTimer.IsEnabled) _cooldownTimer.Stop();
-            DockConnectLabel.Text = LocalizationService.GetString("Peer_ConnectAction");
-            DockConnectBtn.IsEnabled = false;
-            DockViewOnlyBtn.IsEnabled = false;
-            MenuConnectItem.IsEnabled = false;
-            MenuViewOnlyItem.IsEnabled = false;
-            return;
-        }
-
-        int remMs = App.Engine.Coordinator.RemainingConnectCooldownMs;
+        int remMs = alreadyControlling ? 0 : App.Engine.Coordinator.RemainingConnectCooldownMs;
+        bool canConnect = !alreadyControlling && remMs <= 0 && !_isConnecting &&
+                          dev is { IsComputerDevice: true, IsOnline: true, AllowRemote: true };
         if (remMs > 0)
         {
             int secs = Math.Max(1, (int)Math.Ceiling(remMs / 1000.0));
-            DockConnectLabel.Text = LocalizationService.Format("Assist_ConnectCooldownFmt", secs);
-            DockConnectBtn.IsEnabled = false;
-            DockViewOnlyBtn.IsEnabled = false;
-            MenuConnectItem.IsEnabled = false;
-            MenuViewOnlyItem.IsEnabled = false;
+            MenuConnectItem.Text = LocalizationService.Format("Assist_ConnectCooldownFmt", secs);
             if (!_cooldownTimer.IsEnabled) _cooldownTimer.Start();
-            return;
+        }
+        else
+        {
+            MenuConnectItem.Text = LocalizationService.GetString("Peer_ConnectAction");
+            if (_cooldownTimer.IsEnabled) _cooldownTimer.Stop();
         }
 
-        if (_cooldownTimer.IsEnabled) _cooldownTimer.Stop();
-        DockConnectLabel.Text = LocalizationService.GetString("Peer_ConnectAction");
-        DockConnectBtn.IsEnabled = canConnect;
+        _wallpaperViewOnly = dev is { IsOnline: true, AllowRemote: true, AllowInput: false };
+        WallpaperConnectLabel.Text = LocalizationService.GetString(
+            _wallpaperViewOnly ? "Peer_StartViewingAction" : "Peer_StartControlAction");
+        AutomationProperties.SetName(WallpaperConnectBtn, WallpaperConnectLabel.Text);
+        string? hint = _wallpaperViewOnly ? LocalizationService.GetString("Peer_InputUnavailableHint") : null;
+        ToolTipService.SetToolTip(MenuConnectItem, hint);
+        ToolTipService.SetToolTip(WallpaperConnectBtn, hint);
+        AutomationProperties.SetHelpText(MenuConnectItem, hint ?? string.Empty);
+        AutomationProperties.SetHelpText(WallpaperConnectBtn, hint ?? string.Empty);
+        WallpaperConnectBtn.IsEnabled = canConnect;
         DockViewOnlyBtn.IsEnabled = canConnect;
-        MenuConnectItem.IsEnabled = canConnect;
+        MenuConnectItem.IsEnabled = canConnect && !_wallpaperViewOnly;
         MenuViewOnlyItem.IsEnabled = canConnect;
     }
 
@@ -271,9 +267,14 @@ public sealed partial class PeerDevicePage : Page
         DeviceAnnotationDialogHelper.ShowNote(DeviceNoteText, dev?.Note);
         MenuDeviceAnnotationsItem.IsEnabled = dev != null && App.Engine.AccountService.IsLoggedIn &&
             !App.Engine.AccountService.IsLocked && !App.Engine.Coordinator.IsHostStreaming;
-        FileTransferButton.Visibility = dev?.IsComputerDevice == true
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        bool showFileTransfer = dev?.IsComputerDevice == true;
+        ColDockFileTransfer.Width = showFileTransfer ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        DockFileTransferBtn.Visibility = showFileTransfer ? Visibility.Visible : Visibility.Collapsed;
+        DockFileTransferDivider.Visibility = DockFileTransferBtn.Visibility;
+        DockFileTransferBtn.IsEnabled = dev?.IsOnline == true;
+        _displayedSession = PeerSessionTarget.From(dev);
+        BannerDisconnectBtn.Visibility = CanDisconnectPeer() ? Visibility.Visible : Visibility.Collapsed;
+        MenuBlacklistControllerItem.Visibility = CanBlacklistController(dev) ? Visibility.Visible : Visibility.Collapsed;
         bool hostStreaming = App.Engine.Coordinator.IsHostStreaming;
         if (dev == null)
         {
@@ -282,12 +283,6 @@ public sealed partial class PeerDevicePage : Page
             SetPillState(online: false, streaming: false);
             ActivePeerBanner.Visibility = Visibility.Collapsed;
             ActivePeerBanner.IsExpanded = false;
-            BannerBlacklistBtn.Visibility = Visibility.Collapsed;
-            DockBlacklistBtn.Visibility = Visibility.Visible;
-            DockBlacklistDivider.Visibility = Visibility.Visible;
-            ColDockBlacklist.Width = new GridLength(1, GridUnitType.Star);
-            DockDisconnectBtn.IsEnabled = false;
-            DockBlacklistBtn.IsEnabled = false;
             UpdateDockPowerState(null);
             MenuRenameItem.IsEnabled = false;
             FlyoutRenameDevice.IsEnabled = false;
@@ -306,18 +301,13 @@ public sealed partial class PeerDevicePage : Page
         MenuRenameItem.IsEnabled = !hostStreaming;
         FlyoutRenameDevice.IsEnabled = !hostStreaming;
 
-        SetPillState(dev.IsOnline, dev.IsBeingControlled || App.Engine.Coordinator.IsDeviceExtendedDisplayActive(_targetDeviceId));
+        SetPillState(dev.IsOnline, dev.IsBeingControlled);
 
         var activeExt = App.Engine.Coordinator.FindExtendedDisplayByDevice(_targetDeviceId);
         bool isMobilePeer = !dev.IsComputerDevice;
-        bool isMacPeer = !string.IsNullOrWhiteSpace(dev.OsVersion) &&
-                         dev.OsVersion.Contains("mac", StringComparison.OrdinalIgnoreCase);
-        bool canActAsExtDisplay = WindowsCompatibility.SupportsVirtualDisplay && (isMobilePeer || isMacPeer);
+        bool canActAsExtDisplay = activeExt != null || P2PCoordinator.CanInviteAsExtendedDisplay(dev);
         bool showExtDisplayDock = canActAsExtDisplay && isMobilePeer;
 
-        ColDockConnect.Width = isMobilePeer ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        DockConnectBtn.Visibility = isMobilePeer ? Visibility.Collapsed : Visibility.Visible;
-        DockConnectDivider.Visibility = isMobilePeer ? Visibility.Collapsed : Visibility.Visible;
         ColDockViewOnly.Width = isMobilePeer ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         DockViewOnlyBtn.Visibility = isMobilePeer ? Visibility.Collapsed : Visibility.Visible;
         MenuConnectItem.Visibility = isMobilePeer ? Visibility.Collapsed : Visibility.Visible;
@@ -338,16 +328,18 @@ public sealed partial class PeerDevicePage : Page
         MenuExtendedDisplayItem.IsEnabled = canToggleExt;
 
         bool isSelfAccount = IsSelfAccountController(dev);
-        if (activeExt != null)
+        var bannerDisplay = dev.IsBeingControlled ? null : activeExt;
+        BannerDisconnectDisplayBtn.Visibility = bannerDisplay != null ? Visibility.Visible : Visibility.Collapsed;
+        if (bannerDisplay != null)
         {
             ActivePeerBannerTitle.Text = LocalizationService.Format(
                 "ExtDisplay_ActiveBannerTitleFmt",
-                activeExt.Width,
-                activeExt.Height,
-                activeExt.RefreshRate);
+                bannerDisplay.Width,
+                bannerDisplay.Height,
+                bannerDisplay.RefreshRate);
             ActivePeerBannerMessage.Text = LocalizationService.Format(
                 "ExtDisplay_ActiveBannerDescFmt",
-                string.IsNullOrWhiteSpace(activeExt.DeviceName) ? LocalizationService.Format("ExtDisplay_NumberFmt", activeExt.DisplayIndex + 1) : activeExt.DeviceName);
+                string.IsNullOrWhiteSpace(bannerDisplay.DeviceName) ? LocalizationService.Format("ExtDisplay_NumberFmt", bannerDisplay.DisplayIndex + 1) : bannerDisplay.DeviceName);
             if (ActivePeerBanner.Visibility != Visibility.Visible)
             {
                 ActivePeerBanner.IsExpanded = false;
@@ -401,15 +393,6 @@ public sealed partial class PeerDevicePage : Page
             ActivePeerBanner.IsExpanded = false;
         }
 
-        bool hideBlacklist = isMobilePeer || (dev.IsBeingControlled && isSelfAccount);
-        BannerBlacklistBtn.Visibility =
-            (!isMobilePeer && dev.IsBeingControlled && !isSelfAccount) ? Visibility.Visible : Visibility.Collapsed;
-        DockBlacklistBtn.Visibility = hideBlacklist ? Visibility.Collapsed : Visibility.Visible;
-        DockBlacklistDivider.Visibility = hideBlacklist ? Visibility.Collapsed : Visibility.Visible;
-        ColDockBlacklist.Width = hideBlacklist ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-
-        DockDisconnectBtn.IsEnabled = dev.IsBeingControlled || activeExt != null;
-        DockBlacklistBtn.IsEnabled = !isMobilePeer && dev.IsBeingControlled && !isSelfAccount;
         UpdateDockPowerState(dev);
         UpdatePeerControllingOverlay(dev.IsBeingControlled);
         UpdateDockCooldownState();

@@ -62,7 +62,7 @@
   <data name="Status_Streaming" xml:space="preserve"><value>Streaming</value></data>
   <data name="Home_MenuGoAssist" xml:space="preserve"><value>Open Remote Assist</value></data>
   <data name="Home_MenuReconnect" xml:space="preserve"><value>Reconnect Device</value></data>
-  <data name="Home_DisconnectBtn" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="Home_DisconnectBtn" xml:space="preserve"><value>Disconnect remote control</value></data>
   <data name="Dock_ViewOnlyOn" xml:space="preserve"><value>View Only</value></data>
   <data name="Dock_InteractiveOn" xml:space="preserve"><value>Full Control</value></data>
   <data name="Dock_AudioOn" xml:space="preserve"><value>Audio On</value></data>
@@ -601,9 +601,17 @@
   <data name="Conn_CaptchaCancelled" xml:space="preserve"><value>Security verification cancelled</value></data>
   <data name="Peer_ConnectAction" xml:space="preserve"><value>Remote Control</value></data>
   <data name="Peer_StartControlAction" xml:space="preserve"><value>Start remote control</value></data>
+  <data name="Peer_StartViewingAction" xml:space="preserve"><value>Start viewing</value></data>
+  <data name="Peer_InputUnavailableHint" xml:space="preserve"><value>The target device has not allowed keyboard and mouse control.</value></data>
   <data name="Peer_ViewOnlyAction" xml:space="preserve"><value>View Only</value></data>
   <data name="Peer_CopyIdAction" xml:space="preserve"><value>Copy Device ID</value></data>
   <data name="Peer_BlacklistControllerBtn" xml:space="preserve"><value>Blacklist Controller</value></data>
+  <data name="Peer_BlockControllerMenu" xml:space="preserve"><value>Block controller…</value></data>
+  <data name="Peer_BlockControllerTitle" xml:space="preserve"><value>Block the current controller?</value></data>
+  <data name="Peer_BlockControllerExplanation" xml:space="preserve"><value>This ends the remote-control session and blocks this account from controlling devices under your account.</value></data>
+  <data name="Peer_ActionFailed" xml:space="preserve"><value>The action failed. Refresh the device list and try again.</value></data>
+  <data name="Peer_ActionUnconfirmed" xml:space="preserve"><value>No response received. Check the current session status.</value></data>
+  <data name="Peer_ControllerChanged" xml:space="preserve"><value>The session has ended or the controller has changed. Check the current session.</value></data>
   <data name="Peer_MetaOs" xml:space="preserve"><value>Operating System</value></data>
   <data name="Peer_MetaIp" xml:space="preserve"><value>Last Login IP</value></data>
   <data name="Peer_MetaLastActive" xml:space="preserve"><value>Last Active Time</value></data>
@@ -1342,7 +1350,6 @@
   <data name="Lan_ErrorTimeout" xml:space="preserve"><value>The local network request timed out</value></data>
   <data name="Lan_ErrorTrustFull" xml:space="preserve"><value>The pairing list is full. Remove an unused device to continue.</value></data>
   <data name="Lan_ErrorUnavailable" xml:space="preserve"><value>Connection failed. Check that both PCs are on the same local network and local access is enabled on the host.</value></data>
-  <data name="Peer_UploadFilesAction" xml:space="preserve"><value>Upload files</value></data>
   <data name="FileTransfer_Connect" xml:space="preserve"><value>Connect for file transfer</value></data>
   <data name="FileTransfer_ConnectedFmt" xml:space="preserve"><value>Connected to {0}</value></data>
   <data name="FileTransfer_StandaloneDenied" xml:space="preserve"><value>The other device has not authorized standalone file transfer.</value></data>

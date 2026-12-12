@@ -195,6 +195,8 @@ public sealed partial class SignalingClient : IDisposable
                         ? Math.Max(0, cd.GetInt32())
                         : 0;
                     _registerInFlight = false;
+                    _peerSessionSocket = root.TryGetProperty("peerSessionActions", out var peerActions) &&
+                                         peerActions.ValueKind == JsonValueKind.True ? socket : null;
                     _isTransportRegistered = true;
                     _supportsSessionEndAck = root.TryGetProperty("sessionEndAck", out var endAck) &&
                                              endAck.ValueKind == JsonValueKind.True;
@@ -271,6 +273,19 @@ public sealed partial class SignalingClient : IDisposable
                         ? r.GetString() ?? "COOLDOWN"
                         : "COOLDOWN";
                     ConnectCooldownUpdated?.Invoke(remainingMs, reason);
+                    break;
+                }
+                case "peer_session_result":
+                {
+                    if (root.TryGetProperty("requestId", out var id) && id.ValueKind == JsonValueKind.String &&
+                        _peerActions.TryGetValue(id.GetString()!, out var reply) &&
+                        root.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.String)
+                        reply.TrySetResult(status.GetString() switch
+                        {
+                            "ok" => PeerSessionResult.Applied,
+                            "changed" => PeerSessionResult.Changed,
+                            _ => PeerSessionResult.Failed
+                        });
                     break;
                 }
                 case "account_devices_sync":

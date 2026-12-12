@@ -753,6 +753,9 @@ public sealed class AccountDeviceDto
         set;
     }
 
+    [JsonPropertyName("allow_input")]
+    public bool AllowInput { get; set; } = true;
+
     [JsonPropertyName("allow_remote_power")]
     public bool AllowRemotePower
     {

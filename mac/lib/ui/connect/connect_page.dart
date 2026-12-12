@@ -62,6 +62,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
             peer?.displayName ?? DeviceIdentity.formatDeviceId(id),
         accessCode: code,
         sameAccount: peer != null && code.isEmpty,
+        viewOnly: peer?.requiresViewOnly ?? false,
       ),
     );
   }

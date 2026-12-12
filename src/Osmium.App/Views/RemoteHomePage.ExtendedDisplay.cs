@@ -161,9 +161,7 @@ public sealed partial class RemoteHomePage : Page
 
         var candidates = App.Engine.AccountService.SameAccountDevices
             .Where(d => d.IsOnline &&
-                        (!d.IsComputerDevice ||
-                         (!string.IsNullOrWhiteSpace(d.OsVersion) &&
-                          d.OsVersion.Contains("mac", StringComparison.OrdinalIgnoreCase))) &&
+                        P2PCoordinator.CanInviteAsExtendedDisplay(d) &&
                         !App.Engine.Coordinator.IsDeviceExtendedDisplayActive(d.DeviceId))
             .ToList();
 
