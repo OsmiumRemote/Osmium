@@ -1384,11 +1384,6 @@ class HostSessionController extends ChangeNotifier {
             if (attempt.active) _changed();
           },
         );
-        aux.filesReceivedStream.listen((paths) {
-          if (attempt.active && _settings().hostAllowFileTransfer) {
-            unawaited(_platform.writeSessionClipboard(paths));
-          }
-        });
         aux.progressStream.listen((progress) {
           if (!attempt.active) return;
           attempt.transfer = progress;

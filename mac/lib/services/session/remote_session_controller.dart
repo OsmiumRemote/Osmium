@@ -1707,7 +1707,6 @@ class RemoteSessionController extends ChangeNotifier {
               FileTransferDirection.controllerToHost) {
         return;
       }
-      unawaited(platformBridge.writeSessionClipboard(paths));
       lastReceivedFile = paths.firstOrNull;
       _emitToast('已接收${paths.length}个文件');
     });

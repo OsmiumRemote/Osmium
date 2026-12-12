@@ -77,7 +77,7 @@ public sealed record AuxTransferProgress(
     AuxTransferState State,
     AuxTransferRejectReason RejectReason = AuxTransferRejectReason.None,
     string? ErrorMessage = null,
-    bool PasteReplayed = false);
+    bool ReadyToPaste = false);
 
 public sealed class AuxTransferChannel : IDisposable
 {
@@ -1028,11 +1028,13 @@ public sealed class AuxTransferChannel : IDisposable
             if (type == AuxTransferType.FileWorkspaceData)
                 workspaceSink = OpenWorkspaceFile?.Invoke(workspaceGrant, totalBytes) ??
                     throw new IOException("File transfer grant expired");
+            uint? pasteSequence = fileBatch && !directUpload && _contentClipboard?.CanShareContent == true
+                ? ReadClipboardSequence() : null;
             incoming = new IncomingTransfer(
-                transferId, type, totalBytes, totalChunks, itemCount, summaryName, _stagingSubDir, directUpload)
+                transferId, type, totalBytes, totalChunks, itemCount, summaryName, _stagingSubDir, directUpload: pasteSequence == null)
             {
-                ClipboardSequenceAtStart = type == AuxTransferType.FileBatch ||
-                    type == AuxTransferType.FileClipboard && itemCount == 1 ? ReadClipboardSequence() : null,
+                ClipboardSequenceAtStart = type == AuxTransferType.FileClipboard && itemCount == 1
+                    ? ReadClipboardSequence() : pasteSequence,
                 WorkspaceSink = workspaceSink
             };
         }
@@ -1492,11 +1494,13 @@ public sealed class AuxTransferChannel : IDisposable
                 }
                 else if (inc.TransferType == AuxTransferType.FileBatch && stagedRoots != null)
                 {
+                    bool readyToPaste = false;
                     if (_contentClipboard is { } clipboard && inc.ClipboardSequenceAtStart is uint expected &&
                         ValidateIncomingTransfer?.Invoke(AuxTransferType.FileBatch, 0) == AuxTransferRejectReason.None)
                     {
                         lock (_clipboardWriteLock)
-                            WindowsClipboardHelper.TrySetDropFiles(stagedRoots, clipboard.RecordRemoteWrite, expected);
+                            readyToPaste = clipboard.CanShareContent &&
+                                WindowsClipboardHelper.TrySetDropFiles(stagedRoots, clipboard.RecordRemoteWrite, expected);
                     }
                     FilesReceived?.Invoke(stagedRoots, inc.ItemCount, inc.TotalBytes);
                     RaiseProgress(new AuxTransferProgress(
@@ -1506,7 +1510,8 @@ public sealed class AuxTransferChannel : IDisposable
                         ItemCount: inc.ItemCount,
                         TransferredBytes: inc.TotalBytes,
                         TotalBytes: inc.TotalBytes,
-                        State: AuxTransferState.Completed));
+                        State: AuxTransferState.Completed,
+                        ReadyToPaste: readyToPaste));
                 }
             }
             catch (Exception ex)
