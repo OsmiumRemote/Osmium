@@ -50,11 +50,6 @@ public sealed partial class PeerDevicePage : Page
             _ = UpdateWallpaperAsync();
             UpdateHeroRoundedClip();
         };
-        LocalizationService.LanguageChanged += () => DispatcherQueue.TryEnqueue(() =>
-        {
-            ApplyLocalization();
-            RefreshPeerDeviceState();
-        });
 
         PopupCornerHelper.AttachMenuFlyout(PeerHeaderFlyout, PeerStatePill);
         PopupCornerHelper.AttachMenuFlyout(DockMoreFlyout, HeroCardClipGrid);
@@ -76,6 +71,7 @@ public sealed partial class PeerDevicePage : Page
 
     private void PeerDevicePage_Loaded(object sender, RoutedEventArgs e)
     {
+        LocalizationService.LanguageChanged += OnLanguageChanged;
         App.Engine.AccountService.SameAccountDevicesChanged -= OnDevicesChanged;
         App.Engine.AccountService.SameAccountDevicesChanged += OnDevicesChanged;
         App.Engine.DeviceWallpapers.WallpaperChanged -= OnDeviceWallpaperChanged;
@@ -96,6 +92,7 @@ public sealed partial class PeerDevicePage : Page
 
     private void PeerDevicePage_Unloaded(object sender, RoutedEventArgs e)
     {
+        LocalizationService.LanguageChanged -= OnLanguageChanged;
         App.Engine.AccountService.SameAccountDevicesChanged -= OnDevicesChanged;
         App.Engine.DeviceWallpapers.WallpaperChanged -= OnDeviceWallpaperChanged;
         App.Engine.Coordinator.ConnectCooldownChanged -= OnCooldownChanged;
@@ -156,6 +153,13 @@ public sealed partial class PeerDevicePage : Page
         }
     }
 
+    private void OnLanguageChanged() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!IsLoaded) return;
+        ApplyLocalization();
+        RefreshPeerDeviceState();
+    });
+
     private void ApplyLocalization()
     {
         MenuConnectItem.Text = LocalizationService.GetString("Peer_ConnectAction");
@@ -213,6 +217,7 @@ public sealed partial class PeerDevicePage : Page
 
     private void UpdateDockCooldownState()
     {
+        if (!IsLoaded) return;
         var dev = App.Engine.AccountService.FindPeerDevice(_targetDeviceId);
         // Being controlled by someone else no longer blocks outgoing control (issue #28), but a
         // device that already has its own session window should not be opened twice.
@@ -260,6 +265,7 @@ public sealed partial class PeerDevicePage : Page
 
     private void RefreshPeerDeviceState()
     {
+        if (!IsLoaded) return;
         var dev = App.Engine.AccountService.FindPeerDevice(_targetDeviceId);
         UpdateRemoteUpdateMenu(dev);
         DeviceAnnotationDialogHelper.ShowNote(DeviceNoteText, dev?.Note);
