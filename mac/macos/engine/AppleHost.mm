@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -66,6 +67,8 @@
 - (instancetype)initWithDescriptor:(CGVirtualDisplayDescriptor*)descriptor;
 - (BOOL)applySettings:(CGVirtualDisplaySettings*)settings;
 @end
+
+@class OsmiumCaptureOutput;
 
 using namespace osmium::mobile;
 namespace proto = osmium::proto;
@@ -656,6 +659,8 @@ struct Host {
     std::array<CVPixelBufferRef, 2> desktopPairFrames{};
     CVPixelBufferPoolRef desktopPairPool = nullptr;
     uint64_t lastDesktopPairFrameUs = 0;
+    CMTime desktopPairPts = kCMTimeInvalid;
+    bool desktopPairPending = false; // sample queue only
     const CaptureConfig config;
     CGDirectDisplayID display = kCGNullDirectDisplay;
     CGRect bounds = CGDisplayBounds(display);
@@ -756,7 +761,7 @@ struct Host {
     std::atomic<int> bitrate{0};
     bool encoderUsesRelay = false;
     int routeAtEncode = 0;
-    int pathBitrate = 0;
+    std::atomic<int> pathBitrate{0};
     video::VideoBitrateProbe bitrateProbe;
     uint64_t lastBitrateChange = 0;
     uint64_t lastAppliedFeedbackMs = 0;
@@ -808,11 +813,13 @@ struct Host {
     void ResetBitratePath(int route, uint64_t now);
     int VideoBitrateLimit(int requested, bool relay) const;
     void OnSample(CMSampleBufferRef sample);
-    void OnDesktopPairSample(CMSampleBufferRef sample, int index);
+    void OnDesktopPairSample(CMSampleBufferRef sample, OsmiumCaptureOutput* output) API_AVAILABLE(macos(12.3));
+    void ComposeDesktopPair();
     void AcceptVideoFrame(CVPixelBufferRef image, CMTime pts);
     bool CanStreamDesktopPair() const;
     void OnAudioSample(CMSampleBufferRef sample);
     void ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& packet);
+    void EncodeLatestAsKeyFrame();
     void Encode(CVPixelBufferRef image, CMTime pts);
     void SendFrame(CMSampleBufferRef sample);
     void Process(const std::vector<uint8_t>& packet);
@@ -864,14 +871,22 @@ API_AVAILABLE(macos(12.3))
 @interface OsmiumCaptureOutput : NSObject <SCStreamOutput, SCStreamDelegate>
 @property(atomic, assign) Host* host;
 @property(atomic, strong) NSError* captureError;
+@property(atomic, weak) OsmiumCaptureOutput* pairedOutput;
+@property(nonatomic, readonly) Host* activeHost;
 @property(nonatomic) int desktopPairIndex;
 @end
 
 @implementation OsmiumCaptureOutput
+- (Host*)activeHost {
+    // A frame queued by either output can contain pixels from both streams.
+    auto* peer = self.pairedOutput;
+    if (self.captureError || (peer && (!peer.host || peer.captureError))) return nullptr;
+    return self.host;
+}
 - (void)stream:(SCStream*)stream didOutputSampleBuffer:(CMSampleBufferRef)sample ofType:(SCStreamOutputType)type {
-    if (auto* host = self.host) {
+    if (auto* host = self.activeHost) {
         if (type == SCStreamOutputTypeScreen) {
-            if (self.desktopPairIndex >= 0) host->OnDesktopPairSample(sample, self.desktopPairIndex);
+            if (self.desktopPairIndex >= 0) host->OnDesktopPairSample(sample, self);
             else host->OnSample(sample);
         }
         if (@available(macOS 13.0, *)) {
@@ -915,11 +930,11 @@ void Host::Run() {
                 reconfigure = false;
                 const auto result = RunCapture(recoveryDeadline);
                 if (result == CaptureResult::Ended || Stopping()) break;
-                if (result == CaptureResult::Reconfigure) continue;
                 if (result == CaptureResult::Failed || !HasCapturePermission()) {
                     status.store(-2);
                     break;
                 }
+                if (result == CaptureResult::Reconfigure) continue;
                 if (recoveryDeadline == 0) {
                     ReleaseInput();
                     wakeDisplay();
@@ -971,18 +986,31 @@ void Host::HidePrivacyScreen() {
 
 CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
     if (@available(macOS 12.3, *)) {
-        const auto captureFailure = [&](NSError* error) {
+        const auto captureFailure = [&](std::initializer_list<NSError*> errors, bool paired = false, bool starting = false) {
             if (Stopping()) return CaptureResult::Ended;
-            const bool captureError = [error.domain isEqualToString:SCStreamErrorDomain];
-            if (captureError && error.code == SCStreamErrorUserStopped) return CaptureResult::Ended;
-            if ((captureError && (error.code == SCStreamErrorUserDeclined || error.code == SCStreamErrorMissingEntitlements)) ||
-                !HasCapturePermission()) return CaptureResult::Failed;
+            // Either display can be stopped while the other one reports an unrelated error.
+            bool denied = false;
             bool stoppedBySystem = false;
+            for (NSError* error : errors) {
+                if (![error.domain isEqualToString:SCStreamErrorDomain]) continue;
+                if (error.code == SCStreamErrorUserStopped) return CaptureResult::Ended;
+                if (error.code == SCStreamErrorUserDeclined || error.code == SCStreamErrorMissingEntitlements) denied = true;
 #if defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 150000
-            if (@available(macOS 15.0, *)) {
-                stoppedBySystem = captureError && error.code == SCStreamErrorSystemStoppedStream;
-            }
+                if (@available(macOS 15.0, *)) {
+                    if (error.code == SCStreamErrorSystemStoppedStream) stoppedBySystem = true;
+                }
 #endif
+            }
+            if (denied || !HasCapturePermission()) return CaptureResult::Failed;
+            if (paired) {
+                desktopPairRequested = false;
+                return CaptureResult::Reconfigure;
+            }
+            if (starting && hdrActive && !hdrFallback) {
+                hdrFallback = true;
+                hdrActive = false;
+                return CaptureResult::Reconfigure;
+            }
             const auto target = display == kCGNullDirectDisplay ? CGMainDisplayID() : display;
             if (!isExtendedDisplay && (recoveryDeadline != 0 || ScreenIsLocked() ||
                 DisplayUnavailable(target) || stoppedBySystem)) return CaptureResult::Interrupted;
@@ -1029,7 +1057,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(150));
             }
             if (!selected) {
-                return captureFailure(nil);
+                return captureFailure({});
             }
             displays.clear();
             displays.push_back(targetDisplayId);
@@ -1044,8 +1072,8 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                     contentError = error;
                     dispatch_semaphore_signal(ready);
                 }];
-            if (!wait(ready)) return captureFailure(nil);
-            if (!content.displays.count) return captureFailure(contentError);
+            if (!wait(ready)) return captureFailure({});
+            if (!content.displays.count) return captureFailure({contentError});
             displays.clear();
             const auto primary = CGMainDisplayID();
             for (SCDisplay* screen in content.displays) displays.push_back(screen.displayID);
@@ -1106,11 +1134,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
         if (!selected || (privacyRequested && !filter)) return CaptureResult::Failed;
         if (!SetupEncoder()) {
             ResetEncoder();
-            if (paired) {
-                desktopPairRequested = false;
-                return CaptureResult::Reconfigure;
-            }
-            return captureFailure(nil);
+            return captureFailure({}, paired);
         }
         auto* config = [SCStreamConfiguration new];
         if (paired) {
@@ -1175,7 +1199,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             dispatch_source_set_timer(frameTimer, dispatch_time(DISPATCH_TIME_NOW, interval),
                                       interval, interval / 10);
             dispatch_source_set_event_handler(frameTimer, ^{
-                if (!output.captureError && lastImage &&
+                if (output.activeHost && lastImage &&
                     encodesInFlight.load(std::memory_order_seq_cst) < maxEncodesInFlight) {
                     Encode(lastImage, pendingPts);
                 }
@@ -1205,7 +1229,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
         bool startCompleted = wait(started);
         SCStream* secondaryStream = nil;
         OsmiumCaptureOutput* secondaryOutput = nil;
-        if (paired && startCompleted && captureOK && !Stopping() && secondary) {
+        if (paired && startCompleted && captureOK && !Stopping() && !output.captureError && secondary) {
             auto* secondaryConfig = [SCStreamConfiguration new];
             secondaryConfig.width = desktopPairCaptureSize.width[1];
             secondaryConfig.height = desktopPairCaptureSize.height[1];
@@ -1216,6 +1240,8 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             secondaryOutput = [OsmiumCaptureOutput new];
             secondaryOutput.host = this;
             secondaryOutput.desktopPairIndex = 1;
+            secondaryOutput.pairedOutput = output;
+            output.pairedOutput = secondaryOutput;
             auto* secondaryFilter = [[SCContentFilter alloc] initWithDisplay:secondary excludingWindows:@[]];
             secondaryStream = [[SCStream alloc] initWithFilter:secondaryFilter configuration:secondaryConfig delegate:secondaryOutput];
             captureOK = NO;
@@ -1228,10 +1254,11 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                 }];
                 startCompleted = wait(secondaryReady);
             }
-        } else if (paired) {
+        } else if (paired && startCompleted) {
             captureOK = NO;
         }
-        if (startCompleted && captureOK && !Stopping()) {
+        const bool running = startCompleted && captureOK && !Stopping();
+        if (running) {
             if (privacyRequested && !privacyScreen && !ShowPrivacyScreen()) {
                 privacyRequested = false;
                 reconfigure = true;
@@ -1239,14 +1266,11 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             const auto startedAt = MobileTransport::NowMillis();
             auto lastRx = startedAt;
             auto nextStatus = lastRx;
+            int startupRetries = 0;
             std::vector<uint8_t> packet;
             while (!Stopping() && !reconfigure) {
                 @autoreleasepool {
-                    if (NSError* error = output.captureError ?: secondaryOutput.captureError) {
-                        if (paired) desktopPairRequested = false;
-                        result = paired ? CaptureResult::Reconfigure : captureFailure(error);
-                        break;
-                    }
+                    if (output.captureError || secondaryOutput.captureError) break;
                     const int received = transport.ReceiveEncrypted(packet, 25);
                     const auto now = MobileTransport::NowMillis();
                     if (Stopping() || received < 0 || now - lastRx >= (OnRelay() ? 35000 : 15000)) break;
@@ -1334,24 +1358,28 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                         SendStatus();
                         nextStatus = now + 2000;
                     }
+                    // FEC can repair the first frame without an IDR request, and a static desktop may stay idle.
+                    if (!this->config.fixedFrameRate && !reconfigure && status.load() == 0 &&
+                        startupRetries < 3 && hasCaptureFrame.load() && forceKey.load()) {
+                        const auto failedAt = lastVideoSendFailureMs.load();
+                        if (failedAt && now >= std::max(failedAt, lastKeyRequest) + 300) {
+                            ++startupRetries;
+                            lastKeyRequest = now;
+                            dispatch_async(samples, ^{
+                                if (output.activeHost &&
+                                    status.load() == 0 && forceKey.load()) EncodeLatestAsKeyFrame();
+                            });
+                        }
+                    }
                 }
             }
             if (!Stopping() && reconfigure && result == CaptureResult::Ended) result = CaptureResult::Reconfigure;
-        } else if (!Stopping()) {
-            NSError* error = startCompleted && startError ? startError : outputError;
-            if (!error) error = output.captureError;
-            result = captureFailure(error);
-            if (paired && !Stopping()) {
-                desktopPairRequested = false;
-                result = CaptureResult::Reconfigure;
-            }
-            const bool accessDenied = [error.domain isEqualToString:SCStreamErrorDomain] &&
-                (error.code == SCStreamErrorUserDeclined || error.code == SCStreamErrorMissingEntitlements);
-            if (result != CaptureResult::Ended && hdrActive && !hdrFallback && !accessDenied && HasCapturePermission()) {
-                hdrFallback = true;
-                hdrActive = false;
-                result = CaptureResult::Reconfigure;
-            }
+        }
+        NSError* primaryError = output.captureError;
+        NSError* secondaryError = secondaryOutput.captureError;
+        if (!running || primaryError || secondaryError) {
+            result = captureFailure({startCompleted ? startError : nil, outputError, primaryError, secondaryError},
+                                    paired, !running);
         }
         if (frameTimer) dispatch_source_cancel(frameTimer);
         @synchronized (output) { output.host = nullptr; }
@@ -1393,6 +1421,8 @@ void Host::ResetEncoder() {
             desktopPairPool = nullptr;
         }
         lastDesktopPairFrameUs = 0;
+        desktopPairPts = kCMTimeInvalid;
+        desktopPairPending = false;
         lastPts = kCMTimeInvalid;
         pendingPts = kCMTimeInvalid;
         forceKey.store(true);
@@ -1452,14 +1482,16 @@ bool Host::SetupEncoder() {
     } else if (config.encoder == 2) {
         specification[(__bridge NSString*)kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder] = @NO;
     }
-    if (!pathBitrate || routeAtEncode != route) {
+    int initialBitrate = pathBitrate.load();
+    if (!initialBitrate || routeAtEncode != route) {
         const bool wanDirect = !relay && route != static_cast<int>(TransportRoute::LanIPv4);
-        pathBitrate = wanDirect ? video::StartWanBitrateKbps(ceiling) : ceiling;
+        initialBitrate = wanDirect ? video::StartWanBitrateKbps(ceiling) : ceiling;
         ResetBitratePath(route, MobileTransport::NowMillis());
-    } else {
-        if (pathBitrate > ceiling) bitrateProbe.Reset(MobileTransport::NowMillis());
-        pathBitrate = std::min(pathBitrate, ceiling);
+    } else if (initialBitrate > ceiling) {
+        bitrateProbe.Reset(MobileTransport::NowMillis());
+        initialBitrate = ceiling;
     }
+    pathBitrate.store(initialBitrate);
     const bool wantHdr = !paired && profile.enableHdr != 0 && hostHdrEnabled && !hdrFallback;
     const auto preferred = profile.codecPreference > 0 ? profile.codecPreference : config.codec;
     const auto tryCodec = [&](const video::VideoMode& candidate, CMVideoCodecType format) {
@@ -1496,7 +1528,7 @@ bool Host::SetupEncoder() {
             VTSessionSetProperty(encoder, kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse);
             const auto rateResult = VTSessionSetProperty(encoder, kVTCompressionPropertyKey_ExpectedFrameRate,
                                                          (__bridge CFNumberRef)@(candidate.fps));
-            VTSessionSetProperty(encoder, kVTCompressionPropertyKey_AverageBitRate, (__bridge CFNumberRef)@(pathBitrate * 1000));
+            VTSessionSetProperty(encoder, kVTCompressionPropertyKey_AverageBitRate, (__bridge CFNumberRef)@(initialBitrate * 1000));
             // On direct paths, avoid periodic multi-frame-sized keyframes; recover from loss via IDR/NACK requests.
             VTSessionSetProperty(encoder, kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration,
                                  (__bridge CFNumberRef)@(relay ? 2 : 0));
@@ -1585,7 +1617,7 @@ void Host::OnSample(CMSampleBufferRef sample) {
     AcceptVideoFrame(image, CMSampleBufferGetPresentationTimeStamp(sample));
 }
 
-void Host::OnDesktopPairSample(CMSampleBufferRef sample, int index) {
+void Host::OnDesktopPairSample(CMSampleBufferRef sample, OsmiumCaptureOutput* output) {
     if (Stopping() || !CMSampleBufferIsValid(sample) || !desktopPairPool) return;
     auto attachments = CMSampleBufferGetSampleAttachmentsArray(sample, false);
     if (attachments && CFArrayGetCount(attachments)) {
@@ -1593,6 +1625,7 @@ void Host::OnDesktopPairSample(CMSampleBufferRef sample, int index) {
         auto* status = (NSNumber*)info[SCStreamFrameInfoStatus];
         if (status && status.integerValue != SCFrameStatusComplete) return;
     }
+    const int index = output.desktopPairIndex;
     auto image = CMSampleBufferGetImageBuffer(sample);
     if (!image || CVPixelBufferGetPixelFormatType(image) != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
         CVPixelBufferGetWidth(image) != static_cast<size_t>(desktopPairCaptureSize.width[index]) ||
@@ -1600,10 +1633,27 @@ void Host::OnDesktopPairSample(CMSampleBufferRef sample, int index) {
     CVPixelBufferRetain(image);
     if (desktopPairFrames[index]) CVPixelBufferRelease(desktopPairFrames[index]);
     desktopPairFrames[index] = image;
-    if (!desktopPairFrames[0] || !desktopPairFrames[1]) return;
+    desktopPairPts = CMSampleBufferGetPresentationTimeStamp(sample);
+    if (!desktopPairFrames[0] || !desktopPairFrames[1] || desktopPairPending) return;
 
     const uint64_t now = MobileTransport::NowMicros();
-    if (lastDesktopPairFrameUs != 0 && now - lastDesktopPairFrameUs + 500 < 1'000'000ULL / fps) return;
+    const uint64_t due = lastDesktopPairFrameUs + 1'000'000ULL / fps;
+    if (lastDesktopPairFrameUs != 0 && now + 500 < due) {
+        // Idle samples need not arrive. Coalesce changes until the next frame deadline.
+        desktopPairPending = true;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (due - now) * NSEC_PER_USEC), samples, ^{
+            // Teardown detaches this output before resetting the sample queue.
+            if (auto* host = output.activeHost) host->ComposeDesktopPair();
+        });
+        return;
+    }
+    ComposeDesktopPair();
+}
+
+void Host::ComposeDesktopPair() {
+    desktopPairPending = false;
+    if (Stopping() || !desktopPairPool) return;
+    const uint64_t now = MobileTransport::NowMicros();
     NSDictionary* poolOptions = @{(__bridge NSString*)kCVPixelBufferPoolAllocationThresholdKey: @(maxEncodesInFlight + 3)};
     CVPixelBufferRef composite = nullptr;
     if (CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nullptr, desktopPairPool,
@@ -1639,7 +1689,7 @@ void Host::OnDesktopPairSample(CMSampleBufferRef sample, int index) {
     CVPixelBufferUnlockBaseAddress(composite, 0);
     if (copied) {
         lastDesktopPairFrameUs = now;
-        AcceptVideoFrame(composite, CMSampleBufferGetPresentationTimeStamp(sample));
+        AcceptVideoFrame(composite, desktopPairPts);
     }
     CVPixelBufferRelease(composite);
 }
@@ -1770,6 +1820,15 @@ void Host::ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& pa
     }
 }
 
+void Host::EncodeLatestAsKeyFrame() {
+    if (Stopping()) return;
+    forceKey.store(true);
+    if (!encoder || !lastImage) return;
+    hasPendingFrame = false;
+    pendingEncode.store(false, std::memory_order_seq_cst);
+    Encode(lastImage, kCMTimeInvalid);
+}
+
 void Host::Encode(CVPixelBufferRef image, CMTime pts) {
     if (Stopping() || !encoder) return;
     const int route = transport.GetRoute();
@@ -1783,7 +1842,8 @@ void Host::Encode(CVPixelBufferRef image, CMTime pts) {
     if (limitUpdate > 0) bitrate.store(limitUpdate);
     const int ceiling = bitrate.load();
     bitrateProbe.CheckTimeout(now);
-    int target = pathBitrate;
+    const int currentBitrate = pathBitrate.load();
+    int target = currentBitrate;
     if (target > ceiling) {
         target = ceiling;
         bitrateProbe.Reset(now);
@@ -1807,17 +1867,17 @@ void Host::Encode(CVPixelBufferRef image, CMTime pts) {
         const auto lastFailure = lastVideoSendFailureMs.load();
         const bool pressured = lastFailure && now >= lastFailure && now - lastFailure < 600;
         const bool delay = pathBaselineRttMs && rtt >= pathBaselineRttMs + std::max(90U, pathBaselineRttMs / 2);
-        target = bitrateProbe.Observe(now, rtt, loss, trafficKbps, target, pathBitrate, ceiling, false, pressured || delay);
+        target = bitrateProbe.Observe(now, rtt, loss, trafficKbps, target, currentBitrate, ceiling, false, pressured || delay);
         if ((loss >= 50U || (delay && loss >= 10U) || (pressured && loss >= 20U)) &&
             now - lastBitrateChange >= 800) {
-            target = std::min(target, std::max(500, pathBitrate * 3 / 4));
+            target = std::min(target, std::max(500, currentBitrate * 3 / 4));
             bitrateProbe.Cut(now);
         }
     }
-    if (target != pathBitrate) {
+    if (target != currentBitrate) {
         if (VTSessionSetProperty(encoder, kVTCompressionPropertyKey_AverageBitRate,
             (__bridge CFNumberRef)@(target * 1000)) == noErr) {
-            pathBitrate = target;
+            pathBitrate.store(target);
             lastBitrateChange = now;
         } else {
             bitrateProbe.Cut(now);
@@ -1937,6 +1997,7 @@ void Host::SendFrame(CMSampleBufferRef sample) {
         if (chunks >= 2) key.data = annexB;
         else key.data.clear();
     }
+    size_t sentChunks = 0;
     for (size_t i = 0; i < chunks && !Stopping(); ++i) {
         if (transport.GetRoute() != route) {
             forceKey.store(true);
@@ -1947,6 +2008,7 @@ void Host::SendFrame(CMSampleBufferRef sample) {
         const size_t len = std::min(chunkSize, annexB.size() - offset);
         std::memcpy(packet.data() + sizeof(*hdr), annexB.data() + offset, len);
         if (transport.SendEncrypted(Type::VideoChunk, packet.data(), sizeof(*hdr) + len)) {
+            ++sentChunks;
             sentVideoBytes.fetch_add(len, std::memory_order_relaxed);
         } else {
             lastVideoSendFailureMs.store(MobileTransport::NowMillis());
@@ -1960,8 +2022,9 @@ void Host::SendFrame(CMSampleBufferRef sample) {
         std::vector<uint8_t> fecPacket(sizeof(proto::VideoFecHeader) + shardBytes);
         auto* fh = reinterpret_cast<proto::VideoFecHeader*>(fecPacket.data());
         const bool paceWan = !relay && !lan;
+        const int pacingBitrate = pathBitrate.load();
         const uint64_t rateKbps = paceWan ? video::WanPacingRateKbps(
-            std::max(500, pathBitrate > 0 ? pathBitrate : bitrate.load()), congLevel) : 0;
+            std::max(500, pacingBitrate > 0 ? pacingBitrate : bitrate.load()), congLevel) : 0;
         video::WanPacketPacer pacer;
         size_t pi = 0;
         for (const auto& blk : fecPlan.blocks) {
@@ -1999,6 +2062,8 @@ void Host::SendFrame(CMSampleBufferRef sample) {
             }
         }
     }
+    // In-flight delta frames cannot replace an incomplete initial keyframe.
+    if (!keyframe || sentChunks != chunks || Stopping()) return;
     int32_t starting = 0;
     status.compare_exchange_strong(starting, 1);
 }
@@ -2227,15 +2292,7 @@ void Host::Process(const std::vector<uint8_t>& packet) {
         const uint64_t now = MobileTransport::NowMillis();
         if (now - lastKeyRequest < 300) return;
         lastKeyRequest = now;
-        dispatch_async(samples, ^{
-            // Recover a lost first frame even if the desktop has not changed.
-            forceKey.store(true);
-            if (encoder && lastImage) {
-                hasPendingFrame = false;
-                pendingEncode.store(false, std::memory_order_seq_cst);
-                Encode(lastImage, kCMTimeInvalid);
-            }
-        });
+        dispatch_async(samples, ^{ EncodeLatestAsKeyFrame(); });
     } else if (type == Type::VideoKeyChunkNack && len >= proto::kVideoKeyChunkNackHeaderSize) {
         const uint64_t now = MobileTransport::NowMillis();
         const auto* nack = reinterpret_cast<const proto::VideoKeyChunkNackPayload*>(data);
@@ -2323,14 +2380,7 @@ void Host::Process(const std::vector<uint8_t>& packet) {
         }
         if ((!cacheHit || capHit || retransmit.empty()) && now - lastKeyRequest >= 300) {
             lastKeyRequest = now;
-            dispatch_async(samples, ^{
-                forceKey.store(true);
-                if (encoder && lastImage) {
-                    hasPendingFrame = false;
-                    pendingEncode.store(false, std::memory_order_seq_cst);
-                    Encode(lastImage, kCMTimeInvalid);
-                }
-            });
+            dispatch_async(samples, ^{ EncodeLatestAsKeyFrame(); });
         }
     }
     if (viewOnly || Stopping()) return;

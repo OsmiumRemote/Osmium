@@ -79,6 +79,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
   Offset _scrollRemainder = Offset.zero;
   ({NativeVideoGeometryEvent geometry, int textureId})? _presentedFrame;
   NativeVideoGeometryEvent? _pendingGeometry;
+  Timer? _geometryRetry;
   int? _fittedTexture;
 
   @override
@@ -325,6 +326,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
 
   @override
   void dispose() {
+    _geometryRetry?.cancel();
     unawaited(_closeRequest?.cancel());
     widget.window?.removeListener(_windowChanged);
     widget.window?.setClipboardWatch(false);
@@ -438,11 +440,15 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
 
   void _presentAfterLayout(NativeVideoGeometryEvent geometry) {
     if (identical(_pendingGeometry, geometry)) return;
+    _geometryRetry?.cancel();
     _pendingGeometry = geometry;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted || _closing || !identical(_session.videoGeometry, geometry)) {
-        return;
-      }
+
+    bool current() => mounted && !_closing &&
+        _session.textureId == geometry.textureId &&
+        identical(_session.videoGeometry, geometry);
+
+    Future<void> present(int attempt) async {
+      if (!current()) return;
       final shouldFit = _fittedTexture != geometry.textureId &&
           !_fullScreen &&
           !_session.isExtendedDisplay &&
@@ -452,14 +458,21 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
         geometry,
         fitToolbarHeight: shouldFit ? 52 : null,
       );
-      if (textureId == null ||
-          !mounted ||
-          _closing ||
-          _session.textureId != geometry.textureId) {
+      if (!current()) return;
+      if (textureId == null) {
+        // Frames of the same size replace the pending buffer without a new event.
+        if (attempt < 3) {
+          _geometryRetry = Timer(
+            Duration(milliseconds: 50 << attempt),
+            () => present(attempt + 1),
+          );
+        } else {
+          // Let the next session refresh retry even if the frame size hasn't changed.
+          _pendingGeometry = null;
+        }
         return;
       }
       if (shouldFit) _fittedTexture = geometry.textureId;
-      if (!identical(_session.videoGeometry, geometry)) return;
       setState(() {
         _presentedFrame = (geometry: geometry, textureId: textureId);
       });
@@ -470,7 +483,9 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
           unawaited(bridge.discardSupersededVideoTextures(geometry));
         }
       });
-    });
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => present(0));
   }
 
   Widget _video(BuildContext context) {
