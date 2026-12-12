@@ -250,6 +250,7 @@ namespace
             if (diff > 0)
             {
                 const uint32_t shift = static_cast<uint32_t>(diff);
+                m_Position += shift;
                 if (shift >= 256U)
                 {
                     m_Window[0] = 1ULL;
@@ -290,6 +291,13 @@ namespace
         }
 
 
+        // Only for accepted actions. The shared sequence can wrap many times
+        // between audio requests, so compare positions within the receive stream.
+        uint64_t PositionOf(uint16_t seq) const
+        {
+            return m_Position - static_cast<uint16_t>(m_MaxSeq - seq);
+        }
+
         bool IsNotNewerThan(uint16_t seq) const
         {
             return !m_HasSeq || static_cast<int16_t>(seq - m_MaxSeq) >= 0;
@@ -298,6 +306,7 @@ namespace
     private:
         bool m_HasSeq = false;
         uint16_t m_MaxSeq = 0;
+        uint64_t m_Position = 256; // Leave room for packets preceding the first arrival.
         uint64_t m_Window[4]{};
     };
 
@@ -3568,6 +3577,7 @@ namespace
         constexpr uint64_t kInputSyncSilenceReleaseMs = 3000;
         uint64_t lastInputSyncMs = lastPeerRxMs;
         uint16_t lastMouseMotionEpoch = 0;
+        uint64_t lastAudioPosition = 0;
         uint64_t lastKeyboardInputMs = 0;
         uint32_t lastKeyboardRequest = 0;
         keyboard::ReceiveOrder keyboardOrder;
@@ -3985,6 +3995,12 @@ namespace
                 {
                     if (ctx->isExtendedDisplay) continue;
                     const auto* p = reinterpret_cast<const proto::ControlVirtualAudioPayload*>(plain.data());
+                    if ((p->hdr.flags & proto::kAppFlagHasActionSeq) && p->hdr.reserved)
+                    {
+                        const auto position = ctx->actionDedup.PositionOf(p->hdr.reserved);
+                        if (position <= lastAudioPosition) continue;
+                        lastAudioPosition = position;
+                    }
                     bool spkOk = ctx->virtualUsb.SetVirtualSpeakerEnabled(p->virtualSpeakerEnabled != 0);
                     bool micOk = ctx->virtualUsb.SetVirtualMicEnabled(p->virtualMicEnabled != 0);
                     const bool speakerFailed = p->virtualSpeakerEnabled && !spkOk;
@@ -4731,6 +4747,7 @@ namespace
         ClientMicCapture micCapture;
         std::mutex micMutex;
         uint16_t micRequestSeq = 0;
+        uint16_t lastAudioSeq = 0;
         std::string micDeviceId;
         std::atomic<uint16_t> activeMicSeq{0};
         std::atomic<uint64_t> micDeadlineMs{0};
@@ -5632,6 +5649,12 @@ namespace
         auto* hdr = reinterpret_cast<proto::AppPacketHeader*>(payload);
         hdr->flags |= proto::kAppFlagHasActionSeq;
         hdr->reserved = AllocateActionSeq(ctx);
+        if (type == proto::AppPacketType::ControlVirtualAudio)
+        {
+            // Never reuse the sequence the host is still echoing after a full wrap.
+            if (hdr->reserved == ctx->lastAudioSeq) hdr->reserved = AllocateActionSeq(ctx);
+            ctx->lastAudioSeq = hdr->reserved;
+        }
 
         ctx->transport->SendEncrypted(type, payload, payloadLen);
 
