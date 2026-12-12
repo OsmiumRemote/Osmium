@@ -446,12 +446,14 @@ public sealed partial class P2PCoordinator : IDisposable
                 }
 
 
+                string advertisedVideo = relayOnly ? "[]" : localCandidatesJson;
+                string advertisedAudio = relayOnly ? "[]" : localAudioCandidatesJson;
                 if (!await _signaling.SendConnectAuthVerifiedAsync(
                         args.SessionId,
                         args.ClientDeviceId,
                         AppVersionInfo.Current,
-                        args.WebRtcRequested ? null : (relayOnly ? "[]" : localCandidatesJson),
-                        args.WebRtcRequested ? null : (relayOnly ? "[]" : localAudioCandidatesJson), fileWorkspace: args.FileTransferOnly))
+                        args.WebRtcRequested ? null : advertisedVideo,
+                        args.WebRtcRequested ? null : advertisedAudio, fileWorkspace: args.FileTransferOnly))
                 {
                     return;
                 }
@@ -609,9 +611,8 @@ public sealed partial class P2PCoordinator : IDisposable
                                 {
                                     if (!await _signaling.SendBridgeCandidatesAsync(
                                             args.SessionId,
-                                            relayOnly ? "[]" : localCandidatesJson,
-                                            relayOnly ? "[]" : localAudioCandidatesJson,
-                                            bridgeTimeout.Token)) return;
+                                            advertisedVideo, advertisedAudio,
+                                            bridgeTimeout.Token, fileWorkspace: args.FileTransferOnly)) return;
                                 }
                             }
 
@@ -872,8 +873,8 @@ public sealed partial class P2PCoordinator : IDisposable
                             {
                                 try
                                 {
-                                    await _signaling.SendBridgeCandidatesAsync(args.SessionId, localCandidatesJson,
-                                        localAudioCandidatesJson);
+                                    await _signaling.SendBridgeCandidatesAsync(args.SessionId, advertisedVideo,
+                                        advertisedAudio, lifetime, fileWorkspace: args.FileTransferOnly);
                                 }
                                 catch
                                 {

@@ -1582,7 +1582,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 }
 
                 // "Direct only" advertises only addresses the peer can reach without punching.
-                string advertisedCandidatesJson = localCandidatesJson;
+                string advertisedCandidatesJson = relayOnly ? "[]" : localCandidatesJson;
                 if (!punchEnabled)
                 {
                     advertisedCandidatesJson = StripPunchCandidates(localCandidatesJson);
@@ -1596,8 +1596,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         sessionId,
                         normalizedTarget,
                         Convert.ToBase64String(challenge.BoundAuth || fileTransferOnly ? BindSignalingAuthTag(aesKey, authTag) : authTag),
-                        relayOnly ? "[]" : advertisedCandidatesJson,
-                        ct, fileWorkspace: fileTransferOnly))
+                        advertisedCandidatesJson, ct, fileWorkspace: fileTransferOnly))
                 {
                     return (false,
                         Tr("Conn_Offline", "Device is offline; please check network connection or server URL"));
@@ -1625,7 +1624,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         {
                             if (!await _signaling.SendBridgeCandidatesAsync(
                                     sessionId,
-                                    relayOnly ? "[]" : advertisedCandidatesJson,
+                                    advertisedCandidatesJson,
                                     ct: ct, fileWorkspace: fileTransferOnly))
                             {
                                 return (false,
@@ -1685,7 +1684,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         {
                             try
                             {
-                                await _signaling.SendBridgeCandidatesAsync(sessionId, localCandidatesJson,
+                                await _signaling.SendBridgeCandidatesAsync(sessionId, advertisedCandidatesJson,
                                     ct: ct, fileWorkspace: fileTransferOnly);
                             }
                             catch
