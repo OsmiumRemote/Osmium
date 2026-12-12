@@ -29,6 +29,15 @@ public sealed partial class P2PCoordinator : IDisposable
     private long _hostVideoWatchdogFrames = -1;
     private long _hostVideoWatchdogLastStatsTickMs;
 
+    private Task RejectTunnelAuthAsync(IncomingConnectEventArgs args, int result)
+    {
+        bool invalid = result == -1;
+        string reason = invalid ? "Tunnel access code verification failed" : "Tunnel authentication timed out";
+        _log.Warn($"Rejected incoming connection from {args.ClientDeviceId}: {reason}");
+        return _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId,
+            invalid ? "INVALID_ACCESS_CODE" : "AUTH_TIMEOUT", reason);
+    }
+
     private void OnIncomingConnect(IncomingConnectEventArgs args)
     {
         _ = Task.Run(() => HandleIncomingConnectAsync(args));
@@ -343,7 +352,7 @@ public sealed partial class P2PCoordinator : IDisposable
                     {
                         authMsg = await authTcs.Task;
                     }
-                    catch (OperationCanceledException)
+                    catch (OperationCanceledException) when (!lifetime.IsCancellationRequested)
                     {
                         _log.Warn($"Timed out waiting for access code auth from {args.ClientDeviceId}");
                         return;
@@ -446,12 +455,14 @@ public sealed partial class P2PCoordinator : IDisposable
                 }
 
 
+                string advertisedVideo = relayOnly ? "[]" : localCandidatesJson;
+                string advertisedAudio = relayOnly ? "[]" : localAudioCandidatesJson;
                 if (!await _signaling.SendConnectAuthVerifiedAsync(
                         args.SessionId,
                         args.ClientDeviceId,
                         AppVersionInfo.Current,
-                        args.WebRtcRequested ? null : (relayOnly ? "[]" : localCandidatesJson),
-                        args.WebRtcRequested ? null : (relayOnly ? "[]" : localAudioCandidatesJson), fileWorkspace: args.FileTransferOnly))
+                        args.WebRtcRequested ? null : advertisedVideo,
+                        args.WebRtcRequested ? null : advertisedAudio, fileWorkspace: args.FileTransferOnly))
                 {
                     return;
                 }
@@ -526,14 +537,16 @@ public sealed partial class P2PCoordinator : IDisposable
                         {
                             offer = await webrtcOfferTcs.Task;
                         }
-                        catch (OperationCanceledException)
+                        catch (OperationCanceledException) when (!lifetime.IsCancellationRequested)
                         {
                             _log.Warn($"Timed out waiting for WebRTC offer for session {args.SessionId}");
                             return;
                         }
                     }
 
+                    lifetime.ThrowIfCancellationRequested();
                     string? answerSdp = await rtc.HandleRemoteOfferAndCreateAnswerAsync(offer.Sdp);
+                    lifetime.ThrowIfCancellationRequested();
                     if (string.IsNullOrWhiteSpace(answerSdp))
                     {
                         await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId, "TRANSPORT_ERROR",
@@ -563,6 +576,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
                     NativeMethods.Osmium_SetTransportKcpEnabled(transport, 0);
 
+                    lifetime.ThrowIfCancellationRequested();
                     int rtcAuthOk = NativeMethods.Osmium_WaitClientAuthHost(
                         transport,
                         tempTag,
@@ -574,13 +588,10 @@ public sealed partial class P2PCoordinator : IDisposable
                     CryptographicOperations.ZeroMemory(aesKey);
                     aesKey = null;
 
+                    lifetime.ThrowIfCancellationRequested();
                     if (rtcAuthOk != 1)
                     {
-                        _log.Warn(
-                            $"Rejected incoming WebRTC connection from {args.ClientDeviceId}: tunnel auth failed or timed out");
-                        await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId,
-                            "INVALID_ACCESS_CODE",
-                            "Tunnel access code verification failed");
+                        await RejectTunnelAuthAsync(args, rtcAuthOk);
                         return;
                     }
                 }
@@ -609,16 +620,15 @@ public sealed partial class P2PCoordinator : IDisposable
                                 {
                                     if (!await _signaling.SendBridgeCandidatesAsync(
                                             args.SessionId,
-                                            relayOnly ? "[]" : localCandidatesJson,
-                                            relayOnly ? "[]" : localAudioCandidatesJson,
-                                            bridgeTimeout.Token)) return;
+                                            advertisedVideo, advertisedAudio,
+                                            bridgeTimeout.Token, fileWorkspace: args.FileTransferOnly)) return;
                                 }
                             }
 
                             bridge = await bridgeReadyTcs.Task;
                             bridgeReadyReached = true;
                         }
-                        catch (OperationCanceledException)
+                        catch (OperationCanceledException) when (!lifetime.IsCancellationRequested)
                         {
                             _log.Warn($"Timed out waiting for bridge candidates for session {args.SessionId}");
                             return;
@@ -872,8 +882,8 @@ public sealed partial class P2PCoordinator : IDisposable
                             {
                                 try
                                 {
-                                    await _signaling.SendBridgeCandidatesAsync(args.SessionId, localCandidatesJson,
-                                        localAudioCandidatesJson);
+                                    await _signaling.SendBridgeCandidatesAsync(args.SessionId, advertisedVideo,
+                                        advertisedAudio, lifetime, fileWorkspace: args.FileTransferOnly);
                                 }
                                 catch
                                 {
@@ -1016,6 +1026,7 @@ public sealed partial class P2PCoordinator : IDisposable
                     int hostAuthTimeoutMs = transportRoute == 4
                         ? 12000
                         : (relayFallbackTcs.Task.IsCompleted ? 2500 : 5500);
+                    lifetime.ThrowIfCancellationRequested();
                     int authOk = NativeMethods.Osmium_WaitClientAuthHost(
                         transport,
                         tempTag,
@@ -1024,12 +1035,14 @@ public sealed partial class P2PCoordinator : IDisposable
                         hostAuthTimeoutMs,
                         out negotiatedProfile);
 
+                    lifetime.ThrowIfCancellationRequested();
                     if (!args.FileTransferOnly && authOk == 0 && transportRoute is 2 or 3)
                     {
                         if (await SwitchHostToCloudRelayAsync())
                         {
                             effectiveKcp = false;
                             NativeMethods.Osmium_SetTransportKcpEnabled(transport, 0);
+                            lifetime.ThrowIfCancellationRequested();
                             authOk = NativeMethods.Osmium_WaitClientAuthHost(
                                 transport,
                                 tempTag,
@@ -1043,13 +1056,10 @@ public sealed partial class P2PCoordinator : IDisposable
                     CryptographicOperations.ZeroMemory(aesKey);
                     aesKey = null;
 
+                    lifetime.ThrowIfCancellationRequested();
                     if (authOk != 1)
                     {
-                        _log.Warn(
-                            $"Rejected incoming connection from {args.ClientDeviceId}: tunnel auth failed or timed out");
-                        await _signaling.SendConnectRejectAsync(args.SessionId, args.ClientDeviceId,
-                            "INVALID_ACCESS_CODE",
-                            "Tunnel access code verification failed");
+                        await RejectTunnelAuthAsync(args, authOk);
                         return;
                     }
 
@@ -1346,24 +1356,23 @@ public sealed partial class P2PCoordinator : IDisposable
                     TransportRoute = transportRoute,
                 };
 
-                var hostRecovery = !relayOnly && hostRelayAllowed && transportRoute != 1
-                    ? new DirectRelayRecovery(_signaling, _log, args.SessionId,
-                        SignalingClient.NormalizeServerUrl(_settings.Settings.SignalingServerUrl), sessionToken,
-                        transport, 2, GetEffectiveRelayConnectTimeoutMs(),
-                        hasExistingRelay: () => hostRelay?.ConnectionInfo != null)
-                    : null;
                 var confirmWatchdogCts = new CancellationTokenSource();
                 var videoWatchdogCts = new CancellationTokenSource();
                 var videoWatchdogToken = videoWatchdogCts.Token;
                 lock (_hostLock)
                 {
                     lifetime.ThrowIfCancellationRequested();
+                    _activeHostRecovery = !relayOnly && hostRelayAllowed && transportRoute != 1
+                        ? new DirectRelayRecovery(_signaling, _log, args.SessionId,
+                            SignalingClient.NormalizeServerUrl(_settings.Settings.SignalingServerUrl), sessionToken,
+                            transport, 2, GetEffectiveRelayConnectTimeoutMs(),
+                            hasExistingRelay: () => hostRelay?.ConnectionInfo != null)
+                        : null;
                     _activeHostHandle = hostHandle;
                     _activeHostDisplaySlot = startingDisplaySlot;
                     _activeHostTransport = transport;
                     _activeHostAudioTransport = audioTransport;
                     _activeHostRelay = hostRelay;
-                    _activeHostRecovery = hostRecovery;
                     if (hostAudioRelay != null && _activeHostAudioRelay == null)
                     {
                         _activeHostAudioRelay = hostAudioRelay;
@@ -2015,9 +2024,12 @@ public sealed partial class P2PCoordinator : IDisposable
             return;
         }
 
-        if (notifyPeer && lanSession == null && !string.IsNullOrEmpty(sid) && !string.IsNullOrEmpty(peerId))
+        if (lanSession == null && !string.IsNullOrEmpty(sid))
         {
-            _ = _signaling.SendSessionEndAsync(sid, peerId, notifyEndedReason, role: "host", failed: !wasEstablished);
+            if (notifyPeer && !string.IsNullOrEmpty(peerId))
+                _ = _signaling.SendSessionEndAsync(sid, peerId, notifyEndedReason, role: "host", failed: !wasEstablished);
+            else
+                _signaling.ForgetLiveSession(sid);
         }
 
         StopHostClipboardWatcher();

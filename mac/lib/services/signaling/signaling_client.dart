@@ -787,13 +787,13 @@ class SignalingClient {
     return _state == SignalingConnectionState.connected && _registered;
   }
 
-  void _detachAndCloseSocket(WebSocket? ws) {
+  void _detachAndCloseSocket(WebSocket? ws, {int? code}) {
     if (ws == null) return;
     if (identical(_ws, ws)) {
       _ws = null;
     }
     try {
-      ws.close();
+      ws.close(code);
     } catch (_) {}
   }
 
@@ -807,7 +807,8 @@ class SignalingClient {
     if (!identical(_ws, ws)) return;
     _socketEpoch += 1;
     _connecting = false;
-    _detachAndCloseSocket(ws);
+    // Reconnect signaling without ending an established direct session.
+    _detachAndCloseSocket(ws, code: 4100);
     _scheduleReconnect(immediate: true);
   }
 

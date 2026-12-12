@@ -1816,10 +1816,13 @@ class RemoteSessionController extends ChangeNotifier {
       final peerReady = Completer<bool>();
       if (commit != null) peerReady.complete(true);
       var mediaAllowed = allocation == null || commit != null;
+      var closed = false;
       void ended(String reason) {
+        if (closed) return;
+        closed = true;
         if (!peerReady.isCompleted) {
           peerReady.complete(false);
-        } else {
+        } else if (socketBound && !aborted() && identical(_relayWs, ws)) {
           connectionLost?.call(reason);
         }
       }
@@ -1891,18 +1894,24 @@ class RemoteSessionController extends ChangeNotifier {
       final ready = await peerReady.future.timeout(
         const Duration(seconds: 12),
         onTimeout: () {
-          if (requirePeerReady) return false;
+          if (requirePeerReady || aborted() || !identical(_relayWs, ws)) {
+            peerReady.complete(false);
+            return false;
+          }
           // The peer has not joined the route yet — usually because the host is
           // still finishing its own direct attempts, which on a long-RTT link
           // easily exceeds this window. Dropping the route here is what broke
           // phone -> relay -> PC: keep the socket, bind the transport and let
           // media flow whenever the host shows up (the pre-route behaviour).
-          if (aborted() || !identical(_relayWs, ws)) return false;
           debugPrint(
             '[OsmiumRelay] peer not ready after 12s; keeping route open',
           );
           mediaAllowed = true;
-          return bindNative();
+          final bound = bindNative();
+          // Future.timeout leaves its source pending. Hand subsequent closes
+          // to the live route even if the peer never sends a ready frame.
+          peerReady.complete(bound);
+          return bound;
         },
       );
       if (!ready || aborted() || !identical(_relayWs, ws)) {

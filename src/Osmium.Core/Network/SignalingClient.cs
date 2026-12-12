@@ -1708,7 +1708,7 @@ public sealed partial class SignalingClient : IDisposable
     public async Task SendSessionConfirmAsync(string sessionId)
     {
         if (string.IsNullOrWhiteSpace(sessionId) || _pendingSessionEnds.ContainsKey(sessionId)) return;
-        _liveSessions[sessionId] = (_serverUrl, _deviceId);
+        _liveSessions.TryAdd(sessionId, ((_serverUrl, _deviceId), false));
         if (!_isTransportRegistered) return;
         await SendJsonAsync(new
         {
@@ -1756,7 +1756,7 @@ public sealed partial class SignalingClient : IDisposable
     {
         if (string.IsNullOrWhiteSpace(sessionId)) return;
         ReleaseRelayChannel(sessionId);
-        _liveSessions.TryRemove(sessionId, out _);
+        ForgetLiveSession(sessionId);
         var notice = _pendingSessionEnds.GetOrAdd(sessionId, _ => new SessionEndNotice(
             sessionId, targetDeviceId, reason, role, failed, _serverUrl, _deviceId, Environment.TickCount64 + 120_000));
         if (_pendingSessionEnds.Count > 128)

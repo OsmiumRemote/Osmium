@@ -1430,6 +1430,11 @@ public sealed partial class P2PCoordinator : IDisposable
                         return (true, Tr("Conn_InvalidCode", "Incorrect access code"));
                     }
 
+                    if (string.Equals(rej.Code, "AUTH_TIMEOUT", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return (true, Tr("Conn_AuthTimeout", "Verification timed out"));
+                    }
+
                     if (string.Equals(rej.Code, ApprovalTimeoutCode, StringComparison.OrdinalIgnoreCase))
                     {
                         return (true, Tr("Conn_Timeout", ApprovalTimeoutCode));
@@ -1514,8 +1519,10 @@ public sealed partial class P2PCoordinator : IDisposable
 
                 string encodedNonce = challenge.HostChallengeNonceBase64;
                 bool fileChallenge = encodedNonce.StartsWith(FileWorkspaceSignaling.ChallengePrefix, StringComparison.Ordinal);
-                if (fileTransferOnly && challenge.RelayOnly)
-                    return (false, FileWorkspaceP2pFailure());
+                // The host's authentication deadline expires before the 35s direct retry window.
+                if (challenge.RelayOnly && !relayFallbackAllowed)
+                    return (false, fileTransferOnly ? FileWorkspaceP2pFailure() :
+                        Tr("Conn_ModeRelayRequired", "The target requires a Cloud Relay connection, which the current connection method does not allow"));
                 if (fileChallenge != fileTransferOnly ||
                     (fileTransferOnly && string.IsNullOrWhiteSpace(challenge.SameAccountAuthSecret)))
                     return (false, Tr("FileTransfer_ChannelUnavailable", "The target did not accept the file channel."));
@@ -1546,14 +1553,6 @@ public sealed partial class P2PCoordinator : IDisposable
                 aesKey = DeriveSessionAesKey(clientEcdh, hostPubBytes, sessionToken);
                 authTag = ComputeAccessAuthTag(effectiveCode, sessionToken, challengeNonce, clientPubBytes,
                     hostPubBytes);
-
-                if (challenge.RelayOnly && !relayFallbackAllowed)
-                {
-                    ReportStage(Tr("Conn_ModeAutoFallback",
-                        "Connection method timed out, switching back to Automatic..."));
-                    await RelaxToAutoAsync(ct);
-                    ct.ThrowIfCancellationRequested();
-                }
 
                 relayOnly |= challenge.RelayOnly;
                 if (!relayOnly && _settings.Settings.StunPortOverride <= 0 &&
@@ -1588,7 +1587,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 }
 
                 // "Direct only" advertises only addresses the peer can reach without punching.
-                string advertisedCandidatesJson = localCandidatesJson;
+                string advertisedCandidatesJson = relayOnly ? "[]" : localCandidatesJson;
                 if (!punchEnabled)
                 {
                     advertisedCandidatesJson = StripPunchCandidates(localCandidatesJson);
@@ -1602,8 +1601,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         sessionId,
                         normalizedTarget,
                         Convert.ToBase64String(challenge.BoundAuth || fileTransferOnly ? BindSignalingAuthTag(aesKey, authTag) : authTag),
-                        relayOnly ? "[]" : advertisedCandidatesJson,
-                        ct, fileWorkspace: fileTransferOnly))
+                        advertisedCandidatesJson, ct, fileWorkspace: fileTransferOnly))
                 {
                     return (false,
                         Tr("Conn_Offline", "Device is offline; please check network connection or server URL"));
@@ -1631,7 +1629,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         {
                             if (!await _signaling.SendBridgeCandidatesAsync(
                                     sessionId,
-                                    relayOnly ? "[]" : advertisedCandidatesJson,
+                                    advertisedCandidatesJson,
                                     ct: ct, fileWorkspace: fileTransferOnly))
                             {
                                 return (false,
@@ -1691,7 +1689,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         {
                             try
                             {
-                                await _signaling.SendBridgeCandidatesAsync(sessionId, localCandidatesJson,
+                                await _signaling.SendBridgeCandidatesAsync(sessionId, advertisedCandidatesJson,
                                     ct: ct, fileWorkspace: fileTransferOnly);
                             }
                             catch
@@ -2186,6 +2184,7 @@ public sealed partial class P2PCoordinator : IDisposable
         finally
         {
             pendingCancellation.Dispose();
+            _signaling.ForgetLiveSession(sessionId);
             if (requestSent && !launchedSessionHandledEnd)
             {
                 ReportClientSessionFailure(sessionId, "Client connection failed before session established");
