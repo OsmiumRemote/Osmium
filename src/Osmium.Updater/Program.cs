@@ -120,6 +120,13 @@ internal static class Program
         {
             if (service != null && UpdateTransaction.HasJournal(Root)) await service.StopAsync(progress, token);
             await Task.Run(() => UpdateTransaction.Recover(Root), token);
+            // A service removed or moved since the interruption is no longer ours to start.
+            if (service == null && !WindowsUpdateLocation.OwnsSystemService(Root))
+            {
+                string marker = WindowsUpdateLocation.ServiceRestartPath(Root);
+                ReleaseIndex.RequirePlainPath(marker);
+                File.Delete(marker);
+            }
             return 0;
         }
         finally { if (service != null) await service.RestoreAsync(); }

@@ -43,11 +43,7 @@ internal sealed class InstalledService : IDisposable
 
     internal static InstalledService? Open(string root)
     {
-        if (!WindowsUpdateLocation.OwnsSystemService(root))
-        {
-            if (File.Exists(WindowsUpdateLocation.ServiceRestartPath(root))) throw new InvalidDataException();
-            return null;
-        }
+        if (!WindowsUpdateLocation.OwnsSystemService(root)) return null;
         if (!UpdateTransaction.IsProtectedInstall(root) || !UpdateTransaction.IsElevated) throw new UnauthorizedAccessException();
         nint manager = OpenSCManager(null, null, 1);
         if (manager == 0) throw new Win32Exception();

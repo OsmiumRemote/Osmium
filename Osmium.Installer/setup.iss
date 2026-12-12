@@ -378,6 +378,33 @@ begin
   Result := (ErrorCode = 2) or (ErrorCode = 3); // File or path not found
 end;
 
+// An old uninstaller can leave update data behind after removing both launchers.
+// Keep the backups, but never let their journal replay against a fresh installation.
+function PreserveOrphanedUpdate: Boolean;
+var
+  Backup, Transaction, Restart: String;
+begin
+  Result := False;
+  if not UpdatePathMissing('{app}\{#AppExe}') or
+     not UpdatePathMissing('{app}\updater\Osmium.Updater.exe') then Exit;
+  if (UpdateAttributes(ExpandConstant('{app}')) and $400) <> 0 then Exit;
+  Transaction := ExpandConstant('{app}\.osmium-update');
+  Restart := Transaction + '.restart';
+  Backup := Transaction + '.orphan-' + GetDateTimeString('yyyymmddhhnnsszzz', '', '');
+  if not UpdatePathMissing('{app}\.osmium-update\journal.json') then
+  begin
+    if (UpdateAttributes(Transaction) and $410) <> $10 then Exit; // Plain directory
+    if (UpdateAttributes(Transaction + '\journal.json') and $410) <> 0 then Exit;
+    if not RenameFile(Transaction, Backup) then Exit;
+  end;
+  if not UpdatePathMissing('{app}\.osmium-update.restart') then
+  begin
+    if (UpdateAttributes(Restart) and $410) <> 0 then Exit; // Plain file
+    if not RenameFile(Restart, Backup + '.restart') then Exit;
+  end;
+  Result := True;
+end;
+
 procedure ReleaseInstallLock;
 begin
   if InstallLock <> 0 then
@@ -414,9 +441,12 @@ begin
     if not UpdatePathMissing('{app}\.osmium-update\journal.json') or
        not UpdatePathMissing('{app}\.osmium-update.restart') then
     begin
-      ReleaseInstallLock;
-      Result := CustomMessage('RecoveryPending');
-      Exit;
+      if not PreserveOrphanedUpdate then
+      begin
+        ReleaseInstallLock;
+        Result := CustomMessage('RecoveryPending');
+        Exit;
+      end;
     end;
   end;
   DesktopPath := ExpandConstant('{autodesktop}');
