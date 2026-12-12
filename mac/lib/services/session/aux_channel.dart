@@ -141,6 +141,7 @@ class ClipboardFileProgress {
   final _ranges = <int, List<(int, int)>>{};
   final _fileBytes = <int, int>{};
   int bytes = 0;
+  bool _failed = false;
 
   int get total => manifest.totalBytes;
   int bytesFor(int index) => _fileBytes[index] ?? 0;
@@ -235,6 +236,7 @@ class _ClipboardFileSelection {
   _ClipboardFileSelection(this.revision, this.ownsClipboard, this.stamp);
 
   ClipboardFileManifest? manifest;
+  ClipboardFileProgress? progress;
   final ClipboardStamp stamp;
   late final Uint8List payload;
 
@@ -998,7 +1000,8 @@ class AuxTransferChannel {
     _clipboardRangePastes[pasteId] = (offer, _clipboardPasteDeadline());
     if (allowed()) {
       if (offer.manifest case final manifest?) {
-        final progress = ClipboardFileProgress(manifest);
+        // Finder opens one paste per file. Count acknowledged ranges across the offer.
+        final progress = offer.progress ??= ClipboardFileProgress(manifest);
         _outgoingFileProgress[pasteId] = _ClipboardRangeProgress(progress);
         outgoingClipboardFileProgress?.call('transferring', progress);
       }
@@ -1016,8 +1019,15 @@ class AuxTransferChannel {
     if (state.pending != 0) return;
     _outgoingFileProgress.remove(pasteId);
     final progress = state.progress;
+    progress._failed |= state.expired;
+    if (_outgoingFileProgress.values.any((other) => other.progress == progress)) return;
+    // A normal close doesn't say whether the recipient requested the entire offer.
+    final complete = progress.bytes == progress.total;
+    if ((complete || progress._failed) && _offeredFiles?.progress == progress) {
+      _offeredFiles?.progress = null;
+    }
     outgoingClipboardFileProgress?.call(
-      !state.expired && progress.bytes == progress.total ? 'synced' : 'failed',
+      progress._failed ? 'failed' : complete ? 'synced' : 'offered',
       progress,
     );
   }
@@ -1033,22 +1043,24 @@ class AuxTransferChannel {
     final offset = header.getInt64(13, Endian.little);
     final count = header.getUint32(21, Endian.little);
     if (offset < 0 || count == 0 || count > _maxClipboardRange) return false;
+    final state = _outgoingFileProgress[pasteId];
     Uint8List? bytes;
     try {
       bytes = selection.handles[entry]?.read(offset, count);
     } on FileSystemException {
+      if (state != null) state.progress._failed = true;
       return false;
     }
     if (bytes == null) return false;
     _clipboardRangePastes[pasteId] = (selection, _clipboardPasteDeadline());
     _clipboardRangeResponses++;
-    final state = _outgoingFileProgress[pasteId];
     if (state != null) state.pending++;
     // Close may precede the last data ACK. Only expiry or revocation cancels an in-flight reply.
     unawaited(_sendFileControl(_clipboardRangeData, revision, request, bytes,
         () => canSendClipboardFiles && state?.expired != true)
         .then((sent) {
           if (state == null || _disposed) return;
+          state.progress._failed |= !sent;
           if (sent) state.progress.record(entry, offset, count);
           if (!state.closed) outgoingClipboardFileProgress?.call('transferring', state.progress);
         }).whenComplete(() {
