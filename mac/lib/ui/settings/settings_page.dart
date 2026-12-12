@@ -196,6 +196,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   List<Widget> _general(AppController app) {
     final s = app.settings;
     final save = app.updateSettings;
+    final roots = app.accessibleStandaloneFileRoots;
     return [
       _Group(
         children: [
@@ -353,7 +354,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             _Row(
               icon: CupertinoIcons.folder,
               title: '允许同账号设备传输文件',
-              caption: '同账号设备可在已授权目录内浏览、上传和下载。',
+              footer: OsmiumText(
+                [
+                  '开启后，同账号设备可按系统权限浏览、上传和下载文件。关闭后将断开现有独立文件连接并阻止新连接。',
+                  if (roots.isEmpty)
+                    '当前没有可用目录。'
+                  else ...[
+                    '起始目录：${roots.first}',
+                    '可访问目录：${roots.join('、')} 及其子目录。',
+                    if (Platform.isLinux && roots.contains('/'))
+                      '访问范围包括根目录和挂载的外置盘，部分系统虚拟目录除外。',
+                  ],
+                ].join('\n'),
+                style: MacosTheme.of(context).typography.footnote.copyWith(
+                  color: OsmiumMacTheme.secondaryText(context),
+                ),
+              ),
               trailing: _Switch(
                 label: '允许同账号设备传输文件',
                 value: app.standaloneFileTransferAvailable,

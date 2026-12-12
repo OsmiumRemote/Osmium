@@ -1342,7 +1342,7 @@
   <data name="FileTransfer_StandaloneDenied" xml:space="preserve"><value>对端尚未允许独立文件传输。</value></data>
   <data name="FileTransfer_ChannelUnavailable" xml:space="preserve"><value>无法连接文件通道。</value></data>
   <data name="Host_StandaloneFileTransfer" xml:space="preserve"><value>允许独立文件传输</value></data>
-  <data name="Host_StandaloneFileTransferDescription" xml:space="preserve"><value>允许同一账号的设备单独连接并浏览、上传和下载本机用户文件夹中的文件。</value></data>
+  <data name="Host_StandaloneFileTransferDescription" xml:space="preserve"><value>同账号设备从本机用户文件夹开始，可在系统权限允许的范围内浏览所有就绪的驱动器、上传和下载文件，包括新接入的外置盘和已映射的网络驱动器。关闭后将断开现有独立文件连接并阻止新连接。</value></data>
   <data name="FileTransfer_Title" xml:space="preserve"><value>文件传输</value></data>
   <data name="FileTransfer_LocalComputer" xml:space="preserve"><value>本机</value></data>
   <data name="FileTransfer_Enable" xml:space="preserve"><value>开启文件传输</value></data>

@@ -256,6 +256,7 @@ class AppController extends ChangeNotifier {
   int _standaloneFileDirectoryCheck = 0;
 
   bool get supportsStandaloneFileHost => engine.supportsStandaloneFileHost;
+  List<String> get accessibleStandaloneFileRoots => _accessibleStandaloneFileRoots;
   bool get standaloneFileDirectoryAvailable => _accessibleStandaloneFileRoots.isNotEmpty;
   bool isStandaloneFileDirectoryAvailable(String path) =>
       _accessibleStandaloneFileRoots.contains(path);

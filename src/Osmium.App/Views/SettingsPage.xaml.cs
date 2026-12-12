@@ -701,7 +701,7 @@ public sealed partial class SettingsPage : Page
         RowHostRequireDriverConfirm.Description = LocalizationService.GetString("Host_RowRequireDriverConfirmDesc");
         SecStandaloneFileTransferTitle.Text = LocalizationService.GetString("FileTransfer_Title");
         RowAllowStandaloneFileTransfer.Title = LocalizationService.GetString("Host_StandaloneFileTransfer");
-        RowAllowStandaloneFileTransfer.Description = LocalizationService.GetString("Host_StandaloneFileTransferDescription");
+        StandaloneFileTransferDescription.Text = LocalizationService.GetString("Host_StandaloneFileTransferDescription");
         RowHostAllowFileTransfer.Title = LocalizationService.GetString("Host_RowAllowFileTransfer");
         RowHostAllowFileTransfer.Description = LocalizationService.GetString("Host_RowAllowFileTransferDesc");
         RowHostAllowQuickLaunch.Title = LocalizationService.GetString("Host_RowAllowQuickLaunch");
