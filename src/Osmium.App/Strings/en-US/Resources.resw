@@ -427,6 +427,7 @@
   <data name="Common_On" xml:space="preserve"><value>On</value></data>
   <data name="Common_Off" xml:space="preserve"><value>Off</value></data>
   <data name="Startup_ErrorCaption" xml:space="preserve"><value>Osmium Startup Error</value></data>
+  <data name="Startup_UpdateRecoveryFailed" xml:space="preserve"><value>The updater could not start to recover an interrupted update. Keep the original installation folder intact. Extract the full portable package to a new folder and run Osmium.exe there.</value></data>
   <data name="Startup_ErrorTitleFmt" xml:space="preserve"><value>Osmium failed to start - {0}</value></data>
   <data name="Startup_CrashLogSavedFmt" xml:space="preserve"><value>Crash log saved to:</value></data>
   <data name="Crash_ErrorCaption" xml:space="preserve"><value>Osmium Error</value></data>
@@ -1572,6 +1573,7 @@
   <data name="FastUpdate_Installing" xml:space="preserve"><value>Installing the update</value></data>
   <data name="FastUpdate_Waiting" xml:space="preserve"><value>Waiting for Osmium to become idle</value></data>
   <data name="FastUpdate_Cancel" xml:space="preserve"><value>Cancel and exit</value></data>
+  <data name="FastUpdate_Skip" xml:space="preserve"><value>Skip this update</value></data>
   <data name="FastUpdate_Cancelling" xml:space="preserve"><value>Exiting safely</value></data>
   <data name="FastUpdate_Retry" xml:space="preserve"><value>Retry</value></data>
   <data name="FastUpdate_ServiceRestartFailed" xml:space="preserve"><value>Could not start the service. Retry or repair with the full installer.</value></data>

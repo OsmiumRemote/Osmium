@@ -427,6 +427,7 @@
   <data name="Common_On" xml:space="preserve"><value>开启</value></data>
   <data name="Common_Off" xml:space="preserve"><value>关闭</value></data>
   <data name="Startup_ErrorCaption" xml:space="preserve"><value>Osmium启动错误</value></data>
+  <data name="Startup_UpdateRecoveryFailed" xml:space="preserve"><value>上次更新尚未恢复，更新器无法启动。请保留原安装目录，将完整便携版解压到新目录后运行Osmium.exe。</value></data>
   <data name="Startup_ErrorTitleFmt" xml:space="preserve"><value>Osmium启动失败 - {0}</value></data>
   <data name="Startup_CrashLogSavedFmt" xml:space="preserve"><value>崩溃日志已保存至：</value></data>
   <data name="Crash_ErrorCaption" xml:space="preserve"><value>Osmium运行错误</value></data>
@@ -1572,6 +1573,7 @@
   <data name="FastUpdate_Installing" xml:space="preserve"><value>正在安装更新</value></data>
   <data name="FastUpdate_Waiting" xml:space="preserve"><value>等待Osmium空闲后更新</value></data>
   <data name="FastUpdate_Cancel" xml:space="preserve"><value>取消并退出</value></data>
+  <data name="FastUpdate_Skip" xml:space="preserve"><value>跳过本次更新</value></data>
   <data name="FastUpdate_Cancelling" xml:space="preserve"><value>正在安全退出</value></data>
   <data name="FastUpdate_Retry" xml:space="preserve"><value>重试</value></data>
   <data name="FastUpdate_ServiceRestartFailed" xml:space="preserve"><value>系统辅助服务启动失败。请重试或使用完整安装包修复。</value></data>
