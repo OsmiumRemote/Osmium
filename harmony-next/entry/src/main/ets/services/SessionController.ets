@@ -364,6 +364,15 @@ export class SessionController {
       if (sessionId !== this.sessionId || (peerOffline && this.negotiated)) return;
       this.end(reason.length > 0 ? reason : 'SESSION_ENDED', false);
     };
+    signal.onAccountRevoked = (userId: string) => {
+      const account = this.session;
+      if (account === null || (userId.length > 0 && account.userId !== userId)) return;
+      if (Store.loadSession()?.ltoken === account.ltoken) {
+        Store.saveSession(null);
+        Store.clearDevices();
+      }
+      this.end('ACCOUNT_REVOKED', false);
+    };
     signal.onFatal = (message: string) => {
       this.fail(message);
     };
@@ -1104,6 +1113,7 @@ export class SessionController {
     if (signal !== null) {
       signal.onStateChange = null;
       signal.onSessionEnd = null;
+      signal.onAccountRevoked = null;
       signal.onFatal = null;
       if (notifyServer && this.requestSubmitted) {
         signal.finishSession(this.sessionId, 'CLIENT_CLOSED', failed);

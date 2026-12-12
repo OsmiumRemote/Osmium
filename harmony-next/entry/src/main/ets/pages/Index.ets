@@ -83,6 +83,11 @@ struct Index {
   }
 
   onPageShow(): void {
+    const saved = Store.loadSession();
+    if (this.session !== null) {
+      if (saved === null) this.showSignedOut();
+      else if (saved.ltoken !== this.session.ltoken) this.session = saved;
+    }
     this.history = Store.loadHistory();
     if (Store.getBool('devices_dirty', false)) {
       Store.setBool('devices_dirty', false);
@@ -170,6 +175,7 @@ struct Index {
 
     try {
       const deviceOutcome = await OsmiumApi.fetchDevices(current);
+      if (this.session !== current) return;
       this.loadingDevices = false;
       if (deviceOutcome.ok) {
         this.devices = deviceOutcome.devices;
@@ -199,6 +205,7 @@ struct Index {
       }
 
       const appOutcome = await OsmiumApi.fetchQuickApps(current);
+      if (this.session !== current) return;
       this.loadingApps = false;
       if (appOutcome.ok) {
         this.apps = appOutcome.apps;
@@ -296,6 +303,16 @@ struct Index {
     ThemeManager.apply(next, context);
   }
 
+  private showSignedOut(): void {
+    this.session = null;
+    this.loadingDevices = false;
+    this.loadingApps = false;
+    this.devices = [];
+    this.apps = [];
+    this.showActions = false;
+    this.showLogin = true;
+  }
+
   private logout(): void {
     AlertDialog.show({
       title: this.tr('退出登录'),
@@ -312,10 +329,7 @@ struct Index {
         action: () => {
           Store.saveSession(null);
           Store.clearDevices();
-          this.session = null;
-          this.devices = [];
-          this.apps = [];
-          this.showLogin = true;
+          this.showSignedOut();
           this.syncSystemBars();
           this.toast(this.tr('已退出登录'));
         }

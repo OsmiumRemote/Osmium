@@ -55,6 +55,7 @@ export class ConnectRejectInfo {
 }
 
 interface SignalMessage {
+  userId?: string;
   type?: string;
   sessionId?: string;
   deviceId?: string;
@@ -205,6 +206,7 @@ export class SignalClient {
   onConnectReject: ((info: ConnectRejectInfo) => void) | null = null;
   onSessionEstablished: ((sessionId: string) => void) | null = null;
   onSessionEnd: ((sessionId: string, reason: string, peerOffline: boolean) => void) | null = null;
+  onAccountRevoked: ((userId: string) => void) | null = null;
   onFatal: ((message: string) => void) | null = null;
 
   constructor(deviceId: string, deviceSecret: string, deviceName: string, ltoken: string) {
@@ -545,6 +547,10 @@ export class SignalClient {
         if (this.onRegistered !== null) {
           this.onRegistered(info);
         }
+        break;
+      }
+      case 'account_revoked': {
+        this.onAccountRevoked?.(root.userId ?? '');
         break;
       }
       case 'auth_updated': {
