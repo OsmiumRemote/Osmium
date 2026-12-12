@@ -88,6 +88,7 @@ class StandaloneWorkspaceClient {
       if (data['error'] case final String code) {
         throw FileSystemException(switch (code) {
           'denied' => '目标设备未授权此操作',
+          'volume' => '目标磁盘不支持安全保存文件，请选择其它磁盘',
           'source' || 'changed' => '源文件已经改变，请刷新后重试',
           'busy' => '目标设备正在处理其它文件',
           'disconnected' => '文件通道已断开',
@@ -179,6 +180,10 @@ class StandaloneWorkspaceClient {
 
   Future<void> download(String path, int size, File target) async {
     final root = await target.parent.resolveSymbolicLinks();
+    if (_closed) throw const FileSystemException('文件通道已断开');
+    if (!WorkspaceFileSink.canPublish(target.path)) {
+      throw const FileSystemException('本机磁盘不支持安全保存文件，请选择其它磁盘');
+    }
     final id = _next();
     final job = _downloads[id] = _Download(size, target, root);
     try {

@@ -118,6 +118,7 @@ public sealed partial class FileTransferPage
         "unsupported" => LocalizationService.GetString("FileTransfer_UpdateRemote"),
         "denied" => LocalizationService.GetString("FileTransfer_TransferDenied"),
         "target" => LocalizationService.GetString("FileTransfer_DestinationUnavailable"),
+        "volume" => LocalizationService.GetString("FileTransfer_UnsupportedVolume"),
         "source" or "changed" => LocalizationService.GetString("FileTransfer_SourceUnavailable"),
         "size" => LocalizationService.GetString("FileTransfer_SizeRejected"),
         "busy" => LocalizationService.GetString("FileTransfer_RemoteQueueFull"),

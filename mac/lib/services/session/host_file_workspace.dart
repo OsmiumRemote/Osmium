@@ -126,6 +126,9 @@ class HostFileWorkspace {
           final destination = _availableName(
             _resolve(root, path, file: true, createDirectories: true),
           );
+          if (!WorkspaceFileSink.canPublish(destination)) {
+            throw const _WorkspaceError('volume');
+          }
           job!.destination = destination;
           job.verify = () => _resolve(root, destination, file: true);
           if (await _reply(id, {'path': destination})) return;
