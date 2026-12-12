@@ -1356,24 +1356,23 @@ public sealed partial class P2PCoordinator : IDisposable
                     TransportRoute = transportRoute,
                 };
 
-                var hostRecovery = !relayOnly && hostRelayAllowed && transportRoute != 1
-                    ? new DirectRelayRecovery(_signaling, _log, args.SessionId,
-                        SignalingClient.NormalizeServerUrl(_settings.Settings.SignalingServerUrl), sessionToken,
-                        transport, 2, GetEffectiveRelayConnectTimeoutMs(),
-                        hasExistingRelay: () => hostRelay?.ConnectionInfo != null)
-                    : null;
                 var confirmWatchdogCts = new CancellationTokenSource();
                 var videoWatchdogCts = new CancellationTokenSource();
                 var videoWatchdogToken = videoWatchdogCts.Token;
                 lock (_hostLock)
                 {
                     lifetime.ThrowIfCancellationRequested();
+                    _activeHostRecovery = !relayOnly && hostRelayAllowed && transportRoute != 1
+                        ? new DirectRelayRecovery(_signaling, _log, args.SessionId,
+                            SignalingClient.NormalizeServerUrl(_settings.Settings.SignalingServerUrl), sessionToken,
+                            transport, 2, GetEffectiveRelayConnectTimeoutMs(),
+                            hasExistingRelay: () => hostRelay?.ConnectionInfo != null)
+                        : null;
                     _activeHostHandle = hostHandle;
                     _activeHostDisplaySlot = startingDisplaySlot;
                     _activeHostTransport = transport;
                     _activeHostAudioTransport = audioTransport;
                     _activeHostRelay = hostRelay;
-                    _activeHostRecovery = hostRecovery;
                     if (hostAudioRelay != null && _activeHostAudioRelay == null)
                     {
                         _activeHostAudioRelay = hostAudioRelay;
