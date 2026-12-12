@@ -177,6 +177,10 @@ private final class VideoTexture: NSObject {
   }
 
   func presentGeometry(_ generation: Int64) -> (id: Int64, size: CGSize)? {
+    // A retry can follow a lost reply after the texture was already committed.
+    if pending == nil, presentationGeneration == generation, let displayedSize {
+      return (presentationId, displayedSize)
+    }
     guard let waiting = pending, waiting.geometry == generation else { return nil }
     if let displayedSize, displayedSize != waiting.size {
       let next = VideoPresentationTexture()
