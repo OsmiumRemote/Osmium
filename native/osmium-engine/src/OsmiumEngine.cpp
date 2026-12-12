@@ -3578,6 +3578,7 @@ namespace
         uint64_t lastInputSyncMs = lastPeerRxMs;
         uint16_t lastMouseMotionEpoch = 0;
         uint64_t lastAudioPosition = 0;
+        uint64_t lastDisplayPosition = 0;
         uint64_t lastKeyboardInputMs = 0;
         uint32_t lastKeyboardRequest = 0;
         keyboard::ReceiveOrder keyboardOrder;
@@ -3876,6 +3877,12 @@ namespace
                         continue;
                     }
                     const auto* p = reinterpret_cast<const proto::ControlSwitchDisplayPayload*>(plain.data());
+                    if ((p->hdr.flags & proto::kAppFlagHasActionSeq) && p->hdr.reserved)
+                    {
+                        const auto position = ctx->actionDedup.PositionOf(p->hdr.reserved);
+                        if (position <= lastDisplayPosition) continue;
+                        lastDisplayPosition = position;
+                    }
                     bool changed = false;
                     {
                         std::lock_guard<std::mutex> lock(ctx->cfgMutex);
