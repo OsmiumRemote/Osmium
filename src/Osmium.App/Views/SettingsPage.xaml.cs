@@ -997,6 +997,7 @@ public sealed partial class SettingsPage : Page
         s.HostCaptureAudio = HostCaptureAudioSwitch.IsOn;
         bool inputChanged = s.HostAllowInputControl != HostAllowInputSwitch.IsOn;
         s.HostAllowInputControl = HostAllowInputSwitch.IsOn;
+        if (inputChanged) App.Engine.Coordinator.EnforceHostPermissions();
         s.HostCaptureCursor = HostCaptureCursorSwitch.IsOn;
         s.HostWakeDisplayOnConnect = HostWakeDisplayOnConnectSwitch.IsOn;
         s.HostDisableEnergySaverDuringSession = HostDisableEnergySaverSwitch.IsOn;

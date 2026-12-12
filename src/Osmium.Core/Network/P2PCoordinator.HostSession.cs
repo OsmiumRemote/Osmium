@@ -1082,7 +1082,7 @@ public sealed partial class P2PCoordinator : IDisposable
                                    string.Equals(args.ClientName, "Osmium Web", StringComparison.Ordinal);
                 var hostCfg = CreateHostCaptureConfig(s, requestedViewOnly, isWebClient);
                 bool viewOnly = hostCfg.AllowInputControl == 0;
-                _hostViewOnlySession = viewOnly;
+                pending.StartingWithInput = !viewOnly;
                 _hostRemoteSharedClipboardEnabled = false;
                 _hostRemoteFileTransferEnabled = false;
                 _hostRemoteFileTransferDirection = (int)FileTransferDirection.Bidirectional;
@@ -1286,6 +1286,7 @@ public sealed partial class P2PCoordinator : IDisposable
                         recoveryStunPort, GetEffectiveRelayUpgradeInitialDelayMs(), GetEffectiveRelayUpgradeIntervalMs());
                 }
                 if (!EffectiveAllowRemoteControl || (!viewOnly && !EffectiveAllowInputControl)) return;
+                lifetime.ThrowIfCancellationRequested();
                 if (NativeMethods.Osmium_StartHostSession(transport, in hostCfg, in negotiatedProfile, in callbacks,
                         out startingHostHandle, fixedFrameRate: s.HostFixedFrameRate) == 0 ||
                     startingHostHandle == IntPtr.Zero)
@@ -1293,6 +1294,7 @@ public sealed partial class P2PCoordinator : IDisposable
                     Interlocked.Exchange(ref _hostAuxChannel, null)?.Dispose();
                     return;
                 }
+                lifetime.ThrowIfCancellationRequested();
                 IntPtr hostHandle = startingHostHandle;
 
                 if (s.HostAllowVirtualKeyboard && hostCfg.AllowInputControl != 0)
@@ -1364,6 +1366,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 {
                     lifetime.ThrowIfCancellationRequested();
                     _activeHostHandle = hostHandle;
+                    _hostViewOnlySession = viewOnly;
                     _activeHostDisplaySlot = startingDisplaySlot;
                     _activeHostTransport = transport;
                     _activeHostAudioTransport = audioTransport;
@@ -1605,6 +1608,8 @@ public sealed partial class P2PCoordinator : IDisposable
         lock (_hostLock)
         {
             if (_activeHostHandle != IntPtr.Zero &&
+                _pendingHostSessionInfo != null && EffectiveAllowRemoteControl &&
+                (_hostViewOnlySession || EffectiveAllowInputControl) &&
                 !_hostSessionEstablished &&
                 string.Equals(_activeHostSessionId, sessionId, StringComparison.Ordinal))
             {
@@ -1617,7 +1622,7 @@ public sealed partial class P2PCoordinator : IDisposable
                 _hostConfirmTimeoutCts = null;
                 HostSessionStartedAtUtc = DateTimeOffset.UtcNow;
                 ActiveHostSessionInfo = confirmedHostInfo;
-                auxCh = Volatile.Read(ref _hostAuxChannel);
+                if (!_hostViewOnlySession) auxCh = Volatile.Read(ref _hostAuxChannel);
                 if (_settings.Settings.HostDisableEnergySaverDuringSession)
                     _hostEnergySaverSession = WindowsEnergySaverSession.TryStart(_settings.DataDirectory, _log);
             }
@@ -1640,7 +1645,7 @@ public sealed partial class P2PCoordinator : IDisposable
 
             if (auxCh != null)
             {
-                if (!_hostViewOnlySession) StartHostClipboardWatcher();
+                StartHostClipboardWatcher();
                 SendHostDesktopWallpaper(auxCh);
             }
 
@@ -1787,6 +1792,31 @@ public sealed partial class P2PCoordinator : IDisposable
         catch (ObjectDisposedException)
         {
         }
+    }
+
+    public void EnforceHostPermissions()
+    {
+        if (EffectiveAllowInputControl) return;
+
+        // A native host can be receiving input before its confirmation arrives.
+        lock (_clientLock)
+        {
+            foreach (var peer in _pendingIncomingPeers.Values)
+                if (!peer.ExtendedDisplay && !peer.FileTransferOnly &&
+                    (peer.StartingWithInput || !EffectiveAllowRemoteControl))
+                    CancelSessionLifetime(peer.Lifetime);
+        }
+
+        string? sessionId;
+        lock (_hostLock)
+        {
+            if (_hostViewOnlySession && EffectiveAllowRemoteControl) return;
+            sessionId = _activeHostSessionId;
+            // A late confirmation cannot reinstate a revoked startup while native cleanup runs.
+            _pendingHostSessionInfo = null;
+        }
+        if (sessionId != null)
+            _ = Task.Run(() => StopHostSession(true, "Host permissions changed", expectedSessionId: sessionId));
     }
 
     public void StopHostSession() => StopHostSession(notifyPeer: true, notifyEndedReason: "Host stopped session");

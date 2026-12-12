@@ -548,6 +548,7 @@ public sealed partial class P2PCoordinator : IDisposable
     {
         public TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public volatile bool HandshakeStarted;
+        public volatile bool StartingWithInput;
     }
 
     private readonly Dictionary<string, PendingIncomingPeer> _pendingIncomingPeers =

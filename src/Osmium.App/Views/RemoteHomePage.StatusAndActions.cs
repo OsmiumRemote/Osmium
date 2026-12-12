@@ -236,6 +236,7 @@ public sealed partial class RemoteHomePage : Page
         if (App.Engine.Coordinator.IsHostStreaming) return;
         var s = App.Engine.SettingsService.Settings;
         s.HostAllowInputControl = !s.HostAllowInputControl;
+        App.Engine.Coordinator.EnforceHostPermissions();
         App.Engine.SettingsService.SaveSettings();
         _ = App.Engine.SyncSignalingStatusAsync();
         UpdateDockActionLabels();
