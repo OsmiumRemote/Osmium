@@ -3212,12 +3212,10 @@ class RemoteSessionController extends ChangeNotifier {
     if (next && _hostStatus.requiresSecureDesktopInput) return;
     final ok = await platformBridge.setPointerCapture(next);
     if (_disposed || _sessionHandle == null) return;
-    if (Platform.isIOS) {
-      // UIKit reports the actual lock state through NativePointerCaptureEvent.
-      if (next && !ok) _emitToast(OsmiumI18n.current.connectAnExternalMouseThatSupportsCapture);
-      return;
+    // Both platforms report the actual lock through NativePointerCaptureEvent.
+    if (Platform.isIOS && next && !ok) {
+      _emitToast(OsmiumI18n.current.connectAnExternalMouseThatSupportsCapture);
     }
-    _setPointerCaptureActive(ok);
   }
 
   void _setPointerCaptureActive(bool active) {
@@ -3591,7 +3589,8 @@ class RemoteSessionController extends ChangeNotifier {
     await _auxProgressSub?.cancel();
     _auxProgressSub = null;
 
-    if (_pointerCaptureActive) {
+    // An Android capture request can still be pending when the stream ends.
+    if (_pointerCaptureActive || (Platform.isAndroid && _sessionHandle != null)) {
       _pointerCaptureActive = false;
       await platformBridge.setPointerCapture(false);
     }

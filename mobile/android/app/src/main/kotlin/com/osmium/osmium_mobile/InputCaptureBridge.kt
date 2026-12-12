@@ -152,6 +152,11 @@ class InputCaptureBridge : EventChannel.StreamHandler {
         emitButtonDiff(0)
     }
 
+    fun emitPointerCapture(active: Boolean) {
+        if (!active) releaseCapturedMouseButtons()
+        eventSink?.success(mapOf("kind" to "pointer_capture", "active" to active))
+    }
+
     private fun emitButtonDiff(newState: Int) {
         val sink = eventSink ?: return
         val diff = newState xor lastMouseButtons
