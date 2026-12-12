@@ -692,25 +692,22 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
         if (!isExtended) ...[
           _item('声音', null),
           _item(_session.audioMuted ? '取消静音' : '静音', _session.toggleMute),
-          if (!macHost ||
-              status.speakerMuteSupported ||
-              status.virtualSpeakerActive)
+          if (status.supportsSpeakerToggle)
             _item(
               _session.virtualSpeaker ? '恢复被控端扬声器' : '静音被控端扬声器',
               _session.canToggleVirtualSpeaker
                   ? _session.toggleVirtualSpeaker
                   : null,
             ),
-          _item(
-            _session.micEnabled
-                ? '关闭麦克风'
-                : macHost
-                ? '在主机播放麦克风'
-                : '麦克风直通',
-            _session.canUseMic && (!macHost || status.micPlayback)
-                ? _session.toggleMicPassthrough
-                : null,
-          ),
+          if (status.supportsMic)
+            _item(
+              _session.micEnabled
+                  ? '关闭麦克风'
+                  : status.micPlayback
+                  ? '在被控端播放麦克风'
+                  : '麦克风直通',
+              _session.canUseMic ? _session.toggleMicPassthrough : null,
+            ),
         ],
         _item('剪贴板', null),
         _item(

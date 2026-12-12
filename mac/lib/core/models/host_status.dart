@@ -82,6 +82,10 @@ class HostSessionStatusDto {
   final bool speakerMuteSupported;
   final bool virtualMicActive;
   final bool micPlayback;
+  bool get supportsVirtualMic => platform == 'windows';
+  bool get supportsMic => supportsVirtualMic || micPlayback;
+  bool get supportsSpeakerToggle =>
+      platform == 'windows' || speakerMuteSupported || virtualSpeakerActive;
   final bool screenLocked;
   final bool secureDesktopActive;
   bool get requiresSecureDesktopInput => screenLocked || secureDesktopActive;
@@ -107,7 +111,8 @@ class HostSessionStatusDto {
       }
     }
     return HostSessionStatusDto(
-      platform: (json['platform'] ?? '').toString(),
+      // Windows sends no platform field. An initial, unreported status stays unknown.
+      platform: (json['platform'] ?? 'windows').toString(),
       inputAllowed: json['inputAllowed'] != false,
       activeDisplayIndex: (json['activeDisplayIndex'] as num?)?.toInt() ?? 0,
       nativeWidth: (json['nativeWidth'] as num?)?.toInt() ?? 1920,
