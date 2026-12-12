@@ -1155,6 +1155,9 @@ public sealed partial class P2PCoordinator : IDisposable
             return (false, Tr("Conn_InvalidId", "Please enter a valid target Device ID"));
         }
 
+        if (!fileTransferOnly)
+            viewOnly |= _account.FindPeerDevice(normalizedTarget)?.AllowInput == false;
+
         string ReverseSessionMessage()
             => Tr("Conn_ReverseSession", OsmiumErrorCode.ReverseSession.ToString());
 
