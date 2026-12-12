@@ -419,6 +419,9 @@ class AccountDeviceDto {
   final int sessionStartedAt;
   final int lastActiveAt;
 
+  // Offline snapshots report both permissions as false. The handshake decides on retry.
+  bool get requiresViewOnly => isOnline && allowRemote && !allowInput;
+
   bool get isComputerDevice {
     final lower = osVersion.toLowerCase();
     return !lower.contains('android') &&
