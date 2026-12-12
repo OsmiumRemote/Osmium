@@ -954,7 +954,7 @@ public sealed partial class SignalingClient : IDisposable
                             : string.Empty
                     };
                     if (_pendingSessionEnds.ContainsKey(args.SessionId)) break;
-                    _liveSessions[args.SessionId] = (_serverUrl, _deviceId);
+                    _liveSessions[args.SessionId] = ((_serverUrl, _deviceId), true);
                     SessionEstablishedReceived?.Invoke(args);
                     break;
                 }

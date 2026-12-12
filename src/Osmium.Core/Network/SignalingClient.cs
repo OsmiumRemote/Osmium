@@ -1708,7 +1708,7 @@ public sealed partial class SignalingClient : IDisposable
     public async Task SendSessionConfirmAsync(string sessionId)
     {
         if (string.IsNullOrWhiteSpace(sessionId) || _pendingSessionEnds.ContainsKey(sessionId)) return;
-        _liveSessions[sessionId] = (_serverUrl, _deviceId);
+        _liveSessions.TryAdd(sessionId, ((_serverUrl, _deviceId), false));
         if (!_isTransportRegistered) return;
         await SendJsonAsync(new
         {
