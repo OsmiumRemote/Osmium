@@ -36,24 +36,27 @@ public sealed partial class QuickLaunchPage : Page
             if (!_inAddWizard) RenderLauncherGrid();
             else UpdateWizardStepVisuals();
         };
-        LocalizationService.LanguageChanged += () => DispatcherQueue.TryEnqueue(() =>
-        {
-            ApplyLocalization();
-            RebuildDeviceFilterCombo();
-            if (_inAddWizard)
-            {
-                UpdateWizardStepVisuals();
-                if (_wizardStep == 0) PopulateWizardHostChoices();
-            }
-            else
-            {
-                RenderLauncherGrid();
-            }
-        });
     }
+
+    private void OnLanguageChanged() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!IsLoaded) return;
+        ApplyLocalization();
+        RebuildDeviceFilterCombo();
+        if (_inAddWizard)
+        {
+            UpdateWizardStepVisuals();
+            if (_wizardStep == 0) PopulateWizardHostChoices();
+        }
+        else
+        {
+            RenderLauncherGrid();
+        }
+    });
 
     private void QuickLaunchPage_Loaded(object sender, RoutedEventArgs e)
     {
+        LocalizationService.LanguageChanged += OnLanguageChanged;
         App.Engine.AccountService.SessionChanged -= OnSessionChanged;
         App.Engine.AccountService.SessionChanged += OnSessionChanged;
         App.Engine.AccountService.SameAccountDevicesChanged -= OnDevicesChanged;
@@ -74,6 +77,7 @@ public sealed partial class QuickLaunchPage : Page
 
     private void QuickLaunchPage_Unloaded(object sender, RoutedEventArgs e)
     {
+        LocalizationService.LanguageChanged -= OnLanguageChanged;
         App.Engine.AccountService.SessionChanged -= OnSessionChanged;
         App.Engine.AccountService.SameAccountDevicesChanged -= OnDevicesChanged;
         App.Engine.Signaling.QuickLaunchAppsSyncReceived -= OnAppsSyncReceived;

@@ -50,11 +50,6 @@ public sealed partial class PeerDevicePage : Page
             _ = UpdateWallpaperAsync();
             UpdateHeroRoundedClip();
         };
-        LocalizationService.LanguageChanged += () => DispatcherQueue.TryEnqueue(() =>
-        {
-            ApplyLocalization();
-            RefreshPeerDeviceState();
-        });
 
         PopupCornerHelper.AttachMenuFlyout(PeerHeaderFlyout, PeerStatePill);
         PopupCornerHelper.AttachMenuFlyout(DockMoreFlyout, HeroCardClipGrid);
@@ -76,6 +71,7 @@ public sealed partial class PeerDevicePage : Page
 
     private void PeerDevicePage_Loaded(object sender, RoutedEventArgs e)
     {
+        LocalizationService.LanguageChanged += OnLanguageChanged;
         App.Engine.AccountService.SameAccountDevicesChanged -= OnDevicesChanged;
         App.Engine.AccountService.SameAccountDevicesChanged += OnDevicesChanged;
         App.Engine.DeviceWallpapers.WallpaperChanged -= OnDeviceWallpaperChanged;
@@ -96,6 +92,7 @@ public sealed partial class PeerDevicePage : Page
 
     private void PeerDevicePage_Unloaded(object sender, RoutedEventArgs e)
     {
+        LocalizationService.LanguageChanged -= OnLanguageChanged;
         App.Engine.AccountService.SameAccountDevicesChanged -= OnDevicesChanged;
         App.Engine.DeviceWallpapers.WallpaperChanged -= OnDeviceWallpaperChanged;
         App.Engine.Coordinator.ConnectCooldownChanged -= OnCooldownChanged;
@@ -155,6 +152,13 @@ public sealed partial class PeerDevicePage : Page
         {
         }
     }
+
+    private void OnLanguageChanged() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!IsLoaded) return;
+        ApplyLocalization();
+        RefreshPeerDeviceState();
+    });
 
     private void ApplyLocalization()
     {
