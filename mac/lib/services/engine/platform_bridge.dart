@@ -347,11 +347,8 @@ class PlatformBridge {
 
   Future<String?> getAppVersion() async {
     final raw = (await _invoke<String>('getAppVersion'))?.trim();
-    if (raw == null || raw.isEmpty) return OsmiumConstants.protocolVersion;
-    if (OsmiumConstants.protocolVersion.startsWith('$raw.')) {
-      return OsmiumConstants.protocolVersion;
-    }
-    return RegExp(r'^[0-9]+\.[0-9]+\.[0-9]+$').hasMatch(raw) ? '$raw.0' : raw;
+    if (raw != null && raw.isNotEmpty) return raw;
+    return Platform.isLinux ? OsmiumConstants.protocolVersion : null;
   }
 
   Stream<NativeInputEvent> get events {
