@@ -491,8 +491,7 @@ float2 Chroma(float4 pos : SV_POSITION) : SV_TARGET {
 
         const bool secureDesktop = targetDeviceName.empty() &&
             (HostSystemAgent::IsSessionLocked() || HostSystemAgent::IsInputDesktopSecure());
-        const bool forceGdi = (GetAdvancedTuning().hostCaptureMode.load(std::memory_order_relaxed) == 1);
-        if (!secureDesktop && !forceGdi && InitDuplication())
+        if (!secureDesktop && InitDuplication())
         {
             OSM_LOG_INFO("HostCapture initialized DXGI Desktop Duplication on display %d (%dx%d)",
                          m_DisplayIndex, m_Width, m_Height);
@@ -1392,6 +1391,7 @@ float2 Chroma(float4 pos : SV_POSITION) : SV_TARGET {
     {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         ReleaseD3DResources();
+        if (GetAdvancedTuning().hostCaptureMode.load(std::memory_order_relaxed) == 1) return false;
 
         ComPtr<IDXGIFactory1> factory;
         if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return false;
