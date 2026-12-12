@@ -145,6 +145,12 @@ class OsmiumSettings {
   final bool autoBitrate;
   final VideoCodecPref codecPref;
 
+  OsmiumSettings get forDecoder {
+    final size = OsmiumConstants.fitDecoderResolution(desiredWidth, desiredHeight);
+    if (size == (desiredWidth, desiredHeight)) return this;
+    return copyWith(desiredWidth: size.$1, desiredHeight: size.$2);
+  }
+
   /// Bitrate ceiling sent to the host. In auto mode it follows resolution and
   /// frame rate (same table as the desktop client); the host's congestion
   /// control then adapts below it to what the link carries.

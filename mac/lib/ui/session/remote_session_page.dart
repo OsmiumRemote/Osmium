@@ -631,14 +631,7 @@ class _RemoteSessionPageState extends ConsumerState<RemoteSessionPage> {
             ),
         ],
         _item('画质', null),
-        for (final (w, h) in [
-          (1280, 720),
-          (1920, 1080),
-          (2560, 1440),
-          (3840, 2160),
-          (5120, 2880),
-          (7680, 4320),
-        ])
+        for (final (w, h) in OsmiumConstants.resolutionPresets)
           _item(
             '${s.desiredHeight == h ? '✓ ' : ''}$w×$h',
             () => _settings(s.copyWith(desiredWidth: w, desiredHeight: h)),

@@ -927,10 +927,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   // 画面
 
   List<Widget> _video(AppController app) {
-    final s = app.settings;
+    final s = app.settings.forDecoder;
     final save = app.updateSettings;
     final selected = (s.desiredWidth, s.desiredHeight);
-    const presets = [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (5120, 2880), (7680, 4320)];
+    final presets = OsmiumConstants.resolutionPresets;
     final rates = {...OsmiumConstants.fpsPresets, s.desiredFps}.toList()
       ..sort();
     final rec = OsmiumSettings.recommendedBitrateKbps(
@@ -952,7 +952,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _Row(
             icon: CupertinoIcons.viewfinder,
             title: '分辨率',
-            caption: '串流编码尺寸上限，超出时等比缩小，不会修改远端显示器分辨率',
+            caption: selected != (app.settings.desiredWidth, app.settings.desiredHeight)
+                ? '原分辨率超过 Linux 解码上限，已按 ${s.desiredWidth}×${s.desiredHeight} 请求串流'
+                : '串流编码尺寸上限，超出时等比缩小，不会修改远端显示器分辨率',
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1162,7 +1164,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   Future<void> _customResolution(AppController app) async {
-    final s = app.settings;
+    final s = app.settings.forDecoder;
     final value = await showOsmiumTextInput(
       context,
       title: '自定义分辨率',
@@ -1181,6 +1183,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         w.isOdd ||
         h.isOdd) {
       OsmiumToast.show(context, '请输入有效的偶数分辨率，如 1920×1080');
+      return;
+    }
+    if (OsmiumConstants.fitDecoderResolution(w, h) != (w, h)) {
+      OsmiumToast.show(context, '超过 Linux 解码上限，请将总像素数降至 16,777,216 以内');
       return;
     }
     await app.updateSettings(

@@ -243,7 +243,7 @@ class RemoteSessionController extends ChangeNotifier {
     OsmiumEngine Function()? isolateEngineFactory,
     TransportOpRunner? transportOpRunner,
     EngineOpRunner? engineOpRunner,
-  }) : _settings = initialSettings,
+  }) : _settings = initialSettings.forDecoder,
        _host = host,
        profile = profile ?? RemoteSessionProfile(),
        _isolateEngineFactory = isolateEngineFactory ?? OsmiumEngine.new,
@@ -315,7 +315,8 @@ class RemoteSessionController extends ChangeNotifier {
           final hz = display.refreshRate > 0
               ? display.refreshRate.round().clamp(30, OsmiumConstants.maxStreamFps)
               : 60;
-          return (width: w, height: h, refreshRate: hz);
+          final size = OsmiumConstants.fitDecoderResolution(w, h);
+          return (width: size.$1, height: size.$2, refreshRate: hz);
         }
       }
     } catch (_) {}
@@ -765,20 +766,23 @@ class RemoteSessionController extends ChangeNotifier {
       final nativeExtSpec = req.extendedDisplay
           ? resolveNativeExtendedDisplaySpec()
           : null;
-      final extWidth = req.extendedDisplay
+      final requestedWidth = req.extendedDisplay
           ? ((req.extendedDisplayWidth > 0
                     ? req.extendedDisplayWidth
                     : nativeExtSpec!.width)
                 .clamp(320, OsmiumConstants.maxStreamWidth) &
               ~1)
           : 0;
-      final extHeight = req.extendedDisplay
+      final requestedHeight = req.extendedDisplay
           ? ((req.extendedDisplayHeight > 0
                     ? req.extendedDisplayHeight
                     : nativeExtSpec!.height)
                 .clamp(320, OsmiumConstants.maxStreamHeight) &
               ~1)
           : 0;
+      final (extWidth, extHeight) = req.extendedDisplay
+          ? OsmiumConstants.fitDecoderResolution(requestedWidth, requestedHeight)
+          : (0, 0);
       final extRefreshHz = req.extendedDisplay
           ? (req.extendedDisplayRefreshRate > 0
                   ? req.extendedDisplayRefreshRate
@@ -2349,7 +2353,7 @@ class RemoteSessionController extends ChangeNotifier {
         _settings.swapMouseButtons != next.swapMouseButtons) {
       _resetGamepadMouse();
     }
-    _settings = next;
+    _settings = next.forDecoder;
     if (focusMuteChanged) _updateAudioMute();
     if (absoluteMouseChanged) _syncMouseMode();
     if (auxChanged) _publishAuxSettings();
