@@ -1389,6 +1389,9 @@
   <data name="FileTransfer_UploadToFmt" xml:space="preserve"><value>Upload to {0}</value></data>
   <data name="FileTransfer_DroppedFilesReadFailed" xml:space="preserve"><value>Unable to read the dropped files.</value></data>
   <data name="FileTransfer_FilePickerFailed" xml:space="preserve"><value>Unable to open the file picker.</value></data>
+  <data name="FileTransfer_InvalidName" xml:space="preserve"><value>Skipped because the name is too long or contains unsupported characters.</value></data>
+  <data name="FileTransfer_UnsupportedItem" xml:space="preserve"><value>Links and device files cannot be uploaded.</value></data>
+  <data name="FileTransfer_EmptyFolderSkipped" xml:space="preserve"><value>Empty folder not uploaded.</value></data>
   <data name="FileTransfer_NoTransferableFiles" xml:space="preserve"><value>No transferable files were selected.</value></data>
   <data name="FileTransfer_SelectedFilesReadFailed" xml:space="preserve"><value>Unable to read the selected files or folders.</value></data>
   <data name="FileTransfer_CompletedCountFmt" xml:space="preserve"><value>{0}/{1} completed</value></data>

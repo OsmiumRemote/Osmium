@@ -1389,6 +1389,9 @@
   <data name="FileTransfer_UploadToFmt" xml:space="preserve"><value>上传到{0}</value></data>
   <data name="FileTransfer_DroppedFilesReadFailed" xml:space="preserve"><value>无法读取拖入的文件。</value></data>
   <data name="FileTransfer_FilePickerFailed" xml:space="preserve"><value>无法打开文件选择器。</value></data>
+  <data name="FileTransfer_InvalidName" xml:space="preserve"><value>名称过长或含不支持的字符，未上传。</value></data>
+  <data name="FileTransfer_UnsupportedItem" xml:space="preserve"><value>不支持上传链接或设备文件。</value></data>
+  <data name="FileTransfer_EmptyFolderSkipped" xml:space="preserve"><value>空文件夹未上传。</value></data>
   <data name="FileTransfer_NoTransferableFiles" xml:space="preserve"><value>所选内容里没有可上传的文件。</value></data>
   <data name="FileTransfer_SelectedFilesReadFailed" xml:space="preserve"><value>无法读取所选文件或目录。</value></data>
   <data name="FileTransfer_CompletedCountFmt" xml:space="preserve"><value>已完成{0}/{1}个</value></data>

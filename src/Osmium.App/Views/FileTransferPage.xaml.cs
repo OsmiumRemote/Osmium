@@ -494,12 +494,13 @@ public sealed partial class FileTransferPage : Page
         RefreshControls();
         try
         {
-            var files = await Task.Run(() => CollectFiles(paths, destination, token), token);
+            var skipped = new List<(string Source, string Reason)>();
+            var files = await Task.Run(() => CollectFiles(paths, destination, token, skipped), token);
             if (token.IsCancellationRequested || !ReferenceEquals(queue, _queue)) return;
-            if (files.Count == 0)
+            if (files.Count == 0 && skipped.Count == 0)
                 _notice = LocalizationService.GetString("FileTransfer_NoTransferableFiles");
             else
-                queue.Enqueue(true, files);
+                queue.Enqueue(true, files, skipped);
             RefreshQueue();
         }
         catch (OperationCanceledException) { }
@@ -515,7 +516,7 @@ public sealed partial class FileTransferPage : Page
     }
 
     private static List<(string Name, string Source, string Target, string DisplayTarget, long Size)> CollectFiles(
-        string[] paths, string destination, CancellationToken token)
+        string[] paths, string destination, CancellationToken token, List<(string Source, string Reason)> skipped)
     {
         var result = new List<(string, string, string, string, long)>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -528,14 +529,25 @@ public sealed partial class FileTransferPage : Page
             token.ThrowIfCancellationRequested();
             var source = Path.GetFullPath(item.Source);
             var name = Path.GetFileName(source.TrimEnd(Path.DirectorySeparatorChar));
-            if (!FileWorkspace.IsPortableName(name) || !seen.Add(source)) continue;
+            if (!seen.Add(source)) continue;
+            if (!FileWorkspace.IsPortableName(name))
+            {
+                skipped.Add((source, "invalidName"));
+                continue;
+            }
             var attributes = File.GetAttributes(source);
-            if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0) continue;
+            if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
+            {
+                skipped.Add((source, "unsupportedItem"));
+                continue;
+            }
             string target = JoinRemote(item.Parent, name);
             if ((attributes & FileAttributes.Directory) != 0)
             {
+                int before = pending.Count;
                 foreach (var child in Directory.EnumerateFileSystemEntries(source))
                     pending.Push((child, target));
+                if (pending.Count == before) skipped.Add((source, "emptyFolder"));
                 continue;
             }
             result.Add((name, source, target, target, new FileInfo(source).Length));
