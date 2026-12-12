@@ -266,7 +266,7 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
                 app.supportsStandaloneFileHost &&
                 host.standaloneFileTransferEnabled &&
                 !app.standaloneFileDirectoryAvailable;
-            if (prompt == null && !needsFiles) return extendedDisplays;
+            if (prompt == null && !needsFiles && host.error == null) return extendedDisplays;
             final authorize = !app.initialized || host.changing
                 ? null
                 : () => unawaited(host.authorizeRemoteAccess());

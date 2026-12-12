@@ -1591,7 +1591,7 @@ class HostSessionController extends ChangeNotifier {
         await _platform.hostSessionEnded();
         attempt.lockWindow = false;
         if (lockScreen && !_engine.requestScreenLock()) {
-          debugPrint('Could not request macOS screen lock after the host session ended.');
+          _error = '未能自动锁屏，请检查 Osmium 的辅助功能权限。';
         }
         _changed();
       }
