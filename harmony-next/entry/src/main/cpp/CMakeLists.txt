@@ -25,8 +25,6 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../../../../native/deps/opus" o
 add_library(osmiumaudio SHARED osmiumaudio.c)
 target_link_libraries(osmiumaudio PRIVATE opus libace_napi.z.so)
 
-if(OHOS_ARCH STREQUAL "arm64-v8a")
-    add_library(osmiumdec SHARED osmiumdec.c)
-    target_link_libraries(osmiumdec PRIVATE libace_napi.z.so libhilog_ndk.z.so libnative_window.so
-        libnative_media_vdec.so libnative_media_codecbase.so libnative_media_core.so)
-endif()
+add_library(osmiumdec SHARED osmiumdec.c)
+target_link_libraries(osmiumdec PRIVATE libace_napi.z.so libhilog_ndk.z.so libnative_window.so
+    libnative_media_vdec.so libnative_media_codecbase.so libnative_media_core.so)
