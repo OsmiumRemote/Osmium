@@ -1552,6 +1552,7 @@
   <data name="FastUpdate_Cancel" xml:space="preserve"><value>Cancel and exit</value></data>
   <data name="FastUpdate_Cancelling" xml:space="preserve"><value>Exiting safely</value></data>
   <data name="FastUpdate_Retry" xml:space="preserve"><value>Retry</value></data>
+  <data name="FastUpdate_ServiceRestartFailed" xml:space="preserve"><value>Could not start the service. Retry or repair with the full installer.</value></data>
   <data name="FastUpdate_Failed" xml:space="preserve"><value>Update incomplete. Error code {0}</value></data>
   <data name="Peer_RemoteUpdate" xml:space="preserve"><value>Update remotely</value></data>
   <data name="Peer_RemoteUpdateConfirm" xml:space="preserve"><value>Check for and install the latest available version on {0}? The device will go offline during the update.</value></data>

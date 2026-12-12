@@ -5,6 +5,8 @@ using Osmium.Update;
 
 namespace Osmium.Updater;
 
+internal sealed class ServiceRestartException(Exception inner) : Exception(null, inner);
+
 internal sealed class InstalledService : IDisposable
 {
     private const string ServiceName = "OsmiumSvc";
@@ -76,10 +78,17 @@ internal sealed class InstalledService : IDisposable
         string marker = WindowsUpdateLocation.ServiceRestartPath(_root);
         if (!File.Exists(marker) || UpdateTransaction.HasJournal(_root)) return;
         ReleaseIndex.RequirePlainPath(marker);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-        if (await StableStateAsync(deadline.Token) == Stopped &&
-            !StartService(_service, 0, 0) && Marshal.GetLastWin32Error() != 1056) throw new Win32Exception();
-        await WaitForStateAsync(Running, deadline.Token);
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            if (await StableStateAsync(deadline.Token) == Stopped &&
+                !StartService(_service, 0, 0) && Marshal.GetLastWin32Error() != 1056) throw new Win32Exception();
+            await WaitForStateAsync(Running, deadline.Token);
+        }
+        catch (Exception error) when (error is Win32Exception or OperationCanceledException)
+        {
+            throw new ServiceRestartException(error);
+        }
         File.Delete(marker);
     }
 

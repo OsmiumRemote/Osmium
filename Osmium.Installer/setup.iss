@@ -380,23 +380,24 @@ end;
 
 // An old uninstaller can leave update data behind after removing both launchers.
 // Keep the backups, but never let their journal replay against a fresh installation.
-function PreserveOrphanedUpdate: Boolean;
+function PreservePendingUpdate: Boolean;
 var
   Backup, Transaction, Restart: String;
 begin
   Result := False;
-  if not UpdatePathMissing('{app}\{#AppExe}') or
-     not UpdatePathMissing('{app}\updater\Osmium.Updater.exe') then Exit;
   if (UpdateAttributes(ExpandConstant('{app}')) and $400) <> 0 then Exit;
   Transaction := ExpandConstant('{app}\.osmium-update');
   Restart := Transaction + '.restart';
   Backup := Transaction + '.orphan-' + GetDateTimeString('yyyymmddhhnnsszzz', '', '');
   if not UpdatePathMissing('{app}\.osmium-update\journal.json') then
   begin
+    if not UpdatePathMissing('{app}\{#AppExe}') or
+       not UpdatePathMissing('{app}\updater\Osmium.Updater.exe') then Exit;
     if (UpdateAttributes(Transaction) and $410) <> $10 then Exit; // Plain directory
     if (UpdateAttributes(Transaction + '\journal.json') and $410) <> 0 then Exit;
     if not RenameFile(Transaction, Backup) then Exit;
   end;
+  // A restart marker alone has no files to roll back. The installer repairs the service.
   if not UpdatePathMissing('{app}\.osmium-update.restart') then
   begin
     if (UpdateAttributes(Restart) and $410) <> 0 then Exit; // Plain file
@@ -441,7 +442,7 @@ begin
     if not UpdatePathMissing('{app}\.osmium-update\journal.json') or
        not UpdatePathMissing('{app}\.osmium-update.restart') then
     begin
-      if not PreserveOrphanedUpdate then
+      if not PreservePendingUpdate then
       begin
         ReleaseInstallLock;
         Result := CustomMessage('RecoveryPending');
