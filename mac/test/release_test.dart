@@ -9,14 +9,16 @@ import 'package:osmium_mac/services/session/aux_channel.dart';
 import 'package:osmium_mac/services/session/host_file_workspace.dart';
 
 void main() {
-  test('the packaged short version matches the advertised protocol', () {
-    final pubspec = File('pubspec.yaml').readAsStringSync();
+  test('desktop and mobile advertise the same wire version', () {
+    // The Linux build runs this test from a project with a symlinked lib.
+    final desktop = Directory(Directory('lib').resolveSymbolicLinksSync()).parent;
+    final mobile = File.fromUri(
+      desktop.parent.uri.resolve('mobile/lib/core/constants/osmium_constants.dart'),
+    );
     final version = RegExp(
-      r'^version:\s+(\d+\.\d+\.\d+)\+\d+\s*$',
-      multiLine: true,
-    ).firstMatch(pubspec);
-    expect(version, isNotNull);
-    expect(OsmiumConstants.protocolVersion, startsWith('${version![1]}.'));
+      r"""\bprotocolVersion\s*=\s*['"]([\d.]+)['"]""",
+    ).firstMatch(mobile.readAsStringSync());
+    expect(version?.group(1), OsmiumConstants.protocolVersion);
   });
 
   test(
