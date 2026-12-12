@@ -432,7 +432,9 @@ public sealed partial class MainWindow : Window
 
     internal void NavigateToFileTransfer(string deviceId)
     {
-        if (_closingFileWindows || _forceExit) return;
+        var account = App.Engine.AccountService;
+        string owner = account.CurrentUserId;
+        if (_closingFileWindows || _forceExit || string.IsNullOrEmpty(owner)) return;
         if (_fileTransferWindows.TryGetValue(deviceId, out var opened))
         {
             opened.Window.Activate();
@@ -446,7 +448,22 @@ public sealed partial class MainWindow : Window
         frame.Navigate(typeof(FileTransferPage), new FileTransferLaunch(window, deviceId),
             new SuppressNavigationTransitionInfo());
         _fileTransferWindows.Add(deviceId, (window, (FileTransferPage)frame.Content));
-        window.Closed += (_, _) => StopFileTransfer(deviceId);
+        void CheckOwner()
+        {
+            if (account.CurrentUserId != owner)
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (_fileTransferWindows.TryGetValue(deviceId, out var active) && active.Window == window)
+                        window.Close();
+                });
+        }
+        window.Closed += (_, _) =>
+        {
+            account.SessionChanged -= CheckOwner;
+            StopFileTransfer(deviceId);
+        };
+        account.SessionChanged += CheckOwner;
+        CheckOwner();
         window.Activate();
     }
 
