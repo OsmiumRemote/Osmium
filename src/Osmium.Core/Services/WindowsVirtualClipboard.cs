@@ -337,14 +337,26 @@ internal sealed class WindowsVirtualClipboard(ClipboardFileOffer offer, byte[] s
         {
             var buffer = new byte[64 * 1024];
             long done = 0;
-            while (done < count)
+            // The last Read can cover the whole selection before the destination accepts it.
+            var paste = count > 0 && (_position < entry.Size || entry.Size == 0 && !_emptyRead)
+                ? owner.BeginRead(operation.Value) : null;
+            bool success = false;
+            try
             {
-                int bytes = 0, saved = 0;
-                Read(buffer, (int)Math.Min(count - done, buffer.Length), (IntPtr)(&bytes));
-                if (bytes == 0) break;
-                target.Write(buffer, bytes, (IntPtr)(&saved));
-                if (saved != bytes) throw new COMException("Incomplete clipboard file write.", ReadFailed);
-                done += bytes;
+                while (done < count)
+                {
+                    int bytes = 0, saved = 0;
+                    Read(buffer, (int)Math.Min(count - done, buffer.Length), (IntPtr)(&bytes));
+                    if (bytes == 0) break;
+                    target.Write(buffer, bytes, (IntPtr)(&saved));
+                    if (saved != bytes) throw new COMException("Incomplete clipboard file write.", ReadFailed);
+                    done += bytes;
+                }
+                success = true;
+            }
+            finally
+            {
+                if (paste != null) owner.EndRead(paste, success, false);
             }
             if (read != IntPtr.Zero) Marshal.WriteInt64(read, done);
             if (written != IntPtr.Zero) Marshal.WriteInt64(written, done);
