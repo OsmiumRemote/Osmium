@@ -11,13 +11,11 @@ import 'package:osmium_mobile/core/i18n/osmium_l10n.dart';
 import 'package:osmium_mobile/core/theme/osmium_motion.dart';
 import 'package:osmium_mobile/core/theme/osmium_theme.dart';
 import 'package:osmium_mobile/services/session/remote_session_controller.dart';
+import 'package:osmium_mobile/ui/session/widgets/keyboard_mode_switcher.dart';
 
-enum KeyboardOverlayMode { none, floatingIme, systemIme, shortcuts, pcFull }
+export 'package:osmium_mobile/ui/session/widgets/keyboard_mode_switcher.dart'
+    show KeyboardOverlayMode;
 
-/// 3-tab dark keyboard bottom sheet matching Image 6:
-/// Top bar ("输入法" | "快捷键" | "电脑键盘" + circular close button),
-/// modifier bar ("组合键模式" checkbox + Ctrl / Shift / Alt / Win),
-/// and swipeable 2-page PC keyboard grid with pill page indicators.
 class VirtualKeyboardOverlay extends StatefulWidget {
   const VirtualKeyboardOverlay({
     super.key,
@@ -25,7 +23,8 @@ class VirtualKeyboardOverlay extends StatefulWidget {
     required this.opacity,
     required this.controller,
     required this.onModeChanged,
-    this.railKeyboardRequest,
+    this.phoneImeRequest = 0,
+    this.bottomGap = 0,
     this.visibleHeight,
   });
 
@@ -33,7 +32,8 @@ class VirtualKeyboardOverlay extends StatefulWidget {
   final double opacity;
   final RemoteSessionController controller;
   final ValueChanged<KeyboardOverlayMode> onModeChanged;
-  final int? railKeyboardRequest;
+  final int phoneImeRequest;
+  final double bottomGap;
   final ValueNotifier<double>? visibleHeight;
 
   @override
@@ -52,11 +52,11 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
   Timer? _modifierReleaseTimer;
   int _pcPage = 0;
 
-  /// Only shown when the user toggles staging ("待发") mode inside IME tab.
-  bool _draftMode = false;
-
   late KeyboardOverlayMode _shownMode;
   late final AnimationController _reveal;
+  late final Animation<Offset> _slide = _reveal
+      .drive(CurveTween(curve: Curves.easeOutCubic))
+      .drive(Tween(begin: const Offset(0, 1), end: Offset.zero));
   final GlobalKey _barKey = GlobalKey();
   final GlobalKey _floatingKey = GlobalKey();
   double _barHeight = 0;
@@ -92,15 +92,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
           });
     if (widget.mode != KeyboardOverlayMode.none) {
       _reveal.value = 1;
-      if (widget.mode == KeyboardOverlayMode.systemIme) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted &&
-              widget.mode == KeyboardOverlayMode.systemIme &&
-              !_draftMode) {
-            _directIme.open();
-          }
-        });
-      }
+      _requestPhoneIme();
     }
   }
 
@@ -117,71 +109,47 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
       });
       return;
     }
-    final floating = _shownMode == KeyboardOverlayMode.floatingIme;
-    final directPhoneIme =
-        _shownMode == KeyboardOverlayMode.systemIme && !_draftMode;
-    notifier.value = floating || directPhoneIme ? 0 : _barHeight * _shown;
+    notifier.value = _barHeight * _shown;
   }
 
   void _measureBar(Duration _) {
     if (!mounted) return;
     final height = _barKey.currentContext?.size?.height ?? 0;
-    if (height == _barHeight) return;
-    _barHeight = height;
+    final covered = height > 0 ? height + widget.bottomGap : 0.0;
+    if (covered == _barHeight) return;
+    _barHeight = covered;
     _publishHeight();
   }
 
   @override
   void didUpdateWidget(covariant VirtualKeyboardOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-
-    if (widget.mode != KeyboardOverlayMode.none) {
-      if (_shownMode != widget.mode) {
-        setState(() => _shownMode = widget.mode);
+    if (widget.mode == oldWidget.mode) {
+      if (widget.phoneImeRequest != oldWidget.phoneImeRequest) {
+        _requestPhoneIme();
       }
-      if (!_reveal.isCompleted) {
-        if (OsmiumMotion.reduced(context)) {
-          _reveal.value = 1;
-        } else {
-          _reveal.forward();
-        }
-      }
-    } else if (oldWidget.mode != KeyboardOverlayMode.none) {
-      _draftMode = false;
-      _releaseAllModifiers();
+      return;
+    }
+    _releaseAllModifiers();
+    _comboMode = false;
+    if (oldWidget.mode == KeyboardOverlayMode.systemIme) _directIme.close();
+    if (oldWidget.mode == KeyboardOverlayMode.draft) _imeFocus.unfocus();
+    if (widget.mode == KeyboardOverlayMode.none) {
       if (OsmiumMotion.reduced(context)) {
         _reveal.value = 0;
       } else {
         _reveal.reverse();
       }
+      return;
     }
-
-    if (widget.mode == KeyboardOverlayMode.floatingIme &&
-        oldWidget.mode != KeyboardOverlayMode.floatingIme) {
-      _floatingCollapsed = false;
-      _comboMode = false;
-      _releaseAllModifiers();
+    _shownMode = widget.mode;
+    _floatingCollapsed = false;
+    if (OsmiumMotion.reduced(context)) {
+      _reveal.value = 1;
+    } else if (!_reveal.isCompleted) {
+      _reveal.forward();
     }
-
-    if (widget.mode == KeyboardOverlayMode.systemIme &&
-        (oldWidget.mode != KeyboardOverlayMode.systemIme ||
-            (widget.railKeyboardRequest != null &&
-                widget.railKeyboardRequest != oldWidget.railKeyboardRequest))) {
-      _releaseAllModifiers();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || widget.mode != KeyboardOverlayMode.systemIme) return;
-        if (_draftMode) {
-          _imeFocus.requestFocus();
-        } else {
-          _directIme.open();
-        }
-      });
-    } else if (widget.mode != KeyboardOverlayMode.systemIme &&
-        oldWidget.mode == KeyboardOverlayMode.systemIme) {
-      _directIme.close();
-      _imeFocus.unfocus();
-      _draftMode = false;
-    }
+    _requestPhoneIme();
   }
 
   @override
@@ -196,29 +164,21 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     super.dispose();
   }
 
-  void _toggleDraftMode() {
-    OsmiumHaptics.selection();
-    final next = !_draftMode;
-    setState(() => _draftMode = next);
-    if (next) {
-      _directIme.close();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            widget.mode == KeyboardOverlayMode.systemIme &&
-            _draftMode) {
-          _imeFocus.requestFocus();
-        }
-      });
-    } else {
-      _imeFocus.unfocus();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            widget.mode == KeyboardOverlayMode.systemIme &&
-            !_draftMode) {
-          _directIme.open();
-        }
-      });
-    }
+  void _requestPhoneIme() {
+    final mode = widget.mode;
+    if (!mode.usesPhoneIme) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.mode != mode) return;
+      if (mode == KeyboardOverlayMode.systemIme) {
+        _directIme.open();
+      } else if (_imeFocus.hasFocus) {
+        unawaited(
+          SystemChannels.textInput.invokeMethod<void>('TextInput.show'),
+        );
+      } else {
+        _imeFocus.requestFocus();
+      }
+    });
   }
 
   void _emitDirectText(String text) {
@@ -304,21 +264,6 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     }
   }
 
-  void _openPhoneIme({bool draft = false}) {
-    if (widget.mode == KeyboardOverlayMode.systemIme) {
-      if (_draftMode != draft) {
-        _toggleDraftMode();
-      } else if (draft) {
-        _imeFocus.requestFocus();
-      } else {
-        _directIme.open();
-      }
-      return;
-    }
-    _draftMode = draft;
-    widget.onModeChanged(KeyboardOverlayMode.systemIme);
-  }
-
   void _dragFloating(Offset delta, BoxConstraints area) {
     final size = _floatingKey.currentContext?.size;
     if (size == null) return;
@@ -367,123 +312,112 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
 
   Widget _buildFloatingKeyboard(BuildContext context, bool isZh) {
     final labels = context.l10n;
-    final padding = MediaQuery.viewPaddingOf(context);
-    return Positioned.fill(
-      child: Padding(
-        padding: padding + const EdgeInsets.all(10),
-        child: LayoutBuilder(
-          builder: (context, area) => Align(
-            alignment: _floatingAlignment,
-            child: KeyedSubtree(
-              key: _floatingKey,
-              child: _floatingCollapsed
-                  ? _keyboardBubble(
-                      label: labels.expandFloatingKeyboard,
-                      onTap: () => setState(() => _floatingCollapsed = false),
-                      onDrag: (details) => _dragFloating(details.delta, area),
-                    )
-                  : FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: SizedBox(
-                        width: 404,
-                        child: Material(
-                          color: OsmiumColors.keyboardBodyBg.withValues(
-                            alpha: widget.opacity.clamp(0.72, 1.0),
-                          ),
-                          borderRadius: BorderRadius.circular(13),
-                          clipBehavior: Clip.antiAlias,
-                          elevation: 6,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ColoredBox(
-                                color: OsmiumColors.keyboardHeaderBg,
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onPanUpdate: (details) =>
-                                            _dragFloating(details.delta, area),
-                                        child: const SizedBox(
-                                          height: 42,
-                                          child: Icon(
-                                            Icons.drag_handle_rounded,
-                                            color: Colors.white70,
-                                          ),
+    return Padding(
+      padding: const EdgeInsets.all(10),
+      child: LayoutBuilder(
+        builder: (context, area) => Align(
+          alignment: _floatingAlignment,
+          child: KeyedSubtree(
+            key: _floatingKey,
+            child: _floatingCollapsed
+                ? _keyboardBubble(
+                    label: labels.expandFloatingKeyboard,
+                    onTap: () => setState(() => _floatingCollapsed = false),
+                    onDrag: (details) => _dragFloating(details.delta, area),
+                  )
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: 404,
+                      child: Material(
+                        color: OsmiumColors.keyboardBodyBg.withValues(
+                          alpha: widget.opacity.clamp(0.72, 1.0),
+                        ),
+                        borderRadius: BorderRadius.circular(13),
+                        clipBehavior: Clip.antiAlias,
+                        elevation: 6,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ColoredBox(
+                              color: OsmiumColors.keyboardHeaderBg,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onPanUpdate: (details) =>
+                                          _dragFloating(details.delta, area),
+                                      child: const SizedBox(
+                                        height: 42,
+                                        child: Icon(
+                                          Icons.drag_handle_rounded,
+                                          color: Colors.white70,
                                         ),
                                       ),
                                     ),
-                                    TextButton(
-                                      style: TextButton.styleFrom(
-                                        foregroundColor:
-                                            OsmiumColors.accentOnGlass,
-                                      ),
-                                      onPressed: _openPhoneIme,
-                                      child: Text(labels.phoneIme),
+                                  ),
+                                  TextButton(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor:
+                                          OsmiumColors.accentOnGlass,
                                     ),
-                                    PopupMenuButton<KeyboardOverlayMode>(
-                                      tooltip: labels.more,
-                                      icon: const Icon(
-                                        Icons.more_horiz_rounded,
-                                        color: Colors.white,
-                                      ),
-                                      onSelected: (mode) {
-                                        if (mode ==
-                                            KeyboardOverlayMode.systemIme) {
-                                          _openPhoneIme(draft: true);
-                                        } else {
-                                          widget.onModeChanged(mode);
-                                        }
-                                      },
-                                      itemBuilder: (_) => [
-                                        PopupMenuItem(
-                                          value: KeyboardOverlayMode.systemIme,
-                                          child: Text(labels.pending),
-                                        ),
-                                        PopupMenuItem(
-                                          value: KeyboardOverlayMode.shortcuts,
-                                          child: Text(labels.keyboardShortcuts),
-                                        ),
-                                        PopupMenuItem(
-                                          value: KeyboardOverlayMode.pcFull,
-                                          child: Text(labels.pcKeyboard),
-                                        ),
-                                      ],
+                                    onPressed: () => widget.onModeChanged(
+                                      KeyboardOverlayMode.systemIme,
                                     ),
-                                    IconButton(
+                                    child: Text(labels.phoneIme),
+                                  ),
+                                  PopupMenuButton<KeyboardOverlayMode>(
+                                    tooltip: labels.more,
+                                    icon: const Icon(
+                                      Icons.more_horiz_rounded,
                                       color: Colors.white,
-                                      tooltip: labels.collapseFloatingKeyboard,
-                                      icon: const Icon(Icons.remove_rounded),
-                                      onPressed: () => setState(() {
-                                        _releaseAllModifiers();
-                                        _floatingCollapsed = true;
-                                      }),
                                     ),
-                                    IconButton(
-                                      color: Colors.white,
-                                      tooltip: labels.closeKeyboard,
-                                      icon: const Icon(Icons.close_rounded),
-                                      onPressed: () => widget.onModeChanged(
-                                        KeyboardOverlayMode.none,
+                                    onSelected: widget.onModeChanged,
+                                    itemBuilder: (_) => [
+                                      PopupMenuItem(
+                                        value: KeyboardOverlayMode.draft,
+                                        child: Text(labels.pending),
                                       ),
+                                      PopupMenuItem(
+                                        value: KeyboardOverlayMode.shortcuts,
+                                        child: Text(labels.keyboardShortcuts),
+                                      ),
+                                      PopupMenuItem(
+                                        value: KeyboardOverlayMode.pcFull,
+                                        child: Text(labels.pcKeyboard),
+                                      ),
+                                    ],
+                                  ),
+                                  IconButton(
+                                    color: Colors.white,
+                                    tooltip: labels.collapseFloatingKeyboard,
+                                    icon: const Icon(Icons.remove_rounded),
+                                    onPressed: () => setState(() {
+                                      _releaseAllModifiers();
+                                      _floatingCollapsed = true;
+                                    }),
+                                  ),
+                                  IconButton(
+                                    color: Colors.white,
+                                    tooltip: labels.closeKeyboard,
+                                    icon: const Icon(Icons.close_rounded),
+                                    onPressed: () => widget.onModeChanged(
+                                      KeyboardOverlayMode.none,
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                              Padding(
-                                padding: const EdgeInsets.all(7),
-                                child: _buildPcKeyboardBody(
-                                  isZh,
-                                  compact: true,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.all(7),
+                              child: _buildPcKeyboardBody(isZh, compact: true),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-            ),
+                  ),
           ),
         ),
       ),
@@ -495,110 +429,68 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     WidgetsBinding.instance.addPostFrameCallback(_measureBar);
     if (_shownMode == KeyboardOverlayMode.none) return const SizedBox.shrink();
 
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final bottomPad = MediaQuery.paddingOf(context).bottom;
-    final isIme = _shownMode == KeyboardOverlayMode.systemIme;
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final padding = MediaQuery.paddingOf(context);
+    return IgnorePointer(
+      ignoring: widget.mode == KeyboardOverlayMode.none,
+      child: Padding(
+        padding: padding + EdgeInsets.only(bottom: inset),
+        child: _shownMode == KeyboardOverlayMode.floatingIme
+            ? _buildFloatingKeyboard(context, isZh)
+            : _buildDockedKeyboard(isZh),
+      ),
+    );
+  }
 
-    if (widget.mode == KeyboardOverlayMode.floatingIme) {
-      return _buildFloatingKeyboard(context, isZh);
-    }
-    if (isIme && !_draftMode) return const SizedBox.shrink();
-    if (_shownMode == KeyboardOverlayMode.floatingIme) {
-      return const SizedBox.shrink();
-    }
-
-    return AnimatedBuilder(
-      animation: _reveal,
-      builder: (context, child) {
-        return Positioned(
-          left: 0,
-          right: 0,
-          bottom: isIme ? bottomInset : 0.0,
-          child: RepaintBoundary(
-            child: FractionalTranslation(
-              translation: Offset(0, 1 - _shown),
-              child: child,
-            ),
-          ),
-        );
-      },
-      child: Material(
-        key: _barKey,
-        color: Colors.transparent,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+  Widget _buildDockedKeyboard(bool isZh) {
+    final body = switch (_shownMode) {
+      KeyboardOverlayMode.draft => _buildDraftBody(isZh),
+      KeyboardOverlayMode.shortcuts => _buildShortcutsBody(isZh),
+      KeyboardOverlayMode.pcFull => _buildPcKeyboardBody(isZh),
+      _ => null,
+    };
+    return ClipRect(
+      child: LayoutBuilder(
+        builder: (context, area) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Top tab header bar matching Image 6
-            Container(
-              height: 46,
-              color: OsmiumColors.keyboardHeaderBg,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _KeyboardHeaderTab(
-                          label: context.l10n.ime,
-                          selected: _shownMode == KeyboardOverlayMode.systemIme,
-                          onTap: _openPhoneIme,
-                        ),
-                        _KeyboardHeaderTab(
-                          label: context.l10n.keyboardShortcuts,
-                          selected: _shownMode == KeyboardOverlayMode.shortcuts,
-                          onTap: () => widget.onModeChanged(
-                            KeyboardOverlayMode.shortcuts,
-                          ),
-                        ),
-                        _KeyboardHeaderTab(
-                          label: context.l10n.pcKeyboard,
-                          selected: _shownMode == KeyboardOverlayMode.pcFull,
-                          onTap: () =>
-                              widget.onModeChanged(KeyboardOverlayMode.pcFull),
-                        ),
-                      ],
-                    ),
-                  ),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      OsmiumHaptics.selection();
-                      widget.onModeChanged(KeyboardOverlayMode.none);
-                    },
-                    child: Container(
-                      width: 24,
-                      height: 24,
-                      margin: const EdgeInsets.only(left: 8),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFD5D9E2),
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.close_rounded,
-                        size: 16,
-                        color: OsmiumColors.keyboardHeaderBg,
-                      ),
-                    ),
-                  ),
-                ],
+            Expanded(
+              child: FadeTransition(
+                opacity: _reveal,
+                child: KeyboardModeSwitcher(
+                  mode: _shownMode,
+                  phoneImeRequest: widget.phoneImeRequest,
+                  onModeChanged: widget.onModeChanged,
+                ),
               ),
             ),
-
-            // Body surface
-            Container(
-              color: OsmiumColors.keyboardBodyBg,
-              padding: EdgeInsets.fromLTRB(8, 8, 8, isIme ? 8 : bottomPad + 8),
-              child: switch (_shownMode) {
-                KeyboardOverlayMode.systemIme => _buildImeBody(isZh),
-                KeyboardOverlayMode.shortcuts => _buildShortcutsBody(isZh),
-                KeyboardOverlayMode.pcFull => _buildPcKeyboardBody(isZh),
-                KeyboardOverlayMode.none ||
-                KeyboardOverlayMode.floatingIme => const SizedBox.shrink(),
-              },
-            ),
+            if (body != null)
+              SlideTransition(
+                position: _slide,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.max(
+                      0,
+                      area.maxHeight - KeyboardModeSwitcher.height,
+                    ),
+                  ),
+                  child: Material(
+                    key: _barKey,
+                    color: OsmiumColors.keyboardBodyBg,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(14),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: SingleChildScrollView(
+                      key: ValueKey(_shownMode),
+                      primary: false,
+                      padding: const EdgeInsets.all(8),
+                      child: body,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -698,7 +590,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
     );
   }
 
-  Widget _buildImeBody(bool isZh) {
+  Widget _buildDraftBody(bool isZh) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -706,15 +598,9 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
         const SizedBox(height: 6),
         Row(
           children: [
-            _MiniActionChip(
-              label: 'Esc',
-              onTap: () => _tapPcKey(WinKeys.esc),
-            ),
+            _MiniActionChip(label: 'Esc', onTap: () => _tapPcKey(WinKeys.esc)),
             const SizedBox(width: 6),
-            _MiniActionChip(
-              label: 'Tab',
-              onTap: () => _tapPcKey(WinKeys.tab),
-            ),
+            _MiniActionChip(label: 'Tab', onTap: () => _tapPcKey(WinKeys.tab)),
             const SizedBox(width: 6),
             _MiniActionChip(
               label: 'Del',
@@ -723,163 +609,206 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
             const Spacer(),
             _MiniActionChip(
               label: context.l10n.pending,
-              active: _draftMode,
-              onTap: _toggleDraftMode,
+              active: true,
+              onTap: () => widget.onModeChanged(KeyboardOverlayMode.systemIme),
             ),
           ],
         ),
-        if (_draftMode) ...[
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: OsmiumColors.keyboardKeyBg,
-                    borderRadius: BorderRadius.circular(8),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: OsmiumColors.keyboardKeyBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: TextField(
+                  controller: _imeCtrl,
+                  focusNode: _imeFocus,
+                  style: const TextStyle(
+                    fontFamily: OsmiumTheme.fontFamily,
+                    fontSize: 14,
+                    color: Colors.white,
                   ),
-                  child: TextField(
-                    controller: _imeCtrl,
-                    focusNode: _imeFocus,
-                    style: const TextStyle(
-                      fontFamily: OsmiumTheme.fontFamily,
-                      fontSize: 14,
-                      color: Colors.white,
+                  decoration: InputDecoration(
+                    border: InputBorder.none,
+                    isDense: true,
+                    hintText: context.l10n.pendingText,
+                    hintStyle: const TextStyle(
+                      color: Colors.white38,
+                      fontSize: 13.5,
                     ),
-                    decoration: InputDecoration(
-                      border: InputBorder.none,
-                      isDense: true,
-                      hintText: context.l10n.pendingText,
-                      hintStyle: const TextStyle(
-                        color: Colors.white38,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _submitImeText(),
                   ),
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _submitImeText(),
                 ),
               ),
-              const SizedBox(width: 6),
-              _ActionPill(
-                icon: Icons.backspace_outlined,
-                onTap: () => _tapPcKey(WinKeys.backspace),
-              ),
-              const SizedBox(width: 6),
-              _ActionPill(
-                icon: Icons.keyboard_return_rounded,
-                onTap: () => _tapPcKey(WinKeys.enter),
-              ),
-              const SizedBox(width: 6),
-              _ActionPill(
-                icon: Icons.send_rounded,
-                primary: true,
-                onTap: _submitImeText,
-              ),
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(width: 6),
+            _ActionPill(
+              icon: Icons.backspace_outlined,
+              onTap: () => _tapPcKey(WinKeys.backspace),
+            ),
+            const SizedBox(width: 6),
+            _ActionPill(
+              icon: Icons.keyboard_return_rounded,
+              onTap: () => _tapPcKey(WinKeys.enter),
+            ),
+            const SizedBox(width: 6),
+            _ActionPill(
+              icon: Icons.send_rounded,
+              primary: true,
+              onTap: _submitImeText,
+            ),
+          ],
+        ),
       ],
     );
   }
 
-  Widget _buildShortcutsBody(bool isZh) {
-    final shortcuts = <(String, VoidCallback)>[
-      ('Esc', () => _tapPcKey(WinKeys.esc)),
-      ('Tab', () => _tapPcKey(WinKeys.tab)),
-      (
-        'Ctrl+C',
-        () => widget.controller.sendCombo([
-          WinKeys.lCtrl,
-          WinKeys.byLabel['C']!,
-        ]),
-      ),
-      (
-        'Ctrl+V',
-        () => widget.controller.sendCombo([
-          WinKeys.lCtrl,
-          WinKeys.byLabel['V']!,
-        ]),
-      ),
-      (
-        'Ctrl+X',
-        () => widget.controller.sendCombo([
-          WinKeys.lCtrl,
-          WinKeys.byLabel['X']!,
-        ]),
-      ),
-      (
-        'Ctrl+A',
-        () => widget.controller.sendCombo([
-          WinKeys.lCtrl,
-          WinKeys.byLabel['A']!,
-        ]),
-      ),
-      (
-        'Ctrl+Z',
-        () => widget.controller.sendCombo([
-          WinKeys.lCtrl,
-          WinKeys.byLabel['Z']!,
-        ]),
-      ),
-      (
-        'Alt+Tab',
-        () => widget.controller.sendCombo([WinKeys.lAlt, WinKeys.tab]),
-      ),
-      (
-        'Alt+F4',
-        () => widget.controller.sendCombo([WinKeys.lAlt, WinKeys.f4]),
-      ),
-      (
-        'Win+D',
-        () => widget.controller.sendCombo([
-          WinKeys.lWin,
-          WinKeys.byLabel['D']!,
-        ]),
-      ),
-      (
-        'Win+E',
-        () => widget.controller.sendCombo([
-          WinKeys.lWin,
-          WinKeys.byLabel['E']!,
-        ]),
-      ),
-      ('Delete', () => _tapPcKey(WinKeys.delete)),
-      ('PrtSc', () => _tapPcKey(WinKeys.printScreen)),
-      ('Ctrl+Alt+Del', () => widget.controller.sendSystemAction(1)),
-      (
-        context.l10n.taskManager,
-        () => widget.controller.sendSystemAction(2),
-      ),
-    ];
+  static const _functionKeys = [
+    WinKeys.f1,
+    WinKeys.f2,
+    WinKeys.f3,
+    WinKeys.f4,
+    WinKeys.f5,
+    WinKeys.f6,
+    WinKeys.f7,
+    WinKeys.f8,
+    WinKeys.f9,
+    WinKeys.f10,
+    WinKeys.f11,
+    WinKeys.f12,
+  ];
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+  Widget _buildShortcutsBody(bool isZh) {
+    Widget button(String label, VoidCallback onTap) => Padding(
+      padding: const EdgeInsets.all(2),
+      child: _DarkKeyButton(
+        label: label,
+        height: 36,
+        fontSize: label.length == 1 ? 17 : 12.5,
+        onTap: onTap,
+      ),
+    );
+
+    Widget key(String label, WinKeySpec spec) =>
+        button(label, () => _tapPcKey(spec));
+
+    Widget action(String label, VoidCallback send) => button(label, () {
+      OsmiumHaptics.selection();
+      if (_heldModifiers.isNotEmpty) setState(_releaseAllModifiers);
+      send();
+    });
+
+    Widget combo(String label, WinKeySpec modifier, WinKeySpec spec) =>
+        action(label, () => widget.controller.sendCombo([modifier, spec]));
+
+    Widget ctrl(String letter) =>
+        combo('Ctrl+$letter', WinKeys.lCtrl, WinKeys.byLabel[letter]!);
+
+    Widget row(List<Widget> keys) =>
+        Row(children: [for (final key in keys) Expanded(child: key)]);
+
+    final navigation = Column(
       children: [
-        _buildModifierRow(isZh),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final (label, action) in shortcuts)
-              SizedBox(
-                width: 96,
-                child: _DarkKeyButton(
-                  label: label,
-                  height: 40,
-                  fontSize: 13,
-                  onTap: () {
-                    OsmiumHaptics.selection();
-                    action();
-                  },
-                ),
-              ),
-          ],
-        ),
+        row([
+          key('Esc', WinKeys.esc),
+          key('Tab', WinKeys.tab),
+          key('Home', WinKeys.home),
+          key('↑', WinKeys.arrowUp),
+          key('End', WinKeys.end),
+        ]),
+        row([
+          key('⌫', WinKeys.backspace),
+          key('Enter', WinKeys.enter),
+          key('←', WinKeys.arrowLeft),
+          key('↓', WinKeys.arrowDown),
+          key('→', WinKeys.arrowRight),
+        ]),
+        row([
+          key('Space', WinKeys.space),
+          key('Ins', WinKeys.insert),
+          key('PgUp', WinKeys.pageUp),
+          key('Del', WinKeys.delete),
+          key('PgDn', WinKeys.pageDown),
+        ]),
       ],
+    );
+    final editing = Column(
+      children: [
+        row([ctrl('C'), ctrl('V')]),
+        row([ctrl('Z'), ctrl('A')]),
+        row([ctrl('X'), combo('Alt+Tab', WinKeys.lAlt, WinKeys.tab)]),
+      ],
+    );
+    final functions = Column(
+      children: [
+        for (var start = 0; start < _functionKeys.length; start += 4)
+          row([
+            for (var i = start; i < start + 4; i++)
+              key('F${i + 1}', _functionKeys[i]),
+          ]),
+      ],
+    );
+    final system = Column(
+      children: [
+        row([
+          combo('Win+D', WinKeys.lWin, WinKeys.byLabel['D']!),
+          combo('Win+E', WinKeys.lWin, WinKeys.byLabel['E']!),
+        ]),
+        row([
+          combo('Alt+F4', WinKeys.lAlt, WinKeys.f4),
+          key('PrtSc', WinKeys.printScreen),
+        ]),
+        row([
+          action('Ctrl+Alt+Del', () => widget.controller.sendSystemAction(1)),
+          action(
+            context.l10n.taskManager,
+            () => widget.controller.sendSystemAction(2),
+          ),
+        ]),
+      ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, area) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildModifierRow(isZh),
+          const SizedBox(height: 4),
+          if (area.maxWidth >= 640)
+            Row(
+              children: [
+                Expanded(flex: 5, child: navigation),
+                Expanded(flex: 3, child: editing),
+                Expanded(flex: 4, child: functions),
+                Expanded(flex: 4, child: system),
+              ],
+            )
+          else if (area.maxWidth >= 360) ...[
+            Row(
+              children: [
+                Expanded(flex: 5, child: navigation),
+                Expanded(flex: 3, child: editing),
+              ],
+            ),
+            row([functions, system]),
+          ] else ...[
+            navigation,
+            Row(
+              children: [
+                Expanded(flex: 3, child: editing),
+                Expanded(flex: 4, child: system),
+              ],
+            ),
+            functions,
+          ],
+        ],
+      ),
     );
   }
 
@@ -988,16 +917,8 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
         Row(
           children: [
             for (final k in row4) keyCell(k),
-            keyCell(
-              'Space',
-              flex: 15,
-              onTap: () => _tapPcKey(WinKeys.space),
-            ),
-            keyCell(
-              'Enter',
-              flex: 15,
-              onTap: () => _tapPcKey(WinKeys.enter),
-            ),
+            keyCell('Space', flex: 15, onTap: () => _tapPcKey(WinKeys.space)),
+            keyCell('Enter', flex: 15, onTap: () => _tapPcKey(WinKeys.enter)),
           ],
         ),
       ],
@@ -1006,16 +927,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
 
   Widget _buildPcPageSecondary(double keyHeight) {
     final fnRow1 = <(String, WinKeySpec)>[
-      ('F1', WinKeys.f1),
-      ('F2', WinKeys.f2),
-      ('F3', WinKeys.f3),
-      ('F4', WinKeys.f4),
-      ('F5', WinKeys.f5),
-      ('F6', WinKeys.f6),
-      ('F7', WinKeys.f7),
-      ('F8', WinKeys.f8),
-      ('F9', WinKeys.f9),
-      ('F10', WinKeys.f10),
+      for (var i = 0; i < 10; i++) ('F${i + 1}', _functionKeys[i]),
     ];
     final row2 = <(String, WinKeySpec)>[
       ('F11', WinKeys.f11),
@@ -1072,70 +984,7 @@ class _VirtualKeyboardOverlayState extends State<VirtualKeyboardOverlay>
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        rowOf(fnRow1),
-        rowOf(row2),
-        rowOf(row3),
-        rowOf(row4),
-      ],
-    );
-  }
-}
-
-class _KeyboardHeaderTab extends StatelessWidget {
-  const _KeyboardHeaderTab({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        OsmiumHaptics.selection();
-        onTap();
-      },
-      child: SizedBox(
-        height: 46,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontFamily: OsmiumTheme.fontFamily,
-                  fontSize: 15.5,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  color: selected
-                      ? OsmiumColors.accentOnGlass
-                      : Colors.white.withValues(alpha: 0.78),
-                ),
-              ),
-            ),
-            if (selected)
-              Positioned(
-                left: 6,
-                right: 6,
-                bottom: 0,
-                child: Container(
-                  height: 2.5,
-                  decoration: BoxDecoration(
-                    color: OsmiumColors.accentOnGlass,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+      children: [rowOf(fnRow1), rowOf(row2), rowOf(row3), rowOf(row4)],
     );
   }
 }
@@ -1168,7 +1017,9 @@ class _DarkKeyButtonState extends State<_DarkKeyButton> {
   Widget build(BuildContext context) {
     final bg = widget.active
         ? OsmiumColors.brandLight
-        : (_down ? OsmiumColors.keyboardKeyPressed : OsmiumColors.keyboardKeyBg);
+        : (_down
+              ? OsmiumColors.keyboardKeyPressed
+              : OsmiumColors.keyboardKeyBg);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -1185,17 +1036,19 @@ class _DarkKeyButtonState extends State<_DarkKeyButton> {
         ),
         child:
             widget.child ??
-            Text(
-              widget.label ?? '',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: OsmiumTheme.fontFamily,
-                fontSize: widget.fontSize,
-                fontWeight: FontWeight.w400,
-                color: widget.active
-                    ? OsmiumColors.onBrand
-                    : Colors.white.withValues(alpha: 0.94),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                widget.label ?? '',
+                maxLines: 1,
+                style: TextStyle(
+                  fontFamily: OsmiumTheme.fontFamily,
+                  fontSize: widget.fontSize,
+                  fontWeight: FontWeight.w400,
+                  color: widget.active
+                      ? OsmiumColors.onBrand
+                      : Colors.white.withValues(alpha: 0.94),
+                ),
               ),
             ),
       ),
