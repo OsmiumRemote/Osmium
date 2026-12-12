@@ -261,7 +261,7 @@ public sealed partial class RemoteSessionWindow : Window
     private bool _enableVsync;
     private int _mouseMode;
     private bool _virtualSpeakerEnabled;
-    private bool _virtualMicEnabled;
+    private OsmiumMicState _micState;
     private string _selectedLocalMicId = string.Empty;
     private RemoteSessionProfile? _savedProfile;
     private int _preferredBitrateKbps;
@@ -357,7 +357,7 @@ public sealed partial class RemoteSessionWindow : Window
         _enableVsync = launchArgs.InitialConfig.EnableVsync != 0;
         _mouseMode = launchArgs.InitialConfig.MouseMode;
         _virtualSpeakerEnabled = launchArgs.InitialConfig.EnableVirtualSpeaker != 0;
-        _virtualMicEnabled = launchArgs.InitialConfig.EnableVirtualMic != 0;
+        _micState = launchArgs.InitialConfig.EnableVirtualMic != 0 ? OsmiumMicState.Pending : OsmiumMicState.Off;
         _selectedLocalMicId = launchArgs.InitialConfig.LocalMicDeviceId ?? string.Empty;
         _targetScalePercent = Math.Clamp(_savedProfile?.ScalePercent ?? s.ClientScalePercent, 25, 100);
         _targetCustomWidth = launchArgs.InitialConfig.TargetWidth;
@@ -538,7 +538,7 @@ public sealed partial class RemoteSessionWindow : Window
             VsyncMenuItem.IsChecked = _enableVsync;
 
             VirtualSpeakerMenuItem.IsChecked = _virtualSpeakerEnabled;
-            VirtualMicMenuItem.IsChecked = _virtualMicEnabled;
+            UpdateMicMenuItem();
 
             MouseModeControllerMenuItem.IsChecked = _mouseMode == 0;
             MouseModeVirtualMenuItem.IsChecked = _mouseMode == 1;
@@ -627,7 +627,7 @@ public sealed partial class RemoteSessionWindow : Window
 
             MenuSubAudio.Text = LocalizationService.GetString("Session_MenuAudio");
             VirtualSpeakerMenuItem.Text = LocalizationService.GetString("Session_VirtualSpeaker");
-            VirtualMicMenuItem.Text = LocalizationService.GetString("Session_VirtualMic");
+            UpdateMicMenuItem();
             MenuSubLocalMic.Text = LocalizationService.GetString("Session_LocalMicHeader");
 
             MenuSubClipboardTransfer.Text = LocalizationService.GetString("Session_ClipboardTransferTitle");
@@ -765,6 +765,7 @@ public sealed partial class RemoteSessionWindow : Window
                         received / Stopwatch.GetElapsedTime(_lastStatsSampleTime, sampleTime).TotalSeconds;
                 }
 
+                SyncLocalMicState();
                 _lastStatsSampleTime = sampleTime;
                 int previousRoute = _latestStats.TransportRoute;
                 _latestStats = copy;
@@ -873,14 +874,7 @@ public sealed partial class RemoteSessionWindow : Window
         DispatcherQueue.TryEnqueue(UpdateVideoSwapChainSize);
         SyncKeyboardHookAndCursorCapture();
 
-        if (_virtualSpeakerEnabled || _virtualMicEnabled)
-        {
-            NativeMethods.Osmium_ClientSetVirtualAudio(
-                _clientHandle,
-                _virtualSpeakerEnabled ? 1 : 0,
-                _virtualMicEnabled ? 1 : 0,
-                string.IsNullOrWhiteSpace(_selectedLocalMicId) ? null : _selectedLocalMicId);
-        }
+        if (_virtualSpeakerEnabled || _micState != OsmiumMicState.Off) RequestVirtualAudio();
     }
 
     private void ApplyHostStatusJson(string json)
@@ -977,12 +971,10 @@ public sealed partial class RemoteSessionWindow : Window
                     "VIRTUAL_SPEAKER_ROUTE_FAILED" or "VIRTUAL_AUDIO_ATTACH_FAILED")
                 {
                     _virtualSpeakerEnabled = dto.VirtualSpeakerActive;
-                    _virtualMicEnabled = dto.VirtualMicActive;
                     _isUpdatingUi = true;
                     try
                     {
                         VirtualSpeakerMenuItem.IsChecked = _virtualSpeakerEnabled;
-                        VirtualMicMenuItem.IsChecked = _virtualMicEnabled;
                     }
                     finally
                     {
@@ -1012,6 +1004,8 @@ public sealed partial class RemoteSessionWindow : Window
                 };
                 if (!string.IsNullOrEmpty(noticeKey)) ShowTopToast(LocalizationService.GetString(noticeKey));
             }
+            SyncLocalMicState(showNotice: !lastActionChanged ||
+                dto.LastAction is not ("AUDIO_DRIVER_UNAVAILABLE" or "VIRTUAL_AUDIO_ATTACH_FAILED"));
             ShowWindowsFpsLimitNotice();
         }
         catch (Exception ex)
@@ -1064,7 +1058,7 @@ public sealed partial class RemoteSessionWindow : Window
             KeyboardMapping = _keyboardMapping,
             PreferVirtualKeyboard = _preferVirtualKeyboard,
             VirtualSpeaker = _virtualSpeakerEnabled,
-            VirtualMic = _virtualMicEnabled,
+            VirtualMic = _micState == OsmiumMicState.Capturing,
             LocalMicDeviceId = _selectedLocalMicId,
             SharedClipboard = _sharedClipboardEnabled,
             FileTransfer = _fileTransferEnabled,
