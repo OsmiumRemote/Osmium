@@ -182,6 +182,7 @@ class HostSessionController extends ChangeNotifier {
   _HostAttempt? _standaloneAttempt;
   final Map<String, _ExtendedDisplayRuntime> _extendedDisplays = {};
   bool _enabled = false, _changing = false, _disposed = false;
+  bool _inputEnabled = false;
   _HostAuthorization _authorization = Platform.isMacOS
       ? _HostAuthorization.systemSettings
       : Platform.isLinux
@@ -223,18 +224,13 @@ class HostSessionController extends ChangeNotifier {
   bool get enabled => _enabled;
   bool get standaloneFileTransferEnabled {
     final settings = _settings();
+    // A grant to watch the screen must never implicitly expose files.
     return settings.standaloneFileTransferEnabled &&
-        (_enabled || settings.standaloneFileTransferExplicit);
+        ((_enabled && _inputEnabled) || settings.standaloneFileTransferExplicit);
   }
 
   bool get standaloneFileTransferAvailable =>
       standaloneFileTransferEnabled && _standaloneFileRoots().isNotEmpty;
-
-  void refreshHostAccess() {
-    final files = !_disposed && standaloneFileTransferAvailable;
-    if (!files) disconnectStandaloneFiles();
-    _signaling.setHostAccess(remote: _enabled, standaloneFiles: files);
-  }
 
   bool get canAcceptConnection =>
       _enabled && _attempt == null && _replacement == null;
@@ -679,8 +675,10 @@ class HostSessionController extends ChangeNotifier {
     _changed();
   }
 
-  void _updateEnabled(bool enabled) {
-    if (_enabled == enabled) return;
+  void _updateEnabled(bool enabled, {bool inputGranted = true}) {
+    final input = enabled && inputGranted && _settings().hostAllowInputControl;
+    if (_enabled == enabled && _inputEnabled == input) return;
+    _inputEnabled = input;
     _enabled = enabled;
     if (enabled) {
       if (_code.isEmpty) _rotateCode();
@@ -726,6 +724,12 @@ class HostSessionController extends ChangeNotifier {
   void _end() {
     if (_replacement case final pending?) _cancelAttempt(pending);
     if (_attempt case final owner?) _cancelAttempt(owner);
+  }
+
+  void refreshHostAccess() {
+    final files = !_disposed && standaloneFileTransferAvailable;
+    if (!files) disconnectStandaloneFiles();
+    _signaling.setHostAccess(remote: _enabled, standaloneFiles: files);
   }
 
   void disconnectStandaloneFiles() {

@@ -850,9 +850,6 @@ class SignalingClient {
   }
 
   void setHostAccess({required bool remote, required bool standaloneFiles}) {
-    if (_allowRemote == remote && _allowStandaloneFiles == standaloneFiles) {
-      return;
-    }
     _allowRemote = remote;
     _allowStandaloneFiles = standaloneFiles;
     _publishHostStatus();
