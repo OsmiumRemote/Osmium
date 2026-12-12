@@ -1514,8 +1514,10 @@ public sealed partial class P2PCoordinator : IDisposable
 
                 string encodedNonce = challenge.HostChallengeNonceBase64;
                 bool fileChallenge = encodedNonce.StartsWith(FileWorkspaceSignaling.ChallengePrefix, StringComparison.Ordinal);
-                if (fileTransferOnly && challenge.RelayOnly)
-                    return (false, FileWorkspaceP2pFailure());
+                // The host's authentication deadline expires before the 35s direct retry window.
+                if (challenge.RelayOnly && !relayFallbackAllowed)
+                    return (false, fileTransferOnly ? FileWorkspaceP2pFailure() :
+                        Tr("Conn_ModeRelayRequired", "The target requires a Cloud Relay connection, which the current connection method does not allow"));
                 if (fileChallenge != fileTransferOnly ||
                     (fileTransferOnly && string.IsNullOrWhiteSpace(challenge.SameAccountAuthSecret)))
                     return (false, Tr("FileTransfer_ChannelUnavailable", "The target did not accept the file channel."));
@@ -1546,14 +1548,6 @@ public sealed partial class P2PCoordinator : IDisposable
                 aesKey = DeriveSessionAesKey(clientEcdh, hostPubBytes, sessionToken);
                 authTag = ComputeAccessAuthTag(effectiveCode, sessionToken, challengeNonce, clientPubBytes,
                     hostPubBytes);
-
-                if (challenge.RelayOnly && !relayFallbackAllowed)
-                {
-                    ReportStage(Tr("Conn_ModeAutoFallback",
-                        "Connection method timed out, switching back to Automatic..."));
-                    await RelaxToAutoAsync(ct);
-                    ct.ThrowIfCancellationRequested();
-                }
 
                 relayOnly |= challenge.RelayOnly;
                 if (!relayOnly && _settings.Settings.StunPortOverride <= 0 &&
