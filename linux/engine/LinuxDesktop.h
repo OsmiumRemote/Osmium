@@ -20,6 +20,9 @@ struct DisplayInfo {
     bool primary;
     std::string name;
     uint32_t node = 0;
+    bool waitingForFrame = false;
+
+    bool Ready() const { return width > 0 && height > 0; }
 };
 
 struct DesktopFrame {

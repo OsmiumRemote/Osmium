@@ -269,7 +269,11 @@ std::vector<DisplayInfo> WaylandCapture::Displays() {
     if (state.failed) return {};
     std::vector<DisplayInfo> displays;
     for (const auto& stream : state.streams) {
-        if (!stream->failed && !stream->frame.pixels.empty()) displays.push_back(stream->display);
+        // Portal indices are also used for saved selections and switch requests.
+        // Keep the slot and node even while the first frame is pending.
+        auto& display = displays.emplace_back(stream->display);
+        display.waitingForFrame = !stream->failed && stream->frame.pixels.empty();
+        if (stream->failed || display.waitingForFrame) display.width = display.height = 0;
     }
     return displays;
 }

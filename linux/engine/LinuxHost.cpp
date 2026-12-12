@@ -69,8 +69,7 @@ struct VideoProfile {
 };
 
 std::optional<DisplayInfo> DesktopPair(const std::vector<DisplayInfo>& displays) {
-    if (displays.size() != 2 || displays[0].width <= 0 || displays[1].width <= 0 ||
-        displays[0].height <= 0 || displays[1].height <= 0) return std::nullopt;
+    if (displays.size() != 2 || !displays[0].Ready() || !displays[1].Ready()) return std::nullopt;
     const int64_t width = static_cast<int64_t>(displays[0].width) + displays[1].width;
     const int height = std::max(displays[0].height, displays[1].height);
     if (width > video::kMaxStreamWidth || height > video::kMaxStreamHeight) return std::nullopt;
@@ -234,11 +233,12 @@ public:
     }
 
     bool Prepare() {
-        desktop_ = IsWaylandSession() ? OpenWaylandHostDesktop(!viewOnly) : OpenX11HostDesktop(!viewOnly);
+        desktop_ = wayland_ ? OpenWaylandHostDesktop(!viewOnly) : OpenX11HostDesktop(!viewOnly);
         if (!desktop_) return false;
         displays_ = desktop_->Displays();
-        if (displays_.empty()) return false;
-        displayIndex_ = std::clamp(limits_.displayIndex, 0, static_cast<int>(displays_.size()) - 1);
+        displayIndex_ = limits_.displayIndex;
+        if (displayIndex_ < 0 || static_cast<size_t>(displayIndex_) >= displays_.size()) return false;
+        if (!displays_[displayIndex_].Ready()) return false;
         return ConfigureVideo(ChooseProfile(displays_[displayIndex_], limits_, request_, OnRelay(transport)));
     }
 
@@ -292,6 +292,7 @@ private:
     bool withCursor_;
     const bool shareAudio_;
     std::atomic<bool> stop_{false};
+    const bool wayland_ = IsWaylandSession();
     std::unique_ptr<HostDesktop> desktop_;
     // Protects display selection and layout, requested video parameters, and cursor visibility.
     std::mutex videoSettingsMutex_;
@@ -380,9 +381,14 @@ bool Host::RefreshDisplays() {
     std::lock_guard lock(videoSettingsMutex_);
     const auto& previous = displays_[displayIndex_];
     const auto selected = std::find_if(current.begin(), current.end(), [&](const auto& display) {
-        return display.name == previous.name;
+        return wayland_ ? display.node == previous.node : display.name == previous.name;
     });
-    displayIndex_ = selected == current.end() ? 0 : static_cast<int>(selected - current.begin());
+    if (selected == current.end()) return false;
+    // Keep the last layout during PipeWire renegotiation. Capture retries are bounded by RunVideo.
+    if (!selected->Ready()) return selected->waitingForFrame;
+    if (desktopPairActive_.load() && current.size() == 2 &&
+        (current[0].waitingForFrame || current[1].waitingForFrame)) return true;
+    displayIndex_ = static_cast<int>(selected - current.begin());
     const auto& active = current[displayIndex_];
     if (active.name != previous.name || active.x != previous.x || active.y != previous.y ||
         active.width != previous.width || active.height != previous.height) forceKey_.store(true);
@@ -524,9 +530,12 @@ void Host::SendStatus(int displayIndex, int route, bool desktopPair) {
     }
     json << R"(,"displays":[)";
     int left = 0;
+    bool first = true;
     for (size_t i = 0; i < displays_.size(); ++i) {
-        if (i) json << ',';
         const auto& display = displays_[i];
+        if (!display.Ready()) continue;
+        if (!first) json << ',';
+        first = false;
         json << R"({"index":)" << i << R"(,"width":)" << display.width << R"(,"height":)"
              << display.height << R"(,"refreshRate":60,"isPrimary":)" << display.primary;
         if (pairAvailable) json << R"(,"left":)" << left << R"(,"top":0)";
@@ -567,7 +576,8 @@ void Host::Process(const std::vector<uint8_t>& packet, uint64_t wireSequence) {
             change && change->displayIndex >= 0) {
             {
                 std::lock_guard lock(videoSettingsMutex_);
-                if (static_cast<size_t>(change->displayIndex) >= displays_.size()) return;
+                if (static_cast<size_t>(change->displayIndex) >= displays_.size() ||
+                    !displays_[change->displayIndex].Ready()) return;
                 displayIndex_ = change->displayIndex;
             }
             pendingMouseMove_.reset();

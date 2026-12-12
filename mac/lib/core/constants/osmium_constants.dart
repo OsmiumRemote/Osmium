@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 class OsmiumConstants {
   OsmiumConstants._();
@@ -35,6 +36,28 @@ class OsmiumConstants {
   static const int maxStreamHeight = 4320;
   static const int maxStreamFps = 460;
   static const List<int> fpsPresets = [30, 60, 90, 120, 144, 165, 240, 360, maxStreamFps];
+
+  static final resolutionPresets = [
+    (1280, 720),
+    (1920, 1080),
+    (2560, 1440),
+    (3840, 2160),
+    (5120, 2880),
+    if (!Platform.isLinux) (7680, 4320),
+  ];
+
+  // LinuxVideoDecoder.cpp caps the decoded frame, independently of host capture.
+  static (int, int) fitDecoderResolution(int width, int height) {
+    if (!Platform.isLinux) return (width, height);
+    if (width <= 0 || height <= 0 || width > 8192 || height > 8192) {
+      return (1920, 1080);
+    }
+    const maxPixels = 4096 * 4096;
+    if (width * height <= maxPixels) return (width, height);
+    // Fit oversized saved settings and extended displays to the 5K pixel budget.
+    final scale = math.sqrt((5120 * 2880) / (width * height));
+    return ((width * scale).floor() & ~1, (height * scale).floor() & ~1);
+  }
 }
 
 /// Mirrors Windows `Osmium.Core.Models.OsmiumErrorCode`.

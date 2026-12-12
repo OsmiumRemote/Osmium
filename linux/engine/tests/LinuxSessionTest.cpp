@@ -198,7 +198,7 @@ bool KeyIsDown(Display* display) {
     return (keys[code / 8] & (1 << (code % 8))) != 0;
 }
 
-bool RunSession(Display* display, bool viewOnly, bool validCode, int codec) {
+bool RunSession(Display* display, bool viewOnly, bool validCode, int codec, bool missingDisplay = false) {
     const auto server = OpenTransport(true);
     const auto client = OpenTransport(false);
     if (!Check(server && client, "relay transports")) return false;
@@ -210,7 +210,7 @@ bool RunSession(Display* display, bool viewOnly, bool validCode, int codec) {
         }
     };
     std::jthread bridge(forwardPackets);
-    const int32_t limits[8] = {};
+    const int32_t limits[8] = {missingDisplay ? 999 : 0};
     void* hostPtr = nullptr;
     int32_t started = 0;
     std::thread accept([&] {
@@ -230,6 +230,7 @@ bool RunSession(Display* display, bool viewOnly, bool validCode, int codec) {
     accept.join();
     std::unique_ptr<void, decltype(&OsmiumLinux_StopHost)> host(hostPtr, OsmiumLinux_StopHost);
     if (!validCode) return Check(authenticated != 1 && started == -1 && !host, "incorrect access code rejected");
+    if (missingDisplay) return Check(authenticated != 1 && started == -2 && !host, "missing display rejected");
     if (!Check(authenticated == 1 && started == 1 && host, "authenticated Linux host")) {
         std::fprintf(stderr, "Client result=%d host result=%d error=%s\n", authenticated, started, error);
         return false;
@@ -295,6 +296,7 @@ int main() {
     XClearWindow(connection, root);
     XSync(connection, False);
     return RunSession(connection, false, false, 1) &&
+           RunSession(connection, false, true, 1, true) &&
            RunSession(connection, false, true, 1) &&
            RunSession(connection, true, true, 2) ? 0 : 1;
 }
