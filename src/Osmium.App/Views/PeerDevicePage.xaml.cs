@@ -217,6 +217,7 @@ public sealed partial class PeerDevicePage : Page
 
     private void UpdateDockCooldownState()
     {
+        if (!IsLoaded) return;
         var dev = App.Engine.AccountService.FindPeerDevice(_targetDeviceId);
         // Being controlled by someone else no longer blocks outgoing control (issue #28), but a
         // device that already has its own session window should not be opened twice.
@@ -264,6 +265,7 @@ public sealed partial class PeerDevicePage : Page
 
     private void RefreshPeerDeviceState()
     {
+        if (!IsLoaded) return;
         var dev = App.Engine.AccountService.FindPeerDevice(_targetDeviceId);
         UpdateRemoteUpdateMenu(dev);
         DeviceAnnotationDialogHelper.ShowNote(DeviceNoteText, dev?.Note);
