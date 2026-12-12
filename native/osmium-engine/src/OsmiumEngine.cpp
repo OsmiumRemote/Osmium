@@ -5560,7 +5560,8 @@ namespace
     {
         if (!ctx || !ctx->transport || !payload || payloadLen < sizeof(proto::AppPacketHeader)) return;
         if (ctx->viewOnly && type != proto::AppPacketType::ControlVideoParams &&
-            type != proto::AppPacketType::ControlSwitchDisplay) return;
+            type != proto::AppPacketType::ControlSwitchDisplay &&
+            type != proto::AppPacketType::ControlDesktopPair) return;
 
         auto* hdr = reinterpret_cast<proto::AppPacketHeader*>(payload);
         hdr->flags |= proto::kAppFlagHasActionSeq;
