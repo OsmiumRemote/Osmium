@@ -569,7 +569,7 @@ public sealed partial class P2PCoordinator : IDisposable
     private volatile int _hostRemoteMaxFileTransferMb = 256;
     private WindowsClipboardSync? _hostClipboardSync;
 
-    public Func<IncomingConnectEventArgs, CancellationToken, Task<bool>>? ConfirmIncomingConnectionAsync
+    public Func<IncomingConnectEventArgs, bool, CancellationToken, Task<bool>>? ConfirmIncomingConnectionAsync
     {
         get;
         set;

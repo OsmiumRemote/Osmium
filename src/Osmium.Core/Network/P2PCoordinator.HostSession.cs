@@ -178,7 +178,8 @@ public sealed partial class P2PCoordinator : IDisposable
                 bool allowed = false;
                 try
                 {
-                    allowed = await confirmIncoming(args, approvalTimeout.Token).WaitAsync(approvalTimeout.Token);
+                    requestedViewOnly |= !EffectiveAllowInputControl;
+                    allowed = await confirmIncoming(args, requestedViewOnly, approvalTimeout.Token).WaitAsync(approvalTimeout.Token);
                 }
                 catch (OperationCanceledException) when (approvalTimeout.IsCancellationRequested)
                 {

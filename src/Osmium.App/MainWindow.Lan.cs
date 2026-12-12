@@ -117,8 +117,9 @@ public sealed partial class MainWindow
         ConfirmLanOnUiAsync("Lan_PairTitle", LocalizationService.Format(pairing.Incoming ? "Lan_PairIncomingFmt" :
             "Lan_PairOutgoingFmt", pairing.PeerName, pairing.PeerAddress, pairing.Code), cancellation, pairing: true);
 
-    private Task<bool> ConfirmLanAccessOnUiAsync(string name, string address, CancellationToken cancellation) =>
-        ConfirmLanOnUiAsync("Dialog_IncomingTitle", LocalizationService.Format("Lan_AccessPromptFmt", name, address),
+    private Task<bool> ConfirmLanAccessOnUiAsync(string name, string address, bool viewOnly, CancellationToken cancellation) =>
+        ConfirmLanOnUiAsync(viewOnly ? "Dialog_IncomingViewTitle" : "Dialog_IncomingTitle",
+            LocalizationService.Format(viewOnly ? "Lan_ViewPromptFmt" : "Lan_AccessPromptFmt", name, address),
             cancellation, pairing: false);
 
     private Task<bool> ConfirmLanOnUiAsync(string titleKey, string message, CancellationToken cancellation, bool pairing)

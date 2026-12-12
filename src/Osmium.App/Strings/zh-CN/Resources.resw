@@ -290,6 +290,9 @@
   <data name="Gamepad_ApplyBtn" xml:space="preserve"><value>应用</value></data>
   <data name="Gamepad_ApplyOk" xml:space="preserve"><value>映射已应用</value></data>
   <data name="Gamepad_ApplyFail" xml:space="preserve"><value>映射字符串格式无效</value></data>
+  <data name="Dialog_IncomingViewTitle" xml:space="preserve"><value>收到远程观看请求</value></data>
+  <data name="Dialog_IncomingViewBody" xml:space="preserve"><value>设备“{0}”（{1}）请求仅观看本机屏幕，无法操作本机。&#x0a;来源 IP：{2}&#x0a;&#x0a;是否允许观看？</value></data>
+  <data name="Lan_ViewPromptFmt" xml:space="preserve"><value>允许已配对的设备 {0}（{1}）通过局域网仅观看本机屏幕？</value></data>
   <data name="Dialog_IncomingTitle" xml:space="preserve"><value>收到远程控制请求</value></data>
   <data name="Dialog_IncomingBody" xml:space="preserve"><value>设备 &quot;{0}&quot; - {1}请求远程控制本机。&#x0a;来源IP: {2}&#x0a;&#x0a;是否允许建立连接？</value></data>
   <data name="Dialog_Allow" xml:space="preserve"><value>允许接入</value></data>

@@ -197,7 +197,8 @@ public sealed partial class P2PCoordinator
                 profile = auth.negotiated;
             }
 
-            if (_settings.Settings.RequireApprovalDialog && !await ConfirmLanAccessAsync(channel, peerName, setup.Token)
+            viewOnly |= !EffectiveAllowInputControl;
+            if (_settings.Settings.RequireApprovalDialog && !await ConfirmLanAccessAsync(channel, peerName, viewOnly, setup.Token)
                     .ConfigureAwait(false))
             {
                 await channel.RejectAsync(LanRejection.Declined, setup.Token).ConfigureAwait(false);
@@ -262,10 +263,10 @@ public sealed partial class P2PCoordinator
         }
     }
 
-    private Task<bool> ConfirmLanAccessAsync(LanChannel channel, string peerName, CancellationToken cancellation) =>
-        ConfirmLanConnectionAsync?.Invoke(peerName, channel.Remote.Address.ToString(), cancellation) ?? Task.FromResult(false);
+    private Task<bool> ConfirmLanAccessAsync(LanChannel channel, string peerName, bool viewOnly, CancellationToken cancellation) =>
+        ConfirmLanConnectionAsync?.Invoke(peerName, channel.Remote.Address.ToString(), viewOnly, cancellation) ?? Task.FromResult(false);
 
-    public Func<string, string, CancellationToken, Task<bool>>? ConfirmLanConnectionAsync { get; set; }
+    public Func<string, string, bool, CancellationToken, Task<bool>>? ConfirmLanConnectionAsync { get; set; }
 
     private LanHostSession? StartLanCapture(string fingerprint, string peerId, IntPtr transport,
         CancellationTokenSource lifetime, OsmiumHostConfig config, OsmiumClientConfig profile,

@@ -290,6 +290,9 @@
   <data name="Gamepad_ApplyBtn" xml:space="preserve"><value>Apply</value></data>
   <data name="Gamepad_ApplyOk" xml:space="preserve"><value>Mapping applied</value></data>
   <data name="Gamepad_ApplyFail" xml:space="preserve"><value>Invalid SDL mapping string</value></data>
+  <data name="Dialog_IncomingViewTitle" xml:space="preserve"><value>Incoming View-Only Request</value></data>
+  <data name="Dialog_IncomingViewBody" xml:space="preserve"><value>Device &quot;{0}&quot; ({1}) wants to view this screen. It cannot control this PC.&#x0a;Source IP: {2}&#x0a;&#x0a;Allow viewing?</value></data>
+  <data name="Lan_ViewPromptFmt" xml:space="preserve"><value>Allow the paired device {0} ({1}) to view this screen without controlling this PC over the local network?</value></data>
   <data name="Dialog_IncomingTitle" xml:space="preserve"><value>Incoming Remote Control Request</value></data>
   <data name="Dialog_IncomingBody" xml:space="preserve"><value>Device &quot;{0}&quot; - {1} wants to control this PC.&#x0a;Source IP: {2}&#x0a;&#x0a;Allow connection?</value></data>
   <data name="Dialog_Allow" xml:space="preserve"><value>Allow</value></data>
