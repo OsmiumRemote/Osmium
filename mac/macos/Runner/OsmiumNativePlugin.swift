@@ -703,9 +703,10 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
     case "hostPermissions":
       guard #available(macOS 12.3, *) else { result("unsupported"); return }
       let request = args["request"] as? Bool ?? false
+      let input = args["input"] as? Bool ?? true
       if !hasHostScreenAccess(request: request) {
         result("screen")
-      } else if !hasHostInputAccess(request: request) {
+      } else if input && !hasHostInputAccess(request: request) {
         result("input")
       } else { result("ready") }
     case "requestMicrophonePermission":

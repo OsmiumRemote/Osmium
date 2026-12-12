@@ -237,7 +237,7 @@ class HostSessionController extends ChangeNotifier {
       return switch (_remainingMacPermissions) {
         0 => null,
         2 => '授权远程连接（还需 2 项权限）',
-        1 => '授权远程连接（已获得 1 项权限，还需 1 项权限）',
+        1 => '授权远程连接（还需 1 项权限）',
         _ => '授权远程连接',
       };
     }
@@ -582,9 +582,13 @@ class HostSessionController extends ChangeNotifier {
     await _platform.releaseHostPermissions();
   }
 
-  Future<int?> _countMissingMacPermissions(String? permission) async {
+  Future<int?> _countMissingMacPermissions(
+    String? permission, {
+    required bool input,
+  }) async {
     return switch (permission) {
-      'input' => 1,
+      'input' => input ? 1 : 0,
+      'screen' when !input => 1,
       'screen' => switch ((await _platform.hostPermissionStatus())['input']) {
         true => 1,
         false => 2,
@@ -611,7 +615,10 @@ class HostSessionController extends ChangeNotifier {
     );
     if (_disposed) return;
     if (_usesSystemSettings && permission != null) {
-      _remainingMacPermissions = await _countMissingMacPermissions(permission);
+      _remainingMacPermissions = await _countMissingMacPermissions(
+        permission,
+        input: input,
+      );
       if (_disposed) return;
     }
     if (openSettings && (permission == 'screen' || permission == 'input')) {
@@ -651,8 +658,7 @@ class HostSessionController extends ChangeNotifier {
     if (_disposed) return;
     _requestingPortal = false;
     _changing = false;
-    if (_portalRefreshPending ||
-        (_usesLinuxAuthorization && input != _settings().hostAllowInputControl)) {
+    if (_portalRefreshPending || input != _settings().hostAllowInputControl) {
       await refreshAuthorization();
       return;
     }
@@ -886,7 +892,10 @@ class HostSessionController extends ChangeNotifier {
             return _reject(request, 'REMOTE_DISABLED', 'Could not verify Mac host permissions');
           }
           if (_usesSystemSettings) {
-            final remaining = await _countMissingMacPermissions(permission);
+            final remaining = await _countMissingMacPermissions(
+              permission,
+              input: !viewOnly,
+            );
             if (!attempt.active) return;
             _remainingMacPermissions = remaining;
           }
