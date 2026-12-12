@@ -174,23 +174,32 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
               },
               overlaySince: host.streamingSince,
               actions: [
-                s.hostAllowInputControl && (!host.enabled || host.inputEnabled)
-                    ? DockAction(
-                        CupertinoIcons.keyboard,
-                        '键鼠可控',
-                        () => app.updateSettings(
-                          s.copyWith(hostAllowInputControl: false),
-                        ),
-                      )
-                    : DockAction(
-                        CupertinoIcons.eye,
-                        '观看模式',
-                        s.hostAllowInputControl
-                            ? host.authorizeRemoteAccess
-                            : () => app.updateSettings(
-                                s.copyWith(hostAllowInputControl: true),
-                              ),
-                      ),
+                if (host.needsViewConsent)
+                  DockAction(
+                    CupertinoIcons.eye,
+                    '允许仅观看',
+                    host.changing
+                        ? null
+                        : () => app.setAllowRemoteControl(true, viewOnly: true),
+                  )
+                else if (s.hostAllowInputControl && (!host.enabled || host.inputEnabled))
+                  DockAction(
+                    CupertinoIcons.keyboard,
+                    '键鼠可控',
+                    () => app.updateSettings(
+                      s.copyWith(hostAllowInputControl: false),
+                    ),
+                  )
+                else
+                  DockAction(
+                    CupertinoIcons.eye,
+                    '观看模式',
+                    s.hostAllowInputControl
+                        ? host.authorizeRemoteAccess
+                        : () => app.updateSettings(
+                            s.copyWith(hostAllowInputControl: true),
+                          ),
+                  ),
                 DockAction(
                   s.hostCaptureAudio
                       ? CupertinoIcons.speaker_2
@@ -257,9 +266,7 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
                 app.supportsStandaloneFileHost &&
                 host.standaloneFileTransferEnabled &&
                 !app.standaloneFileDirectoryAvailable;
-            if (prompt == null && !needsFiles && !host.needsViewConsent) {
-              return extendedDisplays;
-            }
+            if (prompt == null && !needsFiles) return extendedDisplays;
             final authorize = !app.initialized || host.changing
                 ? null
                 : () => unawaited(host.authorizeRemoteAccess());
@@ -267,13 +274,6 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 18,
               children: [
-                if (host.needsViewConsent)
-                  OsmiumButton(
-                    onPressed: app.initialized && !host.changing
-                        ? () => app.setAllowRemoteControl(true)
-                        : null,
-                    child: const Text('允许仅观看'),
-                  ),
                 if (prompt != null)
                 GlassFocus(
                   onActivate: authorize,

@@ -286,7 +286,7 @@ class HostSessionController extends ChangeNotifier {
 
   /// Shown on this Mac before a code-verified peer connects when
   /// [OsmiumSettings.requireApprovalDialog] is on; resolves true to allow.
-  Future<bool> Function(IncomingConnectEvent request)? confirmIncoming;
+  Future<bool> Function(IncomingConnectEvent request, bool viewOnly)? confirmIncoming;
   Future<bool> Function(IncomingConnectEvent request, String address, int port)?
   confirmPortMapping;
   Future<bool> Function(IncomingConnectEvent request)? confirmShell;
@@ -495,7 +495,15 @@ class HostSessionController extends ChangeNotifier {
     _engine.destroyAllVirtualDisplays();
   }
 
-  void disconnectInteractiveSessions() {
+  void revokeInput() {
+    if (_enabled && _inputEnabled) {
+      _updateEnabled(true, inputGranted: false);
+    } else {
+      _disconnectInteractiveSessions();
+    }
+  }
+
+  void _disconnectInteractiveSessions() {
     if (_replacement case final pending? when !pending.viewOnly) {
       _cancelAttempt(pending);
     }
@@ -667,11 +675,10 @@ class HostSessionController extends ChangeNotifier {
     }
     if (permission == null && _usesSystemSettings) {
       _changing = false;
-      if (!_enabled && _remainingMacPermissions == 0) {
-        debugPrint('macOS remote authorization check did not return a result');
-        _remainingMacPermissions = null;
-        _error = '暂时无法读取受控权限，请重试。';
-      }
+      _updateEnabled(false);
+      _macInputMissing = false;
+      _remainingMacPermissions = null;
+      _error = '暂时无法读取受控权限，请重试。';
       _changed();
       return;
     }
@@ -720,7 +727,7 @@ class HostSessionController extends ChangeNotifier {
     _enabled = enabled;
     if (enabled) {
       _signaling.hostInputAllowed = input;
-      if (!input) disconnectInteractiveSessions();
+      if (!input) _disconnectInteractiveSessions();
       if (_code.isEmpty) _rotateCode();
     } else {
       _end();
@@ -899,6 +906,11 @@ class HostSessionController extends ChangeNotifier {
     var filePeerReady = false;
     try {
       if (fileOnly) {
+        if (_usesSystemSettings && !settings.standaloneFileTransferExplicit &&
+            await _platform.hostPermissions(input: true) != 'ready') {
+          await refreshAuthorization();
+          return _reject(request, 'FILE_TRANSFER_DISABLED', 'File access unavailable');
+        }
         allowedRoots = [
           for (final path in selectedRoots)
             if (await canAccessStandaloneFileDirectory(path)) path,
@@ -915,7 +927,7 @@ class HostSessionController extends ChangeNotifier {
         if (!request.sameAccountVerified &&
             settings.requireApprovalDialog &&
             confirm != null) {
-          final allowed = await confirm(request);
+          final allowed = await confirm(request, viewOnly);
           if (!attempt.active) return;
           if (!allowed) {
             return _reject(
@@ -1487,6 +1499,7 @@ class HostSessionController extends ChangeNotifier {
         final status = _engine.hostStatus(host);
         if (status < 0) {
           if (status == -2) {
+            if (_usesSystemSettings) await refreshAuthorization();
             if (Platform.isMacOS) endReason = 'HOST_CAPTURE_INIT_FAILED';
             _error = Platform.isLinux
                 ? '屏幕共享已中止，请检查授权或重新开启「允许远程控制」。'

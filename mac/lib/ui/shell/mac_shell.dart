@@ -238,7 +238,7 @@ class _MacShellState extends ConsumerState<MacShell>
   }
 
   /// Windows `ConfirmIncomingConnectionOnUiAsync`.
-  Future<bool> _confirmIncoming(IncomingConnectEvent request) async {
+  Future<bool> _confirmIncoming(IncomingConnectEvent request, bool viewOnly) async {
     await ref.read(platformBridgeProvider).showMainWindow();
     if (!mounted) return false;
     final ip = request.observedClientIp.isEmpty
@@ -246,10 +246,10 @@ class _MacShellState extends ConsumerState<MacShell>
         : request.observedClientIp;
     return showOsmiumConfirm(
       context,
-      title: '收到远程控制请求',
+      title: viewOnly ? '收到观看请求' : '收到远程控制请求',
       message:
           '设备 "${request.clientName}" - '
-          '${DeviceIdentity.formatDeviceId(request.clientId)}请求远程控制本机。\n'
+          '${DeviceIdentity.formatDeviceId(request.clientId)}请求${viewOnly ? '观看本机屏幕' : '远程控制本机'}。\n'
           '来源IP: $ip\n\n是否允许建立连接？',
       confirmLabel: '允许接入',
       cancelLabel: '拒绝',

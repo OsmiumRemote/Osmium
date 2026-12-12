@@ -844,8 +844,8 @@ class AppController extends ChangeNotifier {
     );
     final hostInputChanged =
         _settings.hostAllowInputControl != next.hostAllowInputControl;
-    if (Platform.isMacOS && hostInputChanged && !next.hostAllowInputControl &&
-        next.allowRemoteControl) {
+    if (hostInputChanged && !next.hostAllowInputControl &&
+        next.allowRemoteControl && host.inputEnabled) {
       next = next.copyWith(hostViewOnlyApproved: true);
     }
     final effective = normalizedOverride == next.signalingServerOverride
@@ -874,7 +874,7 @@ class AppController extends ChangeNotifier {
         effective.standaloneFileTransferEnabled;
     _settings = effective;
     if (hostInputChanged && !effective.hostAllowInputControl) {
-      host.disconnectInteractiveSessions();
+      host.revokeInput();
     }
     if (standaloneRootChanged) {
       _standaloneFileDirectoryCheck++;
@@ -904,12 +904,14 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> setAllowRemoteControl(bool allow) async {
+  Future<void> setAllowRemoteControl(bool allow, {bool viewOnly = false}) async {
     if (host.changing || host.streaming) return;
+    final onlyView = allow && (viewOnly || host.needsViewConsent);
     await Future.wait([
       updateSettings(_settings.copyWith(
         allowRemoteControl: allow,
-        hostViewOnlyApproved: Platform.isMacOS && allow,
+        hostAllowInputControl: onlyView ? false : null,
+        hostViewOnlyApproved: allow,
       )),
       host.setEnabled(allow),
     ]);
