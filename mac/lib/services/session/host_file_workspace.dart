@@ -287,12 +287,24 @@ class HostFileWorkspace {
         throw const _WorkspaceError('directoryChanged');
       }
       final page = <Map<String, Object>>[];
-      for (final entry in snapshot.entries.skip(offset).take(_pageSize)) {
+      final special = <String>{};
+      for (final entry in snapshot.entries.skip(offset)) {
+        if (!_canTransfer) throw const _WorkspaceError('denied');
         final child = path == '/' ? '/${entry.name}' : '$path/${entry.name}';
+        // Directory.list reports Unix sockets and FIFOs as File. Look ahead
+        // past them so the next offset always points to a displayable row.
+        final actual = await FileSystemEntity.type(child, followLinks: false);
+        if (!entry.directory &&
+            (actual == FileSystemEntityType.unixDomainSock ||
+                actual == FileSystemEntityType.pipe)) {
+          special.add(entry.name);
+          continue;
+        }
+        if (page.length == _pageSize) break;
         final type = entry.directory
             ? FileSystemEntityType.directory
             : FileSystemEntityType.file;
-        if (await FileSystemEntity.type(child, followLinks: false) != type) {
+        if (actual != type) {
           throw const _WorkspaceError('directoryChanged');
         }
         final stat = await FileStat.stat(child);
@@ -311,8 +323,13 @@ class HostFileWorkspace {
       if (directory.statSync().modified != snapshot.modified) {
         throw const _WorkspaceError('directoryChanged');
       }
+      if (special.isNotEmpty) {
+        snapshot.entries.removeWhere((entry) => special.contains(entry.name));
+      }
       _snapshot = snapshot..age.reset();
       final end = offset + page.length;
+      final hasMore = end < snapshot.entries.length ||
+          (snapshot.limited && end == workspaceEntryLimit);
       final atRoot =
           path == root &&
           (!Platform.isLinux || root != roots.first || !roots.contains('/'));
@@ -320,7 +337,7 @@ class HostFileWorkspace {
         'path': path,
         'parent': atRoot || path == '/' ? null : directory.parent.path,
         'entries': page,
-        'next': end < snapshot.entries.length || snapshot.limited ? end : null,
+        'next': hasMore ? end : null,
         'limited': snapshot.limited,
         'canUpload': _canTransfer,
         'canDownload': _canTransfer,
