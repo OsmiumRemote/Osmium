@@ -222,6 +222,7 @@ public sealed class CloudRelayTransport : IDisposable
             var seen = new HashSet<string>();
             var route = signaling.LatestRelayRoute(first);
             bool wasConnected = false;
+            bool? preparedFlow = null;
             while (!sessionLifetime.IsCancellationRequested && !route.Unavailable && seen.Add(route.RouteId))
             {
                 if (!wasConnected && canOpen?.Invoke() == false) break;
@@ -235,8 +236,6 @@ public sealed class CloudRelayTransport : IDisposable
                 {
                     var uri = BuildRelayUri("", path, route.SessionId, localRole == 2 ? "host" : "client", ticket,
                         route.RouteId);
-                    bool? preparedFlow = prepared?.FlowControl;
-                    prepared = null;
                     using var initial = wasConnected ? null :
                         CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, startup);
                     var opening = ConnectPathAsync(uri, sessionToken, localRole, timeoutMs, initial?.Token ?? lifetime.Token,
@@ -312,7 +311,10 @@ public sealed class CloudRelayTransport : IDisposable
                 if (queued == null) break;
 
                 _ws.Dispose();
-                _ws = CreateSocket();
+                // Transfer ownership only after the old send and receive loops have stopped.
+                _ws = prepared?.Socket ?? CreateSocket();
+                preparedFlow = prepared?.FlowControl;
+                prepared = null;
                 _recvTask = _sendTask = null;
                 _authenticatedRouteId = null;
                 _peerReadyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -456,6 +458,7 @@ public sealed class CloudRelayTransport : IDisposable
 
             if (preparedFlow is bool flowControl)
             {
+                if (_ws.State != WebSocketState.Open) return false;
                 Volatile.Write(ref _flowControl, flowControl);
                 if (!CompletePeerReady(BindNative)) return false;
             }
