@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Security;
@@ -22,6 +23,7 @@ public sealed class ServiceBootHostSupervisor : IDisposable
     private const uint SePrivilegeEnabled = 0x00000002;
     private const uint CreateNoWindow = 0x08000000;
     private const uint NormalPriorityClass = 0x00000020;
+    private const uint CreateUnicodeEnvironment = 0x00000400;
     private const uint WaitTimeout = 0x00000102;
 
     private CancellationTokenSource? _cts;
@@ -118,7 +120,9 @@ public sealed class ServiceBootHostSupervisor : IDisposable
         }
     }
 
-    private static unsafe bool CreateServiceHostProcess(IntPtr token, string application, string commandLine, string? directory, out PROCESS_INFORMATION process)
+    private static unsafe bool CreateProcessOnInteractiveDesktop(
+        IntPtr token, string application, string commandLine, string? directory,
+        IntPtr environment, out PROCESS_INFORMATION process)
     {
         const string desktop = @"winsta0\default";
         char[] mutableCommandLine = (commandLine + '\0').ToCharArray();
@@ -134,12 +138,77 @@ public sealed class ServiceBootHostSupervisor : IDisposable
                 cb = (uint)sizeof(STARTUPINFOW),
                 lpDesktop = new PWSTR(desktopPointer)
             };
+            uint flags = CreateNoWindow | NormalPriorityClass;
+            if (environment != IntPtr.Zero) flags |= CreateUnicodeEnvironment;
             return PInvoke.CreateProcessAsUserW((HANDLE)token, new PCWSTR(applicationPointer),
                 new PWSTR(commandLinePointer), null, null, false,
-                (PROCESS_CREATION_FLAGS)(CreateNoWindow | NormalPriorityClass), null,
+                (PROCESS_CREATION_FLAGS)flags, environment.ToPointer(),
                 new PCWSTR(directoryPointer), &startup, processPointer);
         }
     }
+
+    public static bool TryRunHostConnectionNotification(string language, string controller, out int error)
+    {
+        error = 0;
+        uint sessionId = PInvoke.WTSGetActiveConsoleSessionId();
+        string? executable = Environment.ProcessPath;
+        using var currentProcess = Process.GetCurrentProcess();
+        if (sessionId is 0 or uint.MaxValue || sessionId != currentProcess.SessionId ||
+            string.IsNullOrEmpty(executable))
+        {
+            return false;
+        }
+
+        if (!WTSQueryUserToken(sessionId, out IntPtr token))
+        {
+            error = Marshal.GetLastPInvokeError();
+            return false;
+        }
+
+        try
+        {
+            if (!CreateEnvironmentBlock(out IntPtr environment, token, false))
+            {
+                error = Marshal.GetLastPInvokeError();
+                return false;
+            }
+
+            try
+            {
+                string selectedLanguage = language is "zh-CN" or "en-US" ? language : "auto";
+                string encodedController = Convert.ToBase64String(
+                    Encoding.UTF8.GetBytes(controller.AsSpan(0, Math.Min(controller.Length, 255)).ToString()));
+                string commandLine = $"\"{executable}\" --host-connect-notification {selectedLanguage} {encodedController}";
+                if (!CreateProcessOnInteractiveDesktop(token, executable, commandLine,
+                    Path.GetDirectoryName(executable), environment, out var process))
+                {
+                    error = Marshal.GetLastPInvokeError();
+                    return false;
+                }
+
+                CloseHandle((IntPtr)process.hThread);
+                CloseHandle((IntPtr)process.hProcess);
+                return true;
+            }
+            finally
+            {
+                DestroyEnvironmentBlock(environment);
+            }
+        }
+        finally
+        {
+            CloseHandle(token);
+        }
+    }
+
+    [DllImport("wtsapi32.dll", SetLastError = true)]
+    private static extern bool WTSQueryUserToken(uint sessionId, out IntPtr token);
+
+    [DllImport("userenv.dll", SetLastError = true)]
+    private static extern bool CreateEnvironmentBlock(out IntPtr environment, IntPtr token, bool inherit);
+
+    [DllImport("userenv.dll")]
+    private static extern bool DestroyEnvironmentBlock(IntPtr environment);
 
     private static uint WaitForSingleObject(IntPtr handle, uint milliseconds) =>
         (uint)PInvoke.WaitForSingleObject((HANDLE)handle, milliseconds);
@@ -327,7 +396,7 @@ public sealed class ServiceBootHostSupervisor : IDisposable
             string cmdLine = $"\"{exePath}\" --service-host --data-dir \"{dataDir}\"";
             string? workDir = Path.GetDirectoryName(exePath);
 
-            if (CreateServiceHostProcess(dupToken, exePath, cmdLine, workDir, out var pi))
+            if (CreateProcessOnInteractiveDesktop(dupToken, exePath, cmdLine, workDir, IntPtr.Zero, out var pi))
             {
                 if ((IntPtr)pi.hThread != IntPtr.Zero) CloseHandle((IntPtr)pi.hThread);
                 _hostProcessHandle = (IntPtr)pi.hProcess;

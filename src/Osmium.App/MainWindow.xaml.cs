@@ -574,17 +574,6 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
-    private static string ResolveControllerDisplayName(HostSessionActiveInfo info)
-    {
-        bool isSameAccount = IsSameAccountHostSession(info);
-        string who = isSameAccount
-            ? App.Engine.AccountService.ResolveAccountDeviceName(info.PeerDeviceId, info.ControllerDeviceName)
-            : (string.IsNullOrWhiteSpace(info.ControllerDisplayName) ? info.PeerName : info.ControllerDisplayName);
-        return string.IsNullOrWhiteSpace(who)
-            ? DeviceIdentity.FormatDeviceId(info.PeerDeviceId)
-            : who;
-    }
-
     private void OnHostSessionStarted(HostSessionActiveInfo info)
     {
         SyncSameAccountPeerNavItems();
@@ -606,10 +595,11 @@ public sealed partial class MainWindow : Window
         if (settings.HostNotifyOnConnect)
         {
             EnsureTrayIcon();
-            string who = ResolveControllerDisplayName(info);
-            string title = LocalizationService.GetString("Host_AlertConnectedTitle");
-            string body = LocalizationService.Format("Host_AlertConnectedBodyFmt", who);
-            _trayIcon?.ShowNotification(title, body);
+            string who = HostConnectionNotification.ResolveControllerName(App.Engine, info);
+            var (title, body) = HostConnectionNotification.GetMessage(who);
+            bool sent = (Application.Current as App)?.TryShowHostConnectionNotification(title, body) ??
+                        (_trayIcon?.ShowNotification(title, body) == true);
+            if (!sent) App.Engine.Logging.Warn("Windows did not accept the host connection notification.");
         }
 
         if (settings.HostFlashTaskbarOnConnect)
@@ -695,7 +685,7 @@ public sealed partial class MainWindow : Window
     {
         if (_remoteLockSessionInfo is { } info)
         {
-            string who = ResolveControllerDisplayName(info);
+            string who = HostConnectionNotification.ResolveControllerName(App.Engine, info);
             string formattedId = DeviceIdentity.FormatDeviceId(info.PeerDeviceId);
             RemoteLockControllerValueText.Text =
                 string.Equals(who, formattedId, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(formattedId)

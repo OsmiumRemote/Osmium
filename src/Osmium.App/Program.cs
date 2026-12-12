@@ -65,6 +65,12 @@ public static class Program
                 Environment.ExitCode = 2;
                 return;
             }
+            if (args.Length > 0 && args[0] == HostConnectionNotification.LaunchArgument)
+            {
+                InitializeWindowsAppRuntime();
+                Environment.ExitCode = HostConnectionNotification.Run(args);
+                return;
+            }
             if (HandleHeadlessServiceArgs(args, out int headlessExitCode))
             {
                 Environment.ExitCode = headlessExitCode;
@@ -86,11 +92,7 @@ public static class Program
 
         try
         {
-            Environment.SetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY", AppContext.BaseDirectory);
-            Environment.SetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY_PID",
-                Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
-
-            WinRT.ComWrappersSupport.InitializeComWrappers();
+            InitializeWindowsAppRuntime();
 
             bool isRestartLaunch = args != null && args.Any(a =>
                 string.Equals(a, "restart", StringComparison.OrdinalIgnoreCase) ||
@@ -193,6 +195,14 @@ public static class Program
             ReportFatalError("Program.Main", ex, showDialog: true, startup: App.MainWindowInstance == null);
             Environment.ExitCode = ex.HResult != 0 ? ex.HResult : 1;
         }
+    }
+
+    private static void InitializeWindowsAppRuntime()
+    {
+        Environment.SetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY", AppContext.BaseDirectory);
+        Environment.SetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY_PID",
+            Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+        WinRT.ComWrappersSupport.InitializeComWrappers();
     }
 
     private static void WaitForPreviousProcessExit(string[] args)
@@ -360,8 +370,11 @@ public static class Program
             ServiceAutoStartHelper.SetNativeEventState(streamingEvt, false);
 
             using var engine = new EngineService(dataDir, isServiceHostMode: true);
-            engine.Coordinator.HostSessionStarted += _ =>
+            engine.Coordinator.HostSessionStarted += info =>
+            {
                 ServiceAutoStartHelper.SetNativeEventState(streamingEvt, true);
+                HostConnectionNotification.ShowFromService(engine, info);
+            };
             engine.Coordinator.HostSessionEnded += _ =>
                 ServiceAutoStartHelper.SetNativeEventState(streamingEvt, false);
 

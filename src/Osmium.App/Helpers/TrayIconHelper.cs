@@ -29,6 +29,8 @@ internal sealed class TrayIconHelper : IDisposable
     private const uint NiifInfo = 0x00000001;
     private const uint NiifUser = 0x00000004;
     private const uint NiifLargeIcon = 0x00000020;
+    private const uint NinBalloonHide = 0x0403;
+    private const uint NinBalloonTimeout = 0x0404;
     private const uint NinBalloonUserClick = 0x0405;
 
     private const uint WmNull = 0x0000;
@@ -84,6 +86,8 @@ internal sealed class TrayIconHelper : IDisposable
     private bool _visible;
     private bool _menuOpen;
     private bool _disposed;
+
+    public event Action? NotificationFinished;
 
     public TrayIconHelper(
         string? iconFilePath,
@@ -169,13 +173,13 @@ internal sealed class TrayIconHelper : IDisposable
         ShellNotifyIcon(NimModify, ref nid);
     }
 
-    public void ShowNotification(string title, string message)
+    public bool ShowNotification(string title, string message)
     {
-        if (_disposed || _hwnd == IntPtr.Zero) return;
+        if (_disposed || _hwnd == IntPtr.Zero) return false;
         if (!_iconAdded)
         {
             AddOrModifyIcon(_getSnapshot().Tooltip);
-            if (!_iconAdded) return;
+            if (!_iconAdded) return false;
         }
 
         var nid = CreateBaseNotifyIconData();
@@ -184,7 +188,7 @@ internal sealed class TrayIconHelper : IDisposable
         nid.szInfo = TruncateString(message, 255, string.Empty);
         nid.dwInfoFlags = _hBalloonIcon != IntPtr.Zero ? (NiifUser | NiifLargeIcon) : NiifInfo;
         nid.hBalloonIcon = _hBalloonIcon;
-        ShellNotifyIcon(NimModify, ref nid);
+        return ShellNotifyIcon(NimModify, ref nid);
     }
 
     private static string TruncateString(string? text, int maxLen, string fallback)
@@ -234,6 +238,10 @@ internal sealed class TrayIconHelper : IDisposable
             if (msg == WmTrayCallback)
             {
                 uint trayEvent = unchecked((uint)(lParam.ToInt64() & 0xFFFF));
+                if (trayEvent is NinBalloonHide or NinBalloonTimeout or NinBalloonUserClick)
+                {
+                    NotificationFinished?.Invoke();
+                }
                 if (trayEvent == WmLButtonUp || trayEvent == WmLButtonDblClk || trayEvent == NinBalloonUserClick)
                 {
                     _onRestore();
