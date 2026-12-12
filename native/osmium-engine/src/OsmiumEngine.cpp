@@ -5802,7 +5802,6 @@ namespace
         uint32_t renderedTotal = 0;
         uint32_t renderedWindow = 0;
         double avgDecodeMs = 0.0;
-        bool firedStarted = false;
         bool hasAcceptedFrame = false;
         bool hasRenderedFirstFrame = false;
         uint64_t lastIdrReqMs = 0;
@@ -5816,6 +5815,18 @@ namespace
         uint32_t diagPrevRendered = 0;
         bool prevGateWaiting = true;
         bool needsVideoAfterLinkGap = false;
+
+        auto recordPresentation = [&](uint32_t count)
+        {
+            ctx->lastRenderOkMs.store(NowMillis(), std::memory_order_relaxed);
+            needsVideoAfterLinkGap = false;
+            renderedTotal += count;
+            renderedWindow += count;
+            if (!hasRenderedFirstFrame && ctx->callbacks.onStarted)
+                ctx->callbacks.onStarted(stats.videoWidth, stats.videoHeight, ctx->decoder.GetCodecName().c_str(),
+                                         ctx->decoder.GetDecoderName().c_str());
+            hasRenderedFirstFrame = true;
+        };
 
         auto requestIdrBackoff = [&](uint64_t curMs, uint64_t curRttMs,
                                      const AssembledVideoFrame* rejectedFrame = nullptr)
@@ -5946,7 +5957,7 @@ namespace
             ctx->transport->SetVideoReassemblyStalled(reassemblyStalled);
             if (!hasFrame)
             {
-                ctx->decoder.RepaintIfResized();
+                if (ctx->decoder.RepaintIfResized(stats.videoWidth, stats.videoHeight)) recordPresentation(1);
                 const bool linkIsBack = lastRx != 0 && lastRx <= nowMs && nowMs - lastRx < 1000ULL;
                 if (!hasRenderedFirstFrame || gateWaiting || (needsVideoAfterLinkGap && linkIsBack) ||
                     reassemblyStalled)
@@ -5995,35 +6006,18 @@ namespace
                     if (output.presented != 0)
                     {
                         ctx->decodeOkCount.fetch_add(1, std::memory_order_relaxed);
-                        ctx->lastRenderOkMs.store(NowMillis(), std::memory_order_relaxed);
-                        needsVideoAfterLinkGap = false;
                         if (nextFrame.captureTimeUs > 0)
                         {
                             ctx->audioPlayer.NotifyVideoFrameRendered(nextFrame.captureTimeUs, NowMicros());
                         }
-                        hasRenderedFirstFrame = true;
                         if (nextFrame.isKeyFrame || (!gateWaiting && queuedAfterPop <= osmium::kVideoMaxOrderedBacklog))
                         {
                             idrRetryCount = 0;
                         }
                         ctx->enableHdr.store((nextFrame.colorFlags & proto::kVideoFlagHdr) != 0 ? 1 : 0);
                         ctx->enableYuv444.store((nextFrame.colorFlags & proto::kVideoFlagYuv444) != 0 ? 1 : 0);
-                        renderedTotal += output.presented;
-                        renderedWindow += output.presented;
                         avgDecodeMs = avgDecodeMs * 0.85 + decMs * 0.15;
-
-                        if (!firedStarted)
-                        {
-                            firedStarted = true;
-                            if (ctx->callbacks.onStarted)
-                            {
-                                ctx->callbacks.onStarted(
-                                    nextFrame.width,
-                                    nextFrame.height,
-                                    ctx->decoder.GetCodecName().c_str(),
-                                    ctx->decoder.GetDecoderName().c_str());
-                            }
-                        }
+                        recordPresentation(output.presented);
                     }
                     if (!ok || videoFailure)
                     {
@@ -8291,7 +8285,16 @@ OSMIUM_API int32_t Osmium_RunClientSession(
 
     uint32_t decodedTotal = 0, renderedTotal = 0, renderedWindow = 0;
     double avgDecodeMs = 0.0;
-    bool firedStarted = false, hasRenderedFirstFrame = false, hasAcceptedFrame = false;
+    bool hasRenderedFirstFrame = false, hasAcceptedFrame = false;
+    auto recordPresentation = [&](uint32_t count)
+    {
+        renderedTotal += count;
+        renderedWindow += count;
+        if (!hasRenderedFirstFrame && callbacks && callbacks->onStarted)
+            callbacks->onStarted(stats.videoWidth, stats.videoHeight,
+                                 decoder.GetCodecName().c_str(), decoder.GetDecoderName().c_str());
+        hasRenderedFirstFrame = true;
+    };
     uint64_t lastIdrReqMs = 0, lastStatsMs = NowMillis(), lastGamepadPollMs = 0;
     uint64_t lastDecodeFailureReportMs = 0;
 
@@ -8346,7 +8349,7 @@ OSMIUM_API int32_t Osmium_RunClientSession(
 
         if (!hasFrame)
         {
-            decoder.RepaintIfResized();
+            if (decoder.RepaintIfResized(stats.videoWidth, stats.videoHeight)) recordPresentation(1);
             if ((!hasRenderedFirstFrame || decodeGate.waitingForKeyframe) && (nowMs - lastIdrReqMs >= idrMinGapMs))
             {
                 lastIdrReqMs = nowMs;
@@ -8386,19 +8389,8 @@ OSMIUM_API int32_t Osmium_RunClientSession(
                 decodedTotal += output.decoded;
                 if (output.presented != 0)
                 {
-                    hasRenderedFirstFrame = true;
-                    renderedTotal += output.presented;
-                    renderedWindow += output.presented;
                     avgDecodeMs = avgDecodeMs * 0.85 + decMs * 0.15;
-                    if (!firedStarted)
-                    {
-                        firedStarted = true;
-                        if (callbacks && callbacks->onStarted)
-                        {
-                            callbacks->onStarted(nextFrame.width, nextFrame.height,
-                                                 decoder.GetCodecName().c_str(), decoder.GetDecoderName().c_str());
-                        }
-                    }
+                    recordPresentation(output.presented);
                 }
                 if (!ok || videoFailure)
                 {

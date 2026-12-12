@@ -417,6 +417,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         m_LastHwSnapshotMs = 0;
         m_LastSrcHdr = false;
         m_HasLastFrame = false;
+        m_SnapshotPending = false;
         m_LastWasHw = false;
         m_NeedsKeyframe = true;
         m_ConsecutiveNoOutput = 0;
@@ -1249,14 +1250,22 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         m_NeedsRepaint.store(true, std::memory_order_relaxed);
     }
 
-    void ClientVideoDecoder::RepaintIfResized()
+    bool ClientVideoDecoder::RepaintIfResized(int32_t& width, int32_t& height)
     {
         std::lock_guard<std::mutex> lock(m_RenderMutex);
         const bool viewChanged = m_NeedsRepaint.exchange(false);
-        if ((!m_NeedsResize && !viewChanged) || !m_SwapChain) return;
+        if ((!m_NeedsResize && !viewChanged) || !m_SwapChain) return false;
         ResizeSwapChainIfNeeded(m_LastSrcHdr);
-        if (!m_BackbufferRtv || !m_SwapChain) return;
+        if (!m_BackbufferRtv || !m_SwapChain) return false;
 
+        auto presentSnapshot = [&](int w, int h)
+        {
+            const bool pending = m_SnapshotPending;
+            if (!PresentSwapChainLocked(0) || !pending) return false;
+            width = w;
+            height = h;
+            return true;
+        };
         if (m_HasLastFrame)
         {
             if (m_LastWasHw && m_LastHwTex && m_LastHwW > 0 && m_LastHwH > 0)
@@ -1264,16 +1273,14 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
                 if (RenderHwSurfaceLocked(m_LastHwTex.Get(), 0, m_LastHwW, m_LastHwH, m_LastHwHdr,
                                           m_LastHwFullRange, m_LastHwChromaLocation, nullptr))
                 {
-                    PresentSwapChainLocked(0);
-                    return;
+                    return presentSnapshot(m_LastHwW, m_LastHwH);
                 }
             }
-            else if (m_BgraSrv && m_BgraTexW > 0 && m_BgraTexH > 0)
+            else if (!m_LastWasHw && m_BgraSrv && m_BgraTexW > 0 && m_BgraTexH > 0)
             {
                 if (RenderBgraQuadLocked(m_BgraTexW, m_BgraTexH, m_LastSrcHdr, nullptr))
                 {
-                    PresentSwapChainLocked(0);
-                    return;
+                    return presentSnapshot(m_BgraTexW, m_BgraTexH);
                 }
             }
         }
@@ -1282,6 +1289,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         const float bgHdr[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         m_Context->ClearRenderTargetView(m_BackbufferRtv.Get(), m_SwapChainIsHdr ? bgHdr : bgSdr);
         m_SwapChain->Present(0, 0);
+        return false;
     }
 
     void ClientVideoDecoder::ResizeSwapChainIfNeeded(bool srcHdr)
@@ -1741,7 +1749,9 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             ++output.decoded;
             bool drawn = false;
             m_LastSrcHdr = srcHdr;
-            m_RenderDesktopPair = (colorFlags & proto::kVideoFlagDesktopPair) != 0;
+            const bool pair = (colorFlags & proto::kVideoFlagDesktopPair) != 0;
+            if (pair != m_RenderDesktopPair) m_HasLastFrame = false;
+            m_RenderDesktopPair = pair;
 
             outDecodeMs = static_cast<double>(NowMicros() - t0) / 1000.0;
             ResizeSwapChainIfNeeded(srcHdr);
@@ -1818,7 +1828,6 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
                 drewAny = true;
                 if (PresentSwapChainLocked((forceImmediatePresent || !m_Vsync.load()) ? 0U : 1U))
                 {
-                    m_DesktopPairDisplayed.store(m_RenderDesktopPair, std::memory_order_relaxed);
                     ++output.presented;
                 }
             }
@@ -1868,6 +1877,8 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
         }
         // DXGI_STATUS_OCCLUDED is non-negative but no frame was presented.
         if (hr != S_OK) return false;
+        m_DesktopPairDisplayed.store(m_RenderDesktopPair, std::memory_order_relaxed);
+        m_SnapshotPending = false;
         m_DiagActualPresents.fetch_add(1, std::memory_order_relaxed);
         return true;
     }
@@ -2291,8 +2302,10 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             views != m_CachedYuvSrvs.end() && !views->second.ySrv;
         const bool canPresentCopy = m_LastHwTex && planar && m_YuvPS && m_YuvCb && !shaderViewsFailed;
         const uint64_t nowMs = NowMillis();
-        if (m_LastHwTex && (canPresentCopy || m_LastHwSnapshotMs == 0 ||
-            (nowMs - m_LastHwSnapshotMs) >= 500ULL || m_LastHwW != frame->width || m_LastHwH != frame->height))
+        const bool snapshot = m_LastHwTex && (canPresentCopy || !m_HasLastFrame || !m_LastWasHw ||
+            m_LastHwSnapshotMs == 0 || (nowMs - m_LastHwSnapshotMs) >= 500ULL ||
+            m_LastHwW != frame->width || m_LastHwH != frame->height);
+        if (snapshot)
         {
             m_Context->CopySubresourceRegion(m_LastHwTex.Get(), 0, 0, 0, 0, srcTex, subresource, nullptr);
             m_LastHwSnapshotMs = nowMs;
@@ -2317,7 +2330,8 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             return false;
         }
 
-        m_HasLastFrame = true;
+        m_HasLastFrame = m_LastHwTex != nullptr;
+        if (snapshot) m_SnapshotPending = true;
         m_LastWasHw = true;
         return true;
     }
@@ -2520,6 +2534,7 @@ float4 main(float4 pos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET {
             return false;
         }
         m_HasLastFrame = true;
+        m_SnapshotPending = true;
         m_LastWasHw = false;
         return true;
     }

@@ -47,7 +47,8 @@ namespace osmium
         void Shutdown();
 
         void OnWindowResized(int width, int height, float dpiScale = 1.0f);
-        void RepaintIfResized();
+        // True only when a cached frame reaches the swap chain for the first time.
+        bool RepaintIfResized(int32_t& width, int32_t& height);
         void SetVsync(bool enableVsync) { m_Vsync.store(enableVsync); }
 
         void SetHdrRequested(bool hdr)
@@ -266,6 +267,7 @@ namespace osmium
         AVChromaLocation m_LastHwChromaLocation = AVCHROMA_LOC_UNSPECIFIED;
         uint64_t m_LastHwSnapshotMs = 0;
         bool m_HasLastFrame = false;
+        bool m_SnapshotPending = false;
         bool m_LastWasHw = false;
         bool m_VpOutputHdr = false;
         bool m_VpUsesIntermediate = false;
