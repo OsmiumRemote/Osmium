@@ -38,6 +38,8 @@ class HostFileWorkspace {
   final bool Function() fileAllowed;
   final List<String> roots;
   final _jobs = <int, _WorkspaceJob>{};
+  _DirectorySnapshot? _snapshot;
+  bool _listing = false;
   bool _closed = false;
 
   bool get _ready => !_closed && direct();
@@ -99,24 +101,11 @@ class HostFileWorkspace {
       switch (op) {
         case 'list':
           final directory = _resolve(root, path);
-          final entries = await _list(directory);
           final offset = request['offset'] ?? 0;
-          if (offset is! int || offset < 0 || offset > entries.length)
+          if (offset is! int || offset < 0) {
             throw const _WorkspaceError('target');
-          final page = entries.skip(offset).take(_pageSize).toList();
-          await _reply(id, {
-            'path': directory,
-            'parent': directory == root &&
-                    (!Platform.isLinux || root != roots.first || !roots.contains('/'))
-                ? null
-                : directory == '/' ? null : Directory(directory).parent.path,
-            'entries': page,
-            'next': offset + page.length < entries.length
-                ? offset + page.length
-                : null,
-            'canUpload': _canTransfer,
-            'canDownload': _canTransfer,
-          });
+          }
+          await _reply(id, await _list(root, directory, offset));
           return;
         case 'mkdir':
           _resolve(root, path, createDirectories: true);
@@ -275,32 +264,94 @@ class HostFileWorkspace {
     }
   }
 
-  static Future<List<Map<String, Object?>>> _list(String path) async {
-    final entries = <Map<String, Object?>>[];
+  Future<Map<String, Object?>> _list(
+    String root,
+    String path,
+    int offset,
+  ) async {
+    if (_listing) throw const _WorkspaceError('busy');
+    if (offset >= workspaceEntryLimit) throw const _WorkspaceError('limit');
+    _listing = true;
+    try {
+      final directory = Directory(path);
+      var snapshot = _snapshot;
+      if (offset == 0) {
+        _snapshot = null;
+        snapshot = await _scan(path, directory.statSync().modified);
+      }
+      if (snapshot == null ||
+          snapshot.path != path ||
+          snapshot.modified != directory.statSync().modified ||
+          snapshot.age.elapsed > const Duration(minutes: 5) ||
+          offset > snapshot.entries.length) {
+        throw const _WorkspaceError('directoryChanged');
+      }
+      final page = <Map<String, Object>>[];
+      for (final entry in snapshot.entries.skip(offset).take(_pageSize)) {
+        final child = path == '/' ? '/${entry.name}' : '$path/${entry.name}';
+        final type = entry.directory
+            ? FileSystemEntityType.directory
+            : FileSystemEntityType.file;
+        if (await FileSystemEntity.type(child, followLinks: false) != type) {
+          throw const _WorkspaceError('directoryChanged');
+        }
+        final stat = await FileStat.stat(child);
+        if (stat.type != type) {
+          throw const _WorkspaceError('directoryChanged');
+        }
+        page.add({
+          'name': entry.name,
+          'directory': entry.directory,
+          'modified': stat.modified.millisecondsSinceEpoch,
+          'size': entry.directory ? 0 : stat.size,
+        });
+      }
+      if (!_canTransfer) throw const _WorkspaceError('denied');
+      _resolve(root, path);
+      if (directory.statSync().modified != snapshot.modified) {
+        throw const _WorkspaceError('directoryChanged');
+      }
+      _snapshot = snapshot..age.reset();
+      final end = offset + page.length;
+      final atRoot =
+          path == root &&
+          (!Platform.isLinux || root != roots.first || !roots.contains('/'));
+      return {
+        'path': path,
+        'parent': atRoot || path == '/' ? null : directory.parent.path,
+        'entries': page,
+        'next': end < snapshot.entries.length || snapshot.limited ? end : null,
+        'limited': snapshot.limited,
+        'canUpload': _canTransfer,
+        'canDownload': _canTransfer,
+      };
+    } finally {
+      _listing = false;
+    }
+  }
+
+  Future<_DirectorySnapshot> _scan(String path, DateTime modified) async {
+    final snapshot = _DirectorySnapshot(path, modified);
+    final entries = snapshot.entries;
     await for (final item in Directory(path).list(followLinks: false)) {
-      if (item is Link ||
+      if (!_canTransfer) throw const _WorkspaceError('denied');
+      if ((item is! Directory && item is! File) ||
           (Platform.isLinux && linuxVirtualWorkspacePath(item.path))) {
         continue;
       }
       final name = item.path.split('/').last;
       if (!_portableName(name)) continue;
-      final stat = await item.stat();
-      final isDir = stat.type == FileSystemEntityType.directory;
-      if (!isDir && stat.type != FileSystemEntityType.file) continue;
-      entries.add({
-        'name': name,
-        'directory': isDir,
-        'modified': stat.modified.millisecondsSinceEpoch,
-        'size': isDir ? 0 : stat.size,
-      });
+      if (entries.length == workspaceEntryLimit) {
+        snapshot.limited = true;
+        break;
+      }
+      entries.add((name: name, directory: item is Directory));
     }
     entries.sort((a, b) {
-      final dirA = a['directory'] == true;
-      final dirB = b['directory'] == true;
-      if (dirA != dirB) return dirA ? -1 : 1;
-      return (a['name'] as String).compareTo(b['name'] as String);
+      if (a.directory != b.directory) return a.directory ? -1 : 1;
+      return a.name.compareTo(b.name);
     });
-    return entries;
+    return snapshot;
   }
 
   static bool _portableName(String name) =>
@@ -333,6 +384,7 @@ class HostFileWorkspace {
 
   void dispose() {
     _closed = true;
+    _snapshot = null;
     channel.workspaceControlReceived = null;
     channel.openWorkspaceFile = null;
     for (final job in _jobs.values) {
@@ -340,6 +392,16 @@ class HostFileWorkspace {
     }
     _jobs.clear();
   }
+}
+
+class _DirectorySnapshot {
+  _DirectorySnapshot(this.path, this.modified);
+
+  final String path;
+  final DateTime modified;
+  final age = Stopwatch()..start();
+  final entries = <({String name, bool directory})>[];
+  bool limited = false;
 }
 
 class _WorkspaceJob {

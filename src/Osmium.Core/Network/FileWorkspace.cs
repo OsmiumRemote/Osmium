@@ -8,7 +8,7 @@ namespace Osmium.Core.Network;
 public sealed record WorkspaceEntry(string Name, bool Directory, long Size, long Modified);
 public sealed record WorkspaceVolume(string Label, string Path);
 public sealed record WorkspaceFolder(string Path, IReadOnlyList<WorkspaceEntry> Entries, int? Next,
-    bool CanUpload, bool CanDownload, string? Parent = null);
+    bool CanUpload, bool CanDownload, string? Parent = null, bool Limited = false);
 
 public sealed class FileWorkspaceException(string code) : IOException(code)
 {
@@ -20,6 +20,7 @@ public sealed class FileWorkspace : IDisposable
 {
     public const int MaxParallelFiles = 8;
     private const int PageSize = 24;
+    private const int MaxDirectoryEntries = 24000;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
@@ -28,7 +29,9 @@ public sealed class FileWorkspace : IDisposable
     private sealed record Message(uint Id, string Op, string? Path = null, long Size = 0,
         int Offset = 0, string? Error = null, WorkspaceEntry[]? Entries = null,
         int? Next = null, bool CanUpload = false, bool CanDownload = false, string? Parent = null,
-        WorkspaceVolume[]? Volumes = null);
+        WorkspaceVolume[]? Volumes = null, bool Limited = false);
+
+    private sealed record DirectorySnapshot(string Path, DateTime Modified, WorkspaceEntry[] Entries, long Accessed);
 
     private sealed class Grant(string destination, long size, CancellationToken token)
     {
@@ -53,6 +56,8 @@ public sealed class FileWorkspace : IDisposable
     private readonly ConcurrentDictionary<uint, CancellationTokenSource> _hostJobs = new();
     private readonly SemaphoreSlim _hostSlots = new(MaxParallelFiles, MaxParallelFiles);
     private readonly object _destinationLock = new();
+    private DirectorySnapshot? _snapshot;
+    private int _listing;
     private int _nextId;
 
     public FileWorkspace(AuxTransferChannel channel, Func<bool> direct, Func<bool> canReceive,
@@ -87,7 +92,8 @@ public sealed class FileWorkspace : IDisposable
     {
         var reply = await RequestAsync(new(NextId(), "list", path, Offset: offset), cancellationToken)
             .ConfigureAwait(false);
-        return new(reply.Path ?? "", reply.Entries ?? [], reply.Next, reply.CanUpload, reply.CanDownload, reply.Parent);
+        var next = reply.Limited && reply.Next >= MaxDirectoryEntries ? null : reply.Next;
+        return new(reply.Path ?? "", reply.Entries ?? [], next, reply.CanUpload, reply.CanDownload, reply.Parent, reply.Limited);
     }
 
     public Task CreateRemoteFolderAsync(string path, CancellationToken cancellationToken) =>
@@ -268,18 +274,13 @@ public sealed class FileWorkspace : IDisposable
                     reply = reply with { Volumes = await Task.Run(GetLocalVolumes, _closed).ConfigureAwait(false) };
                     break;
                 case "list":
-                    var (dir, entries) = await Task.Run(() =>
+                    if (Interlocked.Exchange(ref _listing, 1) != 0) throw new FileWorkspaceException("busy");
+                    try
                     {
-                        var folder = ResolveRemote(requestedPath);
-                        return (folder, ReadDirectory(folder));
-                    }, _closed).ConfigureAwait(false);
-                    if (request.Offset < 0 || request.Offset > entries.Length) throw new FileWorkspaceException("target");
-                    var page = entries.Skip(request.Offset).Take(PageSize).ToArray();
-                    string? parent = Path.GetDirectoryName(dir);
-                    reply = reply with { Path = ToWirePath(dir), Parent = parent == null ? null : ToWirePath(parent),
-                        Entries = page,
-                        Next = request.Offset + page.Length < entries.Length ? request.Offset + page.Length : null,
-                        CanUpload = _canReceive(), CanDownload = _canSend() };
+                        reply = await Task.Run(() => ListPage(requestedPath, request.Offset, reply), _closed)
+                            .ConfigureAwait(false);
+                    }
+                    finally { Volatile.Write(ref _listing, 0); }
                     break;
                 case "mkdir":
                     CheckAccess(_canReceive);
@@ -405,10 +406,45 @@ public sealed class FileWorkspace : IDisposable
         return path;
     }
 
-    internal static WorkspaceEntry[] ReadDirectory(string path) =>
+    private Message ListPage(string path, int offset, Message reply)
+    {
+        if (offset < 0) throw new FileWorkspaceException("target");
+        if (offset >= MaxDirectoryEntries) throw new FileWorkspaceException("limit");
+        string folder = ResolveRemote(path);
+        var snapshot = _snapshot;
+        if (offset == 0)
+        {
+            _snapshot = null;
+            snapshot = new(folder, Directory.GetLastWriteTimeUtc(folder), ReadDirectory(folder, _closed),
+                Environment.TickCount64);
+        }
+        if (snapshot == null || snapshot.Path != folder ||
+            Environment.TickCount64 - snapshot.Accessed > TimeSpan.FromMinutes(5).TotalMilliseconds ||
+            Directory.GetLastWriteTimeUtc(folder) != snapshot.Modified || offset > snapshot.Entries.Length)
+            throw new FileWorkspaceException("directoryChanged");
+        if (!Ready(_canSend) && !Ready(_canReceive)) throw new FileWorkspaceException("denied");
+        _snapshot = snapshot with { Accessed = Environment.TickCount64 };
+        var entries = snapshot.Entries;
+        var page = entries.Skip(offset).Take(Math.Min(PageSize, MaxDirectoryEntries - offset)).ToArray();
+        string? parent = Path.GetDirectoryName(folder);
+        return reply with
+        {
+            Path = ToWirePath(folder), Parent = parent == null ? null : ToWirePath(parent),
+            Entries = page, Limited = entries.Length > MaxDirectoryEntries,
+            Next = offset + page.Length < entries.Length ? offset + page.Length : null,
+            CanUpload = _canReceive(), CanDownload = _canSend()
+        };
+    }
+
+    internal static WorkspaceEntry[] ReadDirectory(string path, CancellationToken cancellationToken = default) =>
         new DirectoryInfo(path).EnumerateFileSystemInfos()
-            .Where(item => IsPortableName(item.Name) &&
-                (item.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) == 0)
+            .Where(item =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return IsPortableName(item.Name) &&
+                    (item.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) == 0;
+            })
+            .Take(MaxDirectoryEntries + 1)
             .Select(item => new WorkspaceEntry(item.Name, item is DirectoryInfo,
                 item is FileInfo file ? file.Length : 0,
                 new DateTimeOffset(item.LastWriteTimeUtc).ToUnixTimeMilliseconds()))
@@ -483,6 +519,7 @@ public sealed class FileWorkspace : IDisposable
     public void Dispose()
     {
         _lifetime.Cancel();
+        _snapshot = null;
         _channel.WorkspaceControlReceived = null;
         _channel.OpenWorkspaceFile = null;
     }

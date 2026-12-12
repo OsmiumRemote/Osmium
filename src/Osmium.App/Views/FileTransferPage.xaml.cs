@@ -250,6 +250,7 @@ public sealed partial class FileTransferPage : Page
             var folder = await workspace.ListRemoteAsync(path, offset, token);
             if (token.IsCancellationRequested || !ReferenceEquals(workspace, _workspace)) return;
             _remote = folder;
+            if (folder.Limited) _remoteError = LocalizationService.GetString("FileTransfer_DirectoryLimited");
             _offset = offset;
             PresentRemote();
         }
@@ -381,7 +382,7 @@ public sealed partial class FileTransferPage : Page
     }
 
     private async void RemoteRefresh_Click(object sender, RoutedEventArgs e) =>
-        await ReadRemoteAsync(_remote?.Path ?? "", _offset);
+        await ReadRemoteAsync(_remote?.Path ?? "", 0);
 
     private async void Previous_Click(object sender, RoutedEventArgs e) =>
         await ReadRemoteAsync(_remote?.Path ?? "", Math.Max(0, _offset - 24));

@@ -41,6 +41,7 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
   List<WorkspaceVolume> _localVolumes = const [];
   List<WorkspaceVolume> _remoteVolumes = const [];
   List<WorkspaceEntry> _localEntries = const [];
+  bool _localLimited = false;
   WorkspaceEntry? _localSelected;
   RemoteWorkspaceDirectory? _remote;
   WorkspaceEntry? _remoteSelected;
@@ -172,12 +173,17 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
     }
     final directory = Directory(await Directory(path).resolveSymbolicLinks());
     final entries = <WorkspaceEntry>[];
+    var limited = false;
     await for (final item in directory.list(followLinks: false)) {
       if (item is! File && item is! Directory) continue;
       final name = item.uri.pathSegments.lastWhere(
         (segment) => segment.isNotEmpty,
       );
       if (workspaceEntryName(name)) {
+        if (entries.length == workspaceEntryLimit) {
+          limited = true;
+          break;
+        }
         entries.add((name: name, directory: item is Directory, size: 0));
       }
     }
@@ -192,21 +198,25 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
     setState(() {
       _local = directory;
       _localEntries = entries;
+      _localLimited = limited;
       _localSelected = null;
     });
   }
 
-  Future<void> _loadRemote(String path) async {
+  Future<void> _loadRemote(
+    String path, {
+    RemoteWorkspaceDirectory? previous,
+  }) async {
     final client = _workspace;
     if (client == null) return;
     final normalized = RegExp(r'^[a-zA-Z]:').hasMatch(path)
         ? path.replaceAll(r'\', '/')
         : path;
-    final listing = await client.list(normalized);
+    final listing = await client.list(normalized, previous: previous);
     if (!mounted || !identical(client, _workspace)) return;
     setState(() {
       _remote = listing;
-      _remoteSelected = null;
+      if (previous == null) _remoteSelected = null;
     });
   }
 
@@ -310,6 +320,7 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
                     title: '本机',
                     path: local?.path,
                     entries: _localEntries,
+                    limited: _localLimited,
                     volumes: _localVolumes,
                     selected: _localSelected,
                     onSelect: available
@@ -338,6 +349,13 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
                     title: widget.request.targetDeviceName,
                     path: remote?.path,
                     entries: remote?.entries ?? const [],
+                    limited: remote?.limited ?? false,
+                    hasMore: remote?.next != null,
+                    onMore: available && connected && remote?.next != null
+                        ? () => _run(
+                            () => _loadRemote(remote!.path, previous: remote),
+                          )
+                        : null,
                     volumes: _remoteVolumes,
                     selected: _remoteSelected,
                     onSelect: available && connected
@@ -376,6 +394,9 @@ class _FilePane extends StatefulWidget {
     required this.title,
     required this.path,
     required this.entries,
+    required this.limited,
+    this.hasMore = false,
+    this.onMore,
     required this.volumes,
     required this.selected,
     required this.onSelect,
@@ -389,6 +410,9 @@ class _FilePane extends StatefulWidget {
   final String title;
   final String? path;
   final List<WorkspaceEntry> entries;
+  final bool limited;
+  final bool hasMore;
+  final VoidCallback? onMore;
   final List<WorkspaceVolume> volumes;
   final WorkspaceEntry? selected;
   final ValueChanged<WorkspaceEntry>? onSelect;
@@ -498,6 +522,15 @@ class _FilePaneState extends State<_FilePane> {
                   onSubmitted: widget.onPath,
                 ),
               ),
+              MacosTooltip(
+                message: '刷新目录',
+                child: MacosIconButton(
+                  icon: const Icon(CupertinoIcons.refresh, size: 16),
+                  onPressed: widget.path == null || widget.onPath == null
+                      ? null
+                      : () => widget.onPath!(widget.path!),
+                ),
+              ),
             ],
           ),
           Expanded(
@@ -528,6 +561,13 @@ class _FilePaneState extends State<_FilePane> {
               ),
             ),
           ),
+          if (widget.limited) const Text('目录较大，最多显示 $workspaceEntryLimit 项'),
+          if (widget.hasMore)
+            OsmiumButton(
+              secondary: true,
+              onPressed: widget.onMore,
+              child: Text('加载更多（已显示 ${widget.entries.length} 项）'),
+            ),
         ],
       ),
     );

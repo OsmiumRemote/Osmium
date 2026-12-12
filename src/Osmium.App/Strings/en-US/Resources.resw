@@ -1405,6 +1405,8 @@
   <data name="FileTransfer_UpdateRemote" xml:space="preserve"><value>Update Osmium on the remote device to use this page.</value></data>
   <data name="FileTransfer_TransferDenied" xml:space="preserve"><value>The file transfer permission or direction is restricted.</value></data>
   <data name="FileTransfer_DestinationUnavailable" xml:space="preserve"><value>Unable to access the destination path.</value></data>
+  <data name="FileTransfer_DirectoryChanged" xml:space="preserve"><value>The directory changed or the listing expired. Refresh to continue.</value></data>
+  <data name="FileTransfer_DirectoryLimited" xml:space="preserve"><value>This directory is too large to show all entries. Up to 24,000 items are listed.</value></data>
   <data name="FileTransfer_UnsupportedVolume" xml:space="preserve"><value>The destination volume cannot safely save files without overwriting them. Choose another volume.</value></data>
   <data name="FileTransfer_SourceUnavailable" xml:space="preserve"><value>The source file changed or could not be read.</value></data>
   <data name="FileTransfer_SizeRejected" xml:space="preserve"><value>The remote device rejected this file size.</value></data>

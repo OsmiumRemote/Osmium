@@ -79,7 +79,7 @@ public sealed partial class FileTransferPage
             if (saved.Any(job => !job.Upload) && !_readingLocal && LocalFiles.SelectedItems.Count == 0)
                 _ = ReadLocalAsync(_localPath);
             if (saved.Any(job => job.Upload) && RemoteFiles.SelectedItems.Count == 0)
-                _ = ReadRemoteAsync(_remote?.Path ?? "", _offset);
+                _ = ReadRemoteAsync(_remote?.Path ?? "", 0);
         }
     }
 
@@ -119,6 +119,8 @@ public sealed partial class FileTransferPage
         "denied" => LocalizationService.GetString("FileTransfer_TransferDenied"),
         "target" => LocalizationService.GetString("FileTransfer_DestinationUnavailable"),
         "volume" => LocalizationService.GetString("FileTransfer_UnsupportedVolume"),
+        "directoryChanged" => LocalizationService.GetString("FileTransfer_DirectoryChanged"),
+        "limit" => LocalizationService.GetString("FileTransfer_DirectoryLimited"),
         "source" or "changed" => LocalizationService.GetString("FileTransfer_SourceUnavailable"),
         "size" => LocalizationService.GetString("FileTransfer_SizeRejected"),
         "busy" => LocalizationService.GetString("FileTransfer_RemoteQueueFull"),
