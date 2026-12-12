@@ -87,6 +87,12 @@ namespace osmium
             m_NeedsRepaint.store(true, std::memory_order_relaxed);
         }
 
+        struct FrameOutput
+        {
+            uint32_t decoded = 0;
+            uint32_t presented = 0;
+        };
+
         bool DecodeAndRenderFrame(
             proto::VideoCodecId codecId,
             bool isKeyFrame,
@@ -98,7 +104,7 @@ namespace osmium
             const OsmiumClientStats& statsSnapshot,
             double& outDecodeMs,
             bool& outVideoFailure,
-            bool& outPresented,
+            FrameOutput& output,
             bool forceImmediatePresent = false);
 
         void UpdateOverlayStats(const OsmiumClientStats& statsSnapshot);
@@ -152,19 +158,19 @@ namespace osmium
         bool EnsureVideoIntermediate(int w, int h, DXGI_FORMAT format);
         bool InitQuadRenderer();
         bool EnsureDecoder(proto::VideoCodecId codecId, int width, int height, uint8_t colorFlags, bool isKeyFrame);
-        bool PresentD3D11Frame(AVFrame* frame, bool srcHdr, const OsmiumClientStats& stats, bool forceImmediatePresent);
-        bool PresentSoftwareFrame(AVFrame* frame, bool srcHdr, const OsmiumClientStats& stats,
-                                  bool forceImmediatePresent);
+        bool PresentSwapChainLocked(UINT syncInterval);
+        bool DrawD3D11Frame(AVFrame* frame, bool srcHdr, const OsmiumClientStats& stats);
+        bool DrawSoftwareFrame(AVFrame* frame, bool srcHdr, const OsmiumClientStats& stats);
         bool RenderHwSurfaceLocked(ID3D11Texture2D* srcTex, UINT subresource, int frameW, int frameH, bool srcHdr,
-                                   bool fullRange, AVChromaLocation chromaLocation, UINT syncInterval,
+                                   bool fullRange, AVChromaLocation chromaLocation,
                                    const OsmiumClientStats* stats);
         bool RenderYuvShaderLocked(ID3D11Texture2D* srcTex, UINT subresource, const D3D11_TEXTURE2D_DESC& srcDesc,
                                    int frameW, int frameH, bool srcHdr, bool fullRange, AVChromaLocation chromaLocation,
-                                   UINT syncInterval, const OsmiumClientStats* stats);
+                                   const OsmiumClientStats* stats);
         void ClearHwViewCaches();
-        bool RenderQuadSrvLocked(ID3D11ShaderResourceView* srv, int fw, int fh, bool srcHdr, UINT syncInterval,
+        bool RenderQuadSrvLocked(ID3D11ShaderResourceView* srv, int fw, int fh, bool srcHdr,
                                  const OsmiumClientStats* stats);
-        bool RenderBgraQuadLocked(int fw, int fh, bool srcHdr, UINT syncInterval, const OsmiumClientStats* stats);
+        bool RenderBgraQuadLocked(int fw, int fh, bool srcHdr, const OsmiumClientStats* stats);
         D3D11_VIEWPORT ComputeVideoViewport(int frameW, int frameH, int quarterTurns) const;
         bool DrawVideoViewsLocked(const D3D11_VIEWPORT& viewport);
         void DrawOverlay(const OsmiumClientStats& stats);

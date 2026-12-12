@@ -5799,6 +5799,7 @@ namespace
         CopyStringSafe(stats.localEndpoint, sizeof(stats.localEndpoint), ctx->transport->GetLocalEndpointString());
 
         uint32_t decodedTotal = 0;
+        uint32_t renderedTotal = 0;
         uint32_t renderedWindow = 0;
         double avgDecodeMs = 0.0;
         bool firedStarted = false;
@@ -5812,7 +5813,7 @@ namespace
         uint64_t lastStatsMs = NowMillis();
         uint64_t lastDiagMs = lastStatsMs;
         uint64_t lastWaitKeyLogMs = 0;
-        uint32_t diagPrevDecoded = 0;
+        uint32_t diagPrevRendered = 0;
         bool prevGateWaiting = true;
         bool needsVideoAfterLinkGap = false;
 
@@ -5974,7 +5975,7 @@ namespace
                     stats.rttMs = ctx->transport->GetLastRttMs();
 
                     bool videoFailure = false;
-                    bool presented = false;
+                    ClientVideoDecoder::FrameOutput output;
                     bool ok = ctx->decoder.DecodeAndRenderFrame(
                         nextFrame.codecId,
                         nextFrame.isKeyFrame,
@@ -5986,11 +5987,12 @@ namespace
                         stats,
                         decMs,
                         videoFailure,
-                        presented,
+                        output,
                         queuedAfterPop > 0);
 
                     hasAcceptedFrame = hasAcceptedFrame || ok;
-                    if (presented)
+                    decodedTotal += output.decoded;
+                    if (output.presented != 0)
                     {
                         ctx->decodeOkCount.fetch_add(1, std::memory_order_relaxed);
                         ctx->lastRenderOkMs.store(NowMillis(), std::memory_order_relaxed);
@@ -6006,8 +6008,8 @@ namespace
                         }
                         ctx->enableHdr.store((nextFrame.colorFlags & proto::kVideoFlagHdr) != 0 ? 1 : 0);
                         ctx->enableYuv444.store((nextFrame.colorFlags & proto::kVideoFlagYuv444) != 0 ? 1 : 0);
-                        decodedTotal++;
-                        renderedWindow++;
+                        renderedTotal += output.presented;
+                        renderedWindow += output.presented;
                         avgDecodeMs = avgDecodeMs * 0.85 + decMs * 0.15;
 
                         if (!firedStarted)
@@ -6049,7 +6051,7 @@ namespace
 
                 stats.receivedFrames = ctx->receivedFrames.load();
                 stats.decodedFrames = decodedTotal;
-                stats.renderedFrames = decodedTotal;
+                stats.renderedFrames = renderedTotal;
                 stats.droppedFrames = ctx->droppedFrames.load();
                 stats.fps = static_cast<double>(renderedWindow) / sec;
                 stats.bitrateMbps = (static_cast<double>(bytesWin) * 8.0) / (sec * 1000000.0);
@@ -6090,8 +6092,8 @@ namespace
             {
                 const double diagSec = static_cast<double>(nowMs - lastDiagMs) / 1000.0;
                 lastDiagMs = nowMs;
-                const uint32_t diagRendered = decodedTotal - diagPrevDecoded;
-                diagPrevDecoded = decodedTotal;
+                const uint32_t diagRendered = renderedTotal - diagPrevRendered;
+                diagPrevRendered = renderedTotal;
                 const double diagFps = static_cast<double>(diagRendered) / std::max(0.1, diagSec);
 
                 uint64_t rxPkts = 0, lostPkts = 0;
@@ -8287,7 +8289,7 @@ OSMIUM_API int32_t Osmium_RunClientSession(
     stats.transportRoute = t->GetTransportRoute();
     CopyStringSafe(stats.peerEndpoint, sizeof(stats.peerEndpoint), t->GetActiveEndpointString());
 
-    uint32_t decodedTotal = 0, renderedWindow = 0;
+    uint32_t decodedTotal = 0, renderedTotal = 0, renderedWindow = 0;
     double avgDecodeMs = 0.0;
     bool firedStarted = false, hasRenderedFirstFrame = false, hasAcceptedFrame = false;
     uint64_t lastIdrReqMs = 0, lastStatsMs = NowMillis(), lastGamepadPollMs = 0;
@@ -8374,18 +8376,19 @@ OSMIUM_API int32_t Osmium_RunClientSession(
                 stats.rttMs = t->GetLastRttMs();
 
                 bool videoFailure = false;
-                bool presented = false;
+                ClientVideoDecoder::FrameOutput output;
                 bool ok = decoder.DecodeAndRenderFrame(
                     nextFrame.codecId, nextFrame.isKeyFrame, nextFrame.width, nextFrame.height, nextFrame.colorFlags,
-                    nextFrame.payload.data(), nextFrame.payload.size(), stats, decMs, videoFailure, presented,
+                    nextFrame.payload.data(), nextFrame.payload.size(), stats, decMs, videoFailure, output,
                     queuedAfterPop > 0);
 
                 hasAcceptedFrame = hasAcceptedFrame || ok;
-                if (presented)
+                decodedTotal += output.decoded;
+                if (output.presented != 0)
                 {
                     hasRenderedFirstFrame = true;
-                    decodedTotal++;
-                    renderedWindow++;
+                    renderedTotal += output.presented;
+                    renderedWindow += output.presented;
                     avgDecodeMs = avgDecodeMs * 0.85 + decMs * 0.15;
                     if (!firedStarted)
                     {
@@ -8425,7 +8428,7 @@ OSMIUM_API int32_t Osmium_RunClientSession(
 
             stats.receivedFrames = receivedFrames.load();
             stats.decodedFrames = decodedTotal;
-            stats.renderedFrames = decodedTotal;
+            stats.renderedFrames = renderedTotal;
             stats.droppedFrames = droppedFrames.load();
             stats.fps = static_cast<double>(renderedWindow) / sec;
             stats.bitrateMbps = (static_cast<double>(bytesWin) * 8.0) / (sec * 1000000.0);
