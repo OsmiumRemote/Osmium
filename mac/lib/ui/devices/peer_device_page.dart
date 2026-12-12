@@ -188,6 +188,7 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
   ) {
     final hostStreaming = app.host.streaming;
     final canConnect = d.isOnline && d.allowRemote;
+    final viewOnly = canConnect && !d.allowInput;
     final canInviteExtClient =
         app.isLoggedIn && AppController.canBeExtendedDisplayClient(d);
     final extDisplayActive = app.host.isDeviceExtendedDisplayActive(deviceId);
@@ -205,14 +206,27 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
     final canUpdate = d.isOnline && d.supportsRemoteUpdate &&
         d.deviceId != app.identity.deviceId && app.isLoggedIn && app.account?.locked == false;
 
-    void connect(bool viewOnly) => ShellScope.of(context).openSession(
-      SessionConnectRequest(
-        targetDeviceId: deviceId,
-        targetDeviceName: d.displayName,
-        sameAccount: true,
-        viewOnly: viewOnly,
-      ),
-    );
+    void connect({required bool viewOnly}) {
+      final current = app.findAccountDevice(d.deviceId);
+      if (!mounted || deviceId != d.deviceId || current == null ||
+          !current.isOnline || !current.allowRemote ||
+          (!viewOnly && !current.allowInput)) {
+        return;
+      }
+      ShellScope.of(context).openSession(
+        SessionConnectRequest(
+          targetDeviceId: d.deviceId,
+          targetDeviceName: current.displayName,
+          sameAccount: true,
+          viewOnly: viewOnly,
+        ),
+      );
+    }
+
+    final startViewing = canConnect ? () => connect(viewOnly: true) : null;
+    final startRemoteControl =
+        canConnect && d.allowInput ? () => connect(viewOnly: false) : null;
+
     Future<void> openFiles() => ShellScope.of(context).openSession(
       SessionConnectRequest(
         targetDeviceId: deviceId,
@@ -222,7 +236,6 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
         fileTransferOnly: true,
       ),
     );
-    final startRemoteControl = canConnect ? () => connect(false) : null;
 
     void connectAsExtendedDisplay() {
       final spec = RemoteSessionController.resolveNativeExtendedDisplaySpec();
@@ -283,14 +296,19 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
           controlled: controlled,
           menu: [
             MacosPulldownMenuItem(
-              title: const OsmiumText('远程控制'),
-              enabled: canConnect,
+              title: viewOnly
+                  ? const MacosTooltip(
+                      message: '目标设备尚未授权键鼠控制',
+                      child: OsmiumText('远程控制'),
+                    )
+                  : const OsmiumText('远程控制'),
+              enabled: startRemoteControl != null,
               onTap: startRemoteControl,
             ),
             MacosPulldownMenuItem(
               title: const OsmiumText('仅观看'),
               enabled: canConnect,
-              onTap: () => connect(true),
+              onTap: startViewing,
             ),
             if (canConnectAsExtDisplay)
               MacosPulldownMenuItem(
@@ -347,8 +365,8 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
           wallpaper: app.wallpaperPathFor(deviceId),
           wallpaperAction: DockAction(
             CupertinoIcons.desktopcomputer,
-            '开始远控',
-            startRemoteControl,
+            viewOnly ? '开始观看' : '开始远控',
+            viewOnly ? startViewing : startRemoteControl,
           ),
           overlayTitle: title,
           overlaySince: d.sessionStartedAt > 0
@@ -364,7 +382,7 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
             DockAction(
               CupertinoIcons.eye,
               '仅观看',
-              canConnect ? () => connect(true) : null,
+              startViewing,
             ),
             if (app.isLoggedIn && AppController.canBeExtendedDisplayHost(d))
               DockAction(

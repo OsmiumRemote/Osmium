@@ -595,6 +595,8 @@
   <data name="Conn_CaptchaCancelled" xml:space="preserve"><value>Security verification cancelled</value></data>
   <data name="Peer_ConnectAction" xml:space="preserve"><value>Remote Control</value></data>
   <data name="Peer_StartControlAction" xml:space="preserve"><value>Start remote control</value></data>
+  <data name="Peer_StartViewingAction" xml:space="preserve"><value>Start viewing</value></data>
+  <data name="Peer_InputUnavailableHint" xml:space="preserve"><value>The target device has not allowed keyboard and mouse control.</value></data>
   <data name="Peer_ViewOnlyAction" xml:space="preserve"><value>View Only</value></data>
   <data name="Peer_CopyIdAction" xml:space="preserve"><value>Copy Device ID</value></data>
   <data name="Peer_BlacklistControllerBtn" xml:space="preserve"><value>Blacklist Controller</value></data>

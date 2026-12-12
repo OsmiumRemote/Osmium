@@ -372,6 +372,7 @@ class AccountDeviceDto {
     this.lastIp = '',
     this.isOnline = false,
     this.allowRemote = true,
+    this.allowInput = true,
     this.allowRemotePower = false,
     this.allowQuickLaunch = false,
     this.supportsRemoteUpdate = false,
@@ -399,6 +400,7 @@ class AccountDeviceDto {
   final String lastIp;
   final bool isOnline;
   final bool allowRemote;
+  final bool allowInput;
   final bool allowRemotePower;
   final bool allowQuickLaunch;
   final bool supportsRemoteUpdate;
@@ -475,6 +477,7 @@ class AccountDeviceDto {
       isOnline: json['is_online'] == true || json['isOnline'] == true,
       allowRemote:
           json['allow_remote'] != false && json['allowRemote'] != false,
+      allowInput: json['allow_input'] != false && json['allowInput'] != false,
       allowRemotePower:
           json['allow_remote_power'] == true ||
           json['allowRemotePower'] == true,

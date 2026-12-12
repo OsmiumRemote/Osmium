@@ -595,6 +595,8 @@
   <data name="Conn_CaptchaCancelled" xml:space="preserve"><value>已取消安全验证</value></data>
   <data name="Peer_ConnectAction" xml:space="preserve"><value>远程控制</value></data>
   <data name="Peer_StartControlAction" xml:space="preserve"><value>开始远控</value></data>
+  <data name="Peer_StartViewingAction" xml:space="preserve"><value>开始观看</value></data>
+  <data name="Peer_InputUnavailableHint" xml:space="preserve"><value>目标设备尚未授权键鼠控制</value></data>
   <data name="Peer_ViewOnlyAction" xml:space="preserve"><value>仅观看</value></data>
   <data name="Peer_CopyIdAction" xml:space="preserve"><value>复制识别码</value></data>
   <data name="Peer_BlacklistControllerBtn" xml:space="preserve"><value>拉黑控制方</value></data>

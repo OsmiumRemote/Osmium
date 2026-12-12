@@ -133,14 +133,17 @@ public sealed partial class PeerDevicePage : Page
     }
 
     private void ConnectInteractive_Click(object sender, RoutedEventArgs e)
-        => _ = StartSameAccountConnectAsync(viewOnly: false);
+        => _ = StartSameAccountConnectAsync(viewOnly: ReferenceEquals(sender, WallpaperConnectBtn) && _wallpaperViewOnly);
 
     private void ConnectViewOnly_Click(object sender, RoutedEventArgs e)
         => _ = StartSameAccountConnectAsync(viewOnly: true);
 
     private async Task StartSameAccountConnectAsync(bool viewOnly)
     {
-        if (_isConnecting || App.Engine.Coordinator.RemainingConnectCooldownMs > 0)
+        var device = App.Engine.AccountService.FindPeerDevice(_targetDeviceId);
+        if (_isConnecting || App.Engine.Coordinator.RemainingConnectCooldownMs > 0 ||
+            device is not { IsComputerDevice: true, IsOnline: true, AllowRemote: true } ||
+            (!viewOnly && !device.AllowInput))
         {
             UpdateDockCooldownState();
             return;

@@ -21,6 +21,7 @@ public sealed partial class PeerDevicePage : Page
     private string _targetDeviceId = string.Empty;
     private PeerSessionTarget? _displayedSession;
     private bool _isConnecting;
+    private bool _wallpaperViewOnly;
     private bool _isPowerBusy;
     private int _wallpaperVersion;
     private bool? _appliedWallpaperDark;
@@ -160,8 +161,6 @@ public sealed partial class PeerDevicePage : Page
     {
         DockFileTransferLabel.Text = LocalizationService.GetString("FileTransfer_Title");
         AutomationProperties.SetName(DockFileTransferBtn, DockFileTransferLabel.Text);
-        WallpaperConnectLabel.Text = LocalizationService.GetString("Peer_StartControlAction");
-        AutomationProperties.SetName(WallpaperConnectBtn, WallpaperConnectLabel.Text);
         MenuViewOnlyItem.Text = LocalizationService.GetString("Peer_ViewOnlyAction");
         MenuRenameItem.Text = LocalizationService.GetString("Set_DeviceRenameTitle");
         MenuDeviceAnnotationsItem.Text = LocalizationService.GetString("DeviceAnnotation_Edit");
@@ -174,6 +173,7 @@ public sealed partial class PeerDevicePage : Page
         MenuBlacklistControllerItem.Text = LocalizationService.GetString("Peer_BlockControllerMenu");
 
         DockViewOnlyLabel.Text = LocalizationService.GetString("Peer_ViewOnlyAction");
+        AutomationProperties.SetName(DockViewOnlyBtn, DockViewOnlyLabel.Text);
         DockWakeLabel.Text = LocalizationService.GetString("Power_ActionWake");
         DockRestartLabel.Text = LocalizationService.GetString("Power_ActionRestart");
         DockShutdownLabel.Text = LocalizationService.GetString("Power_ActionShutdown");
@@ -231,9 +231,18 @@ public sealed partial class PeerDevicePage : Page
             if (_cooldownTimer.IsEnabled) _cooldownTimer.Stop();
         }
 
+        _wallpaperViewOnly = dev is { IsOnline: true, AllowRemote: true, AllowInput: false };
+        WallpaperConnectLabel.Text = LocalizationService.GetString(
+            _wallpaperViewOnly ? "Peer_StartViewingAction" : "Peer_StartControlAction");
+        AutomationProperties.SetName(WallpaperConnectBtn, WallpaperConnectLabel.Text);
+        string? hint = _wallpaperViewOnly ? LocalizationService.GetString("Peer_InputUnavailableHint") : null;
+        ToolTipService.SetToolTip(MenuConnectItem, hint);
+        ToolTipService.SetToolTip(WallpaperConnectBtn, hint);
+        AutomationProperties.SetHelpText(MenuConnectItem, hint ?? string.Empty);
+        AutomationProperties.SetHelpText(WallpaperConnectBtn, hint ?? string.Empty);
         WallpaperConnectBtn.IsEnabled = canConnect;
         DockViewOnlyBtn.IsEnabled = canConnect;
-        MenuConnectItem.IsEnabled = canConnect;
+        MenuConnectItem.IsEnabled = canConnect && !_wallpaperViewOnly;
         MenuViewOnlyItem.IsEnabled = canConnect;
     }
 
