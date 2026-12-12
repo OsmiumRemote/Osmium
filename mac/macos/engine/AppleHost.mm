@@ -757,7 +757,7 @@ struct Host {
     std::atomic<int> bitrate{0};
     bool encoderUsesRelay = false;
     int routeAtEncode = 0;
-    int pathBitrate = 0;
+    std::atomic<int> pathBitrate{0};
     video::VideoBitrateProbe bitrateProbe;
     uint64_t lastBitrateChange = 0;
     uint64_t lastAppliedFeedbackMs = 0;
@@ -1450,14 +1450,16 @@ bool Host::SetupEncoder() {
     } else if (config.encoder == 2) {
         specification[(__bridge NSString*)kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder] = @NO;
     }
-    if (!pathBitrate || routeAtEncode != route) {
+    int initialBitrate = pathBitrate.load();
+    if (!initialBitrate || routeAtEncode != route) {
         const bool wanDirect = !relay && route != static_cast<int>(TransportRoute::LanIPv4);
-        pathBitrate = wanDirect ? video::StartWanBitrateKbps(ceiling) : ceiling;
+        initialBitrate = wanDirect ? video::StartWanBitrateKbps(ceiling) : ceiling;
         ResetBitratePath(route, MobileTransport::NowMillis());
-    } else {
-        if (pathBitrate > ceiling) bitrateProbe.Reset(MobileTransport::NowMillis());
-        pathBitrate = std::min(pathBitrate, ceiling);
+    } else if (initialBitrate > ceiling) {
+        bitrateProbe.Reset(MobileTransport::NowMillis());
+        initialBitrate = ceiling;
     }
+    pathBitrate.store(initialBitrate);
     const bool wantHdr = !paired && profile.enableHdr != 0 && hostHdrEnabled && !hdrFallback;
     const auto preferred = profile.codecPreference > 0 ? profile.codecPreference : config.codec;
     const auto tryCodec = [&](const video::VideoMode& candidate, CMVideoCodecType format) {
@@ -1494,7 +1496,7 @@ bool Host::SetupEncoder() {
             VTSessionSetProperty(encoder, kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse);
             const auto rateResult = VTSessionSetProperty(encoder, kVTCompressionPropertyKey_ExpectedFrameRate,
                                                          (__bridge CFNumberRef)@(candidate.fps));
-            VTSessionSetProperty(encoder, kVTCompressionPropertyKey_AverageBitRate, (__bridge CFNumberRef)@(pathBitrate * 1000));
+            VTSessionSetProperty(encoder, kVTCompressionPropertyKey_AverageBitRate, (__bridge CFNumberRef)@(initialBitrate * 1000));
             // On direct paths, avoid periodic multi-frame-sized keyframes; recover from loss via IDR/NACK requests.
             VTSessionSetProperty(encoder, kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration,
                                  (__bridge CFNumberRef)@(relay ? 2 : 0));
@@ -1781,7 +1783,8 @@ void Host::Encode(CVPixelBufferRef image, CMTime pts) {
     if (limitUpdate > 0) bitrate.store(limitUpdate);
     const int ceiling = bitrate.load();
     bitrateProbe.CheckTimeout(now);
-    int target = pathBitrate;
+    const int currentBitrate = pathBitrate.load();
+    int target = currentBitrate;
     if (target > ceiling) {
         target = ceiling;
         bitrateProbe.Reset(now);
@@ -1805,17 +1808,17 @@ void Host::Encode(CVPixelBufferRef image, CMTime pts) {
         const auto lastFailure = lastVideoSendFailureMs.load();
         const bool pressured = lastFailure && now >= lastFailure && now - lastFailure < 600;
         const bool delay = pathBaselineRttMs && rtt >= pathBaselineRttMs + std::max(90U, pathBaselineRttMs / 2);
-        target = bitrateProbe.Observe(now, rtt, loss, trafficKbps, target, pathBitrate, ceiling, false, pressured || delay);
+        target = bitrateProbe.Observe(now, rtt, loss, trafficKbps, target, currentBitrate, ceiling, false, pressured || delay);
         if ((loss >= 50U || (delay && loss >= 10U) || (pressured && loss >= 20U)) &&
             now - lastBitrateChange >= 800) {
-            target = std::min(target, std::max(500, pathBitrate * 3 / 4));
+            target = std::min(target, std::max(500, currentBitrate * 3 / 4));
             bitrateProbe.Cut(now);
         }
     }
-    if (target != pathBitrate) {
+    if (target != currentBitrate) {
         if (VTSessionSetProperty(encoder, kVTCompressionPropertyKey_AverageBitRate,
             (__bridge CFNumberRef)@(target * 1000)) == noErr) {
-            pathBitrate = target;
+            pathBitrate.store(target);
             lastBitrateChange = now;
         } else {
             bitrateProbe.Cut(now);
@@ -1960,8 +1963,9 @@ void Host::SendFrame(CMSampleBufferRef sample) {
         std::vector<uint8_t> fecPacket(sizeof(proto::VideoFecHeader) + shardBytes);
         auto* fh = reinterpret_cast<proto::VideoFecHeader*>(fecPacket.data());
         const bool paceWan = !relay && !lan;
+        const int pacingBitrate = pathBitrate.load();
         const uint64_t rateKbps = paceWan ? video::WanPacingRateKbps(
-            std::max(500, pathBitrate > 0 ? pathBitrate : bitrate.load()), congLevel) : 0;
+            std::max(500, pacingBitrate > 0 ? pacingBitrate : bitrate.load()), congLevel) : 0;
         video::WanPacketPacer pacer;
         size_t pi = 0;
         for (const auto& blk : fecPlan.blocks) {
