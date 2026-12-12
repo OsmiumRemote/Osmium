@@ -251,6 +251,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get touchComboHint => 'Select keys in press order';
 
   @override
+  String get touchKeysAll => 'All keys';
+
+  @override
+  String get touchKeysMain => 'Main keys';
+
+  @override
+  String get touchKeysModifiers => 'Modifiers';
+
+  @override
+  String get touchKeysSymbols => 'Symbols';
+
+  @override
+  String get touchKeysNavigation => 'Navigation';
+
+  @override
+  String get touchKeysFunction => 'F1-F24';
+
+  @override
+  String get touchKeysNumpad => 'Numpad';
+
+  @override
+  String get touchKeysMedia => 'Media';
+
+  @override
+  String get touchKeysBrowser => 'Browser';
+
+  @override
+  String get touchKeysInputMethod => 'IME';
+
+  @override
+  String get touchKeysExtra => 'Special keys';
+
+  @override
+  String get mouseX1 => 'Side button X1';
+
+  @override
+  String get mouseX2 => 'Side button X2';
+
+  @override
   String get mouse => 'Mouse';
 
   @override

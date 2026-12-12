@@ -524,6 +524,32 @@ abstract class AppLocalizations {
 
   String get touchComboHint;
 
+  String get touchKeysAll;
+
+  String get touchKeysMain;
+
+  String get touchKeysModifiers;
+
+  String get touchKeysSymbols;
+
+  String get touchKeysNavigation;
+
+  String get touchKeysFunction;
+
+  String get touchKeysNumpad;
+
+  String get touchKeysMedia;
+
+  String get touchKeysBrowser;
+
+  String get touchKeysInputMethod;
+
+  String get touchKeysExtra;
+
+  String get mouseX1;
+
+  String get mouseX2;
+
   /// No description provided for @mouse.
   ///
   /// In en, this message translates to:
