@@ -10,7 +10,6 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using Osmium.App.Helpers;
 using Osmium.App.Services;
-using Osmium.Core.Interop;
 using Osmium.Core.Models;
 using Osmium.Core.Network;
 using Windows.ApplicationModel.DataTransfer;
@@ -291,9 +290,7 @@ public sealed partial class PeerDevicePage : Page
 
         var activeExt = App.Engine.Coordinator.FindExtendedDisplayByDevice(_targetDeviceId);
         bool isMobilePeer = !dev.IsComputerDevice;
-        bool isMacPeer = !string.IsNullOrWhiteSpace(dev.OsVersion) &&
-                         dev.OsVersion.Contains("mac", StringComparison.OrdinalIgnoreCase);
-        bool canActAsExtDisplay = WindowsCompatibility.SupportsVirtualDisplay && (isMobilePeer || isMacPeer);
+        bool canActAsExtDisplay = activeExt != null || P2PCoordinator.CanInviteAsExtendedDisplay(dev);
         bool showExtDisplayDock = canActAsExtDisplay && isMobilePeer;
 
         ColDockViewOnly.Width = isMobilePeer ? new GridLength(0) : new GridLength(1, GridUnitType.Star);

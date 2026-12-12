@@ -66,7 +66,7 @@ class _LocalDevicePageState extends ConsumerState<LocalDevicePage> {
       await showOsmiumAlert(
         context,
         title: '暂无可用扩展屏设备',
-        message: '请确保同一账号下的手机、平板或另一台 Mac 已打开 Osmium 并处于在线状态。',
+        message: '请确保同一账号下的手机或平板已打开 Osmium 并处于在线状态。',
       );
       return;
     }
@@ -424,10 +424,9 @@ class _ExtendedDisplayCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Virtual extended displays are a macOS feature; showing the macOS copy on
-    // Linux only confuses the user, so the card is omitted there.
-    if (Platform.isLinux) return const SizedBox.shrink();
     final active = host.activeExtendedDisplays;
+    final canHost = AppController.canHostExtendedDisplays;
+    if (!canHost && active.isEmpty) return const SizedBox.shrink();
     final supported = host.isVirtualDisplaySupported;
     final secondary = OsmiumMacTheme.secondaryText(context);
     final divider = OsmiumMacTheme.divider(context);
@@ -482,12 +481,11 @@ class _ExtendedDisplayCard extends StatelessWidget {
                           ),
                       ],
                     ),
-                    OsmiumText(
-                      supported
-                          ? '将同账号的手机、平板或另一台 Mac 作为本机的无线扩展屏（最多 8 块）'
-                          : '需要 macOS 12.3 及以上版本以创建虚拟扩展显示器',
-                      style: TextStyle(fontSize: 12.5, color: secondary),
-                    ),
+                    if (canHost)
+                      OsmiumText(
+                        '将同账号的手机或平板作为本机的无线扩展屏（最多 8 块）',
+                        style: TextStyle(fontSize: 12.5, color: secondary),
+                      ),
                   ],
                 ),
               ),
@@ -496,10 +494,11 @@ class _ExtendedDisplayCard extends StatelessWidget {
                 onPressed: onOpenDisplaySettings,
                 child: const OsmiumText('系统显示设置'),
               ),
-              OsmiumButton(
-                onPressed: supported && !busy ? onAdd : null,
-                child: OsmiumText(busy ? '邀请中…' : '添加扩展屏'),
-              ),
+              if (canHost)
+                OsmiumButton(
+                  onPressed: supported && !busy ? onAdd : null,
+                  child: OsmiumText(busy ? '邀请中…' : '添加扩展屏'),
+                ),
             ],
           ),
           if (active.isNotEmpty) ...[

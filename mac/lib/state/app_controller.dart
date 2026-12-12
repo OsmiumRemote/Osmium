@@ -1298,14 +1298,16 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  static bool canBeExtendedDisplayClient(AccountDeviceDto d) =>
-      !d.isComputerDevice || d.osVersion.toLowerCase().contains('mac');
+  // Signaling accepts a Windows host paired with a mobile display.
+  static bool get canHostExtendedDisplays => Platform.isWindows;
 
-  static bool canBeExtendedDisplayHost(AccountDeviceDto d) {
-    if (!d.isComputerDevice) return false;
-    final lower = d.osVersion.toLowerCase();
-    return lower.contains('win') || lower.contains('mac');
-  }
+  static bool canBeExtendedDisplayClient(AccountDeviceDto d) =>
+      canHostExtendedDisplays && !d.isComputerDevice;
+
+  static bool canBeExtendedDisplayHost(AccountDeviceDto d) =>
+      (Platform.isAndroid || Platform.isIOS) &&
+      d.isComputerDevice &&
+      RegExp(r'\bwindows\b', caseSensitive: false).hasMatch(d.osVersion);
 
   Future<({bool ok, String code, String message})>
   inviteDeviceAsExtendedDisplay(AccountDeviceDto device) {

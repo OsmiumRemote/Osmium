@@ -113,6 +113,9 @@ public sealed partial class P2PCoordinator : IDisposable
         }
     }
 
+    public static bool CanInviteAsExtendedDisplay(AccountDeviceDto peer) =>
+        WindowsCompatibility.SupportsVirtualDisplay && !peer.IsComputerDevice;
+
     public async Task<(bool Ok, string Code, string Message)> InviteDeviceAsExtendedDisplayAsync(
         string targetDeviceId,
         CancellationToken ct = default)
@@ -134,11 +137,9 @@ public sealed partial class P2PCoordinator : IDisposable
             return (false, "DEVICE_OFFLINE", "Target device is offline");
         }
 
-        bool isMacPeer = !string.IsNullOrWhiteSpace(peer.OsVersion) &&
-                         peer.OsVersion.Contains("mac", StringComparison.OrdinalIgnoreCase);
-        if (peer.IsComputerDevice && !isMacPeer)
+        if (!CanInviteAsExtendedDisplay(peer))
         {
-            return (false, "UNSUPPORTED_TARGET_PLATFORM", "Only same-account mobile, tablet, or macOS devices can act as wireless extended displays");
+            return (false, "UNSUPPORTED_TARGET_PLATFORM", "Only same-account phones and tablets can act as wireless extended displays");
         }
 
         if (IsDeviceExtendedDisplayActive(normTarget))

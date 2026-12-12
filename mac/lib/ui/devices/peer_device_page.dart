@@ -297,7 +297,7 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
                 title: const OsmiumText('作为扩展显示器'),
                 onTap: connectAsExtendedDisplay,
               ),
-            if (canInviteExtClient && (extDisplayActive || d.isOnline))
+            if (extDisplayActive || (canInviteExtClient && d.isOnline))
               MacosPulldownMenuItem(
                 title: OsmiumText(extDisplayActive ? '断开扩展屏' : '作为本机扩展屏'),
                 enabled: extDisplayActive ||
@@ -372,7 +372,7 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
                 '作为扩展显示器',
                 canConnectAsExtDisplay ? connectAsExtendedDisplay : null,
               ),
-            if (canInviteExtClient)
+            if (extDisplayActive || canInviteExtClient)
               DockAction(
                 extDisplayActive
                     ? CupertinoIcons.xmark_rectangle
