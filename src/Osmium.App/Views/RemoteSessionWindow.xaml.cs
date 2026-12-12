@@ -550,7 +550,6 @@ public sealed partial class RemoteSessionWindow : Window
             ApplyOsdVisibilityAndDetailLayout();
             if (IsViewOnly)
             {
-                VideoInputSurface.IsHitTestVisible = false;
                 MenuSubMouse.Visibility = MenuSubKeyboard.Visibility = MenuSubTools.Visibility =
                     MenuSubClipboardTransfer.Visibility = Visibility.Collapsed;
                 ClipboardStatus.SetIndicatorEnabled(false);

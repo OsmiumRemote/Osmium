@@ -41,6 +41,7 @@ public sealed partial class RemoteSessionWindow : Window
 
     private void VideoInputSurface_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
+        if (IsViewOnly) return;
         UpdateCachedVideoSurfaceBounds();
         if (_clientHandle == IntPtr.Zero || _isCursorCaptured || _isClosed || _remoteSessionEnded ||
             _openFlyoutCount > 0) return;
@@ -86,6 +87,7 @@ public sealed partial class RemoteSessionWindow : Window
             e.Handled = true;
             return;
         }
+        if (IsViewOnly) return;
         if (!TryComputeNormalizedVideoCoords(pt.Position, out float nx, out float ny))
         {
             e.Handled = true;
@@ -120,7 +122,7 @@ public sealed partial class RemoteSessionWindow : Window
             return;
         }
 
-        if (_clientHandle == IntPtr.Zero || _remoteSessionEnded) return;
+        if (IsViewOnly || _clientHandle == IntPtr.Zero || _remoteSessionEnded) return;
 
         if (_isCursorCaptured)
         {
@@ -176,8 +178,8 @@ public sealed partial class RemoteSessionWindow : Window
             e.Handled = true;
             return;
         }
-        
-        
+        if (IsViewOnly) return;
+
         if (_clientHandle != IntPtr.Zero && !_isCursorCaptured && !_isClosed && !_remoteSessionEnded)
         {
             var kind = e.GetCurrentPoint(VideoInputSurface).Properties.PointerUpdateKind;
@@ -212,7 +214,7 @@ public sealed partial class RemoteSessionWindow : Window
 
     private void VideoInputSurface_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {
-        if (_clientHandle == IntPtr.Zero || _isCursorCaptured) return;
+        if (IsViewOnly || _clientHandle == IntPtr.Zero || _isCursorCaptured) return;
         var pt = e.GetCurrentPoint(VideoInputSurface);
         if (_desktopPairRequested || DesktopPairTransitionBlocksPointer)
         {
