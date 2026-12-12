@@ -270,8 +270,9 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
   private static let remoteClipboardType = NSPasteboard.PasteboardType("com.osmium.clipboard.remote")
   private var pads: [GCController] = []
   private var lastStates: [Int: [String: Int]] = [:]
-  private var swapFaceButtons = false
-  private var backgroundGamepad = false
+  // The main engine configures all session windows. Keep controller state per window.
+  private static var swapFaceButtons = false
+  private static var backgroundGamepad = false
   private var hostAttention = 0
   private var hostNotification: UUID?
   private weak var windowRegistrar: FlutterPluginRegistrar?
@@ -736,9 +737,9 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
         (legacy.map { NSWorkspace.shared.open($0) } ?? false)
       result(opened)
     case "configureGamepad":
-      swapFaceButtons = args["swapFaceButtons"] as? Bool ?? false
-      backgroundGamepad = args["background"] as? Bool ?? false
-      GCController.shouldMonitorBackgroundEvents = backgroundGamepad
+      Self.swapFaceButtons = args["swapFaceButtons"] as? Bool ?? false
+      Self.backgroundGamepad = args["background"] as? Bool ?? false
+      GCController.shouldMonitorBackgroundEvents = Self.backgroundGamepad
       result(nil)
     default: result(FlutterMethodNotImplemented)
     }
@@ -1042,10 +1043,11 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
 
   private func pollGamepads() {
     syncControllers()
+    let swapFaceButtons = Self.swapFaceButtons
     // Also preserve the background-gamepad option for the most recent key window.
     let acceptsGamepad = NSApp.isActive
       ? window?.isKeyWindow == true
-      : backgroundGamepad && Self.lastKeyWindow === window
+      : Self.backgroundGamepad && Self.lastKeyWindow === window
     let count = acceptsGamepad ? pads.count : 0
     for i in Array(lastStates.keys) where i >= count {
       lastStates.removeValue(forKey: i)
