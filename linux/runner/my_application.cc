@@ -11,9 +11,20 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
+#ifdef HAVE_APPINDICATOR
+#include <libayatana-appindicator/app-indicator.h>
+#endif
+
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  GtkWindow* window;
+  // Set when the user really wants to quit; a plain window close hides the
+  // window into the tray instead.
+  gboolean quitting;
+#ifdef HAVE_APPINDICATOR
+  AppIndicator* indicator;
+#endif
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -23,9 +34,78 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+#ifdef HAVE_APPINDICATOR
+// Brings the main window back from the tray.
+static void tray_show_window(GtkMenuItem* item, MyApplication* self) {
+  (void)item;
+  if (!self->window) return;
+  gtk_widget_show(GTK_WIDGET(self->window));
+  gtk_window_deiconify(self->window);
+  gtk_window_present(self->window);
+}
+
+// Really quits: the close handler only hides the window.
+static void tray_quit(GtkMenuItem* item, MyApplication* self) {
+  (void)item;
+  self->quitting = TRUE;
+  g_application_quit(G_APPLICATION(self));
+}
+
+static void my_application_setup_tray(MyApplication* self) {
+  GtkWidget* menu = gtk_menu_new();
+  GtkWidget* show_item = gtk_menu_item_new_with_label("显示主窗口");
+  g_signal_connect(show_item, "activate", G_CALLBACK(tray_show_window), self);
+  gtk_menu_shell_append(GTK_MENU_SHELL(menu), show_item);
+  gtk_widget_show(show_item);
+
+  GtkWidget* separator = gtk_separator_menu_item_new();
+  gtk_menu_shell_append(GTK_MENU_SHELL(menu), separator);
+  gtk_widget_show(separator);
+
+  GtkWidget* quit_item = gtk_menu_item_new_with_label("退出 Osmium");
+  g_signal_connect(quit_item, "activate", G_CALLBACK(tray_quit), self);
+  gtk_menu_shell_append(GTK_MENU_SHELL(menu), quit_item);
+  gtk_widget_show(quit_item);
+
+  // app_indicator_new is marked deprecated in libayatana-appindicator but is
+  // still the portable entry point; newer headers only add *_with_path.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+  AppIndicator* indicator = app_indicator_new(APPLICATION_ID,
+                                              "com.osmium.desktop",
+                                              APP_INDICATOR_CATEGORY_APPLICATION_STATUS);
+#pragma GCC diagnostic pop
+  if (!indicator) return;
+  app_indicator_set_status(indicator, APP_INDICATOR_STATUS_ACTIVE);
+  app_indicator_set_title(indicator, "Osmium");
+  app_indicator_set_menu(indicator, GTK_MENU(menu));
+  self->indicator = indicator;
+}
+#endif
+
+// Closing the window keeps Osmium running in the tray so a remote session can
+// still be accepted; the tray menu is the way out.
+static gboolean my_application_close_request(GtkWidget* widget,
+                                             GdkEvent* event,
+                                             MyApplication* self) {
+  (void)widget;
+  (void)event;
+  if (self->quitting) return FALSE;
+  gtk_widget_hide(GTK_WIDGET(self->window));
+  return TRUE;
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  // Activating an app that already has a window (e.g. clicking the dock icon
+  // while it sits in the tray) must bring that window back, not open a second
+  // one.
+  if (self->window) {
+    gtk_widget_show(GTK_WIDGET(self->window));
+    gtk_window_present(self->window);
+    return;
+  }
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gboolean wayland = FALSE;
@@ -93,6 +173,14 @@ static void my_application_activate(GApplication* application) {
 
   if (wayland) gtk_widget_show(GTK_WIDGET(window));
   gtk_widget_grab_focus(GTK_WIDGET(view));
+
+  self->window = window;
+  self->quitting = FALSE;
+  g_signal_connect(window, "delete-event",
+                   G_CALLBACK(my_application_close_request), self);
+#ifdef HAVE_APPINDICATOR
+  my_application_setup_tray(self);
+#endif
 }
 
 // Implements GApplication::local_command_line.
