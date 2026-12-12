@@ -68,6 +68,8 @@
 - (BOOL)applySettings:(CGVirtualDisplaySettings*)settings;
 @end
 
+@class OsmiumCaptureOutput;
+
 using namespace osmium::mobile;
 namespace proto = osmium::proto;
 namespace video = osmium::video;
@@ -657,6 +659,8 @@ struct Host {
     std::array<CVPixelBufferRef, 2> desktopPairFrames{};
     CVPixelBufferPoolRef desktopPairPool = nullptr;
     uint64_t lastDesktopPairFrameUs = 0;
+    CMTime desktopPairPts = kCMTimeInvalid;
+    bool desktopPairPending = false; // sample queue only
     const CaptureConfig config;
     CGDirectDisplayID display = kCGNullDirectDisplay;
     CGRect bounds = CGDisplayBounds(display);
@@ -809,7 +813,8 @@ struct Host {
     void ResetBitratePath(int route, uint64_t now);
     int VideoBitrateLimit(int requested, bool relay) const;
     void OnSample(CMSampleBufferRef sample);
-    void OnDesktopPairSample(CMSampleBufferRef sample, int index);
+    void OnDesktopPairSample(CMSampleBufferRef sample, OsmiumCaptureOutput* output) API_AVAILABLE(macos(12.3));
+    void ComposeDesktopPair();
     void AcceptVideoFrame(CVPixelBufferRef image, CMTime pts);
     bool CanStreamDesktopPair() const;
     void OnAudioSample(CMSampleBufferRef sample);
@@ -872,7 +877,7 @@ API_AVAILABLE(macos(12.3))
 - (void)stream:(SCStream*)stream didOutputSampleBuffer:(CMSampleBufferRef)sample ofType:(SCStreamOutputType)type {
     if (auto* host = self.host) {
         if (type == SCStreamOutputTypeScreen) {
-            if (self.desktopPairIndex >= 0) host->OnDesktopPairSample(sample, self.desktopPairIndex);
+            if (self.desktopPairIndex >= 0) host->OnDesktopPairSample(sample, self);
             else host->OnSample(sample);
         }
         if (@available(macOS 13.0, *)) {
@@ -1391,6 +1396,8 @@ void Host::ResetEncoder() {
             desktopPairPool = nullptr;
         }
         lastDesktopPairFrameUs = 0;
+        desktopPairPts = kCMTimeInvalid;
+        desktopPairPending = false;
         lastPts = kCMTimeInvalid;
         pendingPts = kCMTimeInvalid;
         forceKey.store(true);
@@ -1585,7 +1592,7 @@ void Host::OnSample(CMSampleBufferRef sample) {
     AcceptVideoFrame(image, CMSampleBufferGetPresentationTimeStamp(sample));
 }
 
-void Host::OnDesktopPairSample(CMSampleBufferRef sample, int index) {
+void Host::OnDesktopPairSample(CMSampleBufferRef sample, OsmiumCaptureOutput* output) {
     if (Stopping() || !CMSampleBufferIsValid(sample) || !desktopPairPool) return;
     auto attachments = CMSampleBufferGetSampleAttachmentsArray(sample, false);
     if (attachments && CFArrayGetCount(attachments)) {
@@ -1593,6 +1600,7 @@ void Host::OnDesktopPairSample(CMSampleBufferRef sample, int index) {
         auto* status = (NSNumber*)info[SCStreamFrameInfoStatus];
         if (status && status.integerValue != SCFrameStatusComplete) return;
     }
+    const int index = output.desktopPairIndex;
     auto image = CMSampleBufferGetImageBuffer(sample);
     if (!image || CVPixelBufferGetPixelFormatType(image) != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
         CVPixelBufferGetWidth(image) != static_cast<size_t>(desktopPairCaptureSize.width[index]) ||
@@ -1600,10 +1608,27 @@ void Host::OnDesktopPairSample(CMSampleBufferRef sample, int index) {
     CVPixelBufferRetain(image);
     if (desktopPairFrames[index]) CVPixelBufferRelease(desktopPairFrames[index]);
     desktopPairFrames[index] = image;
-    if (!desktopPairFrames[0] || !desktopPairFrames[1]) return;
+    desktopPairPts = CMSampleBufferGetPresentationTimeStamp(sample);
+    if (!desktopPairFrames[0] || !desktopPairFrames[1] || desktopPairPending) return;
 
     const uint64_t now = MobileTransport::NowMicros();
-    if (lastDesktopPairFrameUs != 0 && now - lastDesktopPairFrameUs + 500 < 1'000'000ULL / fps) return;
+    const uint64_t due = lastDesktopPairFrameUs + 1'000'000ULL / fps;
+    if (lastDesktopPairFrameUs != 0 && now + 500 < due) {
+        // Idle samples need not arrive. Coalesce changes until the next frame deadline.
+        desktopPairPending = true;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (due - now) * NSEC_PER_USEC), samples, ^{
+            // Teardown detaches this output before resetting the sample queue.
+            if (auto* host = output.host; host && !output.captureError) host->ComposeDesktopPair();
+        });
+        return;
+    }
+    ComposeDesktopPair();
+}
+
+void Host::ComposeDesktopPair() {
+    desktopPairPending = false;
+    if (Stopping() || !desktopPairPool) return;
+    const uint64_t now = MobileTransport::NowMicros();
     NSDictionary* poolOptions = @{(__bridge NSString*)kCVPixelBufferPoolAllocationThresholdKey: @(maxEncodesInFlight + 3)};
     CVPixelBufferRef composite = nullptr;
     if (CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nullptr, desktopPairPool,
@@ -1639,7 +1664,7 @@ void Host::OnDesktopPairSample(CMSampleBufferRef sample, int index) {
     CVPixelBufferUnlockBaseAddress(composite, 0);
     if (copied) {
         lastDesktopPairFrameUs = now;
-        AcceptVideoFrame(composite, CMSampleBufferGetPresentationTimeStamp(sample));
+        AcceptVideoFrame(composite, desktopPairPts);
     }
     CVPixelBufferRelease(composite);
 }
