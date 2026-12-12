@@ -37,6 +37,7 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
   late final RemoteSessionController _connection;
   StreamSubscription<void>? _closeRequest;
   StandaloneWorkspaceClient? _workspace;
+  Future<void>? _workspaceCleanup;
   final _localPath = TextEditingController();
   final _remotePath = TextEditingController();
   Directory? _local;
@@ -73,7 +74,7 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
   @override
   void dispose() {
     unawaited(_closeRequest?.cancel());
-    _workspace?.dispose();
+    _releaseWorkspace();
     _connection.removeListener(_onConnectionChanged);
     _connection.dispose();
     _localPath.dispose();
@@ -81,11 +82,17 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
     super.dispose();
   }
 
+  void _releaseWorkspace() {
+    final workspace = _workspace;
+    if (workspace == null) return;
+    _workspace = null;
+    _workspaceCleanup = workspace.dispose();
+  }
+
   Future<void> _close() async {
     if (_closing) return;
     _closing = true;
-    _workspace?.dispose();
-    _workspace = null;
+    _releaseWorkspace();
     try {
       await _connection
           .disconnect(resetState: false)
@@ -93,6 +100,7 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
     } on TimeoutException {
       // The owning broker also ends any session still attached to this window.
     } finally {
+      await _workspaceCleanup;
       widget.window.close();
     }
   }
@@ -101,9 +109,8 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
     if (!mounted || _closing) return;
     if (_connection.phase == SessionPhase.ended ||
         _connection.phase == SessionPhase.failed) {
-      _workspace?.dispose();
+      _releaseWorkspace();
       _remotePath.clear();
-      _workspace = null;
       _remote = null;
       _remoteVolumes = const [];
       _remoteSelected = null;
@@ -112,9 +119,10 @@ class _StandaloneFilePageState extends ConsumerState<StandaloneFilePage> {
   }
 
   Future<void> _start() async {
-    _workspace?.dispose();
+    _releaseWorkspace();
+    await _workspaceCleanup;
+    if (!mounted || _closing) return;
     setState(() {
-      _workspace = null;
       _remote = null;
       _remoteVolumes = const [];
       _remoteSelected = null;
