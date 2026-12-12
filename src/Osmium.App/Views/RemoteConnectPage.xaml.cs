@@ -318,13 +318,14 @@ public sealed partial class RemoteConnectPage : Page
                 id.UseFixedAccessCode = false;
                 break;
             case 2:
-                s.RequireApprovalDialog = false;
                 if (string.IsNullOrWhiteSpace(id.FixedAccessCode))
                 {
+                    RefreshLocalDeviceCredentials();
                     App.MainWindowInstance?.NavigateToHostControl();
                     return;
                 }
 
+                s.RequireApprovalDialog = false;
                 id.UseFixedAccessCode = true;
                 break;
         }
