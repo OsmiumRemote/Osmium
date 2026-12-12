@@ -1175,16 +1175,16 @@ class _ControlPanelSheetState extends State<ControlPanelSheet>
               ),
             ),
 
-          // Card 4: Port Mapping (Image 7 card slot)
-          _MoreActionCard(
-            icon: Icons.alt_route_rounded,
-            title: context.l10n.portMapping,
-            onTap: _openPortMapping,
-          ),
-          const SizedBox(height: 10),
-
-          // Card 5: Send Clipboard
           if (!ctrl.viewOnlyLocked) ...[
+            // Card 4: Port Mapping (Image 7 card slot)
+            _MoreActionCard(
+              icon: Icons.alt_route_rounded,
+              title: context.l10n.portMapping,
+              onTap: _openPortMapping,
+            ),
+            const SizedBox(height: 10),
+
+            // Card 5: Send Clipboard
             _MoreActionCard(
               icon: Icons.content_paste_go_rounded,
               title: context.l10n.sendClipboard,

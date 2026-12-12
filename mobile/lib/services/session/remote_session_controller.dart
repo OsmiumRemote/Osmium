@@ -2091,6 +2091,7 @@ class RemoteSessionController extends ChangeNotifier {
     if (_auxChannel != null) unawaited(platformBridge.cancelPendingClipboardWrite());
     _auxChannel?.dispose();
     _portMapping?.dispose();
+    _portMapping = null;
     _auxChannel = AuxTransferChannel(
       sendRaw: (bytes) => engine.sendAuxData(_sessionHandle, bytes),
       reliableUnderlyingTransport: _reliableAuxTransport,
@@ -2099,10 +2100,12 @@ class RemoteSessionController extends ChangeNotifier {
       clearSessionClipboard: platformBridge.clearSessionClipboard,
       cancelPendingClipboardWrite: platformBridge.cancelPendingClipboardWrite,
     );
-    _portMapping = PortMappingClient(
-      channel: _auxChannel!,
-      log: (message) => _emitToast(message),
-    )..listen();
+    if (!viewOnlyLocked) {
+      _portMapping = PortMappingClient(
+        channel: _auxChannel!,
+        log: (message) => _emitToast(message),
+      )..listen();
+    }
 
     final clipboardPeer = _auxChannel!;
     _setClipboardStatus(ClipboardTransferPhase.idle);
@@ -3478,6 +3481,7 @@ class RemoteSessionController extends ChangeNotifier {
 
   /// Starts one port mapping rule; null means the tunnel is listening.
   Future<String?> startPortMapping(PortMappingRule rule) async {
+    if (viewOnlyLocked) return OsmiumI18n.current.viewOnly;
     final client = _portMapping;
     if (client == null) return OsmiumI18n.current.theRemoteSessionEnded;
     return client.start(rule);
@@ -3486,7 +3490,7 @@ class RemoteSessionController extends ChangeNotifier {
   void stopPortMapping(String ruleId) => _portMapping?.stop(ruleId);
 
   bool isPortMappingEnabled(String ruleId) =>
-      _portMapping?.isEnabled(ruleId) ?? false;
+      !viewOnlyLocked && (_portMapping?.isEnabled(ruleId) ?? false);
 
   Future<void> disconnect({
     bool notifySignaling = true,
