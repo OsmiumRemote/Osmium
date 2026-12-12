@@ -65,6 +65,12 @@ export class DeviceIdentity {
     return devices.find((device: Device) => DeviceIdentity.normalize(device.deviceId) === id);
   }
 
+  // Offline snapshots contain false permission flags even when the host allows control.
+  static findOnlineDevice(devices: Device[], raw: string): Device | undefined {
+    const device = DeviceIdentity.findDevice(devices, raw);
+    return device?.isOnline ? device : undefined;
+  }
+
   static isNineDigits(raw: string): boolean {
     if (raw.length !== 9) {
       return false;

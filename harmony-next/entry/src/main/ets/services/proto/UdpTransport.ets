@@ -117,7 +117,7 @@ export class UdpTransport {
       const packet = WireCodec.buildPunch(this.role, this.token, false, false);
       for (let i = 0; i < this.candidates.length; i++) {
         const c = this.candidates[i];
-        if (c.type === 'srflx' || c.type === 'lan4' || c.type === 'vpn4' || c.type === 'loopback') {
+        if (c.type === 'srflx' || c.type === 'pub4' || c.type === 'lan4' || c.type === 'vpn4' || c.type === 'loopback') {
           this.sendTo(packet, c.ip, c.port);
         }
       }

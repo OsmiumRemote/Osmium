@@ -36,7 +36,7 @@ export struct QuickLaunchView {
 
   private launchLabel(app: QuickApp): string {
     if (!app.online) return app.deviceName;
-    const hint = DeviceIdentity.findDevice(this.devices, app.deviceId)?.connectionHint();
+    const hint = DeviceIdentity.findOnlineDevice(this.devices, app.deviceId)?.connectionHint();
     return hint ? this.tr(hint) + ' · ' + app.deviceName : app.deviceName;
   }
 
@@ -208,7 +208,7 @@ export struct QuickLaunchView {
                     colorB: app.colorB,
                     deviceName: this.launchLabel(app),
                     online: app.online,
-                    allowRemote: DeviceIdentity.findDevice(this.devices, app.deviceId)?.allowRemote !== false,
+                    allowRemote: DeviceIdentity.findOnlineDevice(this.devices, app.deviceId)?.allowRemote !== false,
                     isDark: this.isDark,
                     onLaunch: () => this.onLaunch(app)
                   })

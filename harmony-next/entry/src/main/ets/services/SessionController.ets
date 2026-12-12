@@ -293,7 +293,7 @@ export class SessionController {
     }
 
     // Scanned codes and manually entered IDs can bypass the device card.
-    const known = DeviceIdentity.findDevice(Store.loadDevices(), this.config.deviceId);
+    const known = DeviceIdentity.findOnlineDevice(Store.loadDevices(), this.config.deviceId);
     if (known?.allowRemote === false) {
       this.fail('远程控制已关闭');
       return;
@@ -314,6 +314,7 @@ export class SessionController {
     if (!session.isLtokenValid()) {
       this.phase('requesting', '正在刷新登录状态');
       await OsmiumApi.refreshLtoken(session, true);
+      if (this.closing) return;
       session = Store.loadSession();
       if (session === null || session.ltoken.length === 0) {
         this.fail('登录状态已失效，请重新登录');

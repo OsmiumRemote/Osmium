@@ -229,7 +229,7 @@ struct Index {
 
   private openSession(deviceId: string, deviceName: string, accessCode: string, sameAccount: boolean,
     viewOnly: boolean = false): void {
-    const known = DeviceIdentity.findDevice(this.devices, deviceId);
+    const known = DeviceIdentity.findOnlineDevice(this.devices, deviceId);
     if (known?.allowRemote === false) return;
     const entry = new HistoryEntry();
     entry.deviceId = deviceId;

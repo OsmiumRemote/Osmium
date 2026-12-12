@@ -40,7 +40,7 @@ struct AddDevicePage {
 
   private connectionLabel(): string {
     if (!this.ready()) return this.tr('输入 9 位设备码');
-    const hint = DeviceIdentity.findDevice(this.devices, this.code)?.connectionHint();
+    const hint = DeviceIdentity.findOnlineDevice(this.devices, this.code)?.connectionHint();
     return hint ? this.tr(hint) : this.tr('连接并添加');
   }
 
@@ -53,7 +53,7 @@ struct AddDevicePage {
       promptAction.showToast({ message: this.tr('请输入 9 位设备码') });
       return;
     }
-    const known = DeviceIdentity.findDevice(this.devices, this.code);
+    const known = DeviceIdentity.findOnlineDevice(this.devices, this.code);
     if (known?.allowRemote === false) return;
     const params = new SessionParams();
     params.viewOnly = known?.allowInput === false;
@@ -191,7 +191,7 @@ struct AddDevicePage {
             GradientButton({
               label: this.connectionLabel(),
               icon: 'link',
-              isEnabled: this.ready() && DeviceIdentity.findDevice(this.devices, this.code)?.allowRemote !== false,
+              isEnabled: this.ready() && DeviceIdentity.findOnlineDevice(this.devices, this.code)?.allowRemote !== false,
               isDark: this.isDark,
               onTap: () => this.submit()
             })

@@ -48,7 +48,7 @@ export struct ConnectView {
 
   private connectionLabel(): string {
     if (!this.ready()) return this.tr('输入 9 位设备码');
-    const hint = DeviceIdentity.findDevice(this.devices, this.idInput)?.connectionHint();
+    const hint = DeviceIdentity.findOnlineDevice(this.devices, this.idInput)?.connectionHint();
     return hint ? this.tr(hint) : this.trf('连接到 {0}', this.pretty(this.idInput));
   }
 
@@ -177,7 +177,7 @@ export struct ConnectView {
 
             GradientButton({
               label: this.connectionLabel(),
-              isEnabled: this.ready() && DeviceIdentity.findDevice(this.devices, this.idInput)?.allowRemote !== false,
+              isEnabled: this.ready() && DeviceIdentity.findOnlineDevice(this.devices, this.idInput)?.allowRemote !== false,
               isDark: this.isDark,
               onTap: () => this.onConnect(this.idInput, this.accessCode, this.sameAccount)
             })
@@ -227,8 +227,8 @@ export struct ConnectView {
                 HistoryRow({
                   name: entry.deviceName,
                   deviceId: entry.deviceId,
-                  allowRemote: DeviceIdentity.findDevice(this.devices, entry.deviceId)?.allowRemote !== false,
-                  connectionHint: DeviceIdentity.findDevice(this.devices, entry.deviceId)?.connectionHint() ?? '',
+                  allowRemote: DeviceIdentity.findOnlineDevice(this.devices, entry.deviceId)?.allowRemote !== false,
+                  connectionHint: DeviceIdentity.findOnlineDevice(this.devices, entry.deviceId)?.connectionHint() ?? '',
                   isDark: this.isDark,
                   grouped: true,
                   onTap: () => this.onConnect(entry.deviceId, entry.accessCode, entry.sameAccount),
@@ -241,7 +241,7 @@ export struct ConnectView {
                     .margin({ left: 68, right: 16 })
                 }
               }, (entry: HistoryEntry) => entry.deviceId + '|' + entry.accessCode + '|' + entry.sameAccount +
-                '|' + (DeviceIdentity.findDevice(this.devices, entry.deviceId)?.connectionHint() ?? ''))
+                '|' + (DeviceIdentity.findOnlineDevice(this.devices, entry.deviceId)?.connectionHint() ?? ''))
             }
             .width('100%')
             .borderRadius(16)
