@@ -267,7 +267,7 @@ public partial class App : Application
         });
     }
 
-    private void ExecuteRestartOnUiThread()
+    private async void ExecuteRestartOnUiThread()
     {
         if (IsRemoteControlInProgress)
         {
@@ -276,6 +276,7 @@ public partial class App : Application
             return;
         }
 
+        if (MainWindowInstance is { } main) await main.CloseFileTransferWindowsAsync();
         Interlocked.Exchange(ref _restartRequested, 1);
 
         _ = Task.Run(async () =>

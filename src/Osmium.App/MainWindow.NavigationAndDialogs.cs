@@ -23,13 +23,21 @@ public sealed partial class MainWindow : Window
     private void MainWindow_AppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (_forceExit) return;
-        if (_isRemoteWindowLocked)
+        if (_isRemoteWindowLocked || _closingFileWindows)
         {
             args.Cancel = true;
             return;
         }
 
-        if (!App.Engine.SettingsService.Settings.CloseToTray) return;
+        if (!App.Engine.SettingsService.Settings.CloseToTray)
+        {
+            if (_fileTransferWindows.Count > 0 || !_fileWindowsStopped.IsCompleted)
+            {
+                args.Cancel = true;
+                DispatcherQueue.TryEnqueue(ForceExit);
+            }
+            return;
+        }
         args.Cancel = true;
         HideToTray();
     }
@@ -399,24 +407,46 @@ public sealed partial class MainWindow : Window
         NavigateToSettings("CaptureSecurity");
     }
 
-    private readonly Dictionary<string, Window> _fileTransferWindows = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Window Window, FileTransferPage Page)> _fileTransferWindows =
+        new(StringComparer.Ordinal);
+    private bool _closingFileWindows;
+    private Task _fileWindowsStopped = Task.CompletedTask;
+
+    internal Task CloseFileTransferWindowsAsync()
+    {
+        _closingFileWindows = true;
+        foreach (var (deviceId, entry) in _fileTransferWindows.ToArray())
+        {
+            StopFileTransfer(deviceId);
+            entry.Window.Close();
+        }
+        return _fileWindowsStopped;
+    }
+
+    private void StopFileTransfer(string deviceId)
+    {
+        // A manually closed window may still be disconnecting when the tray exits.
+        if (_fileTransferWindows.Remove(deviceId, out var entry))
+            _fileWindowsStopped = Task.WhenAll(_fileWindowsStopped, entry.Page.StopAsync());
+    }
 
     internal void NavigateToFileTransfer(string deviceId)
     {
+        if (_closingFileWindows || _forceExit) return;
         if (_fileTransferWindows.TryGetValue(deviceId, out var opened))
         {
-            opened.Activate();
+            opened.Window.Activate();
             return;
         }
 
         var window = new Window { Title = LocalizationService.GetString("FileTransfer_Title") };
-        _fileTransferWindows.Add(deviceId, window);
-        window.Closed += (_, _) => _fileTransferWindows.Remove(deviceId);
         var frame = new Frame();
         window.Content = frame;
         WindowManagerHelper.ResizeWithDpi(window.AppWindow, window, 1100, 720);
         frame.Navigate(typeof(FileTransferPage), new FileTransferLaunch(window, deviceId),
             new SuppressNavigationTransitionInfo());
+        _fileTransferWindows.Add(deviceId, (window, (FileTransferPage)frame.Content));
+        window.Closed += (_, _) => StopFileTransfer(deviceId);
         window.Activate();
     }
 
