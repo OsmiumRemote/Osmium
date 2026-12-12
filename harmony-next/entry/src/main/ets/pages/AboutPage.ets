@@ -3,6 +3,7 @@ import { promptAction, router } from '@kit.ArkUI';
 import { C, TextStyles } from '../common/Theme';
 import { AppIcon } from '../common/Icons';
 import { Layout } from '../common/Layout';
+import { PROTOCOL_VERSION } from '../common/ProtocolVersion';
 import { T } from '../common/I18n';
 import { IconButton, SectionHeader } from '../components/Basics';
 import { OsmiumApi } from '../services/OsmiumApi';
@@ -307,7 +308,7 @@ struct AboutPage {
           .margin({ top: 14 })
 
           Column() {
-            this.versionRow('内核版本', '1.3.0.0')
+            this.versionRow('内核版本', PROTOCOL_VERSION)
             Divider()
               .strokeWidth(0.7)
               .color(C.line(this.isDark))

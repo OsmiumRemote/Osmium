@@ -1,6 +1,7 @@
 import { http } from '@kit.NetworkKit';
 import { url } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { PROTOCOL_VERSION } from '../common/ProtocolVersion';
 import { Store } from './Store';
 import {
   AccountSession,
@@ -23,7 +24,6 @@ import {
 } from '../models/Models';
 
 const BASE_URL: string = 'https://api.osmiumremote.org';
-const CLIENT_VERSION: string = '1.3.0.0';
 
 export class ActionResult {
   ok: boolean = false;
@@ -119,7 +119,7 @@ export class OsmiumApi {
     return {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
-      'X-Client-Version': CLIENT_VERSION
+      'X-Client-Version': PROTOCOL_VERSION
     };
   }
 
@@ -359,7 +359,7 @@ export class OsmiumApi {
       encodeURIComponent(challenge.challengeId) + '&wait=1';
     const headers: Record<string, string> = {
       'Accept': 'application/json',
-      'X-Client-Version': CLIENT_VERSION,
+      'X-Client-Version': PROTOCOL_VERSION,
       'X-Challenge-Secret': challenge.challengeSecret
     };
     const res = await OsmiumApi.request(url, http.RequestMethod.GET, '', headers);

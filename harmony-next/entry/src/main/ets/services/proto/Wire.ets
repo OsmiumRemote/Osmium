@@ -347,11 +347,13 @@ export class WireCodec {
   }
 
   static buildTouch(points: InputTouchPoint[], seq: number): Uint8Array {
-    const contacts = new Uint8Array(10 * 10);
+    // InputTouchContact contains two bytes, two reserved bytes and two floats.
+    const stride = 12;
+    const contacts = new Uint8Array(10 * stride);
     const count = Math.min(points.length, 10);
     for (let i = 0; i < count; i++) {
       const p = points[i];
-      const off = i * 10;
+      const off = i * stride;
       contacts[off] = p.id & 0xff;
       contacts[off + 1] = p.phase & 0xff;
       contacts[off + 2] = 0;

@@ -47,21 +47,18 @@ struct SessionPage {
   @State codecLabel: string = 'H.265';
   @State resolutionText: string = '—';
   @State routeText: string = 'P2P';
-  @State framesDecoded: number = 0;
-  @State decoderNote: string = '';
   @State keyText: string = '';
   @State videoAspect: number = 0;
   @State fitW: number = 0;
   @State fitH: number = 0;
 
-  private statsTimer: number = -1;
+  private firstFrameTimer: number = -1;
+  private outputBaseline: number = 0;
   private hudTimer: number = -1;
-  private connectTimer: number = -1;
   private controller: SessionController | null = null;
   private xController: XComponentController = new XComponentController();
   private surfaceId: string = '';
   private decoderReady: boolean = false;
-  private decoderCreated: boolean = false;
   private decoderMime: number = 0;
   private touchMoved: boolean = false;
   private touchLastX: number = 0;
@@ -117,7 +114,6 @@ struct SessionPage {
 
   private connectReal(): void {
     const probe = this.safeProbe();
-    this.decoderNote = '';
     let pref = 0;
     if (probe.indexOf('hevc=hw:') >= 0 || probe.indexOf('hevc=sw:') >= 0) {
       pref = 2;
@@ -133,14 +129,21 @@ struct SessionPage {
     this.controller = ctrl;
     this.startedAt = Date.now();
     ctrl.onPhase = (phase: string, detail: string) => {
+      if (this.controller !== ctrl) return;
       this.phase = phase;
       this.phaseDetail = detail;
+      if (phase === 'waiting') {
+        this.waitForFirstFrame(ctrl);
+      } else if (phase === 'streaming' && !this.streamStarted) {
+        this.streamStarted = true;
+        this.connecting = false;
+        this.scheduleHudHide();
+      }
     };
     ctrl.onSnapshot = (snap: SessionSnapshot) => {
       this.latency = snap.latencyMs;
       this.fps = snap.fps;
       this.bitrate = Math.round(snap.bitrateKbps / 100) / 10;
-      this.framesDecoded = snap.framesDecoded;
       if (this.startedAt > 0) {
         this.elapsed = Math.floor((Date.now() - this.startedAt) / 1000);
       }
@@ -173,6 +176,11 @@ struct SessionPage {
       });
     };
     ctrl.onError = (message: string) => {
+      if (this.controller !== ctrl) return;
+      this.stopWaiting();
+      this.releaseDecoder();
+      this.pendingCodecId = 0;
+      this.streamStarted = false;
       this.errorText = this.friendlyError(message);
       this.connecting = false;
     };
@@ -206,6 +214,7 @@ struct SessionPage {
     }
     ctrl.start(params.deviceId, params.deviceName, params.accessCode, params.sameAccount,
       targetW, targetH, targetFps, pref, customBitrate).catch((err: Error) => {
+      if (this.controller !== ctrl) return;
       this.errorText = this.tr('连接异常') + '：' + err.message;
       this.connecting = false;
     });
@@ -274,32 +283,66 @@ struct SessionPage {
     if (this.decoderReady && this.decoderMime === codecId) {
       return;
     }
-    if (this.decoderCreated) {
+    this.releaseDecoder();
+    try {
+      this.decoderReady = dec.create(this.surfaceId, codecId, width, height) === true;
+    } catch (e) {
+      this.decoderReady = false;
+    }
+    if (!this.decoderReady) {
+      this.controller?.videoFailed('解码器创建失败');
+      return;
+    }
+    // Native counters can span multiple decoders, including a retry on the same page.
+    this.outputBaseline = this.outputCount();
+    this.decoderMime = codecId;
+    this.controller?.requestIdr();
+  }
+
+  private outputCount(): number {
+    let stats = '';
+    try {
+      stats = dec.stats();
+    } catch (e) {
+      return -1;
+    }
+    const out = /(?:^|,)out=(\d+)(?:,|$)/.exec(stats);
+    if (out === null || stats.indexOf('eos=1') >= 0) return -1;
+    return Number(out[1]);
+  }
+
+  private waitForFirstFrame(ctrl: SessionController): void {
+    this.stopWaiting();
+    const deadline = Date.now() + 15000;
+    this.firstFrameTimer = setInterval(() => {
+      if (this.controller !== ctrl) return;
+      if (this.decoderReady && this.outputBaseline >= 0 && this.outputCount() > this.outputBaseline) {
+        this.stopWaiting();
+        ctrl.firstFrameRendered();
+        return;
+      }
+      if (Date.now() >= deadline) {
+        this.stopWaiting();
+        ctrl.videoFailed('等待首帧超时，请重试');
+      }
+    }, 100);
+  }
+
+  private stopWaiting(): void {
+    if (this.firstFrameTimer !== -1) {
+      clearInterval(this.firstFrameTimer);
+      this.firstFrameTimer = -1;
+    }
+  }
+
+  private releaseDecoder(): void {
+    if (this.decoderReady) {
       try {
         dec.release();
       } catch (e) {
       }
-      this.decoderCreated = false;
-      this.decoderReady = false;
     }
-    const mime = codecId === 2 ? 2 : 1;
-    let ok = false;
-    try {
-      ok = dec.create(this.surfaceId, mime, width, height);
-      this.decoderCreated = true;
-    } catch (e) {
-      ok = false;
-    }
-    this.decoderMime = codecId;
-    this.decoderReady = ok;
-    if (!ok) {
-      this.decoderNote = '解码器创建失败';
-    } else {
-      const ctrl = this.controller;
-      if (ctrl !== null) {
-        ctrl.requestIdr();
-      }
-    }
+    this.decoderReady = false;
   }
 
   private pushVideoFrame(data: Uint8Array, isKey: boolean): void {
@@ -319,15 +362,10 @@ struct SessionPage {
           this.pushedFrames, String(isKey), data.length, stats);
       }
     }
-    if (!this.streamStarted) {
-      this.streamStarted = true;
-      this.connecting = false;
-      this.scheduleHudHide();
-    }
   }
 
   private handleTouch(event: TouchEvent): void {
-    if (event.touches.length === 0) {
+    if (!this.streamStarted || event.touches.length === 0) {
       return;
     }
     const ctrl = this.controller;
@@ -424,14 +462,9 @@ struct SessionPage {
     if (old !== null) {
       old.stop();
     }
-    if (this.decoderCreated) {
-      try {
-        dec.release();
-      } catch (e) {
-      }
-    }
-    this.decoderCreated = false;
-    this.decoderReady = false;
+    this.stopWaiting();
+    this.releaseDecoder();
+    this.pendingCodecId = 0;
     this.streamStarted = false;
     this.errorText = '';
     this.connecting = true;
@@ -441,14 +474,9 @@ struct SessionPage {
   }
 
   aboutToDisappear(): void {
-    if (this.statsTimer >= 0) {
-      clearInterval(this.statsTimer);
-    }
+    this.stopWaiting();
     if (this.hudTimer >= 0) {
       clearTimeout(this.hudTimer);
-    }
-    if (this.connectTimer >= 0) {
-      clearTimeout(this.connectTimer);
     }
     this.cancelLongPress();
     const ctrl = this.controller;
@@ -456,14 +484,8 @@ struct SessionPage {
     if (ctrl !== null) {
       ctrl.stop();
     }
-    if (this.decoderCreated) {
-      try {
-        dec.release();
-      } catch (e) {
-      }
-      this.decoderCreated = false;
-      this.decoderReady = false;
-    }
+    this.releaseDecoder();
+    this.pendingCodecId = 0;
     this.restoreOrientation();
     const context = getContext(this) as common.UIAbilityContext;
     SystemBars.setImmersive(context, false);
@@ -787,14 +809,8 @@ struct SessionPage {
               this.onSurfaceReady();
             })
             .onDestroy(() => {
-              if (this.decoderCreated) {
-                try {
-                  dec.release();
-                } catch (e) {
-                }
-                this.decoderCreated = false;
-                this.decoderReady = false;
-              }
+              this.surfaceId = '';
+              this.releaseDecoder();
             })
             .onTouch((event: TouchEvent) => {
               this.handleTouch(event);
@@ -820,7 +836,7 @@ struct SessionPage {
           this.recomputeFit();
         })
 
-      if (this.hud) {
+      if (this.streamStarted && this.hud) {
         // Scrim keeps HUD text readable over the remote desktop.
         Column()
           .width('100%')
@@ -1028,7 +1044,7 @@ struct SessionPage {
         .hitTestBehavior(HitTestMode.None)
       }
 
-      if (this.keyboardOn) {
+      if (this.streamStarted && this.keyboardOn) {
         Column() {
           Row({ space: 8 }) {
             TextInput({

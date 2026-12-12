@@ -1,6 +1,7 @@
 import { webSocket } from '@kit.NetworkKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { PROTOCOL_VERSION } from '../../common/ProtocolVersion';
 import { Store } from '../Store';
 import { DeviceIdentity } from '../DeviceIdentity';
 
@@ -25,6 +26,7 @@ export class ConnectChallengeInfo {
   hostChallengeNonce: string = '';
   enableEncryption: boolean = true;
   boundAuth: boolean = false;
+  relayOnly: boolean = false;
   sameAccountAuthSecret: string = '';
   stunHost: string = '';
   stunPort: number = 0;
@@ -66,6 +68,7 @@ interface SignalMessage {
   useFallbackSecret?: boolean;
   enableEncryption?: boolean;
   boundAuth?: boolean;
+  relayOnly?: boolean;
   sameAccountAuthSecret?: string;
   stunHost?: string;
   stunPort?: number;
@@ -156,7 +159,6 @@ interface SessionConfirmMessage {
 }
 
 const SIGNAL_URL: string = 'wss://api.osmiumremote.org';
-const PROTOCOL_VERSION: string = '1.3.0.0';
 const PING_INTERVAL_MS: number = 10000;
 const REGISTER_TIMEOUT_MS: number = 5000;
 const MAX_RECONNECT_DELAY_MS: number = 15000;
@@ -288,7 +290,7 @@ export class SignalClient {
       authTag: authTagBase64,
       candidates: candidates,
       audioCandidates: audioCandidates,
-      transportCaps: ['community-relay-v2', 'community-relay-queue', 'chat-v1']
+      transportCaps: []
     };
     return this.sendJson(message);
   }
@@ -299,7 +301,7 @@ export class SignalClient {
       sessionId: sessionId,
       candidates: candidates,
       audioCandidates: audioCandidates,
-      transportCaps: ['community-relay-v2', 'community-relay-queue', 'chat-v1']
+      transportCaps: []
     };
     return this.sendJson(message);
   }
@@ -480,9 +482,6 @@ export class SignalClient {
     }
     const type = root.type === undefined ? '' : root.type;
     hilog.info(0x0000, 'OsmiumSignal', 'rx type=%{public}s', type);
-    if (type === 'connect_challenge') {
-      hilog.info(0x0000, 'OsmiumSignal', 'challenge %{public}s', raw);
-    }
     if (type === 'error') {
       hilog.warn(0x0000, 'OsmiumSignal', 'server error %{public}s', raw);
     }
@@ -522,7 +521,9 @@ export class SignalClient {
           this.flushSessionEnd();
           break;
         }
-        if (this.liveSessionId.length > 0) {
+        if (this.liveSessionId.length > 0 && info.accountAuthenticated) {
+          // The first frame may have rendered while signaling was offline. Confirmation is idempotent.
+          this.sendSessionConfirm(this.liveSessionId);
           const ping: PingMessage = { type: 'ping', clientTs: Date.now(), sessionIds: [this.liveSessionId] };
           this.sendJson(ping);
         }
@@ -556,6 +557,7 @@ export class SignalClient {
         info.hostChallengeNonce = root.hostChallengeNonce === undefined ? '' : root.hostChallengeNonce;
         info.enableEncryption = root.enableEncryption !== false;
         info.boundAuth = root.boundAuth === true;
+        info.relayOnly = root.relayOnly === true;
         info.sameAccountAuthSecret = root.sameAccountAuthSecret === undefined ? '' : root.sameAccountAuthSecret;
         info.stunHost = root.stunHost === undefined || root.stunHost.length === 0 ? this.lastStunHost : root.stunHost;
         info.stunPort = root.stunPort === undefined || root.stunPort === 0 ? this.lastStunPort : root.stunPort;
@@ -611,7 +613,7 @@ export class SignalClient {
         const info = new ConnectRejectInfo();
         info.sessionId = root.sessionId === undefined ? '' : root.sessionId;
         info.code = root.code === undefined ? '' : root.code;
-        info.message = root.message === undefined ? '' : root.message;
+        info.message = root.message ?? root.reason ?? '';
         info.cooldownMs = root.cooldownMs === undefined ? 0 : root.cooldownMs;
         if (this.onConnectReject !== null) {
           this.onConnectReject(info);

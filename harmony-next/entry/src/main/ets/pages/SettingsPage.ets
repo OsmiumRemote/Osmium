@@ -564,15 +564,15 @@ struct SettingsPage {
             ToggleRow({
               icon: 'route',
               title: '仅使用中继',
-              subtitle: '强制通过服务器转发，适合受限网络',
+              subtitle: '此版本仅支持直连，无法使用中继',
               accent: C.brand,
               isOn: this.relayOnly,
               isDark: this.isDark,
               onToggle: (value: boolean) => {
-                this.relayOnly = value;
-                Store.setBool('relayOnly', value);
+                if (!value) Store.setBool('relayOnly', false);
               }
             })
+            .enabled(this.relayOnly)
             ToggleRow({
               icon: 'shield',
               title: '保守 NAT 模式',
