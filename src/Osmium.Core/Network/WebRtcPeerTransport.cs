@@ -269,9 +269,11 @@ public sealed class WebRtcPeerTransport : IDisposable
         ct.ThrowIfCancellationRequested();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
         linked.CancelAfter(Math.Max(3000, timeoutMs));
+        bool controlReady = false;
         try
         {
-            if (!await _readyTcs.Task.WaitAsync(linked.Token)) return false;
+            controlReady = await _readyTcs.Task.WaitAsync(linked.Token);
+            if (!controlReady) return false;
             if (!await _mediaReadyTcs.Task.WaitAsync(TimeSpan.FromMilliseconds(1500), linked.Token)) return false;
         }
         catch (TimeoutException)
@@ -280,12 +282,13 @@ public sealed class WebRtcPeerTransport : IDisposable
         }
         catch (OperationCanceledException)
         {
+            // The overall deadline may expire during the optional media wait.
             ct.ThrowIfCancellationRequested();
-            return false;
+            if (!controlReady) return false;
         }
 
         ct.ThrowIfCancellationRequested();
-        return !linked.IsCancellationRequested && Volatile.Read(ref _disposed) == 0;
+        return !_cts.IsCancellationRequested && Volatile.Read(ref _disposed) == 0;
     }
 
     private void AttachDataChannel(RTCDataChannel dc)
