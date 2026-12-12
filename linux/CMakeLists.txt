@@ -53,6 +53,9 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 # System-level dependencies.
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
+# Tray icon support. Optional: without libayatana-appindicator3 the app still
+# builds, it just cannot live in the system tray.
+pkg_check_modules(APPINDICATOR IMPORTED_TARGET ayatana-appindicator3-0.1)
 
 # Build the shared transport and Linux media backend with the runner.
 add_subdirectory(engine)
