@@ -819,6 +819,7 @@ struct Host {
     bool CanStreamDesktopPair() const;
     void OnAudioSample(CMSampleBufferRef sample);
     void ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& packet);
+    void EncodeLatestAsKeyFrame();
     void Encode(CVPixelBufferRef image, CMTime pts);
     void SendFrame(CMSampleBufferRef sample);
     void Process(const std::vector<uint8_t>& packet);
@@ -1255,6 +1256,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             const auto startedAt = MobileTransport::NowMillis();
             auto lastRx = startedAt;
             auto nextStatus = lastRx;
+            int startupRetries = 0;
             std::vector<uint8_t> packet;
             while (!Stopping() && !reconfigure) {
                 @autoreleasepool {
@@ -1345,6 +1347,19 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                         }
                         SendStatus();
                         nextStatus = now + 2000;
+                    }
+                    // FEC can repair the first frame without an IDR request, and a static desktop may stay idle.
+                    if (!this->config.fixedFrameRate && !reconfigure && status.load() == 0 &&
+                        startupRetries < 3 && hasCaptureFrame.load() && forceKey.load()) {
+                        const auto failedAt = lastVideoSendFailureMs.load();
+                        if (failedAt && now >= std::max(failedAt, lastKeyRequest) + 300) {
+                            ++startupRetries;
+                            lastKeyRequest = now;
+                            dispatch_async(samples, ^{
+                                if (output.host && !output.captureError && !secondaryOutput.captureError &&
+                                    status.load() == 0 && forceKey.load()) EncodeLatestAsKeyFrame();
+                            });
+                        }
                     }
                 }
             }
@@ -1793,6 +1808,15 @@ void Host::ProcessAudio(MobileTransport& channel, const std::vector<uint8_t>& pa
             header->sampleRate, header->channels, header->sampleCount, header->sequence,
             0, header->hdr.flags);
     }
+}
+
+void Host::EncodeLatestAsKeyFrame() {
+    if (Stopping()) return;
+    forceKey.store(true);
+    if (!encoder || !lastImage) return;
+    hasPendingFrame = false;
+    pendingEncode.store(false, std::memory_order_seq_cst);
+    Encode(lastImage, kCMTimeInvalid);
 }
 
 void Host::Encode(CVPixelBufferRef image, CMTime pts) {
@@ -2258,15 +2282,7 @@ void Host::Process(const std::vector<uint8_t>& packet) {
         const uint64_t now = MobileTransport::NowMillis();
         if (now - lastKeyRequest < 300) return;
         lastKeyRequest = now;
-        dispatch_async(samples, ^{
-            // Recover a lost first frame even if the desktop has not changed.
-            forceKey.store(true);
-            if (encoder && lastImage) {
-                hasPendingFrame = false;
-                pendingEncode.store(false, std::memory_order_seq_cst);
-                Encode(lastImage, kCMTimeInvalid);
-            }
-        });
+        dispatch_async(samples, ^{ EncodeLatestAsKeyFrame(); });
     } else if (type == Type::VideoKeyChunkNack && len >= proto::kVideoKeyChunkNackHeaderSize) {
         const uint64_t now = MobileTransport::NowMillis();
         const auto* nack = reinterpret_cast<const proto::VideoKeyChunkNackPayload*>(data);
@@ -2354,14 +2370,7 @@ void Host::Process(const std::vector<uint8_t>& packet) {
         }
         if ((!cacheHit || capHit || retransmit.empty()) && now - lastKeyRequest >= 300) {
             lastKeyRequest = now;
-            dispatch_async(samples, ^{
-                forceKey.store(true);
-                if (encoder && lastImage) {
-                    hasPendingFrame = false;
-                    pendingEncode.store(false, std::memory_order_seq_cst);
-                    Encode(lastImage, kCMTimeInvalid);
-                }
-            });
+            dispatch_async(samples, ^{ EncodeLatestAsKeyFrame(); });
         }
     }
     if (viewOnly || Stopping()) return;
