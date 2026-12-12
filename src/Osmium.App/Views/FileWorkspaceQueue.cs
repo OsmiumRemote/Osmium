@@ -50,12 +50,18 @@ internal sealed class FileWorkspaceQueue(FileWorkspace workspace, int initialPar
     }
 
     public void Enqueue(bool upload, IEnumerable<(string Name, string Source, string Target, string DisplayTarget,
-        long Size)> files)
+        long Size)> files, List<(string Source, string Reason)>? skipped = null)
     {
         lock (_sync)
         {
             if (_closed) return;
             if (!_jobs.Any(job => job.State is FileJobState.Queued or FileJobState.Transferring)) _batch++;
+            if (skipped != null)
+            {
+                foreach (var (source, reason) in skipped)
+                    _jobs.Add(new Job(++_nextId, _batch, upload, Path.GetFileName(source), source, "", "", 0)
+                        { State = FileJobState.Failed, Error = reason });
+            }
             foreach (var file in files)
             {
                 var job = new Job(++_nextId, _batch, upload, file.Name, file.Source, file.Target, file.DisplayTarget, file.Size);

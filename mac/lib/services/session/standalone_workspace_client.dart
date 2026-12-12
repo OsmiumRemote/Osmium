@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,16 +8,28 @@ import 'aux_channel.dart';
 import 'workspace_file_sink.dart';
 import 'workspace_mounts.dart';
 
-export 'workspace_mounts.dart' show WorkspaceVolume;
+export 'workspace_mounts.dart' show WorkspaceVolume, workspaceEntryLimit;
 
 typedef WorkspaceEntry = ({String name, bool directory, int size});
-typedef RemoteWorkspaceDirectory = ({
-  String path,
-  String? parent,
-  List<WorkspaceEntry> entries,
-  bool canUpload,
-  bool canDownload,
-});
+
+class RemoteWorkspaceDirectory {
+  RemoteWorkspaceDirectory._(this.path, this.parent);
+
+  final String path;
+  final String? parent;
+  final _entries = <WorkspaceEntry>[];
+  final _names = <String>{};
+  late final entries = UnmodifiableListView(_entries);
+  int? _next;
+  bool _limited = false;
+  bool _canUpload = false;
+  bool _canDownload = false;
+
+  int? get next => _next;
+  bool get limited => _limited;
+  bool get canUpload => _canUpload;
+  bool get canDownload => _canDownload;
+}
 
 bool workspaceEntryName(String name) =>
     name.isNotEmpty &&
@@ -88,6 +101,9 @@ class StandaloneWorkspaceClient {
       if (data['error'] case final String code) {
         throw FileSystemException(switch (code) {
           'denied' => '目标设备未授权此操作',
+          'volume' => '目标磁盘不支持安全保存文件，请选择其它磁盘',
+          'directoryChanged' => '远程目录已改变或列表已过期，请刷新',
+          'limit' => '远程文件列表已达显示上限',
           'source' || 'changed' => '源文件已经改变，请刷新后重试',
           'busy' => '目标设备正在处理其它文件',
           'disconnected' => '文件通道已断开',
@@ -103,57 +119,67 @@ class StandaloneWorkspaceClient {
   Future<List<WorkspaceVolume>> roots() async =>
       workspaceVolumes((await _request(_next(), 'roots', {}))['volumes']);
 
-  Future<RemoteWorkspaceDirectory> list(String path) async {
-    final entries = <WorkspaceEntry>[];
-    var offset = 0;
-    String? directory;
-    String? parent;
-    while (true) {
-      final page = await _request(_next(), 'list', {
-        'path': directory ?? path,
-        'offset': offset,
-      });
-      final returnedPath = page['path'];
-      final returnedParent = page['parent'];
-      if (returnedPath is! String ||
-          !_absoluteWorkspacePath(returnedPath) ||
-          (returnedParent != null &&
-              (returnedParent is! String ||
-                  !_absoluteWorkspacePath(returnedParent))) ||
-          (directory != null &&
-              (directory != returnedPath || parent != returnedParent))) {
-        throw const FileSystemException('远程目录路径无效，请刷新后重试');
-      }
-      directory = returnedPath;
-      parent = returnedParent as String?;
-      if (page['entries'] case final List items) {
-        for (final item in items) {
-          if (item
-              case {
-                'name': final String name,
-                'directory': final bool directory,
-                'size': final int size,
-              }
-              when workspaceEntryName(name) && size >= 0) {
-            entries.add((name: name, directory: directory, size: size));
-          }
-        }
-      }
-      final next = page['next'];
-      if (next == null) {
-        return (
-          path: directory,
-          parent: parent,
-          entries: entries,
-          canUpload: page['canUpload'] == true,
-          canDownload: page['canDownload'] == true,
-        );
-      }
-      if (next is! int || next <= offset || next > 20000) {
-        throw const FileSystemException('远程文件列表过大或无效');
-      }
-      offset = next;
+  Future<RemoteWorkspaceDirectory> list(
+    String path, {
+    RemoteWorkspaceDirectory? previous,
+  }) async {
+    if (previous != null && previous.next == null) return previous;
+    final offset = previous?.next ?? 0;
+    final page = await _request(_next(), 'list', {
+      'path': path,
+      'offset': offset,
+    });
+    final directory = page['path'];
+    final parent = page['parent'];
+    final items = page['entries'];
+    final next = page['next'];
+    const changed = FileSystemException('远程目录已改变或列表无效，请刷新');
+    if (directory is! String ||
+        !_absoluteWorkspacePath(directory) ||
+        (parent != null &&
+            (parent is! String || !_absoluteWorkspacePath(parent))) ||
+        (previous != null &&
+            (previous.path != directory ||
+                previous.parent != parent ||
+                previous.next != offset)) ||
+        items is! List ||
+        (offset > 0 && items.isEmpty) ||
+        (next != null &&
+            (next is! int || items.isEmpty || next != offset + items.length))) {
+      throw changed;
     }
+
+    // Validate the entire page before changing any rows already on screen.
+    final result = previous ?? RemoteWorkspaceDirectory._(directory, parent);
+    final entries = <WorkspaceEntry>[];
+    final names = <String>{};
+    for (final item in items) {
+      if (item
+          case {
+            'name': final String name,
+            'directory': final bool folder,
+            'size': final int size,
+          }
+          when workspaceEntryName(name) &&
+              size >= 0 &&
+              !result._names.contains(name) &&
+              names.add(name)) {
+        entries.add((name: name, directory: folder, size: size));
+      } else {
+        throw changed;
+      }
+    }
+    final remaining = workspaceEntryLimit - offset;
+    final clipped =
+        entries.length > remaining ||
+        (entries.length == remaining && next != null);
+    result._entries.addAll(entries.take(remaining));
+    result._names.addAll(names.take(remaining));
+    result._next = clipped ? null : next as int?;
+    result._limited = clipped || page['limited'] == true;
+    result._canUpload = page['canUpload'] == true;
+    result._canDownload = page['canDownload'] == true;
+    return result;
   }
 
   Future<void> upload(File source, String path) async {
@@ -179,6 +205,10 @@ class StandaloneWorkspaceClient {
 
   Future<void> download(String path, int size, File target) async {
     final root = await target.parent.resolveSymbolicLinks();
+    if (_closed) throw const FileSystemException('文件通道已断开');
+    if (!WorkspaceFileSink.canPublish(target.path)) {
+      throw const FileSystemException('本机磁盘不支持安全保存文件，请选择其它磁盘');
+    }
     final id = _next();
     final job = _downloads[id] = _Download(size, target, root);
     try {

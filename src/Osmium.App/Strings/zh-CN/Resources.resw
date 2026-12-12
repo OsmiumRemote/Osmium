@@ -1395,6 +1395,9 @@
   <data name="FileTransfer_UploadToFmt" xml:space="preserve"><value>上传到{0}</value></data>
   <data name="FileTransfer_DroppedFilesReadFailed" xml:space="preserve"><value>无法读取拖入的文件。</value></data>
   <data name="FileTransfer_FilePickerFailed" xml:space="preserve"><value>无法打开文件选择器。</value></data>
+  <data name="FileTransfer_InvalidName" xml:space="preserve"><value>名称过长或含不支持的字符，未上传。</value></data>
+  <data name="FileTransfer_UnsupportedItem" xml:space="preserve"><value>不支持上传链接或设备文件。</value></data>
+  <data name="FileTransfer_EmptyFolderSkipped" xml:space="preserve"><value>空文件夹未上传。</value></data>
   <data name="FileTransfer_NoTransferableFiles" xml:space="preserve"><value>所选内容里没有可上传的文件。</value></data>
   <data name="FileTransfer_SelectedFilesReadFailed" xml:space="preserve"><value>无法读取所选文件或目录。</value></data>
   <data name="FileTransfer_CompletedCountFmt" xml:space="preserve"><value>已完成{0}/{1}个</value></data>
@@ -1411,6 +1414,9 @@
   <data name="FileTransfer_UpdateRemote" xml:space="preserve"><value>请将远端Osmium更新到支持此页面的版本。</value></data>
   <data name="FileTransfer_TransferDenied" xml:space="preserve"><value>远端文件传输权限或方向受限。</value></data>
   <data name="FileTransfer_DestinationUnavailable" xml:space="preserve"><value>无法访问目标路径。</value></data>
+  <data name="FileTransfer_DirectoryChanged" xml:space="preserve"><value>远程目录已改变或列表已过期，请刷新。</value></data>
+  <data name="FileTransfer_DirectoryLimited" xml:space="preserve"><value>目录较大，最多显示 24000 项。</value></data>
+  <data name="FileTransfer_UnsupportedVolume" xml:space="preserve"><value>目标磁盘不支持安全保存文件，请选择其它磁盘。</value></data>
   <data name="FileTransfer_SourceUnavailable" xml:space="preserve"><value>源文件已变更或不可读。</value></data>
   <data name="FileTransfer_SizeRejected" xml:space="preserve"><value>远端拒绝了该文件大小。</value></data>
   <data name="FileTransfer_RemoteQueueFull" xml:space="preserve"><value>远端文件队列已满。</value></data>

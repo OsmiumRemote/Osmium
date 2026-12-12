@@ -2,6 +2,9 @@ import 'dart:io';
 
 typedef WorkspaceVolume = ({String label, String path});
 
+// Keep at most one bounded directory per pane or authenticated host session.
+const workspaceEntryLimit = 24000;
+
 String workspaceVolumeLabel(String path) =>
     path == '/' ? '/' : path.split('/').last;
 

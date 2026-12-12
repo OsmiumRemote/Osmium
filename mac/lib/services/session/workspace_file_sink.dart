@@ -16,9 +16,7 @@ String workspaceFileSuffix() => List.generate(
 
 class WorkspaceFileSink implements AuxWorkspaceFile {
   WorkspaceFileSink(this.target, this.verify, this.permission, this.finished)
-    : temporary = File(
-        '${File(target).parent.path}/.osmium-incoming-${workspaceFileSuffix()}',
-      ) {
+    : temporary = _temporary(target) {
     temporary.createSync(exclusive: true);
     try {
       _file = temporary.openSync(mode: FileMode.writeOnly);
@@ -38,6 +36,27 @@ class WorkspaceFileSink implements AuxWorkspaceFile {
   bool _active = true;
   bool _committing = false;
   bool _committed = false;
+  bool _moved = false;
+
+  static File _temporary(String target) =>
+      File('${File(target).parent.path}/.osmium-incoming-${workspaceFileSuffix()}');
+
+  // Probe the actual destination volume before granting a data transfer.
+  // Never touch the requested name, even when the directory looks empty.
+  static bool canPublish(String target) {
+    final source = _temporary(target)..createSync(exclusive: true);
+    final destination = _temporary(target);
+    var moved = false;
+    try {
+      moved = _publish(source.path, destination.path);
+      destination.deleteSync();
+      return true;
+    } on FileSystemException {
+      return false;
+    } finally {
+      if (!moved) source.deleteSync();
+    }
+  }
 
   @override
   bool get allowed => _active && permission();
@@ -56,7 +75,7 @@ class WorkspaceFileSink implements AuxWorkspaceFile {
       await _file.close();
       if (!allowed) throw const FileSystemException('文件传输授权已撤销');
       verify();
-      _linkFile(temporary.path, target);
+      _moved = _publish(temporary.path, target);
       _committed = true;
     } finally {
       _active = false;
@@ -86,27 +105,39 @@ class WorkspaceFileSink implements AuxWorkspaceFile {
 
   void _cleanup() {
     try {
-      temporary.deleteSync();
+      if (!_moved) temporary.deleteSync();
     } on FileSystemException {
       // The committed file already has its own name.
     }
     finished(_committed);
   }
 
-  // link(2) publishes atomically and fails if a file arrived under the same
-  // name since the grant was issued. File.rename would overwrite it on Linux.
-  static final _link = DynamicLibrary.process()
+  // Both rename variants fail if the name already exists. Older libc versions
+  // or filesystems may only support link(2), which has the same guarantee.
+  static final _libc = DynamicLibrary.process();
+  static final _symbol = Platform.isMacOS ? 'renameatx_np' : 'renameat2';
+  static final _rename = _libc.providesSymbol(_symbol)
+      ? _libc.lookupFunction<
+          Int32 Function(Int32, Pointer<Utf8>, Int32, Pointer<Utf8>, Uint32),
+          int Function(int, Pointer<Utf8>, int, Pointer<Utf8>, int)
+        >(_symbol)
+      : null;
+  static final _link = _libc
       .lookupFunction<
         Int32 Function(Pointer<Utf8>, Pointer<Utf8>),
         int Function(Pointer<Utf8>, Pointer<Utf8>)
       >('link');
 
-  static void _linkFile(String temporary, String target) {
+  // Returns true if the source name was consumed by the rename.
+  static bool _publish(String temporary, String target) {
     final from = temporary.toNativeUtf8();
     final to = target.toNativeUtf8();
     try {
-      if (_link(from, to) != 0)
-        throw const FileSystemException('Cannot commit received file');
+      final cwd = Platform.isMacOS ? -2 : -100; // AT_FDCWD
+      final exclusive = Platform.isMacOS ? 4 : 1; // RENAME_EXCL / RENAME_NOREPLACE
+      if (_rename?.call(cwd, from, cwd, to, exclusive) == 0) return true;
+      if (_link(from, to) == 0) return false;
+      throw const FileSystemException('无法保存文件，目标已存在或磁盘不可用');
     } finally {
       calloc.free(from);
       calloc.free(to);

@@ -1395,6 +1395,9 @@
   <data name="FileTransfer_UploadToFmt" xml:space="preserve"><value>Upload to {0}</value></data>
   <data name="FileTransfer_DroppedFilesReadFailed" xml:space="preserve"><value>Unable to read the dropped files.</value></data>
   <data name="FileTransfer_FilePickerFailed" xml:space="preserve"><value>Unable to open the file picker.</value></data>
+  <data name="FileTransfer_InvalidName" xml:space="preserve"><value>Skipped because the name is too long or contains unsupported characters.</value></data>
+  <data name="FileTransfer_UnsupportedItem" xml:space="preserve"><value>Links and device files cannot be uploaded.</value></data>
+  <data name="FileTransfer_EmptyFolderSkipped" xml:space="preserve"><value>Empty folder not uploaded.</value></data>
   <data name="FileTransfer_NoTransferableFiles" xml:space="preserve"><value>No transferable files were selected.</value></data>
   <data name="FileTransfer_SelectedFilesReadFailed" xml:space="preserve"><value>Unable to read the selected files or folders.</value></data>
   <data name="FileTransfer_CompletedCountFmt" xml:space="preserve"><value>{0}/{1} completed</value></data>
@@ -1411,6 +1414,9 @@
   <data name="FileTransfer_UpdateRemote" xml:space="preserve"><value>Update Osmium on the remote device to use this page.</value></data>
   <data name="FileTransfer_TransferDenied" xml:space="preserve"><value>The file transfer permission or direction is restricted.</value></data>
   <data name="FileTransfer_DestinationUnavailable" xml:space="preserve"><value>Unable to access the destination path.</value></data>
+  <data name="FileTransfer_DirectoryChanged" xml:space="preserve"><value>The directory changed or the listing expired. Refresh to continue.</value></data>
+  <data name="FileTransfer_DirectoryLimited" xml:space="preserve"><value>This directory is too large to show all entries. Up to 24,000 items are listed.</value></data>
+  <data name="FileTransfer_UnsupportedVolume" xml:space="preserve"><value>The destination volume cannot safely save files without overwriting them. Choose another volume.</value></data>
   <data name="FileTransfer_SourceUnavailable" xml:space="preserve"><value>The source file changed or could not be read.</value></data>
   <data name="FileTransfer_SizeRejected" xml:space="preserve"><value>The remote device rejected this file size.</value></data>
   <data name="FileTransfer_RemoteQueueFull" xml:space="preserve"><value>The remote transfer queue is full.</value></data>
