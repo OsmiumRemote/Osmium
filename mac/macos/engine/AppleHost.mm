@@ -871,12 +871,20 @@ API_AVAILABLE(macos(12.3))
 @interface OsmiumCaptureOutput : NSObject <SCStreamOutput, SCStreamDelegate>
 @property(atomic, assign) Host* host;
 @property(atomic, strong) NSError* captureError;
+@property(atomic, weak) OsmiumCaptureOutput* pairedOutput;
+@property(nonatomic, readonly) Host* activeHost;
 @property(nonatomic) int desktopPairIndex;
 @end
 
 @implementation OsmiumCaptureOutput
+- (Host*)activeHost {
+    // A frame queued by either output can contain pixels from both streams.
+    auto* peer = self.pairedOutput;
+    if (self.captureError || (peer && (!peer.host || peer.captureError))) return nullptr;
+    return self.host;
+}
 - (void)stream:(SCStream*)stream didOutputSampleBuffer:(CMSampleBufferRef)sample ofType:(SCStreamOutputType)type {
-    if (auto* host = self.host) {
+    if (auto* host = self.activeHost) {
         if (type == SCStreamOutputTypeScreen) {
             if (self.desktopPairIndex >= 0) host->OnDesktopPairSample(sample, self);
             else host->OnSample(sample);
@@ -1191,7 +1199,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             dispatch_source_set_timer(frameTimer, dispatch_time(DISPATCH_TIME_NOW, interval),
                                       interval, interval / 10);
             dispatch_source_set_event_handler(frameTimer, ^{
-                if (!output.captureError && lastImage &&
+                if (output.activeHost && lastImage &&
                     encodesInFlight.load(std::memory_order_seq_cst) < maxEncodesInFlight) {
                     Encode(lastImage, pendingPts);
                 }
@@ -1232,6 +1240,8 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
             secondaryOutput = [OsmiumCaptureOutput new];
             secondaryOutput.host = this;
             secondaryOutput.desktopPairIndex = 1;
+            secondaryOutput.pairedOutput = output;
+            output.pairedOutput = secondaryOutput;
             auto* secondaryFilter = [[SCContentFilter alloc] initWithDisplay:secondary excludingWindows:@[]];
             secondaryStream = [[SCStream alloc] initWithFilter:secondaryFilter configuration:secondaryConfig delegate:secondaryOutput];
             captureOK = NO;
@@ -1356,7 +1366,7 @@ CaptureResult Host::RunCapture(uint64_t& recoveryDeadline) {
                             ++startupRetries;
                             lastKeyRequest = now;
                             dispatch_async(samples, ^{
-                                if (output.host && !output.captureError && !secondaryOutput.captureError &&
+                                if (output.activeHost &&
                                     status.load() == 0 && forceKey.load()) EncodeLatestAsKeyFrame();
                             });
                         }
@@ -1633,7 +1643,7 @@ void Host::OnDesktopPairSample(CMSampleBufferRef sample, OsmiumCaptureOutput* ou
         desktopPairPending = true;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (due - now) * NSEC_PER_USEC), samples, ^{
             // Teardown detaches this output before resetting the sample queue.
-            if (auto* host = output.host; host && !output.captureError) host->ComposeDesktopPair();
+            if (auto* host = output.activeHost) host->ComposeDesktopPair();
         });
         return;
     }
