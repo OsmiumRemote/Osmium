@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
@@ -422,53 +423,43 @@ class _DevicesTabState extends ConsumerState<DevicesTab> {
                       ),
                     )
                   else ...[
-                    // Online devices group
-                    if (onlineDevices.isNotEmpty) ...[
-                      _DeviceGroupHeader(
+                    if (onlineDevices.isNotEmpty)
+                      _DeviceGroup(
+                        key: const ValueKey('online-devices'),
                         label: isZh ? '在线设备' : context.l10n.onlineDevices,
                         count: onlineDevices.length,
                         expanded: _onlineExpanded,
+                        expandedBottomGap: 20,
+                        collapsedBottomGap: 8,
                         onTap: () {
                           OsmiumHaptics.selection();
                           setState(() => _onlineExpanded = !_onlineExpanded);
                         },
+                        child: _AnimatedDeviceGroupLayout(
+                          devices: onlineDevices,
+                          gridMode: _gridMode,
+                          wallpaperPathFor: app.wallpaperPathFor,
+                          onTapDevice: _openDeviceDetail,
+                        ),
                       ),
-                      if (_onlineExpanded)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 20),
-                          child: _AnimatedDeviceGroupLayout(
-                            devices: onlineDevices,
-                            gridMode: _gridMode,
-                            wallpaperPathFor: app.wallpaperPathFor,
-                            onTapDevice: _openDeviceDetail,
-                          ),
-                        )
-                      else
-                        const SizedBox(height: 8),
-                    ],
-
-                    // Offline devices group
-                    if (offlineDevices.isNotEmpty) ...[
-                      _DeviceGroupHeader(
+                    if (offlineDevices.isNotEmpty)
+                      _DeviceGroup(
+                        key: const ValueKey('offline-devices'),
                         label: isZh ? '离线设备' : 'Offline',
                         count: offlineDevices.length,
                         expanded: _offlineExpanded,
+                        expandedBottomGap: 14,
                         onTap: () {
                           OsmiumHaptics.selection();
                           setState(() => _offlineExpanded = !_offlineExpanded);
                         },
-                      ),
-                      if (_offlineExpanded)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 14),
-                          child: _AnimatedDeviceGroupLayout(
-                            devices: offlineDevices,
-                            gridMode: _gridMode,
-                            wallpaperPathFor: app.wallpaperPathFor,
-                            onTapDevice: _openDeviceDetail,
-                          ),
+                        child: _AnimatedDeviceGroupLayout(
+                          devices: offlineDevices,
+                          gridMode: _gridMode,
+                          wallpaperPathFor: app.wallpaperPathFor,
+                          onTapDevice: _openDeviceDetail,
                         ),
-                    ],
+                      ),
                   ],
                 ],
               );
@@ -599,17 +590,84 @@ class _ViewModeToggleButton extends StatelessWidget {
   }
 }
 
-class _DeviceGroupHeader extends StatelessWidget {
-  const _DeviceGroupHeader({
+class _DeviceGroup extends StatelessWidget {
+  const _DeviceGroup({
+    super.key,
     required this.label,
     required this.count,
     required this.expanded,
+    required this.expandedBottomGap,
+    this.collapsedBottomGap = 0,
     required this.onTap,
+    required this.child,
   });
 
   final String label;
   final int count;
   final bool expanded;
+  final double expandedBottomGap;
+  final double collapsedBottomGap;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: expanded ? 1.0 : 0.0),
+      duration: OsmiumMotion.durationOr(context, OsmiumMotion.tabSwitch),
+      curve: Curves.easeInOutCubic,
+      child: IgnorePointer(
+        ignoring: !expanded,
+        child: ExcludeSemantics(
+          excluding: !expanded,
+          child: ExcludeFocus(excluding: !expanded, child: child),
+        ),
+      ),
+      builder: (context, progress, content) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: expanded,
+            child: _DeviceGroupHeader(
+              label: label,
+              count: count,
+              expansion: progress,
+              onTap: onTap,
+            ),
+          ),
+          if (progress > 0)
+            ClipRect(
+              clipBehavior: progress == 1 ? Clip.none : Clip.hardEdge,
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: progress,
+                child: Opacity(opacity: progress, child: content),
+              ),
+            ),
+          SizedBox(
+            height:
+                collapsedBottomGap +
+                (expandedBottomGap - collapsedBottomGap) * progress,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeviceGroupHeader extends StatelessWidget {
+  const _DeviceGroupHeader({
+    required this.label,
+    required this.count,
+    required this.expansion,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final double expansion;
   final VoidCallback onTap;
 
   @override
@@ -650,10 +708,8 @@ class _DeviceGroupHeader extends StatelessWidget {
                 ],
               ),
             ),
-            AnimatedRotation(
-              turns: expanded ? 0 : -0.25,
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
+            Transform.rotate(
+              angle: (expansion - 1) * math.pi / 2,
               child: Icon(
                 Icons.keyboard_arrow_down_rounded,
                 size: 22,
