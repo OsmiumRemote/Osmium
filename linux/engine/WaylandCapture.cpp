@@ -272,7 +272,8 @@ std::vector<DisplayInfo> WaylandCapture::Displays() {
         // Portal indices are also used for saved selections and switch requests.
         // Keep the slot and node even while the first frame is pending.
         auto& display = displays.emplace_back(stream->display);
-        if (stream->failed || stream->frame.pixels.empty()) display.width = display.height = 0;
+        display.waitingForFrame = !stream->failed && stream->frame.pixels.empty();
+        if (stream->failed || display.waitingForFrame) display.width = display.height = 0;
     }
     return displays;
 }

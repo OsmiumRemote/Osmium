@@ -236,9 +236,8 @@ public:
         desktop_ = wayland_ ? OpenWaylandHostDesktop(!viewOnly) : OpenX11HostDesktop(!viewOnly);
         if (!desktop_) return false;
         displays_ = desktop_->Displays();
-        if (displays_.empty()) return false;
-        displayIndex_ = std::clamp(limits_.displayIndex, 0, static_cast<int>(displays_.size()) - 1);
-        if (wayland_ && displayIndex_ != limits_.displayIndex) return false;
+        displayIndex_ = limits_.displayIndex;
+        if (displayIndex_ < 0 || static_cast<size_t>(displayIndex_) >= displays_.size()) return false;
         if (!displays_[displayIndex_].Ready()) return false;
         return ConfigureVideo(ChooseProfile(displays_[displayIndex_], limits_, request_, OnRelay(transport)));
     }
@@ -384,8 +383,12 @@ bool Host::RefreshDisplays() {
     const auto selected = std::find_if(current.begin(), current.end(), [&](const auto& display) {
         return wayland_ ? display.node == previous.node : display.name == previous.name;
     });
-    if (wayland_ && (selected == current.end() || !selected->Ready())) return false;
-    displayIndex_ = selected == current.end() ? 0 : static_cast<int>(selected - current.begin());
+    if (selected == current.end()) return false;
+    // Keep the last layout during PipeWire renegotiation. Capture retries are bounded by RunVideo.
+    if (!selected->Ready()) return selected->waitingForFrame;
+    if (desktopPairActive_.load() && current.size() == 2 &&
+        (current[0].waitingForFrame || current[1].waitingForFrame)) return true;
+    displayIndex_ = static_cast<int>(selected - current.begin());
     const auto& active = current[displayIndex_];
     if (active.name != previous.name || active.x != previous.x || active.y != previous.y ||
         active.width != previous.width || active.height != previous.height) forceKey_.store(true);
