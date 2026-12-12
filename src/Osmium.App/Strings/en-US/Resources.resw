@@ -603,7 +603,9 @@
   <data name="Peer_BlockControllerMenu" xml:space="preserve"><value>Block controller…</value></data>
   <data name="Peer_BlockControllerTitle" xml:space="preserve"><value>Block the current controller?</value></data>
   <data name="Peer_BlockControllerExplanation" xml:space="preserve"><value>This ends the remote-control session and blocks this account from controlling devices under your account.</value></data>
-  <data name="Peer_ControllerChanged" xml:space="preserve"><value>The controller has changed. Check the current session and try again.</value></data>
+  <data name="Peer_ActionFailed" xml:space="preserve"><value>The action failed. Refresh the device list and try again.</value></data>
+  <data name="Peer_ActionUnconfirmed" xml:space="preserve"><value>No response received. Check the current session status.</value></data>
+  <data name="Peer_ControllerChanged" xml:space="preserve"><value>The session has ended or the controller has changed. Check the current session.</value></data>
   <data name="Peer_MetaOs" xml:space="preserve"><value>Operating System</value></data>
   <data name="Peer_MetaIp" xml:space="preserve"><value>Last Login IP</value></data>
   <data name="Peer_MetaLastActive" xml:space="preserve"><value>Last Active Time</value></data>

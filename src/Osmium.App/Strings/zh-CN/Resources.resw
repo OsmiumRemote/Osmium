@@ -603,7 +603,9 @@
   <data name="Peer_BlockControllerMenu" xml:space="preserve"><value>拉黑控制方…</value></data>
   <data name="Peer_BlockControllerTitle" xml:space="preserve"><value>拉黑当前控制方？</value></data>
   <data name="Peer_BlockControllerExplanation" xml:space="preserve"><value>这会断开当前远控，并阻止对方账号控制你账号下的设备。</value></data>
-  <data name="Peer_ControllerChanged" xml:space="preserve"><value>控制方已变化，请确认当前会话后重试。</value></data>
+  <data name="Peer_ActionFailed" xml:space="preserve"><value>操作失败，请刷新设备列表后重试。</value></data>
+  <data name="Peer_ActionUnconfirmed" xml:space="preserve"><value>未收到操作结果，请确认当前会话状态。</value></data>
+  <data name="Peer_ControllerChanged" xml:space="preserve"><value>远控已结束或控制方已变化，请查看当前会话。</value></data>
   <data name="Peer_MetaOs" xml:space="preserve"><value>操作系统</value></data>
   <data name="Peer_MetaIp" xml:space="preserve"><value>最近登录IP</value></data>
   <data name="Peer_MetaLastActive" xml:space="preserve"><value>最近活跃时间</value></data>

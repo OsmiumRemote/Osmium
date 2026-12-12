@@ -7,6 +7,7 @@ import '../theme/osmium_typography.dart';
 import '../../core/models/account_models.dart';
 import '../../core/models/device_identity.dart';
 import '../../services/session/remote_session_controller.dart';
+import '../../services/signaling/signaling_client.dart' show PeerSessionResult;
 import '../../state/app_controller.dart';
 import '../shell/shell_scope.dart';
 import '../theme/osmium_mac_theme.dart';
@@ -28,6 +29,7 @@ class PeerDevicePage extends ConsumerStatefulWidget {
 }
 
 class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
+  bool _applyingPeerAction = false;
   bool _invitingExtDisplay = false;
   bool _requestingRemoteUpdate = false;
 
@@ -57,10 +59,37 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
         controllerId.toLowerCase() != account.userId.toLowerCase();
   }
 
-  Future<void> _disconnectPeer(AppController app, AccountDeviceDto device) async {
-    if (!_sameSession(app, device)) return;
-    app.signaling.sendPeerSessionAction(device, blacklist: false);
-    await app.refreshAccountDevices();
+  Future<void> _applyPeerAction(
+    AppController app,
+    AccountDeviceDto device, {
+    required bool blacklist,
+  }) async {
+    final userId = app.account?.userId;
+    if (_applyingPeerAction) return;
+    _applyingPeerAction = true;
+    try {
+      final PeerSessionResult result;
+      if (!_sameSession(app, device)) {
+        result = PeerSessionResult.changed;
+      } else if (blacklist && !_canBlockController(app, device)) {
+        result = PeerSessionResult.failed;
+      } else {
+        result = await app.signaling.sendPeerSessionAction(device, blacklist: blacklist);
+      }
+      if (app.account?.userId != userId) return;
+      if (mounted && deviceId == device.deviceId) {
+        final message = switch (result) {
+          PeerSessionResult.applied => null,
+          PeerSessionResult.changed => '远控已结束或控制方已变化，请查看当前会话。',
+          PeerSessionResult.failed => '操作失败，请刷新设备列表后重试。',
+          PeerSessionResult.unconfirmed => '未收到操作结果，请确认当前会话状态。',
+        };
+        if (message != null) OsmiumToast.show(context, message);
+      }
+      await app.refreshAccountDevices();
+    } finally {
+      _applyingPeerAction = false;
+    }
   }
 
   Future<void> _blockController(AppController app, AccountDeviceDto device) async {
@@ -80,13 +109,7 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
       return;
     }
 
-    if (!_sameSession(app, device) || !_canBlockController(app, device)) {
-      OsmiumToast.show(context, '控制方已变化，请确认当前会话后重试。');
-      return;
-    }
-
-    app.signaling.sendPeerSessionAction(device, blacklist: true);
-    await app.refreshAccountDevices();
+    await _applyPeerAction(app, device, blacklist: true);
   }
 
   Future<void> _inviteAsLocalExtendedDisplay(
@@ -358,7 +381,7 @@ class _PeerDevicePageState extends ConsumerState<PeerDevicePage> {
           _PeerControlBanner(
             title: title,
             onDisconnect: _canDisconnect(app, d)
-                ? () => _disconnectPeer(app, d)
+                ? () => _applyPeerAction(app, d, blacklist: false)
                 : null,
           ),
         DeviceHero(

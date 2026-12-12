@@ -23,6 +23,8 @@ void reportRelayWait(RelayWaitSink? progress, RelayWaitPhase phase, {
   RelayQueueStatus? queue,
 }) => progress?.call((phase: phase, deadlineMs: deadlineMs, queue: queue));
 
+enum PeerSessionResult { applied, changed, failed, unconfirmed }
+
 enum SignalingConnectionState { disconnected, connecting, connected }
 
 class ConnectChallengeEvent {
@@ -1203,6 +1205,14 @@ class SignalingClient {
       return;
     }
     switch (type) {
+      case 'peer_session_result':
+        _peerActions.remove(root['requestId'])?.complete(switch (root['status']) {
+          'ok' => PeerSessionResult.applied,
+          'changed' => PeerSessionResult.changed,
+          _ => PeerSessionResult.failed,
+        });
+        break;
+
       case 'pong':
         if (state == SignalingConnectionState.connected) _requestRelayPathProbe();
         final clientTs = (root['clientTs'] as num?)?.toInt();
@@ -2074,20 +2084,37 @@ class SignalingClient {
     }
   }
 
-  void sendPeerSessionAction(AccountDeviceDto device, {required bool blacklist}) {
+  int _peerActionId = 0;
+  final _peerActions = <String, Completer<PeerSessionResult>>{};
+
+  Future<PeerSessionResult> sendPeerSessionAction(
+    AccountDeviceDto device, {
+    required bool blacklist,
+  }) async {
     // Older servers ignore the expected session.
     if (!supportsPeerSessionActions ||
         device.activeSessionId?.isNotEmpty != true ||
         device.controllerDeviceId?.isNotEmpty != true) {
-      return;
+      return PeerSessionResult.failed;
     }
-    sendJson({
-      'type': blacklist ? 'account_blacklist_user' : 'account_force_disconnect',
-      'targetHostDeviceId': device.deviceId,
-      'expectedSessionId': device.activeSessionId,
-      'expectedControllerDeviceId': device.controllerDeviceId,
-      'expectedControllerUserId': device.controllerUserId ?? '',
-    });
+    final id = (++_peerActionId).toString();
+    final reply = _peerActions[id] = Completer<PeerSessionResult>();
+    try {
+      if (!sendJson({
+        'type': blacklist ? 'account_blacklist_user' : 'account_force_disconnect',
+        'requestId': id,
+        'targetHostDeviceId': device.deviceId,
+        'expectedSessionId': device.activeSessionId,
+        'expectedControllerDeviceId': device.controllerDeviceId,
+        'expectedControllerUserId': device.controllerUserId ?? '',
+      })) return PeerSessionResult.failed;
+      return await reply.future.timeout(
+        const Duration(seconds: 8),
+        onTimeout: () => PeerSessionResult.unconfirmed,
+      );
+    } finally {
+      _peerActions.remove(id);
+    }
   }
 
   void sendBlacklistUser(String targetHostDeviceId) {
