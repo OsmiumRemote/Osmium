@@ -432,6 +432,7 @@ class RemoteSessionController extends ChangeNotifier {
       canChooseCursorSize &&
       _settings.cursorSizeMode == CursorSizeMode.controller;
 
+  final _connectedGamepads = <int>{};
   bool _viewOnly = false;
   bool get viewOnly => _viewOnly;
 
@@ -2578,6 +2579,11 @@ class RemoteSessionController extends ChangeNotifier {
         break;
       case NativeGamepadEvent():
         if (!_viewOnly) {
+          if (event.connected) {
+            _connectedGamepads.add(event.controllerIndex);
+          } else {
+            _connectedGamepads.remove(event.controllerIndex);
+          }
           engine.sendGamepad(
             _sessionHandle,
             controllerIndex: event.controllerIndex,
@@ -3252,6 +3258,21 @@ class RemoteSessionController extends ChangeNotifier {
     if (!_viewOnly) {
       setPhysicalKeyboardActive(false);
       _releaseMouseButtons();
+      for (final index in _connectedGamepads) {
+        engine.sendGamepad(
+          _sessionHandle,
+          controllerIndex: index,
+          connected: true,
+          buttonsMask: 0,
+          leftTrigger: 0,
+          rightTrigger: 0,
+          leftThumbX: 0,
+          leftThumbY: 0,
+          rightThumbX: 0,
+          rightThumbY: 0,
+        );
+      }
+      _connectedGamepads.clear();
     }
     _viewOnly = !_viewOnly;
     _externalScrollRemainder = Offset.zero;
@@ -3597,6 +3618,7 @@ class RemoteSessionController extends ChangeNotifier {
     _externalScrollRemainder = Offset.zero;
 
     _releaseMouseButtons();
+    _connectedGamepads.clear();
     for (final release in _tapKeyReleases.values) {
       release.cancel();
     }
