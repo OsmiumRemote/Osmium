@@ -27,7 +27,7 @@ public sealed partial class FileTransferPage : Page
     private WorkspaceFolder? _remote;
     private string _deviceId = "";
     private string _deviceName = "";
-    private string _localPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    private string _localPath = "";
     private int _offset;
     private bool _loadingRemote;
     private bool _attemptedInitial;
@@ -66,6 +66,8 @@ public sealed partial class FileTransferPage : Page
         BrowserTabs.ItemsSource = new[] { LocalizationService.GetString("FileTransfer_LocalTab"), LocalizationService.GetString("FileTransfer_RemoteTab") };
         BrowserTabs.SelectedIndex = 0;
         FileJobs.ItemsSource = _rows;
+        LocalPath.TextChanged += (_, _) => RefreshControls();
+        RemotePath.TextChanged += (_, _) => RefreshControls();
 
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(300);
@@ -84,8 +86,7 @@ public sealed partial class FileTransferPage : Page
         RemoteTitle.Text = LocalizationService.Format("FileTransfer_RemoteTitleFmt", _deviceName);
         ToolTipService.SetToolTip(RemoteTitle, _deviceName);
         _pageLifetime = new CancellationTokenSource();
-        if (!Directory.Exists(_localPath)) _localPath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        _ = ReadLocalAsync(_localPath);
+        _ = ReadLocalAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         _ = LoadLocalVolumesAsync(_pageLifetime.Token);
         Refresh();
         _timer.Start();
@@ -146,8 +147,10 @@ public sealed partial class FileTransferPage : Page
 
     private bool CanUseWorkspace => _workspace != null;
 
-    private bool CanUpload => CanUseWorkspace && !_loadingRemote && _remote?.CanUpload == true;
-    private bool CanDownload => CanUseWorkspace && !_loadingRemote && _remote?.CanDownload == true;
+    private bool PathsConfirmed => !_loadingRemote && !_readingLocal &&
+        LocalPath.Text == _localPath && RemotePath.Text == _remote?.Path;
+    private bool CanUpload => CanUseWorkspace && PathsConfirmed && _remote?.CanUpload == true;
+    private bool CanDownload => CanUseWorkspace && PathsConfirmed && _localPath.Length > 0 && _remote?.CanDownload == true;
 
     private void RefreshControls()
     {
@@ -164,9 +167,10 @@ public sealed partial class FileTransferPage : Page
             : LocalizationService.Format("FileTransfer_UploadSelectedCountFmt", localSelected);
         DownloadSelected.Content = remoteSelected == 0 ? LocalizationService.GetString("FileTransfer_DownloadSelected")
             : LocalizationService.Format("FileTransfer_DownloadSelectedCountFmt", remoteSelected);
-        UploadSelected.IsEnabled = CanUpload && !_readingFiles && !_readingLocal && localSelected > 0;
-        DownloadSelected.IsEnabled = CanDownload && !_readingLocal && remoteSelected > 0;
+        UploadSelected.IsEnabled = CanUpload && !_readingFiles && localSelected > 0;
+        DownloadSelected.IsEnabled = CanDownload && remoteSelected > 0;
         ChooseFiles.IsEnabled = CanUpload && !_readingFiles;
+        LocalPath.IsEnabled = !_readingLocal;
         LocalUp.IsEnabled = !_readingLocal && Path.GetDirectoryName(_localPath) != null;
         RemoteUp.IsEnabled = CanUseWorkspace && !_loadingRemote && _remote?.Parent != null;
         RemotePath.IsEnabled = CanUseWorkspace && !_loadingRemote;
@@ -216,7 +220,6 @@ public sealed partial class FileTransferPage : Page
             if (token.IsCancellationRequested || version != _localReadVersion) return;
             _notice = null;
             _localPath = path;
-            LocalPath.Text = path;
             ToolTipService.SetToolTip(LocalPath, path);
             LocalFiles.ItemsSource = entries;
         }
@@ -231,7 +234,11 @@ public sealed partial class FileTransferPage : Page
             if (version == _localReadVersion)
             {
                 _readingLocal = false;
-                if (!token.IsCancellationRequested) RefreshControls();
+                if (!token.IsCancellationRequested)
+                {
+                    LocalPath.Text = _localPath;
+                    RefreshControls();
+                }
             }
         }
     }
@@ -262,6 +269,7 @@ public sealed partial class FileTransferPage : Page
                 if (ex.Code is "denied" or "unsupported")
                 {
                     _remote = null;
+                    _offset = 0;
                     PresentRemote();
                 }
             }
@@ -269,7 +277,11 @@ public sealed partial class FileTransferPage : Page
         finally
         {
             _loadingRemote = false;
-            if (!token.IsCancellationRequested) RefreshControls();
+            if (!token.IsCancellationRequested)
+            {
+                RemotePath.Text = _remote?.Path ?? "";
+                RefreshControls();
+            }
         }
     }
 
@@ -425,7 +437,7 @@ public sealed partial class FileTransferPage : Page
 
     private void DownloadSelected_Click(object sender, RoutedEventArgs e)
     {
-        if (!CanDownload || _readingLocal || _queue == null || _remote == null) return;
+        if (!CanDownload || _queue == null || _remote == null) return;
         var files = RemoteFiles.SelectedItems.OfType<FileTransferEntryRow>().Where(row => !row.Entry.Directory)
             .Select(row => (row.Name, WithinRemote(row.Name), _localPath, Path.Combine(_localPath, row.Name),
                 row.Entry.Size)).ToArray();
@@ -588,15 +600,16 @@ public sealed partial class FileTransferPage : Page
     {
         if (sender is not TextBox field) return;
         bool local = ReferenceEquals(field, LocalPath);
-        if (e.Key == Windows.System.VirtualKey.Escape)
+        if (e.Key == Windows.System.VirtualKey.Escape ||
+            (e.Key == Windows.System.VirtualKey.Enter && string.IsNullOrWhiteSpace(field.Text)))
         {
             field.Text = local ? _localPath : _remote?.Path ?? "";
             e.Handled = true;
+            return;
         }
         if (e.Key != Windows.System.VirtualKey.Enter) return;
         e.Handled = true;
         string path = field.Text.Trim();
-        if (path.Length == 0) return;
         if (local) await ReadLocalAsync(path);
         else await ReadRemoteAsync(path, 0);
     }
