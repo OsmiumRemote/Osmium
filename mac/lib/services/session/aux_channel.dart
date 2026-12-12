@@ -232,9 +232,11 @@ class _ClipboardFilePaste {
 }
 
 class _ClipboardFileSelection {
-  _ClipboardFileSelection(this.revision, this.ownsClipboard);
+  _ClipboardFileSelection(this.revision, this.ownsClipboard, this.stamp);
 
   ClipboardFileManifest? manifest;
+  final ClipboardStamp stamp;
+  late final Uint8List payload;
 
   final int revision;
   final handles = <int, PinnedClipboardFile>{};
@@ -855,7 +857,13 @@ class AuxTransferChannel {
   ) async {
     bool allowed() => current() && canSendClipboardFiles;
     if (!allowed()) return false;
-    final selection = _ClipboardFileSelection(++_fileOfferRevision, ownsClipboard);
+    // A peer may already have published this copy even if its final ACK was lost.
+    final previous = _offeredFiles;
+    if (previous != null && identical(previous.stamp, stamp)) {
+      if (!await previous.ownsClipboard() || !allowed() || !identical(previous, _offeredFiles)) return false;
+      return _sendClipboardOffer(previous, allowed);
+    }
+    final selection = _ClipboardFileSelection(++_fileOfferRevision, ownsClipboard, stamp);
     var retained = false;
     try {
       final batch = await _fileManifest(paths, allowed, () => _maxClipboardFileBytes, (file, index) async {
@@ -869,21 +877,25 @@ class AuxTransferChannel {
       selection.manifest = ClipboardFileManifest.parse(manifest);
       if (selection.manifest == null) return false;
       if (!allowed() || !await ownsClipboard() || !allowed()) return false;
+      selection.payload = Uint8List(ClipboardStamp.headerBytes + manifest.length)
+        ..setAll(0, stamp.encode())
+        ..setAll(ClipboardStamp.headerBytes, manifest);
       _offeredFiles?.release();
       _offeredFiles = selection;
       retained = true;
-      final payload = Uint8List(ClipboardStamp.headerBytes + manifest.length)
-        ..setAll(0, stamp.encode())
-        ..setAll(ClipboardStamp.headerBytes, manifest);
-      final sent = await _sendFileControl(_clipboardOffer, selection.revision, 0, payload,
-          () => allowed() && identical(_offeredFiles, selection));
-      if (identical(_offeredFiles, selection)) {
-        outgoingClipboardFileStatus?.call(sent ? 'offered' : 'failed');
-      }
-      return sent;
+      return await _sendClipboardOffer(selection, allowed);
     } finally {
       if (!retained) selection.release();
     }
+  }
+
+  Future<bool> _sendClipboardOffer(_ClipboardFileSelection selection, bool Function() allowed) async {
+    final sent = await _sendFileControl(_clipboardOffer, selection.revision, 0, selection.payload,
+        () => allowed() && identical(_offeredFiles, selection));
+    if (identical(_offeredFiles, selection)) {
+      outgoingClipboardFileStatus?.call(sent ? 'offered' : 'failed');
+    }
+    return sent;
   }
 
   void withdrawClipboardFiles() {
