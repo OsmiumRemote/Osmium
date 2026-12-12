@@ -231,6 +231,8 @@ class HostSessionController extends ChangeNotifier {
   bool get _usesLinuxAuthorization =>
       _usesWaylandPortal || _authorization == _HostAuthorization.x11;
 
+  bool get requiresExactDisplayIndex => _usesWaylandPortal;
+
   String? get authorizationPrompt {
     if (!_settings().allowRemoteControl) return null;
     if (_usesSystemSettings) {

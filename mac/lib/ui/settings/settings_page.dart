@@ -434,13 +434,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 for (var i = 1; i < displays.length; i++)
                   i: '${i + 1}. ${displays[i]}',
               };
+              final available = options.containsKey(s.hostDisplayIndex);
+              final reselect = !available && app.host.requiresExactDisplayIndex;
               return _Row(
                 icon: CupertinoIcons.desktopcomputer,
                 title: '采集显示器',
+                caption: reselect && displays.isNotEmpty
+                    ? '原显示器不在当前共享列表中，请重新选择。'
+                    : null,
                 trailing: _Popup<int>(
-                  value: options.containsKey(s.hostDisplayIndex)
-                      ? s.hostDisplayIndex
-                      : 0,
+                  value: available || reselect ? s.hostDisplayIndex : 0,
                   options: options,
                   onChanged: locked || displays.isEmpty
                       ? null
