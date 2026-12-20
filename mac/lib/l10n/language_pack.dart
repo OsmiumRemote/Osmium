@@ -10,7 +10,7 @@ import 'generated/app_localizations_en.dart';
 
 part 'language_pack.g.dart';
 
-/// An imported catalog is data only. Locale tags never become arbitrary paths.
+/// A read-only catalog identified by its locale, independent of its filename.
 class LanguagePack {
   LanguagePack._(this.locale, this.messages);
   final Locale locale;
@@ -44,7 +44,9 @@ class LanguagePack {
           : script[0].toUpperCase() + script.substring(1).toLowerCase(),
       countryCode: parts[3]?.toUpperCase(),
     );
-    if (AppLocalizations.supportedLocales.contains(locale)) {
+    if (AppLocalizations.supportedLocales.contains(locale) ||
+        locale == const Locale('en', 'US') ||
+        locale == const Locale('zh', 'CN')) {
       throw const FormatException();
     }
     final values = <String, String>{};
@@ -85,73 +87,45 @@ class LanguagePack {
 
 final languagePacks = LanguagePacks();
 
-class LanguagePacks extends ChangeNotifier {
-  LanguagePacks({this.directory});
-  final Directory? directory;
+class LanguagePacks {
+  static const _limit = 1024 * 1024;
   final _installed = <String, LanguagePack>{};
   Iterable<LanguagePack> get all => _installed.values;
   LanguagePack? operator [](String tag) => _installed[tag];
 
-  Future<Directory> _root() async =>
-      directory ??
-      Directory('${(await getApplicationSupportDirectory()).path}/languages');
+  void register(LanguagePack pack) =>
+      _installed.putIfAbsent(pack.tag, () => pack);
 
-  static const _limit = 1024 * 1024;
-  Future<List<int>> _read(File file) async {
-    final stat = await file.stat();
-    if (stat.type != FileSystemEntityType.file || stat.size > _limit) {
-      throw const FormatException();
-    }
-    return file
-        .openRead(0, _limit + 1)
-        .fold<List<int>>([], (b, chunk) => b..addAll(chunk));
-  }
-
-  LanguagePack _parse(List<int> bytes) {
-    if (bytes.length > _limit) throw const FormatException();
-    return LanguagePack.parse(jsonDecode(utf8.decode(bytes)));
-  }
-
-  Future<void> load() async {
+  Future<void> load({Directory? supportDirectory}) async {
     try {
-      final dir = await _root();
+      final root = supportDirectory ?? await getApplicationSupportDirectory();
+      final dir = Directory('${root.path}/Languages');
       if (!await dir.exists()) return;
-      await for (final file in dir.list(followLinks: false)) {
-        if (file is! File || !file.path.endsWith('.json')) continue;
+      final files = await dir
+          .list(followLinks: false)
+          .where(
+            (entry) =>
+                entry is File && entry.path.toLowerCase().endsWith('.arb'),
+          )
+          .cast<File>()
+          .toList();
+      files.sort((a, b) => a.path.compareTo(b.path));
+      for (final file in files) {
         try {
-          final pack = _parse(await _read(file));
-          if (file.path == '${dir.path}/${pack.tag}.json') {
-            _installed[pack.tag] = pack;
+          if (await file.length() > _limit) continue;
+          final bytes = await file
+              .openRead(0, _limit + 1)
+              .fold<List<int>>([], (b, chunk) => b..addAll(chunk));
+          if (bytes.length <= _limit) {
+            register(LanguagePack.parse(jsonDecode(utf8.decode(bytes))));
           }
         } on Exception {
-          // A damaged pack must not prevent the remaining catalogs from loading.
+          // A broken file must not hide other languages.
         }
       }
     } on Exception {
-      // The built-in catalogs remain available without a writable profile.
+      // Built-in languages work even when the profile is unavailable.
     }
-  }
-
-  Future<LanguagePack> install(File file) async {
-    final bytes = await _read(file);
-    final pack = _parse(bytes);
-    final dir = await _root();
-    await dir.create(recursive: true);
-    final temp = await dir.createTemp('.import-');
-    try {
-      final out = File('${temp.path}/pack.json');
-      await out.writeAsBytes(bytes, flush: true);
-      await out.rename('${dir.path}/${pack.tag}.json');
-    } finally {
-      await temp.delete(recursive: true);
-    }
-    register(pack);
-    return pack;
-  }
-
-  void register(LanguagePack pack) {
-    _installed[pack.tag] = pack;
-    notifyListeners();
   }
 }
 

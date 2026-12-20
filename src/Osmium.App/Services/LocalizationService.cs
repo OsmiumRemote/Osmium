@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.IO;
@@ -16,8 +15,7 @@ public static partial class LocalizationService
     private static readonly Lazy<Dictionary<string, string>> EmbeddedChinese = new(() => LoadEmbeddedStrings("zh-CN"));
     private static readonly Lazy<Dictionary<string, string>> EmbeddedEnglish = new(() => LoadEmbeddedStrings("en-US"));
 
-    private static readonly ConcurrentDictionary<string, LanguagePack> Packs = new(StringComparer.OrdinalIgnoreCase);
-    private static string? _packDirectory;
+    private static readonly Dictionary<string, LanguagePack> Packs = new(StringComparer.OrdinalIgnoreCase);
 
     public static event Action? LanguageChanged;
 
@@ -40,49 +38,40 @@ public static partial class LocalizationService
         return SystemLanguage.TwoLetterISOLanguageName == "zh" ? "zh-CN" : "en-US";
     }
 
-    internal static IEnumerable<LanguagePack> InstalledPacks => Packs.Values.OrderBy(pack => pack.Name);
-
-    internal static Task<LanguagePack?> ReadPackAsync(string path) =>
-        Task.Run(() => LanguagePack.Read(path, EmbeddedEnglish.Value, importing: true));
-
-    internal static void InstallPack(LanguagePack pack)
-    {
-        pack.Save(_packDirectory ?? throw new InvalidOperationException());
-        Packs[pack.Locale] = pack with { Source = null };
-    }
+    internal static IEnumerable<LanguagePack> AvailablePacks => Packs.Values.OrderBy(pack => pack.Name);
 
     public static void Initialize(string preferredLanguage, string? dataDirectory = null)
     {
+        Packs.Clear();
         if (dataDirectory != null)
         {
-            _packDirectory = Path.Combine(dataDirectory, "Languages");
-            Packs.Clear();
+            var directory = Path.Combine(dataDirectory, "Languages");
             try
             {
-                if (Directory.Exists(_packDirectory))
-                    foreach (string file in Directory.EnumerateFiles(_packDirectory, "*.json"))
-                        if (LanguagePack.Read(file, EmbeddedEnglish.Value) is { } pack &&
-                            string.Equals(Path.GetFileNameWithoutExtension(file), pack.Locale, StringComparison.OrdinalIgnoreCase))
-                            Packs[pack.Locale] = pack;
+                if (Directory.Exists(directory))
+                {
+                    foreach (var file in Directory.EnumerateFiles(directory, "*.arb").Order(StringComparer.Ordinal))
+                    {
+                        if (LanguagePack.Read(file, EmbeddedEnglish.Value) is { } pack)
+                            Packs.TryAdd(pack.Locale, pack);
+                    }
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // The built-in languages remain available.
+                // Built-in languages are available even if the directory cannot be read.
             }
         }
 
         SetLanguage(ResolveLanguage(preferredLanguage));
     }
 
-    public static void ApplyLanguage(string preferredLanguage, bool reload = false)
+    public static void ApplyLanguage(string preferredLanguage)
     {
         string resolved = ResolveLanguage(preferredLanguage);
-        bool changed = !string.Equals(_activeLanguage, resolved, StringComparison.OrdinalIgnoreCase);
+        if (_activeLanguage == resolved) return;
         SetLanguage(resolved);
-        if (changed || reload)
-        {
-            LanguageChanged?.Invoke();
-        }
+        LanguageChanged?.Invoke();
     }
 
     private static void SetLanguage(string resolved)

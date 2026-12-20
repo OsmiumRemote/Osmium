@@ -5,13 +5,13 @@ using System.Text.RegularExpressions;
 
 namespace Osmium.App.Services;
 
-internal sealed record LanguagePack(string Locale, string Name, Dictionary<string, string> Messages, byte[]? Source)
+internal sealed record LanguagePack(string Locale, string Name, Dictionary<string, string> Messages)
 {
     private const int MaxBytes = 1024 * 1024;
     private static readonly Regex Tag = new(@"\A[a-zA-Z]{2,3}(?:-[a-zA-Z]{4})?(?:-[a-zA-Z]{2}|-[0-9]{3})?\z");
     private static readonly Regex Placeholder = new(@"\{\d+(?::[^{}]+)?\}", RegexOptions.NonBacktracking);
 
-    internal static LanguagePack? Read(string file, IReadOnlyDictionary<string, string> english, bool importing = false)
+    internal static LanguagePack? Read(string file, IReadOnlyDictionary<string, string> english)
     {
         try
         {
@@ -19,9 +19,7 @@ internal sealed record LanguagePack(string Locale, string Name, Dictionary<strin
                 return null;
             using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (stream.Length is 0 or > MaxBytes) return null;
-            var bytes = new byte[stream.Length];
-            stream.ReadExactly(bytes);
-            using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 12, AllowDuplicateProperties = false });
+            using var doc = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 12, AllowDuplicateProperties = false });
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object ||
                 !root.TryGetProperty("@@locale", out var tag) || tag.ValueKind != JsonValueKind.String ||
@@ -39,7 +37,7 @@ internal sealed record LanguagePack(string Locale, string Name, Dictionary<strin
             ReadMessages(root);
             if (root.TryGetProperty("@@windows", out var windows) && windows.ValueKind == JsonValueKind.Object)
                 ReadMessages(windows);
-            return messages.Count == 0 ? null : new(locale, name, messages, importing ? bytes : null);
+            return messages.Count == 0 ? null : new(locale, name, messages);
 
             void ReadMessages(JsonElement section)
             {
@@ -67,22 +65,5 @@ internal sealed record LanguagePack(string Locale, string Name, Dictionary<strin
         if (plain.Contains('{') || plain.Contains('}')) return false;
         return Placeholder.Matches(original).Select(m => m.Value).Order(StringComparer.Ordinal)
             .SequenceEqual(Placeholder.Matches(text).Select(m => m.Value).Order(StringComparer.Ordinal));
-    }
-
-    internal void Save(string directory)
-    {
-        Directory.CreateDirectory(directory);
-        string path = Path.Combine(directory, Locale + ".json");
-        string temporary = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
-        try
-        {
-            // Keep the original catalog, including translations used only by other platforms.
-            File.WriteAllBytes(temporary, Source ?? throw new InvalidDataException());
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(temporary);
-        }
     }
 }

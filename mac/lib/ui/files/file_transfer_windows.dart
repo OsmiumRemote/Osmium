@@ -80,9 +80,7 @@ class FileTransferWindows {
       _app.accountService.apiBaseUrl == window.server;
 
   void _publish(_FileWindow window) {
-    if (!_owns(window)) return;
-    window.language.sync(window.client, _app.settings.languagePreference);
-    window.client?.send(['state', jsonEncode(_state())]);
+    if (_owns(window)) window.client?.send(['state', jsonEncode(_state())]);
   }
 
   bool _forward(String session, String raw) {
@@ -107,11 +105,11 @@ class FileTransferWindows {
         window.revoke();
         return;
       }
-      window.language.sync(client, _app.settings.languagePreference);
       client.send([
         'ready',
         jsonEncode({
           ..._state(),
+          'languagePacks': windowCatalogs(),
           'target': window.target,
           'name': request.targetDeviceName,
           'osVersion': request.targetOsVersion,
@@ -234,7 +232,6 @@ class _FileWindow {
   final String name;
   final ReceivePort port;
   final sessions = <String, String>{};
-  final language = WindowLanguageSender();
   SendPort? client;
   bool revoked = false;
 
@@ -263,10 +260,9 @@ class FileTransferWindowClient {
   final closeRequests = StreamController<void>();
 
   void _receive(Object? message) {
-    if (receiveLanguagePack(message)) return;
     if (message case ['ready' || 'state', final String payload]) {
       final state = jsonDecode(payload) as Map<String, dynamic>;
-      updateWindowLanguage(state['language']);
+      updateWindowLanguage(state['language'], catalogs: state['languagePacks']);
       signaling.updateSessionWindowState(
         state['signaling'] as Map<String, dynamic>,
       );

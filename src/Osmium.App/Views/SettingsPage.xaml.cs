@@ -187,7 +187,6 @@ public sealed partial class SettingsPage : Page
             EncodeGpuCombo.IsEnabled = !locked;
         }
 
-        ImportLanguageButton.IsEnabled = !locked;
         DeviceAliasBox.IsEnabled = !locked;
         CodePolicyCombo.IsEnabled = !locked;
         UseFixedCodeSwitch.IsEnabled = !locked;
@@ -571,6 +570,7 @@ public sealed partial class SettingsPage : Page
         PopulateGpuCombos();
         SelectByTag(AudioChannelsCombo, ((int)s.AudioChannels).ToString());
         UpdateBossKeyText();
+        SelectByTag(LanguageCombo, s.Language);
         SelectByTag(ThemeCombo, ((int)s.UiTheme).ToString());
         SelectByTag(UiDisplayModeCombo, ((int)s.UiDisplayMode).ToString());
 
@@ -683,10 +683,10 @@ public sealed partial class SettingsPage : Page
             ("Set_FileDirCtrlToHost", "1"),
             ("Set_FileDirHostToCtrl", "2"));
 
-        var importLabel = LocalizationService.GetString("Set_ImportLanguage");
-        ToolTipService.SetToolTip(ImportLanguageButton, importLabel);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ImportLanguageButton, importLabel);
-        PopulateLanguages();
+        LocalizationService.SetComboItems(LanguageCombo,
+            ("Set_LangAuto", "auto"), ("Set_LangZh", "zh-CN"), ("Set_LangEn", "en-US"));
+        foreach (var pack in LocalizationService.AvailablePacks)
+            LanguageCombo.Items.Add(new ComboBoxItem { Content = pack.Name, Tag = pack.Locale });
         LocalizationService.SetComboItems(ThemeCombo,
             ("Set_ThemeLight", "0"), ("Set_ThemeDark", "1"), ("Set_ThemeSystem", "2"));
         LocalizationService.SetComboItems(UiDisplayModeCombo,

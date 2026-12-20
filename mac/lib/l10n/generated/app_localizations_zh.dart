@@ -1574,9 +1574,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get inputControlNotAllowed => '目标设备尚未授权键鼠控制';
 
   @override
-  String get importLanguagePack => '导入语言包…';
-
-  @override
   String get interfaceLanguage => '界面语言';
 
   @override
@@ -1778,9 +1775,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get languageName => '简体中文';
-
-  @override
-  String get languagePackError => '无法导入语言包，请检查 JSON 或 ARB 文件的格式、语言代码和名称。';
 
   @override
   String get languageSystem => '跟随系统';

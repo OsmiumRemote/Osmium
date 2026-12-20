@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -72,7 +71,16 @@ void main() {
       expect(strings.controllerAndHost('{host}', 'B'), 'B ← {host}');
       expect(strings.deleteItemPrompt('X'), 'Delete “X”?');
       expect(strings.languageSystem, 'System');
-      for (final tag in ['../../x', 'zh', 'En', '', 'fr/CA', 'en\n']) {
+      for (final tag in [
+        '../../x',
+        'zh',
+        'En',
+        'en-US',
+        'ZH-cn',
+        '',
+        'fr/CA',
+        'en\n',
+      ]) {
         expect(
           () => LanguagePack.parse({...french, '@@locale': tag}),
           throwsFormatException,
@@ -81,31 +89,36 @@ void main() {
     },
   );
 
-  test('import, replace, restart, damaged file and oversize input', () async {
+  test('startup discovers only valid ARB files by metadata', () async {
     final dir = await Directory.systemTemp.createTemp('pack-');
     addTearDown(() => dir.delete(recursive: true));
-    final store = LanguagePacks(directory: dir);
-    final input = File('${dir.path}/input.arb');
+    final store = LanguagePacks();
+    await store.load(supportDirectory: dir);
+    expect(store.all, isEmpty);
+    final folder = await Directory('${dir.path}/Languages').create();
+    Future<File> write(String name, String value) =>
+        File('${folder.path}/$name').writeAsString(value);
     final catalog = jsonEncode({
       ...french,
       '@@windows': {'FastUpdate_Title': 'Mise à jour'},
     });
-    await input.writeAsString(catalog);
-    await store.install(input);
-    expect(await File('${dir.path}/fr-CA.json').readAsString(), catalog);
-    await input.writeAsString(jsonEncode({...french, 'settings': 'Nouveau'}));
-    await store.install(input);
-    await File('${dir.path}/broken.json').writeAsString('{');
-    final restored = LanguagePacks(directory: dir);
-    await restored.load();
-    expect(restored.all.single.strings.settings, 'Nouveau');
-    await input.writeAsString('X' * (1024 * 1024 + 1));
-    await expectLater(store.install(input), throwsFormatException);
-    expect(store.all.single.strings.settings, 'Nouveau');
+    final original = await write('Any filename.arb', catalog);
+    await write('not-arb.json', jsonEncode({...french, '@@locale': 'it'}));
+    await write('broken.arb', '{');
+    await write(
+      'oversize.arb',
+      jsonEncode({...french, '@@locale': 'pt', 'padding': 'X' * (1024 * 1024)}),
+    );
+    await write('second.arb', jsonEncode({...french, 'settings': 'Duplicate'}));
+    await write('reserved.arb', jsonEncode({...french, '@@locale': 'en-US'}));
+    await store.load(supportDirectory: dir);
+    expect(store.all.single.tag, 'fr-CA');
+    expect(store['fr-CA']!.strings.settings, 'Paramètres');
+    expect(await original.readAsString(), catalog);
   });
 
   testWidgets(
-    'secondary window switches across imported, updated and built-in languages',
+    'secondary window switches by tag after a single catalog handshake',
     (tester) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('appkit_ui_element_colors'),
@@ -128,44 +141,27 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Settings'), findsOneWidget);
-      for (final label in ['Paramètres', 'Nouveau']) {
-        expect(
-          receiveLanguagePack([
-            'languagePack',
-            {...french, 'settings': label},
-          ]),
-          true,
-        );
-        updateWindowLanguage('fr-CA');
-        await tester.pumpAndSettle();
-        expect(find.text(label), findsOneWidget);
-        expect(appStrings.settings, label);
-      }
+      updateWindowLanguage(
+        'en',
+        catalogs: [
+          null,
+          {...french, '@@locale': 'fr-FR'},
+        ],
+      );
+      updateWindowLanguage('fr-FR');
+      await tester.pumpAndSettle();
+      expect(find.text('Paramètres'), findsOneWidget);
+      expect(appStrings.settings, 'Paramètres');
+      expect(
+        windowCatalogs().where((p) => p['@@locale'] == 'fr-FR'),
+        hasLength(1),
+      );
       updateWindowLanguage('en');
       await tester.pumpAndSettle();
       expect(find.text('Settings'), findsOneWidget);
       updateWindowLanguage('zh');
       await tester.pumpAndSettle();
       expect(find.text('设置'), findsOneWidget);
-    },
-  );
-
-  test(
-    'new and existing windows receive each installed version once',
-    () async {
-      final inbox = ReceivePort();
-      final messages = inbox.toList();
-      final sender = WindowLanguageSender();
-      for (final value in ['A', 'B']) {
-        languagePacks.register(
-          LanguagePack.parse({...french, 'settings': value}),
-        );
-        sender.sync(inbox.sendPort, AppLanguage.system);
-        sender.sync(inbox.sendPort, AppLanguage.parse('fr-CA'));
-      }
-      await Future<void>.delayed(Duration.zero);
-      inbox.close();
-      expect((await messages).map((m) => m[1]['settings']), ['A', 'B']);
     },
   );
 }

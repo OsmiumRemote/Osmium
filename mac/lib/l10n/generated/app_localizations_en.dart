@@ -1678,9 +1678,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'The target device has not allowed keyboard and mouse control.';
 
   @override
-  String get importLanguagePack => 'Import Language Pack…';
-
-  @override
   String get interfaceLanguage => 'Language';
 
   @override
@@ -1905,10 +1902,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageName => 'English';
-
-  @override
-  String get languagePackError =>
-      'Could not import the language pack. Check the JSON or ARB format, locale and language name.';
 
   @override
   String get languageSystem => 'System';

@@ -496,7 +496,6 @@ class _PackMessages extends AppLocalizationsEn {
   @override String get incorrectCode => pack.text('incorrectCode') ?? super.incorrectCode;
   @override String get incorrectEmailOrPassword => pack.text('incorrectEmailOrPassword') ?? super.incorrectEmailOrPassword;
   @override String get inputControlNotAllowed => pack.text('inputControlNotAllowed') ?? super.inputControlNotAllowed;
-  @override String get importLanguagePack => pack.text('importLanguagePack') ?? super.importLanguagePack;
   @override String get interfaceLanguage => pack.text('interfaceLanguage') ?? super.interfaceLanguage;
   @override String get invalidAccessCode => pack.text('invalidAccessCode') ?? super.invalidAccessCode;
   @override String get invalidAuthorizationSession => pack.text('invalidAuthorizationSession') ?? super.invalidAuthorizationSession;
@@ -563,7 +562,6 @@ class _PackMessages extends AppLocalizationsEn {
   @override String get lanVerifying => pack.text('lanVerifying') ?? super.lanVerifying;
   @override String get lanWaiting => pack.text('lanWaiting') ?? super.lanWaiting;
   @override String get languageName => pack.text('languageName') ?? super.languageName;
-  @override String get languagePackError => pack.text('languagePackError') ?? super.languagePackError;
   @override String get languageSystem => pack.text('languageSystem') ?? super.languageSystem;
   @override String largeFolderLimit(Object count) => pack.text('largeFolderLimit', {'count': count}) ?? super.largeFolderLimit(count);
   @override String get lastActiveTime => pack.text('lastActiveTime') ?? super.lastActiveTime;

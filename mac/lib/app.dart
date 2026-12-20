@@ -32,20 +32,18 @@ class OsmiumMacApp extends ConsumerStatefulWidget {
 
 class _OsmiumMacAppState extends ConsumerState<OsmiumMacApp>
     with WidgetsBindingObserver {
-  (Locale, Object?)? _nativeCatalog;
+  Locale? _nativeLocale;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     windowLanguage.addListener(_refresh);
-    languagePacks.addListener(_refresh);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     windowLanguage.removeListener(_refresh);
-    languagePacks.removeListener(_refresh);
     super.dispose();
   }
 
@@ -69,10 +67,8 @@ class _OsmiumMacAppState extends ConsumerState<OsmiumMacApp>
     );
     final pack = languagePacks[locale.toLanguageTag()];
     setAppLocale(locale);
-    // A reimport can replace a pack without changing its locale.
-    final catalog = (locale, pack);
-    if (sessionTheme == null && _nativeCatalog != catalog) {
-      _nativeCatalog = catalog;
+    if (sessionTheme == null && _nativeLocale != locale) {
+      _nativeLocale = locale;
       unawaited(ref.read(platformBridgeProvider).setNativeMenu(appStrings));
     }
 

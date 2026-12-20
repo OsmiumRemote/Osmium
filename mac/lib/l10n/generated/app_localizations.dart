@@ -3004,12 +3004,6 @@ abstract class AppLocalizations {
   /// **'The target device has not allowed keyboard and mouse control.'**
   String get inputControlNotAllowed;
 
-  /// No description provided for @importLanguagePack.
-  ///
-  /// In en, this message translates to:
-  /// **'Import Language Pack…'**
-  String get importLanguagePack;
-
   /// No description provided for @interfaceLanguage.
   ///
   /// In en, this message translates to:
@@ -3405,12 +3399,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'English'**
   String get languageName;
-
-  /// No description provided for @languagePackError.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not import the language pack. Check the JSON or ARB format, locale and language name.'**
-  String get languagePackError;
 
   /// No description provided for @languageSystem.
   ///
