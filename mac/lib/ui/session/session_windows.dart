@@ -110,6 +110,7 @@ class SessionWindows {
     if (_windows.isEmpty) return;
     final data = jsonEncode(_sharedState());
     for (final window in _windows.values) {
+      window.language.sync(window.client, _app.settings.languagePreference);
       window.client?.send(['state', data]);
     }
   }
@@ -129,6 +130,7 @@ class SessionWindows {
     if (message case ['hello', final SendPort port]) {
       if (window.client != null) return;
       window.client = port;
+      window.language.sync(port, _app.settings.languagePreference);
       final req = window.request;
       final peer = _app.findAccountDevice(window.target);
       port.send([
@@ -349,6 +351,7 @@ class _Window {
 
   final String portName;
   final ReceivePort port;
+  final language = WindowLanguageSender();
   SendPort? client;
   String? route;
   Map<String, String> states = {};
@@ -415,6 +418,7 @@ class SessionWindowClient extends ChangeNotifier {
   }
 
   void accept(Object? message) {
+    if (receiveLanguagePack(message)) return;
     if (message case ['mapping', final Map data, final bool enable]) {
       final rule = PortRule.parse(data);
       if (rule == null || hostLocked) return;

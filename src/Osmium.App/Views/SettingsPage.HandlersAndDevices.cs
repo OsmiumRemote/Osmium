@@ -354,65 +354,71 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private async void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void PopulateLanguages()
+    {
+        LocalizationService.SetComboItems(LanguageCombo,
+            ("Set_LangAuto", "auto"), ("Set_LangZh", "zh-CN"), ("Set_LangEn", "en-US"));
+        foreach (var pack in LocalizationService.InstalledPacks)
+            LanguageCombo.Items.Add(new ComboBoxItem { Content = pack.Name, Tag = pack.Locale });
+        SelectByTag(LanguageCombo, App.Engine.SettingsService.Settings.Language);
+    }
+
+    private async void ImportLanguage_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.Engine.Coordinator.IsHostSettingsLocked || App.MainWindowInstance is not { } window) return;
+        ImportLanguageButton.IsEnabled = false;
+        try
+        {
+            var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(window.AppWindow.Id);
+            picker.FileTypeFilter.Add(".json");
+            picker.FileTypeFilter.Add(".arb");
+            var file = await picker.PickSingleFileAsync();
+            if (file == null) return;
+            var pack = await LocalizationService.ReadPackAsync(file.Path);
+            if (App.Engine.Coordinator.IsHostSettingsLocked || !IsLoaded) return;
+            if (pack == null) throw new InvalidDataException();
+            LocalizationService.InstallPack(pack);
+            _loading = true;
+            try
+            {
+                PopulateLanguages();
+                SelectByTag(LanguageCombo, pack.Locale);
+            }
+            finally { _loading = false; }
+            ChangeLanguage(pack.Locale, reload: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or
+                                   System.Runtime.InteropServices.COMException)
+        {
+            LangRestartBar.Severity = InfoBarSeverity.Error;
+            LangRestartBar.Message = LocalizationService.GetString("Set_LanguageImportFailed");
+            LangRestartBar.IsOpen = true;
+        }
+        finally
+        {
+            ImportLanguageButton.IsEnabled = !App.Engine.Coordinator.IsHostSettingsLocked;
+        }
+    }
+
+    private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
         if (LanguageCombo.SelectedItem is not ComboBoxItem item || item.Tag?.ToString() is not string lang)
             return;
 
-        if (string.Equals(App.Engine.SettingsService.Settings.Language, lang, StringComparison.OrdinalIgnoreCase))
+        ChangeLanguage(lang);
+    }
+
+    private void ChangeLanguage(string lang, bool reload = false)
+    {
+        if (!reload && string.Equals(App.Engine.SettingsService.Settings.Language, lang, StringComparison.OrdinalIgnoreCase))
             return;
 
         App.Engine.SettingsService.Settings.Language = lang;
         App.Engine.SettingsService.SaveSettings();
 
-        var action = App.CurrentApp?.RequestLanguageRestart(lang) ?? LanguageRestartAction.None;
-        switch (action)
-        {
-            case LanguageRestartAction.None:
-                LangRestartBar.IsOpen = false;
-                break;
-
-            case LanguageRestartAction.RestartingNow:
-                LanguageCombo.IsEnabled = false;
-                LangRestartBar.Severity = InfoBarSeverity.Informational;
-                LangRestartBar.Message = LocalizationService.GetString("Settings_LangRestartNotice");
-                LangRestartBar.IsOpen = true;
-                break;
-
-            case LanguageRestartAction.DeferredUntilSessionEnds:
-                LangRestartBar.Severity = InfoBarSeverity.Informational;
-                LangRestartBar.Message = LocalizationService.GetString("Settings_LangRestartPendingMsg");
-                LangRestartBar.IsOpen = true;
-                if (XamlRoot != null)
-                {
-                    try
-                    {
-                        var dlg = new ContentDialog
-                        {
-                            XamlRoot = XamlRoot,
-                            RequestedTheme = ActualTheme,
-                            Title = LocalizationService.GetString("Settings_LangRestartPendingTitle"),
-                            Content = new TextBlock
-                            {
-                                Text = LocalizationService.GetString("Settings_LangRestartPendingMsg"),
-                                FontSize = 13,
-                                TextWrapping = TextWrapping.Wrap,
-                                MinWidth = 300,
-                                MaxWidth = 420
-                            },
-                            CloseButtonText = LocalizationService.GetString("Assist_OkBtn"),
-                            DefaultButton = ContentDialogButton.Close
-                        };
-                        await dlg.ShowAsync();
-                    }
-                    catch
-                    {
-                    }
-                }
-
-                break;
-        }
+        LangRestartBar.IsOpen = false;
+        LocalizationService.ApplyLanguage(lang, reload);
     }
 
     private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

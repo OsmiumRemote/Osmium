@@ -1,20 +1,43 @@
-# Desktop translations
+# Desktop language packs
 
-The macOS and Linux clients share these catalogs. Run Flutter commands from
-the `mac` directory. The English template and generated Dart files follow
-the same layout as `mobile/lib/l10n`.
+Windows, macOS and Linux use one UTF-8 JSON file per language.
+Copy [app_en.arb](app_en.arb) or [app_zh.arb](app_zh.arb), change `@@locale`
+to your language tag and set `languageName` to the name in that language.
+Import the same file in **Settings → General → Interface Language** on each
+device. Neither a rebuild nor a separate file per platform is required.
 
-1. Copy `app_en.arb` to `app_<locale>.arb` and set `@@locale` to the locale
-   code. Set `languageName` to the language's own name for the Settings menu.
-2. Translate the messages, keeping the keys and named placeholders intact.
-   Placeholders may move within a sentence. Keep device names, file paths
-   and other runtime values in placeholders.
-3. Run `flutter gen-l10n` and `flutter test test/desktop_parity_test.dart`.
-   Commit the catalogs and the regenerated files under `generated/`.
+```json
+{
+  "@@locale": "fr-CA",
+  "languageName": "Français (Canada)",
+  "settings": "Paramètres",
+  "online": "En ligne",
+  "controllerAndHost": "{controller} contrôle {host}",
+  "@@windows": {
+    "FastUpdate_Title": "Mise à jour",
+    "Session_WhoControllingWhomFmt": "{0} contrôle {1}"
+  }
+}
+```
 
-Settings reads the generated locale list. Window preferences use BCP-47 tags
-or `system`. Widgets read `context.l10n`. Services without a build context
-read `appStrings` in their window's isolate.
+Keep message keys and placeholders intact. Named placeholders such as
+`{host}` and positional placeholders such as `{0:F1}` may be reordered.
+The top level contains shared and Flutter messages. The `@@windows` object
+contains platform-specific messages. Flutter ignores this metadata. Both
+clients retain the complete imported file. Missing or invalid entries fall
+back to English. Only import translations from trusted sources.
 
-Native AppKit menus and update notes currently use Chinese for Chinese
-locales and English for other locales.
+Use a supported BCP-47 tag with a language and optional script and region.
+Imports accept .json or .arb up to 1 MiB. Built-in languages are reserved.
+Importing the same language again replaces its installed copy. The default
+follows the system and falls back to English. A manual selection persists
+until changed. Server-provided release notes keep their original language.
+
+## Maintaining built-in translations
+
+Edit both catalogs here. Existing Windows IDs map to shared keys through
+[WindowsKeys.json](../../../src/Osmium.App/Strings/WindowsKeys.json).
+Run `flutter gen-l10n` and `dart tool/generate_language_pack.dart` from
+`mac/`, then run `flutter test test/desktop_parity_test.dart test/language_pack_test.dart`.
+Commit regenerated Dart files with the catalogs. Windows embeds the ARB
+files directly at build time.

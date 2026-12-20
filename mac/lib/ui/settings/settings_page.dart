@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
@@ -10,6 +10,7 @@ import 'package:macos_glass/macos_glass.dart';
 import 'package:macos_ui/macos_ui.dart';
 
 import '../../core/strings.dart';
+import '../../l10n/language_pack.dart';
 import '../theme/osmium_typography.dart';
 import '../../core/constants/osmium_constants.dart';
 import '../../core/models/account_models.dart';
@@ -179,6 +180,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
+  Future<void> _importLanguage(AppController app) async {
+    try {
+      final selection = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['json', 'arb'],
+      );
+      final path = selection?.files.single.path;
+      if (path == null || !mounted) return;
+      final pack = await languagePacks.install(File(path));
+      await app.updateSettings(app.settings.copyWith(
+        languagePreference: AppLanguage.parse(pack.tag),
+      ));
+    } on Exception {
+      if (mounted) OsmiumToast.show(context, context.l10n.languagePackError);
+    }
+  }
+
   Future<void> _chooseBackgroundFile(AppController app) async {
     if (app.importingWindowBackground) return;
     final picked = await FilePicker.platform.pickFiles(
@@ -332,6 +350,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           _Row(
             icon: CupertinoIcons.globe,
             title: context.l10n.interfaceLanguage,
+            footer: OsmiumButton(
+              secondary: true,
+              onPressed: () => _importLanguage(app),
+              child: OsmiumText(context.l10n.importLanguagePack),
+            ),
             trailing: _Popup(
               value: s.languagePreference,
               options: {

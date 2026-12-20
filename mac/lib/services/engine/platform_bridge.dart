@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/osmium_constants.dart';
+import '../../core/strings.dart';
 import '../storage/unattended_host_snapshot.dart';
 
 typedef HostDisplayOption = ({
@@ -143,6 +144,7 @@ class PlatformBridge {
     int expectedRevision, {
     required Uint8List stamp,
   }) => _invoke<int>('publishClipboardFileOffer', {
+    'pendingLabel': appStrings.pendingTransferFile,
     'offerRevision': offerRevision,
     'files': files,
     'expectedRevision': expectedRevision,
@@ -162,7 +164,11 @@ class PlatformBridge {
       await _invoke<bool>('appendClipboardFilePaste', {'requestID': requestID, 'bytes': bytes}) ?? false;
 
   Future<String?> chooseClipboardFileDestination() =>
-      _invoke<String>('chooseClipboardFileDestination');
+      _invoke<String>('chooseClipboardFileDestination', {
+        'title': appStrings.choosePasteLocation,
+        'accept': appStrings.pasteHere,
+        'cancel': appStrings.actionCancel,
+      });
 
   Future<bool> publishStagedClipboardFiles(
     String targetDirectory,
@@ -197,6 +203,8 @@ class PlatformBridge {
   Future<String?> chooseStandaloneFileDirectory(String? initialDirectory) =>
       _methodChannel.invokeMethod<String>('chooseStandaloneFileDirectory', {
         'initialDirectory': initialDirectory,
+        'title': appStrings.allowFolderAccess,
+        'prompt': appStrings.authorizeFolder,
       });
 
   Future<List<Object?>?> mountedFileVolumes() =>
@@ -233,7 +241,8 @@ class PlatformBridge {
     required bool dockAttention,
     required bool lockWindow,
   }) => _invoke<void>('hostSessionStarted', {
-    'controllerName': controllerName,
+    'notificationTitle': appStrings.remoteConnectionTitle,
+    'notificationBody': appStrings.remoteConnectionBody(controllerName),
     'notify': notify,
     'dockAttention': dockAttention,
     'lockWindow': lockWindow,
@@ -375,7 +384,61 @@ class PlatformBridge {
   Future<Map<Object?, Object?>?> desktopOptions() =>
       _invoke<Map<Object?, Object?>>('desktopOptions');
 
-  Future<void> setEnglish(bool enabled) => _invoke<void>('setEnglish', {'enabled':enabled});
+  Future<void> setNativeMenu(AppLocalizations labels) => _invoke<void>('setNativeMenu', {
+    'showOsmium': labels.showOsmium,
+    'menuAboutOsmium': labels.menuAboutOsmium,
+    'menuPreferences': labels.menuPreferences,
+    'menuServices': labels.menuServices,
+    'menuHideOsmium': labels.menuHideOsmium,
+    'menuHideOthers': labels.menuHideOthers,
+    'menuShowAll': labels.menuShowAll,
+    'quitOsmium': labels.quitOsmium,
+    'edit': labels.edit,
+    'menuUndo': labels.menuUndo,
+    'menuRedo': labels.menuRedo,
+    'menuCut': labels.menuCut,
+    'menuCopy': labels.menuCopy,
+    'menuPaste': labels.menuPaste,
+    'menuPasteAndMatchStyle': labels.menuPasteAndMatchStyle,
+    'actionDelete': labels.actionDelete,
+    'menuSelectAll': labels.menuSelectAll,
+    'menuFind': labels.menuFind,
+    'menuFindDialog': labels.menuFindDialog,
+    'menuFindAndReplace': labels.menuFindAndReplace,
+    'menuFindNext': labels.menuFindNext,
+    'menuFindPrevious': labels.menuFindPrevious,
+    'menuUseSelectionForFind': labels.menuUseSelectionForFind,
+    'menuJumpToSelection': labels.menuJumpToSelection,
+    'menuSpellingAndGrammar': labels.menuSpellingAndGrammar,
+    'menuShowSpellingAndGrammar': labels.menuShowSpellingAndGrammar,
+    'menuCheckDocumentNow': labels.menuCheckDocumentNow,
+    'menuCheckSpellingWhileTyping': labels.menuCheckSpellingWhileTyping,
+    'menuCheckGrammarWithSpelling': labels.menuCheckGrammarWithSpelling,
+    'menuCorrectSpellingAutomatically': labels.menuCorrectSpellingAutomatically,
+    'menuSubstitutions': labels.menuSubstitutions,
+    'menuShowSubstitutions': labels.menuShowSubstitutions,
+    'menuSmartCopyPaste': labels.menuSmartCopyPaste,
+    'menuSmartQuotes': labels.menuSmartQuotes,
+    'menuSmartDashes': labels.menuSmartDashes,
+    'menuSmartLinks': labels.menuSmartLinks,
+    'menuDataDetectors': labels.menuDataDetectors,
+    'menuTextReplacement': labels.menuTextReplacement,
+    'menuTransformations': labels.menuTransformations,
+    'menuMakeUpperCase': labels.menuMakeUpperCase,
+    'menuMakeLowerCase': labels.menuMakeLowerCase,
+    'menuCapitalize': labels.menuCapitalize,
+    'menuSpeech': labels.menuSpeech,
+    'menuStartSpeaking': labels.menuStartSpeaking,
+    'menuStopSpeaking': labels.menuStopSpeaking,
+    'menuView': labels.menuView,
+    'menuEnterFullScreen': labels.menuEnterFullScreen,
+    'window': labels.window,
+    'menuCloseWindow': labels.menuCloseWindow,
+    'menuMinimize': labels.menuMinimize,
+    'menuZoom': labels.menuZoom,
+    'menuBringAllToFront': labels.menuBringAllToFront,
+    'menuHelp': labels.menuHelp,
+  });
 
   Future<bool> setMenuBarEnabled(bool enabled) async =>
       await _invoke<bool>('setMenuBarEnabled', {'enabled': enabled}) ?? false;

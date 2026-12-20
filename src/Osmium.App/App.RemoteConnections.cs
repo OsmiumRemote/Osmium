@@ -55,7 +55,6 @@ public partial class App
             {
                 if (!_connectionWindows.Remove(window)) return;
             }
-            TryExecutePendingRestartIfIdle();
             TryShowUpdateAnnouncement();
         };
 
@@ -198,7 +197,6 @@ public partial class App
                     }
 
                     completion.TrySetResult();
-                    TryExecutePendingRestartIfIdle();
                     TryShowUpdateAnnouncement();
                 };
 

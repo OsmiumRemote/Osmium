@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/strings.dart';
+import 'l10n/language_pack.dart';
 import 'app.dart';
 import 'core/models/osmium_settings.dart';
 import 'ui/session/remote_session_page.dart';
@@ -53,6 +54,8 @@ Future<void> main(List<String> args) async {
     );
     return;
   }
+
+  await languagePacks.load();
 
   // Read the saved sign-in before the first frame, so a returning user opens
   // signed in while the token and device list refresh behind it.

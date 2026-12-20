@@ -80,8 +80,13 @@
                         <Border Style="{StaticResource OsmiumGroupedCardContainerStyle}">
                             <StackPanel>
                                 <controls:SettingsRowCard x:Name="RowLanguage" IsGrouped="True" Glyph="&#xF834;">
-                                    <ComboBox x:Name="LanguageCombo" Style="{StaticResource OsmiumRowComboBoxStyle}"
-                                              SelectionChanged="LanguageCombo_SelectionChanged" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <ComboBox x:Name="LanguageCombo" Style="{StaticResource OsmiumRowComboBoxStyle}"
+                                                  MaxWidth="230" SelectionChanged="LanguageCombo_SelectionChanged" />
+                                        <Button x:Name="ImportLanguageButton" Click="ImportLanguage_Click">
+                                            <FontIcon Glyph="&#xE710;" FontSize="14" />
+                                        </Button>
+                                    </StackPanel>
                                 </controls:SettingsRowCard>
 
                                 <Border Style="{StaticResource OsmiumHorizontalDividerStyle}" />

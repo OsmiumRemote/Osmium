@@ -435,8 +435,8 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
         return
       }
       let panel = NSOpenPanel()
-      panel.title = AppDelegate.english ? "Allow devices on this account to access this folder" : "允许同账号设备访问此目录"
-      panel.prompt = AppDelegate.english ? "Allow" : "授权"
+      panel.title = args["title"] as? String
+      panel.prompt = args["prompt"] as? String
       panel.canChooseDirectories = true
       panel.canChooseFiles = false
       panel.allowsMultipleSelection = false
@@ -492,8 +492,9 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       if args["dockAttention"] as? Bool == true && !NSApp.isActive {
         hostAttention = NSApp.requestUserAttention(.criticalRequest)
       }
-      if args["notify"] as? Bool == true {
-        postHostNotification(args["controllerName"] as? String ?? "")
+      if args["notify"] as? Bool == true, let title = args["notificationTitle"] as? String,
+         let body = args["notificationBody"] as? String {
+        postHostNotification(title: title, body: body)
       }
       result(nil)
     case "hostSessionEnded":
@@ -698,8 +699,10 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
         }
       }
       result(["macs": macs, "broadcasts": broadcasts])
-    case "setEnglish":
-      (NSApp.delegate as? AppDelegate)?.setEnglish(enabled)
+    case "setNativeMenu":
+      if let labels = args as? [String: String] {
+        (NSApp.delegate as? AppDelegate)?.setNativeMenu(labels)
+      }
       result(nil)
     case "desktopOptions":
       var options = ["menuBar": (NSApp.delegate as? AppDelegate)?.keepsMenuBarItem == true]
@@ -1115,7 +1118,7 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
     hostAttention = 0
   }
 
-  private func postHostNotification(_ peer: String) {
+  private func postHostNotification(title: String, body: String) {
     let id = UUID()
     hostNotification = id
     let center = UNUserNotificationCenter.current()
@@ -1124,8 +1127,8 @@ final class OsmiumNativePlugin: NSObject, FlutterPlugin {
       DispatchQueue.main.async {
         guard self?.hostNotification == id else { return }
         let content = UNMutableNotificationContent()
-        content.title = AppDelegate.english ? "Incoming remote connection" : "收到远程控制连接"
-        content.body = AppDelegate.english ? "\(peer) connected to this Mac." : "\(peer) 已连接到此 Mac。"
+        content.title = title
+        content.body = body
         center.add(UNNotificationRequest(identifier: id.uuidString, content: content, trigger: nil),
           withCompletionHandler: nil)
       }
@@ -1772,10 +1775,14 @@ private final class FinderClipboardProxy: NSObject, FlutterStreamHandler {
           let raw = args["files"] as? [[String: Any]], let entries = Self.manifest(raw),
           sink != nil, isAvailable() else { return 0 }
     guard board.changeCount == expected else { return 2 }
-    let marker = Data("Osmium 待接收文件 / Pending file transfer\n\nProxy \(UUID().uuidString)\n".utf8)
+    // Translations are display data, never a user-supplied path.
+    let label = (args["pendingLabel"] as? String) ?? ""
+    let safe = label.components(separatedBy: CharacterSet(charactersIn: "/:").union(.controlCharacters)).joined(separator: " ")
+    let name = safe.isEmpty || safe.utf8.count > 180 ? "Osmium" : "Osmium " + safe
+    let marker = Data("\(name)\n\nProxy \(UUID().uuidString)\n".utf8)
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       "Osmium-Clipboard-\(UUID().uuidString)", isDirectory: true)
-    let url = directory.appendingPathComponent("Osmium 待接收文件." + Self.proxyExtension)
+    let url = directory.appendingPathComponent(name + "." + Self.proxyExtension)
     var retain = false
     defer { if !retain { try? FileManager.default.removeItem(at: directory) } }
     do {

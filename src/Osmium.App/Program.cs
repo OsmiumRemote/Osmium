@@ -189,28 +189,6 @@ public static class Program
                 // Clipboard publication runs on this dispatcher thread.
                 WindowsClipboardHelper.ReleaseOleForCurrentThread();
             }
-
-            if (App.RestartRequested)
-            {
-                try
-                {
-                    AppInstance.GetCurrent().UnregisterKey();
-                }
-                catch
-                {
-                }
-
-                try
-                {
-                    App.Engine?.Dispose();
-                }
-                catch
-                {
-                }
-
-                App.LaunchRestartProcessOnce();
-                Environment.Exit(0);
-            }
         }
         catch (Exception ex)
         {

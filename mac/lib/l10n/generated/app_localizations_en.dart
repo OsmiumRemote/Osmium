@@ -1635,7 +1635,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inReview => 'In review';
 
   @override
-  String get inUse => 'In use';
+  String get inUse => 'Controlled';
 
   @override
   String get incoming => 'Incoming';
@@ -1676,6 +1676,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get inputControlNotAllowed =>
       'The target device has not allowed keyboard and mouse control.';
+
+  @override
+  String get importLanguagePack => 'Import Language Pack…';
 
   @override
   String get interfaceLanguage => 'Language';
@@ -1902,6 +1905,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageName => 'English';
+
+  @override
+  String get languagePackError =>
+      'Could not import the language pack. Check the JSON or ARB format, locale and language name.';
 
   @override
   String get languageSystem => 'System';
@@ -4355,4 +4362,179 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get listSeparator => ', ';
+
+  @override
+  String get showOsmium => 'Show Osmium';
+
+  @override
+  String get choosePasteLocation => 'Choose a destination folder';
+
+  @override
+  String get pasteHere => 'Paste Here';
+
+  @override
+  String get allowFolderAccess =>
+      'Allow devices on this account to access this folder';
+
+  @override
+  String get authorizeFolder => 'Allow';
+
+  @override
+  String get remoteConnectionTitle => 'Incoming remote connection';
+
+  @override
+  String remoteConnectionBody(Object peer) {
+    return '$peer connected to this Mac.';
+  }
+
+  @override
+  String get pendingTransferFile => 'Pending file transfer';
+
+  @override
+  String get menuAboutOsmium => 'About Osmium';
+
+  @override
+  String get menuPreferences => 'Preferences…';
+
+  @override
+  String get menuServices => 'Services';
+
+  @override
+  String get menuHideOsmium => 'Hide Osmium';
+
+  @override
+  String get menuHideOthers => 'Hide Others';
+
+  @override
+  String get menuShowAll => 'Show All';
+
+  @override
+  String get quitOsmium => 'Quit Osmium';
+
+  @override
+  String get menuUndo => 'Undo';
+
+  @override
+  String get menuRedo => 'Redo';
+
+  @override
+  String get menuCut => 'Cut';
+
+  @override
+  String get menuCopy => 'Copy';
+
+  @override
+  String get menuPaste => 'Paste';
+
+  @override
+  String get menuPasteAndMatchStyle => 'Paste and Match Style';
+
+  @override
+  String get menuSelectAll => 'Select All';
+
+  @override
+  String get menuFind => 'Find';
+
+  @override
+  String get menuFindDialog => 'Find…';
+
+  @override
+  String get menuFindAndReplace => 'Find and Replace…';
+
+  @override
+  String get menuFindNext => 'Find Next';
+
+  @override
+  String get menuFindPrevious => 'Find Previous';
+
+  @override
+  String get menuUseSelectionForFind => 'Use Selection for Find';
+
+  @override
+  String get menuJumpToSelection => 'Jump to Selection';
+
+  @override
+  String get menuSpellingAndGrammar => 'Spelling and Grammar';
+
+  @override
+  String get menuShowSpellingAndGrammar => 'Show Spelling and Grammar';
+
+  @override
+  String get menuCheckDocumentNow => 'Check Document Now';
+
+  @override
+  String get menuCheckSpellingWhileTyping => 'Check Spelling While Typing';
+
+  @override
+  String get menuCheckGrammarWithSpelling => 'Check Grammar With Spelling';
+
+  @override
+  String get menuCorrectSpellingAutomatically =>
+      'Correct Spelling Automatically';
+
+  @override
+  String get menuSubstitutions => 'Substitutions';
+
+  @override
+  String get menuShowSubstitutions => 'Show Substitutions';
+
+  @override
+  String get menuSmartCopyPaste => 'Smart Copy/Paste';
+
+  @override
+  String get menuSmartQuotes => 'Smart Quotes';
+
+  @override
+  String get menuSmartDashes => 'Smart Dashes';
+
+  @override
+  String get menuSmartLinks => 'Smart Links';
+
+  @override
+  String get menuDataDetectors => 'Data Detectors';
+
+  @override
+  String get menuTextReplacement => 'Text Replacement';
+
+  @override
+  String get menuTransformations => 'Transformations';
+
+  @override
+  String get menuMakeUpperCase => 'Make Upper Case';
+
+  @override
+  String get menuMakeLowerCase => 'Make Lower Case';
+
+  @override
+  String get menuCapitalize => 'Capitalize';
+
+  @override
+  String get menuSpeech => 'Speech';
+
+  @override
+  String get menuStartSpeaking => 'Start Speaking';
+
+  @override
+  String get menuStopSpeaking => 'Stop Speaking';
+
+  @override
+  String get menuView => 'View';
+
+  @override
+  String get menuEnterFullScreen => 'Enter Full Screen';
+
+  @override
+  String get menuCloseWindow => 'Close Window';
+
+  @override
+  String get menuMinimize => 'Minimize';
+
+  @override
+  String get menuZoom => 'Zoom';
+
+  @override
+  String get menuBringAllToFront => 'Bring All to Front';
+
+  @override
+  String get menuHelp => 'Help';
 }

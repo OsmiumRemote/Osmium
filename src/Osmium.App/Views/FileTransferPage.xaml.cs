@@ -45,6 +45,23 @@ public sealed partial class FileTransferPage : Page
     public FileTransferPage()
     {
         InitializeComponent();
+        LocalizeControls();
+        Parallelism.ItemsSource = Enumerable.Range(1, FileWorkspace.MaxParallelFiles).ToArray();
+        Parallelism.SelectedItem = Math.Clamp(App.Engine.SettingsService.Settings.ParallelFileTransfers,
+            1, FileWorkspace.MaxParallelFiles);
+        BrowserTabs.ItemsSource = new[] { LocalizationService.GetString("FileTransfer_LocalTab"), LocalizationService.GetString("FileTransfer_RemoteTab") };
+        BrowserTabs.SelectedIndex = 0;
+        FileJobs.ItemsSource = _rows;
+        LocalPath.TextChanged += (_, _) => RefreshControls();
+        RemotePath.TextChanged += (_, _) => RefreshControls();
+
+        _timer = DispatcherQueue.CreateTimer();
+        _timer.Interval = TimeSpan.FromMilliseconds(300);
+        _timer.Tick += (_, _) => Refresh();
+    }
+
+    private void LocalizeControls()
+    {
         PageTitle.Text = LocalizationService.GetString("FileTransfer_Title");
         LocalTitle.Text = LocalizationService.GetString("FileTransfer_LocalComputer");
         EnableButton.Content = LocalizationService.GetString("FileTransfer_Connect");
@@ -64,18 +81,18 @@ public sealed partial class FileTransferPage : Page
         Label(PreviousButton, LocalizationService.GetString("FileTransfer_PreviousPage"));
         Label(NextButton, LocalizationService.GetString("FileTransfer_NextPage"));
         Label(Parallelism, LocalizationService.GetString("FileTransfer_ConcurrentFiles"));
-        Parallelism.ItemsSource = Enumerable.Range(1, FileWorkspace.MaxParallelFiles).ToArray();
-        Parallelism.SelectedItem = Math.Clamp(App.Engine.SettingsService.Settings.ParallelFileTransfers,
-            1, FileWorkspace.MaxParallelFiles);
-        BrowserTabs.ItemsSource = new[] { LocalizationService.GetString("FileTransfer_LocalTab"), LocalizationService.GetString("FileTransfer_RemoteTab") };
-        BrowserTabs.SelectedIndex = 0;
-        FileJobs.ItemsSource = _rows;
-        LocalPath.TextChanged += (_, _) => RefreshControls();
-        RemotePath.TextChanged += (_, _) => RefreshControls();
+    }
 
-        _timer = DispatcherQueue.CreateTimer();
-        _timer.Interval = TimeSpan.FromMilliseconds(300);
-        _timer.Tick += (_, _) => Refresh();
+    private void OnLanguageChanged()
+    {
+        if (_pageLifetime == null || _window == null) return;
+        LocalizeControls();
+        int selected = BrowserTabs.SelectedIndex;
+        BrowserTabs.ItemsSource = new[] { LocalizationService.GetString("FileTransfer_LocalTab"), LocalizationService.GetString("FileTransfer_RemoteTab") };
+        BrowserTabs.SelectedIndex = selected;
+        _window.Title = $"{PageTitle.Text} · {_deviceName}";
+        RemoteTitle.Text = LocalizationService.Format("FileTransfer_RemoteTitleFmt", _deviceName);
+        Refresh();
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -88,6 +105,7 @@ public sealed partial class FileTransferPage : Page
         _window.Title = $"{PageTitle.Text} · {_deviceName}";
         RemoteTitle.Text = LocalizationService.Format("FileTransfer_RemoteTitleFmt", _deviceName);
         ToolTipService.SetToolTip(RemoteTitle, _deviceName);
+        LocalizationService.LanguageChanged += OnLanguageChanged;
         _pageLifetime = new CancellationTokenSource();
         _ = ReadLocalAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         _ = LoadLocalVolumesAsync(_pageLifetime.Token);
@@ -104,6 +122,7 @@ public sealed partial class FileTransferPage : Page
 
     internal async Task StopAsync()
     {
+        LocalizationService.LanguageChanged -= OnLanguageChanged;
         var lifetime = _pageLifetime;
         _pageLifetime = null;
         _timer.Stop();

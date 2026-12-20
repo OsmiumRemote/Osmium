@@ -140,13 +140,6 @@ public sealed partial class SettingsPage : Page
         ApplyTabSelectionImmediate(_currentTabIndex);
         if (_openAccessSecurity) RevealAccessSecurity();
         ApplyHostSecurityLockState();
-        if (App.IsPendingLanguageRestart)
-        {
-            LangRestartBar.Severity = InfoBarSeverity.Informational;
-            LangRestartBar.Message = LocalizationService.GetString("Settings_LangRestartPendingMsg");
-            LangRestartBar.IsOpen = true;
-        }
-
         _loading = false;
 
         if (_currentTabIndex == DevicesTabIndex && App.Engine.AccountService.IsLoggedIn)
@@ -194,6 +187,7 @@ public sealed partial class SettingsPage : Page
             EncodeGpuCombo.IsEnabled = !locked;
         }
 
+        ImportLanguageButton.IsEnabled = !locked;
         DeviceAliasBox.IsEnabled = !locked;
         CodePolicyCombo.IsEnabled = !locked;
         UseFixedCodeSwitch.IsEnabled = !locked;
@@ -577,7 +571,6 @@ public sealed partial class SettingsPage : Page
         PopulateGpuCombos();
         SelectByTag(AudioChannelsCombo, ((int)s.AudioChannels).ToString());
         UpdateBossKeyText();
-        SelectByTag(LanguageCombo, s.Language);
         SelectByTag(ThemeCombo, ((int)s.UiTheme).ToString());
         SelectByTag(UiDisplayModeCombo, ((int)s.UiDisplayMode).ToString());
 
@@ -690,8 +683,10 @@ public sealed partial class SettingsPage : Page
             ("Set_FileDirCtrlToHost", "1"),
             ("Set_FileDirHostToCtrl", "2"));
 
-        LocalizationService.SetComboItems(LanguageCombo,
-            ("Set_LangAuto", "auto"), ("Set_LangZh", "zh-CN"), ("Set_LangEn", "en-US"));
+        var importLabel = LocalizationService.GetString("Set_ImportLanguage");
+        ToolTipService.SetToolTip(ImportLanguageButton, importLabel);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ImportLanguageButton, importLabel);
+        PopulateLanguages();
         LocalizationService.SetComboItems(ThemeCombo,
             ("Set_ThemeLight", "0"), ("Set_ThemeDark", "1"), ("Set_ThemeSystem", "2"));
         LocalizationService.SetComboItems(UiDisplayModeCombo,

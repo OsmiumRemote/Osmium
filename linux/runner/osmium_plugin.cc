@@ -146,8 +146,8 @@ void RevealInFileManager(const DesktopBridge& bridge, const char* path) {
 }
 
 void ChooseClipboardFileDestination(GtkWindow* window, FlMethodCall* call) {
-  auto* dialog = gtk_file_chooser_native_new("选择粘贴位置", window,
-      GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER, "粘贴到此处", "取消");
+  auto* dialog = gtk_file_chooser_native_new(StringArg(call, "title"), window,
+      GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER, StringArg(call, "accept"), StringArg(call, "cancel"));
   gtk_native_dialog_set_modal(GTK_NATIVE_DIALOG(dialog), TRUE);
   g_signal_connect_data(dialog, "response", G_CALLBACK(+[](GtkNativeDialog* dialog, int response, gpointer data) {
     g_autoptr(FlValue) value = nullptr;
@@ -345,7 +345,16 @@ void Methods(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   auto& bridge = *static_cast<DesktopBridge*>(data);
   if (HandleSessionClipboard(bridge.window, call)) return;
   const std::string method = fl_method_call_get_name(call);
-  if (method == "openFileTransferWindow") {
+  if (method == "setNativeMenu") {
+    if (bridge.application) {
+      for (const char* key : {"showOsmium", "quitOsmium"}) {
+        auto* item = g_object_get_data(G_OBJECT(bridge.application), key);
+        const auto* label = StringArg(call, key);
+        if (item && label) gtk_menu_item_set_label(GTK_MENU_ITEM(item), label);
+      }
+    }
+    Respond(call);
+  } else if (method == "openFileTransferWindow") {
     const auto* port = StringArg(call, "port");
     const auto* title = StringArg(call, "title");
     if (!bridge.application || !port || !*port || !title) {

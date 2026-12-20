@@ -107,6 +107,35 @@ void main() {
     }
   });
 
+  test('desktop catalogs cover Windows keys and format specifiers', () {
+    Map<String, dynamic> read(String path) =>
+        jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+    // Linux runs the shared tests from a generated project with a symlinked lib.
+    final root = Directory(Directory('lib').resolveSymbolicLinksSync()).parent.parent;
+    final aliases = read('${root.path}/src/Osmium.App/Strings/WindowsKeys.json');
+    final english = read('lib/l10n/app_en.arb');
+    final windows = english['@@windows'] as Map;
+    final format = RegExp(r'\{\d+(?::[^{}]+)?\}');
+    for (final tag in ['en', 'zh']) {
+      final catalog = read('lib/l10n/app_$tag.arb');
+      final section = catalog['@@windows'] as Map;
+      expect(section.keys, unorderedEquals(windows.keys));
+      for (final entry in aliases.entries) {
+        expect(section.containsKey(entry.key), isFalse, reason: entry.key);
+        expect(catalog[entry.value], isA<String>(), reason: entry.key);
+      }
+      for (final key in windows.keys) {
+        expect(
+          format.allMatches(section[key] as String).map((m) => m[0]),
+          unorderedEquals(
+            format.allMatches(windows[key] as String).map((m) => m[0]),
+          ),
+          reason: '$tag / $key',
+        );
+      }
+    }
+  });
+
   test('LAN results require an Osmium reply for this search', () {
     final nonce = List.generate(16, (i) => i);
     final bytes = Uint8List(124)
