@@ -109,6 +109,7 @@ class FileTransferWindows {
         'ready',
         jsonEncode({
           ..._state(),
+          'languagePacks': windowCatalogs(),
           'target': window.target,
           'name': request.targetDeviceName,
           'osVersion': request.targetOsVersion,
@@ -261,7 +262,7 @@ class FileTransferWindowClient {
   void _receive(Object? message) {
     if (message case ['ready' || 'state', final String payload]) {
       final state = jsonDecode(payload) as Map<String, dynamic>;
-      updateWindowLanguage(state['language']);
+      updateWindowLanguage(state['language'], catalogs: state['languagePacks']);
       signaling.updateSessionWindowState(
         state['signaling'] as Map<String, dynamic>,
       );

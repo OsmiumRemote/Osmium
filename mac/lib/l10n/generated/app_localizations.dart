@@ -2942,7 +2942,7 @@ abstract class AppLocalizations {
   /// No description provided for @inUse.
   ///
   /// In en, this message translates to:
-  /// **'In use'**
+  /// **'Controlled'**
   String get inUse;
 
   /// No description provided for @incoming.
@@ -7663,6 +7663,348 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **', '**
   String get listSeparator;
+
+  /// No description provided for @showOsmium.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Osmium'**
+  String get showOsmium;
+
+  /// No description provided for @choosePasteLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a destination folder'**
+  String get choosePasteLocation;
+
+  /// No description provided for @pasteHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste Here'**
+  String get pasteHere;
+
+  /// No description provided for @allowFolderAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow devices on this account to access this folder'**
+  String get allowFolderAccess;
+
+  /// No description provided for @authorizeFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get authorizeFolder;
+
+  /// No description provided for @remoteConnectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming remote connection'**
+  String get remoteConnectionTitle;
+
+  /// No description provided for @remoteConnectionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{peer} connected to this Mac.'**
+  String remoteConnectionBody(Object peer);
+
+  /// No description provided for @pendingTransferFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending file transfer'**
+  String get pendingTransferFile;
+
+  /// No description provided for @menuAboutOsmium.
+  ///
+  /// In en, this message translates to:
+  /// **'About Osmium'**
+  String get menuAboutOsmium;
+
+  /// No description provided for @menuPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences…'**
+  String get menuPreferences;
+
+  /// No description provided for @menuServices.
+  ///
+  /// In en, this message translates to:
+  /// **'Services'**
+  String get menuServices;
+
+  /// No description provided for @menuHideOsmium.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Osmium'**
+  String get menuHideOsmium;
+
+  /// No description provided for @menuHideOthers.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Others'**
+  String get menuHideOthers;
+
+  /// No description provided for @menuShowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show All'**
+  String get menuShowAll;
+
+  /// No description provided for @quitOsmium.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit Osmium'**
+  String get quitOsmium;
+
+  /// No description provided for @menuUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get menuUndo;
+
+  /// No description provided for @menuRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get menuRedo;
+
+  /// No description provided for @menuCut.
+  ///
+  /// In en, this message translates to:
+  /// **'Cut'**
+  String get menuCut;
+
+  /// No description provided for @menuCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get menuCopy;
+
+  /// No description provided for @menuPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get menuPaste;
+
+  /// No description provided for @menuPasteAndMatchStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste and Match Style'**
+  String get menuPasteAndMatchStyle;
+
+  /// No description provided for @menuSelectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select All'**
+  String get menuSelectAll;
+
+  /// No description provided for @menuFind.
+  ///
+  /// In en, this message translates to:
+  /// **'Find'**
+  String get menuFind;
+
+  /// No description provided for @menuFindDialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Find…'**
+  String get menuFindDialog;
+
+  /// No description provided for @menuFindAndReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Find and Replace…'**
+  String get menuFindAndReplace;
+
+  /// No description provided for @menuFindNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Find Next'**
+  String get menuFindNext;
+
+  /// No description provided for @menuFindPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Find Previous'**
+  String get menuFindPrevious;
+
+  /// No description provided for @menuUseSelectionForFind.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Selection for Find'**
+  String get menuUseSelectionForFind;
+
+  /// No description provided for @menuJumpToSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to Selection'**
+  String get menuJumpToSelection;
+
+  /// No description provided for @menuSpellingAndGrammar.
+  ///
+  /// In en, this message translates to:
+  /// **'Spelling and Grammar'**
+  String get menuSpellingAndGrammar;
+
+  /// No description provided for @menuShowSpellingAndGrammar.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Spelling and Grammar'**
+  String get menuShowSpellingAndGrammar;
+
+  /// No description provided for @menuCheckDocumentNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Check Document Now'**
+  String get menuCheckDocumentNow;
+
+  /// No description provided for @menuCheckSpellingWhileTyping.
+  ///
+  /// In en, this message translates to:
+  /// **'Check Spelling While Typing'**
+  String get menuCheckSpellingWhileTyping;
+
+  /// No description provided for @menuCheckGrammarWithSpelling.
+  ///
+  /// In en, this message translates to:
+  /// **'Check Grammar With Spelling'**
+  String get menuCheckGrammarWithSpelling;
+
+  /// No description provided for @menuCorrectSpellingAutomatically.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct Spelling Automatically'**
+  String get menuCorrectSpellingAutomatically;
+
+  /// No description provided for @menuSubstitutions.
+  ///
+  /// In en, this message translates to:
+  /// **'Substitutions'**
+  String get menuSubstitutions;
+
+  /// No description provided for @menuShowSubstitutions.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Substitutions'**
+  String get menuShowSubstitutions;
+
+  /// No description provided for @menuSmartCopyPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Copy/Paste'**
+  String get menuSmartCopyPaste;
+
+  /// No description provided for @menuSmartQuotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Quotes'**
+  String get menuSmartQuotes;
+
+  /// No description provided for @menuSmartDashes.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Dashes'**
+  String get menuSmartDashes;
+
+  /// No description provided for @menuSmartLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Links'**
+  String get menuSmartLinks;
+
+  /// No description provided for @menuDataDetectors.
+  ///
+  /// In en, this message translates to:
+  /// **'Data Detectors'**
+  String get menuDataDetectors;
+
+  /// No description provided for @menuTextReplacement.
+  ///
+  /// In en, this message translates to:
+  /// **'Text Replacement'**
+  String get menuTextReplacement;
+
+  /// No description provided for @menuTransformations.
+  ///
+  /// In en, this message translates to:
+  /// **'Transformations'**
+  String get menuTransformations;
+
+  /// No description provided for @menuMakeUpperCase.
+  ///
+  /// In en, this message translates to:
+  /// **'Make Upper Case'**
+  String get menuMakeUpperCase;
+
+  /// No description provided for @menuMakeLowerCase.
+  ///
+  /// In en, this message translates to:
+  /// **'Make Lower Case'**
+  String get menuMakeLowerCase;
+
+  /// No description provided for @menuCapitalize.
+  ///
+  /// In en, this message translates to:
+  /// **'Capitalize'**
+  String get menuCapitalize;
+
+  /// No description provided for @menuSpeech.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech'**
+  String get menuSpeech;
+
+  /// No description provided for @menuStartSpeaking.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Speaking'**
+  String get menuStartSpeaking;
+
+  /// No description provided for @menuStopSpeaking.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop Speaking'**
+  String get menuStopSpeaking;
+
+  /// No description provided for @menuView.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get menuView;
+
+  /// No description provided for @menuEnterFullScreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter Full Screen'**
+  String get menuEnterFullScreen;
+
+  /// No description provided for @menuCloseWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Close Window'**
+  String get menuCloseWindow;
+
+  /// No description provided for @menuMinimize.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize'**
+  String get menuMinimize;
+
+  /// No description provided for @menuZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom'**
+  String get menuZoom;
+
+  /// No description provided for @menuBringAllToFront.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring All to Front'**
+  String get menuBringAllToFront;
+
+  /// No description provided for @menuHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get menuHelp;
 }
 
 class _AppLocalizationsDelegate

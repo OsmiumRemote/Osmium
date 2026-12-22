@@ -55,7 +55,6 @@ public partial class App
             {
                 if (!_connectionWindows.Remove(window)) return;
             }
-            TryExecutePendingRestartIfIdle();
             TryShowUpdateAnnouncement();
         };
 
@@ -199,7 +198,6 @@ public partial class App
 
                     if (!launchArgs.IsLan) MainWindowInstance?.RefreshControlStatus();
                     completion.TrySetResult();
-                    TryExecutePendingRestartIfIdle();
                     TryShowUpdateAnnouncement();
                 };
 

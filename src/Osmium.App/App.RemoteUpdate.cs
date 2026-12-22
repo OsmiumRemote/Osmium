@@ -25,7 +25,7 @@ public partial class App
             if (!request.IsCurrent() || _updateLifetime.IsCancellationRequested || !account.IsLoggedIn ||
                 account.IsLocked || account.CurrentUserId != request.UserId) return RemoteUpdateStatus.Unavailable;
             if (IsRemoteControlInProgress || Engine.Coordinator.HasActiveHostPipeline ||
-                ServiceAutoStartHelper.IsServiceHostStreaming() || RestartRequested || Volatile.Read(ref _executingRestart) != 0 ||
+                ServiceAutoStartHelper.IsServiceHostStreaming() ||
                 !Engine.Coordinator.TryPrepareForRemoteUpdate(handoff))
             {
                 return RemoteUpdateStatus.Busy;

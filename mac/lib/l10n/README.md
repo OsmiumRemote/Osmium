@@ -1,20 +1,53 @@
 # Desktop translations
 
-The macOS and Linux clients share these catalogs. Run Flutter commands from
-the `mac` directory. The English template and generated Dart files follow
-the same layout as `mobile/lib/l10n`.
+Windows, macOS and Linux use the same UTF-8 `.arb` file for each language.
+Copy [app_en.arb](app_en.arb) or [app_zh.arb](app_zh.arb), set `@@locale`
+to the language tag and `languageName` to the name shown in Settings.
 
-1. Copy `app_en.arb` to `app_<locale>.arb` and set `@@locale` to the locale
-   code. Set `languageName` to the language's own name for the Settings menu.
-2. Translate the messages, keeping the keys and named placeholders intact.
-   Placeholders may move within a sentence. Keep device names, file paths
-   and other runtime values in placeholders.
-3. Run `flutter gen-l10n` and `flutter test test/desktop_parity_test.dart`.
-   Commit the catalogs and the regenerated files under `generated/`.
+Place the file in the application's `Languages` directory, creating it if needed.
+The usual locations are
 
-Settings reads the generated locale list. Window preferences use BCP-47 tags
-or `system`. Widgets read `context.l10n`. Services without a build context
-read `appStrings` in their window's isolate.
+| Platform | Directory |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Osmium\Languages` |
+| Windows portable | `OsmiumData\Languages` next to the executable |
+| macOS | `~/Library/Application Support/com.osmium.osmiumMac/Languages` |
+| Linux | `$XDG_DATA_HOME/com.osmium.desktop/Languages` (usually under `~/.local/share`) |
 
-Native AppKit menus and update notes currently use Chinese for Chinese
-locales and English for other locales.
+Restart Osmium after adding, editing or removing files. Select the language
+in **Settings → General → Interface Language**. The default follows the
+system. A manual selection persists until changed.
+
+## Example file `app_fr_CA.arb`
+
+```json
+{
+  "@@locale": "fr-CA",
+  "languageName": "Français (Canada)",
+  "settings": "Paramètres",
+  "online": "En ligne",
+  "controllerAndHost": "{controller} contrôle {host}",
+  "@@windows": {
+    "FastUpdate_Title": "Mise à jour",
+    "Session_WhoControllingWhomFmt": "{0} contrôle {1}"
+  }
+}
+```
+
+Keep message keys and placeholders intact. Named placeholders such as
+`{host}` and positional placeholders such as `{0:F1}` may be reordered.
+The top level contains shared and Flutter messages. The `@@windows` object
+contains platform-specific messages. Missing or invalid messages use English.
+
+Use one file per language tag, up to 1 MiB. The built-in English and Chinese
+locales are reserved. Osmium identifies translations by `@@locale` and reads
+files in place. Server-provided release notes retain their original language.
+
+## Maintaining built-in translations
+
+Edit both catalogs here. Existing Windows IDs map to shared keys through
+[WindowsKeys.json](../../../src/Osmium.App/Strings/WindowsKeys.json).
+Run `flutter gen-l10n` and `dart tool/generate_language_pack.dart` from
+`mac/`, then run `flutter test test/desktop_parity_test.dart test/language_pack_test.dart`.
+Commit regenerated Dart files with the catalogs. Windows embeds the ARB
+files directly at build time.

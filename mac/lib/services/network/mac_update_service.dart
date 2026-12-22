@@ -80,6 +80,12 @@ class MacUpdate {
     );
   }
 
+  static String updateLanguage(String locale) => switch (locale.replaceAll('_', '-')) {
+    'zh' => 'zh-CN',
+    'en' => 'en-US',
+    final tag => tag,
+  };
+
   static Future<MacUpdate?> check(
     String installed,
     LocalProxyPolicy proxy, {
@@ -121,7 +127,8 @@ class MacUpdate {
       path: '/api/update',
       queryParameters: {
         'platform': linux ? 'linux' : 'macos',
-        'lang': appStrings.localeName == 'zh' ? 'zh-CN' : 'en-US',
+        // The server supplies the release notes. Only the surrounding UI is local.
+        'lang': updateLanguage(appStrings.localeName),
         if (architecture != null) 'arch': architecture,
       },
     );

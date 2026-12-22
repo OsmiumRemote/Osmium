@@ -291,12 +291,23 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
     session.show()
   }
 
-  static var english: Bool { UserDefaults.standard.bool(forKey: "osmiumEnglish") }
+  private var menuLabels: [String: String] = [:]
 
-  func setEnglish(_ enabled: Bool) {
-    UserDefaults.standard.set(enabled, forKey: "osmiumEnglish")
-    statusItem?.menu?.item(at: 0)?.title = enabled ? "Show Osmium" : "显示 Osmium"
-    statusItem?.menu?.item(at: 1)?.title = enabled ? "Quit Osmium" : "退出 Osmium"
+  func setNativeMenu(_ labels: [String: String]) {
+    menuLabels = labels
+    if let menu = NSApp.mainMenu { Self.applyLabels(labels, to: menu) }
+    if let menu = statusItem?.menu { Self.applyLabels(labels, to: menu) }
+  }
+
+  static func applyLabels(_ labels: [String: String], to menu: NSMenu) {
+    for item in menu.items {
+      if let id = item.identifier?.rawValue, id.hasPrefix("osmium."),
+         let title = labels[String(id.dropFirst("osmium.".count))] {
+        item.title = title
+        item.submenu?.title = title
+      }
+      if let submenu = item.submenu { applyLabels(labels, to: submenu) }
+    }
   }
 
   func setMenuBarEnabled(_ enabled: Bool) {
@@ -315,8 +326,13 @@ class AppDelegate: FlutterAppDelegate, UNUserNotificationCenterDelegate {
     item.button?.image = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: "Osmium")
     item.button?.toolTip = "Osmium"
     let menu = NSMenu()
-    menu.addItem(withTitle: Self.english ? "Show Osmium" : "显示 Osmium", action: #selector(showWindow), keyEquivalent: "").target = self
-    menu.addItem(withTitle: Self.english ? "Quit Osmium" : "退出 Osmium", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "").target = NSApp
+    let show = menu.addItem(withTitle: "Osmium", action: #selector(showWindow), keyEquivalent: "")
+    show.identifier = NSUserInterfaceItemIdentifier("osmium.showOsmium")
+    show.target = self
+    let quit = menu.addItem(withTitle: "Osmium", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+    quit.identifier = NSUserInterfaceItemIdentifier("osmium.quitOsmium")
+    quit.target = NSApp
+    Self.applyLabels(menuLabels, to: menu)
     item.menu = menu
     statusItem = item
   }

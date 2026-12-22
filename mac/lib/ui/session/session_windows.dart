@@ -136,6 +136,7 @@ class SessionWindows {
         'ready',
         jsonEncode(<String, Object?>{
           ..._sharedState(),
+          'languagePacks': windowCatalogs(),
           'target': window.target,
           'name': req.targetDeviceName,
           'code': req.accessCode,
@@ -432,7 +433,7 @@ class SessionWindowClient extends ChangeNotifier {
     if (message case ['state' || 'ready', final String payload]) {
       if (message case ['ready', _] when boot.isCompleted) return;
       final state = jsonDecode(payload) as Map<String, Object?>;
-      updateWindowLanguage(state['language']);
+      updateWindowLanguage(state['language'], catalogs: state['languagePacks']);
       _applyState(state);
       if (message case ['ready', _] when !boot.isCompleted) {
         quickLaunchName = state['quickLaunchName'] as String?;

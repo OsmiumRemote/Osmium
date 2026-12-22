@@ -54,8 +54,9 @@
     <ItemGroup>
         <ProjectReference Include="..\Osmium.Core\Osmium.Core.csproj" />
         <ProjectReference Include="..\Osmium.Update\Osmium.Update.csproj" />
-        <EmbeddedResource Include="Strings\zh-CN\Resources.resw" LogicalName="Osmium.Strings.zh-CN" />
-        <EmbeddedResource Include="Strings\en-US\Resources.resw" LogicalName="Osmium.Strings.en-US" />
+        <EmbeddedResource Include="Strings\WindowsKeys.json" LogicalName="Osmium.Strings.Keys" />
+        <EmbeddedResource Include="..\..\mac\lib\l10n\app_zh.arb" LogicalName="Osmium.Strings.zh-CN" />
+        <EmbeddedResource Include="..\..\mac\lib\l10n\app_en.arb" LogicalName="Osmium.Strings.en-US" />
     </ItemGroup>
 
     <ItemGroup>

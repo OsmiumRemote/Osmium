@@ -140,13 +140,6 @@ public sealed partial class SettingsPage : Page
         ApplyTabSelectionImmediate(_currentTabIndex);
         if (_openAccessSecurity) RevealAccessSecurity();
         ApplyHostSecurityLockState();
-        if (App.IsPendingLanguageRestart)
-        {
-            LangRestartBar.Severity = InfoBarSeverity.Informational;
-            LangRestartBar.Message = LocalizationService.GetString("Settings_LangRestartPendingMsg");
-            LangRestartBar.IsOpen = true;
-        }
-
         _loading = false;
 
         if (_currentTabIndex == DevicesTabIndex && App.Engine.AccountService.IsLoggedIn)
@@ -692,6 +685,8 @@ public sealed partial class SettingsPage : Page
 
         LocalizationService.SetComboItems(LanguageCombo,
             ("Set_LangAuto", "auto"), ("Set_LangZh", "zh-CN"), ("Set_LangEn", "en-US"));
+        foreach (var pack in LocalizationService.AvailablePacks)
+            LanguageCombo.Items.Add(new ComboBoxItem { Content = pack.Name, Tag = pack.Locale });
         LocalizationService.SetComboItems(ThemeCombo,
             ("Set_ThemeLight", "0"), ("Set_ThemeDark", "1"), ("Set_ThemeSystem", "2"));
         LocalizationService.SetComboItems(UiDisplayModeCombo,

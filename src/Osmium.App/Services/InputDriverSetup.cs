@@ -140,7 +140,7 @@ internal static class InputDriverSetup
             StateChanged?.Invoke();
             if (automatic) drivers = await Task.Run(() => Missing(drivers));
             if (drivers == InputDrivers.None || App.Engine.Coordinator.IsHostSettingsLocked ||
-                App.Engine.Coordinator.IsHostStreaming || App.RestartRequested) return;
+                App.Engine.Coordinator.IsHostStreaming) return;
 
             if (install)
                 Notify("InputSetup_Starting", drivers.HasFlag(InputDrivers.HidMaestro)

@@ -49,7 +49,8 @@ static void tray_quit(GtkMenuItem* item, MyApplication* self) {
 
 static void my_application_setup_tray(MyApplication* self) {
   GtkWidget* menu = gtk_menu_new();
-  GtkWidget* show_item = gtk_menu_item_new_with_label("显示主窗口");
+  GtkWidget* show_item = gtk_menu_item_new();
+  g_object_set_data_full(G_OBJECT(self), "showOsmium", g_object_ref_sink(show_item), g_object_unref);
   g_signal_connect(show_item, "activate", G_CALLBACK(tray_show_window), self);
   gtk_menu_shell_append(GTK_MENU_SHELL(menu), show_item);
   gtk_widget_show(show_item);
@@ -58,7 +59,8 @@ static void my_application_setup_tray(MyApplication* self) {
   gtk_menu_shell_append(GTK_MENU_SHELL(menu), separator);
   gtk_widget_show(separator);
 
-  GtkWidget* quit_item = gtk_menu_item_new_with_label("退出 Osmium");
+  GtkWidget* quit_item = gtk_menu_item_new();
+  g_object_set_data_full(G_OBJECT(self), "quitOsmium", g_object_ref_sink(quit_item), g_object_unref);
   g_signal_connect(quit_item, "activate", G_CALLBACK(tray_quit), self);
   gtk_menu_shell_append(GTK_MENU_SHELL(menu), quit_item);
   gtk_widget_show(quit_item);

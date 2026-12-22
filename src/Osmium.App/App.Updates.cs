@@ -66,7 +66,7 @@ public partial class App
         var mainWindow = MainWindowInstance;
         var release = _pendingUpdate;
         if (release == null || _updateWindow != null || _updateLifetime.IsCancellationRequested ||
-            IsRemoteControlInProgress || RestartRequested || Volatile.Read(ref _executingRestart) != 0 ||
+            IsRemoteControlInProgress ||
             mainWindow?.AppWindow.IsVisible != true ||
             Engine.SettingsService.Settings.LastAnnouncedUpdateVersion == release.Version)
         {

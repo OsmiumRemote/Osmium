@@ -4048,4 +4048,177 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get listSeparator => '、';
+
+  @override
+  String get showOsmium => '显示 Osmium';
+
+  @override
+  String get choosePasteLocation => '选择粘贴位置';
+
+  @override
+  String get pasteHere => '粘贴到此处';
+
+  @override
+  String get allowFolderAccess => '允许同账号设备访问此目录';
+
+  @override
+  String get authorizeFolder => '授权';
+
+  @override
+  String get remoteConnectionTitle => '收到远程控制连接';
+
+  @override
+  String remoteConnectionBody(Object peer) {
+    return '$peer 已连接到此 Mac。';
+  }
+
+  @override
+  String get pendingTransferFile => '待接收文件';
+
+  @override
+  String get menuAboutOsmium => '关于 Osmium';
+
+  @override
+  String get menuPreferences => '设置…';
+
+  @override
+  String get menuServices => '服务';
+
+  @override
+  String get menuHideOsmium => '隐藏 Osmium';
+
+  @override
+  String get menuHideOthers => '隐藏其他';
+
+  @override
+  String get menuShowAll => '全部显示';
+
+  @override
+  String get quitOsmium => '退出 Osmium';
+
+  @override
+  String get menuUndo => '撤销';
+
+  @override
+  String get menuRedo => '重做';
+
+  @override
+  String get menuCut => '剪切';
+
+  @override
+  String get menuCopy => '复制';
+
+  @override
+  String get menuPaste => '粘贴';
+
+  @override
+  String get menuPasteAndMatchStyle => '粘贴并匹配样式';
+
+  @override
+  String get menuSelectAll => '全选';
+
+  @override
+  String get menuFind => '查找';
+
+  @override
+  String get menuFindDialog => '查找…';
+
+  @override
+  String get menuFindAndReplace => '查找和替换…';
+
+  @override
+  String get menuFindNext => '查找下一个';
+
+  @override
+  String get menuFindPrevious => '查找上一个';
+
+  @override
+  String get menuUseSelectionForFind => '用所选内容查找';
+
+  @override
+  String get menuJumpToSelection => '跳到所选内容';
+
+  @override
+  String get menuSpellingAndGrammar => '拼写和语法';
+
+  @override
+  String get menuShowSpellingAndGrammar => '显示拼写和语法';
+
+  @override
+  String get menuCheckDocumentNow => '立即检查文稿';
+
+  @override
+  String get menuCheckSpellingWhileTyping => '键入时检查拼写';
+
+  @override
+  String get menuCheckGrammarWithSpelling => '检查拼写时检查语法';
+
+  @override
+  String get menuCorrectSpellingAutomatically => '自动纠正拼写';
+
+  @override
+  String get menuSubstitutions => '替换';
+
+  @override
+  String get menuShowSubstitutions => '显示替换';
+
+  @override
+  String get menuSmartCopyPaste => '智能拷贝/粘贴';
+
+  @override
+  String get menuSmartQuotes => '智能引号';
+
+  @override
+  String get menuSmartDashes => '智能破折号';
+
+  @override
+  String get menuSmartLinks => '智能链接';
+
+  @override
+  String get menuDataDetectors => '数据检测器';
+
+  @override
+  String get menuTextReplacement => '文本替换';
+
+  @override
+  String get menuTransformations => '转换';
+
+  @override
+  String get menuMakeUpperCase => '转为大写';
+
+  @override
+  String get menuMakeLowerCase => '转为小写';
+
+  @override
+  String get menuCapitalize => '首字母大写';
+
+  @override
+  String get menuSpeech => '语音';
+
+  @override
+  String get menuStartSpeaking => '开始朗读';
+
+  @override
+  String get menuStopSpeaking => '停止朗读';
+
+  @override
+  String get menuView => '显示';
+
+  @override
+  String get menuEnterFullScreen => '进入全屏幕';
+
+  @override
+  String get menuCloseWindow => '关闭窗口';
+
+  @override
+  String get menuMinimize => '最小化';
+
+  @override
+  String get menuZoom => '缩放';
+
+  @override
+  String get menuBringAllToFront => '将全部窗口置于最前';
+
+  @override
+  String get menuHelp => '帮助';
 }

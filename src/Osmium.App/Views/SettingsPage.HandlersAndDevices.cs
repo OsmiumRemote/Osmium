@@ -354,7 +354,7 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private async void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
         if (LanguageCombo.SelectedItem is not ComboBoxItem item || item.Tag?.ToString() is not string lang)
@@ -366,53 +366,7 @@ public sealed partial class SettingsPage : Page
         App.Engine.SettingsService.Settings.Language = lang;
         App.Engine.SettingsService.SaveSettings();
 
-        var action = App.CurrentApp?.RequestLanguageRestart(lang) ?? LanguageRestartAction.None;
-        switch (action)
-        {
-            case LanguageRestartAction.None:
-                LangRestartBar.IsOpen = false;
-                break;
-
-            case LanguageRestartAction.RestartingNow:
-                LanguageCombo.IsEnabled = false;
-                LangRestartBar.Severity = InfoBarSeverity.Informational;
-                LangRestartBar.Message = LocalizationService.GetString("Settings_LangRestartNotice");
-                LangRestartBar.IsOpen = true;
-                break;
-
-            case LanguageRestartAction.DeferredUntilSessionEnds:
-                LangRestartBar.Severity = InfoBarSeverity.Informational;
-                LangRestartBar.Message = LocalizationService.GetString("Settings_LangRestartPendingMsg");
-                LangRestartBar.IsOpen = true;
-                if (XamlRoot != null)
-                {
-                    try
-                    {
-                        var dlg = new ContentDialog
-                        {
-                            XamlRoot = XamlRoot,
-                            RequestedTheme = ActualTheme,
-                            Title = LocalizationService.GetString("Settings_LangRestartPendingTitle"),
-                            Content = new TextBlock
-                            {
-                                Text = LocalizationService.GetString("Settings_LangRestartPendingMsg"),
-                                FontSize = 13,
-                                TextWrapping = TextWrapping.Wrap,
-                                MinWidth = 300,
-                                MaxWidth = 420
-                            },
-                            CloseButtonText = LocalizationService.GetString("Assist_OkBtn"),
-                            DefaultButton = ContentDialogButton.Close
-                        };
-                        await dlg.ShowAsync();
-                    }
-                    catch
-                    {
-                    }
-                }
-
-                break;
-        }
+        LocalizationService.ApplyLanguage(lang);
     }
 
     private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
