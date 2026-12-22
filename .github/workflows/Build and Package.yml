@@ -14,6 +14,7 @@ on:
           - arm64
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -36,6 +37,17 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       matrix: ${{ steps.meta.outputs.matrix }}
     steps:
+      - name: Validate SignPath configuration
+        shell: bash
+        env:
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+        run: |
+          : "${SIGNPATH_ORGANIZATION_ID:?Missing SIGNPATH_ORGANIZATION_ID variable}"
+          : "${SIGNPATH_PROJECT_SLUG:?Missing SIGNPATH_PROJECT_SLUG variable}"
+          : "${SIGNPATH_SIGNING_POLICY_SLUG:?Missing SIGNPATH_SIGNING_POLICY_SLUG variable}"
+
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
@@ -282,6 +294,53 @@ jobs:
               }
           }
 
+      - name: Stage Windows binaries for signing
+        shell: pwsh
+        env:
+          APP_OUTPUT: ${{ steps.locate.outputs.output_dir }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @('Osmium.exe', 'Osmium-cli.exe', 'OsmiumEngine.dll', 'updater/Osmium.Updater.exe')
+          foreach ($file in $files) {
+              $destination = Join-Path 'signing-binaries' $file
+              New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+              Copy-Item -LiteralPath (Join-Path $env:APP_OUTPUT $file) -Destination $destination
+          }
+
+      - name: Upload unsigned Windows binaries
+        id: unsigned-binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-binaries-${{ matrix.rid }}
+          path: signing-binaries/
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Sign Windows binaries with SignPath
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: osmium-windows-binaries-v1
+          github-artifact-id: ${{ steps.unsigned-binaries.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-binaries
+
+      - name: Restore signed Windows binaries
+        shell: pwsh
+        env:
+          APP_OUTPUT: ${{ steps.locate.outputs.output_dir }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @('Osmium.exe', 'Osmium-cli.exe', 'OsmiumEngine.dll', 'updater/Osmium.Updater.exe')
+          foreach ($file in $files) {
+              $signed = Join-Path 'signed-binaries' $file
+              Copy-Item -LiteralPath $signed -Destination (Join-Path $env:APP_OUTPUT $file) -Force
+          }
+
       - name: Upload app build output
         uses: actions/upload-artifact@v7
         with:
@@ -352,11 +411,33 @@ jobs:
           "- **Commit**: ``$shortSha``" >> $env:GITHUB_STEP_SUMMARY
           "- **Generated Installer**: **$newExeName**" >> $env:GITHUB_STEP_SUMMARY
 
+      - name: Upload unsigned installer
+        id: unsigned-installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer-${{ matrix.rid }}
+          path: installer-staging/*.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Sign installer with SignPath
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: osmium-windows-installer-v1
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-installer
+
       - name: Upload installer artifact
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.meta.outputs.artifact_name }}
-          path: installer-staging/*.exe
+          path: signed-installer/*.exe
           if-no-files-found: error
 
   package-portable:
