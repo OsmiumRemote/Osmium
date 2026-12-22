@@ -15,6 +15,7 @@
 #include "GpuAdapterHelper.h"
 #include "UsbIpVirtualDevices.h"
 #include "VirtualDisplayManager.h"
+#include "HeadlessDisplay.h"
 #include "DisplayRecovery.h"
 #include "HostDisplayMirror.h"
 #include "HostSystemAgent.h"
@@ -827,7 +828,8 @@ namespace
     }
 
     SessionVirtualDisplayResult SetSuperScreen(HostSessionContext* ctx,
-        const proto::ControlSessionVirtualDisplayPayload& command, const std::function<void()>& prepare)
+        const proto::ControlSessionVirtualDisplayPayload& command, const std::function<void()>& prepare,
+        bool headlessOnly = false)
     {
         const bool remove = !command.width && !command.height && !command.refreshRate;
         if (!remove && (!IsSessionVirtualDisplayMode(command.width, command.height, command.refreshRate) ||
@@ -890,7 +892,7 @@ namespace
             }
             if (!ctx->superRecovery.Start()) return SessionVirtualDisplayResult::Failed;
             if (!manager.BeginHostDisplayBehavior(HostDisplayBehavior::Only, command.width, command.height,
-                                                  command.refreshRate, info, &ctx->superRecovery))
+                                                  command.refreshRate, info, &ctx->superRecovery, headlessOnly))
             {
                 ctx->superRecovery.Stop();
                 return SessionVirtualDisplayResult::Failed;
@@ -917,7 +919,8 @@ namespace
         return valid ? SessionVirtualDisplayResult::Restricted : SessionVirtualDisplayResult::Failed;
     }
 
-    void ApplyPendingSessionVirtualDisplay(HostSessionContext* ctx, const std::function<void()>& prepare)
+    void ApplyPendingSessionVirtualDisplay(HostSessionContext* ctx, const std::function<void()>& prepare,
+                                           bool checkHeadless)
     {
         std::optional<proto::ControlSessionVirtualDisplayPayload> command;
         bool revoke = false;
@@ -927,6 +930,9 @@ namespace
             command.swap(ctx->pendingSessionVirtualDisplay);
             exclusive = IsSuperScreen(ctx);
             revoke = ctx->sessionVirtualDisplay && !(exclusive ? ctx->allowSuperScreen : ctx->allowSessionVirtualDisplay);
+            if (!command && !revoke && (!checkHeadless || ctx->sessionVirtualDisplay ||
+                !CanManageSessionVirtualDisplay(ctx, true) || !ctx->targetDisplayDeviceName.empty() ||
+                ctx->allowMirroring || ctx->sessionVirtualDisplayRequestId)) return;
             ctx->virtualDisplayBusy = true;
             ctx->superScreenFailed = false;
         }
@@ -945,6 +951,16 @@ namespace
             else if (!exclusive)
                 result = !command->width && !command->height && !command->refreshRate
                     ? RemoveSessionVirtualDisplay(ctx, false) : CreateSessionVirtualDisplay(ctx, *command);
+        }
+        else if (checkHeadless && !revoke && VirtualDisplayManager::HasNoDesktopOutput())
+        {
+            // Use the same permission, watchdog and teardown as a client-requested Super Screen.
+            proto::ControlSessionVirtualDisplayPayload fallback{};
+            fallback.width = 1280;
+            fallback.height = 720;
+            fallback.refreshRate = 60;
+            result = SetSuperScreen(ctx, fallback, prepare, true);
+            OSM_LOG_WARN("No desktop output at startup; headless Super Screen result=%d", static_cast<int>(result));
         }
         {
             std::lock_guard lock(ctx->cfgMutex);
@@ -3373,6 +3389,7 @@ namespace
             return true;
         };
 
+        display::HeadlessStartup headless;
         while (!ctx->stopFlag.load())
         {
             uint64_t loopStartUs = NowMicros();
@@ -3385,8 +3402,10 @@ namespace
                 priorHandoffUs = NowMicros() - loopStartUs;
             }
             bool topologyChanged = false;
-            if (ctx->virtualDisplayWork.load(std::memory_order_relaxed) &&
-                ctx->virtualDisplayWork.exchange(false, std::memory_order_acquire))
+            const bool pendingDisplay = ctx->virtualDisplayWork.load(std::memory_order_relaxed) &&
+                ctx->virtualDisplayWork.exchange(false, std::memory_order_acquire);
+            const bool checkHeadless = headless.Check(loopStartUs / 1000, ctx->capture.GetDisplayIndex(), pendingDisplay);
+            if (pendingDisplay || checkHeadless)
             {
                 ApplyPendingSessionVirtualDisplay(ctx, [&]
                 {
@@ -3404,7 +3423,7 @@ namespace
                     }
                     topologyChanged = true;
                     ctx->reconfigNeeded.store(true);
-                });
+                }, checkHeadless);
                 if (ctx->stopFlag.load()) break;
             }
             if (ctx->superScreenCheckMs && loopStartUs / 1000 >= ctx->superScreenCheckMs)

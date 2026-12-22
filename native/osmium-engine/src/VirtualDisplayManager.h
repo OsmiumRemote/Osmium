@@ -46,7 +46,9 @@ namespace osmium
         bool GetDisplayPlacement(uint32_t slotId, OsmiumVirtualDisplayPlacement& placement);
         bool RestoreDisplayPlacement(uint32_t slotId, const OsmiumVirtualDisplayPlacement& placement);
         bool BeginHostDisplayBehavior(HostDisplayBehavior behavior, int width, int height, int refreshHz,
-                                      OsmiumVirtualDisplayInfo& outInfo, DisplayRecovery* recovery = nullptr);
+                                      OsmiumVirtualDisplayInfo& outInfo, DisplayRecovery* recovery = nullptr,
+                                      bool headlessOnly = false);
+        static bool HasNoDesktopOutput();
         bool TryExclusiveMode(int width, int height, int refreshHz, OsmiumVirtualDisplayInfo& info);
         bool IsExclusiveOutput(uint32_t slotId);
         int WatchMirroredDisplay(HANDLE pipe, HANDLE ready, HANDLE owner);
