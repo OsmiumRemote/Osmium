@@ -1407,6 +1407,8 @@ abstract class AppLocalizations {
   String get iosPhysicalKeyboardShortcutsHint;
   String get physicalKeyboardShortcutsEnabled;
   String get physicalKeyboardAccessibilityUnavailable;
+  String get altCapsLockAsAltTab;
+  String get altCapsLockAsAltTabHint;
 
   /// No description provided for @captureExternalMouse.
   ///
@@ -5442,6 +5444,10 @@ abstract class AppLocalizations {
   String get lanPairedTab;
 
   String get scanQrCode;
+
+  String get scanFromAlbum;
+
+  String get noQrCodeInImage;
 
   String get invalidQrCode;
 

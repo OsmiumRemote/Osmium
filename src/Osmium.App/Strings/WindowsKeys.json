@@ -9,6 +9,7 @@
   "Nav_LocalControlledBadge": "sharingThisPc",
   "Status_Online": "online",
   "Status_Offline": "offline",
+  "Status_Controlling": "controlling",
   "Home_MenuGoAssist": "openRemoteAssist",
   "Home_MenuReconnect": "reconnectDevice",
   "Home_DisconnectBtn": "disconnectRemoteControl",

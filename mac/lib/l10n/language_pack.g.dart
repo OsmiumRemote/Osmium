@@ -226,6 +226,7 @@ class _PackMessages extends AppLocalizationsEn {
   @override String get constantFrameRateHint => pack.text('constantFrameRateHint') ?? super.constantFrameRateHint;
   @override String get contactingTheHost => pack.text('contactingTheHost') ?? super.contactingTheHost;
   @override String get continueLabel => pack.text('continueLabel') ?? super.continueLabel;
+  @override String get controlling => pack.text('controlling') ?? super.controlling;
   @override String get controlCenter => pack.text('controlCenter') ?? super.controlCenter;
   @override String get controlPartnerDevice => pack.text('controlPartnerDevice') ?? super.controlPartnerDevice;
   @override String get controlThisDevice => pack.text('controlThisDevice') ?? super.controlThisDevice;
@@ -567,6 +568,7 @@ class _PackMessages extends AppLocalizationsEn {
   @override String get lastActiveTime => pack.text('lastActiveTime') ?? super.lastActiveTime;
   @override String get lastLoginIp => pack.text('lastLoginIp') ?? super.lastLoginIp;
   @override String get launchAtStartup => pack.text('launchAtStartup') ?? super.launchAtStartup;
+  @override String get launchAtStartupDescription => pack.text('launchAtStartupDescription') ?? super.launchAtStartupDescription;
   @override String get launchExitedEarly => pack.text('launchExitedEarly') ?? super.launchExitedEarly;
   @override String get launchLocally => pack.text('launchLocally') ?? super.launchLocally;
   @override String get launchRemoteControl => pack.text('launchRemoteControl') ?? super.launchRemoteControl;
@@ -994,6 +996,7 @@ class _PackMessages extends AppLocalizationsEn {
   @override String get systemServiceActionFailed => pack.text('systemServiceActionFailed') ?? super.systemServiceActionFailed;
   @override String get systemServiceActive => pack.text('systemServiceActive') ?? super.systemServiceActive;
   @override String get systemServiceCredentialHint => pack.text('systemServiceCredentialHint') ?? super.systemServiceCredentialHint;
+  @override String get systemServiceDescription => pack.text('systemServiceDescription') ?? super.systemServiceDescription;
   @override String get systemServiceInactive => pack.text('systemServiceInactive') ?? super.systemServiceInactive;
   @override String get systemServiceInstall => pack.text('systemServiceInstall') ?? super.systemServiceInstall;
   @override String get systemServiceInstalledToast => pack.text('systemServiceInstalledToast') ?? super.systemServiceInstalledToast;

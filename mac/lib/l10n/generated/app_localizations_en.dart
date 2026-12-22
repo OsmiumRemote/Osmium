@@ -743,6 +743,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get continueLabel => 'Continue';
 
   @override
+  String get controlling => 'Controlling';
+
+  @override
   String get controlCenter => 'Control Center';
 
   @override
@@ -1919,6 +1922,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get launchAtStartup => 'Launch at Startup';
+
+  @override
+  String get launchAtStartupDescription =>
+      'Start Osmium automatically when you sign in.';
 
   @override
   String get launchExitedEarly =>
@@ -3391,6 +3398,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get systemServiceCredentialHint =>
       'Sign in or enable a fixed security code for pre-login access';
+
+  @override
+  String get systemServiceDescription =>
+      'Connect to this Mac remotely at the login screen after startup or logout. If FileVault is on, unlock the disk first.';
 
   @override
   String get systemServiceInactive => 'Not installed';

@@ -832,6 +832,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not open Accessibility settings';
 
   @override
+  String get altCapsLockAsAltTab => 'Map Alt+CapsLock to Alt+Tab';
+
+  @override
+  String get altCapsLockAsAltTabHint =>
+      'Send Alt+CapsLock as remote Alt+Tab on a physical keyboard when the system intercepts Alt+Tab.';
+
+  @override
   String get captureExternalMouse => 'Capture external mouse';
 
   @override
@@ -3538,6 +3545,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scanQrCode => 'Scan QR code';
+
+  @override
+  String get scanFromAlbum => 'Choose from photos';
+
+  @override
+  String get noQrCodeInImage => 'No QR code found in this image';
 
   @override
   String get invalidQrCode => 'Invalid or unsupported QR code';

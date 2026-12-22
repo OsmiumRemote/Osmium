@@ -35,7 +35,6 @@ public sealed partial class RemoteSessionWindow : Window
     private const int IdcArrow = 32512;
     private const int IdcPin = 32671;
     private const int IdcPerson = 32672;
-    private const int IdcReverseArrow = 32700;
     private const uint GaRoot = 2;
     private const uint GaRootOwner = 3;
     private const uint WmSize = 0x0005;
@@ -137,9 +136,7 @@ public sealed partial class RemoteSessionWindow : Window
     private static readonly object RawMouseRegistrationLock = new();
     private static IntPtr _rawMouseTarget;
     private IntPtr _blankCursor = IntPtr.Zero;
-    private IntPtr _reverseArrowHCursor = IntPtr.Zero;
     private InputCursor? _winUiBlankCursor;
-    private int _remoteCursorShape = IdcArrow;
     private readonly Dictionary<int, InputCursor> _remoteInputCursors = new();
 
     private volatile bool _isCursorCaptured;
@@ -474,17 +471,6 @@ public sealed partial class RemoteSessionWindow : Window
             }
         };
 
-        string hostTitle = string.IsNullOrWhiteSpace(_launchArgs.HostName)
-            ? DeviceIdentity.FormatDeviceId(_launchArgs.TargetDeviceId)
-            : _launchArgs.HostName;
-        Title = LocalizationService.Format("Session_WindowTitleFmt", hostTitle);
-        string chipTitle = !string.IsNullOrWhiteSpace(_launchArgs.TargetDeviceName)
-            ? _launchArgs.TargetDeviceName
-            : hostTitle;
-        RemoteHostTitleText.Text = string.IsNullOrWhiteSpace(chipTitle)
-            ? LocalizationService.GetString("Session_DefaultHostTitle")
-            : chipTitle;
-
         SetSessionWindowIcon(_appWindow);
 
         var pref = App.Engine.SettingsService.Settings.UiTheme;
@@ -593,16 +579,22 @@ public sealed partial class RemoteSessionWindow : Window
         _isUpdatingUi = true;
         try
         {
+            var peer = _launchArgs.TargetDeviceName;
+            if (string.IsNullOrWhiteSpace(peer) && !_launchArgs.IsLan)
+                peer = DeviceIdentity.FormatDeviceId(_launchArgs.TargetDeviceId);
+            if (string.IsNullOrWhiteSpace(peer))
+                peer = LocalizationService.GetString("Session_DefaultHostTitle");
+
             if (IsViewOnly)
             {
-                var peer = string.IsNullOrWhiteSpace(_launchArgs.TargetDeviceName)
-                    ? DeviceIdentity.FormatDeviceId(_launchArgs.TargetDeviceId) : _launchArgs.TargetDeviceName;
-                RemoteHostTitleText.Text = $"{LocalizationService.GetString("Peer_ViewOnlyAction")} · {peer}";
+                string mode = LocalizationService.GetString("Peer_ViewOnlyAction");
+                Title = $"{peer} · {mode}";
+                RemoteHostTitleText.Text = $"{mode} · {peer}";
             }
-            else if (string.IsNullOrWhiteSpace(_launchArgs.HostName) &&
-                     string.IsNullOrWhiteSpace(_launchArgs.TargetDeviceId))
+            else
             {
-                RemoteHostTitleText.Text = LocalizationService.GetString("Session_DefaultHostTitle");
+                Title = peer;
+                RemoteHostTitleText.Text = peer;
             }
 
             if (_pipelineInitFailed)
@@ -749,6 +741,7 @@ public sealed partial class RemoteSessionWindow : Window
     {
         if (_isClosed || _remoteSessionEnded || _firstVideoFrameSeen) return;
         _firstVideoFrameSeen = true;
+        if (_sessionMutuallyEstablished && !_launchArgs.IsLan) App.MainWindowInstance?.RefreshControlStatus();
         if (Continuation is { } continuation) continuation.StartFailures = 0;
         NotifyClientReadyForMutualConfirm();
 
@@ -912,23 +905,9 @@ public sealed partial class RemoteSessionWindow : Window
         _clientHandle = handle;
         PushDisplayModeToNative(syncRotation: true);
         ApplyOutputVolume();
-        _cursorShapeDel = shapeId =>
-        {
-            if (_isClosed || _remoteSessionEnded) return;
-            if (_mouseMode == 0)
-            {
-                QueueRemoteCursorImage(shapeId, 0, 0, 0, 0, 0, IntPtr.Zero, 0);
-                return;
-            }
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (_isClosed || _remoteSessionEnded || _mouseMode == 0) return;
-                _remoteCursorShape = shapeId;
-                ApplyRemoteCursorShapeToSurface();
-            });
-        };
         if (!IsViewOnly)
         {
+            _cursorShapeDel = shapeId => QueueRemoteCursorImage(shapeId, 0, 0, 0, 0, 0, IntPtr.Zero, 0);
             NativeMethods.Osmium_ClientSetCursorShapeCallback(handle, _cursorShapeDel);
             _cursorImageDel = QueueRemoteCursorImage;
             NativeMethods.Osmium_ClientSetCursorImageCallback(handle, _cursorImageDel);
@@ -969,7 +948,10 @@ public sealed partial class RemoteSessionWindow : Window
                                       previousVirtual?.Height != currentVirtual?.Height ||
                                       previousVirtual?.RefreshRate != currentVirtual?.RefreshRate;
             bool newBandwidthDrop = dto.BandwidthDrop && !_hostStatus.BandwidthDrop;
+            bool wasViewingOnly = ViewingOnly;
             _hostStatus = dto;
+            if (wasViewingOnly != ViewingOnly && _firstVideoFrameSeen && _sessionMutuallyEstablished && !_launchArgs.IsLan)
+                App.MainWindowInstance?.RefreshControlStatus();
             if (newBandwidthDrop) ShowBandwidthNotice();
             ApplyLanClipboardPermissions(dto);
             if (nativeSizeChanged) RefreshRemoteCursorImage();

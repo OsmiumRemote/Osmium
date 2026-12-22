@@ -314,6 +314,7 @@
   "constantFrameRateHint": "Send frames at the target rate even when the screen is unchanged.",
   "contactingTheHost": "Contacting the host",
   "continueLabel": "Continue",
+  "controlling": "Controlling",
   "controlCenter": "Control Center",
   "controlPartnerDevice": "Control Partner Device",
   "controlThisDevice": "control this device",
@@ -912,6 +913,7 @@
   "lastActiveTime": "Last Active Time",
   "lastLoginIp": "Last Login IP",
   "launchAtStartup": "Launch at Startup",
+  "launchAtStartupDescription": "Start Osmium automatically when you sign in.",
   "launchExitedEarly": "The program exited before its window reached the foreground.",
   "launchLocally": "Launch Locally",
   "launchRemoteControl": "Launch & Remote Control",
@@ -1624,6 +1626,7 @@
   "systemServiceActionFailed": "Could not update system service",
   "systemServiceActive": "Installed",
   "systemServiceCredentialHint": "Sign in or enable a fixed security code for pre-login access",
+  "systemServiceDescription": "Connect to this Mac remotely at the login screen after startup or logout. If FileVault is on, unlock the disk first.",
   "systemServiceInactive": "Not installed",
   "systemServiceInstall": "Install",
   "systemServiceInstalledToast": "System service installed",
@@ -2697,8 +2700,8 @@
     "Host_SecAlerts": "Host Connection Alerts",
     "Host_RowNotifyOnConnect": "Show Windows notification on remote connect",
     "Host_RowNotifyOnConnectDesc": "Display a native Windows bottom-right toast alert when a controller connects to this computer",
-    "Host_RowFlashTaskbarOnConnect": "Highlight taskbar button red on remote connect",
-    "Host_RowFlashTaskbarOnConnectDesc": "Keep Osmium's taskbar button highlighted in solid red until you manually focus the window once or disconnect",
+    "Host_RowFlashTaskbarOnConnect": "Show a red taskbar indicator when this PC is controlled",
+    "Host_RowFlashTaskbarOnConnectDesc": "When someone connects to this PC, a red bar appears on the main Osmium taskbar button. It clears when you activate the main window or disconnect.",
     "Conn_BlockedWhileHost": "Cannot control other devices while this computer is being remotely controlled",
     "Conn_AlreadyControlling": "This device is already open in another session window",
     "Session_RouteRelay": "Cloud Relay",
@@ -3236,7 +3239,6 @@
     "Codec_HEVC": "HEVC",
     "Codec_AV1": "AV1",
     "Settings_FrameRateRangeFmt": "FPS ({0}–{1})",
-    "Session_WindowTitleFmt": "Osmium - {0}",
     "Session_CtrlAltDel": "Ctrl+Alt+Del",
     "ExtDisplay_NumberFmt": "Display #{0}",
     "ExtDisplay_OutputFmt": "{0} × {1} · {2} Hz · {3}",
@@ -3295,6 +3297,7 @@
     "Acc_CrossBorder": "Cross-border transfers",
     "Acc_Recipients": "Third parties and recipients",
     "Acc_AgreementsChanged": "The documents have changed. Review and confirm them again.",
-    "Acc_AgreementsRetry": "Unable to load agreements. Retry"
+    "Acc_AgreementsRetry": "Unable to load agreements. Retry",
+    "Session_ConnectingTitleFmt": "{0} · Connecting"
   }
 }

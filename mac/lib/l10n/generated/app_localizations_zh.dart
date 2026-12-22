@@ -699,6 +699,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get continueLabel => '下一步';
 
   @override
+  String get controlling => '控制中';
+
+  @override
   String get controlCenter => '控制中心';
 
   @override
@@ -1792,6 +1795,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get launchAtStartup => '开机自动启动';
+
+  @override
+  String get launchAtStartupDescription => '登录系统后自动启动 Osmium。';
 
   @override
   String get launchExitedEarly => '程序启动后已提前退出，未检测到前台窗口';
@@ -3156,6 +3162,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get systemServiceCredentialHint => '请登录账号或启用固定安全码，以便开机登录前连接';
+
+  @override
+  String get systemServiceDescription =>
+      '开机或注销后，Osmium 会在后台运行，可远程连接到 macOS 登录界面。启用 FileVault 时，需先解锁磁盘。';
 
   @override
   String get systemServiceInactive => '未安装';

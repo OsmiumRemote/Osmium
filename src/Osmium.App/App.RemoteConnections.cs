@@ -196,6 +196,7 @@ public partial class App
                             _remoteWindows.Remove(launchArgs.SessionId);
                     }
 
+                    if (!launchArgs.IsLan) MainWindowInstance?.RefreshControlStatus();
                     completion.TrySetResult();
                     TryShowUpdateAnnouncement();
                 };
