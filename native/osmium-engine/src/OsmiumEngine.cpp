@@ -481,6 +481,7 @@ namespace
         int32_t mouseMode = 0;
         bool hideHostCursorInHostMode = true;
         bool hideHostCursorOnSecureDesktop = false;
+        bool webNativeMouseCursor = false;
         uint64_t cursorImageReceived = 0;
         int32_t cursorImageMode = -1;
         bool refreshControllerCursor = false;
@@ -1751,6 +1752,7 @@ namespace
 
     bool ShouldCaptureHostCursor(const HostSessionContext* ctx)
     {
+        if (ctx->webNativeMouseCursor) return true;
         if (ctx->isExtendedDisplay) return ctx->config.captureCursor != 0;
         if (ctx->desktopPairActive.load(std::memory_order_relaxed)) return false;
         if (!ctx->config.allowInputControl) return ctx->config.captureCursor != 0;
@@ -4674,6 +4676,7 @@ namespace
                 if (!ctx->config.allowInputControl &&
                     (type == proto::AppPacketType::ControlSystemAction ||
                      type == proto::AppPacketType::ControlMouseMode ||
+                     type == proto::AppPacketType::ControlNativeMouseCursor ||
                      type == proto::AppPacketType::ControlTextFocus ||
                      type == proto::AppPacketType::ControlKeyboard ||
                      type == proto::AppPacketType::ControlVirtualAudio ||
@@ -4982,6 +4985,13 @@ namespace
                         ApplyHostMouseModeLocked(ctx);
                     }
                     NotifyHostStatusDirty(ctx);
+                }
+                else if (type == proto::AppPacketType::ControlNativeMouseCursor && plain.size() >= sizeof(proto::ControlNativeMouseCursorPayload))
+                {
+                    const auto* p = reinterpret_cast<const proto::ControlNativeMouseCursorPayload*>(plain.data());
+                    std::lock_guard<std::mutex> lock(ctx->cfgMutex);
+                    ctx->webNativeMouseCursor = p->enabled != 0;
+                    ApplyHostMouseModeLocked(ctx);
                 }
                 else if (type == proto::AppPacketType::ControlVirtualAudio && plain.size() >= sizeof(
                     proto::ControlVirtualAudioPayload))
