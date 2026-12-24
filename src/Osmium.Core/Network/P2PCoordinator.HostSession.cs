@@ -1191,9 +1191,12 @@ public sealed partial class P2PCoordinator : IDisposable
                     ch.HandleIncomingPacket(copy);
                 };
 
+                OsmiumHostVideoFrameDelegate? mediaVideo = hostWebRtc == null ? null :
+                    (data, length, codecId, isKeyFrame, width, height, colorFlags, captureTimeUs) =>
+                        hostWebRtc.TrySendEncodedVideoFrame(data, length, codecId, isKeyFrame, width, height, colorFlags, captureTimeUs);
                 startingCallbacks = new HostCallbacks(
                     (in OsmiumHostStats stats) => RecordHostVideoStats(args.SessionId, in stats),
-                    ended, auxData, confirmDriver);
+                    ended, auxData, confirmDriver, mediaVideo);
                 var callbacks = startingCallbacks.ToNative();
 
                 if (!EffectiveAllowRemoteControl)

@@ -2601,9 +2601,26 @@ namespace
         {
             completion.ok = ok;
             completion.encodedUs = NowMicros();
-            if (!completion.ok || job.packets.empty() || !sender.OnPath(job)) return;
+            if (!completion.ok || job.packets.empty()) return;
             completion.packets = static_cast<uint32_t>(job.packets.size());
             job.encodedUs = completion.encodedUs;
+            if (session->callbacks.onVideoFrame)
+            {
+                bool accepted = true;
+                for (const auto& packet : job.packets)
+                {
+                    auto bytes = packet.Bytes();
+                    if (bytes.empty() || session->callbacks.onVideoFrame(bytes.data(), static_cast<int32_t>(bytes.size()),
+                            static_cast<int32_t>(packet.codecId), packet.isKeyFrame ? 1 : 0,
+                            job.width, job.height, job.colorFlags, job.captureTimeUs) == 0)
+                    {
+                        accepted = false;
+                        break;
+                    }
+                }
+                if (accepted) return;
+            }
+            if (!sender.OnPath(job)) return;
             handingOff.store(true, std::memory_order_release);
             delivery.Submit(std::move(job));
             handingOff.store(false, std::memory_order_release);
