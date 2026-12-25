@@ -6212,7 +6212,7 @@ namespace
                     SendReliableIdrRequest(ctx->transport);
             }
             uint64_t preNowMs = NowMillis();
-            if (preNowMs - lastPingMs >= 250ULL)
+            if (preNowMs - lastPingMs >= osmium::relaypath::P2pPathQuality::kPingIntervalMs)
             {
                 if (ctx->micDeadlineMs.load()) UpdateClientMic(ctx);
                 lastPingMs = preNowMs;
@@ -6232,6 +6232,7 @@ namespace
                 }
                 ping.timestampUs = NowMicros();
                 ctx->transport->SendEncrypted(proto::AppPacketType::Ping, &ping, sizeof(ping));
+                ctx->transport->RecordVideoPing(ping.timestampUs, ctx->lastRecvVideoChunkMs.load(std::memory_order_relaxed));
                 SendCursorImageState(ctx, cursorImages.GetReceivedRevision());
             }
 
@@ -6481,7 +6482,7 @@ namespace
                     ctx->pongRecvCount.fetch_add(1, std::memory_order_relaxed);
                     const auto* pong = reinterpret_cast<const proto::PingPongPayload*>(plain.data());
                     const uint64_t nowUs = NowMicros();
-                    if (ctx->transport->RecordPongRtt(pong->timestampUs, nowUs))
+                    if (ctx->transport->RecordPongRtt(pong->timestampUs, nowUs, pong->hdr.flags, pong->hdr.reserved))
                     {
                         ctx->health.Pong(NowMillis(), pong->hdr.flags, pong->hdr.reserved);
                         const uint64_t rttUs = nowUs - pong->timestampUs;
@@ -8029,6 +8030,11 @@ OSMIUM_API int32_t Osmium_SetTransportRelayPreference(void* transport, int32_t e
 OSMIUM_API int32_t Osmium_GetDirectRecoveryState(void* transport)
 {
     return transport ? static_cast<OsmiumTransport*>(transport)->GetDirectRecoveryState() : 0;
+}
+
+OSMIUM_API void Osmium_ConfigureMainlandP2p(void* transport, int32_t hint)
+{
+    if (transport) static_cast<OsmiumTransport*>(transport)->ConfigureMainlandP2p(hint);
 }
 
 OSMIUM_API void Osmium_SetTransportPunchHint(
